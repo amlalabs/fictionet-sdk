@@ -3,6 +3,25 @@ module
 public import FictionetProtoJose
 public import Jose.Facts.ProtoSpec
 public import JoseProofs.Effect.Jwk
+import all FictionetProtoJose.Groups.uri_Class
+import all FictionetProtoJose.Groups.uri_dec_octet
+import all FictionetProtoJose.Groups.uri_find_double_colon_loop
+import all FictionetProtoJose.Groups.uri_find_loop
+import all FictionetProtoJose.Groups.uri_h16
+import all FictionetProtoJose.Groups.uri_ip_future
+import all FictionetProtoJose.Groups.uri_ip_inner
+import all FictionetProtoJose.Groups.uri_ipv4
+import all FictionetProtoJose.Groups.uri_ipv6
+import all FictionetProtoJose.Groups.uri_is_alpha
+import all FictionetProtoJose.Groups.uri_is_digit
+import all FictionetProtoJose.Groups.uri_is_hex
+import all FictionetProtoJose.Groups.uri_is_pchar
+import all FictionetProtoJose.Groups.uri_is_sub_delim
+import all FictionetProtoJose.Groups.uri_is_unreserved
+import all FictionetProtoJose.Groups.uri_last_piece
+import all FictionetProtoJose.Groups.uri_pieces_loop
+import all FictionetProtoJose.Groups.uri_plain
+import all FictionetProtoJose.Groups.uri_run_loop
 
 /-!
 # Effect lemmas for URI character classes, loops, and IP address recognizers
@@ -173,10 +192,10 @@ theorem plain_true {c : uri.Class} {o : U8} (h : uri.plain c o = ok true) : Cls 
     simp [Cls, Rfc3986.unreserved, Rfc3986.alpha, Rfc3986.digit, Rfc3986.subDelim]
     scalar_tac
 
-theorem escapes_scheme : uri.escapes .Scheme = ok false := rfl
-theorem escapes_digit : uri.escapes .Digit = ok false := rfl
-theorem escapes_hex : uri.escapes .Hex = ok false := rfl
-theorem escapes_future : uri.escapes .Future = ok false := rfl
+theorem escapes_scheme : uri.escapes .Scheme = ok false := by rfl
+theorem escapes_digit : uri.escapes .Digit = ok false := by rfl
+theorem escapes_hex : uri.escapes .Hex = ok false := by rfl
+theorem escapes_future : uri.escapes .Future = ok false := by rfl
 
 /-! ## The loops -/
 

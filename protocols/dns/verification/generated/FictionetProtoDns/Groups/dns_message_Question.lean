@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Name
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def dns_message.Question.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Question}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Question.Insts.CoreCloneClone : core.clone.Clone
   dns_message.Question := {
   clone := dns_message.Question.Insts.CoreCloneClone.clone
@@ -44,7 +44,7 @@ def dns_message.Question.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::Copy for fictionet_proto_dns::dns_message::Question}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Question.Insts.CoreMarkerCopy : core.marker.Copy
   dns_message.Question := {
   cloneInst := dns_message.Question.Insts.CoreCloneClone
@@ -52,48 +52,9 @@ def dns_message.Question.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Question}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Question.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_message.Question := {
-}
-
-/-- [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Question> for fictionet_proto_dns::dns_message::Question}::eq]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Question.Insts.CoreCmpPartialEqQuestion.eq
-  (self : dns_message.Question) (other : dns_message.Question) :
-  Result Bool
-  := do
-  if self.kind = other.kind
-  then
-    if self.class = other.class
-    then dns_message.Name.Insts.CoreCmpPartialEqName.eq self.name other.name
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Question> for fictionet_proto_dns::dns_message::Question}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Question.Insts.CoreCmpPartialEqQuestion : core.cmp.PartialEq
-  dns_message.Question dns_message.Question := {
-  eq := dns_message.Question.Insts.CoreCmpPartialEqQuestion.eq
-}
-
-/-- [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::Question}::assert_fields_are_eq]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Question.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : dns_message.Question) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::Question}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Question.Insts.CoreCmpEq : core.cmp.Eq dns_message.Question
-  := {
-  partialEqInst := dns_message.Question.Insts.CoreCmpPartialEqQuestion
-  assert_fields_are_eq :=
-    dns_message.Question.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_dns

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_CertificateVerify
 public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

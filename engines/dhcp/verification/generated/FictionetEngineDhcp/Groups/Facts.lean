@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,14 +36,14 @@ def Facts.Insts.CoreCloneClone.clone (self : Facts) : Result Facts := do
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Facts}]
     Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Facts.Insts.CoreCloneClone : core.clone.Clone Facts := {
   clone := Facts.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Facts}]
     Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Facts.Insts.CoreMarkerCopy : core.marker.Copy Facts := {
   cloneInst := Facts.Insts.CoreCloneClone
 }

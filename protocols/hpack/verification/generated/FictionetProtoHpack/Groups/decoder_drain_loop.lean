@@ -2,14 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_Decode
-public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_byte
-public import FictionetProtoHuffman.Groups.huffman_Decode_end
-public import FictionetProtoHuffman.Groups.huffman_Decode_new
 public import FictionetProtoHuffman.Groups.huffman_Decode_symbol
 public import FictionetProtoHpack.Groups.decoder_DecodeError
-public import FictionetProtoHpack.Groups.decoder_FieldRow
+public import FictionetProtoHpack.Groups.decoder_Fields
 public import FictionetProtoHpack.Groups.decoder_Fields_push
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -50,50 +47,12 @@ partial_fixpoint
 
 /-- [fictionet_proto_hpack::decoder::drain]:
     Source: 'protocols/hpack/src/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def decoder.drain
   (decode : fictionet_proto_huffman.huffman.Decode) (out : decoder.Fields) :
   Result ((core.result.Result Unit decoder.DecodeError) ×
     fictionet_proto_huffman.huffman.Decode × decoder.Fields)
   := do
   decoder.drain_loop decode out
-
-/-- [fictionet_proto_hpack::decoder::put_huffman]: loop 0:
-    Source: 'protocols/hpack/src/decoder.rs' -/
-@[rust_loop]
-def decoder.put_huffman_loop
-  (block : Slice Std.U8) («end» : Std.Usize) (out : decoder.Fields)
-  (decode : fictionet_proto_huffman.huffman.Decode) («at» : Std.Usize) :
-  Result ((core.result.Result Unit decoder.DecodeError) × decoder.Fields)
-  := do
-  if «at» < «end»
-  then
-    let i ← Slice.index_usize block «at»
-    let decode1 ←
-      fictionet_proto_huffman.huffman.Decode.Insts.Fictionet_codecParseBytewise.byte
-        decode i
-    let (r, decode2, out1) ← decoder.drain decode1 out
-    match r with
-    | core.result.Result.Ok _ =>
-      let at1 ← «at» + 1#usize
-      decoder.put_huffman_loop block «end» out1 decode2 at1
-    | core.result.Result.Err _ => ok (r, out1)
-  else
-    let (r, _) ← fictionet_proto_huffman.huffman.Decode.end decode
-    match r with
-    | core.result.Result.Ok _ => ok (core.result.Result.Ok (), out)
-    | core.result.Result.Err _ =>
-      ok (core.result.Result.Err decoder.DecodeError.Compression, out)
-partial_fixpoint
-
-/-- [fictionet_proto_hpack::decoder::put_huffman]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
-def decoder.put_huffman
-  (block : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)
-  (out : decoder.Fields) :
-  Result ((core.result.Result Unit decoder.DecodeError) × decoder.Fields)
-  := do
-  let decode ← fictionet_proto_huffman.huffman.Decode.new
-  decoder.put_huffman_loop block «end» out decode start
 
 end fictionet_proto_hpack

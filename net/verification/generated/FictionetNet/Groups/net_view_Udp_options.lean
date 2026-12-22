@@ -6,9 +6,10 @@ public import FictionetStack.Groups.sockets_udp_UdpOptions
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_options
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromInvalidHandle_from
 public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleInvalidHandleError_call_once
 public import FictionetNet.Groups.net_view_Udp
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

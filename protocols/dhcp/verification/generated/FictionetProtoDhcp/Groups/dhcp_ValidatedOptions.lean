@@ -2,17 +2,16 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
-public import FictionetProtoDhcp.Groups.dhcp_be16
-public import FictionetProtoDhcp.Groups.dhcp_Overload
-public import FictionetProtoDhcp.Groups.dhcp_MessageType
+public import FictionetProtoDhcp.Groups.dhcp_be32
+public import FictionetProtoDhcp.Groups.dhcp_MessageType_of
+public import FictionetProtoDhcp.Groups.dhcp_MessageType_from_client
 public import FictionetProtoDhcp.Groups.dhcp_option_valid
-public import FictionetProtoDhcp.Groups.dhcp_host_address
 public import FictionetProtoDhcp.Groups.dhcp_Fixed
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
 public import FictionetProtoDhcp.Groups.dhcp_EncodeError
 public import FictionetProtoDhcp.Groups.dhcp_overload_octet
 public import FictionetProtoDhcp.Groups.dhcp_min_tlv_cost
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -158,62 +157,5 @@ def dhcp.validate_one_option
           else
             let seen1 := index_mut_back true
             ok (core.result.Result.Err dhcp.EncodeError.BadValue, seen1, acc)
-
-/-- [fictionet_proto_dhcp::dhcp::validate_options]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[rust_loop]
-def dhcp.validate_options_loop
-  (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
-  (values : Slice Std.U8) (seen : Array Bool 256#usize)
-  (acc : dhcp.ValidatedOptions) (i : Std.Usize) :
-  Result (core.result.Result Std.Usize dhcp.EncodeError)
-  := do
-  let i1 := Slice.len options
-  if i < i1
-  then
-    let oe ← Slice.index_usize options i
-    let (r, seen1, acc1) ← dhcp.validate_one_option fixed oe values seen acc
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let i2 ← i + 1#usize
-      dhcp.validate_options_loop fixed options values seen1 acc1 i2
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame dhcp.EncodeError) residual
-  else
-    if acc.has_53
-    then
-      let b ← dhcp.Overload.file fixed.overload
-      let b1 ← dhcp.Overload.sname fixed.overload
-      if acc.has_52 != (b || b1)
-      then ok (core.result.Result.Err dhcp.EncodeError.BadOverload)
-      else
-        match acc.bcast with
-        | none => ok (core.result.Result.Ok acc.total_cost)
-        | some a =>
-          let b2 ← dhcp.legal_broadcast acc.mask a
-          if b2
-          then ok (core.result.Result.Ok acc.total_cost)
-          else ok (core.result.Result.Err dhcp.EncodeError.BadValue)
-    else ok (core.result.Result.Err dhcp.EncodeError.BadMessageType)
-partial_fixpoint
-
-/-- [fictionet_proto_dhcp::dhcp::validate_options]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-def dhcp.validate_options
-  (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
-  (values : Slice Std.U8) :
-  Result (core.result.Result Std.Usize dhcp.EncodeError)
-  := do
-  let seen := Array.repeat 256#usize false
-  dhcp.validate_options_loop fixed options values seen
-    {
-      has_52 := false,
-      has_53 := false,
-      mask := none,
-      bcast := none,
-      total_cost := 0#usize
-    } 0#usize
 
 end fictionet_proto_dhcp

@@ -7,8 +7,8 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
 public import FictionetLayerLink.Groups.discovery_Link_dad_refused
 public import FictionetLayerLink.Groups.Link_advance
-public import FictionetLayerLink.Groups.Link_write_request
-@[expose] public section
+public import FictionetLayerLink.Groups.Link_drop_unsent
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

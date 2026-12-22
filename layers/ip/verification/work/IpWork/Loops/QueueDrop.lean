@@ -1,6 +1,7 @@
 import FictionetLayerIpCounted.icmp_Icmp_move_message_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.icmp_Icmp_drop_to_loop
 
 /-! Moving stored data preserves the queue length. The queue walk is bounded
 by its remaining entries and the supplied uniform cost of a move. -/

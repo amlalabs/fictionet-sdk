@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.CancelRequests
 public import Http1Engine.Effect.Http1.Emit
+import all FictionetEngineHttp1.Groups.rules_Http1_stop_body
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.stop_body` -/

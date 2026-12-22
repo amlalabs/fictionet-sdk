@@ -2,15 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ident_NotNul
-public import FictionetProtoSsh.Groups.ident_version_character
+public import FictionetProtoSsh.Groups.ident_VersionChar_Insts_Fictionet_codecAsciiClass_has
 public import FictionetProtoSsh.Groups.ident_run
-public import FictionetProtoSsh.Groups.ident_IdentMode
-public import FictionetProtoSsh.Groups.ident_IdentError
 public import FictionetProtoSsh.Groups.ident_Ident
-public import FictionetProtoSsh.Groups.ident_starts_ssh
-public import FictionetProtoSsh.Groups.ident_strip_cr
-public import FictionetProtoSsh.Groups.ident_parse_body
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -89,37 +84,5 @@ def ident.quick_body
         else ok none
       else ok none
     else ok none
-
-/-- [fictionet_proto_ssh::ident::read_line]:
-    Source: 'protocols/ssh/src/ident.rs' -/
-def ident.read_line
-  (mode : ident.IdentMode) (bytes : Slice Std.U8) (lf : Std.Usize)
-  (client : Bool) :
-  Result (core.result.Result (ident.Ident × Std.Usize) ident.IdentError)
-  := do
-  let r ← ident.strip_cr mode bytes lf
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let b ← ident.starts_ssh bytes 0#usize val
-    if b
-    then
-      let o ← ident.quick_body bytes val
-      match o with
-      | none =>
-        let r1 ← ident.parse_body bytes val client
-        match r1 with
-        | core.result.Result.Ok found =>
-          let i ← lf + 1#usize
-          ok (core.result.Result.Ok (found, i))
-        | core.result.Result.Err error => ok (core.result.Result.Err error)
-      | some found =>
-        let i ← lf + 1#usize
-        ok (core.result.Result.Ok (found, i))
-    else ok (core.result.Result.Err ident.IdentError.NotIdent)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ident.Ident × Std.Usize) (core.convert.FromSame ident.IdentError)
-      residual
 
 end fictionet_proto_ssh

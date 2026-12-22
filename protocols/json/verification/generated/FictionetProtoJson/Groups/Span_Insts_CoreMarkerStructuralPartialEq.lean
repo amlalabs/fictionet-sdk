@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_json
 /-- Trait implementation: [fictionet_proto_json::{impl core::marker::StructuralPartialEq for fictionet_proto_json::Span}]
     Source: 'protocols/json/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Span.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Span := {
 }

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -69,7 +69,7 @@ def icmp.Icmp.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Icmp<M, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}]
     Source: 'layers/ip/src/icmp.rs' -/
-@[reducible]
+@[expose, reducible]
 def icmp.Icmp.Insts.CoreCloneClone {M : Type _} {Clause1_Addresses4 : Type _}
   {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :
   Type _} {Clause1_Slots : Type _} {Clause1_Reassembly : Type _}

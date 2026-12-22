@@ -5,15 +5,12 @@ public import FictionetProtoDhcp.Groups.dhcp_CHADDR_AT
 public import FictionetProtoDhcp.Groups.dhcp_SNAME_AT
 public import FictionetProtoDhcp.Groups.dhcp_FILE_AT
 public import FictionetProtoDhcp.Groups.dhcp_OPTIONS_AT
-public import FictionetProtoDhcp.Groups.dhcp_MIN_MESSAGE
-public import FictionetProtoDhcp.Groups.dhcp_Overload
-public import FictionetProtoDhcp.Groups.dhcp_known_op
+public import FictionetProtoDhcp.Groups.dhcp_Overload_file
+public import FictionetProtoDhcp.Groups.dhcp_Overload_sname
 public import FictionetProtoDhcp.Groups.dhcp_Fixed
-public import FictionetProtoDhcp.Groups.dhcp_EncodeError
-public import FictionetProtoDhcp.Groups.dhcp_no_nul_loop
 public import FictionetProtoDhcp.Groups.dhcp_write_be16
 public import FictionetProtoDhcp.Groups.dhcp_write_be32
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -96,69 +93,5 @@ def dhcp.write_header_bytes
   let out17 ← Slice.update out16 i1 83#u8
   let i2 ← dhcp.OPTIONS_AT + 3#usize
   Slice.update out17 i2 99#u8
-
-/-- [fictionet_proto_dhcp::dhcp::write_fixed]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-def dhcp.write_fixed
-  (fixed : dhcp.Fixed) (sname : Slice Std.U8) (file : Slice Std.U8)
-  (out : Slice Std.U8) :
-  Result ((core.result.Result Unit dhcp.EncodeError) × (Slice Std.U8))
-  := do
-  let i := Slice.len out
-  if i < dhcp.MIN_MESSAGE
-  then ok (core.result.Result.Err dhcp.EncodeError.NoRoom, out)
-  else
-    let b ← dhcp.known_op fixed.header.op
-    if b
-    then
-      if fixed.header.hlen > 16#u8
-      then ok (core.result.Result.Err dhcp.EncodeError.BadHlen, out)
-      else
-        let b1 ← dhcp.Overload.sname fixed.overload
-        if b1
-        then
-          let b2 ← dhcp.Overload.file fixed.overload
-          if b2
-          then
-            let out1 ← dhcp.write_header_bytes fixed sname file out
-            ok (core.result.Result.Ok (), out1)
-          else
-            let i1 := Slice.len file
-            if i1 > 127#usize
-            then ok (core.result.Result.Err dhcp.EncodeError.BadText, out)
-            else
-              let b3 ← dhcp.no_nul file
-              if b3
-              then
-                let out1 ← dhcp.write_header_bytes fixed sname file out
-                ok (core.result.Result.Ok (), out1)
-              else ok (core.result.Result.Err dhcp.EncodeError.BadText, out)
-        else
-          let i1 := Slice.len sname
-          if i1 > 63#usize
-          then ok (core.result.Result.Err dhcp.EncodeError.BadText, out)
-          else
-            let b2 ← dhcp.no_nul sname
-            if b2
-            then
-              let b3 ← dhcp.Overload.file fixed.overload
-              if b3
-              then
-                let out1 ← dhcp.write_header_bytes fixed sname file out
-                ok (core.result.Result.Ok (), out1)
-              else
-                let i2 := Slice.len file
-                if i2 > 127#usize
-                then ok (core.result.Result.Err dhcp.EncodeError.BadText, out)
-                else
-                  let b4 ← dhcp.no_nul file
-                  if b4
-                  then
-                    let out1 ← dhcp.write_header_bytes fixed sname file out
-                    ok (core.result.Result.Ok (), out1)
-                  else
-                    ok (core.result.Result.Err dhcp.EncodeError.BadText, out)
-            else ok (core.result.Result.Err dhcp.EncodeError.BadText, out)
-    else ok (core.result.Result.Err dhcp.EncodeError.BadOp, out)
 
 end fictionet_proto_dhcp

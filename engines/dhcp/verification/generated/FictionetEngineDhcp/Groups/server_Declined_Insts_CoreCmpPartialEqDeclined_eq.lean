@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Declined
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def server.Declined.Insts.CoreCmpPartialEqDeclined.eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Declined> for fictionet_engine_dhcp::server::Declined}]
     Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.Declined.Insts.CoreCmpPartialEqDeclined : core.cmp.PartialEq
   server.Declined server.Declined := {
   eq := server.Declined.Insts.CoreCmpPartialEqDeclined.eq

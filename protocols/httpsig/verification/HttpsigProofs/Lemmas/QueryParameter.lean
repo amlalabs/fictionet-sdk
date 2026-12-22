@@ -2,6 +2,9 @@ module
 
 public import HttpsigProofs.Lemmas.QueryUtf8Write
 import all HttpsigProofs.Lemmas.QueryEncoding
+import all FictionetProtoHttpsig.Groups.signature_query_write_param_loop
+public import FictionetProtoHttpsig.Groups.signature_query_matches_encoded_loop
+public import FictionetProtoHttpsig.Groups.signature_query_write_param_loop
 
 @[expose] public section
 

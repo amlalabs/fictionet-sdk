@@ -2,6 +2,7 @@ module
 
 public import FictionetCodec.Groups.checksum_le_quad
 import Library
+import all FictionetCodec.Groups.checksum_le_quad
 
 /-! # `checksum::le_quad`, the one place proofs read it
 

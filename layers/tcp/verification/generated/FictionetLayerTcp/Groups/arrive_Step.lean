@@ -6,12 +6,12 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
-public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
+public import FictionetLayerTcp.Groups.arrive_Conn_close_row
 public import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.conn_MSL_MS
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

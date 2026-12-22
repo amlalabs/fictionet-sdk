@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Shared
+import all FictionetEngineHttp1.Groups.rules_Http1_close_body_broken
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.close_body_broken` -/
@@ -22,7 +23,7 @@ theorem close_body_broken_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (r
     rules.Http1.close_body_broken aR aM cB hH kK cC s rd =
     rules.Http1.fail_body aR aM cB hH kK cC
       { s with connection := { s.connection with peer_ended := true } }
-      rd Error.Incomplete 400#u16 := rfl
+      rd Error.Incomplete 400#u16 := by rfl
 
 /-- Pure operational effect of `rules.Http1.close_body_broken`. -/
 theorem close_body_broken_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd : Receiving)

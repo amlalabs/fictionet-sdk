@@ -5,6 +5,7 @@ import TcpWork.Calls.OutputShiftFor
 import TcpWork.Keeps.ArriveConnAgree
 import TcpWork.Keeps.ConnConnRefreshColdMask
 import TcpWork.Keeps.ArriveConnOfferSynWindow
+import FictionetLayerTcpCounted.user_Conn_accept_syn_with_mtu
 
 /-! # Work of `user.Conn.accept_syn_with_mtu`
 

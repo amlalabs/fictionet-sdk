@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
-@[expose] public section
+public import FictionetLayerIp.Groups.Host_next_hop4_for_at
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

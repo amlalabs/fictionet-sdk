@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::NotLf]
     Source: 'protocols/ssh/src/ident.rs' -/
-@[reducible]
+@[expose, reducible]
 def ident.NotLf := Unit
 
 /-- [fictionet_proto_ssh::ident::{impl fictionet_codec::ascii::Class for fictionet_proto_ssh::ident::NotLf}::has]:
@@ -33,7 +33,7 @@ def ident.NotLf.Insts.Fictionet_codecAsciiClass.has
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl fictionet_codec::ascii::Class for fictionet_proto_ssh::ident::NotLf}]
     Source: 'protocols/ssh/src/ident.rs' -/
-@[reducible]
+@[expose, reducible]
 def ident.NotLf.Insts.Fictionet_codecAsciiClass : fictionet_codec.ascii.Class
   ident.NotLf := {
   has := ident.NotLf.Insts.Fictionet_codecAsciiClass.has

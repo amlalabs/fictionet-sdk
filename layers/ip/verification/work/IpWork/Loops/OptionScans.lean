@@ -4,6 +4,12 @@ import FictionetProtoIpCounted.ipv6_options_loop
 import Ipv4Options
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetProtoIpCounted.ip_check_v4_option_contents_loop
+import FictionetProtoIpCounted.ip_next_v4_option
+import FictionetProtoIpCounted.ip_option_breaks
+import FictionetProtoIpCounted.ip_security_breaks
+import FictionetProtoIpCounted.ipv6_missing_jumbo
+import FictionetProtoIpCounted.ipv6_find_jumbo_loop
 
 /-! # Bounds for variable-width list scans
 

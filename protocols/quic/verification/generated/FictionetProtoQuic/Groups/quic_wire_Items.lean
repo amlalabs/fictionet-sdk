@@ -5,7 +5,7 @@ public import FictionetProtoQuic.Groups.core_marker_PhantomData
 public import FictionetProtoQuic.Groups.quic_wire_Reader
 public import FictionetProtoQuic.Groups.quic_wire_Wire
 public import FictionetProtoQuic.Groups.quic_wire_List
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

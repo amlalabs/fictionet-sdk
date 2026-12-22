@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_After
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::head::After}]
     Source: 'protocols/http1/src/http1/head.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.head.After.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.head.After := {
 }

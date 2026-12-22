@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Cubic
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -54,7 +54,7 @@ def congestion.Cubic.Insts.CoreCmpPartialEqCubic.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Cubic> for fictionet_layer_tcp::congestion::Cubic}]
     Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
+@[expose, reducible]
 def congestion.Cubic.Insts.CoreCmpPartialEqCubic : core.cmp.PartialEq
   congestion.Cubic congestion.Cubic := {
   eq := congestion.Cubic.Insts.CoreCmpPartialEqCubic.eq

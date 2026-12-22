@@ -2,11 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.fields_at
-public import FictionetEngineHttp1.Groups.fields_part
-public import FictionetEngineHttp1.Groups.fields_lower
 public import FictionetEngineHttp1.Groups.fields_blank
 public import FictionetEngineHttp1.Groups.fields_Member
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -112,70 +110,5 @@ def fields.member
   let «end» ← fields.member_loop2 value start stop
   let i1 ← stop + 1#usize
   ok { start, «end», next := i1 }
-
-/-- [fictionet_engine_http1::fields::member::COMMA]
-    Source: 'engines/http1/src/fields.rs' -/
-@[global_simps, irreducible]
-def fields.member.COMMA : Result Std.U16 := ok (UScalar.cast .U16 44#u8)
-
-/-- [fictionet_engine_http1::fields::member::QUOTE]
-    Source: 'engines/http1/src/fields.rs' -/
-@[global_simps, irreducible]
-def fields.member.QUOTE : Result Std.U16 := ok (UScalar.cast .U16 34#u8)
-
-/-- [fictionet_engine_http1::fields::member::BACKSLASH]
-    Source: 'engines/http1/src/fields.rs' -/
-@[global_simps, irreducible]
-def fields.member.BACKSLASH : Result Std.U16 := ok (UScalar.cast .U16 92#u8)
-
-/-- [fictionet_engine_http1::fields::has_member]: loop 0:
-    Source: 'engines/http1/src/fields.rs'
-    Visibility: public -/
-@[rust_loop]
-def fields.has_member_loop
-  (value : Slice Std.U8) (wanted : Slice Std.U8) (found : Bool)
-  («from» : Std.Usize) :
-  Result Bool
-  := do
-  let i := Slice.len value
-  if (¬ found) && («from» <= i)
-  then
-    let m ← fields.member value «from»
-    let s ← fields.part value m.start m.end
-    let found1 ← fields.same s wanted
-    fields.has_member_loop value wanted found1 m.next
-  else ok found
-partial_fixpoint
-
-/-- [fictionet_engine_http1::fields::has_member]:
-    Source: 'engines/http1/src/fields.rs'
-    Visibility: public -/
-@[reducible]
-def fields.has_member
-  (value : Slice Std.U8) (wanted : Slice Std.U8) : Result Bool := do
-  fields.has_member_loop value wanted false 0#usize
-
-/-- [fictionet_engine_http1::fields::has_any]: loop 0:
-    Source: 'engines/http1/src/fields.rs'
-    Visibility: public -/
-@[rust_loop]
-def fields.has_any_loop
-  (value : Slice Std.U8) (found : Bool) («from» : Std.Usize) :
-  Result Bool
-  := do
-  let i := Slice.len value
-  if (¬ found) && («from» <= i)
-  then
-    let m ← fields.member value «from»
-    fields.has_any_loop value (m.start < m.end) m.next
-  else ok found
-partial_fixpoint
-
-/-- [fictionet_engine_http1::fields::has_any]:
-    Source: 'engines/http1/src/fields.rs'
-    Visibility: public -/
-@[reducible]
-def fields.has_any (value : Slice Std.U8) : Result Bool := do
-  fields.has_any_loop value false 0#usize
 
 end fictionet_engine_http1

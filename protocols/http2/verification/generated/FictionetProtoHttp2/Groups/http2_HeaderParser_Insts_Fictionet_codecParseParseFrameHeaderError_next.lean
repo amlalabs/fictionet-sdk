@@ -6,11 +6,11 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_FrameHeader
 public import FictionetProtoHttp2.Groups.http2_HeaderParser
-public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoHttp2.Groups.http2_show_header
+public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecParseParseFrameHeaderError_show
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecParseParseFrameHeaderError_reset
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecParseParseFrameHeaderError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +40,7 @@ def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.next
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::FrameHeader, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::HeaderParser}]
     Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
+@[expose, reducible]
 def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError :
   fictionet_codec.parse.Parse http2.HeaderParser http2.FrameHeader http2.Error
   := {

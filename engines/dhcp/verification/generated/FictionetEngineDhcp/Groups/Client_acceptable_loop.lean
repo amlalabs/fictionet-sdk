@@ -6,11 +6,11 @@ public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
-public import FictionetEngineDhcp.Groups.inside
-public import FictionetEngineDhcp.Groups.values_Kind
+public import FictionetEngineDhcp.Groups.span_octets
+public import FictionetEngineDhcp.Groups.Client_parameter
 public import FictionetEngineDhcp.Groups.Client_server_acceptable
 public import FictionetEngineDhcp.Groups.Client_lease_acceptable
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

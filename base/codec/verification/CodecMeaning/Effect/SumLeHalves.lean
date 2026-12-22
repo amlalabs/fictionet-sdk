@@ -5,6 +5,8 @@ public import CodecMeaning.Effect.LeWord
 public import CodecMeaning.Effect.ByteIn
 public import CoreProofs.Lemmas.Loop.Chunks
 import Library
+public import FictionetCodec.Groups.checksum_sum_le_halves_loop0
+import all FictionetCodec.Groups.checksum_sum_le_halves_loop0
 
 /-! # `checksum::sum_le_halves`, the one place proofs read it
 

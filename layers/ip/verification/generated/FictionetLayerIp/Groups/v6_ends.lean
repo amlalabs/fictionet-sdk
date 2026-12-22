@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_Error
-public import FictionetProtoIp.Groups.ipv6_Fixed
-public import FictionetProtoIp.Groups.ipv6_Tail
-@[expose] public section
+public import FictionetProtoIp.Groups.ipv6_Packet
+public import FictionetProtoIp.Groups.ipv6_fixed
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

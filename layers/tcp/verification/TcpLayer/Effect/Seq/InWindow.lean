@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp
+import all FictionetLayerTcp.Groups.seq_in_window
 
 /-! # `seq::in_window`, the one place proofs read it
 

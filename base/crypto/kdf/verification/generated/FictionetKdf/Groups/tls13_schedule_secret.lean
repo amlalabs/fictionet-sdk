@@ -7,7 +7,7 @@ public import FictionetKdf.Groups.tls13_SCHEDULE_LABELS
 public import FictionetKdf.Groups.tls13_ScheduleLabel
 public import FictionetKdf.Groups.tls13_ScheduleLabel_span
 public import FictionetKdf.Groups.tls13_derive_secret
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

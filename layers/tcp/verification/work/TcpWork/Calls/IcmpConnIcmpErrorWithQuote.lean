@@ -1,6 +1,8 @@
 import FictionetLayerTcpCounted.icmp_Conn_report_icmp
 import TcpWork.Calls.FlightFlightBeginRetry
 import TcpLayer.Effect.Icmp.PathMtu
+import FictionetLayerTcpCounted.icmp_Conn_icmp_error_with_quote
+import FictionetLayerTcpCounted.icmp_Conn_resolution_failed_v6
 
 /-! # The work of `icmp.Conn.icmp_error_with_quote`
 

@@ -8,7 +8,7 @@ public import FictionetProtoJson.Groups.Order
 public import FictionetProtoJson.Groups.compare_number
 public import FictionetProtoJose.Groups.Error
 public import FictionetProtoJose.Groups.indexed_IndexedObject
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

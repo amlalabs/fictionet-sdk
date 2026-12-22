@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_wire_Octets
 public import FictionetProtoQuic.Groups.quic_wire_Octets_Insts_CoreCmpPartialEqOctets_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def quic.wire.Octets.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::cmp::Eq for fictionet_proto_quic::quic::wire::Octets}]
     Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.wire.Octets.Insts.CoreCmpEq : core.cmp.Eq quic.wire.Octets := {
   partialEqInst := quic.wire.Octets.Insts.CoreCmpPartialEqOctets
   assert_fields_are_eq := quic.wire.Octets.Insts.CoreCmpEq.assert_fields_are_eq

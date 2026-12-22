@@ -2,12 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_fits
-public import FictionetProtoSsh.Groups.ssh_transport_check_share
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +34,7 @@ def ssh_transport.DhInit.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::clone::Clone for fictionet_proto_ssh::ssh_transport::DhInit}]
     Source: 'protocols/ssh/src/ssh/transport.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_transport.DhInit.Insts.CoreCloneClone : core.clone.Clone
   ssh_transport.DhInit := {
   clone := ssh_transport.DhInit.Insts.CoreCloneClone.clone
@@ -47,7 +42,7 @@ def ssh_transport.DhInit.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::marker::Copy for fictionet_proto_ssh::ssh_transport::DhInit}]
     Source: 'protocols/ssh/src/ssh/transport.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_transport.DhInit.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_transport.DhInit := {
   cloneInst := ssh_transport.DhInit.Insts.CoreCloneClone
@@ -55,100 +50,9 @@ def ssh_transport.DhInit.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_transport::DhInit}]
     Source: 'protocols/ssh/src/ssh/transport.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_transport.DhInit.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_transport.DhInit := {
 }
-
-/-- [fictionet_proto_ssh::ssh_transport::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_transport::DhInit> for fictionet_proto_ssh::ssh_transport::DhInit}::eq]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
-    Visibility: public -/
-def ssh_transport.DhInit.Insts.CoreCmpPartialEqDhInit.eq
-  (self : ssh_transport.DhInit) (other : ssh_transport.DhInit) :
-  Result Bool
-  := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.e other.e
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_transport::DhInit> for fictionet_proto_ssh::ssh_transport::DhInit}]
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
-@[reducible]
-impl_def ssh_transport.DhInit.Insts.CoreCmpPartialEqDhInit : core.cmp.PartialEq
-  ssh_transport.DhInit ssh_transport.DhInit := {
-  eq := ssh_transport.DhInit.Insts.CoreCmpPartialEqDhInit.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_transport.DhInit.Insts.CoreCmpPartialEqDhInit
-}
-
-/-- [fictionet_proto_ssh::ssh_transport::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_transport::DhInit}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
-    Visibility: public -/
-def ssh_transport.DhInit.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_transport.DhInit) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_transport::DhInit}]
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
-@[reducible]
-def ssh_transport.DhInit.Insts.CoreCmpEq : core.cmp.Eq ssh_transport.DhInit
-  := {
-  partialEqInst := ssh_transport.DhInit.Insts.CoreCmpPartialEqDhInit
-  assert_fields_are_eq :=
-    ssh_transport.DhInit.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::fits]:
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
-def ssh_transport.DhInit.fits
-  (self : ssh_transport.DhInit) :
-  Result (core.result.Result Unit ssh.Error)
-  := do
-  let i ← fictionet_codec.parse.Span.len self.e
-  let i1 ← lift (core.num.Usize.saturating_add i 5#usize)
-  ssh.fits i1
-
-/-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::parse]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
-    Visibility: public -/
-def ssh_transport.DhInit.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh_transport.DhInit × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh_transport.share source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (e, at1) := val
-    let r1 ← ssh_transport.DhInit.fits { e }
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok ({ e }, at1))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh_transport.DhInit × Std.Usize) (core.convert.FromSame ssh.Error)
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh_transport.DhInit × Std.Usize) (core.convert.FromSame ssh.Error)
-      residual
-
-/-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::write]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
-    Visibility: public -/
-def ssh_transport.DhInit.write
-  (self : ssh_transport.DhInit) (input : Slice Std.U8) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let r ← ssh_transport.DhInit.fits self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    ssh_transport.put_share input self.e out «at»
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

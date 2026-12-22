@@ -9,6 +9,8 @@ import FictionetLayerTcp.Groups.conn_Conn_unsent
 import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 import FictionetLayerTcp.Groups.output_Conn_resend_waits
 import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
+import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+import FictionetLayerTcp.Groups.output_Conn_sent
 
 /-! # Callees of `Conn::sent` that read a row and never its path MSS preserves the path MSS and IPv6 wait marker -/
 

@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.net_limits_Limits
-public import FictionetNet.Groups.net_config_Config
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,18 +28,5 @@ def net.limits.Limits.impl.udp
   Result net.limits.Limits
   := do
   ok { self with udp := { sockets, entries, payload_bytes } }
-
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::udp]:
-    Source: 'net/src/net/builder.rs'
-    Visibility: public -/
-def net.builder.Builder.udp
-  {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
-  (self : net.builder.Builder ACQUIRE R MB) (sockets : Std.Usize)
-  (entries : Std.Usize) (payload_bytes : Std.Usize) :
-  Result (net.builder.Builder ACQUIRE R MB)
-  := do
-  let l ←
-    net.limits.Limits.impl.udp self.limits sockets entries payload_bytes
-  ok { self with limits := l }
 
 end fictionet_net

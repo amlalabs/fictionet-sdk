@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.conn_Timers_NONE
 import TcpLayer.Effect.Flight.Clear
+import FictionetLayerTcp.Groups.arrive_Conn_close_row
 
 /-! # `Conn::close_row`, the one place proofs read it
 

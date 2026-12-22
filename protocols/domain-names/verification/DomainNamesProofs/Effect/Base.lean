@@ -2,6 +2,12 @@ module
 
 public import FictionetProtoDomainNames
 public import WirePrelude
+import all FictionetProtoDomainNames.Groups.Label_Insts_Fictionet_proto_domain_namesLabelBytes_bytes
+import all FictionetProtoDomainNames.Groups.case_equal_loop_body
+import all FictionetProtoDomainNames.Groups.fold_case
+import all FictionetProtoDomainNames.Groups.label_valid
+import all FictionetProtoDomainNames.Groups.name_valid_loop_body
+import all FictionetProtoDomainNames.Groups.same_name_loop_body
 
 @[expose] public section
 
@@ -179,7 +185,7 @@ theorem case_equal_effect (a b : Slice U8) :
 
 theorem label_bytes_effect (l : fictionet_proto_domain_names.Label) :
     fictionet_proto_domain_names.Label.Insts.Fictionet_proto_domain_namesLabelBytes.bytes l =
-      ok l.octets := rfl
+      ok l.octets := by rfl
 
 theorem name_valid_loop_body_effect (ls : Slice fictionet_proto_domain_names.Label) (i size : Usize)
     (hs : size.val ≤ 255) :

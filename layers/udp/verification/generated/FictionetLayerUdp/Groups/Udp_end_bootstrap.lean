@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

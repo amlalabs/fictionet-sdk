@@ -2,6 +2,9 @@ module
 public import StreamsProofs.Over.Basics
 import all Aeneas.Std.Primitives
 import all Aeneas.Std.Scalar.SaturatingOps
+import all FictionetInterfaceStreams.Groups.over_Over_carry_control
+import all FictionetInterfaceStreams.Groups.over_Over_write_some
+import all FictionetInterfaceStreams.Groups.over_copy_part
 @[expose] public section
 
 /-! # The adapter's send steps: one held write or control at a time

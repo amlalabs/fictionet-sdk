@@ -7,7 +7,7 @@ public import FictionetProtoLink.Groups.ndp_option_TARGET_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION
 public import FictionetProtoLink.Groups.ndp_option_REDIRECTED_HEADER
 public import FictionetProtoLink.Groups.ndp_option_MTU
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

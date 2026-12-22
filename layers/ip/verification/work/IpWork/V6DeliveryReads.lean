@@ -3,6 +3,7 @@ import IpWork.ChecksumV6
 import IpWork.AddressCalls
 import FictionetLayerIpCounted.v6_echo
 import FictionetLayerIpCounted.v6_icmp
+import FictionetLayerIpCounted.v6_echo_whole
 
 /-! # Work of version-specific calls from actual reader and storage bounds -/
 

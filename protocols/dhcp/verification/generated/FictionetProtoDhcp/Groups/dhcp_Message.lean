@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Header
 public import FictionetProtoDhcp.Groups.dhcp_Overload
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,72 +38,23 @@ def dhcp.Message.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Message}]
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.Message.Insts.CoreCloneClone : core.clone.Clone dhcp.Message := {
   clone := dhcp.Message.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Message}]
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.Message.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Message := {
   cloneInst := dhcp.Message.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Message}]
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.Message.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.Message := {
 }
-
-/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Message> for fictionet_proto_dhcp::dhcp::Message}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.Message.Insts.CoreCmpPartialEqMessage.eq
-  (self : dhcp.Message) (other : dhcp.Message) : Result Bool := do
-  let b ←
-    dhcp.Header.Insts.CoreCmpPartialEqHeader.eq self.header other.header
-  if b
-  then
-    let b1 ←
-      dhcp.Overload.Insts.CoreCmpPartialEqOverload.eq self.overload
-        other.overload
-    if b1
-    then
-      dhcp.MessageType.Insts.CoreCmpPartialEqMessageType.eq self.kind
-        other.kind
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Message> for fictionet_proto_dhcp::dhcp::Message}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
-def dhcp.Message.Insts.CoreCmpPartialEqMessage : core.cmp.PartialEq
-  dhcp.Message dhcp.Message := {
-  eq := dhcp.Message.Insts.CoreCmpPartialEqMessage.eq
-}
-
-/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Message}::assert_fields_are_eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.Message.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : dhcp.Message) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Message}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
-def dhcp.Message.Insts.CoreCmpEq : core.cmp.Eq dhcp.Message := {
-  partialEqInst := dhcp.Message.Insts.CoreCmpPartialEqMessage
-  assert_fields_are_eq := dhcp.Message.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Message}::direction_ok]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.Message.direction_ok (self : dhcp.Message) : Result Bool := do
-  let b ← dhcp.MessageType.from_client self.kind
-  ok ((self.header.op = 1#u8) = b)
 
 end fictionet_proto_dhcp

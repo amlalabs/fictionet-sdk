@@ -4,10 +4,12 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
 public import FictionetProtoDhcp.Groups.dhcp_chunk_rem
 public import FictionetProtoDhcp.Groups.dhcp_dp_idx
-public import FictionetProtoDhcp.Groups.dhcp_relax
+public import FictionetProtoDhcp.Groups.dhcp_dp_prefix_loop
 public import FictionetProtoDhcp.Groups.dhcp_DpWin
-public import FictionetProtoDhcp.Groups.dhcp_expand_long_loop
-@[expose] public section
+public import FictionetProtoDhcp.Groups.dhcp_find_win_loop
+public import FictionetProtoDhcp.Groups.dhcp_find_prev_loop0
+public import FictionetProtoDhcp.Groups.dhcp_finish_alloc
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -108,55 +110,5 @@ def dhcp.try_pack_with_skip
     let (alloc_f3, alloc_s3) ←
       dhcp.finish_alloc options skip cur f_cap s_cap alloc_f2 alloc_s2
     ok (true, alloc_f3, alloc_s3)
-
-/-- [fictionet_proto_dhcp::dhcp::pack_overload]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[rust_loop]
-def dhcp.pack_overload_loop
-  (options : Slice dhcp.OptionEntry) (f_cap : Std.Usize) (s_cap : Std.Usize)
-  (need : Std.Usize) (alloc_f : Array Std.U8 256#usize)
-  (alloc_s : Array Std.U8 256#usize) (n : Std.Usize) (k : Std.Usize) :
-  Result (Bool × (Array Std.U8 256#usize) × (Array Std.U8 256#usize))
-  := do
-  if k < n
-  then
-    let oe ← Slice.index_usize options k
-    let i ← dhcp.chunk_rem oe.len
-    let i1 ← f_cap + s_cap
-    let i2 ← i1 - 4#usize
-    if (oe.code != 52#u8) && (i <= i2)
-    then
-      let (b, alloc_f1, alloc_s1) ←
-        dhcp.try_pack_with_skip options k f_cap s_cap need alloc_f alloc_s
-      if b
-      then ok (true, alloc_f1, alloc_s1)
-      else
-        let k1 ← k + 1#usize
-        dhcp.pack_overload_loop options f_cap s_cap need alloc_f1 alloc_s1 n k1
-    else
-      let k1 ← k + 1#usize
-      dhcp.pack_overload_loop options f_cap s_cap need alloc_f alloc_s n k1
-  else ok (false, alloc_f, alloc_s)
-partial_fixpoint
-
-/-- [fictionet_proto_dhcp::dhcp::pack_overload]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-def dhcp.pack_overload
-  (options : Slice dhcp.OptionEntry) (f_cap : Std.Usize) (s_cap : Std.Usize)
-  (need : Std.Usize) (alloc_f : Array Std.U8 256#usize)
-  (alloc_s : Array Std.U8 256#usize) :
-  Result (Bool × (Array Std.U8 256#usize) × (Array Std.U8 256#usize))
-  := do
-  let n := Slice.len options
-  let (b, alloc_f1, alloc_s1) ←
-    dhcp.try_pack_with_skip options n f_cap s_cap need alloc_f alloc_s
-  if b
-  then ok (true, alloc_f1, alloc_s1)
-  else
-    if (f_cap < 2#usize) || (s_cap < 2#usize)
-    then ok (false, alloc_f1, alloc_s1)
-    else
-      dhcp.pack_overload_loop options f_cap s_cap need alloc_f1 alloc_s1 n
-        0#usize
 
 end fictionet_proto_dhcp

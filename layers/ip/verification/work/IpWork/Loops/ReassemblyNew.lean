@@ -1,6 +1,7 @@
 import FictionetLayerIpCounted.reasm_HEAD
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.reasm_Reassembly_new_loop
 
 /-! # Initialization rounds
 

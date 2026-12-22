@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Label
-@[expose] public section
+public import FictionetProtoKeys.Groups.keys_Label_Insts_CoreCmpPartialEqLabel_eq
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

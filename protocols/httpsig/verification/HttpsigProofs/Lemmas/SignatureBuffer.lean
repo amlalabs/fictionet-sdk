@@ -2,6 +2,7 @@ module
 
 public import HttpsigProofs.Lemmas.Copy
 public import FictionetProtoHttpsig.Groups.signature_append
+import all FictionetProtoHttpsig.Groups.signature_append
 
 @[expose] public section
 

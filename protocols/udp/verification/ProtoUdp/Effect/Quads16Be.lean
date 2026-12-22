@@ -4,6 +4,8 @@ public import FictionetProtoUdp.Groups.datagram_quad_be
 public import ProtoUdp.Effect.QuadBe
 import Library
 import PzProofs
+public import FictionetProtoUdp.Groups.datagram_quads16_be
+import all FictionetProtoUdp.Groups.datagram_quads16_be
 
 /-! # `datagram::quads16_be`, the one place proofs read it
 

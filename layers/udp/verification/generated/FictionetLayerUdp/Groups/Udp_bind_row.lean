@@ -4,13 +4,11 @@ public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
-public import FictionetLayerUdp.Groups.ephemeral_draw
-public import FictionetLayerUdp.Groups.WaitV6
+public import FictionetLayerUdp.Groups.Socket_bind
+public import FictionetLayerUdp.Groups.Socket_check_source
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.port_family
-public import FictionetLayerUdp.Groups.Udp_bind_invalid
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -67,59 +65,5 @@ def Udp.bind_row
         self.addresses
     let t := row_mut_back (some s2)
     ok (outcome, { self with rows := t })
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::bind_at]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-def Udp.bind_at
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  («at» : Std.Usize)
-  (req : fictionet_interface_datagrams_with_ports.BindRequest) :
-  Result (fictionet_interface_datagrams_with_ports.BindOutcome × (Udp M
-    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  let o ← Udp.bind_invalid memoryMemoryInst self req
-  match o with
-  | none =>
-    let o1 ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row 
-        self.rows «at»
-    match o1 with
-    | none =>
-      ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
-        fictionet_interface_datagrams_with_ports.BindRefusal.TableFull, self)
-    | some s =>
-      if s.port != 0#u16
-      then
-        ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
-          fictionet_interface_datagrams_with_ports.BindRefusal.TableFull, self)
-      else
-        if req.port = 0#u16
-        then
-          let rand ← ephemeral_draw self.ephemeral_key self.ephemeral_binds
-          let i ← lift (core.num.U64.wrapping_add self.ephemeral_binds 1#u64)
-          let o2 ←
-            Udp.select_ephemeral memoryMemoryInst
-              { self with ephemeral_binds := i } req.address req.remote rand
-          match o2 with
-          | none =>
-            ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
-              fictionet_interface_datagrams_with_ports.BindRefusal.NoEphemeralPort,
-              { self with ephemeral_binds := i })
-          | some port =>
-            Udp.bind_row memoryMemoryInst { self with ephemeral_binds := i }
-              «at» { req with port }
-        else
-          let b ← Udp.port_overlaps memoryMemoryInst self req
-          if b
-          then
-            ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
-              fictionet_interface_datagrams_with_ports.BindRefusal.InUse, self)
-          else Udp.bind_row memoryMemoryInst self «at» req
-  | some why =>
-    ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused why, self)
 
 end fictionet_layer_udp

@@ -6,8 +6,9 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.iface_InterfaceOf_set_ip_addrs_loop
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromAddressRefused_from
 public import FictionetNet.Groups.net_Net
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

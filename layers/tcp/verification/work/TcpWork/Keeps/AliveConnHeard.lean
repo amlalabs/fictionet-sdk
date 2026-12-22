@@ -2,6 +2,7 @@ import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.alive_Conn_forget_keep_alive
 import TcpWork.Keeps.AliveConnArmIdle
 import TcpWork.Keeps.AliveConnForgetKeepAlive
+import FictionetLayerTcpCounted.alive_Conn_heard
 
 /-! # What `alive.Conn.heard` keeps of the row's tables -/
 

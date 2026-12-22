@@ -10,17 +10,17 @@ public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
+public import FictionetLayerTcp.Groups.arrive_Conn_retransmission_allowed
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.seat_syn_iss
-public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
+public import FictionetLayerTcp.Groups.output_Conn_hold
 public import FictionetLayerTcp.Groups.output_Conn_restart_after_idle
-public import FictionetLayerTcp.Groups.output_Conn_window_field
+public import FictionetLayerTcp.Groups.output_Conn_build
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Planned
-public import FictionetLayerTcp.Groups.output_Conn_plan_syn
-@[expose] public section
+public import FictionetLayerTcp.Groups.output_Conn_plan
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

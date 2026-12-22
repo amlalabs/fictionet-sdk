@@ -5,8 +5,8 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_Learns
 public import FictionetCore.Groups.layer_Told
-public import FictionetCore.Groups.layer_Pending
-@[expose] public section
+public import FictionetCore.Groups.layer_Chain
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

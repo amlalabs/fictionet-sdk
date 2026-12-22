@@ -1,8 +1,10 @@
-import FictionetLayerTcpCounted.conn_Timers_NONE
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.Shrinks
 import TcpWork.Keeps.AssembleRunsClear
 import TcpWork.Keeps.ArriveConnCloseRow
+import FictionetLayerTcpCounted.alive_Conn_delete_timed_out
+import FictionetLayerTcpCounted.alive_Conn_flush_and_close
+import FictionetLayerTcpCounted.arrive_Conn_close_row
 
 /-! # What `alive.Conn.flush_and_close` keeps of the row
 

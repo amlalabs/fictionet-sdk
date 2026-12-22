@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_ecn
+import all FictionetLayerTcp.Groups.conn_Conn_set_ecn
 
 /-! # `Conn::set_ecn`, the one place proofs read it
 

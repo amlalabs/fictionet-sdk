@@ -2,13 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
-public import FictionetEngineDhcp.Groups.server_select_Timer
-public import FictionetEngineDhcp.Groups.server_receive_fallback_t2
-public import FictionetEngineDhcp.Groups.server_receive_free
-public import FictionetEngineDhcp.Groups.server_receive_carried
-public import FictionetEngineDhcp.Groups.server_receive_Timers
-public import FictionetEngineDhcp.Groups.server_receive_before
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,105 +28,5 @@ def server.receive.eighths (d : Duration) : Result (Option Std.U64) := do
     let i1 ← 8#u64 * i
     ok (some i1)
   | Duration.Infinity => ok none
-
-/-- [fictionet_engine_dhcp::server::receive::times_ok]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
-def server.receive.times_ok
-  (lease : Duration) (t1 : Option Duration) (t2 : Option Duration) :
-  Result Bool
-  := do
-  let l ← server.receive.eighths lease
-  let (l1, e1) ←
-    match t1 with
-    | none =>
-      do
-      let o ←
-        match l with
-        | none => ok none
-        | some x => do
-                    let i ← x / 2#u64
-                    ok (some i)
-      ok (l, o)
-    | some d => do
-                let e11 ← server.receive.eighths d
-                ok (l, e11)
-  let (l2, e2) ←
-    match t2 with
-    | none =>
-      do
-      let o ←
-        match l1 with
-        | none => ok none
-        | some x => do
-                    let i ← x / 8#u64
-                    let i1 ← i * 7#u64
-                    ok (some i1)
-      ok (l1, o)
-    | some d => do
-                let e21 ← server.receive.eighths d
-                ok (l1, e21)
-  let b ← server.receive.before e1 e2
-  let b1 ← server.receive.before e2 l2
-  if b && b1
-  then ok true
-  else
-    match l2 with
-    | none =>
-      let b2 ← match e1 with
-                 | none => ok true
-                 | some _ => ok false
-      let b3 ← match e2 with
-                 | none => ok true
-                 | some _ => ok false
-      ok (b2 && b3)
-    | some _ => ok false
-
-/-- [fictionet_engine_dhcp::server::receive::timers_fit]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
-def server.receive.timers_fit
-  (lease : Duration) (a : server.select.Timer) (b : server.select.Timer)
-  (carry1 : Bool) (carry2 : Bool) :
-  Result (Option server.receive.Timers)
-  := do
-  let (o, b1) ←
-    match a.value with
-    | none => ok (none, true)
-    | some _ => ok (a.value, false)
-  if carry1 && b1
-  then ok none
-  else
-    let (o1, b2) ←
-      match b.value with
-      | none => ok (none, true)
-      | some _ => ok (b.value, false)
-    if carry2 && b2
-    then ok none
-    else
-      let t1 ← server.receive.carried carry1 { a with value := o }
-      let t2 ← server.receive.carried carry2 { b with value := o1 }
-      let b3 ← server.receive.times_ok lease t1 t2
-      if b3
-      then ok (some { t1, t2 })
-      else
-        let b4 ← server.receive.free { a with value := o }
-        let u1 ←
-          if carry1 && b4
-          then
-            do
-            let d ←
-              server.receive.fallback_t1 lease carry2 { b with value := o1 }
-            ok (some d)
-          else ok t1
-        let b5 ← server.receive.free { b with value := o1 }
-        let u2 ←
-          if carry2 && b5
-          then do
-               let d ← server.receive.fallback_t2 lease u1
-               ok (some d)
-          else ok t2
-        let b6 ← server.receive.times_ok lease u1 u2
-        if b6
-        then ok (some { t1 := u1, t2 := u2 })
-        else ok none
 
 end fictionet_engine_dhcp

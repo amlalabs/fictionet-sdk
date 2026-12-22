@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.BareIngress
 import LinkLayer.Effect.Advance
 import AddressOctets
+import FictionetStack.Groups.Stack_deliver_frame_eth
 
 /-! # The Ethernet ingress uses the general stack arrival
 

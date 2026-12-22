@@ -4,6 +4,7 @@ import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Seq.Max64
 import Library
+import FictionetLayerTcp.Groups.alive_Conn_set_fin_timeout
 
 /-! The orphan deadline that arms on entry to FIN-WAIT-2. -/
 

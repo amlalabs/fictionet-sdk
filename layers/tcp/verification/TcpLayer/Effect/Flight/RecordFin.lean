@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Flight.InitializeCapacity
 import TcpLayer.Effect.Flight.CancelRetry
+import FictionetLayerTcp.Groups.flight_Flight_record_fin
 
 /-! The committed FIN packet updates its own history and consumes its pending
 repair. A FIN which finishes a selective repair clears the retry interval. -/

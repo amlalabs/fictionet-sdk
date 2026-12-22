@@ -1,5 +1,10 @@
 import FictionetLayerTcp.Groups.user_invalid_remote
 import TcpLayer.Effect.Conn.DeviceMss
+import FictionetLayerTcp.Groups.Tcp_host_open_active
+import FictionetLayerTcp.Groups.user_Conn_open_active
+import FictionetLayerTcp.Groups.user_Conn_open_active_on_device
+import FictionetLayerTcp.Groups.user_Conn_open_active_refusal
+import FictionetLayerTcp.Groups.user_Conn_open_active_with_mtu
 
 /-! # `Tcp::host_open_active`, the one place proofs read it
 

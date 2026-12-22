@@ -7,7 +7,7 @@ public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpData
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.upper_Transports
 public import FictionetStack.Groups.upper_pull_udp_once
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

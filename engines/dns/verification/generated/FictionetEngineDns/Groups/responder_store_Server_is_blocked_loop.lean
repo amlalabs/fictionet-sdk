@@ -2,20 +2,14 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetEngineDns.Groups.zones_same_label
-public import FictionetEngineDns.Groups.responder_resolve_Full
-public import FictionetEngineDns.Groups.responder_resolve_Step
-public import FictionetEngineDns.Groups.responder_write_AnyAnswer
+public import FictionetEngineDns.Groups.zones_below
 public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
-public import FictionetEngineDns.Groups.responder_Ask
 public import FictionetEngineDns.Groups.responder_BlockedRow
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_store_Server_octets
-public import FictionetEngineDns.Groups.responder_resolve_Server_negative
-public import FictionetEngineDns.Groups.responder_write_NXDOMAIN
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -109,63 +103,5 @@ def responder.store.Server.is_blocked
     self.arenas.zones self.arenas.records self.arenas.blocked
     self.arenas.octets self.arenas.stage self.arenas.sections self.scratch x a
     rows 0#usize
-
-/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::nxdomain]:
-    Source: 'engines/dns/src/responder/resolve.rs' -/
-def responder.resolve.Server.nxdomain
-  {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
-  {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
-  {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
-  Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
-  Clause0_Sections)
-  (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
-  Clause0_Octets Clause0_Stage Clause0_Sections)
-  (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize)
-  (len : Std.Usize) (ask : responder.Ask) :
-  Result ((core.result.Result responder.resolve.Step responder.resolve.Full) ×
-    (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
-    Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
-  := do
-  let s ←
-    MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
-  let b ← responder.store.Server.is_blocked MemoryInst self s «at»
-  if b
-  then
-    let (r, self1, reply1) ←
-      responder.resolve.Server.negative MemoryInst self
-        { reply with blocked := true } z responder.write.NXDOMAIN
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok responder.resolve.Step.Done, self1, reply1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          responder.resolve.Step (core.convert.FromSame responder.resolve.Full)
-          residual
-      ok (r1, self1, reply1)
-  else
-    let b1 ←
-      match ask with
-      | responder.Ask.Never => ok false
-      | responder.Ask.Missing => ok true
-    if b1
-    then
-      ok (core.result.Result.Ok (responder.resolve.Step.Missing «at» len),
-        self, reply)
-    else
-      let (r, self1, reply1) ←
-        responder.resolve.Server.negative MemoryInst self reply z
-          responder.write.NXDOMAIN
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok responder.resolve.Step.Done, self1, reply1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            responder.resolve.Step (core.convert.FromSame
-            responder.resolve.Full) residual
-        ok (r1, self1, reply1)
 
 end fictionet_engine_dns

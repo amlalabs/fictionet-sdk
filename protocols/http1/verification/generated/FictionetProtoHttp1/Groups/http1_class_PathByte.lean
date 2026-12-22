@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-public import FictionetProtoHttp1.Groups.http1_class_PATH
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_class_is_path_byte
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::PathByte]
     Source: 'protocols/http1/src/http1/class.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.class.PathByte := Unit
 
 /-- [fictionet_proto_http1::http1::class::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::class::PathByte}::has]:
@@ -34,7 +34,7 @@ def http1.class.PathByte.Insts.Fictionet_codecAsciiClass.has
 
 /-- Trait implementation: [fictionet_proto_http1::http1::class::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::class::PathByte}]
     Source: 'protocols/http1/src/http1/class.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.class.PathByte.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class http1.class.PathByte := {
   has := http1.class.PathByte.Insts.Fictionet_codecAsciiClass.has

@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Shared
+import all FictionetEngineHttp1.Groups.rules_RULE_WRITES
 @[expose] public section
 
 /-! # Effect lemma for `Http1.fits` -/

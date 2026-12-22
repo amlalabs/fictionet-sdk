@@ -2,15 +2,15 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseBytewise_run_loop
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_end
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_next
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_opt_present
 public import FictionetProtoDns.Groups.dns_message_Stage
-public import FictionetEngineDns.Groups.responder_read_Opt
-public import FictionetEngineDns.Groups.responder_read_be16
+public import FictionetEngineDns.Groups.responder_read_Query
+public import FictionetEngineDns.Groups.responder_read_start
 public import FictionetEngineDns.Groups.responder_read_take
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

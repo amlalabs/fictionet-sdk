@@ -2,6 +2,7 @@ import IpWork.V4TimeoutCapacity
 import IpWork.ReadV4
 import FictionetLayerIpCounted.v4_report
 import FictionetLayerIpCounted.v4_taken
+import FictionetLayerIpCounted.v4_refused
 
 /-! # Work of composed calls under the actual input and table sizes -/
 

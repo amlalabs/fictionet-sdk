@@ -6,11 +6,12 @@ public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_name_size_loop
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Walk
-public import FictionetProtoDns.Groups.dns_message_DataRule_name_taken
+public import FictionetProtoDns.Groups.dns_message_Walk_take_name
 public import FictionetProtoDns.Groups.dns_message_DataRule_at_name
-public import FictionetProtoDns.Groups.dns_message_Bitmaps_whole
-public import FictionetProtoDns.Groups.dns_message_Tail
-@[expose] public section
+public import FictionetProtoDns.Groups.dns_message_Walk_octets_loop
+public import FictionetProtoDns.Groups.dns_message_Walk_done
+public import FictionetProtoDns.Groups.dns_message_Walk_new
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

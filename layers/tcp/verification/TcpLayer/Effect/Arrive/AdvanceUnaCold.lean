@@ -2,6 +2,8 @@ import FictionetLayerTcp.Groups.congestion_icbrt_loop
 import Library
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Seq.Min64
+import FictionetLayerTcp.Groups.arrive_Conn_advance_una_cold
+import FictionetLayerTcp.Groups.arrive_Conn_advance_una_cubic
 
 /-! # `Conn::advance_una_cold`, the one place proofs read it
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_InvalidHandle_Insts_CoreCmpPartialEqInvalidHandle_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def sockets.InvalidHandle.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::InvalidHandle}]
     Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.InvalidHandle.Insts.CoreCmpEq : core.cmp.Eq sockets.InvalidHandle
   := {
   partialEqInst := sockets.InvalidHandle.Insts.CoreCmpPartialEqInvalidHandle

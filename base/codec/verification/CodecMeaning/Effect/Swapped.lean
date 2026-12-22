@@ -1,6 +1,7 @@
 module
 
 public import FictionetCodec.Groups.checksum_swapped
+import all FictionetCodec.Groups.checksum_swapped
 
 /-! # `checksum::swapped`, the one place proofs read it
 

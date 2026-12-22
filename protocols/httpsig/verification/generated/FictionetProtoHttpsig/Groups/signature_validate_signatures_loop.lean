@@ -5,7 +5,7 @@ public import FictionetProtoHttpsig.Groups.sf_Truth
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_NONE
 public import FictionetProtoHttpsig.Groups.signature_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -55,7 +55,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::validate_signatures]:
     Source: 'protocols/httpsig/src/signature.rs' -/
-@[reducible]
+@[expose, reducible]
 def signature.validate_signatures
   (nodes : Slice sf.Node) (member : Std.Usize) :
   Result (core.result.Result Unit signature.Error)

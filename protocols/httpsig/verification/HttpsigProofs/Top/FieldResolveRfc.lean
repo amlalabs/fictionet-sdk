@@ -4,6 +4,15 @@ public import HttpsigProofs.Top.CombineRfc
 public import HttpsigProofs.Lemmas.SignatureDerived
 import all HttpsigProofs.Top.CombineRfc
 import all HttpsigProofs.Lemmas.FieldNormalization
+import all FictionetProtoHttpsig.Groups.signature_BS
+import all FictionetProtoHttpsig.Groups.signature_Derived
+import all FictionetProtoHttpsig.Groups.signature_Field
+import all FictionetProtoHttpsig.Groups.signature_KEY
+import all FictionetProtoHttpsig.Groups.signature_REQ
+import all FictionetProtoHttpsig.Groups.signature_SF
+import all FictionetProtoHttpsig.Groups.signature_TR
+import all FictionetProtoHttpsig.Groups.signature_span
+import all FictionetProtoHttpsig.Groups.signature_value_write_field
 
 /-! # An HTTP field component against `SignatureBase.resolve` (RFC 9421 §2.1, §2.5)
 

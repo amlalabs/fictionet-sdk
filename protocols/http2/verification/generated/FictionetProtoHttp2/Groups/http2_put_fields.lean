@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp2.Groups.http2_Error
-public import FictionetProtoHttp2.Groups.http2_Dependency
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,17 +52,5 @@ def http2.put_fields
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame http2.Error) residual
     ok (r1, fields, len)
-
-/-- [fictionet_proto_http2::http2::put_dependency]:
-    Source: 'protocols/http2/src/http2.rs' -/
-def http2.put_dependency
-  (fields : Array Std.U8 8#usize) (len : Std.Usize)
-  (dependency : http2.Dependency) :
-  Result ((core.result.Result Unit http2.Error) × (Array Std.U8 8#usize) ×
-    Std.Usize)
-  := do
-  let a ← http2.Dependency.pz_write dependency
-  let s ← lift (Array.to_slice a)
-  http2.put_fields fields len s
 
 end fictionet_proto_http2

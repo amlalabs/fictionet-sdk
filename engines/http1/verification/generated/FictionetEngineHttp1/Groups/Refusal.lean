@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetEngineHttp1.Groups.Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,14 +36,14 @@ def Refusal.Insts.CoreCloneClone.clone (self : Refusal) : Result Refusal := do
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Refusal}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Refusal.Insts.CoreCloneClone : core.clone.Clone Refusal := {
   clone := Refusal.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::Refusal}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Refusal.Insts.CoreMarkerCopy : core.marker.Copy Refusal := {
   cloneInst := Refusal.Insts.CoreCloneClone
 }

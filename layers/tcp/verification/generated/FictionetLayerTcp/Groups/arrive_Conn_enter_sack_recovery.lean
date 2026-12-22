@@ -13,13 +13,13 @@ public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
-public import FictionetLayerTcp.Groups.congestion_cubic_ssthresh
+public import FictionetLayerTcp.Groups.congestion_cubic_on_loss
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.arrive_Conn_init_recovery_budget
 public import FictionetLayerTcp.Groups.arrive_Conn_cap_successive_loss
-public import FictionetLayerTcp.Groups.assemble_lost_edge_loop
-@[expose] public section
+public import FictionetLayerTcp.Groups.assemble_Runs_lost_edge
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

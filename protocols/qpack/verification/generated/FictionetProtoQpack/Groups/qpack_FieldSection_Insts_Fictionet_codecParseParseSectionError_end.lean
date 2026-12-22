@@ -5,7 +5,9 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_Section
 public import FictionetProtoQpack.Groups.qpack_Reading
-@[expose] public section
+public import FictionetProtoQpack.Groups.qpack_Reading_Insts_CoreCmpPartialEqReading_eq
+public import FictionetProtoQpack.Groups.qpack_FieldSection
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

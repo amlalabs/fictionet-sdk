@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_Field
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_x509
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Field}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Field.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Field := {
 }

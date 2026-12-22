@@ -4,6 +4,9 @@ public import FictionetProtoUdp.Groups.datagram_quad_be
 public import ProtoUdp.Effect.QuadBe
 public import ProtoUdp.Effect.Quads16Be
 import Library
+public import FictionetProtoUdp.Groups.datagram_pseudo_sum
+import all FictionetProtoUdp.Groups.datagram_PROTOCOL
+import all FictionetProtoUdp.Groups.datagram_pseudo_sum
 
 /-! # `datagram::pseudo_sum`, the one place proofs read it
 

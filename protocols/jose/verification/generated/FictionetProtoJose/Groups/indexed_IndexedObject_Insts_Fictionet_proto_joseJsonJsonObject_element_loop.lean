@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoJson.Groups.Node_first_child
 public import FictionetProtoJson.Groups.Node_next_sibling
 public import FictionetProtoJose.Groups.indexed_IndexedObject
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

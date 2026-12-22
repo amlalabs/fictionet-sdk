@@ -5,10 +5,10 @@ public import FictionetProtoTls.Groups.tls_wire_List
 public import FictionetProtoTls.Groups.tls_wire_Reader
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
-public import FictionetProtoTls.Groups.tls_wire_Writer
+public import FictionetProtoTls.Groups.tls_wire_Reader_list_of
 public import FictionetProtoTls.Groups.U16_Insts_Fictionet_proto_tlsTlsWireWire_read_from
 public import FictionetProtoTls.Groups.tls_pairs
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

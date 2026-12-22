@@ -11,7 +11,7 @@ public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Origin
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

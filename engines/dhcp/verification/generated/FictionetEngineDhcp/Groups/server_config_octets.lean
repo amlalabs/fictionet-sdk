@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
-public import FictionetEngineDhcp.Groups.server_select_Draft
-public import FictionetEngineDhcp.Groups.server_select_ENTRIES_MAX
-public import FictionetEngineDhcp.Groups.server_select_Context
-public import FictionetEngineDhcp.Groups.server_select_Pick
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,31 +28,5 @@ def server.config.octets
   let i ← span.start + span.length
   core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
     Std.U8) arena { start := span.start, «end» := i }
-
-/-- [fictionet_engine_dhcp::server::select::push_pick]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
-def server.select.push_pick
-  (draft : server.select.Draft) (ctx : server.select.Context) (code : Std.U8)
-  (pick : server.select.Pick) :
-  Result (Bool × server.select.Draft)
-  := do
-  match pick with
-  | server.select.Pick.Nothing => ok (true, draft)
-  | server.select.Pick.Configured span =>
-    let s ← server.config.octets ctx.config.values span
-    server.select.Draft.push draft code s
-  | server.select.Pick.Stored start length =>
-    let i ← start + length
-    let s ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ctx.binding.octets
-        { start, «end» := i }
-    server.select.Draft.push draft code s
-  | server.select.Pick.Default length bytes =>
-    let s ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) bytes
-        { «end» := length }
-    server.select.Draft.push draft code s
 
 end fictionet_engine_dhcp

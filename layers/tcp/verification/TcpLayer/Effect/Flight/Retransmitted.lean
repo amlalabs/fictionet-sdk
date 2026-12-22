@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.flight_Flight_replace_groups
 import TcpLayer.Effect.Flight.AppendGroup
 import Library
+import FictionetLayerTcp.Groups.flight_Flight_retransmitted
 
 /-! # `Flight::retransmitted`, the one place proofs read it
 

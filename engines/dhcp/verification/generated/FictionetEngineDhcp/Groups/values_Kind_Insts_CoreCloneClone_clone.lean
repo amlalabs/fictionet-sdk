@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.values_Kind
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def values.Kind.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::values::{impl core::clone::Clone for fictionet_engine_dhcp::values::Kind}]
     Source: 'engines/dhcp/src/values.rs' -/
-@[reducible]
+@[expose, reducible]
 def values.Kind.Insts.CoreCloneClone : core.clone.Clone values.Kind := {
   clone := values.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::values::{impl core::marker::Copy for fictionet_engine_dhcp::values::Kind}]
     Source: 'engines/dhcp/src/values.rs' -/
-@[reducible]
+@[expose, reducible]
 def values.Kind.Insts.CoreMarkerCopy : core.marker.Copy values.Kind := {
   cloneInst := values.Kind.Insts.CoreCloneClone
 }

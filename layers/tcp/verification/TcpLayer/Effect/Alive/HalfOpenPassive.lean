@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
 
 /-! # `Conn::half_open_passive`, the one place proofs read it
 

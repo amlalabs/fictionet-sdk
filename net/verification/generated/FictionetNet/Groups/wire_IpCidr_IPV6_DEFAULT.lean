@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr_from_octets
 public import FictionetNet.Groups.wire_IpAddress
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,10 +28,5 @@ def wire.IpCidr.IPV6_DEFAULT : Result wire.IpCidr :=
   let a := Array.repeat 16#usize 0#u8
   let ia ← core.net.ip_addr.Ipv6Addr.from_octets a
   ok { address := (wire.IpAddress.Ipv6 ia), prefix_len := 0#u8 }
-
-/-- [fictionet_net::iface::types::IPV6_DEFAULT]
-    Source: 'net/src/iface/types.rs' -/
-@[global_simps, irreducible]
-def iface.types.IPV6_DEFAULT : Result wire.IpCidr := wire.IpCidr.IPV6_DEFAULT
 
 end fictionet_net

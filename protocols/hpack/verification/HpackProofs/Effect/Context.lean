@@ -1,6 +1,13 @@
 module
 
 public import HpackProofs.Lemmas.Context
+import all FictionetProtoHpack.Groups.decoder_Decoder_new
+import all FictionetProtoHpack.Groups.decoder_Decoder_put_indexed
+import all FictionetProtoHpack.Groups.decoder_Decoder_set_limit
+import all FictionetProtoHpack.Groups.decoder_Fields_extend_from
+import all FictionetProtoHpack.Groups.decoder_Limits_wide
+import all FictionetProtoHpack.Groups.decoder_STATIC_LAST
+import all FictionetProtoHpack.Groups.decoder_lower
 
 @[expose] public section
 

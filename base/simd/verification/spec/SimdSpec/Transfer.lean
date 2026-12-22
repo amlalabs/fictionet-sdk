@@ -1,6 +1,8 @@
 module
 
 public import FictionetSimd
+import all FictionetSimd.Groups.plain_load
+import all FictionetSimd.Groups.plain_store
 
 @[expose] public section
 

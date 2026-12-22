@@ -7,7 +7,7 @@ public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetNet.Groups.wire_EthernetAddress
 public import FictionetNet.Groups.iface_InterfaceOf_learn_neighbour4
 public import FictionetNet.Groups.net_Net
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

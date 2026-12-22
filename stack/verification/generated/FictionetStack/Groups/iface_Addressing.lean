@@ -2,15 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
-public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.entropy_Stream
-public import FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.given_GivenAddrs
 public import FictionetLayerIp.Groups.given_GivenRoutes
 public import FictionetLayerIp.Groups.routes_Route4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,39 +51,5 @@ structure iface.context.Context where
 def iface.Addressing.Insts.CoreCloneClone.clone
   (self : iface.Addressing) : Result iface.Addressing := do
   ok self
-
-/-- [fictionet_stack::iface::context::{impl core::clone::Clone for fictionet_stack::iface::context::Context}::clone]:
-    Source: 'stack/src/iface/context.rs'
-    Visibility: public -/
-def iface.context.Context.Insts.CoreCloneClone.clone
-  (self : iface.context.Context) : Result iface.context.Context := do
-  let a ← iface.Addressing.Insts.CoreCloneClone.clone self.addressing
-  let i ← lift (core.clone.impls.CloneU32.clone self.device_ip_mtu)
-  let s ←
-    fictionet_core.entropy.Stream.Insts.CoreCloneClone.clone
-      fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-      self.ports
-  let ga ←
-    fictionet_layer_ip.given.GivenAddrs.Insts.CoreCloneClone.clone
-      self.given_addrs
-  let gr ←
-    fictionet_layer_ip.given.GivenRoutes.Insts.CoreCloneClone.clone
-      self.given_routes
-  ok
-    {
-      addressing := a,
-      device_ip_mtu := i,
-      ports := s,
-      given_addrs := ga,
-      given_routes := gr
-    }
-
-/-- Trait implementation: [fictionet_stack::iface::context::{impl core::clone::Clone for fictionet_stack::iface::context::Context}]
-    Source: 'stack/src/iface/context.rs' -/
-@[reducible]
-def iface.context.Context.Insts.CoreCloneClone : core.clone.Clone
-  iface.context.Context := {
-  clone := iface.context.Context.Insts.CoreCloneClone.clone
-}
 
 end fictionet_stack

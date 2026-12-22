@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_Words
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

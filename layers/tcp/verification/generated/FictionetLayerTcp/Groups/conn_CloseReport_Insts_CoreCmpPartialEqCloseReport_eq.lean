@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_CloseReport
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def conn.CloseReport.Insts.CoreCmpPartialEqCloseReport.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::CloseReport> for fictionet_layer_tcp::conn::CloseReport}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.CloseReport.Insts.CoreCmpPartialEqCloseReport : core.cmp.PartialEq
   conn.CloseReport conn.CloseReport := {
   eq := conn.CloseReport.Insts.CoreCmpPartialEqCloseReport.eq

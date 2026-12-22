@@ -6,9 +6,12 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpSendError_from
+public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleUdpSendErrorError_call_once
 public import FictionetNet.Groups.net_view_Udp
 public import FictionetNet.Groups.net_view_SocketsOn
-@[expose] public section
+public import FictionetNet.Groups.net_view_SocketsOn_Insts_CoreOpsDerefDerefMut_deref_mut
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

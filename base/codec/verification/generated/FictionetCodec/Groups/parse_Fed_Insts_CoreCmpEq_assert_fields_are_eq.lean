@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_Insts_CoreCmpPartialEqFed_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,7 +31,7 @@ def parse.Fed.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Fed<T>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Fed.Insts.CoreCmpEq {T : Type _} (corecmpEqInst : core.cmp.Eq T) :
   core.cmp.Eq (parse.Fed T) := {
   partialEqInst := parse.Fed.Insts.CoreCmpPartialEqFed

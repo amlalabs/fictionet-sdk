@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,39 +35,16 @@ def Route.Insts.CoreCloneClone.clone (self : Route) : Result Route := do
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Route}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Route.Insts.CoreCloneClone : core.clone.Clone Route := {
   clone := Route.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Route}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Route.Insts.CoreMarkerCopy : core.marker.Copy Route := {
   cloneInst := Route.Insts.CoreCloneClone
 }
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Route}::is_tcp]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-def Route.is_tcp (self : Route) (key : Std.U64) : Result Bool := do
-  match self with
-  | Route.Udp _ _ => ok false
-  | Route.Tcp own => ok (own = key)
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Route}::same]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-def Route.same (self : Route) (other : Route) : Result Bool := do
-  match self with
-  | Route.Udp «local» remote =>
-    match other with
-    | Route.Udp other_local other_remote =>
-      let b ← Endpoint.same «local» other_local
-      if b
-      then Endpoint.same remote other_remote
-      else ok false
-    | Route.Tcp _ => ok false
-  | Route.Tcp key => Route.is_tcp other key
 
 end fictionet_engine_dns

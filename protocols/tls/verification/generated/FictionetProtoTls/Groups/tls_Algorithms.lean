@@ -2,14 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_pairs
-public import FictionetProtoTls.Groups.tls_write_pairs
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,102 +34,23 @@ def tls.Algorithms.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Algorithms}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Algorithms.Insts.CoreCloneClone : core.clone.Clone tls.Algorithms := {
   clone := tls.Algorithms.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::Algorithms}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Algorithms.Insts.CoreMarkerCopy : core.marker.Copy tls.Algorithms := {
   cloneInst := tls.Algorithms.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Algorithms}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Algorithms.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.Algorithms := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Algorithms> for fictionet_proto_tls::tls::Algorithms}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Algorithms.Insts.CoreCmpPartialEqAlgorithms.eq
-  (self : tls.Algorithms) (other : tls.Algorithms) : Result Bool := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.algorithms other.algorithms
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Algorithms> for fictionet_proto_tls::tls::Algorithms}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Algorithms.Insts.CoreCmpPartialEqAlgorithms : core.cmp.PartialEq
-  tls.Algorithms tls.Algorithms := {
-  eq := tls.Algorithms.Insts.CoreCmpPartialEqAlgorithms.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Algorithms}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Algorithms.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.Algorithms) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Algorithms}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Algorithms.Insts.CoreCmpEq : core.cmp.Eq tls.Algorithms := {
-  partialEqInst := tls.Algorithms.Insts.CoreCmpPartialEqAlgorithms
-  assert_fields_are_eq := tls.Algorithms.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Algorithms}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.Algorithms) : Result Std.Usize := do
-  tls.vector_size self.algorithms.span 2#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Algorithms}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.Algorithms) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_pairs_back) ←
-    tls.write_pairs writer bytes self.algorithms 2#usize 2#usize 65534#usize
-  let back :=
-    fun writer2 => { writer with out := (write_pairs_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Algorithms}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.Algorithms tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.read_pairs reader 2#usize 2#usize 65534#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { algorithms := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.Algorithms (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Algorithms}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.Algorithms := {
-  read_from := tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

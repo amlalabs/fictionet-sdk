@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_datagrams
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Errored<P>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Errored.Insts.CoreMarkerCopy {P : Type _} (coremarkerCopyInst :
   core.marker.Copy P) : core.marker.Copy (Errored P) := {
   cloneInst := Errored.Insts.CoreCloneClone coremarkerCopyInst

@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_CUT
-public import FictionetProtoSsh.Groups.ssh_Boolean
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,19 +34,5 @@ def ssh.byte
     let i1 ← Slice.index_usize source «at»
     let i2 ← «at» + 1#usize
     ok (core.result.Result.Ok (i1, i2))
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::parse]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Boolean.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh.Boolean × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh.byte source «at»
-  match r with
-  | core.result.Result.Ok p =>
-    let (value, at1) := p
-    ok (core.result.Result.Ok ({ value }, at1))
-  | core.result.Result.Err error => ok (core.result.Result.Err error)
 
 end fictionet_proto_ssh

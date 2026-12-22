@@ -1,4 +1,6 @@
 import TcpWork.Calls.OutputConnPlanResend
+import FictionetLayerTcp.Groups.output_Conn_plan_owed
+import FictionetLayerTcpCounted.output_Conn_plan_owed
 
 /-! # Work of `output.Conn.plan_owed`
 

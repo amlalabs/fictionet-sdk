@@ -8,6 +8,7 @@ import TcpWork.Calls.ArriveConnArriveOpenGeneral
 import TcpWork.Calls.ArriveConnAdvanceUna
 import TcpWork.Keeps.ArriveConnAdvanceUna
 import TcpWork.Keeps.ArriveConnTakeWindow
+import FictionetLayerTcpCounted.arrive_Conn_arrive_open
 
 /-! # Work of `arrive.Conn.arrive_open`
 

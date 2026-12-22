@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 import TcpLayer.Effect.Output.FinUnsent
 import Library
+import FictionetLayerTcp.Groups.output_Conn_waits
 
 /-! # `Conn::waits`, the one place proofs read it
 

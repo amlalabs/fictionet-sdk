@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Index
+public import FictionetProtoDhcp.Groups.dhcp_Index_has
 public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.Codes_add
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.server_config_Span
-public import FictionetEngineDhcp.Groups.CATALOG
-public import FictionetEngineDhcp.Groups.values_Kind
-@[expose] public section
+public import FictionetEngineDhcp.Groups.parameter_in
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,74 +43,5 @@ def cover
          ok (covered1, scratch1)
     else ok (covered, scratch1)
   else ok (covered, scratch)
-
-/-- [fictionet_engine_dhcp::covered_codes]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
-@[rust_loop]
-def covered_codes_loop0
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (explicit : Slice Parameter)
-  (index : fictionet_proto_dhcp.dhcp.Index) (scratch : Slice Std.U8)
-  (message : Received B) (vendor : Bool) (covered : Codes) (i : Std.Usize) :
-  Result ((Slice Std.U8) × Codes)
-  := do
-  let i1 := Slice.len explicit
-  if i < i1
-  then
-    let p ← Slice.index_usize explicit i
-    let (covered1, scratch1) ←
-      cover coreconvertAsRefBSliceU8Inst covered index scratch message vendor
-        p.code
-    let i2 ← i + 1#usize
-    covered_codes_loop0 coreconvertAsRefBSliceU8Inst explicit index scratch1
-      message vendor covered1 i2
-  else ok (scratch, covered)
-partial_fixpoint
-
-/-- [fictionet_engine_dhcp::covered_codes]: loop 1:
-    Source: 'engines/dhcp/src/lib.rs' -/
-@[rust_loop]
-def covered_codes_loop1
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (host : Codes) (index : fictionet_proto_dhcp.dhcp.Index)
-  (scratch : Slice Std.U8) (message : Received B) (vendor : Bool)
-  (covered : Codes) (j : Std.Usize) :
-  Result (Codes × (Slice Std.U8))
-  := do
-  let s ← lift (Array.to_slice CATALOG)
-  let i := Slice.len s
-  if j < i
-  then
-    let code ← Array.index_usize CATALOG j
-    let b ← Codes.has host code
-    let (scratch1, covered1) ←
-      if b
-      then
-        do
-        let (covered2, scratch2) ←
-          cover coreconvertAsRefBSliceU8Inst covered index scratch message
-            vendor code
-        ok (scratch2, covered2)
-      else ok (scratch, covered)
-    let j1 ← j + 1#usize
-    covered_codes_loop1 coreconvertAsRefBSliceU8Inst host index scratch1
-      message vendor covered1 j1
-  else ok (covered, scratch)
-partial_fixpoint
-
-/-- [fictionet_engine_dhcp::covered_codes]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def covered_codes
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (explicit : Slice Parameter) (host : Codes)
-  (index : fictionet_proto_dhcp.dhcp.Index) (scratch : Slice Std.U8)
-  (message : Received B) (vendor : Bool) :
-  Result (Codes × (Slice Std.U8))
-  := do
-  let (scratch1, covered) ←
-    covered_codes_loop0 coreconvertAsRefBSliceU8Inst explicit index scratch
-      message vendor Codes.NONE 0#usize
-  covered_codes_loop1 coreconvertAsRefBSliceU8Inst host index scratch1 message
-    vendor covered 0#usize
 
 end fictionet_engine_dhcp

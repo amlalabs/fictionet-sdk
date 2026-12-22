@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetStack.Groups.Upper
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ namespace fictionet_stack
 /-- [fictionet_stack::Upper::too_big_taken]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-@[trait_default]
+@[expose, trait_default]
 def Upper.too_big_taken.default
   {Self : Type _} (self : Self) :
   Result ((Option fictionet_interface_datagrams.TooBig) × Self)

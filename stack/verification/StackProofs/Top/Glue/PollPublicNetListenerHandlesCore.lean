@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
 import StackProofs.Top.Glue.PollPublicFullRangeApplicationsStorage
 import FictionetStack.Groups.sockets_Endpoint
 import FictionetStack.Groups.sockets_tcp_TcpSockets_options
+import FictionetStack.Groups.sockets_tcp_TcpSockets_status
 
 /-! # Core translated TCP socket-table handle, status, and options proofs
 

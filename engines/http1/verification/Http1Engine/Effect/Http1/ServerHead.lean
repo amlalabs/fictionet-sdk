@@ -5,6 +5,7 @@ public import Http1Engine.Effect.Http1.Active
 public import Http1Engine.Effect.Http1.Emit
 public import Http1Engine.Effect.Http1.Insert
 public import Http1Engine.Effect.Http1.ExposeRequestFields
+import all FictionetEngineHttp1.Groups.rules_Http1_server_head
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.server_head` -/

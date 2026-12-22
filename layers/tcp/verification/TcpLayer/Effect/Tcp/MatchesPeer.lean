@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.Match
+import FictionetLayerTcp.Groups.matches_peer
 
 /-! # `matches_peer`, the one place proofs read it
 

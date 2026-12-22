@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Receiving_EMPTY
+import all FictionetLayerTcp.Groups.conn_Receiving_EMPTY
 
 /-! # `Receiving::EMPTY`, the one place proofs read it
 

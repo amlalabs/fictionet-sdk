@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.net_limits_Limits
 public import FictionetNet.Groups.net_limits_Limits_new
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def net.limits.Limits.Insts.CoreDefaultDefault.default
 
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::default::Default for fictionet_net::net::limits::Limits}]
     Source: 'net/src/net/limits.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.limits.Limits.Insts.CoreDefaultDefault : core.default.Default
   net.limits.Limits := {
   default := net.limits.Limits.Insts.CoreDefaultDefault.default

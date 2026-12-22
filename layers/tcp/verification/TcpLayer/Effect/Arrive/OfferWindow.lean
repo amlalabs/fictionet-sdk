@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.ring_Ring_capacity
 import Library
+import FictionetLayerTcp.Groups.arrive_Conn_offer_window
+import FictionetLayerTcp.Groups.conn_Conn_window_offered
 
 /-! # `Conn::offer_window`, the one place proofs read it
 

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Feed_Blanket_feed_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,7 +31,7 @@ structure parse.Feed (Self : Type _) where
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Feed for T}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Feed.Blanket {T : Type _} (BytewiseInst : parse.Bytewise T) :
   parse.Feed T := {
   feed := fun {B : Type} (coreconvertAsRefPSliceU8Inst : core.convert.AsRef B

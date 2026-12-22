@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.net_limits_Limits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::marker::StructuralPartialEq for fictionet_net::net::limits::Limits}]
     Source: 'net/src/net/limits.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.limits.Limits.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.limits.Limits := {
 }

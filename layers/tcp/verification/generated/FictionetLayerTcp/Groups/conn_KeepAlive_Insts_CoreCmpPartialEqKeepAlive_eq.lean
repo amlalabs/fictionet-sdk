@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def conn.KeepAlive.Insts.CoreCmpPartialEqKeepAlive.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::KeepAlive> for fictionet_layer_tcp::conn::KeepAlive}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.KeepAlive.Insts.CoreCmpPartialEqKeepAlive : core.cmp.PartialEq
   conn.KeepAlive conn.KeepAlive := {
   eq := conn.KeepAlive.Insts.CoreCmpPartialEqKeepAlive.eq

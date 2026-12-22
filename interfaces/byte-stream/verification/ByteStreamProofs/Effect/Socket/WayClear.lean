@@ -1,6 +1,7 @@
 module
 
 public import ByteStreamProofs.Effect.Socket.ResultBind
+import all FictionetInterfaceByteStream.Groups.socket_Way_clear_loop_body
 
 @[expose] public section
 

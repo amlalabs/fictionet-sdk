@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +35,7 @@ def http2.SettingList.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::SettingList}]
     Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
+@[expose, reducible]
 def http2.SettingList.Insts.CoreCloneClone : core.clone.Clone http2.SettingList
   := {
   clone := http2.SettingList.Insts.CoreCloneClone.clone
@@ -44,7 +43,7 @@ def http2.SettingList.Insts.CoreCloneClone : core.clone.Clone http2.SettingList
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::SettingList}]
     Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
+@[expose, reducible]
 def http2.SettingList.Insts.CoreMarkerCopy : core.marker.Copy http2.SettingList
   := {
   cloneInst := http2.SettingList.Insts.CoreCloneClone
@@ -52,56 +51,9 @@ def http2.SettingList.Insts.CoreMarkerCopy : core.marker.Copy http2.SettingList
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::SettingList}]
     Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
+@[expose, reducible]
 def http2.SettingList.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.SettingList := {
 }
-
-/-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::SettingList> for fictionet_proto_http2::http2::SettingList}::eq]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.SettingList.Insts.CoreCmpPartialEqSettingList.eq
-  (self : http2.SettingList) (other : http2.SettingList) : Result Bool := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.span
-      other.span
-  if b
-  then ok (self.count = other.count)
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::SettingList> for fictionet_proto_http2::http2::SettingList}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-impl_def http2.SettingList.Insts.CoreCmpPartialEqSettingList :
-  core.cmp.PartialEq http2.SettingList http2.SettingList := {
-  eq := http2.SettingList.Insts.CoreCmpPartialEqSettingList.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    http2.SettingList.Insts.CoreCmpPartialEqSettingList
-}
-
-/-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::SettingList}::assert_fields_are_eq]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.SettingList.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : http2.SettingList) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::SettingList}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.SettingList.Insts.CoreCmpEq : core.cmp.Eq http2.SettingList := {
-  partialEqInst := http2.SettingList.Insts.CoreCmpPartialEqSettingList
-  assert_fields_are_eq :=
-    http2.SettingList.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::SettingList}::new]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.SettingList.new
-  (span : fictionet_codec.parse.Span) (count : Std.Usize) :
-  Result http2.SettingList
-  := do
-  ok { span, count }
 
 end fictionet_proto_http2

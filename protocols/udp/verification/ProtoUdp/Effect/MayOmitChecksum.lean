@@ -2,6 +2,7 @@ module
 
 public import FictionetProtoUdp.Groups.datagram_may_omit_checksum
 import Library
+import all FictionetProtoUdp.Groups.datagram_may_omit_checksum
 
 /-! # `datagram::may_omit_checksum`, the one place proofs read it
 

@@ -3,6 +3,9 @@ module
 public import FictionetProtoJose.Groups.compact_DecodedJws
 public import JoseProofs.Effect.Buffers
 public import JoseProofs.Effect.Codec
+public import FictionetProtoJose.Groups.compact_decode_jws
+import all FictionetProtoJose.Groups.compact_SIGNATURE_BYTES
+import all FictionetProtoJose.Groups.compact_decode_jws
 
 @[expose] public section
 

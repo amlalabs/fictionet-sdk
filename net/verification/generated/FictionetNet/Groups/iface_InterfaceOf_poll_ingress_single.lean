@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.iface_PollIngressSingleResult
+public import FictionetStack.Groups.iface_ingress_InterfaceOf_poll_ingress_single
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.iface_InterfaceOf
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

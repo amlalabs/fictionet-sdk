@@ -2,6 +2,7 @@ module
 
 public import FictionetCodec.Groups.checksum_Internet_of_total
 public import CodecMeaning.Effect.FoldTo16
+import all FictionetCodec.Groups.checksum_Internet_of_total
 
 /-! # `checksum::Internet::of_total`, the one place proofs read it
 

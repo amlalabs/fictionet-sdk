@@ -3,6 +3,7 @@
 //! `mod` items; every struct that derives `FromBytes` gets the block
 //! `fictionet-pz-layout` writes for it, from the same field list the derive
 //! used for the Rust.
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Error};
 use std::path::{Path, PathBuf};
@@ -144,12 +145,16 @@ pub fn lean_path(folder: &Path, module: &str) -> PathBuf {
 /// a stale one when the crate has no derived structs. `translation` is the
 /// crate's raw Aeneas module: the number of `pz_read` definitions in it must
 /// be the number of blocks written, so no struct goes without its theorems.
+/// `files` are the files the translation was split into; the ones that hold a
+/// derived struct's functions are opened here, since these theorems are their
+/// specs.
 /// Returns the file written, if any.
 pub fn deliver(
     folder: &Path,
     krate: &str,
     module: &str,
     translation: &str,
+    files: &BTreeMap<String, String>,
     check: bool,
 ) -> io::Result<Option<PathBuf>> {
     let found = layouts(folder, krate)?;
@@ -186,7 +191,29 @@ pub fn deliver(
         }
         return Ok(None);
     }
-    let text = lean::file(module, &found);
+    let methods: Vec<String> = found
+        .iter()
+        .map(|(path, layout)| {
+            let path = path.strip_prefix(krate).unwrap_or(path);
+            format!("{path}.{}.", layout.name)
+                .trim_start_matches('.')
+                .to_owned()
+        })
+        .collect();
+    let opened: Vec<String> = files
+        .iter()
+        .filter(|(_, text)| {
+            // Aeneas breaks the line after `def` when the name is long.
+            text.split("\ndef").skip(1).any(|declaration| {
+                let name = declaration.trim_start();
+                methods
+                    .iter()
+                    .any(|method| name.starts_with(method.as_str()))
+            })
+        })
+        .map(|(file, _)| file.trim_end_matches(".lean").replace('/', "."))
+        .collect();
+    let text = lean::file(module, &opened, &found);
     if old.as_deref() != Some(text.as_bytes()) {
         if check {
             return Err(Error::other(format!(

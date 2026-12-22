@@ -1,4 +1,7 @@
 import ProtoTcpWork.Calls.SegmentOptionsReceivedGeneral
+import FictionetProtoTcpCounted.segment_be16
+import FictionetProtoTcpCounted.segment_be32
+import FictionetProtoTcpCounted.segment_options_received
 
 /-! # The work of `segment.options_received`
 

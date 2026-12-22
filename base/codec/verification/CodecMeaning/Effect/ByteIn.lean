@@ -2,6 +2,7 @@ module
 
 public import FictionetCodec.Groups.checksum_byte_in
 import Library
+import all FictionetCodec.Groups.checksum_byte_in
 
 /-! # `checksum::byte_in`, the one place proofs read it
 

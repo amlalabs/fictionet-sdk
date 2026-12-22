@@ -2,6 +2,7 @@ import FictionetLayerTcp.Groups.output_next_path_retry_hole_loop
 import TcpLayer.Effect.Flight.RetriesFin
 import TcpLayer.Effect.Flight.RetryAt
 import Library
+import FictionetLayerTcp.Groups.output_Conn_plan_path_retry
 
 /-! # `Conn::plan_path_retry`, the one place proofs read it
 

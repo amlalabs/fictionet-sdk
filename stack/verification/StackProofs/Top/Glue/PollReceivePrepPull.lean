@@ -10,6 +10,11 @@ import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes_loop0
 import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
 import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
 import StackProofs.Effect.Stack.ConfigGen
+import FictionetStack.Groups.Stack_poll_maintenance_now
+import FictionetStack.Groups.Stack_sync6
+import FictionetStack.Groups.iface_InterfaceOf_pull_phase
+import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_pull
+import FictionetLayerUdp.Groups.Udp_next_sender_maybe_deferred
 
 /-! Pull preparation, UDP quiet-check semantics, send-error drain traces, and
 maintenance ordering for the typed poll. -/

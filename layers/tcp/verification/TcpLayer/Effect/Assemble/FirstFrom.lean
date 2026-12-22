@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.assemble_first_from_loop
 public import CoreProofs.Lemmas.Loop.For
 import Library
+import all FictionetLayerTcp.Groups.assemble_first_from_loop
 
 @[expose] public section
 

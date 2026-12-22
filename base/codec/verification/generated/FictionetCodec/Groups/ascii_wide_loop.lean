@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
 public import FictionetCodec.Groups.ascii_WIDE
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -62,60 +62,5 @@ def ascii.wide
     let window1 := to_slice_mut_back s1
     let i ← ascii.wide_loop ClassInst window1 0#usize
     ok (some i)
-
-/-- [fictionet_codec::ascii::leading]: loop 0:
-    Source: 'base/codec/src/ascii.rs'
-    Visibility: public -/
-@[rust_loop]
-def ascii.leading_loop0
-  {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8)
-  (n : Std.Usize) (whole : Bool) (found : Bool) :
-  Result (Std.Usize × Bool)
-  := do
-  if whole
-  then
-    let o ← ascii.wide ClassInst bytes n
-    match o with
-    | none => ascii.leading_loop0 ClassInst bytes n false found
-    | some count =>
-      let n1 ← lift (core.num.Usize.wrapping_add n count)
-      if count = ascii.WIDE
-      then ascii.leading_loop0 ClassInst bytes n1 true found
-      else ascii.leading_loop0 ClassInst bytes n1 false true
-  else ok (n, found)
-partial_fixpoint
-
-/-- [fictionet_codec::ascii::leading]: loop 1:
-    Source: 'base/codec/src/ascii.rs'
-    Visibility: public -/
-@[rust_loop]
-def ascii.leading_loop1
-  {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8)
-  (n : Std.Usize) (going : Bool) :
-  Result Std.Usize
-  := do
-  if going
-  then
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-        n
-    let going1 ← ascii.in_class ClassInst o
-    if going1
-    then
-      let n1 ← lift (core.num.Usize.wrapping_add n 1#usize)
-      ascii.leading_loop1 ClassInst bytes n1 going1
-    else ascii.leading_loop1 ClassInst bytes n going1
-  else ok n
-partial_fixpoint
-
-/-- [fictionet_codec::ascii::leading]:
-    Source: 'base/codec/src/ascii.rs'
-    Visibility: public -/
-def ascii.leading
-  {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8) :
-  Result Std.Usize
-  := do
-  let (n, found) ← ascii.leading_loop0 ClassInst bytes 0#usize true false
-  ascii.leading_loop1 ClassInst bytes n (¬ found)
 
 end fictionet_codec

@@ -2,6 +2,8 @@ import CoreProofs.Lemmas.StorageSliceVec
 import FictionetLayerTcp
 import RfcFormTcpReading
 import StorageLaws
+import FictionetLayerTcp.Groups.Owed
+import FictionetLayerTcp.Groups.memory_Arenas
 
 /-! # What `Tcp::new` asks of what it is given
 

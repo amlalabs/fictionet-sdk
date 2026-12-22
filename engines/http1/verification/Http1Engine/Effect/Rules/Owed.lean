@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Rules.Oldest
+import all FictionetEngineHttp1.Groups.connection_Rules_owed
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.owed` -/

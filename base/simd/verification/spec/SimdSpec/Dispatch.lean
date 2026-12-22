@@ -2,6 +2,17 @@ module
 
 public import SimdSpec.Mask
 public import SimdSpec.Words
+import all FictionetSimd.Groups.dispatch_add_16
+import all FictionetSimd.Groups.dispatch_and_16
+import all FictionetSimd.Groups.dispatch_eq_16
+import all FictionetSimd.Groups.dispatch_lt_16
+import all FictionetSimd.Groups.dispatch_mask
+import all FictionetSimd.Groups.dispatch_or_16
+import all FictionetSimd.Groups.dispatch_shl32_16
+import all FictionetSimd.Groups.dispatch_shr32_16
+import all FictionetSimd.Groups.dispatch_shuffle
+import all FictionetSimd.Groups.dispatch_sub_16
+import all FictionetSimd.Groups.dispatch_subs_16
 
 @[expose] public section
 

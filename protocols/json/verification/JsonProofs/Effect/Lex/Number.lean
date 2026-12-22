@@ -6,6 +6,13 @@ public import JsonProofs.Effect.Lex.Mantissa
 public import JsonProofs.Effect.Lex.Exponent
 public import FictionetProtoJson.Groups.lex_compare_significands_loop
 public import FictionetProtoJson.Groups.lex_number_spelling
+import all FictionetProtoJson.Groups.lex_Exp
+import all FictionetProtoJson.Groups.lex_check_range
+import all FictionetProtoJson.Groups.lex_compare_significands_loop
+import all FictionetProtoJson.Groups.lex_number_spelling
+import all FictionetProtoJson.Groups.lex_scan_number
+public import FictionetProtoJson.Groups.lex_scan_number
+import all FictionetProtoJson.Groups.Document
 
 @[expose] public section
 

@@ -3,14 +3,10 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span_of
-public import FictionetProtoHttp2.Groups.http2_Role
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_Payload
-public import FictionetProtoHttp2.Groups.http2_PutFrame
 public import FictionetProtoHttp2.Groups.http2_put_fields
-public import FictionetProtoHttp2.Groups.http2_Frame_finish_emitter_closure
-public import FictionetProtoHttp2.Groups.http2_Frame_emit_payload
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -114,47 +110,5 @@ def http2.Frame.emit_padding
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               (Slice Std.U8) (core.convert.FromSame http2.Error) residual
           ok (r1, fields, len)
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Frame.emitter
-  (self : http2.Frame) (role : http2.Role) (storage : Slice Std.U8) :
-  Result (core.result.Result http2.PutFrame http2.Error)
-  := do
-  let fields := Array.repeat 8#usize 0#u8
-  let (r, fields1, len) ←
-    http2.Frame.emit_padding self storage fields 0#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, fields2, len1) ←
-      http2.Frame.emit_payload self role storage fields1 len
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (kind, span) := val1
-      match span with
-      | none =>
-        let content ← lift (Array.to_slice (Std.Array.empty Std.U8))
-        http2.Frame.finish_emitter self kind fields2 len1 content val
-      | some span1 =>
-        let o ← fictionet_codec.parse.Span.of span1 storage
-        let r2 ←
-          core.option.Option.ok_or o (http2.Error.Shape
-            fictionet_codec.error.Flaw.Span)
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          http2.Frame.finish_emitter self kind fields2 len1 val2 val
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            http2.PutFrame (core.convert.FromSame http2.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        http2.PutFrame (core.convert.FromSame http2.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      http2.PutFrame (core.convert.FromSame http2.Error) residual
 
 end fictionet_proto_http2

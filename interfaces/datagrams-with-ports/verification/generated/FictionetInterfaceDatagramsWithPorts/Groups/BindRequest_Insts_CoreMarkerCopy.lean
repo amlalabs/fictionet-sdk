@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest_Insts_CoreCloneClone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_datagrams_with_ports
 /-- Trait implementation: [fictionet_interface_datagrams_with_ports::{impl core::marker::Copy for fictionet_interface_datagrams_with_ports::BindRequest}]
     Source: 'interfaces/datagrams-with-ports/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def BindRequest.Insts.CoreMarkerCopy : core.marker.Copy BindRequest := {
   cloneInst := BindRequest.Insts.CoreCloneClone
 }

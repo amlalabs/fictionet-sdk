@@ -3,6 +3,8 @@ module
 public import WireProofs.Effect.Network.Schedule
 public import WireProofs.Effect.Setup.Config
 public import WireProofs.Record.Net
+import all FictionetNetwork.Groups.Network_deliver
+import all FictionetNetwork.Groups.Network_delivery
 
 @[expose] public section
 

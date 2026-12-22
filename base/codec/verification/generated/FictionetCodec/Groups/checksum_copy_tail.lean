@@ -3,10 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_le_quad
 public import FictionetCodec.Groups.checksum_span_at
-public import FictionetCodec.Groups.checksum_add_words_loop
 public import FictionetCodec.Groups.checksum_add_wide
 public import FictionetCodec.Groups.checksum_le_pair
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -70,64 +69,5 @@ def checksum.copy_tail
     | some byte => Slice.update to2 at2 byte
   let i ← checksum.add_wide sum tail1
   ok (i, to3)
-
-/-- [fictionet_codec::checksum::copy_rest]:
-    Source: 'base/codec/src/checksum.rs' -/
-def checksum.copy_rest
-  («from» : Slice Std.U8) («to» : Slice Std.U8) (sum : Std.U64)
-  («at» : Std.Usize) :
-  Result (Std.U64 × (Slice Std.U8))
-  := do
-  let i ← «at» + 8#usize
-  let i1 := Slice.len «from»
-  let (to1, sum1, at1) ←
-    if i <= i1
-    then
-      do
-      let o ← checksum.span_at «from» «at» 32#usize
-      let (to2, sum2, at2) ←
-        match o with
-        | none => ok («to», sum, «at»)
-        | some span =>
-          do
-          let i2 ← «at» + 32#usize
-          let (s, index_mut_back) ←
-            core.slice.index.Slice.index_mut
-              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) «to»
-              { start := «at», «end» := i2 }
-          let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s span
-          let sum3 ← checksum.add_words sum span 4#usize
-          let to3 := index_mut_back s1
-          ok (to3, sum3, i2)
-      let o1 ← checksum.span_at «from» at2 16#usize
-      let (to3, sum3, at3) ←
-        match o1 with
-        | none => ok (to2, sum2, at2)
-        | some span =>
-          do
-          let i2 ← at2 + 16#usize
-          let (s, index_mut_back) ←
-            core.slice.index.Slice.index_mut
-              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) to2
-              { start := at2, «end» := i2 }
-          let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s span
-          let sum4 ← checksum.add_words sum2 span 2#usize
-          let to4 := index_mut_back s1
-          ok (to4, sum4, i2)
-      let o2 ← checksum.span_at «from» at3 8#usize
-      match o2 with
-      | none => ok (to3, sum3, at3)
-      | some span =>
-        let i2 ← at3 + 8#usize
-        let (s, index_mut_back) ←
-          core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) to3
-            { start := at3, «end» := i2 }
-        let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s span
-        let sum4 ← checksum.add_words sum3 span 1#usize
-        let to4 := index_mut_back s1
-        ok (to4, sum4, i2)
-    else ok («to», sum, «at»)
-  checksum.copy_tail «from» to1 sum1 at1
 
 end fictionet_codec

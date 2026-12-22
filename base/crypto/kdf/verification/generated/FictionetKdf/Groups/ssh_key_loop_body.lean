@@ -5,7 +5,7 @@ public import FictionetKdf.Groups.IncrementalHash
 public import FictionetKdf.Groups.put_loop_body
 public import FictionetKdf.Groups.SshKeyUse
 public import FictionetKdf.Groups.SshKeyUse_letter
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

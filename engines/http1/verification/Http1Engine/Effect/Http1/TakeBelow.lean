@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.Shared
 public import Http1Engine.Effect.Core.Octets
+import all FictionetEngineHttp1.Groups.rules_Http1_take_below
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.take_below` -/

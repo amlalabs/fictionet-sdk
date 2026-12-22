@@ -11,6 +11,8 @@ import all Jose.Facts.ProtoSpec
 import all JsonProtoSpec.Rfc
 import all JsonProtoSpec.Lexical
 import all JsonProtoSpec.Grammar
+import all FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
+import all FictionetProtoJson.Groups.decode
 
 /-!
 # Inputs the public JOSE functions accept

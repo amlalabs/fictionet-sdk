@@ -2,23 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.user_CallError
-public import FictionetLayerTcp.Groups.conn_FirstHandoff
-public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
-public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.conn_CloseReport
-public import FictionetLayerTcp.Groups.conn_Reset
-public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_COLD_IW
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
-public import FictionetLayerTcp.Groups.ring_Ring_clear
-public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,104 +32,5 @@ def conn.Timers.NONE : conn.Timers :=
     idle := seq.FAR,
     wake := seq.FAR
   }
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::close_row]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.close_row
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result (conn.Conn B E)
-  := do
-  let f ← flight.Flight.clear self.flight
-  let i ← lift (conn.COLD_DEFERRED ||| conn.COLD_IW)
-  let i1 ← lift (~~~ i)
-  let i2 ← lift (self.incarnation.cold_mask &&& i1)
-  let (r, b) ←
-    match self.reset with
-    | conn.Reset.None => ok (conn.Reset.None, true)
-    | conn.Reset.Owed _ _ _ _ _ _ _ => ok (self.reset, false)
-  ok
-    {
-      self
-        with
-        incarnation :=
-          {
-            self.incarnation
-              with
-              state := conn.State.Closed,
-              ack_owed := false,
-              keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := i2,
-              timers := conn.Timers.NONE,
-              send := { self.incarnation.send with fin := conn.Fin.None },
-              wait_v6 := 0#u64,
-              tw_at_far := false,
-              keep_alive_at := seq.FAR,
-              user_timeout_at := seq.FAR,
-              retrans :=
-                {
-                  self.incarnation.retrans
-                    with
-                    first_handoff := conn.FirstHandoff.None
-                }
-          },
-        owes := (¬ b),
-        changed := true,
-        reset := r,
-        reopen := { from_tw := false, prev_max := seq.CYCLE },
-        flight := f
-    }
-
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::flush_and_close]:
-    Source: 'layers/tcp/src/alive.rs' -/
-def alive.Conn.flush_and_close
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result (conn.Conn B E)
-  := do
-  let r ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.send_buffer
-  let r1 ←
-    assemble.Runs.clear coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self.early
-  let r2 ←
-    assemble.Runs.clear coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self.sacked
-  arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst
-    { self with sacked := r2, send_buffer := r, early := r1 }
-
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::delete_timed_out]:
-    Source: 'layers/tcp/src/alive.rs' -/
-def alive.Conn.delete_timed_out
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (report : conn.CloseReport) :
-  Result (conn.Conn B E)
-  := do
-  alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst
-    {
-      self
-        with
-        incarnation :=
-          {
-            self.incarnation
-              with
-              ended := (some user.CallError.ConnectionTimedOut)
-          },
-        reports := { self.reports with close := report, pending := true }
-    }
 
 end fictionet_layer_tcp

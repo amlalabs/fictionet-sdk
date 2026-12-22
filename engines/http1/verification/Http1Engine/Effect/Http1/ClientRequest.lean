@@ -3,6 +3,7 @@ public import Http1Engine.Effect.Http1.Active
 public import Http1Engine.Effect.Http1.Send
 public import Http1Engine.Effect.Http1.StartRequestBody
 public import Http1Engine.Effect.Http1.EncodeRequest
+import all FictionetEngineHttp1.Groups.rules_Http1_client_request
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.client_request` -/

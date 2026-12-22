@@ -4,6 +4,11 @@ public import FictionetProtoJson.Groups.lex_hex_quad_loop
 public import JsonProofs.Record.Common
 public import JsonProofs.Effect.Lex.Byte
 public import JsonProofs.Effect.Lex.Utf8
+import all FictionetProtoJson.Groups.lex_hex_quad_loop
+import all FictionetProtoJson.Groups.lex_surrogate_pair
+import all FictionetProtoJson.Groups.lex_unicode_escape_spelling
+public import FictionetProtoJson.Groups.lex_surrogate_pair
+public import FictionetProtoJson.Groups.lex_unicode_escape_spelling
 
 @[expose] public section
 

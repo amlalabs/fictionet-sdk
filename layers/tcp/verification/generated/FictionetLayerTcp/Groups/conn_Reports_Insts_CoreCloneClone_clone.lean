@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_CloseReport
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def conn.Reports.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::Reports}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Reports.Insts.CoreCloneClone : core.clone.Clone conn.Reports := {
   clone := conn.Reports.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::Copy for fictionet_layer_tcp::conn::Reports}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Reports.Insts.CoreMarkerCopy : core.marker.Copy conn.Reports := {
   cloneInst := conn.Reports.Insts.CoreCloneClone
 }

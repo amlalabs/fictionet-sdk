@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetPz.Groups.byteorder_U64
 public import FictionetPz.Groups.byteorder_U64_get
 public import FictionetPz.Groups.byteorder_U64_set
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

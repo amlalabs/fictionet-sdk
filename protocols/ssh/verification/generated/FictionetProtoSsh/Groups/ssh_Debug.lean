@@ -2,18 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_fits
-public import FictionetProtoSsh.Groups.ssh_put
 public import FictionetProtoSsh.Groups.ssh_Boolean
-public import FictionetProtoSsh.Groups.ssh_byte
-public import FictionetProtoSsh.Groups.ssh_put_byte
-public import FictionetProtoSsh.Groups.ssh_DEBUG_FIXED
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,158 +37,23 @@ def ssh.Debug.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Debug}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Debug.Insts.CoreCloneClone : core.clone.Clone ssh.Debug := {
   clone := ssh.Debug.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Debug}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Debug.Insts.CoreMarkerCopy : core.marker.Copy ssh.Debug := {
   cloneInst := ssh.Debug.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Debug}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Debug.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Debug := {
 }
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Debug> for fictionet_proto_ssh::ssh::Debug}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Debug.Insts.CoreCmpPartialEqDebug.eq
-  (self : ssh.Debug) (other : ssh.Debug) : Result Bool := do
-  let b ←
-    ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq self.always_display
-      other.always_display
-  if b
-  then
-    let b1 ←
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.message
-        other.message
-    if b1
-    then
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.language
-        other.language
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Debug> for fictionet_proto_ssh::ssh::Debug}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-impl_def ssh.Debug.Insts.CoreCmpPartialEqDebug : core.cmp.PartialEq ssh.Debug
-  ssh.Debug := {
-  eq := ssh.Debug.Insts.CoreCmpPartialEqDebug.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.Debug.Insts.CoreCmpPartialEqDebug
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Debug}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Debug.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.Debug) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Debug}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Debug.Insts.CoreCmpEq : core.cmp.Eq ssh.Debug := {
-  partialEqInst := ssh.Debug.Insts.CoreCmpPartialEqDebug
-  assert_fields_are_eq := ssh.Debug.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Debug}::fits]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
-def ssh.Debug.fits
-  (self : ssh.Debug) : Result (core.result.Result Unit ssh.Error) := do
-  let i ← fictionet_codec.parse.Span.len self.message
-  let i1 ← ssh.DEBUG_FIXED
-  let i2 ← lift (core.num.Usize.saturating_add i1 i)
-  let i3 ← fictionet_codec.parse.Span.len self.language
-  let i4 ← lift (core.num.Usize.saturating_add i2 i3)
-  ssh.fits i4
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Debug}::parse]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Debug.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh.Debug × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh.Boolean.parse source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (always_display, at1) := val
-    let r1 ← ssh.field source at1 ssh.Content.Utf8
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (message, at2) := val1
-      let r2 ← ssh.field source at2 ssh.Content.Language
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let (language, at3) := val2
-        let r3 ← ssh.Debug.fits { always_display, message, language }
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok ({ always_display, message, language },
-            at3))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (ssh.Debug × Std.Usize) (core.convert.FromSame ssh.Error) residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (ssh.Debug × Std.Usize) (core.convert.FromSame ssh.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh.Debug × Std.Usize) (core.convert.FromSame ssh.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh.Debug × Std.Usize) (core.convert.FromSame ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Debug}::write]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Debug.write
-  (self : ssh.Debug) (input : Slice Std.U8) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let r ← ssh.Debug.fits self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, out1) ← ssh.Boolean.write self.always_display out «at»
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (r2, out2) ←
-        ssh.put_field input self.message out1 val ssh.Content.Utf8
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        ssh.put_field input self.language out2 val1 ssh.Content.Language
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame ssh.Error) residual
-        ok (r3, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame ssh.Error) residual
-      ok (r2, out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

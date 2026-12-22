@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Refusal
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def responder.Refusal.Insts.CoreCmpPartialEqRefusal.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Refusal> for fictionet_engine_dns::responder::Refusal}]
     Source: 'engines/dns/src/responder.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
   responder.Refusal responder.Refusal := {
   eq := responder.Refusal.Insts.CoreCmpPartialEqRefusal.eq

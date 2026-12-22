@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Version
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +24,7 @@ noncomputable section
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::reasm::Key}]
     Source: 'layers/ip/src/reasm.rs' -/
-@[reducible]
+@[expose, reducible]
 def reasm.Key.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq reasm.Key := {
 }

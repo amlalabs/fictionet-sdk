@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.wire_Ipv6Cidr
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def wire.IpCidr.Insts.CoreConvertFromIpv6Cidr.from
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<fictionet_net::wire::Ipv6Cidr> for fictionet_net::wire::IpCidr}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpCidr.Insts.CoreConvertFromIpv6Cidr : core.convert.From wire.IpCidr
   wire.Ipv6Cidr := {
   «from» := wire.IpCidr.Insts.CoreConvertFromIpv6Cidr.from

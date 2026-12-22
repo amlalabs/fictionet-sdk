@@ -4,6 +4,11 @@ public import FictionetProtoJose.Groups.jwk_write_key_members
 public import Jose.Facts.Base64
 public import JoseProofs.Effect.Buffers
 import all FictionetProtoJose.Groups.jwk_JWK_SUFFIX
+public import FictionetProtoJose.Groups.jwk_encode_public_jwk
+public import FictionetProtoJose.Groups.jwk_thumbprint
+public import FictionetProtoJose.Groups.jwk_thumbprint_input
+import all FictionetProtoJose.Groups.jwk_encode_public_jwk
+import all FictionetProtoJose.Groups.jwk_thumbprint
 
 @[expose] public section
 

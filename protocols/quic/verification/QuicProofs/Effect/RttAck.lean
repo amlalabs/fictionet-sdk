@@ -1,6 +1,10 @@
 module
 
 public import QuicProofs.Effect.RttProofs
+import all FictionetProtoQuic.Groups.rtt_Newly
+import all FictionetProtoQuic.Groups.rtt_Quic_receive
+import all FictionetProtoQuic.Groups.rtt_Quic_sample_update
+import all FictionetProtoQuic.Groups.rtt_sample
 
 @[expose] public section
 

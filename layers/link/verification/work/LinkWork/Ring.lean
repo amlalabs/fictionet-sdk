@@ -1,5 +1,6 @@
 import LinkWork.Loops.Ring
 import FictionetLayerLinkCounted.after
+import FictionetLayerLinkCounted.Link_pop_owed
 
 /-! # Work of removing an entry from the ring -/
 

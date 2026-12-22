@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_CertificateVerify
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_tls
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateVerify}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CertificateVerify.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.CertificateVerify := {
 }

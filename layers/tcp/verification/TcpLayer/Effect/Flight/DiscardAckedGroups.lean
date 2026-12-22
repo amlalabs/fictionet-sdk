@@ -3,6 +3,7 @@ import CoreProofs.Lemmas.Loop.While
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import TcpLayer.Effect.Flight.ClearGroups
+import FictionetLayerTcp.Groups.flight_Flight_discard_acked_groups_loop
 
 /-! # `Flight::discard_acked_groups`, the one place proofs read it
 

@@ -1,6 +1,7 @@
 module
 
 public import ByteStreamProofs.Effect.Socket.ResultBind
+import all FictionetInterfaceByteStream.Groups.socket_SocketStream_drive
 
 @[expose] public section
 

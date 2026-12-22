@@ -12,6 +12,7 @@ import all JsonProofs.Lemmas.EncoderRoots
 import all JsonProofs.Lemmas.RfcRefinement
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
+import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 

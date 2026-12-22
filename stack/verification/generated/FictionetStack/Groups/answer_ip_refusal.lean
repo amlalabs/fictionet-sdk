@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
+public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
@@ -17,7 +17,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetStack.Groups.IpArena
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoSsh.Groups.ssh_Boolean
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,132 +47,23 @@ def ssh.KexInit.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::KexInit}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.KexInit.Insts.CoreCloneClone : core.clone.Clone ssh.KexInit := {
   clone := ssh.KexInit.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::KexInit}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.KexInit.Insts.CoreMarkerCopy : core.marker.Copy ssh.KexInit := {
   cloneInst := ssh.KexInit.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::KexInit}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.KexInit.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.KexInit := {
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::KexInit> for fictionet_proto_ssh::ssh::KexInit}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.KexInit.Insts.CoreCmpPartialEqKexInit.eq
-  (self : ssh.KexInit) (other : ssh.KexInit) : Result Bool := do
-  if self.reserved = other.reserved
-  then
-    let b ←
-      core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.cookie
-        other.cookie
-    if b
-    then
-      let b1 ←
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-          self.kex_algorithms other.kex_algorithms
-      if b1
-      then
-        let b2 ←
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-            self.server_host_key_algorithms other.server_host_key_algorithms
-        if b2
-        then
-          let b3 ←
-            fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-              self.encryption_client_to_server
-              other.encryption_client_to_server
-          if b3
-          then
-            let b4 ←
-              fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-                self.encryption_server_to_client
-                other.encryption_server_to_client
-            if b4
-            then
-              let b5 ←
-                fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-                  self.mac_client_to_server other.mac_client_to_server
-              if b5
-              then
-                let b6 ←
-                  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-                    self.mac_server_to_client other.mac_server_to_client
-                if b6
-                then
-                  let b7 ←
-                    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-                      self.compression_client_to_server
-                      other.compression_client_to_server
-                  if b7
-                  then
-                    let b8 ←
-                      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-                        self.compression_server_to_client
-                        other.compression_server_to_client
-                    if b8
-                    then
-                      let b9 ←
-                        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-                          self.languages_client_to_server
-                          other.languages_client_to_server
-                      if b9
-                      then
-                        let b10 ←
-                          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-                            self.languages_server_to_client
-                            other.languages_server_to_client
-                        if b10
-                        then
-                          ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq
-                            self.first_kex_packet_follows
-                            other.first_kex_packet_follows
-                        else ok false
-                      else ok false
-                    else ok false
-                  else ok false
-                else ok false
-              else ok false
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::KexInit> for fictionet_proto_ssh::ssh::KexInit}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-impl_def ssh.KexInit.Insts.CoreCmpPartialEqKexInit : core.cmp.PartialEq
-  ssh.KexInit ssh.KexInit := {
-  eq := ssh.KexInit.Insts.CoreCmpPartialEqKexInit.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.KexInit.Insts.CoreCmpPartialEqKexInit
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::KexInit}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.KexInit.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.KexInit) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::KexInit}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.KexInit.Insts.CoreCmpEq : core.cmp.Eq ssh.KexInit := {
-  partialEqInst := ssh.KexInit.Insts.CoreCmpPartialEqKexInit
-  assert_fields_are_eq := ssh.KexInit.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_ssh

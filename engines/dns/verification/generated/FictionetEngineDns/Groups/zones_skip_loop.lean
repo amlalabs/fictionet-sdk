@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.message_octet
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dns::zones::skip]:
     Source: 'engines/dns/src/zones.rs' -/
-@[reducible]
+@[expose, reducible]
 def zones.skip
   (x : Slice Std.U8) (a : Std.Usize) (n : Std.Usize) : Result Std.Usize := do
   zones.skip_loop x n a 0#usize

@@ -3,6 +3,7 @@ import CoreProofs.Lemmas.RowsAgree
 import FictionetCore.Groups.layer_Either
 import FictionetCore.Groups.layer_Pending
 import FictionetStack.Groups.iface_InterfaceOf
+import FictionetCore.Groups.layer_Chain
 
 /-! The shared state at a typed poll step and the corresponding joined call. -/
 

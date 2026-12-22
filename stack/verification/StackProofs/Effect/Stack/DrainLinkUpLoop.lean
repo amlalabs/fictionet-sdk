@@ -5,6 +5,8 @@ import FictionetStack.Groups.next_config_gen
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import StackProofs.Lemmas.StackMemory
+import FictionetStack.Groups.Stack_drain_link_up_loop
+import FictionetStack.Groups.Stack_pull
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack

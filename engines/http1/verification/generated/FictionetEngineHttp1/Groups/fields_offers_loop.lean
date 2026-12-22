@@ -3,10 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
-public import FictionetEngineHttp1.Groups.fields_lower
-public import FictionetEngineHttp1.Groups.fields_Quoting
-public import FictionetEngineHttp1.Groups.fields_name_length_loop
-@[expose] public section
+public import FictionetEngineHttp1.Groups.fields_same_loop
+public import FictionetEngineHttp1.Groups.fields_lists_protocol_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -69,34 +68,5 @@ def fields.offers
   let octets ← HeadInst.octets head
   let count ← HeadInst.fields head
   fields.offers_loop HeadInst head protocol octets count false 0#usize
-
-/-- [fictionet_engine_http1::fields::offers_all]: loop 0:
-    Source: 'engines/http1/src/fields.rs'
-    Visibility: public -/
-@[rust_loop]
-def fields.offers_all_loop
-  {H : Type _} (HeadInst : fields.Head H) (head : H) (value : Slice Std.U8)
-  (all : Bool) («from» : Std.Usize) :
-  Result Bool
-  := do
-  let i := Slice.len value
-  if all && («from» <= i)
-  then
-    let m ← fields.member value «from»
-    let s ← fields.part value m.start m.end
-    let b ← fields.offers HeadInst head s
-    fields.offers_all_loop HeadInst head value ((m.start >= m.end) || b) m.next
-  else ok all
-partial_fixpoint
-
-/-- [fictionet_engine_http1::fields::offers_all]:
-    Source: 'engines/http1/src/fields.rs'
-    Visibility: public -/
-@[reducible]
-def fields.offers_all
-  {H : Type _} (HeadInst : fields.Head H) (head : H) (value : Slice Std.U8) :
-  Result Bool
-  := do
-  fields.offers_all_loop HeadInst head value true 0#usize
 
 end fictionet_engine_http1

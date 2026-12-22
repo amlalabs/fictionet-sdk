@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_select_Pick
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def server.select.Pick.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::clone::Clone for fictionet_engine_dhcp::server::select::Pick}]
     Source: 'engines/dhcp/src/server/select.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.select.Pick.Insts.CoreCloneClone : core.clone.Clone
   server.select.Pick := {
   clone := server.select.Pick.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def server.select.Pick.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::marker::Copy for fictionet_engine_dhcp::server::select::Pick}]
     Source: 'engines/dhcp/src/server/select.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.select.Pick.Insts.CoreMarkerCopy : core.marker.Copy
   server.select.Pick := {
   cloneInst := server.select.Pick.Insts.CoreCloneClone

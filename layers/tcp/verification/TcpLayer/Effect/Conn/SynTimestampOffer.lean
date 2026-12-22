@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
+import all FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 
 /-! # `Conn::syn_timestamp_offer`, the one place proofs read it
 

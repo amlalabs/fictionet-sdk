@@ -5,8 +5,7 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Acquiring
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -129,90 +128,5 @@ def Ip.addrs_valid
   := do
   let ok1 ← Ip.addrs_valid_loop0 addrs4 true 0#usize
   Ip.addrs_valid_loop1 addrs6 ok1 0#usize
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::add4]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.add4
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cidr : Cidr4) :
-  Result (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  let (places, as_mut_back) ←
-    memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut
-      self.v4
-  let i := Slice.len places
-  let (i1, _) := self.address_limits
-  if (self.v4_len >= i) || (self.v4_len >= i1)
-  then let t := as_mut_back places
-       ok (false, { self with v4 := t })
-  else
-    let kept ← Slice.index_usize places self.v4_len
-    let places1 ← Slice.update places self.v4_len cidr
-    let after ← self.v4_len + 1#usize
-    let s ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4) places1
-        { «end» := after }
-    let s1 ← lift (Array.to_slice (Std.Array.empty Cidr6))
-    let b ← Ip.addrs_valid memoryMemoryInst s s1
-    if b
-    then
-      let t := as_mut_back places1
-      ok (true, { self with v4 := t, v4_len := after })
-    else
-      let places2 ← Slice.update places1 self.v4_len kept
-      let t := as_mut_back places2
-      ok (false, { self with v4 := t })
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::add6]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.add6
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cidr : Cidr6) :
-  Result (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  let s ← lift (Array.to_slice (Std.Array.empty Cidr4))
-  let s1 ← lift (Array.to_slice (Array.make 1#usize [ cidr ]))
-  let b ← Ip.addrs_valid memoryMemoryInst s s1
-  if b
-  then
-    let (places, as_mut_back) ←
-      memoryMemoryInst.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut
-        self.v6
-    let i := Slice.len places
-    let (_, i1) := self.address_limits
-    if (self.v6_len >= i) || (self.v6_len >= i1)
-    then let t := as_mut_back places
-         ok (false, { self with v6 := t })
-    else
-      let places1 ← Slice.update places self.v6_len cidr
-      let i2 ← self.v6_len + 1#usize
-      let t := as_mut_back places1
-      ok (true, { self with v6 := t, v6_len := i2 })
-  else ok (false, self)
 
 end fictionet_layer_ip

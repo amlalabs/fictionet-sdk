@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -103,7 +103,7 @@ def ndp.Header.Insts.CoreCmpPartialEqHeader.eq
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Header> for fictionet_proto_link::ndp::Header}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq ndp.Header
   ndp.Header := {
   eq := ndp.Header.Insts.CoreCmpPartialEqHeader.eq

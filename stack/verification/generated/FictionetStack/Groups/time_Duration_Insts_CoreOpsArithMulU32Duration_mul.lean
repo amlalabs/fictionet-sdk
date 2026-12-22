@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.core_ops_arith_Mul
 public import FictionetStack.Groups.time_Duration
 public import FictionetStack.Groups.time_mul_u64
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def time.Duration.Insts.CoreOpsArithMulU32Duration.mul
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::ops::arith::Mul<u32, fictionet_stack::time::Duration> for fictionet_stack::time::Duration}]
     Source: 'stack/src/time.rs' -/
-@[reducible]
+@[expose, reducible]
 def time.Duration.Insts.CoreOpsArithMulU32Duration : core.ops.arith.Mul
   time.Duration Std.U32 time.Duration := {
   mul := time.Duration.Insts.CoreOpsArithMulU32Duration.mul

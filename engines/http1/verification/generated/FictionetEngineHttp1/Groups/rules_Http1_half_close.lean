@@ -2,17 +2,15 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetEngineHttp1.Groups.connection_Rules
+public import FictionetEngineHttp1.Groups.connection_Rules_half_close
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.ReceiveBoundary
-public import FictionetEngineHttp1.Groups.SendClose
+public import FictionetEngineHttp1.Groups.Read
+public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
-public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_send
-public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -59,51 +57,5 @@ def rules.Http1.half_close
       corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
       { self with read := r, write := Write.Ended, rules := r1 } Wire.Finish
-
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::timeout]:
-    Source: 'engines/http1/src/rules.rs' -/
-def rules.Http1.timeout
-  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
-  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (fictionet_proto_http1http1sendKnowledgeInst :
-  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
-  := do
-  let self1 ←
-    rules.Http1.abandon_response coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-  let self2 ←
-    rules.Http1.half_close coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
-  rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-    fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
-
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::finish_server]:
-    Source: 'engines/http1/src/rules.rs' -/
-def rules.Http1.finish_server
-  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
-  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (fictionet_proto_http1http1sendKnowledgeInst :
-  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
-  := do
-  let self1 ←
-    rules.Http1.half_close coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-  rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-    fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
 
 end fictionet_engine_http1

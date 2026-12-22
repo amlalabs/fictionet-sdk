@@ -11,7 +11,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.ReceiveSettings
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendFacts
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

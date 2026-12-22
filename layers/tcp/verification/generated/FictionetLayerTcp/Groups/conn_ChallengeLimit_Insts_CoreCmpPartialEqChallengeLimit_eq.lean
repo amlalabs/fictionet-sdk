@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def conn.ChallengeLimit.Insts.CoreCmpPartialEqChallengeLimit.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::ChallengeLimit> for fictionet_layer_tcp::conn::ChallengeLimit}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.ChallengeLimit.Insts.CoreCmpPartialEqChallengeLimit :
   core.cmp.PartialEq conn.ChallengeLimit conn.ChallengeLimit := {
   eq := conn.ChallengeLimit.Insts.CoreCmpPartialEqChallengeLimit.eq

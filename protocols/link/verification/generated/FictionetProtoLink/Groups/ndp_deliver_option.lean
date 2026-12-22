@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Role
+public import FictionetProtoLink.Groups.ndp_Role_Insts_CoreCmpPartialEqRole_eq
 public import FictionetProtoLink.Groups.ndp_uses_option
 public import FictionetProtoLink.Groups.ndp_option_type
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

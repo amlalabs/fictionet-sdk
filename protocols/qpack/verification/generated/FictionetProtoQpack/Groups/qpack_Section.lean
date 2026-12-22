@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHpack.Groups.hpack_Literal
 public import FictionetProtoQpack.Groups.qpack_Prefix
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -55,148 +55,16 @@ def qpack.Section.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Section}]
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def qpack.Section.Insts.CoreCloneClone : core.clone.Clone qpack.Section := {
   clone := qpack.Section.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Section}]
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def qpack.Section.Insts.CoreMarkerCopy : core.marker.Copy qpack.Section := {
   cloneInst := qpack.Section.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Section> for fictionet_proto_qpack::qpack::Section}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Section.Insts.CoreCmpPartialEqSection.eq
-  (self : qpack.Section) (other : qpack.Section) : Result Bool := do
-  match self with
-  | qpack.Section.Prefix a =>
-    match other with
-    | qpack.Section.Prefix b =>
-      qpack.Prefix.Insts.CoreCmpPartialEqPrefix.eq a b
-    | qpack.Section.Indexed _ _ => ok false
-    | qpack.Section.IndexedPostBase _ => ok false
-    | qpack.Section.LiteralWithNameRef _ _ _ _ => ok false
-    | qpack.Section.LiteralWithPostBaseName _ _ _ => ok false
-    | qpack.Section.LiteralWithLiteralName _ _ _ => ok false
-    | qpack.Section.End => ok false
-  | qpack.Section.Indexed is_static index =>
-    match other with
-    | qpack.Section.Prefix _ => ok false
-    | qpack.Section.Indexed other_static other_index =>
-      if is_static = other_static
-      then ok (index = other_index)
-      else ok false
-    | qpack.Section.IndexedPostBase _ => ok false
-    | qpack.Section.LiteralWithNameRef _ _ _ _ => ok false
-    | qpack.Section.LiteralWithPostBaseName _ _ _ => ok false
-    | qpack.Section.LiteralWithLiteralName _ _ _ => ok false
-    | qpack.Section.End => ok false
-  | qpack.Section.IndexedPostBase a =>
-    match other with
-    | qpack.Section.Prefix _ => ok false
-    | qpack.Section.Indexed _ _ => ok false
-    | qpack.Section.IndexedPostBase b => ok (a = b)
-    | qpack.Section.LiteralWithNameRef _ _ _ _ => ok false
-    | qpack.Section.LiteralWithPostBaseName _ _ _ => ok false
-    | qpack.Section.LiteralWithLiteralName _ _ _ => ok false
-    | qpack.Section.End => ok false
-  | qpack.Section.LiteralWithNameRef never_indexed is_static index value =>
-    match other with
-    | qpack.Section.Prefix _ => ok false
-    | qpack.Section.Indexed _ _ => ok false
-    | qpack.Section.IndexedPostBase _ => ok false
-    | qpack.Section.LiteralWithNameRef other_never other_static other_index
-      other_value =>
-      if never_indexed = other_never
-      then
-        if is_static = other_static
-        then
-          if index = other_index
-          then
-            fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-              value other_value
-          else ok false
-        else ok false
-      else ok false
-    | qpack.Section.LiteralWithPostBaseName _ _ _ => ok false
-    | qpack.Section.LiteralWithLiteralName _ _ _ => ok false
-    | qpack.Section.End => ok false
-  | qpack.Section.LiteralWithPostBaseName never_indexed index value =>
-    match other with
-    | qpack.Section.Prefix _ => ok false
-    | qpack.Section.Indexed _ _ => ok false
-    | qpack.Section.IndexedPostBase _ => ok false
-    | qpack.Section.LiteralWithNameRef _ _ _ _ => ok false
-    | qpack.Section.LiteralWithPostBaseName other_never other_index other_value
-      =>
-      if never_indexed = other_never
-      then
-        if index = other_index
-        then
-          fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-            value other_value
-        else ok false
-      else ok false
-    | qpack.Section.LiteralWithLiteralName _ _ _ => ok false
-    | qpack.Section.End => ok false
-  | qpack.Section.LiteralWithLiteralName never_indexed «name» value =>
-    match other with
-    | qpack.Section.Prefix _ => ok false
-    | qpack.Section.Indexed _ _ => ok false
-    | qpack.Section.IndexedPostBase _ => ok false
-    | qpack.Section.LiteralWithNameRef _ _ _ _ => ok false
-    | qpack.Section.LiteralWithPostBaseName _ _ _ => ok false
-    | qpack.Section.LiteralWithLiteralName other_never other_name other_value
-      =>
-      if never_indexed = other_never
-      then
-        let b ←
-          fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-            «name» other_name
-        if b
-        then
-          fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-            value other_value
-        else ok false
-      else ok false
-    | qpack.Section.End => ok false
-  | qpack.Section.End =>
-    match other with
-    | qpack.Section.Prefix _ => ok false
-    | qpack.Section.Indexed _ _ => ok false
-    | qpack.Section.IndexedPostBase _ => ok false
-    | qpack.Section.LiteralWithNameRef _ _ _ _ => ok false
-    | qpack.Section.LiteralWithPostBaseName _ _ _ => ok false
-    | qpack.Section.LiteralWithLiteralName _ _ _ => ok false
-    | qpack.Section.End => ok true
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Section> for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-impl_def qpack.Section.Insts.CoreCmpPartialEqSection : core.cmp.PartialEq
-  qpack.Section qpack.Section := {
-  eq := qpack.Section.Insts.CoreCmpPartialEqSection.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    qpack.Section.Insts.CoreCmpPartialEqSection
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Section}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Section.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : qpack.Section) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Section.Insts.CoreCmpEq : core.cmp.Eq qpack.Section := {
-  partialEqInst := qpack.Section.Insts.CoreCmpPartialEqSection
-  assert_fields_are_eq := qpack.Section.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_qpack

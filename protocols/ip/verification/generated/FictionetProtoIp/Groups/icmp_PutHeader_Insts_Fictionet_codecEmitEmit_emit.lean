@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetProtoIp.Groups.icmp_PutHeader
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,7 +53,7 @@ def icmp.PutHeader.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::icmp::PutHeader}]
     Source: 'protocols/ip/src/icmp.rs' -/
-@[reducible]
+@[expose, reducible]
 def icmp.PutHeader.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   icmp.PutHeader := {
   emit := icmp.PutHeader.Insts.Fictionet_codecEmitEmit.emit

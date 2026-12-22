@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
-public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetCodec.Groups.emit_PutBytes_Insts_Fictionet_codecEmitEmit_emit
+public import FictionetCodec.Groups.emit_PutBytes_new
 public import FictionetCodec.Groups.emit_room
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoSsh.Groups.ssh_PutLine
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -127,7 +128,7 @@ def ssh.PutLine.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_codec::emit::Emit for fictionet_proto_ssh::ssh::PutLine<'_0>}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.PutLine.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ssh.PutLine := {
   emit := ssh.PutLine.Insts.Fictionet_codecEmitEmit.emit

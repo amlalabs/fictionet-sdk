@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.memory_Layout
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,14 +31,14 @@ def memory.Layout.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::clone::Clone for fictionet_layer_ip::memory::Layout}]
     Source: 'layers/ip/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Layout.Insts.CoreCloneClone : core.clone.Clone memory.Layout := {
   clone := memory.Layout.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::marker::Copy for fictionet_layer_ip::memory::Layout}]
     Source: 'layers/ip/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Layout.Insts.CoreMarkerCopy : core.marker.Copy memory.Layout := {
   cloneInst := memory.Layout.Insts.CoreCloneClone
 }

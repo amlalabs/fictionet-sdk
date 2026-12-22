@@ -1,6 +1,12 @@
 module
 
 public import Entropy.ChaCha20
+import all FictionetCore.Groups.entropy_ChaCha20
+import all FictionetCore.Groups.entropy_ChaCha20_Insts_CoreCmpEq_assert_fields_are_eq
+import all FictionetCore.Groups.entropy_ChaCha20_Insts_CoreCmpPartialEqChaCha20_eq
+import all FictionetCore.Groups.entropy_ChaCha20_Insts_CoreDefaultDefault_default
+import all FictionetCore.Groups.entropy_StreamChaCha20_new
+import all FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone
 
 @[expose] public section
 
@@ -315,15 +321,15 @@ theorem chacha20_computes :
 
 /-- `ChaCha20`'s derived traits: a unit value, equal to itself. -/
 theorem chacha20_clone_spec (x : entropy.ChaCha20) :
-    entropy.ChaCha20.Insts.CoreCloneClone.clone x = ok x := rfl
+    entropy.ChaCha20.Insts.CoreCloneClone.clone x = ok x := by rfl
 
-theorem chacha20_default_spec : entropy.ChaCha20.Insts.CoreDefaultDefault.default = ok () := rfl
+theorem chacha20_default_spec : entropy.ChaCha20.Insts.CoreDefaultDefault.default = ok () := by rfl
 
 theorem chacha20_eq_spec (x y : entropy.ChaCha20) :
-    entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20.eq x y = ok true := rfl
+    entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20.eq x y = ok true := by rfl
 
 theorem chacha20_assert_fields_are_eq_spec (x : entropy.ChaCha20) :
-    entropy.ChaCha20.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
+    entropy.ChaCha20.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := by rfl
 
 /-- The translated stream engines use, with `Stream::new` as its
 constructor, as the spec's implementation. -/

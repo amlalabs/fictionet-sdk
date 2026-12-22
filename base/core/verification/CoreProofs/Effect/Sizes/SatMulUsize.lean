@@ -1,6 +1,7 @@
 module
 
 public import FictionetCore.Groups.sizes_sat_mul_usize
+import all FictionetCore.Groups.sizes_sat_mul_usize
 public import Library
 
 @[expose] public section

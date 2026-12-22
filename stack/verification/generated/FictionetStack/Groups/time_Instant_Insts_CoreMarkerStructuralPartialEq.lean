@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Instant
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::time::{impl core::marker::StructuralPartialEq for fictionet_stack::time::Instant}]
     Source: 'stack/src/time.rs' -/
-@[reducible]
+@[expose, reducible]
 def time.Instant.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq time.Instant := {
 }

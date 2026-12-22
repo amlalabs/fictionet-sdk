@@ -7,6 +7,9 @@ import all HttpsigProofs.Lemmas.DisplayWrite
 import all HttpsigProofs.Lemmas.DisplayString
 import all HttpsigProofs.Lemmas.DisplayDecode
 import all HttpsigProofs.Lemmas.ByteSequenceDecode
+import all FictionetProtoHttpsig.Groups.sf_payload_Utf8
+import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_new
+import all FictionetProtoHttpsig.Groups.sf_payload_write_display_loop
 
 @[expose] public section
 

@@ -4,11 +4,12 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Redirect4
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v4_broadcast_of
+public import FictionetLayerIp.Groups.v4_broadcast_hop4_loop
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.Host_next_hop4_for_at
 public import FictionetLayerIp.Groups.Host_sends_from4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_Refusal
 public import FictionetProtoHuffman.Groups.huffman_Refusal_Insts_CoreCmpPartialEqRefusal
 public import FictionetProtoHuffman.Groups.huffman_Refusal_Insts_CoreCmpEq_assert_fields_are_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::cmp::Eq for fictionet_proto_huffman::huffman::Refusal}]
     Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
+@[expose, reducible]
 def huffman.Refusal.Insts.CoreCmpEq : core.cmp.Eq huffman.Refusal := {
   partialEqInst := huffman.Refusal.Insts.CoreCmpPartialEqRefusal
   assert_fields_are_eq := huffman.Refusal.Insts.CoreCmpEq.assert_fields_are_eq

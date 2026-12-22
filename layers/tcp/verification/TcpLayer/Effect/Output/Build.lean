@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_window_field
 import Library
+import FictionetLayerTcp.Groups.output_Conn_build
 
 /-! # `Conn::build`, the one place proofs read it
 

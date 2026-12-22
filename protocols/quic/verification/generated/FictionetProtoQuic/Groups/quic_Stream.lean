@@ -2,17 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoQuic.Groups.quic_Error
-public import FictionetProtoQuic.Groups.quic_wire_Reader
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoQuic.Groups.quic_wire_Writer
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_valid
-public import FictionetProtoQuic.Groups.quic_wire_Wire
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
-public import FictionetProtoQuic.Groups.quic_end_fits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,139 +36,23 @@ def quic.Stream.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::Stream}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.Stream.Insts.CoreCloneClone : core.clone.Clone quic.Stream := {
   clone := quic.Stream.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::Stream}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.Stream.Insts.CoreMarkerCopy : core.marker.Copy quic.Stream := {
   cloneInst := quic.Stream.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Stream}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.Stream.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.Stream := {
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Stream> for fictionet_proto_quic::quic::Stream}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Stream.Insts.CoreCmpPartialEqStream.eq
-  (self : quic.Stream) (other : quic.Stream) : Result Bool := do
-  let b ← quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq self.id other.id
-  if b
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data
-      other.data
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Stream> for fictionet_proto_quic::quic::Stream}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Stream.Insts.CoreCmpPartialEqStream : core.cmp.PartialEq quic.Stream
-  quic.Stream := {
-  eq := quic.Stream.Insts.CoreCmpPartialEqStream.eq
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::Stream}::assert_fields_are_eq]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Stream.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : quic.Stream) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::Stream}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Stream.Insts.CoreCmpEq : core.cmp.Eq quic.Stream := {
-  partialEqInst := quic.Stream.Insts.CoreCmpPartialEqStream
-  assert_fields_are_eq := quic.Stream.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_quic::quic::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::Stream}::size]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Stream.Insts.Fictionet_proto_quicQuicWireWire.size
-  (self : quic.Stream) : Result Std.Usize := do
-  let i ← lift (core.convert.num.FromUsizeU8.from self.id.width)
-  let i1 ← fictionet_codec.parse.Span.len self.data
-  ok (core.num.Usize.saturating_add i i1)
-
-/-- [fictionet_proto_quic::quic::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::Stream}::write_to]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Stream.Insts.Fictionet_proto_quicQuicWireWire.write_to
-  (self : quic.Stream) (bytes : Slice Std.U8) (writer : quic.wire.Writer) :
-  Result ((core.result.Result Unit quic.Error) × quic.wire.Writer ×
-    (quic.wire.Writer → quic.wire.Writer))
-  := do
-  let i ← fictionet_codec.parse.Span.len self.data
-  let b ← quic.end_fits 0#u64 i
-  if b
-  then
-    let (r, writer1, varint_back) ← quic.wire.Writer.varint writer self.id
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, writer2, span_back) ←
-        quic.wire.Writer.span writer1 bytes self.data
-      let back :=
-        fun writer3 =>
-          {
-            writer
-              with
-              out :=
-                (varint_back
-                  { writer1 with out := (span_back writer3).out }).out
-          }
-      ok (r1, writer2, back)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame quic.Error) residual
-      let back :=
-        fun writer2 => { writer with out := (varint_back writer2).out }
-      ok (r1, writer1, back)
-  else
-    let back := fun writer1 => { writer with out := writer1.out }
-    ok (core.result.Result.Err quic.Error.Range, writer, back)
-
-/-- [fictionet_proto_quic::quic::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::Stream}::read_from]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Stream.Insts.Fictionet_proto_quicQuicWireWire.read_from
-  (reader : quic.wire.Reader) :
-  Result ((core.result.Result quic.Stream quic.Error) × quic.wire.Reader)
-  := do
-  let (r, reader1) ← quic.wire.Reader.varint reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (data, reader2) ← quic.wire.Reader.rest reader1
-    let i ← fictionet_codec.parse.Span.len data
-    let b ← quic.end_fits 0#u64 i
-    if b
-    then ok (core.result.Result.Ok { id := val, data }, reader2)
-    else ok (core.result.Result.Err quic.Error.Range, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        quic.Stream (core.convert.FromSame quic.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::Stream}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Stream.Insts.Fictionet_proto_quicQuicWireWire : quic.wire.Wire
-  quic.Stream := {
-  read_from := quic.Stream.Insts.Fictionet_proto_quicQuicWireWire.read_from
-  write_to := quic.Stream.Insts.Fictionet_proto_quicQuicWireWire.write_to
-  size := quic.Stream.Insts.Fictionet_proto_quicQuicWireWire.size
 }
 
 end fictionet_proto_quic

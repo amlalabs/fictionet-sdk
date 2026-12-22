@@ -1,6 +1,7 @@
 module
 
 public import ByteStreamProofs.Effect.Socket.DriveSendLoop
+import all FictionetInterfaceByteStream.Groups.socket_State_drive_send_loop_body
 
 @[expose] public section
 

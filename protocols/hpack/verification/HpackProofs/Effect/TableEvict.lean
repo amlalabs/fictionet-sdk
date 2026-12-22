@@ -1,6 +1,9 @@
 module
 
 public import HpackProofs.Effect.TableBase
+import all FictionetProtoHpack.Groups.table_Table_evict_oldest
+import all FictionetProtoHpack.Groups.table_Table_evict_to_loop
+import all FictionetProtoHpack.Groups.table_Table_insert
 
 @[expose] public section
 

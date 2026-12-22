@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.lookup_Node
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def lookup.Node.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_network::lookup::{impl core::clone::Clone for fictionet_network::lookup::Node}]
     Source: 'wire/src/lookup.rs' -/
-@[reducible]
+@[expose, reducible]
 def lookup.Node.Insts.CoreCloneClone : core.clone.Clone lookup.Node := {
   clone := lookup.Node.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_network::lookup::{impl core::marker::Copy for fictionet_network::lookup::Node}]
     Source: 'wire/src/lookup.rs' -/
-@[reducible]
+@[expose, reducible]
 def lookup.Node.Insts.CoreMarkerCopy : core.marker.Copy lookup.Node := {
   cloneInst := lookup.Node.Insts.CoreCloneClone
 }

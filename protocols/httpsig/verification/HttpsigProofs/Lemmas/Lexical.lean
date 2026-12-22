@@ -4,6 +4,19 @@ public import HttpsigProofs.Lemmas.Interface
 public import StructuredFields
 public import FictionetProtoHttpsig.Groups.sf_Reader_key_loop
 public import FictionetProtoHttpsig.Groups.sf_Reader_token_loop
+public import FictionetProtoHttpsig.Groups.sf_Reader_bare
+import all FictionetProtoHttpsig.Groups.sf_Reader_bare
+import all FictionetProtoHttpsig.Groups.sf_Reader_key_loop
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+import all FictionetProtoHttpsig.Groups.sf_Reader_token_loop
+import all FictionetProtoHttpsig.Groups.sf_alpha
+import all FictionetProtoHttpsig.Groups.sf_byte
+import all FictionetProtoHttpsig.Groups.sf_digit
+import all FictionetProtoHttpsig.Groups.sf_key_char
+import all FictionetProtoHttpsig.Groups.sf_key_start
+import all FictionetProtoHttpsig.Groups.sf_lower
+import all FictionetProtoHttpsig.Groups.sf_token_char
+import all FictionetProtoHttpsig.Groups.sf_token_start
 
 @[expose] public section
 

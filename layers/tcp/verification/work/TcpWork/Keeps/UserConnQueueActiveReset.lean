@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.conn_Conn_tx_tsval
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.Shrinks
+import FictionetLayerTcpCounted.user_Conn_queue_active_reset
 
 /-! # What `user.Conn.queue_active_reset` keeps of the row
 

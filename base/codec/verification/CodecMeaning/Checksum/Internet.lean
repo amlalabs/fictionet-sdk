@@ -5,6 +5,14 @@ public import CodecMeaning.Effect.Complement
 public import CodecMeaning.Effect.Internet
 public import CodecMeaning.Effect.InternetLong
 public import CodecMeaning.Effect.InternetOfTotal
+import all FictionetCodec.Groups.checksum_Internet
+import all FictionetCodec.Groups.checksum_Internet_Insts_CoreDefaultDefault_default
+import all FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_full
+import all FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_run
+import all FictionetCodec.Groups.checksum_Internet_new
+import all FictionetCodec.Groups.checksum_Internet_take
+import all FictionetCodec.Groups.checksum_Internet_take_long
+import all FictionetCodec.Groups.checksum_SHORT_BYTES
 
 @[expose] public section
 
@@ -257,11 +265,11 @@ theorem run_spec (s : checksum.Internet) (r : Slice U8) :
 
 /-- `Default::default` is `new`. -/
 theorem default_spec :
-    checksum.Internet.Insts.CoreDefaultDefault.default = ok { sum := 0#u16, odd := none } := rfl
+    checksum.Internet.Insts.CoreDefaultDefault.default = ok { sum := 0#u16, odd := none } := by rfl
 
 /-- The checksum is never full: it takes every byte. -/
 theorem full_spec (s : checksum.Internet) :
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.full s = ok false := rfl
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.full s = ok false := by rfl
 
 theorem full_eq_false (s : checksum.Internet) : fullMeaning internetBytes s = false :=
   fullMeaning_of_eq _ _ _ (full_spec s)

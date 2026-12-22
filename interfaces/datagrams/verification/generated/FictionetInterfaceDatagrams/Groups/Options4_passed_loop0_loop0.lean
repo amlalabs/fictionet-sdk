@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.octet
 public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Options4_NONE
 public import FictionetInterfaceDatagrams.Groups.option_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

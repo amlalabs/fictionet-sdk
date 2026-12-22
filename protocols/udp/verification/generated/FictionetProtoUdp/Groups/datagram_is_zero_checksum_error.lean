@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoUdp.Groups.datagram_Addresses
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.datagram_ReceiveTunnels
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

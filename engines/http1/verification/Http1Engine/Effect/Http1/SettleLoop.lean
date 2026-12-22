@@ -5,6 +5,7 @@ public import Http1Engine.Effect.Http1.New
 public import Http1Engine.Effect.Http1.Time
 public import Http1Engine.Effect.Http1.TakeBelow
 public import Http1Engine.Effect.Http1.Advance
+import all FictionetEngineHttp1.Groups.Http1_settle_loop
 @[expose] public section
 
 /-! # Effect lemma for `Http1.settle` / `Http1.settle_loop` and shared trace types -/

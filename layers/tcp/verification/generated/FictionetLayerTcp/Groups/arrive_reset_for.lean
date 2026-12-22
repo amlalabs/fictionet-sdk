@@ -7,7 +7,8 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
-@[expose] public section
+public import FictionetLayerTcp.Groups.arrive_segment_length
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.Client_renewal_origin
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_retry
+import FictionetEngineDhcp.Groups.Client_retry_request_at
 
 /-! # `Client::retry`, the one place proofs read it
 

@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Codes
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Codes_add
 
 /-! # `Codes::add`, the one place proofs read it
 

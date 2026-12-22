@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Truncate
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def responder.Truncate.Insts.CoreCmpPartialEqTruncate.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Truncate> for fictionet_engine_dns::responder::Truncate}]
     Source: 'engines/dns/src/responder.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.Truncate.Insts.CoreCmpPartialEqTruncate : core.cmp.PartialEq
   responder.Truncate responder.Truncate := {
   eq := responder.Truncate.Insts.CoreCmpPartialEqTruncate.eq

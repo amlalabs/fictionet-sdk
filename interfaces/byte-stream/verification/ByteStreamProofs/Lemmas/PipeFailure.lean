@@ -1,6 +1,11 @@
 module
 
 public import ByteStreamProofs.Lemmas.Pipe
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_apply
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_choose
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_fail
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_give
+import all FictionetInterfaceByteStream.Groups.pipe_Way_clear_loop_body
 
 @[expose] public section
 

@@ -3,6 +3,16 @@ module
 public import FictionetCore
 public import Table
 public import Queue
+import all FictionetCore.Groups.deque_Deque
+import all FictionetCore.Groups.deque_Deque_clear
+import all FictionetCore.Groups.deque_Deque_get
+import all FictionetCore.Groups.deque_Deque_impl_len
+import all FictionetCore.Groups.deque_Deque_new
+import all FictionetCore.Groups.deque_Deque_pop_front
+import all FictionetCore.Groups.deque_Deque_push_back
+import all FictionetCore.Groups.deque_Deque_push_front
+import all FictionetCore.Groups.deque_Deque_slot
+import FictionetCore.Groups.deque_Deque_new_closure_Insts_CoreOpsFunctionFnOnceTupleUsizeOption_call_once
 
 @[expose] public section
 

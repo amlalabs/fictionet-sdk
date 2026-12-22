@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.ReleaseSegment
 public import Http1Engine.Effect.Http1.Extra
+import all FictionetEngineHttp1.Groups.rules_Http1_read_message
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.read_message` -/

@@ -2,6 +2,8 @@ module
 
 public import HttpsigProofs.Lemmas.ChainWrite
 public import HttpsigProofs.Lemmas.InnerList
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_inner_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_member
 
 @[expose] public section
 

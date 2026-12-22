@@ -1,6 +1,7 @@
 import TcpWork.Calls.AssembleRunsLostEdge
 import TcpWork.Runs.FirstHole
 import FictionetLayerTcpCounted.output_Conn_data_mss
+import FictionetLayerTcpCounted.output_Conn_plan_lost
 
 /-! # Work of `output.Conn.plan_lost`
 

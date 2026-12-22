@@ -1,6 +1,8 @@
 module
 public import Http1Engine.Effect.Rules.Slot
 public import Http1Engine.Effect.Rules.Oldest
+import all FictionetEngineHttp1.Groups.connection_Rules_remove_oldest
+import all FictionetEngineHttp1.Groups.connection_Rules_slot
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.remove_oldest` -/

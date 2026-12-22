@@ -3,9 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_neighbours_len
-public import FictionetLayerLink.Groups.Link_held
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -67,26 +65,5 @@ def Link.first_empty
     memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
       self.neighbours
   Link.first_empty_loop neighbours 0#usize
-
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::free_place]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.free_place
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (now : Std.U64) :
-  Result Std.Usize
-  := do
-  let empty ← Link.first_empty memoryMemoryInst self
-  let i ← Link.neighbours_len memoryMemoryInst self
-  if empty < i
-  then ok empty
-  else Link.first_free memoryMemoryInst self now
 
 end fictionet_layer_link

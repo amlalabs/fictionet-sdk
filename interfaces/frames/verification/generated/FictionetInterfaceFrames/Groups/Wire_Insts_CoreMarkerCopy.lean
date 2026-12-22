@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceFrames.Groups.Wire
 public import FictionetInterfaceFrames.Groups.Wire_Insts_CoreCloneClone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_frames
 /-- Trait implementation: [fictionet_interface_frames::{impl core::marker::Copy for fictionet_interface_frames::Wire<B>}]
     Source: 'interfaces/frames/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Wire.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.marker.Copy (Wire B) := {
   cloneInst := Wire.Insts.CoreCloneClone coremarkerCopyInst.cloneInst

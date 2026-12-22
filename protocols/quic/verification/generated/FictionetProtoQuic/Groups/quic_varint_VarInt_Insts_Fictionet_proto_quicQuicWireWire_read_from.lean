@@ -7,7 +7,7 @@ public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_wire_Wire
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_proto_quicQuicWireWire_size
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_proto_quicQuicWireWire_write_to
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def quic.varint.VarInt.Insts.Fictionet_proto_quicQuicWireWire.read_from
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::varint::VarInt}]
     Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.varint.VarInt.Insts.Fictionet_proto_quicQuicWireWire : quic.wire.Wire
   quic.varint.VarInt := {
   read_from :=

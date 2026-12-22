@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_Generator
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.entropy_Stream_position
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -84,7 +84,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}]
     Source: 'base/core/src/entropy.rs' -/
-@[reducible]
+@[expose, reducible]
 def entropy.Stream.Insts.CoreCmpPartialEqStream {G : Type _} (GeneratorInst :
   entropy.Generator G) : core.cmp.PartialEq (entropy.Stream G) (entropy.Stream
   G) := {

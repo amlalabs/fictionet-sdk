@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def body.Certificate.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::Certificate}]
     Source: 'protocols/tls/src/body.rs' -/
-@[reducible]
+@[expose, reducible]
 def body.Certificate.Insts.CoreCloneClone : core.clone.Clone body.Certificate
   := {
   clone := body.Certificate.Insts.CoreCloneClone.clone
@@ -44,7 +44,7 @@ def body.Certificate.Insts.CoreCloneClone : core.clone.Clone body.Certificate
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::Certificate}]
     Source: 'protocols/tls/src/body.rs' -/
-@[reducible]
+@[expose, reducible]
 def body.Certificate.Insts.CoreMarkerCopy : core.marker.Copy body.Certificate
   := {
   cloneInst := body.Certificate.Insts.CoreCloneClone

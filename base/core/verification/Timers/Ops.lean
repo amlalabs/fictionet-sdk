@@ -1,6 +1,24 @@
 module
 
 public import Timers.Heap
+import all FictionetCore.Groups.timers_TimerArmError
+import all FictionetCore.Groups.timers_TimerArmError_Insts_CoreCmpEq_assert_fields_are_eq
+import all FictionetCore.Groups.timers_TimerArmError_Insts_CoreCmpPartialEqTimerArmError_eq
+import all FictionetCore.Groups.timers_TimerTable_Insts_CoreDefaultDefault_default
+import all FictionetCore.Groups.timers_TimerTable_arm
+import all FictionetCore.Groups.timers_TimerTable_cancel
+import all FictionetCore.Groups.timers_TimerTable_deadline
+import all FictionetCore.Groups.timers_TimerTable_fires_before
+import all FictionetCore.Groups.timers_TimerTable_holds
+import all FictionetCore.Groups.timers_TimerTable_impl_len
+import all FictionetCore.Groups.timers_TimerTable_is_empty
+import all FictionetCore.Groups.timers_TimerTable_new
+import all FictionetCore.Groups.timers_TimerTable_next_deadline
+import all FictionetCore.Groups.timers_TimerTable_pop_due
+import all FictionetCore.Groups.timers_TimerTable_remove
+import all FictionetCore.Groups.timers_TimerTable_sift_down_loop_body
+import all FictionetCore.Groups.timers_TimerTable_sift_up_loop_body
+import all FictionetCore.Groups.timers_TimerTable_swap
 
 @[expose] public section
 
@@ -29,7 +47,7 @@ theorem default_spec (N C : Usize) :
       ∀ r, r < N.val → slotOf s r = N.val :=
   new_spec N C
 
-theorem len_spec (s : timers.TimerTable N C) : timers.TimerTable.impl.len s = ok s.len := rfl
+theorem len_spec (s : timers.TimerTable N C) : timers.TimerTable.impl.len s = ok s.len := by rfl
 
 theorem is_empty_spec (s : timers.TimerTable N C) :
     timers.TimerTable.is_empty s = ok (decide (s.len.val = 0)) := by
@@ -572,7 +590,7 @@ theorem deadline_spec (s : timers.TimerTable N C) (row : Usize) :
   · exact ⟨none, by simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte], by simp [hc]⟩
 
 theorem arm_error_clone_spec (e : timers.TimerArmError) :
-    timers.TimerArmError.Insts.CoreCloneClone.clone e = ok e := rfl
+    timers.TimerArmError.Insts.CoreCloneClone.clone e = ok e := by rfl
 
 theorem arm_error_eq_spec (a b : timers.TimerArmError) :
     ∃ r, timers.TimerArmError.Insts.CoreCmpPartialEqTimerArmError.eq a b = ok r ∧ (r = true ↔ a = b) := by
@@ -581,7 +599,7 @@ theorem arm_error_eq_spec (a b : timers.TimerArmError) :
     simp [timers.TimerArmError.read_discriminant, lift, core.cmp.impls.PartialEqUsize.eq]
 
 theorem arm_error_assert_fields_are_eq_spec (e : timers.TimerArmError) :
-    timers.TimerArmError.Insts.CoreCmpEq.assert_fields_are_eq e = ok () := rfl
+    timers.TimerArmError.Insts.CoreCmpEq.assert_fields_are_eq e = ok () := by rfl
 
 
 end TimersProofs

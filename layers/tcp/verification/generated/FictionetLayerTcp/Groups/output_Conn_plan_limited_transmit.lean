@@ -6,16 +6,13 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
-public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
-public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_initial_segments_sent
-public import FictionetLayerTcp.Groups.output_Conn_fits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -89,33 +86,5 @@ def output.Conn.plan_limited_transmit
         else
           ok (some
             { seq := self.incarnation.send.next, text, flags := arrive.ACK })
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new_cold]:
-    Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.plan_new_cold
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
-  Result output.Planned
-  := do
-  let o ←
-    output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self unsent
-  match o with
-  | none =>
-    let i ← lift (self.incarnation.cold_mask &&& conn.COLD_IW)
-    if i != 0#u8
-    then
-      output.Conn.plan_new_initial coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self unsent
-    else
-      output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self unsent false
-  | some plan => ok (output.Planned.Segment plan)
 
 end fictionet_layer_tcp

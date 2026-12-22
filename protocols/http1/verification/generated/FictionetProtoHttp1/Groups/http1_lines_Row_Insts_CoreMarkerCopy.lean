@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Row_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::marker::Copy for fictionet_proto_http1::http1::lines::Row}]
     Source: 'protocols/http1/src/http1/lines.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.lines.Row.Insts.CoreMarkerCopy : core.marker.Copy http1.lines.Row
   := {
   cloneInst := http1.lines.Row.Insts.CoreCloneClone

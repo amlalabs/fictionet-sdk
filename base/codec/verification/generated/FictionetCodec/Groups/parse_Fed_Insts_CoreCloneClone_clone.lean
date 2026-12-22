@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def parse.Fed.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Fed<T>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Fed.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
   core.clone.Clone T) : core.clone.Clone (parse.Fed T) := {
   clone := parse.Fed.Insts.CoreCloneClone.clone corecloneCloneInst
@@ -44,7 +44,7 @@ def parse.Fed.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Fed<T>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Fed.Insts.CoreMarkerCopy {T : Type _} (coremarkerCopyInst :
   core.marker.Copy T) : core.marker.Copy (parse.Fed T) := {
   cloneInst := parse.Fed.Insts.CoreCloneClone coremarkerCopyInst.cloneInst

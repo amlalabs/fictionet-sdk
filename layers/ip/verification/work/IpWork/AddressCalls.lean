@@ -3,6 +3,7 @@ import IpWork.ScanCalls
 import FictionetLayerIpCounted.Host_has_group4
 import FictionetLayerIpCounted.Host_has_group6
 import FictionetLayerIpCounted.Host_holds4_loop
+import FictionetLayerIpCounted.v4_Host_any_ip_ours4
 
 /-! # Work of address and group lookup helpers -/
 

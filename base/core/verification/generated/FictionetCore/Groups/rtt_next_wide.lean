@@ -6,10 +6,7 @@ public import FictionetCore.Groups.rtt_subtract
 public import FictionetCore.Groups.rtt_times
 public import FictionetCore.Groups.rtt_plus
 public import FictionetCore.Groups.rtt_Interval
-public import FictionetCore.Groups.rtt_FAST_SCALED
-public import FictionetCore.Groups.rtt_FAST_MS
-public import FictionetCore.Groups.rtt_max64
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -57,51 +54,5 @@ def rtt.next_wide
       smoothed := { lower := i7, upper := i11 },
       variation := { lower := i14, upper := i18 }
     }
-
-/-- [fictionet_core::rtt::next]:
-    Source: 'base/core/src/rtt.rs' -/
-def rtt.next
-  (estimate : rtt.Estimate) (sample : Std.U64) : Result rtt.Estimate := do
-  let i ← rtt.FAST_MS
-  let i1 ← rtt.FAST_SCALED
-  if ((((sample < i) && (estimate.smoothed.lower < i1)) &&
-    (estimate.smoothed.upper < i1)) && (estimate.variation.lower < i1)) &&
-    (estimate.variation.upper < i1)
-  then
-    let value ← sample <<< 16#i32
-    let s_low ← lift (UScalar.cast .U64 estimate.smoothed.lower)
-    let s_high ← lift (UScalar.cast .U64 estimate.smoothed.upper)
-    let v_low ← lift (UScalar.cast .U64 estimate.variation.lower)
-    let v_high ← lift (UScalar.cast .U64 estimate.variation.upper)
-    let i2 ← lift (core.num.U64.saturating_sub s_low value)
-    let i3 ← lift (core.num.U64.saturating_sub value s_high)
-    let lower ← rtt.max64 i2 i3
-    let i4 ← lift (core.num.U64.saturating_sub s_high value)
-    let i5 ← lift (core.num.U64.saturating_sub value s_low)
-    let upper ← rtt.max64 i4 i5
-    let i6 ← lift (core.num.U64.wrapping_mul s_low 7#u64)
-    let i7 ← lift (core.num.U64.wrapping_add i6 value)
-    let i8 ← i7 >>> 3#i32
-    let i9 ← lift (core.convert.num.FromU128U64.from i8)
-    let i10 ← lift (core.num.U64.wrapping_mul s_high 7#u64)
-    let i11 ← lift (core.num.U64.wrapping_add i10 value)
-    let i12 ← lift (core.num.U64.wrapping_add i11 7#u64)
-    let i13 ← i12 >>> 3#i32
-    let i14 ← lift (core.convert.num.FromU128U64.from i13)
-    let i15 ← lift (core.num.U64.wrapping_mul v_low 3#u64)
-    let i16 ← lift (core.num.U64.wrapping_add i15 lower)
-    let i17 ← i16 >>> 2#i32
-    let i18 ← lift (core.convert.num.FromU128U64.from i17)
-    let i19 ← lift (core.num.U64.wrapping_mul v_high 3#u64)
-    let i20 ← lift (core.num.U64.wrapping_add i19 upper)
-    let i21 ← lift (core.num.U64.wrapping_add i20 3#u64)
-    let i22 ← i21 >>> 2#i32
-    let i23 ← lift (core.convert.num.FromU128U64.from i22)
-    ok
-      {
-        smoothed := { lower := i9, upper := i14 },
-        variation := { lower := i18, upper := i23 }
-      }
-  else rtt.next_wide estimate sample
 
 end fictionet_core

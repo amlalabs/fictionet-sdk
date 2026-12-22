@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,65 +38,23 @@ def icmp.Message.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Message}]
     Source: 'layers/ip/src/icmp.rs' -/
-@[reducible]
+@[expose, reducible]
 def icmp.Message.Insts.CoreCloneClone : core.clone.Clone icmp.Message := {
   clone := icmp.Message.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::marker::Copy for fictionet_layer_ip::icmp::Message}]
     Source: 'layers/ip/src/icmp.rs' -/
-@[reducible]
+@[expose, reducible]
 def icmp.Message.Insts.CoreMarkerCopy : core.marker.Copy icmp.Message := {
   cloneInst := icmp.Message.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::icmp::Message}]
     Source: 'layers/ip/src/icmp.rs' -/
-@[reducible]
+@[expose, reducible]
 def icmp.Message.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Message := {
 }
-
-/-- [fictionet_layer_ip::icmp::{impl core::cmp::PartialEq<fictionet_layer_ip::icmp::Message> for fictionet_layer_ip::icmp::Message}::eq]:
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
-  (self : icmp.Message) (other : icmp.Message) : Result Bool := do
-  if self.len = other.len
-  then
-    fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq 
-      self.hop other.hop
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::cmp::PartialEq<fictionet_layer_ip::icmp::Message> for fictionet_layer_ip::icmp::Message}]
-    Source: 'layers/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Message.Insts.CoreCmpPartialEqMessage : core.cmp.PartialEq
-  icmp.Message icmp.Message := {
-  eq := icmp.Message.Insts.CoreCmpPartialEqMessage.eq
-}
-
-/-- [fictionet_layer_ip::icmp::{impl core::cmp::Eq for fictionet_layer_ip::icmp::Message}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Message.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : icmp.Message) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::cmp::Eq for fictionet_layer_ip::icmp::Message}]
-    Source: 'layers/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Message.Insts.CoreCmpEq : core.cmp.Eq icmp.Message := {
-  partialEqInst := icmp.Message.Insts.CoreCmpPartialEqMessage
-  assert_fields_are_eq := icmp.Message.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_layer_ip::icmp::NO_MESSAGE]
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def icmp.NO_MESSAGE : icmp.Message :=
-  let a := Array.repeat 4#usize 0#u8
-  { len := 0#usize, hop := (fictionet_core.addresses.Address.V4 a) }
 
 end fictionet_layer_ip

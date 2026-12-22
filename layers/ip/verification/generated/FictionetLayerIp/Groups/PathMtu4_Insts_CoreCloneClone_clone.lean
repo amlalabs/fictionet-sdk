@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,14 +31,14 @@ def PathMtu4.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::PathMtu4}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def PathMtu4.Insts.CoreCloneClone : core.clone.Clone PathMtu4 := {
   clone := PathMtu4.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::Copy for fictionet_layer_ip::PathMtu4}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def PathMtu4.Insts.CoreMarkerCopy : core.marker.Copy PathMtu4 := {
   cloneInst := PathMtu4.Insts.CoreCloneClone
 }

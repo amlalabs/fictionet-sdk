@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Pair_Insts_CoreCmpPartialEqPair_eq
 public import FictionetLayerIp.Groups.memory_Layout
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -64,7 +64,7 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::cmp::PartialEq<fictionet_layer_ip::memory::Layout> for fictionet_layer_ip::memory::Layout}]
     Source: 'layers/ip/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
   memory.Layout memory.Layout := {
   eq := memory.Layout.Insts.CoreCmpPartialEqLayout.eq

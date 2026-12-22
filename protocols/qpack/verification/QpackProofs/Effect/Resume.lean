@@ -1,6 +1,7 @@
 module
 
 public import QpackProofs.Effect.Section
+import all FictionetProtoQpack.Groups.decoder_Decoder_resume
 
 @[expose] public section
 

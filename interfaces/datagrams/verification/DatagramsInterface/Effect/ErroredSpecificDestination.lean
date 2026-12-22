@@ -1,5 +1,6 @@
 import DatagramsInterface.Effect.ErroredDestination
 import Library
+import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_specific_destination
 
 /-! # `Errored.specific_destination`, the one place proofs read it
 

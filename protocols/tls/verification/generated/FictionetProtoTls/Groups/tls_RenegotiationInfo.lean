@@ -2,13 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_vector
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +34,7 @@ def tls.RenegotiationInfo.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::RenegotiationInfo}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.RenegotiationInfo.Insts.CoreCloneClone : core.clone.Clone
   tls.RenegotiationInfo := {
   clone := tls.RenegotiationInfo.Insts.CoreCloneClone.clone
@@ -48,7 +42,7 @@ def tls.RenegotiationInfo.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::RenegotiationInfo}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.RenegotiationInfo.Insts.CoreMarkerCopy : core.marker.Copy
   tls.RenegotiationInfo := {
   cloneInst := tls.RenegotiationInfo.Insts.CoreCloneClone
@@ -56,97 +50,9 @@ def tls.RenegotiationInfo.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::RenegotiationInfo}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.RenegotiationInfo.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.RenegotiationInfo := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RenegotiationInfo> for fictionet_proto_tls::tls::RenegotiationInfo}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.RenegotiationInfo.Insts.CoreCmpPartialEqRenegotiationInfo.eq
-  (self : tls.RenegotiationInfo) (other : tls.RenegotiationInfo) :
-  Result Bool
-  := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-    self.renegotiated_connection other.renegotiated_connection
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RenegotiationInfo> for fictionet_proto_tls::tls::RenegotiationInfo}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.RenegotiationInfo.Insts.CoreCmpPartialEqRenegotiationInfo :
-  core.cmp.PartialEq tls.RenegotiationInfo tls.RenegotiationInfo := {
-  eq := tls.RenegotiationInfo.Insts.CoreCmpPartialEqRenegotiationInfo.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::RenegotiationInfo}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.RenegotiationInfo.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.RenegotiationInfo) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::RenegotiationInfo}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.RenegotiationInfo.Insts.CoreCmpEq : core.cmp.Eq tls.RenegotiationInfo
-  := {
-  partialEqInst :=
-    tls.RenegotiationInfo.Insts.CoreCmpPartialEqRenegotiationInfo
-  assert_fields_are_eq :=
-    tls.RenegotiationInfo.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::RenegotiationInfo}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.RenegotiationInfo.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.RenegotiationInfo) : Result Std.Usize := do
-  tls.vector_size self.renegotiated_connection 1#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::RenegotiationInfo}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.RenegotiationInfo.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.RenegotiationInfo) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, vector_back) ←
-    tls.wire.Writer.vector writer bytes self.renegotiated_connection 1#usize
-  let back := fun writer2 => { writer with out := (vector_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::RenegotiationInfo}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.RenegotiationInfo.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.RenegotiationInfo tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.wire.Reader.vector reader 1#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { renegotiated_connection := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.RenegotiationInfo (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::RenegotiationInfo}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.RenegotiationInfo.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.RenegotiationInfo := {
-  read_from :=
-    tls.RenegotiationInfo.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.RenegotiationInfo.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.RenegotiationInfo.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.seat_syn_iss
+import FictionetLayerTcp.Groups.arrive_row_with
 
 /-! # `arrive_row_with`, the one place proofs read it
 

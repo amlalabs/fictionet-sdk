@@ -1,5 +1,8 @@
 import FictionetCore.Groups.queue_Queue
 import DhcpEngine.Effect.Result
+import FictionetCore.Groups.queue_Queue_back
+import FictionetCore.Groups.queue_Queue_impl_len
+import FictionetCore.Groups.queue_Queue_pop
 
 /-! # `Queue::pop` on an empty queue
 

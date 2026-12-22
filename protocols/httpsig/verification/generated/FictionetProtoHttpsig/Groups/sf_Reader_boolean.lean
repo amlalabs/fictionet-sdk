@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Error
 public import FictionetProtoHttpsig.Groups.sf_Reader
-public import FictionetProtoHttpsig.Groups.sf_byte
+public import FictionetProtoHttpsig.Groups.sf_Reader_peek
 public import FictionetProtoHttpsig.Groups.sf_Truth
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

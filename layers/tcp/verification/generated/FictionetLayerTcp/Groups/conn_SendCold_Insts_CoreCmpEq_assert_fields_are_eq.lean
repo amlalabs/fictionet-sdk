@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.conn_SendCold_Insts_CoreCmpPartialEqSendCold_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def conn.SendCold.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::SendCold}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.SendCold.Insts.CoreCmpEq : core.cmp.Eq conn.SendCold := {
   partialEqInst := conn.SendCold.Insts.CoreCmpPartialEqSendCold
   assert_fields_are_eq := conn.SendCold.Insts.CoreCmpEq.assert_fields_are_eq

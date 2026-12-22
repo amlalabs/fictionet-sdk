@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoHpack.Groups.hpack_Literal
 public import FictionetProtoQpack.Groups.qpack_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

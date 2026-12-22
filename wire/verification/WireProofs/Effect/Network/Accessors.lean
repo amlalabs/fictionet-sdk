@@ -1,6 +1,17 @@
 module
 
 public import WireProofs.Lemmas.Model
+import all FictionetNetwork.Groups.Counts_count
+import all FictionetNetwork.Groups.Due_Insts_Fictionet_networkHeapBefore_before
+import all FictionetNetwork.Groups.Network_impl_at
+import all FictionetNetwork.Groups.Network_impl_config
+import all FictionetNetwork.Groups.Network_impl_delivered
+import all FictionetNetwork.Groups.Network_impl_drops
+import all FictionetNetwork.Groups.Network_impl_held
+import all FictionetNetwork.Groups.Network_impl_now
+import all FictionetNetwork.Groups.Network_impl_taken
+import all FictionetNetwork.Groups.first_due
+import all FictionetNetwork.Groups.later
 
 @[expose] public section
 

@@ -4,10 +4,7 @@ public import Aeneas
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetNet.Groups.wire_IpAddress
-public import FictionetNet.Groups.iface_types_Route
-public import FictionetNet.Groups.iface_types_IPV4_DEFAULT
-public import FictionetNet.Groups.wire_IpCidr_IPV6_DEFAULT
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,32 +44,5 @@ def wire.IpAddress.Insts.CoreCmpPartialEqIpAddress.eq
         core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq __self_0
           __arg1_0
   else ok false
-
-/-- [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::IpCidr> for fictionet_net::wire::IpCidr}::eq]:
-    Source: 'net/src/wire.rs'
-    Visibility: public -/
-def wire.IpCidr.Insts.CoreCmpPartialEqIpCidr.eq
-  (self : wire.IpCidr) (other : wire.IpCidr) : Result Bool := do
-  if self.prefix_len = other.prefix_len
-  then
-    wire.IpAddress.Insts.CoreCmpPartialEqIpAddress.eq self.address
-      other.address
-  else ok false
-
-/-- [fictionet_net::iface::types::{fictionet_net::iface::types::Route}::is_ipv4_gateway]:
-    Source: 'net/src/iface/types.rs'
-    Visibility: public -/
-def iface.types.Route.is_ipv4_gateway
-  (self : iface.types.Route) : Result Bool := do
-  let ic ← iface.types.IPV4_DEFAULT
-  wire.IpCidr.Insts.CoreCmpPartialEqIpCidr.eq self.cidr ic
-
-/-- [fictionet_net::iface::types::{fictionet_net::iface::types::Route}::is_ipv6_gateway]:
-    Source: 'net/src/iface/types.rs'
-    Visibility: public -/
-def iface.types.Route.is_ipv6_gateway
-  (self : iface.types.Route) : Result Bool := do
-  let ic ← iface.types.IPV6_DEFAULT
-  wire.IpCidr.Insts.CoreCmpPartialEqIpCidr.eq self.cidr ic
 
 end fictionet_net

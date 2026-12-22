@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Part
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_ssh
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Part}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Part.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Part := {
 }

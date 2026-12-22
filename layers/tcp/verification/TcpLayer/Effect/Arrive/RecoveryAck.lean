@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.arrive_Conn_ep_round_ack
 import Library
+import FictionetLayerTcp.Groups.arrive_Conn_recovery_ack
 
 /-! # `Conn::recovery_ack`, the one place proofs read it
 

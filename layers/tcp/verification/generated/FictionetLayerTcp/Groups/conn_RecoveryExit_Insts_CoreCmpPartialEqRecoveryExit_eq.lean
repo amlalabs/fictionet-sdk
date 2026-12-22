@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_RecoveryExit
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def conn.RecoveryExit.Insts.CoreCmpPartialEqRecoveryExit.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::RecoveryExit> for fictionet_layer_tcp::conn::RecoveryExit}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.RecoveryExit.Insts.CoreCmpPartialEqRecoveryExit : core.cmp.PartialEq
   conn.RecoveryExit conn.RecoveryExit := {
   eq := conn.RecoveryExit.Insts.CoreCmpPartialEqRecoveryExit.eq

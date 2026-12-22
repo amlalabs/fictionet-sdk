@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
-@[expose] public section
+public import FictionetInterfaceDatagrams.Groups.Up
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 namespace fictionet_stack
 /-- [fictionet_stack::NoTransports]
     Source: 'stack/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def NoTransports := Unit
 
 /-- [fictionet_stack::{impl fictionet_stack::Upper for fictionet_stack::NoTransports}::arrive]:

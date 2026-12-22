@@ -6,10 +6,10 @@ public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_show
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_size
 public import FictionetProtoHttp3.Groups.http3_span_at
-public import FictionetProtoHttp3.Groups.http3_PushPromise
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -55,17 +55,5 @@ def http3.show_id_then_bytes
     fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
       bytes_name) field v
   fictionet_codecviewViewInst.close view3
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::show]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def http3.PushPromise.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : http3.PushPromise) («at» : Std.Usize) (bytes : Slice Std.U8)
-  (view : V) :
-  Result V
-  := do
-  http3.show_id_then_bytes fictionet_codecviewViewInst (toStr "promise", toStr
-    "push_id", toStr "field_section") self.push_id self.field_section «at»
-    bytes view
 
 end fictionet_proto_http3

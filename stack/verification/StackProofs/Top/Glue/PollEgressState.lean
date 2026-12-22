@@ -1,4 +1,6 @@
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn
+import FictionetStack.Groups.Stack_impl_last_now
+import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
 
 /-! State threaded through the translated egress phases. -/
 

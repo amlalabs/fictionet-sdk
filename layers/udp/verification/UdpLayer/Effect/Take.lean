@@ -5,6 +5,8 @@ import UdpLayer.Effect.Find
 import UdpLayer.Effect.Unanswerable
 import UdpLayer.Record.Build.PortUnreachable
 import Library
+import FictionetLayerUdp.Groups.Udp_take
+import FictionetLayerUdp.Groups.Udp_take_acquiring
 
 /-! # `Udp.take`, the one place proofs read it
 

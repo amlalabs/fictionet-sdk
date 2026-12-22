@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_ClassParam
 public import FictionetEngineDhcp.Groups.server_config_Authority
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +42,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::count_classes]:
     Source: 'engines/dhcp/src/server/budget.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.budget.count_classes
   (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do
   server.budget.count_classes_loop config.classes code 0#usize 0#usize

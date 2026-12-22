@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIp.Groups.memory_Limits_Insts_CoreCmpPartialEqLimits_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def memory.Limits.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::cmp::Eq for fictionet_layer_ip::memory::Limits}]
     Source: 'layers/ip/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Limits.Insts.CoreCmpEq : core.cmp.Eq memory.Limits := {
   partialEqInst := memory.Limits.Insts.CoreCmpPartialEqLimits
   assert_fields_are_eq := memory.Limits.Insts.CoreCmpEq.assert_fields_are_eq

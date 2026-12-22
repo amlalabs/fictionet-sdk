@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Upward
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,74 +37,23 @@ def PathNotice.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::PathNotice}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def PathNotice.Insts.CoreCloneClone : core.clone.Clone PathNotice := {
   clone := PathNotice.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::PathNotice}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def PathNotice.Insts.CoreMarkerCopy : core.marker.Copy PathNotice := {
   cloneInst := PathNotice.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::StructuralPartialEq for fictionet_interface_datagrams::PathNotice}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def PathNotice.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq PathNotice := {
 }
-
-/-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::PathNotice> for fictionet_interface_datagrams::PathNotice}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def PathNotice.Insts.CoreCmpPartialEqPathNotice.eq
-  (self : PathNotice) (other : PathNotice) : Result Bool := do
-  if self.tos = other.tos
-  then
-    if self.mtu = other.mtu
-    then
-      let b ←
-        fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
-          self.source other.source
-      if b
-      then
-        fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
-          self.destination other.destination
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::PathNotice> for fictionet_interface_datagrams::PathNotice}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
-def PathNotice.Insts.CoreCmpPartialEqPathNotice : core.cmp.PartialEq PathNotice
-  PathNotice := {
-  eq := PathNotice.Insts.CoreCmpPartialEqPathNotice.eq
-}
-
-/-- [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::PathNotice}::assert_fields_are_eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def PathNotice.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : PathNotice) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::PathNotice}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
-def PathNotice.Insts.CoreCmpEq : core.cmp.Eq PathNotice := {
-  partialEqInst := PathNotice.Insts.CoreCmpPartialEqPathNotice
-  assert_fields_are_eq := PathNotice.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_interface_datagrams::Up]
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive Up (D : Type _) (E : Type _) where
-| Upward : Upward D E → Up D E
-| ProbeDue : Std.U8 → PathNotice → Up D E
 
 end fictionet_interface_datagrams

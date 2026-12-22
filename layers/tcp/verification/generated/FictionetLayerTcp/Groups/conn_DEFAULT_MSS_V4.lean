@@ -11,7 +11,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_receive_mss
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_MIN_SEND_MSS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

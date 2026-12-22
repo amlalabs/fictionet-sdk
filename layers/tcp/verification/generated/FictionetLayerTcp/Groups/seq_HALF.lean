@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_CYCLE
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,22 +36,5 @@ def seq.lift_seq (base : Std.U64) (s : Std.U32) : Result Std.U64 := do
   then ok (core.num.U64.wrapping_add base d)
   else let i2 ← lift (core.num.U64.wrapping_sub seq.CYCLE d)
        seq.sub0 base i2
-
-/-- [fictionet_layer_tcp::arrive::acceptable]:
-    Source: 'layers/tcp/src/arrive.rs'
-    Visibility: public -/
-def arrive.acceptable
-  (next : Std.U64) (window : Std.U64) (sequence : Std.U32) (length : Std.U64) :
-  Result Bool
-  := do
-  let position ← seq.lift_seq next sequence
-  if length = 0#u64
-  then
-    let i ← lift (core.num.U64.saturating_sub position next)
-    ok ((position >= next) && (i <= window))
-  else
-    let i ← lift (core.num.U64.saturating_sub position next)
-    let i1 ← lift (core.num.U64.saturating_sub next position)
-    ok ((i < window) && (i1 < length))
 
 end fictionet_layer_tcp

@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerUdp.Groups.group4
+public import FictionetLayerUdp.Groups.holds
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

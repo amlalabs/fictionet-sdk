@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Close
+import all FictionetEngineHttp1.Groups.rules_Http1_finish_closure
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.finish_closure` -/

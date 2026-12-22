@@ -4,9 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.iface_address_of
-public import FictionetNet.Groups.iface_ip_of
-public import FictionetNet.Groups.net_view_UdpMetadata
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,57 +38,11 @@ def fictionet_stack.sockets.Endpoint.Insts.CoreConvertFromIpEndpoint.from
 
 /-- Trait implementation: [fictionet_net::socket::{impl core::convert::From<fictionet_net::wire::IpEndpoint> for fictionet_stack::sockets::Endpoint}]
     Source: 'net/src/socket.rs' -/
-@[reducible]
+@[expose, reducible]
 def fictionet_stack.sockets.Endpoint.Insts.CoreConvertFromIpEndpoint :
   core.convert.From fictionet_stack.sockets.Endpoint wire.IpEndpoint := {
   «from» :=
     fictionet_stack.sockets.Endpoint.Insts.CoreConvertFromIpEndpoint.from
 }
-
-/-- [fictionet_net::net::view::{fictionet_net::net::view::UdpMetadata}::new]:
-    Source: 'net/src/net/view.rs'
-    Visibility: public -/
-def net.view.UdpMetadata.new
-  (endpoint : wire.IpEndpoint) («local» : Option wire.IpAddress) :
-  Result net.view.UdpMetadata
-  := do
-  let e ←
-    core.convert.IntoFrom.into
-      fictionet_stack.sockets.Endpoint.Insts.CoreConvertFromIpEndpoint endpoint
-  let o ←
-    core.option.Option.map P.Insts.CoreOpsFunctionFnOnceTupleIpAddressAddress
-      «local» (iface.address_of)
-  ok { remote := e, «local» := o }
-
-/-- [fictionet_net::wire::{fictionet_net::wire::IpEndpoint}::new]:
-    Source: 'net/src/wire.rs'
-    Visibility: public -/
-def wire.IpEndpoint.new
-  (addr : wire.IpAddress) (port : Std.U16) : Result wire.IpEndpoint := do
-  ok { addr, port }
-
-/-- [fictionet_net::socket::{impl core::convert::From<fictionet_stack::sockets::Endpoint> for fictionet_net::wire::IpEndpoint}::from]:
-    Source: 'net/src/socket.rs'
-    Visibility: public -/
-def wire.IpEndpoint.Insts.CoreConvertFromEndpoint.from
-  (e : fictionet_stack.sockets.Endpoint) : Result wire.IpEndpoint := do
-  let ia ← iface.ip_of e.address
-  wire.IpEndpoint.new ia e.port
-
-/-- Trait implementation: [fictionet_net::socket::{impl core::convert::From<fictionet_stack::sockets::Endpoint> for fictionet_net::wire::IpEndpoint}]
-    Source: 'net/src/socket.rs' -/
-@[reducible]
-def wire.IpEndpoint.Insts.CoreConvertFromEndpoint : core.convert.From
-  wire.IpEndpoint fictionet_stack.sockets.Endpoint := {
-  «from» := wire.IpEndpoint.Insts.CoreConvertFromEndpoint.from
-}
-
-/-- [fictionet_net::net::view::{fictionet_net::net::view::UdpMetadata}::endpoint]:
-    Source: 'net/src/net/view.rs'
-    Visibility: public -/
-def net.view.UdpMetadata.endpoint
-  (self : net.view.UdpMetadata) : Result wire.IpEndpoint := do
-  core.convert.IntoFrom.into wire.IpEndpoint.Insts.CoreConvertFromEndpoint
-    self.remote
 
 end fictionet_net

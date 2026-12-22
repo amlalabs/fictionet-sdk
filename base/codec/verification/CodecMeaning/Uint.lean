@@ -2,6 +2,27 @@ module
 
 public import CodecMeaning
 public import Proofs
+import all FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_MAX
+import all FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
+import all FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_wide
+import all FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_MAX
+import all FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
+import all FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_wide
+import all FictionetCodec.Groups.U64_Insts_Fictionet_codecParseNumber_MAX
+import all FictionetCodec.Groups.U64_Insts_Fictionet_codecParseNumber_narrow
+import all FictionetCodec.Groups.U64_Insts_Fictionet_codecParseNumber_wide
+import all FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_MAX
+import all FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
+import all FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_wide
+import all FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_push
+import all FictionetCodec.Groups.parse_Le_Insts_Fictionet_codecParseEndian_push
+import all FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseBytewise_byte
+import all FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseBytewise_full
+import all FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseParseTUintError_end
+import all FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseParseTUintError_next
+import all FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseParseTUintError_reset
+import all FictionetCodec.Groups.parse_Uint_new
+import all FictionetCodec.Groups.parse_narrow
 
 @[expose] public section
 
@@ -518,7 +539,7 @@ theorem uint_ends_again : (uintParser N endian number).EndsAgain := by
 theorem uint_reset (s : parse.Uint E T N) :
     parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset endian number s =
       parse.Uint.new E T N :=
-  rfl
+  by rfl
 
 /-- After a number source gives no item, its next call also gives no item. -/
 theorem uint_next_none_repeat (s t : parse.Uint E T N)

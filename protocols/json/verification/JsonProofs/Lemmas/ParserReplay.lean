@@ -9,6 +9,8 @@ import all JsonProofs.Lemmas.IndexedWireAgreement
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
 import all JsonProofs.Lemmas.StringChunks
+import all FictionetProtoJson.Groups.decode_canonical
+import all FictionetProtoJson.Groups.decode
 
 public section
 

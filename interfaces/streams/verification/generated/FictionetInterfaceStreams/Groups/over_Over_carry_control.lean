@@ -8,7 +8,7 @@ public import FictionetInterfaceStreams.Groups.InPlace
 public import FictionetInterfaceStreams.Groups.Called
 public import FictionetInterfaceStreams.Groups.over_Sending
 public import FictionetInterfaceStreams.Groups.over_Finish
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

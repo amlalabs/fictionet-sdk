@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
-@[expose] public section
+public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_receive_Grant
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def server.receive.Grant.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::receive::{impl core::clone::Clone for fictionet_engine_dhcp::server::receive::Grant}]
     Source: 'engines/dhcp/src/server/receive.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.receive.Grant.Insts.CoreCloneClone : core.clone.Clone
   server.receive.Grant := {
   clone := server.receive.Grant.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def server.receive.Grant.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::receive::{impl core::marker::Copy for fictionet_engine_dhcp::server::receive::Grant}]
     Source: 'engines/dhcp/src/server/receive.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.receive.Grant.Insts.CoreMarkerCopy : core.marker.Copy
   server.receive.Grant := {
   cloneInst := server.receive.Grant.Insts.CoreCloneClone

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoUdp.Groups.datagram_IpAddress
 public import FictionetProtoUdp.Groups.datagram_is_v4_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +42,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_udp::datagram::contains_v4]:
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.contains_v4
   (addresses : Slice datagram.IpAddress) (target : Array Std.U8 4#usize) :
   Result Bool

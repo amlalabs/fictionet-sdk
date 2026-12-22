@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import FictionetStack.Groups.sockets_udp_UdpSockets_acquiring_loop
+import FictionetStack.Groups.sockets_upper_SocketSet_refresh_ipv4_bootstrap
 
 /-! # The law of `refresh_ipv4_bootstrap`: it writes one bit of the set's generation -/
 

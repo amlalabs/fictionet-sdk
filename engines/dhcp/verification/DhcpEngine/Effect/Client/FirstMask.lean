@@ -1,6 +1,7 @@
 import FictionetEngineDhcp.Groups.fallback_row_loop
 import DhcpEngine.Effect.Result
 import DhcpEngine.Effect.Client.FallbackRow
+import FictionetEngineDhcp.Groups.first_mask
 
 /-! # `first_mask`, the one place proofs read it
 

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHttp2.Groups.http2_Dependency
 public import FictionetProtoHttp2.Groups.http2_SettingList
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -58,14 +58,14 @@ def http2.Payload.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Payload}]
     Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
+@[expose, reducible]
 def http2.Payload.Insts.CoreCloneClone : core.clone.Clone http2.Payload := {
   clone := http2.Payload.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Payload}]
     Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
+@[expose, reducible]
 def http2.Payload.Insts.CoreMarkerCopy : core.marker.Copy http2.Payload := {
   cloneInst := http2.Payload.Insts.CoreCloneClone
 }
@@ -77,26 +77,5 @@ structure http2.Frame where
   stream : Std.U32
   flags : Std.U8
   payload : http2.Payload
-
-/-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Frame}::clone]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Frame.Insts.CoreCloneClone.clone
-  (self : http2.Frame) : Result http2.Frame := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Frame.Insts.CoreCloneClone : core.clone.Clone http2.Frame := {
-  clone := http2.Frame.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Frame.Insts.CoreMarkerCopy : core.marker.Copy http2.Frame := {
-  cloneInst := http2.Frame.Insts.CoreCloneClone
-}
 
 end fictionet_proto_http2

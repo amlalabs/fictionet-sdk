@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.Delivered
 public import FictionetInterfaceDatagramsWithPorts.Groups.RecvError
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

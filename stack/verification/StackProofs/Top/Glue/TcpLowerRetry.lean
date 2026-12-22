@@ -5,6 +5,8 @@ import FictionetStack.Groups.Stack_clamped_now
 import StackProofs.Top.Driven.PrepareLower
 import StackProofs.Effect.Tx.PrepareLowerIdle
 import StackProofs.Effect.Stack.ClampedNow
+import FictionetStack.Groups.Stack_advance_clock
+import FictionetStack.Groups.Upper
 
 /-! # Lower output during a transport retry
 

@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Read
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Row.arrive_Conn_close_row
 import FictionetLayerTcp.Groups.conn_Timers_NONE
+import FictionetLayerTcp.Groups.alive_Conn_flush_and_close
 
 /-! # `alive.Conn.flush_and_close` keeps the path MSS
 

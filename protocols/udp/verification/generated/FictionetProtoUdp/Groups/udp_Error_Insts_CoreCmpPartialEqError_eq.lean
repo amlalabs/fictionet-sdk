@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.udp_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def udp.Error.Insts.CoreCmpPartialEqError.eq
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Error}]
     Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def udp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq udp.Error
   udp.Error := {
   eq := udp.Error.Insts.CoreCmpPartialEqError.eq

@@ -2,6 +2,7 @@ module
 
 public import FictionetProtoUdp.Groups.datagram_is_zero_checksum_error
 import Library
+import all FictionetProtoUdp.Groups.datagram_is_zero_checksum_error
 
 /-! # `datagram::is_zero_checksum_error`, the one place proofs read it
 

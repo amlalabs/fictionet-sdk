@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.signature_Derived
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def signature.Derived.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::clone::Clone for fictionet_proto_httpsig::signature::Derived}]
     Source: 'protocols/httpsig/src/signature.rs' -/
-@[reducible]
+@[expose, reducible]
 def signature.Derived.Insts.CoreCloneClone : core.clone.Clone signature.Derived
   := {
   clone := signature.Derived.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def signature.Derived.Insts.CoreCloneClone : core.clone.Clone signature.Derived
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::marker::Copy for fictionet_proto_httpsig::signature::Derived}]
     Source: 'protocols/httpsig/src/signature.rs' -/
-@[reducible]
+@[expose, reducible]
 def signature.Derived.Insts.CoreMarkerCopy : core.marker.Copy signature.Derived
   := {
   cloneInst := signature.Derived.Insts.CoreCloneClone

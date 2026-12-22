@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def Error.Insts.CoreCmpPartialEqError.eq
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Error> for fictionet_proto_json::Error}]
     Source: 'protocols/json/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq Error Error := {
   eq := Error.Insts.CoreCmpPartialEqError.eq
 }

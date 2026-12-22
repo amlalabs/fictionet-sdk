@@ -8,8 +8,8 @@ public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_active
-public import FictionetEngineHttp1.Groups.rules_after_request
-@[expose] public section
+public import FictionetEngineHttp1.Groups.rules_Http1_finish_receive
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

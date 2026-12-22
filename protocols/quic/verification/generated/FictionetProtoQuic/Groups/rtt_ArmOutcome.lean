@@ -3,14 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_TimerOutcome
 public import FictionetCore.Groups.table_Fold
-public import FictionetCore.Groups.table_Table
-public import FictionetCore.Groups.table_Table_fold_loop_body
 public import FictionetProtoQuic.Groups.rtt_Space
-public import FictionetProtoQuic.Groups.rtt_Config
-public import FictionetProtoQuic.Groups.rtt_Quic
-public import FictionetProtoQuic.Groups.rtt_Quic_base_pto
+public import FictionetProtoQuic.Groups.rtt_is_application
+public import FictionetProtoQuic.Groups.rtt_Quic_pto
 public import FictionetProtoQuic.Groups.rtt_Arm
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -69,29 +66,11 @@ def rtt.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl fictionet_core::table::Fold<fictionet_proto_quic::rtt::Space, u64, core::option::Option<fictionet_proto_quic::rtt::ArmOutcome>> for fictionet_proto_quic::rtt::Arm<'_0>}]
     Source: 'protocols/quic/src/rtt.rs' -/
-@[reducible]
+@[expose, reducible]
 def rtt.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome :
   fictionet_core.table.Fold rtt.Arm rtt.Space Std.U64 (Option rtt.ArmOutcome)
   := {
   row := rtt.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row
 }
-
-/-- [fictionet_proto_quic::rtt::{fictionet_proto_quic::rtt::Quic}::arm]:
-    Source: 'protocols/quic/src/rtt.rs'
-    Visibility: public -/
-def rtt.Quic.arm
-  (self : rtt.Quic) (cfg : rtt.Config) (confirmed : Bool) (cap : Std.U64)
-  (loss : Option Std.U64)
-  (candidates : fictionet_core.table.Table rtt.Space Std.U64 3#usize)
-  (idle : Std.U64) :
-  Result (Option rtt.ArmOutcome)
-  := do
-  let b := core.option.Option.is_some loss
-  if b
-  then ok none
-  else
-    fictionet_core.table.Table.fold
-      rtt.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome candidates
-      { state := self, cfg, confirmed, cap, idle } none
 
 end fictionet_proto_quic

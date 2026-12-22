@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_wire_Reader
+public import FictionetProtoQuic.Groups.quic_wire_Reader_impl_at
 public import FictionetProtoQuic.Groups.quic_wire_Writer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -49,28 +50,5 @@ def quic.wire.read
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (T × Std.Usize) (core.convert.FromSame quic.Error) residual
-
-/-- [fictionet_proto_quic::quic::wire::write]:
-    Source: 'protocols/quic/src/quic/wire.rs'
-    Visibility: public -/
-def quic.wire.write
-  {T : Type _} (WireInst : quic.wire.Wire T) (value : T) (bytes : Slice Std.U8)
-  (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize quic.Error) × (Slice Std.U8))
-  := do
-  let (writer, new_back) ← quic.wire.Writer.new out
-  let (r, writer1, write_to_back) ← WireInst.write_to value bytes writer
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let i ← quic.wire.Writer.written writer1
-    let out1 := new_back { writer with out := (write_to_back writer1).out }
-    ok (core.result.Result.Ok i, out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame quic.Error) residual
-    let out1 := new_back { writer with out := (write_to_back writer1).out }
-    ok (r1, out1)
 
 end fictionet_proto_quic

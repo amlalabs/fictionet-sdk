@@ -4,6 +4,17 @@ public import FictionetProtoJose.Groups.jwk_write_key_members
 public import FictionetProtoJose.Groups.compact_add_delimiter
 public import JoseProofs.Lemmas.ProtoFacts
 import all FictionetProtoJose.Groups.jwk_PREFIX
+public import FictionetProtoJose.Groups.jwk_thumbprint_input
+public import FictionetProtoJose.Groups.compact_append_segment
+public import FictionetProtoJose.Groups.compact_encode_jws
+public import FictionetProtoJose.Groups.compact_encode_signing_input
+import all FictionetProtoJose.Groups.compact_add_delimiter
+import all FictionetProtoJose.Groups.compact_append_segment
+import all FictionetProtoJose.Groups.compact_encode_jws
+import all FictionetProtoJose.Groups.compact_encode_signing_input
+import all FictionetProtoJose.Groups.jwk_ENCODED_KEY_BYTES
+import all FictionetProtoJose.Groups.jwk_thumbprint_input
+import all FictionetProtoJose.Groups.jwk_write_key_members
 
 @[expose] public section
 

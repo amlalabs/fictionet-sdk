@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Transport
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def responder.Transport.Insts.CoreCmpPartialEqTransport.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Transport> for fictionet_engine_dns::responder::Transport}]
     Source: 'engines/dns/src/responder.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.Transport.Insts.CoreCmpPartialEqTransport : core.cmp.PartialEq
   responder.Transport responder.Transport := {
   eq := responder.Transport.Insts.CoreCmpPartialEqTransport.eq

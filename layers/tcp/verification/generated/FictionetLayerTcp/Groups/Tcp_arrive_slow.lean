@@ -5,21 +5,21 @@ public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
+public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
-public import FictionetInterfaceStreams.Groups.tcp_TcpReport
+public import FictionetInterfaceStreams.Groups.tcp_TcpRowReport
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.source_syns
 public import FictionetLayerTcp.Groups.destination_group
 public import FictionetLayerTcp.Groups.transport_network
-public import FictionetLayerTcp.Groups.seq_clock_at
-public import FictionetLayerTcp.Groups.bound_to
-public import FictionetLayerTcp.Groups.Tcp_take_general_with_mtu
-@[expose] public section
+public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.Tcp_report
+public import FictionetLayerTcp.Groups.Tcp_take_with_mtu
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

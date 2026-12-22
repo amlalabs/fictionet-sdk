@@ -1,6 +1,8 @@
 module
 public import Http1Engine.Effect.Http1.Shared
 public import Http1Engine.Effect.Rules.StopRequests
+import all FictionetEngineHttp1.Groups.connection_Rules_impl_stop_requests
+import all FictionetEngineHttp1.Groups.rules_Http1_resume_after_connect
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.resume_after_connect` -/

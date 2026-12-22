@@ -5,6 +5,7 @@ public import ProtoUdp.Effect.PseudoSum
 public import CodecMeaning.Effect.InternetOfTotal
 public import CodecMeaning.Effect.InternetValue
 import Library
+import all FictionetProtoUdp.Groups.datagram_computed
 
 /-! # `datagram::computed`, the one place proofs read it
 

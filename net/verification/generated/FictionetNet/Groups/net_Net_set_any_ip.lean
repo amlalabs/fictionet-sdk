@@ -5,7 +5,7 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetNet.Groups.iface_InterfaceOf_set_any_ip
 public import FictionetNet.Groups.net_Net
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

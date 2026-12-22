@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp
 public import Library
+import all FictionetLayerTcp.Groups.seq_wire
 
 /-! # `seq::wire`, the one place proofs read it
 

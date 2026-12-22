@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_route_At
 public import FictionetProtoQuic.Groups.quic_Error
+public import FictionetProtoQuic.Groups.quic_route_ReadRoute_finish
 public import FictionetProtoQuic.Groups.quic_VERSION_2
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

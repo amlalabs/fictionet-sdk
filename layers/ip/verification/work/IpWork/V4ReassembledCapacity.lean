@@ -5,6 +5,8 @@ import IpWork.ReadV4
 import IpWork.QueueRerouteCalls
 import IpWork.V4DeliveryCapacity
 import FictionetLayerIpCounted.v4_on_arrival_net_loop
+import FictionetLayerIp.Groups.v4_reassembled
+import FictionetLayerIpCounted.v4_reassembled
 
 /-! # Work from the actual arena and host dimensions -/
 

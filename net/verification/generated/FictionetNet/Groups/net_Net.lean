@@ -5,7 +5,7 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.iface_InterfaceOf
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -72,7 +72,7 @@ def net.Net.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::net::{impl core::clone::Clone for fictionet_net::net::Net<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}]
     Source: 'net/src/net.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.Net.Insts.CoreCloneClone {TM : Type _} {UM : Type _} {Clause0_Entries :
   Type _} {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
   {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}

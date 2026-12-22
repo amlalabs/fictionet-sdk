@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
+import all FictionetLayerTcp.Groups.output_Conn_data_mss
 
 @[expose] public section
 

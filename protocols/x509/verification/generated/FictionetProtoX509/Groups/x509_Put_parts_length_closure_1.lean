@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_len
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{closure#1}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Put.parts_length.closure_1 := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{closure#1}<'a, '_1, '_2>}::call_once]:
@@ -37,7 +37,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{closure#1}<'a, '_1, '_2>}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   x509.Put.parts_length.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize
   : core.ops.function.FnOnce x509.Put.parts_length.closure_1

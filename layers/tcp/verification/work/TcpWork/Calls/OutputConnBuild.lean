@@ -1,5 +1,6 @@
 import TcpWork.Calls.OutputConnFullHeaderLen
 import FictionetLayerTcpCounted.output_Conn_window_field
+import FictionetLayerTcpCounted.output_Conn_build
 
 /-! # Work of `output.Conn.build`
 

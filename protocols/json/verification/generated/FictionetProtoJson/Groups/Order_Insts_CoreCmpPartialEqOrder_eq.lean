@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Order
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def Order.Insts.CoreCmpPartialEqOrder.eq
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Order> for fictionet_proto_json::Order}]
     Source: 'protocols/json/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Order.Insts.CoreCmpPartialEqOrder : core.cmp.PartialEq Order Order := {
   eq := Order.Insts.CoreCmpPartialEqOrder.eq
 }

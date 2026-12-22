@@ -2,6 +2,8 @@ import Library
 import FictionetLayerTcpCounted.tick_if_not_deferred
 import TcpLayer.Effect.Tcp.TickIfNotDeferred
 import TcpWork.Keeps.OutputConnTick
+import FictionetLayerTcpCounted.Tcp_offer
+import FictionetLayerTcpCounted.Tcp_offer_after_tick
 
 /-! # What `tick_if_not_deferred` keeps of the row
 

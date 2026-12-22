@@ -1,6 +1,17 @@
 module
 
 public import DomainNamesProofs.Effect.Quad
+import all FictionetProtoDomainNames.Groups.double_colon_loop_body
+import all FictionetProtoDomainNames.Groups.group_pieces
+import all FictionetProtoDomainNames.Groups.h16
+import all FictionetProtoDomainNames.Groups.host_end
+import all FictionetProtoDomainNames.Groups.http_host
+import all FictionetProtoDomainNames.Groups.http_uri_host
+import all FictionetProtoDomainNames.Groups.ip_literal
+import all FictionetProtoDomainNames.Groups.ipv6
+import all FictionetProtoDomainNames.Groups.ipv6_pieces_loop_body
+import all FictionetProtoDomainNames.Groups.ipv_future
+import all FictionetProtoDomainNames.Groups.uri_host
 
 @[expose] public section
 

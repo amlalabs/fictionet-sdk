@@ -6,6 +6,8 @@ import TcpWork.Keeps.AliveConnFlushAndClose
 import TcpWork.Keeps.AliveConnIdleDue
 import TcpWork.Keeps.ConnConnRefreshColdMask
 import TcpWork.Keeps.OutputConnRetransmitTimeout
+import FictionetLayerTcpCounted.output_Conn_tick
+import FictionetLayerTcpCounted.output_Conn_waits
 
 /-! # What `output.Conn.tick` keeps of the row
 

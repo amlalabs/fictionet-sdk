@@ -5,9 +5,8 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoX509.Groups.x509_Error
-public import FictionetProtoX509.Groups.x509_PemBlock
 public import FictionetProtoX509.Groups.x509_BoundaryLine
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -71,11 +70,5 @@ def x509.PemBlocks.new : Result x509.PemBlocks := do
       frame_len := 0#usize,
       out := none
     }
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlock<'a>}::parser]:
-    Source: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.PemBlock.parser : Result x509.PemBlocks := do
-  x509.PemBlocks.new
 
 end fictionet_proto_x509

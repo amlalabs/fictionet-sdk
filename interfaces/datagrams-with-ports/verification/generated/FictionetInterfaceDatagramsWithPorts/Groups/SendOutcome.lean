@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

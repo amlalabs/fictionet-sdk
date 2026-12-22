@@ -2,6 +2,15 @@ module
 public import Http1Engine.Effect.Core.Queue
 public import OctetsProofs
 import all Aeneas.Std.Scalar.SaturatingOps
+import all FictionetCore.Groups.byte_stream_octets_Octets_bytes
+import all FictionetCore.Groups.byte_stream_octets_Octets_part
+import all FictionetCore.Groups.byte_stream_octets_Short_bytes
+import all FictionetCore.Groups.byte_stream_octets_Short_part_loop_body
+import all FictionetCore.Groups.piece_Piece
+import all FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
+import all FictionetCore.Groups.piece_Piece_len
+import all FictionetCore.Groups.piece_Piece_skip
+import all FictionetCore.Groups.piece_Piece_truncate
 @[expose] public section
 
 /-! # Effect lemmas for `Octets`, `Short.part`, and `fields.tail` -/

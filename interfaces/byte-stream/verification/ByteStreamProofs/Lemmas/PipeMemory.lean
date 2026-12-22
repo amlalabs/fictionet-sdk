@@ -1,6 +1,14 @@
 module
 
 public import ByteStreamProofs.Lemmas.PipeClosing
+import all FictionetInterfaceByteStream.Groups.pipe_Ends
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_apply
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_choose
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_control
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_give
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_holds
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_take
+import all FictionetInterfaceByteStream.Groups.pipe_Way
 
 @[expose] public section
 

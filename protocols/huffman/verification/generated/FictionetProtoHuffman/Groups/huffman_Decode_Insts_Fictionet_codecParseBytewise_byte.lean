@@ -6,7 +6,7 @@ public import FictionetProtoHuffman.Groups.huffman_row
 public import FictionetProtoHuffman.Groups.huffman_emits
 public import FictionetProtoHuffman.Groups.huffman_Decode
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_full
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -3,9 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.holds6
 public import FictionetLayerIp.Groups.Acquiring
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,31 +47,5 @@ def Host.pmtu6_entries
   let (_, i) := self.path_mtu_entries
   core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
     Pmtu6) s { «end» := i }
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::payload_max6]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.payload_max6
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (destination : Std.U128) :
-  Result Std.U32
-  := do
-  let (_, link) := self.payload_max
-  if self.has_pmtu6
-  then
-    let s ← Host.pmtu6_entries memoryMemoryInst self
-    let (_, i) := self.config.path_mtu_expiry_ms
-    path_payload6 s link destination self.now i
-  else ok link
 
 end fictionet_layer_ip

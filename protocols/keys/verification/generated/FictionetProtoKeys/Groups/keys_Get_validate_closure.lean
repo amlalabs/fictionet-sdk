@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoKeys.Groups.keys_RsaPhase
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{closure}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Get.validate.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{closure}}::call_once]:
@@ -38,7 +38,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{closure}}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Get.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple :
   core.ops.function.FnOnce keys.Get.validate.closure (fictionet_codec.parse.Fed
   fictionet_proto_asn1.asn1.Event) Unit := {

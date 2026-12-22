@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_PutHeader
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,7 +31,7 @@ def asn1.PutHeader.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutHeader}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.PutHeader.Insts.CoreCloneClone : core.clone.Clone asn1.PutHeader := {
   clone := asn1.PutHeader.Insts.CoreCloneClone.clone
 }

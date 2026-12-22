@@ -6,7 +6,7 @@ public import FictionetPz.Groups.IntoBytes
 public import FictionetPz.Groups.Ref
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_wire_Writer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

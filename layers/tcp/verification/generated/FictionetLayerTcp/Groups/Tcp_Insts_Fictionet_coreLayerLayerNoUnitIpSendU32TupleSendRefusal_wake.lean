@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
-@[expose] public section
+public import FictionetLayerTcp.Groups.Tcp_earliest_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

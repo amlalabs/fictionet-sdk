@@ -2,12 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Error
-public import FictionetProtoJson.Groups.Span
 public import FictionetProtoJson.Groups.Kind
 public import FictionetProtoJson.Groups.NO_NODE
-public import FictionetProtoJson.Groups.Spelling
 public import FictionetProtoJson.Groups.lex_NameOrder
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -52,53 +50,12 @@ partial_fixpoint
 
 /-- [fictionet_proto_json::parse::insert_before]:
     Source: 'protocols/json/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.insert_before
   {VALUES : Std.Usize} (input : Slice Std.U8) (index : parse.Index VALUES)
   (first : Std.Usize) (name_start : Std.Usize) :
   Result (core.result.Result Std.Usize Error)
   := do
   parse.insert_before_loop input index name_start NO_NODE first
-
-/-- [fictionet_proto_json::parse::child_predecessor]:
-    Source: 'protocols/json/src/parse.rs' -/
-def parse.child_predecessor
-  {VALUES : Std.Usize} (input : Slice Std.U8) (index : parse.Index VALUES)
-  (parent : Node) («name» : Span) (spelling : Spelling) :
-  Result (core.result.Result Std.Usize Error)
-  := do
-  if parent.last = NO_NODE
-  then ok (core.result.Result.Ok parent.last)
-  else
-    let b ←
-      match parent.kind with
-      | Kind.Object => ok true
-      | Kind.Array => ok false
-      | Kind.String => ok false
-      | Kind.Number => ok false
-      | Kind.Null => ok false
-      | Kind.False => ok false
-      | Kind.True => ok false
-    if b
-    then
-      let n ← Array.index_usize index.nodes parent.last
-      let r ← lex.compare_strings input n.name.start «name».start
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        match val with
-        | lex.NameOrder.Before => ok (core.result.Result.Ok parent.last)
-        | lex.NameOrder.Equal =>
-          ok (core.result.Result.Err Error.DuplicateName)
-        | lex.NameOrder.After =>
-          match spelling with
-          | Spelling.Canonical =>
-            ok (core.result.Result.Err Error.NonCanonical)
-          | Spelling.Alternate =>
-            parse.insert_before input index parent.first «name».start
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame Error) residual
-    else ok (core.result.Result.Ok parent.last)
 
 end fictionet_proto_json

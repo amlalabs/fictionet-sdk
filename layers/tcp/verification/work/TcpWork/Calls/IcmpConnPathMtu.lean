@@ -1,6 +1,8 @@
 import FictionetLayerTcpCounted.icmp_Conn_lower_send_mss
 import FictionetLayerTcpCounted.icmp_plateau_below
 import TcpLayer.Effect.Icmp.PathMtu
+import FictionetLayerTcpCounted.icmp_Conn_limit_segment
+import FictionetLayerTcpCounted.icmp_Conn_path_mtu
 
 /-! # `icmp.Conn.path_mtu` keeps the row's tables
 

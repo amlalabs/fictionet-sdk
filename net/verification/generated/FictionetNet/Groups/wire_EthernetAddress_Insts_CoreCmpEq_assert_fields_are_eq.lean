@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.wire_EthernetAddress
 public import FictionetNet.Groups.wire_EthernetAddress_Insts_CoreCmpPartialEqEthernetAddress_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def wire.EthernetAddress.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::EthernetAddress}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.EthernetAddress.Insts.CoreCmpEq : core.cmp.Eq wire.EthernetAddress
   := {
   partialEqInst := wire.EthernetAddress.Insts.CoreCmpPartialEqEthernetAddress

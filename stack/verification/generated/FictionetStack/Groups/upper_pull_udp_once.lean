@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Pulled
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
 public import FictionetLayerUdp.Groups.memory_Memory
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

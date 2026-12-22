@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetLayerLink.Groups.When
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -1,6 +1,12 @@
 module
 
 public import WireProofs.Lemmas.Heap
+import all FictionetNetwork.Groups.heap_earlier
+import all FictionetNetwork.Groups.heap_pop_loop_body
+import all FictionetNetwork.Groups.heap_push_loop_body
+import all FictionetNetwork.Groups.heap_smaller
+import all FictionetNetwork.Groups.heap_swap
+import all FictionetNetwork.Groups.heap_vacate_loop_body
 
 @[expose] public section
 

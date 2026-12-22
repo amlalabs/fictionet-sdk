@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Placed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,14 +31,14 @@ def reasm.Placed.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::clone::Clone for fictionet_layer_ip::reasm::Placed}]
     Source: 'layers/ip/src/reasm.rs' -/
-@[reducible]
+@[expose, reducible]
 def reasm.Placed.Insts.CoreCloneClone : core.clone.Clone reasm.Placed := {
   clone := reasm.Placed.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::marker::Copy for fictionet_layer_ip::reasm::Placed}]
     Source: 'layers/ip/src/reasm.rs' -/
-@[reducible]
+@[expose, reducible]
 def reasm.Placed.Insts.CoreMarkerCopy : core.marker.Copy reasm.Placed := {
   cloneInst := reasm.Placed.Insts.CoreCloneClone
 }

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Element
 public import FictionetProtoAsn1.Groups.asn1_Element_Insts_CoreCmpPartialEqElement_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def asn1.Element.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Element<'a>}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Element.Insts.CoreCmpEq : core.cmp.Eq asn1.Element := {
   partialEqInst := asn1.Element.Insts.CoreCmpPartialEqElement
   assert_fields_are_eq := asn1.Element.Insts.CoreCmpEq.assert_fields_are_eq

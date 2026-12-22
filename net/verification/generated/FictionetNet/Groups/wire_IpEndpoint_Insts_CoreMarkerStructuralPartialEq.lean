@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::StructuralPartialEq for fictionet_net::wire::IpEndpoint}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpEndpoint.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq wire.IpEndpoint := {
 }

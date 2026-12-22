@@ -4,6 +4,7 @@ import TcpWork.Calls.ArriveConnArriveOpenGeneralWith
 import TcpWork.Calls.ArriveConnArriveOpen
 import TcpWork.Calls.ArriveConnArriveOpenGeneral
 import TcpWork.Keeps.ArriveConnCrossingSynAck
+import FictionetLayerTcpCounted.arrive_Conn_arrive_open_with
 
 /-! # Work of `arrive.Conn.arrive_open_with`
 

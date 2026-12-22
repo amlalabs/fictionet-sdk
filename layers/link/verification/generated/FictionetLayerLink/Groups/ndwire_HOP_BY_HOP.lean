@@ -5,7 +5,7 @@ public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_options_skip_loop
 public import FictionetLayerLink.Groups.ndwire_NO_NEXT
 public import FictionetLayerLink.Groups.ndwire_ROUTING
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

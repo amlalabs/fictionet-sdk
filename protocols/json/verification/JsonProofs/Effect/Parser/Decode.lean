@@ -7,6 +7,16 @@ public import JsonProofs.Effect.Parser.Value
 public import JsonProofs.Effect.Parser.Index
 public import JsonProofs.Record.Common
 import all Init.Internal.Order.Basic
+public import FictionetProtoJson.Groups.decode
+public import FictionetProtoJson.Groups.decode_canonical
+public import FictionetProtoJson.Groups.decode_with
+public import FictionetProtoJson.Groups.parse_decode_loop
+import all FictionetProtoJson.Groups.decode
+import all FictionetProtoJson.Groups.decode_canonical
+import all FictionetProtoJson.Groups.decode_with
+import all FictionetProtoJson.Groups.parse_decode_loop
+import all FictionetProtoJson.Groups.parse_enter
+import all FictionetProtoJson.Groups.parse_finish
 
 @[expose] public section
 
@@ -516,11 +526,11 @@ theorem decode_spec_of_rank {capacity : Usize} (input : Slice U8)
 
 theorem decode_eq_decode_with (capacity : Usize) (input : Slice U8)
     (limits : fictionet_proto_json.Limits) :
-    decode capacity input limits = decode_with capacity input limits .Alternate := rfl
+    decode capacity input limits = decode_with capacity input limits .Alternate := by rfl
 
 theorem decode_canonical_eq_decode_with (capacity : Usize) (input : Slice U8)
     (limits : fictionet_proto_json.Limits) :
-    decode_canonical capacity input limits = decode_with capacity input limits .Canonical := rfl
+    decode_canonical capacity input limits = decode_with capacity input limits .Canonical := by rfl
 
 theorem decode_with_ok_iff (capacity : Usize) (input : Slice U8)
     (limits : fictionet_proto_json.Limits) (mode : Spelling) (document : Document capacity) :

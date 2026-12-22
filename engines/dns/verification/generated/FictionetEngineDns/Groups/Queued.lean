@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Route
+public import FictionetEngineDns.Groups.Route_is_tcp
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.Output
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,29 +46,5 @@ def Queued.uses (self : Queued) (key : Std.U64) : Result Bool := do
   | Queued.Connect _ _ => ok false
   | Queued.Close _ => ok false
   | Queued.Failed _ _ => ok false
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Queued}::tcp_query_on]:
-    Source: 'engines/dns/src/lib.rs' -/
-def Queued.tcp_query_on
-  (self : Queued) (key : Std.U64) : Result (Option Std.U64) := do
-  match self with
-  | Queued.Query handle route _ _ _ =>
-    let b ← Route.is_tcp route key
-    if b
-    then ok (some handle)
-    else ok none
-  | Queued.Connect _ _ => ok none
-  | Queued.Close _ => ok none
-  | Queued.Failed _ _ => ok none
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Queued}::emit]:
-    Source: 'engines/dns/src/lib.rs' -/
-def Queued.emit (self : Queued) : Result Output := do
-  match self with
-  | Queued.Query handle route id question opt =>
-    ok (Output.Query handle route id question opt)
-  | Queued.Connect «local» remote => ok (Output.Connect «local» remote)
-  | Queued.Close key => ok (Output.Close key)
-  | Queued.Failed handle why => ok (Output.Failed handle why)
 
 end fictionet_engine_dns

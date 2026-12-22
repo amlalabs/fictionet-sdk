@@ -1,5 +1,6 @@
 import FictionetLayerUdp.Groups.memory_Memory
 import Library
+import FictionetLayerUdp.Groups.BootstrapMode_acquiring
 
 /-! # `BootstrapMode::acquiring`, the one place proofs read it
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCmpPartialEqRoute6_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def routes.Route6.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::cmp::Eq for fictionet_layer_ip::routes::Route6}]
     Source: 'layers/ip/src/routes.rs' -/
-@[reducible]
+@[expose, reducible]
 def routes.Route6.Insts.CoreCmpEq : core.cmp.Eq routes.Route6 := {
   partialEqInst := routes.Route6.Insts.CoreCmpPartialEqRoute6
   assert_fields_are_eq := routes.Route6.Insts.CoreCmpEq.assert_fields_are_eq

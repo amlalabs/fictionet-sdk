@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoAsn1.Groups.asn1_Class
+public import FictionetProtoAsn1.Groups.asn1_Tag
 public import FictionetProtoX509.Groups.x509_PendingChecks
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +24,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#2}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Get.show_event.closure_2 (V : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#2}<V>}::call_once]:
@@ -52,7 +53,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#2}<V>}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Get.show_event.closure_2.Insts.CoreOpsFunctionFnOnceTupleTagBool {V :
   Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V) :
   core.ops.function.FnOnce (x509.Get.show_event.closure_2 V)

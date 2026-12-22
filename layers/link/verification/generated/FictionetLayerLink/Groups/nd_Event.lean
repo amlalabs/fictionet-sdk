@@ -5,10 +5,11 @@ public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_IsRouter
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Queued
+public import FictionetLayerLink.Groups.nd_NO_ACTIONS
 public import FictionetLayerLink.Groups.nd_MAX_MULTICAST_SOLICIT
 public import FictionetLayerLink.Groups.nd_in_state
 public import FictionetLayerLink.Groups.nd_same
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

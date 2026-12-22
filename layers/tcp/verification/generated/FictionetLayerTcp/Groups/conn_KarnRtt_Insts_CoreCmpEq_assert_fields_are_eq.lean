@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_KarnRtt
 public import FictionetLayerTcp.Groups.conn_KarnRtt_Insts_CoreCmpPartialEqKarnRtt_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def conn.KarnRtt.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::KarnRtt}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.KarnRtt.Insts.CoreCmpEq : core.cmp.Eq conn.KarnRtt := {
   partialEqInst := conn.KarnRtt.Insts.CoreCmpPartialEqKarnRtt
   assert_fields_are_eq := conn.KarnRtt.Insts.CoreCmpEq.assert_fields_are_eq

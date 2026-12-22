@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Syns
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def Syns.Insts.CoreCmpPartialEqSyns.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Syns> for fictionet_layer_tcp::Syns}]
     Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Syns.Insts.CoreCmpPartialEqSyns : core.cmp.PartialEq Syns Syns := {
   eq := Syns.Insts.CoreCmpPartialEqSyns.eq
 }

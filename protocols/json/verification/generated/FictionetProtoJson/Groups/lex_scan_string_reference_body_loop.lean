@@ -5,7 +5,8 @@ public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.Spelling
 public import FictionetProtoJson.Groups.lex_byte
 public import FictionetProtoJson.Groups.lex_utf8_width
-@[expose] public section
+public import FictionetProtoJson.Groups.lex_scalar_at
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -71,7 +72,7 @@ partial_fixpoint
 /-- [fictionet_proto_json::lex::scan_string_reference_body]:
     Source: 'protocols/json/src/lex.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def lex.scan_string_reference_body
   (bytes : Slice Std.U8) («at» : Std.Usize) (string_bytes_max : Std.Usize)
   (decoded_bytes : Std.Usize) (spelling : Spelling) :

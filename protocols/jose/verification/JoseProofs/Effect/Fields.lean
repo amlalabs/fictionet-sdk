@@ -2,6 +2,9 @@ module
 
 public import JoseProofs.Effect.ThumbprintCodec
 public import JoseProofs.Effect.ClaimsCodec
+import all FictionetProtoJose.Groups.jwt_parse_claims
+public import FictionetProtoJose.Groups.jwt_RegisteredClaims
+public import FictionetProtoJose.Groups.jwt_parse_claims
 
 /-!
 # Effect lemma for `jwt.parse_claims`

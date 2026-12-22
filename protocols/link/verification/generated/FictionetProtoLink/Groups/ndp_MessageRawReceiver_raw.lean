@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_RawReceiver
+public import FictionetProtoLink.Groups.ndp_RawReceiver_Insts_Fictionet_proto_linkNdpReceiverView_role
 public import FictionetProtoLink.Groups.ndp_Message
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

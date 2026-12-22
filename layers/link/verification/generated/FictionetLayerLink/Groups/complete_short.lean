@@ -6,7 +6,7 @@ public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -3,6 +3,9 @@ module
 public import WireProofs.Lemmas.Model
 public import WireProofs.Effect.Setup.Config
 public import WireProofs.Effect.Ranked.New
+import all FictionetNetwork.Groups.Network_new
+import all FictionetNetwork.Groups.prepare_loop_body
+import all FictionetNetwork.Groups.setup_Size_of
 
 @[expose] public section
 

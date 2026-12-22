@@ -2,18 +2,14 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.decoder_DecodeError
-public import FictionetProtoHpack.Groups.decoder_FieldRow
+public import FictionetProtoHpack.Groups.decoder_Fields
 public import FictionetProtoHpack.Groups.decoder_Fields_close
-public import FictionetProtoHpack.Groups.decoder_Fields_clear
 public import FictionetProtoHpack.Groups.table_Row
 public import FictionetProtoHpack.Groups.decoder_Decoder
 public import FictionetProtoHpack.Groups.decoder_Cursor
-public import FictionetProtoHpack.Groups.decoder_unconstrained
-public import FictionetProtoHpack.Groups.hpack_Indexing
 public import FictionetProtoHpack.Groups.decoder_read_integer_loop
-public import FictionetProtoHpack.Groups.hpack_STATIC_ROWS
-public import FictionetProtoHpack.Groups.decoder_meets
-@[expose] public section
+public import FictionetProtoHpack.Groups.decoder_Decoder_put_indexed
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -62,111 +58,5 @@ def decoder.Decoder.indexed
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame decoder.DecodeError) residual
     ok (r1, cursor, out)
-
-/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::representation]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
-def decoder.Decoder.representation
-  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
-  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
-  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
-  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
-  table.Row)) (self : decoder.Decoder O R) (block : Slice Std.U8)
-  (cursor : decoder.Cursor) (out : decoder.Fields) :
-  Result ((core.result.Result Unit decoder.DecodeError) × (decoder.Decoder O
-    R) × decoder.Cursor × decoder.Fields)
-  := do
-  let byte ← Slice.index_usize block cursor.at
-  let i ← lift (byte &&& 128#u8)
-  if i != 0#u8
-  then
-    let (r, cursor1, out1) ←
-      decoder.Decoder.indexed coreconvertAsRefOSliceU8Inst
-        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
-        coreconvertAsMutRSliceRowInst self block
-        { cursor with started := true } out
-    ok (r, self, cursor1, out1)
-  else
-    let i1 ← lift (byte &&& 64#u8)
-    if i1 != 0#u8
-    then
-      decoder.Decoder.literal coreconvertAsRefOSliceU8Inst
-        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
-        coreconvertAsMutRSliceRowInst self block
-        { cursor with started := true } 6#u8 hpack.Indexing.Incremental out
-    else
-      let i2 ← lift (byte &&& 32#u8)
-      if i2 != 0#u8
-      then
-        let (r, self1, cursor1) ←
-          decoder.Decoder.size_update coreconvertAsRefOSliceU8Inst
-            coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
-            coreconvertAsMutRSliceRowInst self block cursor
-        ok (r, self1, cursor1, out)
-      else
-        let i3 ← lift (byte &&& 16#u8)
-        if i3 != 0#u8
-        then
-          decoder.Decoder.literal coreconvertAsRefOSliceU8Inst
-            coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
-            coreconvertAsMutRSliceRowInst self block
-            { cursor with started := true } 4#u8 hpack.Indexing.Never out
-        else
-          decoder.Decoder.literal coreconvertAsRefOSliceU8Inst
-            coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
-            coreconvertAsMutRSliceRowInst self block
-            { cursor with started := true } 4#u8 hpack.Indexing.Without out
-
-/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::decode]: loop 0:
-    Source: 'protocols/hpack/src/decoder.rs'
-    Visibility: public -/
-@[rust_loop]
-def decoder.Decoder.decode_loop
-  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
-  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
-  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
-  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
-  table.Row)) (self : decoder.Decoder O R) (block : Slice Std.U8)
-  (out : decoder.Fields) (cursor : decoder.Cursor) :
-  Result ((core.result.Result Unit decoder.DecodeError) × (decoder.Decoder O
-    R) × decoder.Fields)
-  := do
-  let i := Slice.len block
-  if cursor.at < i
-  then
-    let (r, self1, cursor1, out1) ←
-      decoder.Decoder.representation coreconvertAsRefOSliceU8Inst
-        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
-        coreconvertAsMutRSliceRowInst self block cursor out
-    match r with
-    | core.result.Result.Ok _ =>
-      decoder.Decoder.decode_loop coreconvertAsRefOSliceU8Inst
-        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
-        coreconvertAsMutRSliceRowInst self1 block out1 cursor1
-    | core.result.Result.Err _ => ok (r, self1, out1)
-  else
-    if cursor.met
-    then ok (core.result.Result.Ok (), { self with pending_min := none }, out)
-    else ok (core.result.Result.Err decoder.DecodeError.Compression, self, out)
-partial_fixpoint
-
-/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::decode]:
-    Source: 'protocols/hpack/src/decoder.rs'
-    Visibility: public -/
-def decoder.Decoder.decode
-  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
-  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
-  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
-  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
-  table.Row)) (self : decoder.Decoder O R) (block : Slice Std.U8)
-  (out : decoder.Fields) :
-  Result ((core.result.Result Unit decoder.DecodeError) × (decoder.Decoder O
-    R) × decoder.Fields)
-  := do
-  let out1 ← decoder.Fields.clear out
-  let b ← decoder.unconstrained self.pending_min
-  decoder.Decoder.decode_loop coreconvertAsRefOSliceU8Inst
-    coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
-    coreconvertAsMutRSliceRowInst self block out1
-    { «at» := 0#usize, started := false, met := b }
 
 end fictionet_proto_hpack

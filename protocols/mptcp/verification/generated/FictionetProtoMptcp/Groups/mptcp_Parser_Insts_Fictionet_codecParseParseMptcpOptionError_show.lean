@@ -10,7 +10,9 @@ public import FictionetProtoMptcp.Groups.mptcp_Keys
 public import FictionetProtoMptcp.Groups.mptcp_Join
 public import FictionetProtoMptcp.Groups.mptcp_Sequence
 public import FictionetProtoMptcp.Groups.mptcp_Address
-@[expose] public section
+public import FictionetProtoMptcp.Groups.mptcp_MptcpOption
+public import FictionetProtoMptcp.Groups.mptcp_Parser
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

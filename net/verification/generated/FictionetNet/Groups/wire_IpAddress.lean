@@ -3,9 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr
-public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr_from_octets
-public import FictionetNet.Groups.iface_types_IFACE_MAX_ADDR_COUNT
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,7 +51,7 @@ def iface.types.IpAddrs.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::IpAddrs}]
     Source: 'net/src/iface/types.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.types.IpAddrs.Insts.CoreCloneClone : core.clone.Clone
   iface.types.IpAddrs := {
   clone := iface.types.IpAddrs.Insts.CoreCloneClone.clone
@@ -61,78 +59,10 @@ def iface.types.IpAddrs.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::marker::Copy for fictionet_net::iface::types::IpAddrs}]
     Source: 'net/src/iface/types.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.types.IpAddrs.Insts.CoreMarkerCopy : core.marker.Copy
   iface.types.IpAddrs := {
   cloneInst := iface.types.IpAddrs.Insts.CoreCloneClone
-}
-
-/-- [fictionet_net::wire::{fictionet_net::wire::IpCidr}::IPV4_DEFAULT]
-    Source: 'net/src/wire.rs' -/
-@[global_simps, irreducible]
-def wire.IpCidr.IPV4_DEFAULT : Result wire.IpCidr :=
-  do
-  let a := Array.repeat 4#usize 0#u8
-  let ia ← core.net.ip_addr.Ipv4Addr.from_octets a
-  ok { address := (wire.IpAddress.Ipv4 ia), prefix_len := 0#u8 }
-
-/-- [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::IpCidr}::clone]:
-    Source: 'net/src/wire.rs'
-    Visibility: public -/
-def wire.IpCidr.Insts.CoreCloneClone.clone
-  (self : wire.IpCidr) : Result wire.IpCidr := do
-  ok self
-
-/-- Trait implementation: [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::IpCidr}]
-    Source: 'net/src/wire.rs' -/
-@[reducible]
-def wire.IpCidr.Insts.CoreCloneClone : core.clone.Clone wire.IpCidr := {
-  clone := wire.IpCidr.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_net::iface::types::{fictionet_net::iface::types::IpAddrs}::new]:
-    Source: 'net/src/iface/types.rs' -/
-def iface.types.IpAddrs.new : Result iface.types.IpAddrs := do
-  let none1 ← wire.IpCidr.IPV4_DEFAULT
-  let a := Array.repeat 8#usize none1
-  ok { len := 0#usize, view := a }
-
-/-- [fictionet_net::iface::types::{fictionet_net::iface::types::IpAddrs}::push]:
-    Source: 'net/src/iface/types.rs'
-    Visibility: public -/
-def iface.types.IpAddrs.push
-  (self : iface.types.IpAddrs) (cidr : wire.IpCidr) :
-  Result ((core.result.Result Unit wire.IpCidr) × iface.types.IpAddrs)
-  := do
-  let i ← iface.types.IFACE_MAX_ADDR_COUNT
-  if self.len >= i
-  then ok (core.result.Result.Err cidr, self)
-  else
-    let a ← Array.update self.view self.len cidr
-    let i1 ← lift (core.num.Usize.saturating_add self.len 1#usize)
-    ok (core.result.Result.Ok (), { len := i1, view := a })
-
-/-- [fictionet_net::iface::types::{impl core::ops::deref::Deref<[fictionet_net::wire::IpCidr]> for fictionet_net::iface::types::IpAddrs}::deref]:
-    Source: 'net/src/iface/types.rs'
-    Visibility: public -/
-def iface.types.IpAddrs.Insts.CoreOpsDerefDerefSliceIpCidr.deref
-  (self : iface.types.IpAddrs) : Result (Slice wire.IpCidr) := do
-  let s ← lift (Array.to_slice self.view)
-  let i := Slice.len s
-  let len ← lift (core.cmp.impls.OrdUsize.min self.len i)
-  let s1 ← lift (Array.to_slice self.view)
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
-      wire.IpCidr) s1 { «end» := len }
-  let s2 ← lift (Array.to_slice (Std.Array.empty wire.IpCidr))
-  ok (core.option.Option.unwrap_or o s2)
-
-/-- Trait implementation: [fictionet_net::iface::types::{impl core::ops::deref::Deref<[fictionet_net::wire::IpCidr]> for fictionet_net::iface::types::IpAddrs}]
-    Source: 'net/src/iface/types.rs' -/
-@[reducible]
-def iface.types.IpAddrs.Insts.CoreOpsDerefDerefSliceIpCidr :
-  core.ops.deref.Deref iface.types.IpAddrs (Slice wire.IpCidr) := {
-  deref := iface.types.IpAddrs.Insts.CoreOpsDerefDerefSliceIpCidr.deref
 }
 
 end fictionet_net

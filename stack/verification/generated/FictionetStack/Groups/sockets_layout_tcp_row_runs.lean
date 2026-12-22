@@ -3,14 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_flight_runs_for
 public import FictionetLayerTcp.Groups.memory_Config
-public import FictionetLayerTcp.Groups.memory_MAX_HALF
-public import FictionetLayerUdp.Groups.MIN_RECEIVE_BUFFER
-public import FictionetStack.Groups.sockets_layout_SocketConfig
-public import FictionetStack.Groups.sockets_layout_SocketLayout
-public import FictionetStack.Groups.sockets_layout_LayoutError
 public import FictionetStack.Groups.sockets_layout_add
-public import FictionetStack.Groups.sockets_layout_mul
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,66 +32,5 @@ def sockets.layout.tcp_row_runs
   | some n =>
     let i ← fictionet_layer_tcp.flight.flight_runs_for cfg.send_bytes
     sockets.layout.add n i
-
-/-- [fictionet_stack::sockets::layout::socket_layout]:
-    Source: 'stack/src/sockets/layout.rs'
-    Visibility: public -/
-def sockets.layout.socket_layout
-  (cfg : sockets.layout.SocketConfig) :
-  Result (core.result.Result sockets.layout.SocketLayout
-    sockets.layout.LayoutError)
-  := do
-  let i ← fictionet_layer_tcp.memory.MAX_HALF
-  if ((((cfg.tcp.resets = 0#usize) || (cfg.tcp.receive_bytes > i)) ||
-    (cfg.tcp.send_bytes > i)) || (cfg.udp.entries = 0#usize)) ||
-    (cfg.udp.payload_bytes < fictionet_layer_udp.MIN_RECEIVE_BUFFER)
-  then ok (core.result.Result.Err sockets.layout.LayoutError.InvalidConfig)
-  else
-    let o ← sockets.layout.add cfg.tcp.receive_bytes cfg.tcp.send_bytes
-    match o with
-    | none => ok (core.result.Result.Err sockets.layout.LayoutError.Overflow)
-    | some per_row_bytes =>
-      let o1 ← sockets.layout.mul cfg.tcp.connections per_row_bytes
-      match o1 with
-      | none => ok (core.result.Result.Err sockets.layout.LayoutError.Overflow)
-      | some tcp_bytes =>
-        let o2 ← sockets.layout.tcp_row_runs cfg.tcp
-        match o2 with
-        | none =>
-          ok (core.result.Result.Err sockets.layout.LayoutError.Overflow)
-        | some per_row_runs =>
-          let o3 ← sockets.layout.mul cfg.tcp.connections per_row_runs
-          match o3 with
-          | none =>
-            ok (core.result.Result.Err sockets.layout.LayoutError.Overflow)
-          | some tcp_runs =>
-            let o4 ← sockets.layout.mul 2#usize cfg.udp.sockets
-            match o4 with
-            | none =>
-              ok (core.result.Result.Err sockets.layout.LayoutError.Overflow)
-            | some queues =>
-              let o5 ← sockets.layout.mul queues cfg.udp.entries
-              match o5 with
-              | none =>
-                ok (core.result.Result.Err sockets.layout.LayoutError.Overflow)
-              | some udp_meta =>
-                let o6 ← sockets.layout.mul queues cfg.udp.payload_bytes
-                match o6 with
-                | none =>
-                  ok (core.result.Result.Err
-                    sockets.layout.LayoutError.Overflow)
-                | some udp_bytes =>
-                  ok (core.result.Result.Ok
-                    {
-                      tcp_rows := cfg.tcp.connections,
-                      tcp_entries := cfg.tcp.connections,
-                      tcp_bytes,
-                      tcp_runs,
-                      tcp_owed := cfg.tcp.resets,
-                      udp_rows := cfg.udp.sockets,
-                      udp_entries := cfg.udp.sockets,
-                      udp_meta,
-                      udp_bytes
-                    })
 
 end fictionet_stack

@@ -2,6 +2,19 @@ module
 
 public import HttpsigProofs.Lemmas.Lexical
 public import FictionetProtoHttpsig.Groups.sf_Reader_ows_loop
+import all FictionetProtoHttpsig.Groups.sf_Reader
+import all FictionetProtoHttpsig.Groups.sf_Reader_ows_loop
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+import all FictionetProtoHttpsig.Groups.sf_Reader_spaces_loop
+public import FictionetProtoHttpsig.Groups.sf_Reader_spaces_loop
+import all FictionetProtoHttpsig.Groups.sf_Bare_Insts_CoreCmpPartialEqBare_eq
+import all FictionetProtoHttpsig.Groups.sf_Error_Insts_CoreCmpPartialEqError_eq
+import all FictionetProtoHttpsig.Groups.sf_FieldKind_Insts_CoreCmpPartialEqFieldKind_eq
+import all FictionetProtoHttpsig.Groups.sf_Node_Insts_CoreCmpPartialEqNode_eq
+import all FictionetProtoHttpsig.Groups.sf_Span_Insts_CoreCmpPartialEqSpan_eq
+import all FictionetProtoHttpsig.Groups.sf_Truth_Insts_CoreCmpPartialEqTruth_eq
+import all FictionetProtoHttpsig.Groups.sf_Value_Insts_CoreCmpPartialEqValue_eq
+import all FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreCmpPartialEqError_eq
 
 @[expose] public section
 

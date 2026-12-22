@@ -5,7 +5,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_fail
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_give
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_added
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

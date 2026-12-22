@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,7 +37,7 @@ def endpoints.Advice.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::Advice}]
     Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
+@[expose, reducible]
 def endpoints.Advice.Insts.CoreCloneClone : core.clone.Clone endpoints.Advice
   := {
   clone := endpoints.Advice.Insts.CoreCloneClone.clone
@@ -45,7 +45,7 @@ def endpoints.Advice.Insts.CoreCloneClone : core.clone.Clone endpoints.Advice
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::Copy for fictionet_core::endpoints::Advice}]
     Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
+@[expose, reducible]
 def endpoints.Advice.Insts.CoreMarkerCopy : core.marker.Copy endpoints.Advice
   := {
   cloneInst := endpoints.Advice.Insts.CoreCloneClone
@@ -53,52 +53,9 @@ def endpoints.Advice.Insts.CoreMarkerCopy : core.marker.Copy endpoints.Advice
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::StructuralPartialEq for fictionet_core::endpoints::Advice}]
     Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
+@[expose, reducible]
 def endpoints.Advice.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq endpoints.Advice := {
-}
-
-/-- [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Advice> for fictionet_core::endpoints::Advice}::eq]:
-    Source: 'base/core/src/endpoints.rs'
-    Visibility: public -/
-def endpoints.Advice.Insts.CoreCmpPartialEqAdvice.eq
-  (self : endpoints.Advice) (other : endpoints.Advice) : Result Bool := do
-  if self.positive = other.positive
-  then
-    if self.tos = other.tos
-    then
-      let b ←
-        addresses.Address.Insts.CoreCmpPartialEqAddress.eq self.local_address
-          other.local_address
-      if b
-      then
-        addresses.Address.Insts.CoreCmpPartialEqAddress.eq self.remote
-          other.remote
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Advice> for fictionet_core::endpoints::Advice}]
-    Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
-def endpoints.Advice.Insts.CoreCmpPartialEqAdvice : core.cmp.PartialEq
-  endpoints.Advice endpoints.Advice := {
-  eq := endpoints.Advice.Insts.CoreCmpPartialEqAdvice.eq
-}
-
-/-- [fictionet_core::endpoints::{impl core::cmp::Eq for fictionet_core::endpoints::Advice}::assert_fields_are_eq]:
-    Source: 'base/core/src/endpoints.rs'
-    Visibility: public -/
-def endpoints.Advice.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : endpoints.Advice) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::Eq for fictionet_core::endpoints::Advice}]
-    Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
-def endpoints.Advice.Insts.CoreCmpEq : core.cmp.Eq endpoints.Advice := {
-  partialEqInst := endpoints.Advice.Insts.CoreCmpPartialEqAdvice
-  assert_fields_are_eq := endpoints.Advice.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_core

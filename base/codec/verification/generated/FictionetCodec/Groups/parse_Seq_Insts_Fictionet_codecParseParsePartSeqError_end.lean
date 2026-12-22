@@ -5,7 +5,11 @@ public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_SeqError
-@[expose] public section
+public import FictionetCodec.Groups.parse_SeqError_First_constructor
+public import FictionetCodec.Groups.P_Insts_CoreOpsFunctionFnOnceTupleASeqError_call_once
+public import FictionetCodec.Groups.parse_SeqError_Second_constructor
+public import FictionetCodec.Groups.P_Insts_CoreOpsFunctionFnOnceTupleBSeqError_call_once
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

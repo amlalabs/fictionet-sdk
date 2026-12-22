@@ -4,6 +4,7 @@ public import FictionetProtoUdp.Groups.datagram_quote_originated
 public import ProtoUdp.Effect.ContainsV4
 public import ProtoUdp.Effect.ContainsV6
 import Library
+import all FictionetProtoUdp.Groups.datagram_quote_originated
 
 /-! # `datagram::quote_originated`, the one place proofs read it
 

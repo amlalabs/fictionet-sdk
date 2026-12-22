@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Routers
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,16 +41,5 @@ structure nd.Actions where
     Source: 'layers/link/src/nd.rs' -/
 def nd.soliciting (solicit : nd.Solicit) : Result nd.Actions := do
   ok { routers := nd.Routers.Keep, solicit, queued := nd.Queued.Keep }
-
-/-- [fictionet_layer_link::nd::NO_ACTIONS]
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def nd.NO_ACTIONS : nd.Actions :=
-  {
-    routers := nd.Routers.Keep,
-    solicit := nd.Solicit.Nothing,
-    queued := nd.Queued.Keep
-  }
 
 end fictionet_layer_link

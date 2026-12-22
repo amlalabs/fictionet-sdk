@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

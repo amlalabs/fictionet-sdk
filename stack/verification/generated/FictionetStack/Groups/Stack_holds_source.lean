@@ -5,10 +5,10 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Host_holds4_loop
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Ip_any_ip
-public import FictionetLayerUdp.Groups.group4
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.holds
+public import FictionetLayerUdp.Groups.memory_Addresses_Insts_Fictionet_layer_udpMemoryAddressList_ipv4
 public import FictionetStack.Groups.IpArena
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

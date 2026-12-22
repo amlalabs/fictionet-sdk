@@ -6,6 +6,10 @@ public import CodecMeaning.Effect.AddWords
 public import CodecMeaning.Effect.SumTail
 public import CodecMeaning.Effect.SumRest
 import Library
+public import FictionetCodec.Groups.checksum_sum_rest
+public import FictionetCodec.Groups.checksum_sum_short
+public import FictionetCodec.Groups.checksum_sum_tail
+import all FictionetCodec.Groups.checksum_sum_short
 
 /-! # `checksum::sum_short`, the one place proofs read it
 

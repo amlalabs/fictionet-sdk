@@ -4,12 +4,9 @@ public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Queued
-public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.Pending
 public import FictionetEngineDns.Groups.table_Transmission
-public import FictionetEngineDns.Groups.table_drop_where_loop
-public import FictionetEngineDns.Groups.retry_Dns_spend
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,57 +40,10 @@ def Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::Pending<S, A>}]
     Source: 'engines/dns/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def Pending.Insts.Fictionet_engine_dnsTableTestQueued (S : Std.Usize) (A :
   Std.Usize) : table.Test (Pending S A) Queued := {
   test := Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
 }
-
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::clear_queries]:
-    Source: 'engines/dns/src/tick.rs' -/
-def tick.Dns.clear_queries
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) :
-  Result (Dns L S A C Q P X)
-  := do
-  let p ← Array.index_usize self.lookups.rows slot
-  if p.attempt_count != 0#usize
-  then
-    let q ←
-      table.drop_where (Pending.Insts.Fictionet_engine_dnsTableTestQueued S A)
-        self.output p
-    ok { self with output := q }
-  else ok self
-
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::restart]:
-    Source: 'engines/dns/src/retry.rs' -/
-def retry.Dns.restart
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) :
-  Result (Dns L S A C Q P X)
-  := do
-  let self1 ← tick.Dns.clear_queries self slot
-  let (row, index_mut_back) ← Array.index_mut_usize self1.lookups.rows slot
-  let a :=
-    index_mut_back { row with attempt_count := 0#usize, next := self1.now }
-  ok { self1 with lookups := { self1.lookups with rows := a } }
-
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::retry_classic]:
-    Source: 'engines/dns/src/retry.rs' -/
-def retry.Dns.retry_classic
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) :
-  Result (Dns L S A C Q P X)
-  := do
-  let self1 ← retry.Dns.restart self slot
-  let (row, index_mut_back) ← Array.index_mut_usize self1.lookups.rows slot
-  let a :=
-    index_mut_back
-      { row with round_count := 0#usize, edns := false, preferred := none }
-  retry.Dns.spend { self1 with lookups := { self1.lookups with rows := a } }
-    slot
 
 end fictionet_engine_dns

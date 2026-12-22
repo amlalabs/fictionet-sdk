@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_Generator
 public import FictionetCore.Groups.entropy_Stream
-@[expose] public section
+public import FictionetCore.Groups.entropy_Stream_fill_loop_body
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

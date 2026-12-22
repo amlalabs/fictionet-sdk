@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_emitter
 public import FictionetProtoHttp3.Groups.http3_StreamHeader
 public import FictionetProtoHttp3.Groups.http3_PutStreamHeader
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

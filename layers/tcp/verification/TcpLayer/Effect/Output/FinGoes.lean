@@ -2,6 +2,7 @@ import FictionetLayerTcp.Groups.output_Conn_fin_fits
 import TcpLayer.Effect.Output.FinFits
 import TcpLayer.Effect.Seq.Reached
 import Library
+import FictionetLayerTcp.Groups.output_Conn_fin_goes
 
 /-! # `Conn::fin_goes`, the one place proofs read it
 

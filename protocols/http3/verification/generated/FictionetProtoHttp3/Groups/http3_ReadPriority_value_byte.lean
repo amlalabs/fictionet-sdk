@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Site
+public import FictionetProtoHttp3.Groups.http3_Site_Insts_CoreCmpPartialEqSite_eq
 public import FictionetProtoHttp3.Groups.http3_Scalar
 public import FictionetProtoHttp3.Groups.http3_DictAt
 public import FictionetProtoHttp3.Groups.http3_digit_value
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_scalar
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +39,7 @@ def quic.route.Route.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::clone::Clone for fictionet_proto_quic::quic::route::Route}]
     Source: 'protocols/quic/src/quic/route.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.route.Route.Insts.CoreCloneClone : core.clone.Clone quic.route.Route
   := {
   clone := quic.route.Route.Insts.CoreCloneClone.clone
@@ -48,7 +47,7 @@ def quic.route.Route.Insts.CoreCloneClone : core.clone.Clone quic.route.Route
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::marker::Copy for fictionet_proto_quic::quic::route::Route}]
     Source: 'protocols/quic/src/quic/route.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.route.Route.Insts.CoreMarkerCopy : core.marker.Copy quic.route.Route
   := {
   cloneInst := quic.route.Route.Insts.CoreCloneClone
@@ -56,62 +55,9 @@ def quic.route.Route.Insts.CoreMarkerCopy : core.marker.Copy quic.route.Route
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::route::Route}]
     Source: 'protocols/quic/src/quic/route.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.route.Route.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.route.Route := {
-}
-
-/-- [fictionet_proto_quic::quic::route::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::route::Route> for fictionet_proto_quic::quic::route::Route}::eq]:
-    Source: 'protocols/quic/src/quic/route.rs'
-    Visibility: public -/
-def quic.route.Route.Insts.CoreCmpPartialEqRoute.eq
-  (self : quic.route.Route) (other : quic.route.Route) : Result Bool := do
-  if self.first = other.first
-  then
-    if self.version = other.version
-    then
-      let b ←
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-          self.destination other.destination
-      if b
-      then
-        let b1 ←
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.source
-            other.source
-        if b1
-        then
-          let b2 ←
-            fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq 
-              self.token other.token
-          if b2
-          then ok (self.end = other.end)
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::route::Route> for fictionet_proto_quic::quic::route::Route}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
-@[reducible]
-def quic.route.Route.Insts.CoreCmpPartialEqRoute : core.cmp.PartialEq
-  quic.route.Route quic.route.Route := {
-  eq := quic.route.Route.Insts.CoreCmpPartialEqRoute.eq
-}
-
-/-- [fictionet_proto_quic::quic::route::{impl core::cmp::Eq for fictionet_proto_quic::quic::route::Route}::assert_fields_are_eq]:
-    Source: 'protocols/quic/src/quic/route.rs'
-    Visibility: public -/
-def quic.route.Route.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : quic.route.Route) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::cmp::Eq for fictionet_proto_quic::quic::route::Route}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
-@[reducible]
-def quic.route.Route.Insts.CoreCmpEq : core.cmp.Eq quic.route.Route := {
-  partialEqInst := quic.route.Route.Insts.CoreCmpPartialEqRoute
-  assert_fields_are_eq := quic.route.Route.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_quic

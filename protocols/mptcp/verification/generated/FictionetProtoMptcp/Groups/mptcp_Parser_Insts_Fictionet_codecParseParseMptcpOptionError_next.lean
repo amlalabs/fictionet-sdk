@@ -4,12 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoMptcp.Groups.mptcp_Error
-public import FictionetProtoMptcp.Groups.mptcp_Address
-public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoMptcp.Groups.mptcp_MptcpOption
+public import FictionetProtoMptcp.Groups.mptcp_Parser
+public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_codecParseParseMptcpOptionError_show
 public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_codecParseParseMptcpOptionError_reset
 public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_codecParseParseMptcpOptionError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +40,7 @@ def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.next
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Parse<fictionet_proto_mptcp::mptcp::MptcpOption, fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Parser}]
     Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError :
   fictionet_codec.parse.Parse mptcp.Parser mptcp.MptcpOption mptcp.Error := {
   BytewiseInst := mptcp.Parser.Insts.Fictionet_codecParseBytewise

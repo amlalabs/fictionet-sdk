@@ -2,11 +2,8 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpState
-public import FictionetLayerTcp.Groups.stream_Tcp_row_state
-public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_State
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,23 +50,5 @@ def sockets.tcp.state_of
       ok sockets.tcp.State.LastAck
     | fictionet_interface_streams.tcp.TcpState.TimeWait =>
       ok sockets.tcp.State.TimeWait
-
-/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::state_at]:
-    Source: 'stack/src/sockets/tcp.rs' -/
-def sockets.tcp.TcpSockets.state_at
-  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  («at» : Std.Usize) :
-  Result sockets.tcp.State
-  := do
-  let o ←
-    fictionet_layer_tcp.stream.Tcp.row_state
-      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «at»
-  sockets.tcp.state_of o
 
 end fictionet_stack

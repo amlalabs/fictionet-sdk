@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
+import all FictionetLayerTcp.Groups.conn_Reports_EMPTY
 
 /-! # `Reports::EMPTY`, the one place proofs read it
 

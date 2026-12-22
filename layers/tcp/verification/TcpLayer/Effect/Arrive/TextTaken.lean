@@ -3,6 +3,8 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Seq.Arm
 import TcpLayer.Effect.Seq.Constants
 import Library
+import FictionetLayerTcp.Groups.arrive_Conn_text_taken
+import FictionetLayerTcp.Groups.arrive_Conn_text_taken_delayed
 
 /-! # `Conn::text_taken`, the one place proofs read it
 

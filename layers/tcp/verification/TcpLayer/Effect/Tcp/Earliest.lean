@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
+import FictionetLayerTcp.Groups.Tcp_earliest_deferred_loop0
+import FictionetLayerTcp.Groups.Tcp_earliest_loop
 
 /-! Read the result of `Tcp.earliest` through its translation. -/
 

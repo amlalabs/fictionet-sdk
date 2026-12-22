@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.table_Fold
 public import FictionetProtoQuic.Groups.rtt_Packet
 public import FictionetProtoQuic.Groups.rtt_Top
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Newly]
     Source: 'protocols/quic/src/rtt.rs' -/
-@[reducible]
+@[expose, reducible]
 def rtt.Newly := Unit
 
 /-- [fictionet_proto_quic::rtt::{impl fictionet_core::table::Fold<u64, fictionet_proto_quic::rtt::Packet, fictionet_proto_quic::rtt::Acknowledged> for fictionet_proto_quic::rtt::Newly}::row]:
@@ -58,7 +58,7 @@ def rtt.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged.row
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl fictionet_core::table::Fold<u64, fictionet_proto_quic::rtt::Packet, fictionet_proto_quic::rtt::Acknowledged> for fictionet_proto_quic::rtt::Newly}]
     Source: 'protocols/quic/src/rtt.rs' -/
-@[reducible]
+@[expose, reducible]
 def rtt.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged :
   fictionet_core.table.Fold rtt.Newly Std.U64 rtt.Packet rtt.Acknowledged := {
   row := rtt.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged.row

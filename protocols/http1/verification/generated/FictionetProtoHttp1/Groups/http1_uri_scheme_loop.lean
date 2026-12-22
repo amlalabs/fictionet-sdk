@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_is_digit
 public import FictionetProtoHttp1.Groups.http1_class_is_alpha
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

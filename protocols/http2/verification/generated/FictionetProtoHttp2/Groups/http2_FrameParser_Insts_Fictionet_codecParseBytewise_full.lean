@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoHttp2.Groups.http2_State
-public import FictionetProtoHttp2.Groups.http2_dependency
-public import FictionetProtoHttp2.Groups.http2_FrameParser_settle
-@[expose] public section
+public import FictionetProtoHttp2.Groups.http2_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetProtoHttp2.Groups.http2_FrameParser
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,58 +31,5 @@ def http2.FrameParser.Insts.Fictionet_codecParseBytewise.full
   if b
   then ok true
   else ok (core.option.Option.is_some self.out)
-
-/-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::FrameParser}::byte]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte
-  (self : http2.FrameParser) (byte : Std.U8) : Result http2.FrameParser := do
-  let b ← http2.FrameParser.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok self
-  else
-    let (outcome, self1) ← http2.FrameParser.advance_byte self byte
-    http2.FrameParser.settle self1 outcome
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::span_body]:
-    Source: 'protocols/http2/src/http2.rs' -/
-def http2.FrameParser.span_body
-  (self : http2.FrameParser) (bytes : Slice Std.U8) :
-  Result (Std.Usize × http2.FrameParser)
-  := do
-  let b ← http2.FrameParser.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok (0#usize, self)
-  else
-    let b1 ←
-      core.cmp.PartialEq.ne.trait_default
-        http2.State.Insts.CoreCmpPartialEqState self.state http2.State.Body
-    if b1
-    then ok (0#usize, self)
-    else
-      if self.seen.kind = 4#u8
-      then ok (0#usize, self)
-      else
-        let i := Slice.len bytes
-        let i1 ← lift (core.cmp.impls.OrdUsize.min i self.left)
-        let i2 ←
-          lift (core.num.Usize.saturating_sub core.num.Usize.MAX self.read)
-        let count ← lift (core.cmp.impls.OrdUsize.min i1 i2)
-        if count = 0#usize
-        then ok (0#usize, self)
-        else
-          let skipped ← count - 1#usize
-          let o ←
-            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-              bytes skipped
-          match o with
-          | none => ok (0#usize, self)
-          | some last =>
-            let i3 ← lift (core.num.Usize.saturating_add self.read skipped)
-            let i4 ← lift (core.num.Usize.saturating_sub self.left skipped)
-            let self1 ←
-              http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte
-                { self with read := i3, left := i4 } last
-            ok (count, self1)
 
 end fictionet_proto_http2

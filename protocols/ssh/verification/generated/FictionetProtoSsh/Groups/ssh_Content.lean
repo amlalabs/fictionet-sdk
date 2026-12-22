@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Items
 public import FictionetProtoSsh.Groups.ssh_check_tags_loop
-public import FictionetProtoSsh.Groups.ssh_NAME_START
-public import FictionetProtoSsh.Groups.ssh_ascii8
-@[expose] public section
+public import FictionetProtoSsh.Groups.ssh_check_names_loop
+public import FictionetProtoSsh.Groups.ssh_check_utf8_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

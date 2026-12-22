@@ -2,6 +2,9 @@ module
 
 public import QpackProofs.Effect.Body
 public import QpackProofs.Effect.Held
+import all FictionetProtoQpack.Groups.decoder_Decoder_decode_section
+import all FictionetProtoQpack.Groups.decoder_Decoder_hold
+import all FictionetProtoQpack.Groups.decoder_carrier_of
 
 @[expose] public section
 

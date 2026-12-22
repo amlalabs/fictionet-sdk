@@ -3,6 +3,12 @@ module
 public import CodecMeaning.Uint
 public import CodecMeaning.Array
 public import CodecMeaning.Checksum
+import all FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_number
+import all FictionetCodec.Groups.parse_Le_Insts_Fictionet_codecParseEndian_number
+import all FictionetCodec.Groups.parse_ReadArray_read
+import all FictionetCodec.Groups.parse_Uint_read
+import all FictionetCodec.Groups.parse_byte_or_zero
+import all FictionetCodec.Groups.parse_front_word
 
 @[expose] public section
 

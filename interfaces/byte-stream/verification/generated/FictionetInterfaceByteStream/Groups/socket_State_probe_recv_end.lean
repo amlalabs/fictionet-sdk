@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.socket_RecvOutcome
-public import FictionetInterfaceByteStream.Groups.socket_SendOutcome
+public import FictionetInterfaceByteStream.Groups.socket_TcpSocketFacade
 public import FictionetInterfaceByteStream.Groups.socket_Notices
-@[expose] public section
+public import FictionetInterfaceByteStream.Groups.socket_State_fail
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

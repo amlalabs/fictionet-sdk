@@ -6,9 +6,9 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ConnectionStatus
-public import FictionetEngineHttp1.Groups.rules_Http1_unread
+public import FictionetEngineHttp1.Groups.Http1_settle_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_time
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

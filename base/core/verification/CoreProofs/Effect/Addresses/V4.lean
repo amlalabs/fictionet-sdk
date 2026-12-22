@@ -1,6 +1,8 @@
 module
 
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.addresses_Address_v4
+import all FictionetCore.Groups.addresses_Address_v4
 
 @[expose] public section
 

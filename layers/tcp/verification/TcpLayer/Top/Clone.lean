@@ -2,6 +2,13 @@ module
 
 public import CoreProofs.Lemmas.Copies
 public import FictionetLayerTcp
+import all FictionetLayerTcp.Groups.Owed_Insts_CoreCloneClone_clone
+import all FictionetLayerTcp.Groups.Tcp_Insts_CoreCloneClone_clone
+import all FictionetLayerTcp.Groups.assemble_Run_Insts_CoreCloneClone_clone
+import all FictionetLayerTcp.Groups.assemble_Runs_Insts_CoreCloneClone_clone
+import all FictionetLayerTcp.Groups.conn_Conn_Insts_CoreCloneClone_clone
+import all FictionetLayerTcp.Groups.flight_Flight_Insts_CoreCloneClone_clone
+import all FictionetLayerTcp.Groups.ring_Ring_Insts_CoreCloneClone_clone
 
 public section
 

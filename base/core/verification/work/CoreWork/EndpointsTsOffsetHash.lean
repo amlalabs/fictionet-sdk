@@ -1,4 +1,5 @@
 import CoreWork.EndpointsEndpoint4tupleHash
+import FictionetCoreCounted.endpoints_ts_offset_hash
 
 /-! # The work of `endpoints.ts_offset_hash`
 

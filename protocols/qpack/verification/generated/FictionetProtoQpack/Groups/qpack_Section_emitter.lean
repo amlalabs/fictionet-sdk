@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
 public import FictionetProtoQpack.Groups.qpack_Error
+public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
 public import FictionetProtoQpack.Groups.qpack_Section
 public import FictionetProtoQpack.Groups.qpack_Put
 public import FictionetProtoQpack.Groups.qpack_put_literal
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

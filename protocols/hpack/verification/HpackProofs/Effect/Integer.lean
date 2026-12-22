@@ -2,6 +2,7 @@ module
 
 public import FictionetProtoHpack
 public import PrefixIntProofs.Lemmas.Reader
+import all FictionetProtoHpack.Groups.decoder_read_integer_loop
 
 @[expose] public section
 

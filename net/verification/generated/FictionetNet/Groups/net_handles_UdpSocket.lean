@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_UdpHandle
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def net.handles.UdpSocket.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::UdpSocket}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.UdpSocket.Insts.CoreCloneClone : core.clone.Clone
   net.handles.UdpSocket := {
   clone := net.handles.UdpSocket.Insts.CoreCloneClone.clone
@@ -44,46 +44,9 @@ def net.handles.UdpSocket.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::marker::StructuralPartialEq for fictionet_net::net::handles::UdpSocket}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.UdpSocket.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.handles.UdpSocket := {
-}
-
-/-- [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::UdpSocket> for fictionet_net::net::handles::UdpSocket}::eq]:
-    Source: 'net/src/net/handles.rs'
-    Visibility: public -/
-def net.handles.UdpSocket.Insts.CoreCmpPartialEqUdpSocket.eq
-  (self : net.handles.UdpSocket) (other : net.handles.UdpSocket) :
-  Result Bool
-  := do
-  fictionet_stack.sockets.UdpHandle.Insts.CoreCmpPartialEqUdpHandle.eq 
-    self.h other.h
-
-/-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::UdpSocket> for fictionet_net::net::handles::UdpSocket}]
-    Source: 'net/src/net/handles.rs' -/
-@[reducible]
-impl_def net.handles.UdpSocket.Insts.CoreCmpPartialEqUdpSocket :
-  core.cmp.PartialEq net.handles.UdpSocket net.handles.UdpSocket := {
-  eq := net.handles.UdpSocket.Insts.CoreCmpPartialEqUdpSocket.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    net.handles.UdpSocket.Insts.CoreCmpPartialEqUdpSocket
-}
-
-/-- [fictionet_net::net::handles::{impl core::cmp::Eq for fictionet_net::net::handles::UdpSocket}::assert_fields_are_eq]:
-    Source: 'net/src/net/handles.rs'
-    Visibility: public -/
-def net.handles.UdpSocket.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : net.handles.UdpSocket) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::Eq for fictionet_net::net::handles::UdpSocket}]
-    Source: 'net/src/net/handles.rs' -/
-@[reducible]
-def net.handles.UdpSocket.Insts.CoreCmpEq : core.cmp.Eq net.handles.UdpSocket
-  := {
-  partialEqInst := net.handles.UdpSocket.Insts.CoreCmpPartialEqUdpSocket
-  assert_fields_are_eq :=
-    net.handles.UdpSocket.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_net

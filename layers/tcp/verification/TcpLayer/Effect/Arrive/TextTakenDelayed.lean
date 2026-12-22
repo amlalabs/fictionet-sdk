@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.conn_Conn_set_ack
 import TcpLayer.Effect.Seq.Constants
 import Library
+import FictionetLayerTcp.Groups.arrive_Conn_text_taken_delayed
 
 /-! # `Conn::text_taken_delayed`, the one place proofs read it
 

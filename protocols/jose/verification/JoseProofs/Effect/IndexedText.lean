@@ -6,6 +6,16 @@ public import JsonProofs.Lemmas.EncoderUtf8
 public import JsonProofs.Lemmas.NameComparison
 public import Jose.Facts.ProtoSpec
 import all JsonProofs.Lemmas.EncoderUtf8
+public import FictionetProtoJose.Groups.indexed_text_eq_loop
+public import FictionetProtoJose.Groups.indexed_copy_utf8_loop
+public import FictionetProtoJose.Groups.indexed_put_utf8
+import all FictionetProtoJose.Groups.indexed_copy_utf8_loop
+import all FictionetProtoJose.Groups.indexed_put_utf8
+import all FictionetProtoJose.Groups.indexed_text_eq_loop
+import all FictionetProtoJose.Groups.indexed_utf8_eq_loop
+import all FictionetProtoJose.Groups.indexed_utf8_width
+import all FictionetProtoJson.Groups.lex_byte
+import all FictionetProtoJson.Groups.string_scalar
 
 /-!
 # The indexed adapter reads strings with the JSON decoder

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Instant
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,12 +24,5 @@ namespace fictionet_stack
     Visibility: public -/
 def time.Instant.total_millis (self : time.Instant) : Result Std.I64 := do
   self.micros / 1000#i64
-
-/-- [fictionet_stack::time::{fictionet_stack::time::Instant}::millis]:
-    Source: 'stack/src/time.rs'
-    Visibility: public -/
-def time.Instant.millis (self : time.Instant) : Result Std.I64 := do
-  let i ← time.Instant.total_millis self
-  i % 1000#i64
 
 end fictionet_stack

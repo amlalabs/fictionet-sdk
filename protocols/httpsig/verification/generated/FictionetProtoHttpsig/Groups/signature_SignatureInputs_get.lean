@@ -5,7 +5,7 @@ public import FictionetProtoHttpsig.Groups.signature_Error
 public import FictionetProtoHttpsig.Groups.signature_SignatureInputs
 public import FictionetProtoHttpsig.Groups.signature_lookup_loop
 public import FictionetProtoHttpsig.Groups.signature_SignatureInput
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

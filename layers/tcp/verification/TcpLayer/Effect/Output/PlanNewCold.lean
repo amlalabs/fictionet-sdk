@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 import Library
+import FictionetLayerTcp.Groups.output_Conn_plan_new_cold
 
 /-! # `Conn::plan_new_cold`, the one place proofs read it
 

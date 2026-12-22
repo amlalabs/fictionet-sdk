@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetKdf.Groups.IncrementalHash
 public import FictionetKdf.Groups.Refused
 public import FictionetKdf.Groups.expand_label
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

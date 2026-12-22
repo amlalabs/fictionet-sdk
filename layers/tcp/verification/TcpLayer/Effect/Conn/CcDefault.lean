@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Cc_DEFAULT
+import all FictionetLayerTcp.Groups.conn_Cc_DEFAULT
 
 /-! # `Cc::DEFAULT`, the one place proofs read it
 

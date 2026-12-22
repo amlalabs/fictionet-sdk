@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ends_Insts_CoreCmpPartialEqEnds_eq
 public import FictionetLayerTcp.Groups.conn_opt_u8_eq
 public import FictionetLayerTcp.Groups.Owed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def Owed.Insts.CoreCmpPartialEqOwed.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Owed> for fictionet_layer_tcp::Owed}]
     Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Owed.Insts.CoreCmpPartialEqOwed : core.cmp.PartialEq Owed Owed := {
   eq := Owed.Insts.CoreCmpPartialEqOwed.eq
 }

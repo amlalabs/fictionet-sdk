@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpEndpoint
 public import FictionetNet.Groups.wire_IpEndpoint_Insts_CoreCmpPartialEqIpEndpoint_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def wire.IpEndpoint.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::IpEndpoint}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpEndpoint.Insts.CoreCmpEq : core.cmp.Eq wire.IpEndpoint := {
   partialEqInst := wire.IpEndpoint.Insts.CoreCmpPartialEqIpEndpoint
   assert_fields_are_eq := wire.IpEndpoint.Insts.CoreCmpEq.assert_fields_are_eq

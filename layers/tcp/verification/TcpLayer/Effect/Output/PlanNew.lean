@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.output_segment_or_nothing
 import TcpLayer.Effect.Conn.Constants
 import Library
+import FictionetLayerTcp.Groups.output_Conn_plan_new
 
 /-! # `Conn::plan_new`, the one place proofs read it
 

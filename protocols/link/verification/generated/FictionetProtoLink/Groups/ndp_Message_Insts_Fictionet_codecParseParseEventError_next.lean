@@ -4,14 +4,14 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoLink.Groups.ndp_Error
-public import FictionetProtoLink.Groups.ndp_Role
+public import FictionetProtoLink.Groups.ndp_ReceiverView
 public import FictionetProtoLink.Groups.ndp_Event
 public import FictionetProtoLink.Groups.ndp_Message
-public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_show
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_reset
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,7 +48,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.next
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message<R>}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.Message.Insts.Fictionet_codecParseParseEventError {R : Type _}
   (ReceiverViewInst : ndp.ReceiverView R) : fictionet_codec.parse.Parse
   (ndp.Message R) ndp.Event ndp.Error := {

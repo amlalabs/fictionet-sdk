@@ -6,6 +6,8 @@ public import ProtoUdp.Effect.EqV6
 public import ProtoUdp.Effect.HasAnyV4
 public import ProtoUdp.Effect.ContainsV4
 import Library
+public import FictionetProtoUdp.Groups.datagram_specific_destination_valid
+import all FictionetProtoUdp.Groups.datagram_specific_destination_valid
 
 /-! # `datagram::specific_destination_valid`, the one place proofs read it
 

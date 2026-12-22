@@ -1,5 +1,7 @@
 import FictionetProtoIpCounted.ipv6_extension
 import CoreProofs.Lemmas.CountedBound
+import FictionetProtoIpCounted.ipv6_step
+import FictionetProtoIpCounted.ipv6_walk_loop
 
 /-! # Composition of step work over a decreasing walk
 

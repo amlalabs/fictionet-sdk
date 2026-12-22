@@ -5,11 +5,11 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_PemEvent
-public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_codecParseParsePemEventError_show
 public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_codecParseParsePemEventError_reset
 public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_codecParseParsePemEventError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.next
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::PemEvent, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::PemBlocks}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError :
   fictionet_codec.parse.Parse x509.PemBlocks x509.PemEvent x509.Error := {
   BytewiseInst := x509.PemBlocks.Insts.Fictionet_codecParseBytewise

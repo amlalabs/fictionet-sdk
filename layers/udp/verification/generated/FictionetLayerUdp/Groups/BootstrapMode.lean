@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.core_marker_PhantomData
 public import FictionetLayerUdp.Groups.Bootstrap
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ def BootstrapMode.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::BootstrapMode<M>}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def BootstrapMode.Insts.CoreCloneClone (M : Type _) : core.clone.Clone
   (BootstrapMode M) := {
   clone := BootstrapMode.Insts.CoreCloneClone.clone

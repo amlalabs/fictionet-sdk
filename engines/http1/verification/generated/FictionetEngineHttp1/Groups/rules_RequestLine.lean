@@ -3,11 +3,14 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_new
+public import FictionetCore.Groups.piece_Piece_truncate
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_head
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_request_line
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_request_target
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetEngineHttp1.Groups.connection_RequestTraits
@@ -18,7 +21,7 @@ public import FictionetEngineHttp1.Groups.RequestContext
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_method_facts
 public import FictionetEngineHttp1.Groups.rules_write_fields_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

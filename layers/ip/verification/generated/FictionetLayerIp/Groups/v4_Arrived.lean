@@ -5,7 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage_read_fields
-public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ip_protocol_TCP
@@ -15,7 +15,7 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_specific
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

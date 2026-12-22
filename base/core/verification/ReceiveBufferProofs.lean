@@ -1,6 +1,17 @@
 module
 
 public import ReceiveBufferProofs.StoreAndInsert
+import all FictionetCore.Groups.byte_stream_Choice
+import all FictionetCore.Groups.byte_stream_Choice_Insts_CoreCmpEq_assert_fields_are_eq
+import all FictionetCore.Groups.byte_stream_Choice_Insts_CoreCmpPartialEqChoice_eq
+import all FictionetCore.Groups.byte_stream_OnConflict
+import all FictionetCore.Groups.byte_stream_OnConflict_Insts_CoreCmpPartialEqOnConflict_eq
+import all FictionetCore.Groups.byte_stream_OnOverflow
+import all FictionetCore.Groups.byte_stream_OnOverflow_Insts_CoreCmpPartialEqOnOverflow_eq
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_readable
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_skip
+import all FictionetCore.Groups.byte_stream_Refusal
+import all FictionetCore.Groups.byte_stream_Refusal_Insts_CoreCmpPartialEqRefusal_eq
 
 @[expose] public section
 
@@ -275,7 +286,7 @@ theorem skip_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (n : U64) :
 /-! ## Derived functions -/
 
 theorem on_conflict_clone_spec (c : byte_stream.OnConflict) :
-    byte_stream.OnConflict.Insts.CoreCloneClone.clone c = ok c := rfl
+    byte_stream.OnConflict.Insts.CoreCloneClone.clone c = ok c := by rfl
 
 theorem on_conflict_eq_spec (a c : byte_stream.OnConflict) :
     byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq a c = ok (decide ((choice ⟨a, .Trim⟩).conflict = (choice ⟨c, .Trim⟩).conflict)) := by
@@ -283,14 +294,14 @@ theorem on_conflict_eq_spec (a c : byte_stream.OnConflict) :
   cases a <;> cases c <;> simp [choice, byte_stream.OnConflict.read_discriminant]
 
 theorem on_overflow_clone_spec (o : byte_stream.OnOverflow) :
-    byte_stream.OnOverflow.Insts.CoreCloneClone.clone o = ok o := rfl
+    byte_stream.OnOverflow.Insts.CoreCloneClone.clone o = ok o := by rfl
 
 theorem on_overflow_eq_spec (a o : byte_stream.OnOverflow) :
     byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq a o = ok (decide ((choice ⟨.KeepFirst, a⟩).overflow = (choice ⟨.KeepFirst, o⟩).overflow)) := by
   unfold byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq
   cases a <;> cases o <;> simp [choice, byte_stream.OnOverflow.read_discriminant]
 
-theorem choice_clone_spec (c : byte_stream.Choice) : byte_stream.Choice.Insts.CoreCloneClone.clone c = ok c := rfl
+theorem choice_clone_spec (c : byte_stream.Choice) : byte_stream.Choice.Insts.CoreCloneClone.clone c = ok c := by rfl
 
 theorem choice_eq_spec (a c : byte_stream.Choice) :
     byte_stream.Choice.Insts.CoreCmpPartialEqChoice.eq a c = ok (decide (choice a = choice c)) := by
@@ -301,9 +312,9 @@ theorem choice_eq_spec (a c : byte_stream.Choice) :
   cases ac <;> cases cc <;> cases ao <;> cases co <;> simp [choice, on_overflow_eq_spec]
 
 theorem choice_assert_fields_are_eq_spec (c : byte_stream.Choice) :
-    byte_stream.Choice.Insts.CoreCmpEq.assert_fields_are_eq c = ok () := rfl
+    byte_stream.Choice.Insts.CoreCmpEq.assert_fields_are_eq c = ok () := by rfl
 
-theorem refusal_clone_spec (r : byte_stream.Refusal) : byte_stream.Refusal.Insts.CoreCloneClone.clone r = ok r := rfl
+theorem refusal_clone_spec (r : byte_stream.Refusal) : byte_stream.Refusal.Insts.CoreCloneClone.clone r = ok r := by rfl
 
 theorem refusal_eq_spec (a r : byte_stream.Refusal) :
     byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal.eq a r = ok (decide (refusal a = refusal r)) := by

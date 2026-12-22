@@ -2,6 +2,10 @@ import StackProofs.Top.Glue.PollBareIpArpTableParts
 import FictionetLayerLink.Groups.nd_needs_dad
 import FictionetLayerLink.Groups.discovery_Link_withdraw_own_loop
 import Library
+import FictionetLayerLink.Groups.discovery_Link_install
+import FictionetLayerLink.Groups.discovery_Link_new_own
+import FictionetLayerLink.Groups.discovery_Link_request
+import FictionetLayerLink.Groups.discovery_Link_withdraw
 
 /-! # A request for an IPv6 address reads no ARP table
 

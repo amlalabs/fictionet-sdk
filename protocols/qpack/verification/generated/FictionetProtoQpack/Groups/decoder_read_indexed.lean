@@ -4,12 +4,9 @@ public import Aeneas
 public import FictionetProtoQpack.Groups.decoder_Fail
 public import FictionetProtoQpack.Groups.decoder_Limits
 public import FictionetProtoQpack.Groups.decoder_Reference
+public import FictionetProtoQpack.Groups.decoder_Representation
 public import FictionetProtoQpack.Groups.decoder_read_int_loop
-public import FictionetProtoQpack.Groups.decoder_read_str8
-public import FictionetProtoQpack.Groups.decoder_read_post_base_indexed
-public import FictionetProtoQpack.Groups.decoder_read_literal
-public import FictionetProtoQpack.Groups.decoder_read_name_reference
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,31 +45,5 @@ def decoder.read_indexed
       ok (core.result.Result.Ok (decoder.Representation.Indexed
         (decoder.Reference.Relative i1), i2))
   | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
-
-/-- [fictionet_proto_qpack::decoder::read_representation]:
-    Source: 'protocols/qpack/src/decoder.rs'
-    Visibility: public -/
-def decoder.read_representation
-  (block : Slice Std.U8) («at» : Std.Usize) (limits : decoder.Limits) :
-  Result (core.result.Result (decoder.Representation × Std.Usize)
-    decoder.Fail)
-  := do
-  let byte ← Slice.index_usize block «at»
-  let i ← lift (byte &&& 128#u8)
-  if i != 0#u8
-  then decoder.read_indexed block «at» byte limits
-  else
-    let i1 ← lift (byte &&& 64#u8)
-    if i1 != 0#u8
-    then decoder.read_name_reference block «at» byte limits
-    else
-      let i2 ← lift (byte &&& 32#u8)
-      if i2 != 0#u8
-      then decoder.read_literal block «at» byte limits
-      else
-        let i3 ← lift (byte &&& 16#u8)
-        if i3 != 0#u8
-        then decoder.read_post_base_indexed block «at» limits
-        else decoder.read_post_base_name_reference block «at» byte limits
 
 end fictionet_proto_qpack

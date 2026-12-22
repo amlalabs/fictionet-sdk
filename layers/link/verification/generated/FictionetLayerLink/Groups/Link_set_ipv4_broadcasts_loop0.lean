@@ -11,7 +11,7 @@ public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_trim_neighbours_loop
 public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
 public import FictionetLayerLink.Groups.Link_broadcast4_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

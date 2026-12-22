@@ -9,12 +9,13 @@ public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.Pending
 public import FictionetEngineDns.Groups.tick_OpenChoice
-public import FictionetEngineDns.Groups.tick_fits
+public import FictionetEngineDns.Groups.tick_Config_source_to_loop
 public import FictionetEngineDns.Groups.table_OpeningTo
-public import FictionetEngineDns.Groups.lookup_sends
+public import FictionetEngineDns.Groups.lookup_is_next
 public import FictionetEngineDns.Groups.lookup_server_count
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,11 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
-public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetProtoTcp.Groups.segment_Outgoing
+public import FictionetCodec.Groups.checksum_Internet_value
 public import FictionetProtoTcp.Groups.segment_put16
-public import FictionetProtoTcp.Groups.segment_sack_sum_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,39 +30,5 @@ def segment.seal
   := do
   let i ← fictionet_codec.checksum.Internet.value sum
   segment.put16 header 16#usize i
-
-/-- [fictionet_proto_tcp::segment::write]:
-    Source: 'protocols/tcp/src/segment.rs'
-    Visibility: public -/
-def segment.write
-  (network : segment.Network) (outgoing : segment.Outgoing)
-  (extra : Slice Std.U8) (length : Std.Usize) (octets : Slice Std.U8) :
-  Result (Bool × (Slice Std.U8))
-  := do
-  let i := Slice.len octets
-  if i < length
-  then ok (false, octets)
-  else
-    let i1 := Slice.len octets
-    let payload ← i1 - length
-    let (s, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) octets
-        { «end» := length }
-    let (o, s1) ← segment.begin network outgoing extra s payload
-    match o with
-    | none => let octets1 := index_mut_back s1
-              ok (false, octets1)
-    | some sum =>
-      let octets1 := index_mut_back s1
-      let s2 ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets1
-          { start := length }
-      let (_, sum1) ←
-        fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-          sum s2
-      let octets2 ← segment.seal octets1 sum1
-      ok (true, octets2)
 
 end fictionet_proto_tcp

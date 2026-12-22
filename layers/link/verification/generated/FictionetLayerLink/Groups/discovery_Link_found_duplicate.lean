@@ -2,17 +2,12 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
-public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.Link_owe_up
-public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
-public import FictionetLayerLink.Groups.nd_Nd_own_place
-public import FictionetLayerLink.Groups.nd_router_of
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -65,66 +60,5 @@ def discovery.Link.found_duplicate
       (OwedUp.Address (fictionet_interface_packets.AddressReport.Duplicate
       o.address false))
   ok self1
-
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::advertised]:
-    Source: 'layers/link/src/discovery.rs' -/
-def discovery.Link.advertised
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (now : Std.U64) (target : Std.U128)
-  (flags : (Bool × Bool × Bool)) (tlla : Option (Array Std.U8 6#usize)) :
-  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp)
-  := do
-  let «at» ← nd.Nd.own_place memoryMemoryInst self.nd target
-  if «at» < self.nd.own_len
-  then
-    let s ←
-      memoryMemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref self.nd.own
-    let o ← Slice.index_usize s «at»
-    let (state, b) ←
-      match o.state with
-      | nd.OwnState.Tentative => ok (nd.OwnState.Tentative, true)
-      | nd.OwnState.Assigned => ok (nd.OwnState.Assigned, false)
-      | nd.OwnState.Duplicate => ok (nd.OwnState.Duplicate, false)
-    if b
-    then discovery.Link.found_duplicate memoryMemoryInst self «at»
-    else
-      let b1 ←
-        match state with
-        | nd.OwnState.Tentative => ok false
-        | nd.OwnState.Assigned => ok true
-        | nd.OwnState.Duplicate => ok false
-      if b1
-      then ok self
-      else
-        let (router, solicited, overrides) := flags
-        let before ← nd.Nd.entry memoryMemoryInst self.nd target
-        let (after1, actions) ←
-          nd.na_update router solicited overrides tlla before
-        let confirmed ←
-          if solicited
-          then ok discovery.Confirmed.Yes
-          else ok discovery.Confirmed.No
-        discovery.Link.apply6 memoryMemoryInst self now target after1 actions
-          confirmed
-  else
-    let (router, solicited, overrides) := flags
-    let before ← nd.Nd.entry memoryMemoryInst self.nd target
-    let (after1, actions) ←
-      nd.na_update router solicited overrides tlla before
-    let confirmed ←
-      if solicited
-      then ok discovery.Confirmed.Yes
-      else ok discovery.Confirmed.No
-    discovery.Link.apply6 memoryMemoryInst self now target after1 actions
-      confirmed
 
 end fictionet_layer_link

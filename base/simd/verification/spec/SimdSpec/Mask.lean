@@ -1,6 +1,7 @@
 module
 
 public import SimdSpec.Lanes
+import all FictionetSimd.Groups.plain_mask_loop
 
 @[expose] public section
 

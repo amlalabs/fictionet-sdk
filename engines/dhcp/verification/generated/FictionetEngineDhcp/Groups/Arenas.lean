@@ -9,7 +9,7 @@ public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.ClientId
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

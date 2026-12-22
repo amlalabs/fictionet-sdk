@@ -2,12 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
+public import FictionetCore.Groups.piece_Piece_skip
 public import FictionetCore.Groups.piece_Piece_take_byte
 public import FictionetCodec.Groups.parse_Bytewise
-public import FictionetCodec.Groups.checksum_Crc
-public import FictionetCodec.Groups.checksum_Crc_Insts_Fictionet_codecParseBytewise_full
-public import FictionetCodec.Groups.parse_Borrowed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -87,31 +86,5 @@ def parse.Feed.Blanket.feed
   let b ← BytewiseInst.full self
   parse.Feed.Blanket.feed_loop BytewiseInst coreconvertAsRefBSliceU8Inst self
     input false (¬ b)
-
-/-- [fictionet_codec::checksum::crc32]:
-    Source: 'base/codec/src/checksum.rs'
-    Visibility: public -/
-def checksum.crc32 (bytes : Slice Std.U8) : Result Std.U32 := do
-  let state ← checksum.Crc.new 3988292384#u32
-  let p ←
-    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
-      bytes
-  let (_, state1, _) ←
-    parse.Feed.Blanket.feed (checksum.Crc.Insts.Fictionet_codecParseBytewise
-      3988292384#u32) parse.Borrowed.Insts.CoreConvertAsRefSliceU8 state p
-  checksum.Crc.value state1
-
-/-- [fictionet_codec::checksum::crc32c]:
-    Source: 'base/codec/src/checksum.rs'
-    Visibility: public -/
-def checksum.crc32c (bytes : Slice Std.U8) : Result Std.U32 := do
-  let state ← checksum.Crc.new 2197175160#u32
-  let p ←
-    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
-      bytes
-  let (_, state1, _) ←
-    parse.Feed.Blanket.feed (checksum.Crc.Insts.Fictionet_codecParseBytewise
-      2197175160#u32) parse.Borrowed.Insts.CoreConvertAsRefSliceU8 state p
-  checksum.Crc.value state1
 
 end fictionet_codec

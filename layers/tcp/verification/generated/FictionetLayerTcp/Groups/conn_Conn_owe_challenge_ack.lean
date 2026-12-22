@@ -4,12 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
-public import FictionetLayerTcp.Groups.seq_in_window
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -78,37 +74,5 @@ def conn.Conn.owe_challenge_ack
                   challenge := { window_ms := i1, count := i2 }
               }
         }
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_reset]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.arrive_reset
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (sequence : Std.U32) :
-  Result (conn.Conn B E)
-  := do
-  let position ← seq.lift_seq self.incarnation.recv.next sequence
-  if position = self.incarnation.recv.next
-  then
-    arrive.Conn.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
-  else
-    let i ←
-      conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
-    let b ← seq.in_window self.incarnation.recv.next i position
-    if b
-    then
-      let self1 ←
-        conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self
-      if self1.incarnation.ack_owed
-      then ok { self1 with owes := true }
-      else ok self1
-    else ok self
 
 end fictionet_layer_tcp

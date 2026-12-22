@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
-public import FictionetStack.Groups.sockets_udp_Pending_NONE
-@[expose] public section
+public import FictionetStack.Groups.sockets_UdpEntry_EMPTY
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

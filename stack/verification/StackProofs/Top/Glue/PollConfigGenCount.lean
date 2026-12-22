@@ -1,6 +1,7 @@
 import Library
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 import FictionetStack.Groups.next_config_gen
+import FictionetStack.Groups.Stack_copied
 
 /-! # The count of copies in `config_gen`
 

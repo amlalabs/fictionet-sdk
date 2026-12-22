@@ -12,7 +12,7 @@ public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_co
 public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple_held_refused
 public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple_held
 public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple_refused
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +44,7 @@ def
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Takes<'a, fictionet_core::layer::NoUnit, fictionet_core_examples::quiet_stack::Packet, fictionet_core::layer::NoUnit, fictionet_core::layer::PairRefusal<fictionet_core_examples::quiet_stack::Packet, fictionet_core::layer::NoUnit>, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, ()> for fictionet_core_examples::quiet_stack::Middle}]
     Source: 'base/core-examples/src/quiet_stack.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   quiet_stack.Middle.Insts.Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple
   : fictionet_core.layer.Takes quiet_stack.Middle fictionet_core.layer.NoUnit

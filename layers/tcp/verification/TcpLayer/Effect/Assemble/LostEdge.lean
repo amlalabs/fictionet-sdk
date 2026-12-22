@@ -4,6 +4,8 @@ public import FictionetLayerTcp.Groups.assemble_lost_edge_loop
 public import CoreProofs.Lemmas.Loop.While
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
+public import FictionetLayerTcp.Groups.assemble_Runs_lost_edge
+import all FictionetLayerTcp.Groups.assemble_lost_edge_loop
 
 @[expose] public section
 

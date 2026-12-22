@@ -1,6 +1,10 @@
 module
 
 public import FictionetLayerTcp
+import all FictionetLayerTcp.Groups.seq_CYCLE
+import all FictionetLayerTcp.Groups.seq_FAR
+import all FictionetLayerTcp.Groups.seq_HALF
+import all FictionetLayerTcp.Groups.seq_LIMIT
 
 @[expose] public section
 

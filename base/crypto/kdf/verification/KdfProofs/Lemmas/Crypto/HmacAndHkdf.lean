@@ -4,6 +4,14 @@ public import FictionetCore
 public import FictionetKdf
 public import CryptoSpec
 public import Table
+import all FictionetKdf.Groups.hkdf_expand_loop_body
+import all FictionetKdf.Groups.hkdf_extract
+import all FictionetKdf.Groups.hmac
+import all FictionetKdf.Groups.hmac_finish
+import all FictionetKdf.Groups.hmac_key
+import all FictionetKdf.Groups.hmac_start
+import all FictionetKdf.Groups.put_loop_body
+import all FictionetKdf.Groups.xor_pad_loop_body
 
 @[expose] public section
 

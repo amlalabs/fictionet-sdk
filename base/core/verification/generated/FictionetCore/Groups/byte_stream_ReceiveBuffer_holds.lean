@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_WORD_BITS
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer
-public import FictionetCore.Groups.byte_stream_ReceiveBuffer_slot
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,28 +33,5 @@ def byte_stream.ReceiveBuffer.holds
   let i3 ← i1 >>> i2
   let i4 ← lift (i3 &&& 1#u64)
   ok (i4 = 1#u64)
-
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::get]:
-    Source: 'base/core/src/byte_stream.rs'
-    Visibility: public -/
-def byte_stream.ReceiveBuffer.get
-  {N : Std.Usize} {WORDS : Std.Usize}
-  (self : byte_stream.ReceiveBuffer N WORDS) («at» : Std.U64) :
-  Result (Option Std.U8)
-  := do
-  if «at» < self.base
-  then ok none
-  else
-    if «at» >= self.right_edge
-    then ok none
-    else
-      let i ← «at» - self.base
-      let i1 ← lift (UScalar.cast .Usize i)
-      let place ← byte_stream.ReceiveBuffer.slot self i1
-      let b ← byte_stream.ReceiveBuffer.holds self place
-      if b
-      then let i2 ← Array.index_usize self.bytes place
-           ok (some i2)
-      else ok none
 
 end fictionet_core

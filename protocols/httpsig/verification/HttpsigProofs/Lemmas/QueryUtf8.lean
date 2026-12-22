@@ -4,6 +4,10 @@ public import HttpsigProofs.Lemmas.QueryEncoding
 public import FictionetProtoHttpsig.Groups.signature_query_Utf8Status
 public import SignatureBase.QueryUtf8
 import all HttpsigProofs.Lemmas.QueryEncoding
+public import FictionetProtoHttpsig.Groups.signature_query_utf8_unit
+import all FictionetProtoHttpsig.Groups.signature_query_Utf8Status
+import all FictionetProtoHttpsig.Groups.signature_query_continuation
+import all FictionetProtoHttpsig.Groups.signature_query_utf8_unit
 
 @[expose] public section
 

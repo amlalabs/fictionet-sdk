@@ -6,6 +6,7 @@ public import Http1Engine.Effect.Http1.CloseBodyEof
 public import Http1Engine.Effect.Http1.CloseBodyBroken
 public import Http1Engine.Effect.Http1.PausedEof
 public import Http1Engine.Effect.Http1.DiscardEof
+import all FictionetEngineHttp1.Groups.rules_Http1_end_of_stream
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.end_of_stream` -/

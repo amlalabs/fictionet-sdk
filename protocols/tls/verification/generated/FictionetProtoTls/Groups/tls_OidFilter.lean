@@ -2,17 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_vector
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_nonempty
-public import FictionetProtoTls.Groups.tls_write_nonempty
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,253 +35,23 @@ def tls.OidFilter.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OidFilter}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.OidFilter.Insts.CoreCloneClone : core.clone.Clone tls.OidFilter := {
   clone := tls.OidFilter.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::OidFilter}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.OidFilter.Insts.CoreMarkerCopy : core.marker.Copy tls.OidFilter := {
   cloneInst := tls.OidFilter.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OidFilter}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.OidFilter.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.OidFilter := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OidFilter> for fictionet_proto_tls::tls::OidFilter}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilter.Insts.CoreCmpPartialEqOidFilter.eq
-  (self : tls.OidFilter) (other : tls.OidFilter) : Result Bool := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.oid other.oid
-  if b
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.values
-      other.values
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OidFilter> for fictionet_proto_tls::tls::OidFilter}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilter.Insts.CoreCmpPartialEqOidFilter : core.cmp.PartialEq
-  tls.OidFilter tls.OidFilter := {
-  eq := tls.OidFilter.Insts.CoreCmpPartialEqOidFilter.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::OidFilter}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilter.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.OidFilter) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::OidFilter}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilter.Insts.CoreCmpEq : core.cmp.Eq tls.OidFilter := {
-  partialEqInst := tls.OidFilter.Insts.CoreCmpPartialEqOidFilter
-  assert_fields_are_eq := tls.OidFilter.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OidFilter}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.OidFilter) : Result Std.Usize := do
-  let i ← tls.vector_size self.oid 1#usize
-  let i1 ← tls.vector_size self.values 2#usize
-  ok (core.num.Usize.saturating_add i i1)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OidFilter}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.OidFilter) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_nonempty_back) ←
-    tls.write_nonempty writer bytes self.oid 1#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, writer2, vector_back) ←
-      tls.wire.Writer.vector writer1 bytes self.values 2#usize
-    let back :=
-      fun writer3 =>
-        {
-          writer
-            with
-            out :=
-              (write_nonempty_back
-                { writer1 with out := (vector_back writer3).out }).out
-        }
-    ok (r1, writer2, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back :=
-      fun writer2 => { writer with out := (write_nonempty_back writer2).out }
-    ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OidFilter}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.OidFilter tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.read_nonempty reader 1#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ← tls.wire.Reader.vector reader1 2#usize
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { oid := val, values := val1 }, reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.OidFilter (core.convert.FromSame tls.Error) residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.OidFilter (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OidFilter}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.OidFilter := {
-  read_from := tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.size
-}
-
-/-- [fictionet_proto_tls::tls::OidFilters]
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-structure tls.OidFilters where
-  filters : tls.wire.List tls.OidFilter
-
-/-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OidFilters}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilters.Insts.CoreCloneClone.clone
-  (self : tls.OidFilters) : Result tls.OidFilters := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilters.Insts.CoreCloneClone : core.clone.Clone tls.OidFilters := {
-  clone := tls.OidFilters.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilters.Insts.CoreMarkerCopy : core.marker.Copy tls.OidFilters := {
-  cloneInst := tls.OidFilters.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilters.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq tls.OidFilters := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OidFilters> for fictionet_proto_tls::tls::OidFilters}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilters.Insts.CoreCmpPartialEqOidFilters.eq
-  (self : tls.OidFilters) (other : tls.OidFilters) : Result Bool := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.filters other.filters
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OidFilters> for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilters.Insts.CoreCmpPartialEqOidFilters : core.cmp.PartialEq
-  tls.OidFilters tls.OidFilters := {
-  eq := tls.OidFilters.Insts.CoreCmpPartialEqOidFilters.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::OidFilters}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilters.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.OidFilters) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilters.Insts.CoreCmpEq : core.cmp.Eq tls.OidFilters := {
-  partialEqInst := tls.OidFilters.Insts.CoreCmpPartialEqOidFilters
-  assert_fields_are_eq := tls.OidFilters.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OidFilters}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.OidFilters) : Result Std.Usize := do
-  tls.vector_size self.filters.span 2#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OidFilters}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.OidFilters) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, list_back) ←
-    tls.wire.Writer.list tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire
-      writer bytes self.filters 2#usize
-  let back := fun writer2 => { writer with out := (list_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OidFilters}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.OidFilters tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.wire.Reader.list tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire
-      reader 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { filters := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.OidFilters (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.OidFilters := {
-  read_from := tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

@@ -3,6 +3,7 @@ public import Http1Engine.Effect.Http1.ServerUpgrade
 public import Http1Engine.Effect.Http1.ServerInterim
 public import Http1Engine.Effect.Http1.ServerTunnel
 public import Http1Engine.Effect.Http1.ServerFinal
+import all FictionetEngineHttp1.Groups.rules_Http1_respond
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.respond` -/

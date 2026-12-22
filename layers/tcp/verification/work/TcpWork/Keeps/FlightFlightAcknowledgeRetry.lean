@@ -1,5 +1,7 @@
 import TcpWork.Keeps.FlightFlightDiscardAckedGroups
 import TcpWork.Keeps.FlightFlightCancelRetry
+import FictionetLayerTcp.Groups.flight_Flight_acknowledge_retry
+import FictionetLayerTcpCounted.flight_Flight_acknowledge_retry
 
 /-! # `flight.Flight.acknowledge_retry` keeps at most the groups it had -/
 

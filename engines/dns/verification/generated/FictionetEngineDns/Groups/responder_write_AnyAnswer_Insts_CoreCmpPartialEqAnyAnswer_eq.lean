@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::write::AnyAnswer> for fictionet_engine_dns::responder::write::AnyAnswer}]
     Source: 'engines/dns/src/responder/write.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer :
   core.cmp.PartialEq responder.write.AnyAnswer responder.write.AnyAnswer := {
   eq := responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer.eq

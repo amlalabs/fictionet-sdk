@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.conn_Ends_Insts_CoreCmpPartialEqEnds_eq
 public import FictionetLayerTcp.Groups.conn_opt_u8_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +42,7 @@ def conn.Reset.Insts.CoreCmpPartialEqReset.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Reset> for fictionet_layer_tcp::conn::Reset}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Reset.Insts.CoreCmpPartialEqReset : core.cmp.PartialEq conn.Reset
   conn.Reset := {
   eq := conn.Reset.Insts.CoreCmpPartialEqReset.eq

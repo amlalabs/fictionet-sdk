@@ -5,8 +5,10 @@ public import FictionetProtoHttpsig.Groups.sf_payload_Writer
 public import FictionetProtoHttpsig.Groups.sf_Error
 public import FictionetProtoHttpsig.Groups.sf_payload_Writer_copy_loop
 public import FictionetProtoHttpsig.Groups.sf_payload_Utf8
+public import FictionetProtoHttpsig.Groups.sf_payload_Utf8_advance
+public import FictionetProtoHttpsig.Groups.sf_payload_Utf8_new
 public import FictionetProtoHttpsig.Groups.sf_payload_emit_display_byte
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

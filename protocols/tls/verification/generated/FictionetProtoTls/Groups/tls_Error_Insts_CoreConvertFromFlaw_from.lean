@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoTls.Groups.tls_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def tls.Error.Insts.CoreConvertFromFlaw.from
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Error}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Error.Insts.CoreConvertFromFlaw : core.convert.From tls.Error
   fictionet_codec.error.Flaw := {
   «from» := tls.Error.Insts.CoreConvertFromFlaw.from

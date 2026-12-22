@@ -6,7 +6,7 @@ public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_request_Address
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_config_own_address_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.hpack_Literal
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,7 +45,7 @@ def qpack.EncoderInstruction.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::EncoderInstruction}]
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def qpack.EncoderInstruction.Insts.CoreCloneClone : core.clone.Clone
   qpack.EncoderInstruction := {
   clone := qpack.EncoderInstruction.Insts.CoreCloneClone.clone
@@ -53,88 +53,10 @@ def qpack.EncoderInstruction.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::EncoderInstruction}]
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def qpack.EncoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.EncoderInstruction := {
   cloneInst := qpack.EncoderInstruction.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::EncoderInstruction> for fictionet_proto_qpack::qpack::EncoderInstruction}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction.eq
-  (self : qpack.EncoderInstruction) (other : qpack.EncoderInstruction) :
-  Result Bool
-  := do
-  match self with
-  | qpack.EncoderInstruction.SetCapacity a =>
-    match other with
-    | qpack.EncoderInstruction.SetCapacity b => ok (a = b)
-    | qpack.EncoderInstruction.InsertWithNameRef _ _ _ => ok false
-    | qpack.EncoderInstruction.InsertWithLiteralName _ _ => ok false
-    | qpack.EncoderInstruction.Duplicate _ => ok false
-  | qpack.EncoderInstruction.InsertWithNameRef is_static index value =>
-    match other with
-    | qpack.EncoderInstruction.SetCapacity _ => ok false
-    | qpack.EncoderInstruction.InsertWithNameRef other_static other_index
-      other_value =>
-      if is_static = other_static
-      then
-        if index = other_index
-        then
-          fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-            value other_value
-        else ok false
-      else ok false
-    | qpack.EncoderInstruction.InsertWithLiteralName _ _ => ok false
-    | qpack.EncoderInstruction.Duplicate _ => ok false
-  | qpack.EncoderInstruction.InsertWithLiteralName «name» value =>
-    match other with
-    | qpack.EncoderInstruction.SetCapacity _ => ok false
-    | qpack.EncoderInstruction.InsertWithNameRef _ _ _ => ok false
-    | qpack.EncoderInstruction.InsertWithLiteralName other_name other_value =>
-      let b ←
-        fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-          «name» other_name
-      if b
-      then
-        fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-          value other_value
-      else ok false
-    | qpack.EncoderInstruction.Duplicate _ => ok false
-  | qpack.EncoderInstruction.Duplicate a =>
-    match other with
-    | qpack.EncoderInstruction.SetCapacity _ => ok false
-    | qpack.EncoderInstruction.InsertWithNameRef _ _ _ => ok false
-    | qpack.EncoderInstruction.InsertWithLiteralName _ _ => ok false
-    | qpack.EncoderInstruction.Duplicate b => ok (a = b)
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::EncoderInstruction> for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-impl_def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction :
-  core.cmp.PartialEq qpack.EncoderInstruction qpack.EncoderInstruction := {
-  eq := qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::EncoderInstruction}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.EncoderInstruction.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : qpack.EncoderInstruction) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.EncoderInstruction.Insts.CoreCmpEq : core.cmp.Eq
-  qpack.EncoderInstruction := {
-  partialEqInst :=
-    qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction
-  assert_fields_are_eq :=
-    qpack.EncoderInstruction.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_qpack

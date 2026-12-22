@@ -3,6 +3,11 @@ module
 public import FictionetProtoJose.Groups.jwt_audience
 public import FictionetProtoJose.Groups.indexed_IndexedObject
 public import JoseProofs.Effect.HeaderCodec
+import all FictionetProtoJose.Groups.jwt_audience
+import all FictionetProtoJose.Groups.jwt_optional_date
+import all FictionetProtoJose.Groups.jwt_optional_string
+public import FictionetProtoJose.Groups.jwt_optional_date
+public import FictionetProtoJose.Groups.jwt_optional_string
 
 @[expose] public section
 

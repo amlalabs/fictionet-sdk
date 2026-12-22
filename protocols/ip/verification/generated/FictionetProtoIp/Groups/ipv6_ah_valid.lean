@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_AH
-public import FictionetProtoIp.Groups.ipv6_octet
+public import FictionetProtoIp.Groups.ipv6_be16
+public import FictionetProtoIp.Groups.ipv6_be32
 public import FictionetProtoIp.Groups.ipv6_extension_size
 public import FictionetProtoIp.Groups.ipv6_ah_misaligned
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -13,7 +13,7 @@ public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
 public import FictionetLayerLink.Groups.nd_Claim
 public import FictionetLayerLink.Groups.nd_place_rank
 public import FictionetLayerLink.Groups.nd_PLACE_RANKS
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

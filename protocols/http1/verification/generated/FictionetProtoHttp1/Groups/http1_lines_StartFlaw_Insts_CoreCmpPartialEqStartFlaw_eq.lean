@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def http1.lines.StartFlaw.Insts.CoreCmpPartialEqStartFlaw.eq
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::lines::StartFlaw> for fictionet_proto_http1::http1::lines::StartFlaw}]
     Source: 'protocols/http1/src/http1/lines.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.lines.StartFlaw.Insts.CoreCmpPartialEqStartFlaw : core.cmp.PartialEq
   http1.lines.StartFlaw http1.lines.StartFlaw := {
   eq := http1.lines.StartFlaw.Insts.CoreCmpPartialEqStartFlaw.eq

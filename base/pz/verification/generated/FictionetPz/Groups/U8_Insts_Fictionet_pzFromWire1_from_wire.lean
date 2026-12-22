@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.FromWire
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def U8.Insts.Fictionet_pzFromWire1.from_wire
 
 /-- Trait implementation: [fictionet_pz::{impl fictionet_pz::FromWire<1usize> for u8}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def U8.Insts.Fictionet_pzFromWire1 : FromWire Std.U8 1#usize := {
   from_wire := U8.Insts.Fictionet_pzFromWire1.from_wire
 }

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -77,7 +77,7 @@ def http1.decoder.Event.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::Event}]
     Source: 'protocols/http1/src/http1/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.decoder.Event.Insts.CoreCloneClone : core.clone.Clone
   http1.decoder.Event := {
   clone := http1.decoder.Event.Insts.CoreCloneClone.clone
@@ -85,7 +85,7 @@ def http1.decoder.Event.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::marker::Copy for fictionet_proto_http1::http1::decoder::Event}]
     Source: 'protocols/http1/src/http1/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.decoder.Event.Insts.CoreMarkerCopy : core.marker.Copy
   http1.decoder.Event := {
   cloneInst := http1.decoder.Event.Insts.CoreCloneClone

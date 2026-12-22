@@ -3,12 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_Reader
 public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_left
-public import FictionetProtoTls.Groups.tls_wire_Reader_rest
 public import FictionetProtoTls.Groups.tls_Extension_Insts_Fictionet_proto_tlsTlsWireWire_read_from
 public import FictionetProtoTls.Groups.tls_Extensions
 public import FictionetProtoTls.Groups.tls_mark_extension
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,45 +42,5 @@ def tls.Extensions.entry
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame tls.Error) residual
     ok (r1, part1, seen)
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Extensions}::entries]: loop 0:
-    Source: 'protocols/tls/src/tls.rs' -/
-@[rust_loop]
-def tls.Extensions.impl.entries_loop
-  (part : tls.wire.Reader) (seen : Array Std.U64 1024#usize)
-  (count : Std.Usize) (failed : Option tls.Error) :
-  Result ((Slice Std.U8) × Std.Usize × Std.Usize × Std.Usize × (Option
-    tls.Error))
-  := do
-  let i ← tls.wire.Reader.left part
-  if i != 0#usize
-  then
-    let (r, part1, seen1) ← tls.Extensions.entry part seen
-    match r with
-    | core.result.Result.Ok _ =>
-      let count1 ← count + 1#usize
-      tls.Extensions.impl.entries_loop part1 seen1 count1 failed
-    | core.result.Result.Err error =>
-      let (_, part2) ← tls.wire.Reader.rest part1
-      tls.Extensions.impl.entries_loop part2 seen1 count (some error)
-  else ok (part.bytes, part.at, part.end, count, failed)
-partial_fixpoint
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Extensions}::entries]:
-    Source: 'protocols/tls/src/tls.rs' -/
-def tls.Extensions.impl.entries
-  (part : tls.wire.Reader) :
-  Result ((core.result.Result Std.Usize tls.Error) × tls.wire.Reader)
-  := do
-  let seen := Array.repeat 1024#usize 0#u64
-  let (s, i, i1, count, failed) ←
-    tls.Extensions.impl.entries_loop part seen 0#usize none
-  match failed with
-  | none =>
-    ok (core.result.Result.Ok count,
-      { bytes := s, «at» := i, «end» := i1 })
-  | some error =>
-    ok (core.result.Result.Err error,
-      { bytes := s, «at» := i, «end» := i1 })
 
 end fictionet_proto_tls

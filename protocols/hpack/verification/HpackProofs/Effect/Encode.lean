@@ -7,6 +7,18 @@ public import FictionetProtoHpack
 public import HpackProtoSpec
 public import PrefixIntProofs.Lemmas.Writer
 public import HuffmanProofs.Lemmas.Slice
+import all FictionetCodec.Groups.emit_PutBytes_Insts_Fictionet_codecEmitEmit_emit
+import all FictionetCodec.Groups.emit_PutBytes_new
+import all FictionetCodec.Groups.emit_room
+import all FictionetCodec.Groups.parse_Seq
+import all FictionetCodec.Groups.parse_Seq_new
+import all FictionetProtoHpack.Groups.hpack_Indexing_prefix
+import all FictionetProtoHpack.Groups.hpack_Literal_emitter
+import all FictionetProtoHpack.Groups.hpack_Put
+import all FictionetProtoHpack.Groups.hpack_Representation_emitter
+import all FictionetProtoHpack.Groups.hpack_check_coding
+import all FictionetProtoHuffman.Groups.huffman_Body_Insts_Fictionet_codecEmitEmit_emit
+import all FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_Insts_Fictionet_codecEmitEmit_emit_loop
 
 @[expose] public section
 
@@ -792,7 +804,7 @@ theorem strOf_iff (l : hpack.Literal) (d : Slice U8) (s : List UInt8) :
       else (d.val.map fun b => UInt8.ofNat b.val) = s) := Iff.rfl
 
 theorem rep_emitter_indexed_zero (input : Slice U8) :
-    hpack.Representation.emitter (.Indexed 0#u64) input = ok (.Err .Index) := rfl
+    hpack.Representation.emitter (.Indexed 0#u64) input = ok (.Err .Index) := by rfl
 
 theorem rep_emitter_literal_index_zero (v : hpack.Literal) (ix : hpack.Indexing) (input : Slice U8) :
     hpack.Representation.emitter (.Literal (.Index 0#u64) v ix) input = ok (.Err .Index) := by
@@ -801,7 +813,7 @@ theorem rep_emitter_literal_index_zero (v : hpack.Literal) (ix : hpack.Indexing)
   rfl
 
 theorem rep_emitter_end (input : Slice U8) :
-    hpack.Representation.emitter .End input = ok (.Ok .End) := rfl
+    hpack.Representation.emitter .End input = ok (.Ok .End) := by rfl
 
 /-- Named result of `Representation::emitter (.Indexed i)` when `i ≠ 0`. -/
 structure IndexedEmitsOut (i : U64) (input : Slice U8) where

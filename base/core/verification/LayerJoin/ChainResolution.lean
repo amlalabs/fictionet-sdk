@@ -1,5 +1,9 @@
 module
 public import LayerJoin.ChainIngress
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_resolving_v6
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_take_failed_v6
+import all FictionetCore.Groups.layer_Layer_failed_v6_default
+import all FictionetCore.Groups.layer_Layer_waiting_for_v6_default
 @[expose] public section
 
 /-!

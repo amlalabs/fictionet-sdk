@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Tcp.Sim
 import FictionetLayerTcp.Groups.seq_clock_at
 import FictionetLayerTcp.Groups.Tcp_owe_with_ts
+import FictionetLayerTcp.Groups.Tcp_step_clock
 
 /-! # Host steps that leave the row table alone
 

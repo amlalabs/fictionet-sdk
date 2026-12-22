@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Send
+import all FictionetEngineHttp1.Groups.rules_Http1_send_error
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.send_error` -/

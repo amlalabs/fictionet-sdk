@@ -5,8 +5,9 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Setting
+public import FictionetProtoHttp3.Groups.http3_Setting_Insts_Fictionet_proto_http3Http3Pair_name
 public import FictionetProtoHttp3.Groups.http3_pair_emitter
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

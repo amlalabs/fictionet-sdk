@@ -12,7 +12,7 @@ public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitI
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.tx_IpPlan
 public import FictionetStack.Groups.tx_Stack_tx_ip_header
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

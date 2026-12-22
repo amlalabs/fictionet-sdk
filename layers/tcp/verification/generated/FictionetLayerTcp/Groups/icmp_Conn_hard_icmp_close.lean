@@ -8,9 +8,9 @@ public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-@[expose] public section
+public import FictionetLayerTcp.Groups.arrive_Conn_close_row
+public import FictionetLayerTcp.Groups.arrive_Conn_passive_back_to_listen
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

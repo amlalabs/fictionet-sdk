@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_at
-public import FictionetProtoHttp1.Groups.http1_class_NAME
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_class_is_name_byte
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,7 +46,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::uri::future_run]:
     Source: 'protocols/http1/src/http1/uri.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.uri.future_run
   (bytes : Slice Std.U8) («from» : Std.Usize) : Result Std.Usize := do
   http1.uri.future_run_loop bytes «from» true

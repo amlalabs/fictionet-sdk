@@ -9,6 +9,7 @@ import TcpWork.Keeps.ArriveConnSampleFromAck
 import TcpWork.Calls.ArriveConnRecoveryAck
 import TcpWork.Keeps.ArriveConnRecoveryAck
 import TcpWork.Keeps.ConnConnSetRetransmit
+import FictionetLayerTcpCounted.arrive_Conn_advance_una_inner
 
 /-! # Work of `arrive.Conn.advance_una_inner`
 

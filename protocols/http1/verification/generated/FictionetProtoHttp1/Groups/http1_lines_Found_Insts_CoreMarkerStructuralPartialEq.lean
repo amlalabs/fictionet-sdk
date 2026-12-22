@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Found
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::lines::Found}]
     Source: 'protocols/http1/src/http1/lines.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.lines.Found.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.lines.Found := {
 }

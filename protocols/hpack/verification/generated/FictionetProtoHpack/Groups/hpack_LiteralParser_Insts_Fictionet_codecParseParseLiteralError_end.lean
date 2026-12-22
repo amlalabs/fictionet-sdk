@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoHpack.Groups.hpack_Error
 public import FictionetProtoHpack.Groups.hpack_TextState
-@[expose] public section
+public import FictionetProtoHpack.Groups.hpack_LiteralParser
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

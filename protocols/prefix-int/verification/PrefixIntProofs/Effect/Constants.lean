@@ -4,6 +4,9 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_MAX_BYTES
 public import FictionetProtoPrefixInt.Groups.prefix_int_prefix_size
 public import FictionetProtoPrefixInt.Groups.prefix_int_mask
 public import Library
+import all FictionetProtoPrefixInt.Groups.prefix_int_MAX_BYTES
+import all FictionetProtoPrefixInt.Groups.prefix_int_mask
+import all FictionetProtoPrefixInt.Groups.prefix_int_prefix_size
 
 @[expose] public section
 

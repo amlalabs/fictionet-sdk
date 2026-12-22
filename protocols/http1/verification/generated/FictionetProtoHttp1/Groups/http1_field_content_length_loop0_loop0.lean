@@ -7,9 +7,10 @@ public import FictionetProtoHttp1.Groups.http1_class_spaces_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_row
 public import FictionetProtoHttp1.Groups.http1_field_Digits
+public import FictionetProtoHttp1.Groups.http1_field_same_value
 public import FictionetProtoHttp1.Groups.http1_field_decimal_loop
 public import FictionetProtoHttp1.Groups.http1_field_ContentLength
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

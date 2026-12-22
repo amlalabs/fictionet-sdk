@@ -1,6 +1,9 @@
 module
 
 public import DomainNamesProofs.Effect.Base
+import all FictionetProtoDomainNames.Groups.Label_Insts_Fictionet_proto_domain_namesLabelBytes_bytes
+import all FictionetProtoDomainNames.Groups.uncompressed_loop_body
+import all FictionetProtoDomainNames.Groups.write_label
 
 @[expose] public section
 

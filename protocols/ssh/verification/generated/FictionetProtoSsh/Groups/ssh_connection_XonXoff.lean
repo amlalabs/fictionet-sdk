@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Boolean
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,7 +34,7 @@ def ssh_connection.XonXoff.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::XonXoff}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.XonXoff.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.XonXoff := {
   clone := ssh_connection.XonXoff.Insts.CoreCloneClone.clone
@@ -42,7 +42,7 @@ def ssh_connection.XonXoff.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::XonXoff}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.XonXoff.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.XonXoff := {
   cloneInst := ssh_connection.XonXoff.Insts.CoreCloneClone
@@ -50,45 +50,9 @@ def ssh_connection.XonXoff.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::XonXoff}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.XonXoff.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.XonXoff := {
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::XonXoff> for fictionet_proto_ssh::ssh_connection::XonXoff}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.XonXoff.Insts.CoreCmpPartialEqXonXoff.eq
-  (self : ssh_connection.XonXoff) (other : ssh_connection.XonXoff) :
-  Result Bool
-  := do
-  ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq self.client other.client
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::XonXoff> for fictionet_proto_ssh::ssh_connection::XonXoff}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-impl_def ssh_connection.XonXoff.Insts.CoreCmpPartialEqXonXoff :
-  core.cmp.PartialEq ssh_connection.XonXoff ssh_connection.XonXoff := {
-  eq := ssh_connection.XonXoff.Insts.CoreCmpPartialEqXonXoff.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_connection.XonXoff.Insts.CoreCmpPartialEqXonXoff
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::XonXoff}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.XonXoff.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_connection.XonXoff) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::XonXoff}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.XonXoff.Insts.CoreCmpEq : core.cmp.Eq ssh_connection.XonXoff
-  := {
-  partialEqInst := ssh_connection.XonXoff.Insts.CoreCmpPartialEqXonXoff
-  assert_fields_are_eq :=
-    ssh_connection.XonXoff.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_ssh

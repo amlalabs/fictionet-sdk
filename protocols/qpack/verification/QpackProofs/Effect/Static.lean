@@ -1,6 +1,10 @@
 module
 
 public import QpackProofs.Effect.Integer
+import all FictionetProtoQpack.Groups.decoder_STATIC_COUNT
+import all FictionetProtoQpack.Groups.decoder_static_pair
+import all FictionetProtoQpack.Groups.qpack_STATIC_BYTES
+import all FictionetProtoQpack.Groups.qpack_STATIC_ROWS
 
 @[expose] public section
 

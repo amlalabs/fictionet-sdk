@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoHttp3.Groups.http3_FrameHeader
-public import FictionetProtoHttp3.Groups.http3_span_at
-@[expose] public section
+public import FictionetProtoHttp3.Groups.http3_FrameHeader_Insts_Fictionet_proto_http3Http3Pair_name
+public import FictionetProtoHttp3.Groups.http3_show_pair
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

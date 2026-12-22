@@ -10,7 +10,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_with_limits
 public import FictionetProtoQpack.Groups.decoder_VALUE_MAX
 public import FictionetProtoQpack.Groups.decoder_Fail
 public import FictionetProtoQpack.Groups.decoder_Limits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

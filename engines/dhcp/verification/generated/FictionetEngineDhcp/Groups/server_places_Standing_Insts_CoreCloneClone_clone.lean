@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_places_Standing
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def server.places.Standing.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::places::{impl core::clone::Clone for fictionet_engine_dhcp::server::places::Standing}]
     Source: 'engines/dhcp/src/server/places.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.places.Standing.Insts.CoreCloneClone : core.clone.Clone
   server.places.Standing := {
   clone := server.places.Standing.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def server.places.Standing.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::places::{impl core::marker::Copy for fictionet_engine_dhcp::server::places::Standing}]
     Source: 'engines/dhcp/src/server/places.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.places.Standing.Insts.CoreMarkerCopy : core.marker.Copy
   server.places.Standing := {
   cloneInst := server.places.Standing.Insts.CoreCloneClone

@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapFrame
 import StackProofs.Top.Glue.PollPublicUdpSplitSendWritten
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSource
 import UdpLayer.Lemmas.Sim.Bind
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 
 /-! # The sends that queue a datagram from 0.0.0.0
 

@@ -2,13 +2,14 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_SocketSet_remove_udp
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromInvalidHandle_from
 public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_handles_BootstrapSocket
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -68,7 +69,7 @@ def
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::private::Sealed for fictionet_net::net::handles::BootstrapSocket}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.BootstrapSocket.Insts.Fictionet_netNetHandlesPrivateSealed :
   net.handles.private.Sealed net.handles.BootstrapSocket := {
   give_up := fun {TM : Type} {UM : Type} {Clause0_Entries : Type}

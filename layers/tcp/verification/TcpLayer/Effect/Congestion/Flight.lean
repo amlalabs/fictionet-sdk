@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp
+import all FictionetLayerTcp.Groups.congestion_flight
 
 /-! # `congestion::flight`, the one place proofs read it
 

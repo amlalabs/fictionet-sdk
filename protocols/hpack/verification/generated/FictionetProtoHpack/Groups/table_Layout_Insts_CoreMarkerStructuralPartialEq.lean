@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.table_Layout
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_hpack
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::table::Layout}]
     Source: 'protocols/hpack/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.Layout.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq table.Layout := {
 }

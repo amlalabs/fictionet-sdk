@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetPz.Groups.FromWire
 public import FictionetProtoUdp.Groups.udp_Header
 public import FictionetProtoUdp.Groups.udp_Header_pz_read
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def udp.Header.Insts.Fictionet_pzFromWire8.from_wire
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_pz::FromWire<8usize> for fictionet_proto_udp::udp::Header}]
     Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def udp.Header.Insts.Fictionet_pzFromWire8 : fictionet_pz.FromWire udp.Header
   8#usize := {
   from_wire := udp.Header.Insts.Fictionet_pzFromWire8.from_wire

@@ -2,6 +2,7 @@ module
 
 public import FictionetProtoUdp.Groups.datagram_routing_addresses
 import Library
+import all FictionetProtoUdp.Groups.datagram_routing_addresses
 
 /-! # `datagram::routing_addresses`, the one place proofs read it
 

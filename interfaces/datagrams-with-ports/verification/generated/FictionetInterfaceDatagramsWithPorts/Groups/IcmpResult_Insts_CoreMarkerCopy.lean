@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.IcmpResult
 public import FictionetInterfaceDatagramsWithPorts.Groups.IcmpResult_Insts_CoreCloneClone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_datagrams_with_ports
 /-- Trait implementation: [fictionet_interface_datagrams_with_ports::{impl core::marker::Copy for fictionet_interface_datagrams_with_ports::IcmpResult<B, M>}]
     Source: 'interfaces/datagrams-with-ports/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def IcmpResult.Insts.CoreMarkerCopy {B : Type _} {M : Type _}
   (coremarkerCopyInst : core.marker.Copy B) (coremarkerCopyInst1 :
   core.marker.Copy M) : core.marker.Copy (IcmpResult B M) := {

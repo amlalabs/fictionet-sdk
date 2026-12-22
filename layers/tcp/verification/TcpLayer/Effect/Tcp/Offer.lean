@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.tick_if_not_deferred
+import FictionetLayerTcp.Groups.Tcp_offer
+import FictionetLayerTcp.Groups.Tcp_offer_after_tick
 
 /-! # `Tcp::offer`, the one place proofs read it
 

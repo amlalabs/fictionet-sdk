@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollTcpReadInPlace
 import StackProofs.Top.Glue.PollTcpConsumeBuffer
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 
 /-! # What `recv_slice` answers, and what it leaves
 

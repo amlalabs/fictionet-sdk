@@ -6,6 +6,7 @@ import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.PayloadMax4
 import IpLayer.Inv.IpInv
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 
 /-! # Under DF Do, a UDP send the path is known not to take is refused by the call
 

@@ -4,6 +4,8 @@ public import HttpsigProofs.Lemmas.Bare
 public import HttpsigProofs.Lemmas.BareWork
 public import HttpsigProofs.Lemmas.ParameterArena
 public import HttpsigProofs.Lemmas.ReaderWork
+import all FictionetProtoHttpsig.Groups.sf_Node_new
+import all FictionetProtoHttpsig.Groups.sf_Reader_item
 
 @[expose] public section
 

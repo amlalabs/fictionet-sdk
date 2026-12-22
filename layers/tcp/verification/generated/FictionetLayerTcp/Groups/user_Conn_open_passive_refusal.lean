@@ -2,16 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.user_CallError
-public import FictionetLayerTcp.Groups.conn_Idle
-public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
-public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-public import FictionetLayerTcp.Groups.user_Conn_reset_settings
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,64 +39,5 @@ def user.Conn.open_passive_refusal
   | conn.State.Closing => ok (some user.CallError.ConnectionAlreadyExists)
   | conn.State.LastAck => ok (some user.CallError.ConnectionAlreadyExists)
   | conn.State.TimeWait => ok (some user.CallError.ConnectionAlreadyExists)
-
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_passive]:
-    Source: 'layers/tcp/src/user.rs' -/
-def user.Conn.open_passive
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (port : Std.U16) (bound : conn.Bound)
-  (generation : Std.U64) :
-  Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
-  := do
-  let o ← user.Conn.open_passive_refusal self
-  match o with
-  | none =>
-    let self1 ←
-      user.Conn.reset_settings coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { self with orphaned := false }
-    let self2 ←
-      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self1
-            with
-            incarnation :=
-              {
-                self1.incarnation
-                  with
-                  idle := conn.Idle.Off, wait_v6 := 0#u64, soft_error := none
-              }
-        }
-    let self3 ←
-      arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self2
-            with
-            incarnation :=
-              {
-                self2.incarnation
-                  with
-                  ends :=
-                    {
-                      self2.incarnation.ends
-                        with
-                        local_port := port, remote_port := 0#u16
-                    },
-                  opened := conn.Opened.Passive
-              },
-            recovery_exit := none,
-            bound,
-            listener_port := (some port),
-            generation
-        }
-    ok (core.result.Result.Ok (), self3)
-  | some e => ok (core.result.Result.Err e, self)
 
 end fictionet_layer_tcp

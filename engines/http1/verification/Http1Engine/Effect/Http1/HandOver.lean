@@ -3,6 +3,9 @@ public import Http1Engine.Effect.Http1.Emit
 public import Http1Engine.Effect.Rules.First
 public import Http1Engine.Effect.Rules.Pending
 public import Http1Engine.Effect.Rules.EndRequests
+import all FictionetEngineHttp1.Groups.connection_Rules_impl_first
+import all FictionetEngineHttp1.Groups.connection_Rules_impl_pending
+import all FictionetEngineHttp1.Groups.rules_Http1_hand_over
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.hand_over` -/

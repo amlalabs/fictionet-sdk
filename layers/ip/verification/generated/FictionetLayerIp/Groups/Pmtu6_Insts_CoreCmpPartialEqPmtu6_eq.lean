@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Pmtu6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def Pmtu6.Insts.CoreCmpPartialEqPmtu6.eq
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Pmtu6> for fictionet_layer_ip::Pmtu6}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Pmtu6.Insts.CoreCmpPartialEqPmtu6 : core.cmp.PartialEq Pmtu6 Pmtu6 := {
   eq := Pmtu6.Insts.CoreCmpPartialEqPmtu6.eq
 }

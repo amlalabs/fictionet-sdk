@@ -2,6 +2,7 @@ module
 
 import all JsonProtoSpec.Base64
 import all JsonProofs.Lemmas.Base64Refines
+public import FictionetProtoJson.Groups.base64_decode
 
 namespace JsonProtoSpec.Base64
 

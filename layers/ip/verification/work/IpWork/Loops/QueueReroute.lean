@@ -1,6 +1,7 @@
 import FictionetLayerIpCounted.icmp_Icmp_on_path4
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.icmp_Icmp_reroute4_loop
 
 /-! The queue walk changes only the stored table, leaving the scan length
 fixed. Each round has a constant storage and call cost. -/

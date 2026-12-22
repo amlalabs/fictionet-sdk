@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dest6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def nd.Dest6.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::clone::Clone for fictionet_layer_link::nd::Dest6}]
     Source: 'layers/link/src/nd.rs' -/
-@[reducible]
+@[expose, reducible]
 def nd.Dest6.Insts.CoreCloneClone : core.clone.Clone nd.Dest6 := {
   clone := nd.Dest6.Insts.CoreCloneClone.clone
 }

@@ -1,5 +1,7 @@
 import TcpWork.Keeps.AssembleReached
 import TcpWork.Explore.Tactic
+import FictionetLayerTcp.Groups.assemble_Runs_reached
+import FictionetLayerTcpCounted.assemble_Runs_reached
 
 /-! # What `assemble.Runs.reached` keeps of the table
 

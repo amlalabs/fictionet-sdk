@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.datagram_Addresses
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def datagram.IcmpQuote.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::IcmpQuote}]
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.IcmpQuote.Insts.CoreCloneClone : core.clone.Clone
   datagram.IcmpQuote := {
   clone := datagram.IcmpQuote.Insts.CoreCloneClone.clone
@@ -44,7 +44,7 @@ def datagram.IcmpQuote.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::IcmpQuote}]
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.IcmpQuote.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.IcmpQuote := {
   cloneInst := datagram.IcmpQuote.Insts.CoreCloneClone
@@ -52,47 +52,9 @@ def datagram.IcmpQuote.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::IcmpQuote}]
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.IcmpQuote.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.IcmpQuote := {
-}
-
-/-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::IcmpQuote> for fictionet_proto_udp::datagram::IcmpQuote}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
-    Visibility: public -/
-def datagram.IcmpQuote.Insts.CoreCmpPartialEqIcmpQuote.eq
-  (self : datagram.IcmpQuote) (other : datagram.IcmpQuote) : Result Bool := do
-  if self.source_port = other.source_port
-  then
-    if self.destination_port = other.destination_port
-    then
-      datagram.Addresses.Insts.CoreCmpPartialEqAddresses.eq self.addresses
-        other.addresses
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::IcmpQuote> for fictionet_proto_udp::datagram::IcmpQuote}]
-    Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
-def datagram.IcmpQuote.Insts.CoreCmpPartialEqIcmpQuote : core.cmp.PartialEq
-  datagram.IcmpQuote datagram.IcmpQuote := {
-  eq := datagram.IcmpQuote.Insts.CoreCmpPartialEqIcmpQuote.eq
-}
-
-/-- [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::IcmpQuote}::assert_fields_are_eq]:
-    Source: 'protocols/udp/src/datagram.rs'
-    Visibility: public -/
-def datagram.IcmpQuote.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : datagram.IcmpQuote) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::IcmpQuote}]
-    Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
-def datagram.IcmpQuote.Insts.CoreCmpEq : core.cmp.Eq datagram.IcmpQuote := {
-  partialEqInst := datagram.IcmpQuote.Insts.CoreCmpPartialEqIcmpQuote
-  assert_fields_are_eq :=
-    datagram.IcmpQuote.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_udp

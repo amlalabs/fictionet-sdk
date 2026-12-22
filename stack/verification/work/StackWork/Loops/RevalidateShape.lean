@@ -2,6 +2,9 @@ import FictionetLayerIpCounted.Host_sends_from4
 import IpWork.QueueDropCalls
 import CoreProofs.Lemmas.Loop.For
 import Library
+import FictionetLayerIpCounted.Host_owed_hop4
+import FictionetLayerIpCounted.Host_revalidate_owed_loop
+import FictionetLayerIpCounted.Host_revalidated_owed_hop
 
 /-! # What the recheck of the owed messages changes
 

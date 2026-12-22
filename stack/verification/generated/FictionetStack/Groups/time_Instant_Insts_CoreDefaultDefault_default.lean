@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.time_Instant_ZERO
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def time.Instant.Insts.CoreDefaultDefault.default : Result time.Instant := do
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::default::Default for fictionet_stack::time::Instant}]
     Source: 'stack/src/time.rs' -/
-@[reducible]
+@[expose, reducible]
 def time.Instant.Insts.CoreDefaultDefault : core.default.Default time.Instant
   := {
   default := time.Instant.Insts.CoreDefaultDefault.default

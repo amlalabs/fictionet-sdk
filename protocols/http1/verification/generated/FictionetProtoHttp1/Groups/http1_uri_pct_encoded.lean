@@ -2,11 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_at
-public import FictionetProtoHttp1.Groups.http1_class_is_digit
 public import FictionetProtoHttp1.Groups.http1_class_is_hex
-public import FictionetProtoHttp1.Groups.http1_class_NAME
-public import FictionetProtoHttp1.Groups.http1_uri_Lead
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,59 +41,5 @@ def http1.uri.pct_encoded
       let i5 ← lift (UScalar.cast .U8 low)
       let b1 ← http1.class.is_hex i5
       ok (b && b1)
-
-/-- [fictionet_proto_http1::http1::uri::lead]: loop 0:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
-@[rust_loop]
-def http1.uri.lead_loop
-  (bytes : Slice Std.U8) («end» : Std.Usize) (colon : Std.Usize)
-  (seen : Bool) (digits : Bool) (going : Bool) :
-  Result (Std.Usize × Std.Usize × Bool × Bool)
-  := do
-  if going
-  then
-    let byte ← http1.class.at bytes «end»
-    let i ← lift (UScalar.cast .U16 58#u8)
-    if byte = i
-    then
-      let (colon1, digits1) ←
-        if seen
-        then ok (colon, false)
-        else ok («end», digits)
-      let end1 ← lift (core.num.Usize.wrapping_add «end» 1#usize)
-      http1.uri.lead_loop bytes end1 colon1 true digits1 true
-    else
-      if byte < 256#u16
-      then
-        let i1 ← lift (UScalar.cast .U8 byte)
-        let b ← http1.class.is_name_byte i1
-        if b
-        then
-          let i2 ← lift (UScalar.cast .U8 byte)
-          let b1 ← http1.class.is_digit i2
-          let end1 ← lift (core.num.Usize.wrapping_add «end» 1#usize)
-          http1.uri.lead_loop bytes end1 colon seen (digits && ((¬ seen) ||
-            b1)) true
-        else
-          let b1 ← http1.uri.pct_encoded bytes «end»
-          if b1
-          then
-            let end1 ← lift (core.num.Usize.wrapping_add «end» 3#usize)
-            http1.uri.lead_loop bytes end1 colon seen (digits && (¬ seen))
-              true
-          else http1.uri.lead_loop bytes «end» colon seen digits false
-      else http1.uri.lead_loop bytes «end» colon seen digits false
-  else ok («end», colon, seen, digits)
-partial_fixpoint
-
-/-- [fictionet_proto_http1::http1::uri::lead]:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
-def http1.uri.lead
-  (bytes : Slice Std.U8) («from» : Std.Usize) : Result http1.uri.Lead := do
-  let («end», colon, seen, digits) ←
-    http1.uri.lead_loop bytes «from» «from» false true true
-  if seen
-  then ok { «end», colon, digits }
-  else ok { «end», colon := «end», digits }
 
 end fictionet_proto_http1

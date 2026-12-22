@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.iface_InterfaceOf_context_ref
-public import FictionetStack.Groups.select_source4_loop
+public import FictionetStack.Groups.iface_context_Context_source_for
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.iface_InterfaceOf
 public import FictionetNet.Groups.iface_address_of
 public import FictionetNet.Groups.iface_ip_of
 public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleAddressIpAddress_call_once
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

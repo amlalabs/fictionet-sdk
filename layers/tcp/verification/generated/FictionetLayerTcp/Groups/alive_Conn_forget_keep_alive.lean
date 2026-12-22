@@ -2,11 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,46 +37,5 @@ def alive.Conn.forget_keep_alive
         with
         incarnation := { self.incarnation with last_keep_alive := seq.FAR }
     }
-
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::heard]:
-    Source: 'layers/tcp/src/alive.rs' -/
-def alive.Conn.heard
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
-  Result (conn.Conn B E)
-  := do
-  let b ←
-    alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  if b
-  then
-    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                keep_alive_owed := conn.KeepAlive.No,
-                probes_unanswered := 0#u8,
-                last_heard := now,
-                keep_alive_from := now,
-                last_keep_alive := seq.FAR
-            }
-      }
-  else
-    if self.incarnation.last_keep_alive != seq.FAR
-    then
-      alive.Conn.forget_keep_alive coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
-    else ok self
 
 end fictionet_layer_tcp

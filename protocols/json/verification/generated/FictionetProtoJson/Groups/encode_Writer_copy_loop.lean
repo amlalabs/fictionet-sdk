@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoJson.Groups.encode_Writer
 public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -70,7 +70,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_json::encode::{fictionet_proto_json::encode::Writer<'_0>}::copy]:
     Source: 'protocols/json/src/encode.rs' -/
-@[reducible]
+@[expose, reducible]
 def encode.Writer.copy
   (self : encode.Writer) (bytes : Slice Std.U8) (span : Span) :
   Result ((core.result.Result Unit Error) × encode.Writer × (encode.Writer

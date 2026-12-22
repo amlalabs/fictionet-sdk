@@ -4,6 +4,7 @@ import FictionetLayerIp.Groups.routes_ROUTES
 import LinkLayer.Inv.State.Memory
 import StackProofs.Effect.Stack.SyncLinkDue
 import Library
+import FictionetStack.Groups.tx_Stack_prepare_ip
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_core

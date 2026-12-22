@@ -1,5 +1,8 @@
 import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 import Library
+import FictionetLayerTcp.Groups.output_Conn_full_header_len
+import FictionetLayerTcp.Groups.output_Conn_options
+import FictionetLayerTcp.Groups.output_Conn_outgoing
 
 /-! # `Conn::full_header_len`, the one place proofs read it
 

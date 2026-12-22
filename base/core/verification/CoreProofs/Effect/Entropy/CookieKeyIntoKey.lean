@@ -1,6 +1,8 @@
 module
 
 public import FictionetCore.Groups.entropy_CookieKey
+public import FictionetCore.Groups.entropy_CookieKey_into_key
+import all FictionetCore.Groups.entropy_CookieKey_into_key
 
 @[expose] public section
 

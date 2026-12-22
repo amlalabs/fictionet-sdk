@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.ring_Ring_run_at
 import Library
+import FictionetLayerTcp.Groups.output_Conn_copy_text
 
 /-! # `Conn::copy_text`, the one place proofs read it
 

@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
+import FictionetLayerTcp.Groups.Tcp_too_large_chosen
+import FictionetLayerTcp.Groups.Tcp_unsent_chosen
 
 /-! # `Tcp::too_large_chosen`, the one place proofs read it
 

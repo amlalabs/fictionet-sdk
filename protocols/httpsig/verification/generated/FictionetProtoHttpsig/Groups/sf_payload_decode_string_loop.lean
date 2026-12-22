@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_payload_Writer
 public import FictionetProtoHttpsig.Groups.sf_Error
-public import FictionetProtoHttpsig.Groups.sf_printable
-@[expose] public section
+public import FictionetProtoHttpsig.Groups.sf_payload_string_byte
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,7 +56,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::payload::decode_string]:
     Source: 'protocols/httpsig/src/sf/payload.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.payload.decode_string
   (bytes : Slice Std.U8) (out : Slice Std.U8) :
   Result ((core.result.Result Std.Usize sf.Error) × (Slice Std.U8))

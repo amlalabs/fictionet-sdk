@@ -4,12 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_room
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
-public import FictionetProtoHpack.Groups.decoder_FieldRow
-public import FictionetProtoHpack.Groups.decoder_Fields_len
-public import FictionetProtoHpack.Groups.decoder_Fields_row
-public import FictionetProtoHpack.Groups.decoder_Fields_impl_octets
 public import FictionetProtoHpack.Groups.encoder_EncodeError
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -51,109 +47,5 @@ def encoder.put_integer
       ok (core.result.Result.Err encoder.EncodeError.Room, out1)
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err encoder.EncodeError.Room, out)
-
-/-- [fictionet_proto_hpack::encoder::put_string]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
-def encoder.put_string
-  (out : Slice Std.U8) («at» : Std.Usize) (bytes : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize encoder.EncodeError) × (Slice Std.U8))
-  := do
-  let i := Slice.len bytes
-  let i1 ← lift (UScalar.cast .U64 i)
-  let (r, out1) ← encoder.put_integer out «at» 7#u8 0#u8 i1
-  match r with
-  | core.result.Result.Ok next =>
-    let i2 := Slice.len bytes
-    let i3 := Slice.len out1
-    let i4 ← i3 - next
-    if i2 > i4
-    then ok (core.result.Result.Err encoder.EncodeError.Room, out1)
-    else
-      let i5 := Slice.len bytes
-      let i6 ← next + i5
-      let (s, index_mut_back) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
-          { start := next, «end» := i6 }
-      let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s bytes
-      let i7 := Slice.len bytes
-      let i8 ← next + i7
-      let out2 := index_mut_back s1
-      ok (core.result.Result.Ok i8, out2)
-  | core.result.Result.Err _ => ok (r, out1)
-
-/-- [fictionet_proto_hpack::encoder::field]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
-def encoder.field
-  (fields : decoder.Fields) (index : Std.Usize) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize encoder.EncodeError) × (Slice Std.U8))
-  := do
-  let o ← decoder.Fields.row fields index
-  match o with
-  | none => ok (core.result.Result.Ok «at», out)
-  | some row =>
-    let octets ← decoder.Fields.impl.octets fields index
-    let flags ← if row.never
-                  then ok 16#u8
-                  else ok 0#u8
-    let (r, out1) ← encoder.put_integer out «at» 4#u8 flags 0#u64
-    match r with
-    | core.result.Result.Ok next =>
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) octets
-          { «end» := row.name }
-      let (r1, out2) ← encoder.put_string out1 next s
-      match r1 with
-      | core.result.Result.Ok next1 =>
-        let s1 ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets
-            { start := row.name }
-        encoder.put_string out2 next1 s1
-      | core.result.Result.Err _ => ok (r1, out2)
-    | core.result.Result.Err _ => ok (r, out1)
-
-/-- [fictionet_proto_hpack::encoder::field_list]: loop 0:
-    Source: 'protocols/hpack/src/encoder.rs' -/
-@[rust_loop]
-def encoder.field_list_loop
-  (fields : decoder.Fields) (out : Slice Std.U8) (index : Std.Usize)
-  («end» : Std.Usize) :
-  Result ((core.result.Result Std.Usize encoder.EncodeError) × (Slice Std.U8))
-  := do
-  let i ← decoder.Fields.len fields
-  if index < i
-  then
-    let (r, out1) ← encoder.field fields index out «end»
-    match r with
-    | core.result.Result.Ok next =>
-      let index1 ← index + 1#usize
-      encoder.field_list_loop fields out1 index1 next
-    | core.result.Result.Err _ => ok (r, out1)
-  else ok (core.result.Result.Ok «end», out)
-partial_fixpoint
-
-/-- [fictionet_proto_hpack::encoder::field_list]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
-@[reducible]
-def encoder.field_list
-  (fields : decoder.Fields) (out : Slice Std.U8) («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize encoder.EncodeError) × (Slice Std.U8))
-  := do
-  encoder.field_list_loop fields out 0#usize «at»
-
-/-- [fictionet_proto_hpack::encoder::size_update]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
-def encoder.size_update
-  (pending : Option Std.Usize) (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize encoder.EncodeError) × (Slice Std.U8))
-  := do
-  match pending with
-  | none => ok (core.result.Result.Ok 0#usize, out)
-  | some size =>
-    let i ← lift (UScalar.cast .U64 size)
-    encoder.put_integer out 0#usize 5#u8 32#u8 i
 
 end fictionet_proto_hpack

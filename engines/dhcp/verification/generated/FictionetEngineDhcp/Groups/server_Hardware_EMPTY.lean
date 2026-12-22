@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Hardware
-public import FictionetEngineDhcp.Groups.server_request_Octets
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,27 +26,5 @@ namespace fictionet_engine_dhcp
 def server.Hardware.EMPTY : server.Hardware :=
   let a := Array.repeat 16#usize 0#u8
   { htype := 0#u8, length := 0#u8, octets := a }
-
-/-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Request}::hardware]:
-    Source: 'engines/dhcp/src/server/request.rs'
-    Visibility: public -/
-def server.request.Request.hardware
-  (self : server.request.Request) : Result server.Hardware := do
-  let hlen ← lift (UScalar.cast .Usize self.header.hlen)
-  let length ← if hlen > 16#usize
-                 then ok 16#usize
-                 else ok hlen
-  let i ← lift (UScalar.cast .U8 length)
-  let (s, index_mut_back) ←
-    core.array.Array.index_mut (core.ops.index.IndexMutSlice
-      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
-      server.Hardware.EMPTY.octets { «end» := length }
-  let s1 ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.chaddr
-      { «end» := length }
-  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  let a := index_mut_back s2
-  ok { htype := self.header.htype, length := i, octets := a }
 
 end fictionet_engine_dhcp

@@ -1,5 +1,8 @@
 import FictionetProtoIpCounted.ipv6_extension
 import Ipv6Walk
+import FictionetProtoIpCounted.ipv6_decode
+import FictionetProtoIpCounted.ipv6_step
+import FictionetProtoIpCounted.ipv6_walk_loop
 
 /-! # Progress of the indexed walk from its existing step relation -/
 

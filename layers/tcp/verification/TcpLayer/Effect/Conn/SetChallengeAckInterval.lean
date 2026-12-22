@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_challenge_ack_interval
+import all FictionetLayerTcp.Groups.conn_Conn_set_challenge_ack_interval
 
 /-! # `Conn::set_challenge_ack_interval`, the one place proofs read it
 

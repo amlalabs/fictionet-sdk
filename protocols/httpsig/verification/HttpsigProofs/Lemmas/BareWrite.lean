@@ -5,6 +5,7 @@ public import HttpsigProofs.Lemmas.WordWrite
 public import HttpsigProofs.Lemmas.ByteSequenceEncode
 public import HttpsigProofs.Lemmas.DisplayWrite
 import all HttpsigProofs.Lemmas.Boolean
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
 
 @[expose] public section
 

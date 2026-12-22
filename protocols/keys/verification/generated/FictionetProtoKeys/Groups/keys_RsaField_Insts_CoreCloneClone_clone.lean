@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_RsaField
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def keys.RsaField.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::RsaField}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.RsaField.Insts.CoreCloneClone : core.clone.Clone keys.RsaField := {
   clone := keys.RsaField.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::RsaField}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.RsaField.Insts.CoreMarkerCopy : core.marker.Copy keys.RsaField := {
   cloneInst := keys.RsaField.Insts.CoreCloneClone
 }

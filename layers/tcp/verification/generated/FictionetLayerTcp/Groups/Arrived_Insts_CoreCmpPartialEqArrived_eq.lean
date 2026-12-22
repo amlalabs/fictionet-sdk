@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Arrived
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,7 +47,7 @@ def Arrived.Insts.CoreCmpPartialEqArrived.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Arrived> for fictionet_layer_tcp::Arrived}]
     Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Arrived.Insts.CoreCmpPartialEqArrived : core.cmp.PartialEq Arrived Arrived
   := {
   eq := Arrived.Insts.CoreCmpPartialEqArrived.eq

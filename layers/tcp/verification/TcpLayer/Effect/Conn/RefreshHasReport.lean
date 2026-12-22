@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_has_report
+import all FictionetLayerTcp.Groups.conn_Conn_refresh_has_report
 
 /-! # `Conn::refresh_has_report`, the one place proofs read it
 

@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
+import all FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 
 /-! # `Conn::clear_limited_transmit`, the one place proofs read it
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_datagrams_with_ports
 /-- Trait implementation: [fictionet_interface_datagrams_with_ports::{impl core::clone::Clone for fictionet_interface_datagrams_with_ports::ReceivePort}]
     Source: 'interfaces/datagrams-with-ports/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def ReceivePort.Insts.CoreCloneClone : core.clone.Clone ReceivePort := {
   clone := ReceivePort.Insts.CoreCloneClone.clone
 }

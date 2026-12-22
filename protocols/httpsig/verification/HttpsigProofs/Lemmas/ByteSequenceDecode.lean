@@ -4,6 +4,9 @@ public import HttpsigProofs.Lemmas.Lexical
 import all HttpsigProofs.Lemmas.ByteSequence
 public import HttpsigProofs.Lemmas.Arena
 public import FictionetProtoHttpsig.Groups.sf_Span_of
+public import FictionetProtoHttpsig.Groups.sf_payload_decode_payload
+import all FictionetProtoHttpsig.Groups.sf_payload_decode_base64_loop
+import all FictionetProtoHttpsig.Groups.sf_payload_decode_payload
 
 @[expose] public section
 

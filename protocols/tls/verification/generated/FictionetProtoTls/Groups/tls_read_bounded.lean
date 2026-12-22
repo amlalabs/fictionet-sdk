@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoTls.Groups.tls_wire_Reader
 public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_left
+public import FictionetProtoTls.Groups.tls_wire_Reader_span
 public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
 public import FictionetProtoTls.Groups.tls_within
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -1,5 +1,6 @@
 import FictionetLayerTcpCounted.seq_clock_at
 import CoreProofs.Lemmas.CountedBound
+import FictionetLayerTcpCounted.Tcp_step_clock
 
 /-! # `Tcp.step_clock` keeps the rows
 

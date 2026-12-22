@@ -3,6 +3,8 @@ import TcpWork.Calls.OutputConnWrite
 import TcpWork.Calls.OutputConnSent
 import TcpWork.Calls.RowsRead
 import TcpWork.Hosts.StepClockRows
+import FictionetLayerTcp.Groups.Tcp_write_chosen
+import FictionetLayerTcpCounted.Tcp_write_chosen
 
 /-! # Work of `Tcp.write_chosen`
 

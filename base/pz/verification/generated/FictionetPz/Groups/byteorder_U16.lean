@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.FromWire
-public import FictionetPz.Groups.Items
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +22,7 @@ namespace fictionet_pz
 /-- [fictionet_pz::byteorder::U16]
     Source: 'base/pz/src/lib.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def byteorder.U16 := Array Std.U8 2#usize
 
 /-- [fictionet_pz::byteorder::{impl fictionet_pz::FromWire<2usize> for fictionet_pz::byteorder::U16}::from_wire]:
@@ -35,32 +34,10 @@ def byteorder.U16.Insts.Fictionet_pzFromWire2.from_wire
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl fictionet_pz::FromWire<2usize> for fictionet_pz::byteorder::U16}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def byteorder.U16.Insts.Fictionet_pzFromWire2 : FromWire byteorder.U16 2#usize
   := {
   from_wire := byteorder.U16.Insts.Fictionet_pzFromWire2.from_wire
-}
-
-/-- [fictionet_pz::byteorder::{fictionet_pz::byteorder::U16}::get]:
-    Source: 'base/pz/src/lib.rs'
-    Visibility: public -/
-def byteorder.U16.get (self : byteorder.U16) : Result Std.U16 := do
-  ok (core.num.U16.from_be_bytes self)
-
-/-- [fictionet_pz::{impl fictionet_pz::Length<2usize> for fictionet_pz::byteorder::U16}::count]:
-    Source: 'base/pz/src/lib.rs'
-    Visibility: public -/
-def byteorder.U16.Insts.Fictionet_pzLength2.count
-  (self : byteorder.U16) : Result Std.Usize := do
-  let i ← byteorder.U16.get self
-  ok (core.convert.num.FromUsizeU16.from i)
-
-/-- Trait implementation: [fictionet_pz::{impl fictionet_pz::Length<2usize> for fictionet_pz::byteorder::U16}]
-    Source: 'base/pz/src/lib.rs' -/
-@[reducible]
-def byteorder.U16.Insts.Fictionet_pzLength2 : Length byteorder.U16 2#usize := {
-  FromWireInst := byteorder.U16.Insts.Fictionet_pzFromWire2
-  count := byteorder.U16.Insts.Fictionet_pzLength2.count
 }
 
 end fictionet_pz

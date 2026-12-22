@@ -7,12 +7,12 @@ public import FictionetProtoModbus.Groups.modbus_SingleWriteRequest
 public import FictionetProtoModbus.Groups.modbus_ReadRange
 public import FictionetProtoModbus.Groups.modbus_MaskWrite
 public import FictionetProtoModbus.Groups.modbus_EmptyRequest
-public import FictionetProtoModbus.Groups.modbus_DeviceIdCode
-public import FictionetProtoModbus.Groups.modbus_DiagnosticCounter
+public import FictionetProtoModbus.Groups.modbus_MeiRequest
+public import FictionetProtoModbus.Groups.modbus_DiagnosticRequest
 public import FictionetProtoModbus.Groups.modbus_MultipleWriteFunction
 public import FictionetProtoModbus.Groups.modbus_MultipleWrite
 public import FictionetProtoModbus.Groups.modbus_ReadWriteRegisters
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -59,14 +59,14 @@ def modbus.Request.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Request}]
     Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
+@[expose, reducible]
 def modbus.Request.Insts.CoreCloneClone : core.clone.Clone modbus.Request := {
   clone := modbus.Request.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Request}]
     Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
+@[expose, reducible]
 def modbus.Request.Insts.CoreMarkerCopy : core.marker.Copy modbus.Request := {
   cloneInst := modbus.Request.Insts.CoreCloneClone
 }

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Boolean
 public import FictionetProtoSsh.Groups.ssh_Boolean_Insts_CoreCmpPartialEqBoolean
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def ssh.Boolean.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Boolean}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Boolean.Insts.CoreCmpEq : core.cmp.Eq ssh.Boolean := {
   partialEqInst := ssh.Boolean.Insts.CoreCmpPartialEqBoolean
   assert_fields_are_eq := ssh.Boolean.Insts.CoreCmpEq.assert_fields_are_eq

@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.tcp_error_of
+import FictionetLayerTcp.Groups.Tcp_host_abort
 
 /-! # `Tcp::host_abort`, the one place proofs read it
 

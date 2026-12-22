@@ -3,9 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
-public import FictionetProtoLink.Groups.ndp_Header_Insts_CoreCmpPartialEqHeader_eq
-public import FictionetProtoLink.Groups.ndp_NdOption_Insts_CoreCmpPartialEqNdOption_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,71 +38,23 @@ def ndp.Event.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Event}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.Event.Insts.CoreCloneClone : core.clone.Clone ndp.Event := {
   clone := ndp.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Event}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.Event.Insts.CoreMarkerCopy : core.marker.Copy ndp.Event := {
   cloneInst := ndp.Event.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Event}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.Event.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndp.Event := {
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Event> for fictionet_proto_link::ndp::Event}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Event.Insts.CoreCmpPartialEqEvent.eq
-  (self : ndp.Event) (other : ndp.Event) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | ndp.Event.Header __self_0 =>
-      match other with
-      | ndp.Event.Header __arg1_0 =>
-        ndp.Header.Insts.CoreCmpPartialEqHeader.eq __self_0 __arg1_0
-      | ndp.Event.Option _ => ok true
-      | ndp.Event.End => ok true
-    | ndp.Event.Option __self_0 =>
-      match other with
-      | ndp.Event.Header _ => ok true
-      | ndp.Event.Option __arg1_0 =>
-        ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq __self_0 __arg1_0
-      | ndp.Event.End => ok true
-    | ndp.Event.End => ok true
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Event> for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq ndp.Event
-  ndp.Event := {
-  eq := ndp.Event.Insts.CoreCmpPartialEqEvent.eq
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Event}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Event.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ndp.Event) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Event.Insts.CoreCmpEq : core.cmp.Eq ndp.Event := {
-  partialEqInst := ndp.Event.Insts.CoreCmpPartialEqEvent
-  assert_fields_are_eq := ndp.Event.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_link

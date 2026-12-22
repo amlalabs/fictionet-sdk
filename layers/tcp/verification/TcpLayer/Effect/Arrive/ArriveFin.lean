@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.conn_MSL_MS
+import FictionetLayerTcp.Groups.arrive_Conn_arrive_fin
 
 /-! # `Conn::arrive_fin`, the one place proofs read it
 

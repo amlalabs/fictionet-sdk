@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.emit_PutUint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -82,7 +82,7 @@ def emit.PutUint.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutUint<E, N>}]
     Source: 'base/codec/src/emit.rs' -/
-@[reducible]
+@[expose, reducible]
 def emit.PutUint.Insts.Fictionet_codecEmitEmit {E : Type _} (N : Std.Usize)
   (parseEndianInst : parse.Endian E) : emit.Emit (emit.PutUint E N) := {
   emit := emit.PutUint.Insts.Fictionet_codecEmitEmit.emit parseEndianInst

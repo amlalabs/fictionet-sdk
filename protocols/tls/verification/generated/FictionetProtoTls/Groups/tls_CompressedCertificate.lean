@@ -2,15 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_read_nonempty
-public import FictionetProtoTls.Groups.tls_write_nonempty
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +36,7 @@ def tls.CompressedCertificate.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::CompressedCertificate}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CompressedCertificate.Insts.CoreCloneClone : core.clone.Clone
   tls.CompressedCertificate := {
   clone := tls.CompressedCertificate.Insts.CoreCloneClone.clone
@@ -52,7 +44,7 @@ def tls.CompressedCertificate.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::CompressedCertificate}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CompressedCertificate.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CompressedCertificate := {
   cloneInst := tls.CompressedCertificate.Insts.CoreCloneClone
@@ -60,176 +52,9 @@ def tls.CompressedCertificate.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CompressedCertificate}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CompressedCertificate.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.CompressedCertificate := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CompressedCertificate> for fictionet_proto_tls::tls::CompressedCertificate}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CompressedCertificate.Insts.CoreCmpPartialEqCompressedCertificate.eq
-  (self : tls.CompressedCertificate) (other : tls.CompressedCertificate) :
-  Result Bool
-  := do
-  if self.algorithm = other.algorithm
-  then
-    if self.uncompressed_length = other.uncompressed_length
-    then
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.compressed
-        other.compressed
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CompressedCertificate> for fictionet_proto_tls::tls::CompressedCertificate}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CompressedCertificate.Insts.CoreCmpPartialEqCompressedCertificate :
-  core.cmp.PartialEq tls.CompressedCertificate tls.CompressedCertificate := {
-  eq :=
-    tls.CompressedCertificate.Insts.CoreCmpPartialEqCompressedCertificate.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::CompressedCertificate}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CompressedCertificate.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.CompressedCertificate) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::CompressedCertificate}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CompressedCertificate.Insts.CoreCmpEq : core.cmp.Eq
-  tls.CompressedCertificate := {
-  partialEqInst :=
-    tls.CompressedCertificate.Insts.CoreCmpPartialEqCompressedCertificate
-  assert_fields_are_eq :=
-    tls.CompressedCertificate.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::CompressedCertificate}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CompressedCertificate.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.CompressedCertificate) : Result Std.Usize := do
-  let i ← tls.vector_size self.compressed 3#usize
-  5#usize + i
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::CompressedCertificate}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CompressedCertificate.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.CompressedCertificate) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let i ← lift (core.convert.num.FromU64U16.from self.algorithm)
-  let (r, writer1, number_back) ← tls.wire.Writer.number writer i 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let i1 ← lift (core.convert.num.FromU64U32.from self.uncompressed_length)
-    let (r1, writer2, number_back1) ←
-      tls.wire.Writer.number writer1 i1 3#usize
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r2, writer3, write_nonempty_back) ←
-        tls.write_nonempty writer2 bytes self.compressed 3#usize
-      let back :=
-        fun writer4 =>
-          {
-            writer
-              with
-              out :=
-                (number_back
-                  {
-                    writer1
-                      with
-                      out :=
-                        (number_back1
-                          {
-                            writer2
-                              with
-                              out := (write_nonempty_back writer4).out
-                          }).out
-                  }).out
-          }
-      ok (r2, writer3, back)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame tls.Error) residual
-      let back :=
-        fun writer3 =>
-          {
-            writer
-              with
-              out :=
-                (number_back
-                  { writer1 with out := (number_back1 writer3).out }).out
-          }
-      ok (r2, writer2, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back := fun writer2 => { writer with out := (number_back writer2).out }
-    ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::CompressedCertificate}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CompressedCertificate.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.CompressedCertificate tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.wire.Reader.u16 reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ← tls.wire.Reader.number reader1 3#usize
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let uncompressed_length ← lift (UScalar.cast .U32 val1)
-      let (r2, reader3) ← tls.read_nonempty reader2 3#usize
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        ok (core.result.Result.Ok
-          { algorithm := val, uncompressed_length, compressed := val2 },
-          reader3)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            tls.CompressedCertificate (core.convert.FromSame tls.Error)
-            residual
-        ok (r3, reader3)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.CompressedCertificate (core.convert.FromSame tls.Error) residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.CompressedCertificate (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::CompressedCertificate}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CompressedCertificate.Insts.Fictionet_proto_tlsTlsWireWire :
-  tls.wire.Wire tls.CompressedCertificate := {
-  read_from :=
-    tls.CompressedCertificate.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.CompressedCertificate.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.CompressedCertificate.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Top.Driven.PullsEnd
 import CoreProofs.Lemmas.CountedBound
 import FictionetStackCounted.deliver_link_up_notice
+import FictionetStackCounted.Stack_drain_link_up_loop
 
 /-! # Work composition for draining link notices
 

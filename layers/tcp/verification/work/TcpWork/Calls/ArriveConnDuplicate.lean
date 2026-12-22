@@ -8,6 +8,7 @@ import TcpWork.Keeps.ConnConnClearLimitedTransmit
 import TcpWork.Keeps.ArriveConnInitRecoveryBudget
 import TcpWork.Keeps.ArriveConnCapSuccessiveLoss
 import TcpWork.Keeps.ConnConnRefreshColdMask
+import FictionetLayerTcpCounted.arrive_Conn_duplicate
 
 /-! # Work of `arrive.Conn.duplicate`
 

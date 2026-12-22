@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +38,7 @@ def keys.PrivateKeyInfo.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::PrivateKeyInfo}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.PrivateKeyInfo.Insts.CoreCloneClone : core.clone.Clone
   keys.PrivateKeyInfo := {
   clone := keys.PrivateKeyInfo.Insts.CoreCloneClone.clone
@@ -47,7 +46,7 @@ def keys.PrivateKeyInfo.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::PrivateKeyInfo}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.PrivateKeyInfo.Insts.CoreMarkerCopy : core.marker.Copy
   keys.PrivateKeyInfo := {
   cloneInst := keys.PrivateKeyInfo.Insts.CoreCloneClone
@@ -55,69 +54,9 @@ def keys.PrivateKeyInfo.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::PrivateKeyInfo}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.PrivateKeyInfo.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.PrivateKeyInfo := {
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::PrivateKeyInfo> for fictionet_proto_keys::keys::PrivateKeyInfo}::eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo.eq
-  (self : keys.PrivateKeyInfo) (other : keys.PrivateKeyInfo) :
-  Result Bool
-  := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.version
-      other.version
-  if b
-  then
-    let b1 ←
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.algorithm
-        other.algorithm
-    if b1
-    then
-      let b2 ←
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-          self.private_key other.private_key
-      if b2
-      then
-        let b3 ←
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-            self.attributes other.attributes
-        if b3
-        then
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-            self.public_key other.public_key
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::PrivateKeyInfo> for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-impl_def keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo :
-  core.cmp.PartialEq keys.PrivateKeyInfo keys.PrivateKeyInfo := {
-  eq := keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::PrivateKeyInfo}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.PrivateKeyInfo.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : keys.PrivateKeyInfo) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.PrivateKeyInfo.Insts.CoreCmpEq : core.cmp.Eq keys.PrivateKeyInfo := {
-  partialEqInst := keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo
-  assert_fields_are_eq :=
-    keys.PrivateKeyInfo.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_keys

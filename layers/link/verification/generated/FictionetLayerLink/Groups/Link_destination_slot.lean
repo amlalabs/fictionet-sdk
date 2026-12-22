@@ -4,13 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_entry
+public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.BROADCAST
 public import FictionetLayerLink.Groups.Link_broadcast4_loop
-public import FictionetLayerLink.Groups.Link_remember_neighbour
 public import FictionetLayerLink.Groups.Link_lookup_slot
 public import FictionetLayerLink.Groups.Link_cached_link
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -94,47 +93,5 @@ def Link.destination_slot
         let i1 ← lift (core.num.U128.from_be_bytes a)
         let link ← nd.Nd.resolved memoryMemoryInst self.nd i1
         ok (link, core.num.Usize.MAX)
-
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::destination]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.destination
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (hop : fictionet_core.addresses.Address) :
-  Result (Option (Array Std.U8 6#usize))
-  := do
-  let (o, _) ← Link.destination_slot memoryMemoryInst self hop
-  ok o
-
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::destination_for_send]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.destination_for_send
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (hop : fictionet_core.addresses.Address) :
-  Result ((Option (Array Std.U8 6#usize)) × (Link M Clause0_Addresses
-    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
-  := do
-  let (destination, slot) ← Link.destination_slot memoryMemoryInst self hop
-  if slot != core.num.Usize.MAX
-  then
-    let self1 ← Link.remember_neighbour memoryMemoryInst self slot
-    ok (destination, self1)
-  else ok (destination, self)
 
 end fictionet_layer_link

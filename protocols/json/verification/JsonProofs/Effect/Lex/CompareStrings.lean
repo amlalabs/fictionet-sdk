@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoJson.Groups.lex_NameOrder
+import all FictionetProtoJson.Groups.lex_NameOrder
 
 @[expose] public section
 

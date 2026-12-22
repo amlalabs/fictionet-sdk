@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.FromWire
-public import FictionetPz.Groups.Items
+public import FictionetPz.Groups.count_loop
 public import FictionetPz.Groups.U8_Insts_Fictionet_pzFromWire1_from_wire
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def U8.Insts.Fictionet_pzLength1.count (self : Std.U8) : Result Std.Usize := do
 
 /-- Trait implementation: [fictionet_pz::{impl fictionet_pz::Length<1usize> for u8}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def U8.Insts.Fictionet_pzLength1 : Length Std.U8 1#usize := {
   FromWireInst := U8.Insts.Fictionet_pzFromWire1
   count := U8.Insts.Fictionet_pzLength1.count

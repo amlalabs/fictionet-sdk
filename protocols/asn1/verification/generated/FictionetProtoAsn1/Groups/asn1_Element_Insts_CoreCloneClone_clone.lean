@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Element
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def asn1.Element.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Element<'a>}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Element.Insts.CoreCloneClone : core.clone.Clone asn1.Element := {
   clone := asn1.Element.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Element<'a>}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Element.Insts.CoreMarkerCopy : core.marker.Copy asn1.Element := {
   cloneInst := asn1.Element.Insts.CoreCloneClone
 }

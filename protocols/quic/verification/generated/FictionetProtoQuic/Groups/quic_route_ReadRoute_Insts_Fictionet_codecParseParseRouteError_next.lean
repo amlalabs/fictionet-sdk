@@ -5,11 +5,11 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoQuic.Groups.quic_route_Route
 public import FictionetProtoQuic.Groups.quic_Error
-public import FictionetProtoQuic.Groups.quic_route_ReadRoute_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoQuic.Groups.quic_route_ReadRoute_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoQuic.Groups.quic_route_ReadRoute_Insts_Fictionet_codecParseParseRouteError_show
 public import FictionetProtoQuic.Groups.quic_route_ReadRoute_Insts_Fictionet_codecParseParseRouteError_reset
 public import FictionetProtoQuic.Groups.quic_route_ReadRoute_Insts_Fictionet_codecParseParseRouteError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ def quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError.next
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::route::Route, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::route::ReadRoute}]
     Source: 'protocols/quic/src/quic/route.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError :
   fictionet_codec.parse.Parse quic.route.ReadRoute quic.route.Route quic.Error
   := {

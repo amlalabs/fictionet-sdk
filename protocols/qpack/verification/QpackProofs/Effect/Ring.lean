@@ -2,6 +2,7 @@ module
 
 public import QpackProofs.Effect.Fill
 public import QpackProofs.Lemmas.TableView
+import all FictionetProtoQpack.Groups.decoder_ring_pair
 
 @[expose] public section
 

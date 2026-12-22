@@ -2,12 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.fields_at
-public import FictionetEngineHttp1.Groups.fields_part
-public import FictionetEngineHttp1.Groups.fields_tail
-public import FictionetEngineHttp1.Groups.fields_lower
-public import FictionetEngineHttp1.Groups.fields_exact_loop
-public import FictionetEngineHttp1.Groups.fields_Quoting
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,50 +35,8 @@ partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::name_length]:
     Source: 'engines/http1/src/fields.rs' -/
-@[reducible]
+@[expose, reducible]
 def fields.name_length (protocol : Slice Std.U8) : Result Std.Usize := do
   fields.name_length_loop protocol 0#usize
-
-/-- [fictionet_engine_http1::fields::same_protocol]:
-    Source: 'engines/http1/src/fields.rs'
-    Visibility: public -/
-def fields.same_protocol
-  (a : Slice Std.U8) (b : Slice Std.U8) : Result Bool := do
-  let an ← fields.name_length a
-  let bn ← fields.name_length b
-  let s ← fields.part a 0#usize an
-  let s1 ← fields.part b 0#usize bn
-  let b1 ← fields.same s s1
-  let s2 ← fields.tail a an
-  let s3 ← fields.tail b bn
-  let b2 ← fields.exact s2 s3
-  ok (b1 && b2)
-
-/-- [fictionet_engine_http1::fields::lists_protocol]: loop 0:
-    Source: 'engines/http1/src/fields.rs'
-    Visibility: public -/
-@[rust_loop]
-def fields.lists_protocol_loop
-  (value : Slice Std.U8) (protocol : Slice Std.U8) (found : Bool)
-  («from» : Std.Usize) :
-  Result Bool
-  := do
-  let i := Slice.len value
-  if (¬ found) && («from» <= i)
-  then
-    let m ← fields.member value «from»
-    let s ← fields.part value m.start m.end
-    let b ← fields.same_protocol protocol s
-    fields.lists_protocol_loop value protocol ((m.start < m.end) && b) m.next
-  else ok found
-partial_fixpoint
-
-/-- [fictionet_engine_http1::fields::lists_protocol]:
-    Source: 'engines/http1/src/fields.rs'
-    Visibility: public -/
-@[reducible]
-def fields.lists_protocol
-  (value : Slice Std.U8) (protocol : Slice Std.U8) : Result Bool := do
-  fields.lists_protocol_loop value protocol false 0#usize
 
 end fictionet_engine_http1

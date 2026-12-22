@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_send_append
 public import FictionetProtoHttp1.Groups.http1_send_Range
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,7 +53,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::canonical_protocols]:
     Source: 'protocols/http1/src/http1/send.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.send.canonical_protocols
   (bytes : Slice Std.U8) (ranges : Slice http1.send.Range) :
   Result (alloc.vec.Vec Std.U8)

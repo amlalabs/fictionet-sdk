@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Read
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Row.output_Conn_outgoing
 import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
+import FictionetLayerTcp.Groups.output_Conn_full_header_len
 
 /-! # `output.Conn.full_header_len` keeps the path MSS
 

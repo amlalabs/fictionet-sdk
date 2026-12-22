@@ -1,4 +1,5 @@
 import TcpWork.Calls.OutputConnOptions
+import FictionetLayerTcpCounted.output_Conn_outgoing
 
 /-! # Work of `output.Conn.outgoing`
 

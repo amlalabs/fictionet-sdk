@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +41,7 @@ def conn.Fin.Insts.CoreCmpPartialEqFin.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Fin> for fictionet_layer_tcp::conn::Fin}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Fin.Insts.CoreCmpPartialEqFin : core.cmp.PartialEq conn.Fin conn.Fin
   := {
   eq := conn.Fin.Insts.CoreCmpPartialEqFin.eq

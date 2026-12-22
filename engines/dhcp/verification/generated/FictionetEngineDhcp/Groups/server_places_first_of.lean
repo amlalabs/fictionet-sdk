@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_places_Standing
-public import FictionetEngineDhcp.Groups.server_places_fresh_head
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,18 +30,5 @@ def server.places.first_of
   then ok none
   else let p1 ← Slice.index_usize places p.next
        ok (some p1.address)
-
-/-- [fictionet_engine_dhcp::server::places::take]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
-def server.places.take
-  (places : Slice server.places.Place) (heads : Std.Usize) (pool : Std.Usize) :
-  Result (Option Std.U32)
-  := do
-  let head ← server.places.fresh_head heads pool
-  let o ← server.places.first_of places head
-  match o with
-  | none => let i ← head + 1#usize
-            server.places.first_of places i
-  | some _ => ok o
 
 end fictionet_engine_dhcp

@@ -9,6 +9,10 @@ import all JsonProofs.Lemmas.InterfaceLexical
 import all JsonProtoSpec.Lexical
 import all JsonProofs.Lemmas.Render
 import all JsonProtoSpec.Rfc
+public import FictionetProtoJson.Groups.Document
+public import FictionetProtoJson.Groups.Limits
+public import FictionetProtoJson.Groups.decode_canonical
+import all FictionetProtoJson.Groups.decode_canonical
 
 namespace JsonProtoSpec.Runtime
 

@@ -4,6 +4,9 @@ import LinkWork.Loops.ShiftTable
 import LinkWork.Loops.DropOwedNa
 import FictionetLayerLinkCounted.nd_needs_dad
 import LinkLayer.Lemmas.Nd.Core.DropOwed
+import FictionetLayerLinkCounted.discovery_Link_install
+import FictionetLayerLinkCounted.discovery_Link_new_own
+import FictionetLayerLinkCounted.discovery_Link_request
 
 /-! # Work of configured address withdrawal -/
 

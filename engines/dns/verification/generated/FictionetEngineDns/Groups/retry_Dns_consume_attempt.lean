@@ -6,7 +6,7 @@ public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.table_remove_loop
 public import FictionetEngineDns.Groups.table_Transmission
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

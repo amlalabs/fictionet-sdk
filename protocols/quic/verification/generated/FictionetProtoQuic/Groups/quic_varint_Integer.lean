@@ -2,13 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.view_Name
-public import FictionetCodec.Groups.view_Value
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,7 +41,7 @@ def quic.varint.Integer.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::clone::Clone for fictionet_proto_quic::quic::varint::Integer}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.varint.Integer.Insts.CoreCloneClone : core.clone.Clone
   quic.varint.Integer := {
   clone := quic.varint.Integer.Insts.CoreCloneClone.clone
@@ -53,172 +49,10 @@ def quic.varint.Integer.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::marker::Copy for fictionet_proto_quic::quic::varint::Integer}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.varint.Integer.Insts.CoreMarkerCopy : core.marker.Copy
   quic.varint.Integer := {
   cloneInst := quic.varint.Integer.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::Integer}::EMPTY]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[global_simps, irreducible]
-def quic.varint.Integer.EMPTY : quic.varint.Integer :=
-  {
-    value := 0#u64,
-    «have» := 0#u8,
-    width := 0#u8,
-    given := false,
-    out := none
-  }
-
-/-- [fictionet_proto_quic::quic::varint::{impl core::default::Default for fictionet_proto_quic::quic::varint::Integer}::default]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.varint.Integer.Insts.CoreDefaultDefault.default
-  : Result quic.varint.Integer := do
-  ok quic.varint.Integer.EMPTY
-
-/-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::default::Default for fictionet_proto_quic::quic::varint::Integer}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.varint.Integer.Insts.CoreDefaultDefault : core.default.Default
-  quic.varint.Integer := {
-  default := quic.varint.Integer.Insts.CoreDefaultDefault.default
-}
-
-/-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::Integer}::take]:
-    Source: 'protocols/quic/src/quic.rs' -/
-def quic.varint.Integer.take
-  (self : quic.varint.Integer) (byte : Std.U8) :
-  Result ((Option quic.varint.VarInt) × quic.varint.Integer)
-  := do
-  let (i, i1) ←
-    if self.have = 0#u8
-    then
-      do
-      let i2 ← byte >>> 6#i32
-      let i3 ← 1#u8 <<< i2
-      let i4 ← lift (byte &&& 63#u8)
-      let i5 ← lift (core.convert.num.FromU64U8.from i4)
-      ok (i5, i3)
-    else
-      do
-      let i2 ← self.value <<< 8#i32
-      let i3 ← lift (core.convert.num.FromU64U8.from byte)
-      let i4 ← lift (i2 ||| i3)
-      ok (i4, self.width)
-  let i2 ← lift (core.num.U8.saturating_add self.have 1#u8)
-  if i2 != i1
-  then ok (none, { self with value := i, «have» := i2, width := i1 })
-  else
-    ok (some { value := i, width := i1 },
-      { self with value := i, «have» := i2, width := i1, given := true })
-
-/-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::varint::Integer}::full]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-  (self : quic.varint.Integer) : Result Bool := do
-  if self.given
-  then ok true
-  else ok (core.option.Option.is_some self.out)
-
-/-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::varint::Integer}::byte]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-  (self : quic.varint.Integer) (byte : Std.U8) :
-  Result quic.varint.Integer
-  := do
-  let b ← quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok self
-  else
-    let (o, self1) ← quic.varint.Integer.take self byte
-    match o with
-    | none => ok self1
-    | some value =>
-      ok
-        {
-          self1
-            with
-            out :=
-              (some
-                (core.result.Result.Ok
-                (fictionet_codec.parse.Fed.Last
-                value)))
-        }
-
-/-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::varint::Integer}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.varint.Integer.Insts.Fictionet_codecParseBytewise :
-  fictionet_codec.parse.Bytewise quic.varint.Integer := {
-  full := quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-  byte := quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-  run := fictionet_codec.parse.Bytewise.run.default
-}
-
-/-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::varint::Integer}::show]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : quic.varint.Integer) (found : quic.varint.VarInt)
-  (place : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  let i ← lift (core.convert.num.FromU128U64.from found.value)
-  fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
-    "integer")) place.at (fictionet_codec.view.Value.Number i)
-
-/-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::varint::Integer}::reset]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
-  (self : quic.varint.Integer) : Result quic.varint.Integer := do
-  ok quic.varint.Integer.EMPTY
-
-/-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::varint::Integer}::end]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.end
-  (self : quic.varint.Integer) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    quic.varint.Integer)
-  := do
-  if self.have = 0#u8
-  then ok (core.result.Result.Ok (), self)
-  else
-    if self.given
-    then ok (core.result.Result.Ok (), self)
-    else ok (core.result.Result.Err fictionet_codec.error.Flaw.Cut, self)
-
-/-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::varint::Integer}::next]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.next
-  (self : quic.varint.Integer) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
-    quic.varint.VarInt) fictionet_codec.error.Flaw)) × quic.varint.Integer)
-  := do
-  let (o, o1) := core.option.Option.take self.out
-  ok (o, { self with out := o1 })
-
-/-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::varint::Integer}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw :
-  fictionet_codec.parse.Parse quic.varint.Integer quic.varint.VarInt
-  fictionet_codec.error.Flaw := {
-  BytewiseInst := quic.varint.Integer.Insts.Fictionet_codecParseBytewise
-  next := quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.next
-  «end» := quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.end
-  reset := quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.show
-    fictionet_codecviewViewInst
 }
 
 end fictionet_proto_quic

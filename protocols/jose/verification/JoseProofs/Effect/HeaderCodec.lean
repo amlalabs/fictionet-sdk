@@ -2,6 +2,8 @@ module
 
 public import FictionetProtoJose.Groups.jwt_check_header
 public import JoseProofs.Lemmas.ProtoFacts
+import all FictionetProtoJose.Groups.json_member_eq
+import all FictionetProtoJose.Groups.jwt_check_header
 
 @[expose] public section
 

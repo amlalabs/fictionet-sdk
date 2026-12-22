@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoMptcp.Groups.mptcp_Error
 public import FictionetProtoMptcp.Groups.mptcp_Join
-public import FictionetProtoMptcp.Groups.mptcp_octet
-@[expose] public section
+public import FictionetProtoMptcp.Groups.mptcp_be_loop
+public import FictionetProtoMptcp.Groups.mptcp_octets_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

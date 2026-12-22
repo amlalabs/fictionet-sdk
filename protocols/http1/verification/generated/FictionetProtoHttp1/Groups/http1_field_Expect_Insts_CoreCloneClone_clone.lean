@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_field_Expect
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def http1.field.Expect.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::clone::Clone for fictionet_proto_http1::http1::field::Expect}]
     Source: 'protocols/http1/src/http1/field.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.field.Expect.Insts.CoreCloneClone : core.clone.Clone
   http1.field.Expect := {
   clone := http1.field.Expect.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def http1.field.Expect.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::marker::Copy for fictionet_proto_http1::http1::field::Expect}]
     Source: 'protocols/http1/src/http1/field.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.field.Expect.Insts.CoreMarkerCopy : core.marker.Copy
   http1.field.Expect := {
   cloneInst := http1.field.Expect.Insts.CoreCloneClone

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.net_limits_Limits
 public import FictionetNet.Groups.net_limits_Limits_Insts_CoreCmpPartialEqLimits_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def net.limits.Limits.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::cmp::Eq for fictionet_net::net::limits::Limits}]
     Source: 'net/src/net/limits.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.limits.Limits.Insts.CoreCmpEq : core.cmp.Eq net.limits.Limits := {
   partialEqInst := net.limits.Limits.Insts.CoreCmpPartialEqLimits
   assert_fields_are_eq :=

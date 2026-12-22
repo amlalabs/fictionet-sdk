@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_prefix_int
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::Integer}]
     Source: 'protocols/prefix-int/src/prefix_int.rs' -/
-@[reducible]
+@[expose, reducible]
 def prefix_int.Integer.Insts.CoreCloneClone : core.clone.Clone
   prefix_int.Integer := {
   clone := prefix_int.Integer.Insts.CoreCloneClone.clone

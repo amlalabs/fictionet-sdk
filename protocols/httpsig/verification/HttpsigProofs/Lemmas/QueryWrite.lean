@@ -4,6 +4,12 @@ public import HttpsigProofs.Lemmas.QueryEncoding
 public import HttpsigProofs.Lemmas.SignatureBuffer
 public import FictionetProtoHttpsig.Groups.signature_query_to_hex
 import all HttpsigProofs.Lemmas.QueryEncoding
+public import FictionetProtoHttpsig.Groups.signature_query_encoded_prefix_loop
+public import FictionetProtoHttpsig.Groups.signature_query_write_unit_loop
+import all FictionetProtoHttpsig.Groups.signature_query_encoded_prefix_loop
+import all FictionetProtoHttpsig.Groups.signature_query_to_hex
+import all FictionetProtoHttpsig.Groups.signature_query_unchanged
+import all FictionetProtoHttpsig.Groups.signature_query_write_unit_loop
 
 @[expose] public section
 

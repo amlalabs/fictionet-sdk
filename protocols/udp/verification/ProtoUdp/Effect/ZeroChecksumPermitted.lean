@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoUdp.Groups.datagram_zero_checksum_permitted
+import all FictionetProtoUdp.Groups.datagram_zero_checksum_permitted
 
 /-! # `datagram::zero_checksum_permitted`, the one place proofs read it
 

@@ -5,7 +5,7 @@ public import FictionetKdf.Groups.IncrementalHash
 public import FictionetKdf.Groups.hmac_key
 public import FictionetKdf.Groups.hmac_start
 public import FictionetKdf.Groups.hmac_finish
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

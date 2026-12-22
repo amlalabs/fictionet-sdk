@@ -2,13 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_vector_size
 public import FictionetProtoTls.Groups.tls_CertificateEntry12
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +35,7 @@ def tls.Certificate12.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Certificate12}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Certificate12.Insts.CoreCloneClone : core.clone.Clone tls.Certificate12
   := {
   clone := tls.Certificate12.Insts.CoreCloneClone.clone
@@ -48,7 +43,7 @@ def tls.Certificate12.Insts.CoreCloneClone : core.clone.Clone tls.Certificate12
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::Certificate12}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Certificate12.Insts.CoreMarkerCopy : core.marker.Copy tls.Certificate12
   := {
   cloneInst := tls.Certificate12.Insts.CoreCloneClone
@@ -56,95 +51,9 @@ def tls.Certificate12.Insts.CoreMarkerCopy : core.marker.Copy tls.Certificate12
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Certificate12}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Certificate12.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.Certificate12 := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Certificate12> for fictionet_proto_tls::tls::Certificate12}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Certificate12.Insts.CoreCmpPartialEqCertificate12.eq
-  (self : tls.Certificate12) (other : tls.Certificate12) : Result Bool := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.certificates
-    other.certificates
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Certificate12> for fictionet_proto_tls::tls::Certificate12}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Certificate12.Insts.CoreCmpPartialEqCertificate12 : core.cmp.PartialEq
-  tls.Certificate12 tls.Certificate12 := {
-  eq := tls.Certificate12.Insts.CoreCmpPartialEqCertificate12.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Certificate12}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Certificate12.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.Certificate12) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Certificate12}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Certificate12.Insts.CoreCmpEq : core.cmp.Eq tls.Certificate12 := {
-  partialEqInst := tls.Certificate12.Insts.CoreCmpPartialEqCertificate12
-  assert_fields_are_eq :=
-    tls.Certificate12.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Certificate12}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Certificate12.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.Certificate12) : Result Std.Usize := do
-  tls.vector_size self.certificates.span 3#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Certificate12}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Certificate12.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.Certificate12) (bytes : Slice Std.U8) (writer : tls.wire.Writer)
-  :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, list_back) ←
-    tls.wire.Writer.list
-      tls.CertificateEntry12.Insts.Fictionet_proto_tlsTlsWireWire writer bytes
-      self.certificates 3#usize
-  let back := fun writer2 => { writer with out := (list_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Certificate12}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Certificate12.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.Certificate12 tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.wire.Reader.list
-      tls.CertificateEntry12.Insts.Fictionet_proto_tlsTlsWireWire reader
-      3#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { certificates := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.Certificate12 (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Certificate12}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Certificate12.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.Certificate12 := {
-  read_from := tls.Certificate12.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.Certificate12.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.Certificate12.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

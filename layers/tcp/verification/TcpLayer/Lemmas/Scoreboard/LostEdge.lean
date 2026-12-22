@@ -15,6 +15,7 @@ import TcpLayer.Effect.Assemble.RunsLostEdge
 import TcpLayer.Effect.Assemble.RunsPipe
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Seq.Sub0
+import all FictionetLayerTcp.Groups.seq_sub0
 
 /-! # The run table as the SACK scoreboard, against RFC 6675
 

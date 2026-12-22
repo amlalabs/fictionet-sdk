@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.ArmIdle
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Row.alive_Conn_delete_timed_out
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Row.alive_Conn_keep_alive_due
 import FictionetLayerTcp.Groups.alive_Conn_owe_keep_alive
+import FictionetLayerTcp.Groups.alive_Conn_idle_due
 
 /-! # `alive.Conn.idle_due` keeps the path MSS
 

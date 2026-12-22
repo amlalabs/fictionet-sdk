@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoDns.Groups.dns_message_Compressed
 public import FictionetProtoDns.Groups.dns_message_Bitmaps
 public import FictionetProtoDns.Groups.dns_message_Stage
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

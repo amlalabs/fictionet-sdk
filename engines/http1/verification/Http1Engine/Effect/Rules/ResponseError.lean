@@ -1,6 +1,7 @@
 module
 public import FictionetEngineHttp1
 public import Http1Engine.Effect.Core.Result
+import all FictionetEngineHttp1.Groups.rules_response_error
 @[expose] public section
 
 /-! # Effect lemma for `rules.response_error` -/

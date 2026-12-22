@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_HyStart
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def conn.Incarnation.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::Incarnation}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Incarnation.Insts.CoreCloneClone : core.clone.Clone conn.Incarnation
   := {
   clone := conn.Incarnation.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def conn.Incarnation.Insts.CoreCloneClone : core.clone.Clone conn.Incarnation
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::Copy for fictionet_layer_tcp::conn::Incarnation}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Incarnation.Insts.CoreMarkerCopy : core.marker.Copy conn.Incarnation
   := {
   cloneInst := conn.Incarnation.Insts.CoreCloneClone

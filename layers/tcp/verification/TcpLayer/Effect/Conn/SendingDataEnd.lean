@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Sending_data_end
+import all FictionetLayerTcp.Groups.conn_Sending_data_end
 
 /-! # `Sending::data_end`, the one place proofs read it
 

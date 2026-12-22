@@ -3,6 +3,10 @@ module
 public import QpackProofs.Effect.Fill
 public import QpackProofs.Effect.Prefix
 public import QpackProofs.Lemmas.Budget
+import all FictionetProtoQpack.Groups.decoder_Lines_clear
+import all FictionetProtoQpack.Groups.decoder_Lines_new
+import all FictionetProtoQpack.Groups.decoder_Scope
+import all FictionetProtoQpack.Groups.decoder_lines_layout
 
 @[expose] public section
 

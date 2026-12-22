@@ -14,10 +14,10 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
-public import FictionetLayerTcp.Groups.output_Conn_fin_fits
+public import FictionetLayerTcp.Groups.output_Conn_fin_goes
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

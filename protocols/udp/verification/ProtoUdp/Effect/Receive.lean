@@ -10,6 +10,9 @@ public import ProtoUdp.Effect.RefusesNoChecksum
 public import ProtoUdp.Effect.Verify
 import Library
 import PzProofs
+public import FictionetProtoUdp.Groups.datagram_receive
+import all FictionetProtoUdp.Groups.datagram_receive
+import all FictionetPz.Groups.byteorder_U16_get
 
 /-! # `datagram::receive`, the one place proofs read it
 

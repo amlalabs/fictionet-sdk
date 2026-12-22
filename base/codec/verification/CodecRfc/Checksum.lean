@@ -1,6 +1,7 @@
 module
 
 public import CodecMeaning.Checksum
+import all FictionetCodec.Groups.checksum_Internet_new
 
 @[expose] public section
 

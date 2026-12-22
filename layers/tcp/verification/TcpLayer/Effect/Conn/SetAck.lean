@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
+import all FictionetLayerTcp.Groups.conn_Conn_set_ack
 
 /-! # `Conn::set_ack`, the one place proofs read it
 

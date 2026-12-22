@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ip_Extension
-public import FictionetProtoIp.Groups.ipv6_kind
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,33 +28,5 @@ def ipv6.names (header : ip.Extension) : Result Std.U8 := do
   | ip.Extension.Routing next_header _ _ _ => ok next_header
   | ip.Extension.Fragment next_header _ _ _ => ok next_header
   | ip.Extension.Authentication next_header _ _ _ => ok next_header
-
-/-- [fictionet_proto_ip::ipv6::linked]: loop 0:
-    Source: 'protocols/ip/src/ipv6.rs' -/
-@[rust_loop]
-def ipv6.linked_loop
-  (headers : Slice ip.Extension) (naming : Std.U8) (i : Std.Usize) :
-  Result Bool
-  := do
-  let i1 := Slice.len headers
-  if i < i1
-  then
-    let header ← Slice.index_usize headers i
-    let i2 ← ipv6.kind header
-    if i2 != naming
-    then ok false
-    else
-      let naming1 ← ipv6.names header
-      let i3 ← i + 1#usize
-      ipv6.linked_loop headers naming1 i3
-  else ok true
-partial_fixpoint
-
-/-- [fictionet_proto_ip::ipv6::linked]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
-@[reducible]
-def ipv6.linked
-  (next : Std.U8) (headers : Slice ip.Extension) : Result Bool := do
-  ipv6.linked_loop headers next 0#usize
 
 end fictionet_proto_ip

@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
+import FictionetLayerTcp.Groups.flight_Flight_new
 
 /-! # `Flight::new`, the one place proofs read it
 

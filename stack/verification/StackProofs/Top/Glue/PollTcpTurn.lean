@@ -11,6 +11,7 @@ import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Tx.SendTcpEth
+import FictionetStack.Groups.iface_egress_InterfaceOf_send_tcp_eth
 
 /-! # Typed TCP turn steps against the four-layer join
 

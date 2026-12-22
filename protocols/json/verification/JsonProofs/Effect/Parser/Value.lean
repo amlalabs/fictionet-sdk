@@ -8,6 +8,14 @@ public import JsonProofs.Effect.Parser.Whitespace
 public import JsonProofs.Effect.Parser.Literal
 public import JsonProofs.Effect.Parser.String
 public import JsonProofs.Record.Common
+public import FictionetProtoJson.Groups.parse_value
+public import FictionetProtoJson.Groups.parse_value_end
+public import FictionetProtoJson.Groups.parse_value_parts
+import all FictionetProtoJson.Groups.parse_Phase
+import all FictionetProtoJson.Groups.parse_enter
+import all FictionetProtoJson.Groups.parse_value
+import all FictionetProtoJson.Groups.parse_value_end
+import all FictionetProtoJson.Groups.parse_value_parts
 
 @[expose] public section
 
@@ -30,18 +38,18 @@ theorem value_end_object_eq (input : Slice U8) (start depth : Usize)
     (limits : fictionet_proto_json.Limits) (mode : Spelling) :
     parse.value_end input start .Object depth limits mode =
       if depth = limits.depth_max then ok (core.result.Result.Err fictionet_proto_json.Error.DepthLimit)
-      else (do let i ← start + 1#usize; ok (core.result.Result.Ok i)) := rfl
+      else (do let i ← start + 1#usize; ok (core.result.Result.Ok i)) := by rfl
 
 theorem value_end_array_eq (input : Slice U8) (start depth : Usize)
     (limits : fictionet_proto_json.Limits) (mode : Spelling) :
     parse.value_end input start .Array depth limits mode =
       if depth = limits.depth_max then ok (core.result.Result.Err fictionet_proto_json.Error.DepthLimit)
-      else (do let i ← start + 1#usize; ok (core.result.Result.Ok i)) := rfl
+      else (do let i ← start + 1#usize; ok (core.result.Result.Ok i)) := by rfl
 
 theorem value_end_string_eq (input : Slice U8) (start depth : Usize)
     (limits : fictionet_proto_json.Limits) (mode : Spelling) :
     parse.value_end input start .String depth limits mode =
-      parse.string input start limits mode := rfl
+      parse.string input start limits mode := by rfl
 
 theorem value_end_null_eq (input : Slice U8) (start depth : Usize)
     (limits : fictionet_proto_json.Limits) (mode : Spelling) :
@@ -414,7 +422,7 @@ theorem value_number_scan_of_eval {input : Slice U8} {start depth : Usize}
 
 theorem enter_eq_enter_parts (slot : Usize) (node : Node) (depth : Usize) :
     parse.enter slot node depth =
-      parse.enter_parts slot node.kind node.span.end node.parent depth := rfl
+      parse.enter_parts slot node.kind node.span.end node.parent depth := by rfl
 
 theorem enter_parts_object_eq {slot ending parent depth nextDepth : Usize}
     (inc : depth + 1#usize = ok nextDepth) :

@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_PendingChecks
-public import FictionetProtoX509.Groups.x509_Get_show_event_closure
-@[expose] public section
+public import FictionetProtoX509.Groups.x509_Get_show_event
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,6 +2,8 @@ import FictionetLayerIpCounted.multicast_leave_group4_loop
 import FictionetLayerIpCounted.multicast_leave_group6_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.Host_leave_group4
+import FictionetLayerIpCounted.Host_leave_group6
 
 /-! # Work of leaving a configured multicast group -/
 

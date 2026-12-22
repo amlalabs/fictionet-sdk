@@ -2,6 +2,7 @@ import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
 import TcpLayer.Effect.Arrive.EchoesUnsent
 import TcpLayer.Effect.Arrive.Has
 import Library
+import FictionetLayerTcp.Groups.arrive_Conn_arrive_syn_sent
 
 /-! # `Conn::arrive_syn_sent`, the one place proofs read it
 

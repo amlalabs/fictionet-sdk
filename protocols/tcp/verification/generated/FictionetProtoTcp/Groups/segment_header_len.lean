@@ -8,7 +8,7 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_options_len
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -5,11 +5,12 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_EncoderInstruction
-public import FictionetProtoQpack.Groups.qpack_Encoding
-public import FictionetProtoQpack.Groups.qpack_index_length_loop
+public import FictionetProtoQpack.Groups.qpack_EncoderStream
+public import FictionetProtoQpack.Groups.qpack_EncoderStream_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetProtoQpack.Groups.qpack_EncoderStream_Insts_Fictionet_codecParseParseEncoderInstructionError_show
 public import FictionetProtoQpack.Groups.qpack_EncoderStream_Insts_Fictionet_codecParseParseEncoderInstructionError_reset
 public import FictionetProtoQpack.Groups.qpack_EncoderStream_Insts_Fictionet_codecParseParseEncoderInstructionError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +41,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::EncoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::EncoderStream}]
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def qpack.EncoderStream.Insts.Fictionet_codecParseParseEncoderInstructionError
   : fictionet_codec.parse.Parse qpack.EncoderStream qpack.EncoderInstruction
   qpack.Error := {

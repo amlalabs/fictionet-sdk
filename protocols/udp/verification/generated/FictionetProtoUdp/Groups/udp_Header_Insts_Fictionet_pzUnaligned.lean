@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetPz.Groups.Unaligned
 public import FictionetProtoUdp.Groups.udp_Header
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_udp
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_pz::Unaligned for fictionet_proto_udp::udp::Header}]
     Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def udp.Header.Insts.Fictionet_pzUnaligned : fictionet_pz.Unaligned udp.Header
   := {
 }

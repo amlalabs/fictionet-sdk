@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_start_Version_Insts_CoreCmpPartialEqVersion
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def http1.start.Version.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::cmp::Eq for fictionet_proto_http1::http1::start::Version}]
     Source: 'protocols/http1/src/http1/start.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.start.Version.Insts.CoreCmpEq : core.cmp.Eq http1.start.Version := {
   partialEqInst := http1.start.Version.Insts.CoreCmpPartialEqVersion
   assert_fields_are_eq :=

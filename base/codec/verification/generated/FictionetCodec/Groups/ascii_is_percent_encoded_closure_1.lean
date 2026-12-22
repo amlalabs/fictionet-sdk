@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_hex_value
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::is_percent_encoded::{closure#1}]
     Source: 'base/codec/src/ascii.rs' -/
-@[reducible]
+@[expose, reducible]
 def ascii.is_percent_encoded.closure_1 (T0 : Type _) := Unit
 
 /-- [fictionet_codec::ascii::is_percent_encoded::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::is_percent_encoded::{closure#1}<'_0, T0>}::call_once]:
@@ -38,7 +38,7 @@ def
 
 /-- Trait implementation: [fictionet_codec::ascii::is_percent_encoded::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::is_percent_encoded::{closure#1}<'_0, T0>}]
     Source: 'base/codec/src/ascii.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   ascii.is_percent_encoded.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
   {T0 : Type _} (coreopsfunctionFnT0TupleU8BoolInst : core.ops.function.Fn T0

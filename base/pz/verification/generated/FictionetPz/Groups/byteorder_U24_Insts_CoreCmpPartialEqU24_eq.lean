@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U24
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def byteorder.U24.Insts.CoreCmpPartialEqU24.eq
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::cmp::PartialEq<fictionet_pz::byteorder::U24> for fictionet_pz::byteorder::U24}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def byteorder.U24.Insts.CoreCmpPartialEqU24 : core.cmp.PartialEq byteorder.U24
   byteorder.U24 := {
   eq := byteorder.U24.Insts.CoreCmpPartialEqU24.eq

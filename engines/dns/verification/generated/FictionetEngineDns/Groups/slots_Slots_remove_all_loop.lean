@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
-public import FictionetEngineDns.Groups.slots_shift_up_loop
-@[expose] public section
+public import FictionetEngineDns.Groups.slots_Slots_remove_at
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

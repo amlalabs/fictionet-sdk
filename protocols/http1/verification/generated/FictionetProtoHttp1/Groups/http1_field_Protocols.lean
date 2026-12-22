@@ -4,11 +4,10 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
 public import FictionetProtoHttp1.Groups.http1_field_END
-public import FictionetProtoHttp1.Groups.http1_field_Cursor_line
+public import FictionetProtoHttp1.Groups.http1_field_Cursor_bump
 public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
 public import FictionetProtoHttp1.Groups.http1_field_Member
-public import FictionetProtoHttp1.Groups.http1_field_list_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -55,27 +54,11 @@ def http1.field.Protocols.Insts.Fictionet_proto_http1Http1FieldMember.member
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Protocols}]
     Source: 'protocols/http1/src/http1/field.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.field.Protocols.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.field.Protocols := {
   member :=
     http1.field.Protocols.Insts.Fictionet_proto_http1Http1FieldMember.member
 }
-
-/-- [fictionet_proto_http1::http1::field::upgrade]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
-def http1.field.upgrade
-  («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
-  (first : Std.Usize) :
-  Result Bool
-  := do
-  if first = 0#usize
-  then ok false
-  else
-    let (b, protocols) ←
-      http1.field.list
-        http1.field.Protocols.Insts.Fictionet_proto_http1Http1FieldMember
-        «section» rows first { count := 0#usize } false
-    ok (b && (protocols.count != 0#usize))
 
 end fictionet_proto_http1

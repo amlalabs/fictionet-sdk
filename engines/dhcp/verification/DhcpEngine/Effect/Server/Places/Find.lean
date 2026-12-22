@@ -2,6 +2,7 @@ import FictionetEngineDhcp.Groups.server_places_Found
 import DhcpEngine.Record.Server.View
 import DhcpEngine.Lemmas.Server.Lib
 import CoreProofs.Lemmas.Loop.For
+import FictionetEngineDhcp.Groups.server_places_find_loop
 
 /-! # `places::find`, the one place proofs read it
 

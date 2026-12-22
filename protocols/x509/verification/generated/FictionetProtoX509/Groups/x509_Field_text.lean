@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_Field
-public import FictionetProtoX509.Groups.x509_Kind_name
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -52,13 +51,5 @@ def x509.Field.text (self : x509.Field) : Result Str := do
   | x509.Field.CrlIssuer => ok (toStr "CRL issuer")
   | x509.Field.AccessMethod => ok (toStr "access method")
   | x509.Field.Location => ok (toStr "location")
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Label}::text]:
-    Source: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Label.text (self : x509.Label) : Result Str := do
-  match self with
-  | x509.Label.Field field => x509.Field.text field
-  | x509.Label.Kind kind => x509.Kind.name kind
 
 end fictionet_proto_x509

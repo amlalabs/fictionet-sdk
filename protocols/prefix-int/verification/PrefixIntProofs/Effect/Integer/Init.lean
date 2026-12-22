@@ -9,6 +9,12 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_end
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_reset
 public import PrefixIntProofs.Effect.Constants
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_full
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_end
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_next
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_reset
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_with_limits
 
 @[expose] public section
 
@@ -53,7 +59,7 @@ theorem reset_effect (s : prefix_int.Integer) :
 
 theorem new_effect (p : U8) :
     prefix_int.Integer.new p =
-      prefix_int.Integer.with_limits p core.num.U64.MAX prefix_int.MAX_BYTES := rfl
+      prefix_int.Integer.with_limits p core.num.U64.MAX prefix_int.MAX_BYTES := by rfl
 
 /-- Outcome of `Integer::with_limits` given `prefix_size p = ok q`. -/
 structure WithLimitsOutcome (p : U8) (mv : U64) (mo : Usize) (q : U8)

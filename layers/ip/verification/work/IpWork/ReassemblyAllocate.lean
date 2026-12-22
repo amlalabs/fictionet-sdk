@@ -4,6 +4,9 @@ import IpWork.FreeWork
 import IpWork.ExpiryFrame
 import FictionetLayerIpCounted.reasm_Reassembly_first_free_loop
 import FictionetLayerIpCounted.reasm_Reassembly_oldest_loop
+import FictionetLayerIpCounted.reasm_Reassembly_open
+import FictionetLayerIpCounted.v4_evict_for
+import FictionetLayerIpCounted.v4_slot_for
 
 /-! # Work of storage lookup and allocation -/
 

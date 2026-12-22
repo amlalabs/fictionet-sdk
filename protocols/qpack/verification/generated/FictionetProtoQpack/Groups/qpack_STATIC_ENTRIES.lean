@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoQpack.Groups.qpack_STATIC_BYTES
 public import FictionetProtoQpack.Groups.qpack_STATIC_ROWS
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -60,92 +60,5 @@ def qpack.static_entry
           match o3 with
           | none => ok none
           | some value => ok (some («name», value))
-
-/-- [fictionet_proto_qpack::qpack::static_matches]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
-def qpack.static_matches
-  (index : Std.U64) («name» : Slice Std.U8) (value : Slice Std.U8) :
-  Result Bool
-  := do
-  let o ← qpack.static_entry index
-  match o with
-  | none => ok false
-  | some p =>
-    let (entry_name, entry_value) := p
-    let b ←
-      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 entry_name «name»
-    if b
-    then
-      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 entry_value value
-    else ok false
-
-/-- [fictionet_proto_qpack::qpack::static_find]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-@[rust_loop]
-def qpack.static_find_loop
-  («name» : Slice Std.U8) (value : Slice Std.U8) (index : Std.U64) :
-  Result Std.U64
-  := do
-  if index < qpack.STATIC_ENTRIES
-  then
-    let b ← qpack.static_matches index «name» value
-    if b
-    then ok index
-    else
-      let index1 ← lift (core.num.U64.saturating_add index 1#u64)
-      qpack.static_find_loop «name» value index1
-  else ok index
-partial_fixpoint
-
-/-- [fictionet_proto_qpack::qpack::static_find]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.static_find
-  («name» : Slice Std.U8) (value : Slice Std.U8) :
-  Result (Option Std.U64)
-  := do
-  let index ← qpack.static_find_loop «name» value 0#u64
-  if index < qpack.STATIC_ENTRIES
-  then ok (some index)
-  else ok none
-
-/-- [fictionet_proto_qpack::qpack::static_name_matches]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
-def qpack.static_name_matches
-  (index : Std.U64) («name» : Slice Std.U8) : Result Bool := do
-  let o ← qpack.static_entry index
-  match o with
-  | none => ok false
-  | some p =>
-    let (entry_name, _) := p
-    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 entry_name «name»
-
-/-- [fictionet_proto_qpack::qpack::static_find_name]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-@[rust_loop]
-def qpack.static_find_name_loop
-  («name» : Slice Std.U8) (index : Std.U64) : Result Std.U64 := do
-  if index < qpack.STATIC_ENTRIES
-  then
-    let b ← qpack.static_name_matches index «name»
-    if b
-    then ok index
-    else
-      let index1 ← lift (core.num.U64.saturating_add index 1#u64)
-      qpack.static_find_name_loop «name» index1
-  else ok index
-partial_fixpoint
-
-/-- [fictionet_proto_qpack::qpack::static_find_name]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.static_find_name
-  («name» : Slice Std.U8) : Result (Option Std.U64) := do
-  let index ← qpack.static_find_name_loop «name» 0#u64
-  if index < qpack.STATIC_ENTRIES
-  then ok (some index)
-  else ok none
 
 end fictionet_proto_qpack

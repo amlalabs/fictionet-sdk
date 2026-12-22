@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.Client_elapsed
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_emit
+import FictionetEngineDhcp.Groups.Client_message
 
 /-! # `Client::emit`, the one place proofs read it
 

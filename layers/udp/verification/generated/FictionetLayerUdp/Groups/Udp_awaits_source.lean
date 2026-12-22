@@ -2,24 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.layer_Pulled
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
-public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
-public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.same_family
-public import FictionetLayerUdp.Groups.WaitV6
-public import FictionetLayerUdp.Groups.unspecified
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.unspecified_source
-public import FictionetLayerUdp.Groups.fits
-public import FictionetLayerUdp.Groups.Udp_deferred_chosen
-public import FictionetLayerUdp.Groups.Udp_first
-public import FictionetLayerUdp.Groups.Udp_refuse
-public import FictionetLayerUdp.Groups.Udp_held_source
-@[expose] public section
+public import FictionetLayerUdp.Groups.fits_family
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -67,81 +54,5 @@ def Udp.awaits_source
         ok (self, (i = 0#u128) && (self.source6 = 0#u128))
   let b ← fits_family m.remote m.len self1.size4_max self1.size6_max
   ok (unaddressed && b)
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::unsendable]:
-    Source: 'layers/udp/src/lib.rs' -/
-def Udp.unsendable
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  («at» : Std.Usize) (now : Std.U64) :
-  Result ((fictionet_core.layer.Pulled
-    (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage)) × (Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  let o ← Udp.first_copy memoryMemoryInst self «at»
-  let (self1, held, waits, not_local) ←
-    match o with
-    | none => ok (self, false, false, false)
-    | some m =>
-      do
-      let fits1 ← fits_family m.remote m.len self.size4_max self.size6_max
-      let b ← unspecified_source memoryMemoryInst m self.bootstrap
-      let (b1, b2, b3) ←
-        if b
-        then ok (false, false, fits1)
-        else
-          do
-          let b4 ← same_family m.local m.remote
-          let b5 ← unspecified m.local
-          let b6 ← Udp.held_source memoryMemoryInst self m
-          let b7 ← Udp.awaits_source memoryMemoryInst self m
-          ok (b6, b7, fits1 && (b4 && (¬ b5)))
-      ok (self, b1, b2, b3)
-  if waits
-  then
-    let self2 ←
-      Udp.deferred_chosen memoryMemoryInst { self1 with chosen := «at» } now
-    ok (fictionet_core.layer.Pulled.Nothing, self2)
-  else
-    let self2 ←
-      if held
-      then ok self1
-      else Udp.refuse memoryMemoryInst self1 «at»
-    let (o1, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-        self2.rows «at»
-    let t ←
-      match o1 with
-      | none => ok (row_mut_back none)
-      | some s =>
-        do
-        let s1 ←
-          Socket.check_source
-            memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-            memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-            memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-            memoryMemoryInst.AddressListInst s self2.source4 self2.source6
-            self2.addresses
-        ok (row_mut_back (some s1))
-    if held
-    then ok (fictionet_core.layer.Pulled.Nothing, { self2 with rows := t })
-    else
-      if not_local
-      then
-        ok (fictionet_core.layer.Pulled.Up
-          (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-          (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-          fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal)),
-          { self2 with rows := t })
-      else
-        ok (fictionet_core.layer.Pulled.Up
-          (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-          (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-          fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
-          { self2 with rows := t })
 
 end fictionet_layer_udp

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQpack.Groups.decoder_Scope
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ def decoder.Outcome.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Outcome}]
     Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def decoder.Outcome.Insts.CoreCloneClone : core.clone.Clone decoder.Outcome
   := {
   clone := decoder.Outcome.Insts.CoreCloneClone.clone
@@ -47,7 +47,7 @@ def decoder.Outcome.Insts.CoreCloneClone : core.clone.Clone decoder.Outcome
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::Copy for fictionet_proto_qpack::decoder::Outcome}]
     Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def decoder.Outcome.Insts.CoreMarkerCopy : core.marker.Copy decoder.Outcome
   := {
   cloneInst := decoder.Outcome.Insts.CoreCloneClone
@@ -55,79 +55,9 @@ def decoder.Outcome.Insts.CoreMarkerCopy : core.marker.Copy decoder.Outcome
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::decoder::Outcome}]
     Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def decoder.Outcome.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.Outcome := {
-}
-
-/-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Outcome> for fictionet_proto_qpack::decoder::Outcome}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
-    Visibility: public -/
-def decoder.Outcome.Insts.CoreCmpPartialEqOutcome.eq
-  (self : decoder.Outcome) (other : decoder.Outcome) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | decoder.Outcome.Blocked __self_0 __self_1 __self_2 =>
-      match other with
-      | decoder.Outcome.Blocked __arg1_0 __arg1_1 __arg1_2 =>
-        let b ← lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
-        if b
-        then
-          let b1 ← lift (core.cmp.impls.PartialEqU64.eq __self_1 __arg1_1)
-          if b1
-          then lift (core.cmp.impls.PartialEqUsize.eq __self_2 __arg1_2)
-          else ok false
-        else ok false
-      | decoder.Outcome.Decoded _ => ok true
-      | decoder.Outcome.Failed _ => ok true
-      | decoder.Outcome.TooLarge => ok true
-      | decoder.Outcome.Full => ok true
-    | decoder.Outcome.Decoded __self_0 =>
-      match other with
-      | decoder.Outcome.Blocked _ _ _ => ok true
-      | decoder.Outcome.Decoded __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
-      | decoder.Outcome.Failed _ => ok true
-      | decoder.Outcome.TooLarge => ok true
-      | decoder.Outcome.Full => ok true
-    | decoder.Outcome.Failed __self_0 =>
-      match other with
-      | decoder.Outcome.Blocked _ _ _ => ok true
-      | decoder.Outcome.Decoded _ => ok true
-      | decoder.Outcome.Failed __arg1_0 =>
-        decoder.Scope.Insts.CoreCmpPartialEqScope.eq __self_0 __arg1_0
-      | decoder.Outcome.TooLarge => ok true
-      | decoder.Outcome.Full => ok true
-    | decoder.Outcome.TooLarge => ok true
-    | decoder.Outcome.Full => ok true
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Outcome> for fictionet_proto_qpack::decoder::Outcome}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
-impl_def decoder.Outcome.Insts.CoreCmpPartialEqOutcome : core.cmp.PartialEq
-  decoder.Outcome decoder.Outcome := {
-  eq := decoder.Outcome.Insts.CoreCmpPartialEqOutcome.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    decoder.Outcome.Insts.CoreCmpPartialEqOutcome
-}
-
-/-- [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Outcome}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
-    Visibility: public -/
-def decoder.Outcome.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : decoder.Outcome) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Outcome}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
-def decoder.Outcome.Insts.CoreCmpEq : core.cmp.Eq decoder.Outcome := {
-  partialEqInst := decoder.Outcome.Insts.CoreCmpPartialEqOutcome
-  assert_fields_are_eq := decoder.Outcome.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_qpack

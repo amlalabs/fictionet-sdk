@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.rules_RequestLine
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def rules.RequestLine.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::clone::Clone for fictionet_engine_http1::rules::RequestLine}]
     Source: 'engines/http1/src/rules.rs' -/
-@[reducible]
+@[expose, reducible]
 def rules.RequestLine.Insts.CoreCloneClone : core.clone.Clone rules.RequestLine
   := {
   clone := rules.RequestLine.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def rules.RequestLine.Insts.CoreCloneClone : core.clone.Clone rules.RequestLine
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::marker::Copy for fictionet_engine_http1::rules::RequestLine}]
     Source: 'engines/http1/src/rules.rs' -/
-@[reducible]
+@[expose, reducible]
 def rules.RequestLine.Insts.CoreMarkerCopy : core.marker.Copy rules.RequestLine
   := {
   cloneInst := rules.RequestLine.Insts.CoreCloneClone

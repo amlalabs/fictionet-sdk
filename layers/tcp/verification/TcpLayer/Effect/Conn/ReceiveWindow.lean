@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
+import all FictionetLayerTcp.Groups.conn_Conn_receive_window
 
 /-! # `Conn::receive_window`, the one place proofs read it
 

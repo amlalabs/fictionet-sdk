@@ -5,10 +5,10 @@ public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
-public import FictionetProtoLink.Groups.ndp_Role
+public import FictionetProtoLink.Groups.ndp_ReceiverView
 public import FictionetProtoLink.Groups.ndp_checksum
 public import FictionetProtoLink.Groups.ndp_Message
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

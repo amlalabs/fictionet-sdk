@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_wire_Octets
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def quic.wire.Octets.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::clone::Clone for fictionet_proto_quic::quic::wire::Octets}]
     Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.wire.Octets.Insts.CoreCloneClone : core.clone.Clone quic.wire.Octets
   := {
   clone := quic.wire.Octets.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def quic.wire.Octets.Insts.CoreCloneClone : core.clone.Clone quic.wire.Octets
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::marker::Copy for fictionet_proto_quic::quic::wire::Octets}]
     Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.wire.Octets.Insts.CoreMarkerCopy : core.marker.Copy quic.wire.Octets
   := {
   cloneInst := quic.wire.Octets.Insts.CoreCloneClone

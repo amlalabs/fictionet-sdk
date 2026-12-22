@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_payload_Writer
 public import FictionetProtoHttpsig.Groups.sf_Error
 public import FictionetProtoHttpsig.Groups.sf_printable
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,6 +2,8 @@ import FictionetLayerIpCounted.reasm_all_marked_tail_loop
 import FictionetLayerIpCounted.reasm_any_marked_tail_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.reasm_all_marked_loop
+import FictionetLayerIpCounted.reasm_any_marked_loop
 
 /-! # Work of list scans over fixed-width marker blocks -/
 

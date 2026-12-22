@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetPz.Groups.Ref
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_wire_Reader
-@[expose] public section
+public import FictionetProtoQuic.Groups.quic_wire_Reader_span
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

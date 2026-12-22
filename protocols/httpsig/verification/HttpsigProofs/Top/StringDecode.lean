@@ -4,6 +4,10 @@ public import HttpsigProofs.Lemmas.StringRoundTrip
 public import HttpsigProofs.Top.FieldRfc
 public import FictionetProtoHttpsig.Groups.sf_payload_decode_string_loop
 import all HttpsigProofs.Lemmas.StringRoundTrip
+import all FictionetProtoHttpsig.Groups.sf_payload_decode_payload
+import all FictionetProtoHttpsig.Groups.sf_payload_decode_string_loop
+import all FictionetProtoHttpsig.Groups.sf_payload_string_byte
+import all FictionetProtoHttpsig.Groups.sf_printable
 
 @[expose] public section
 

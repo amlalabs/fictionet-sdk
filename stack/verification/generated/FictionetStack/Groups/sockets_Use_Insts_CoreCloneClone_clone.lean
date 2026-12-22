@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_Use
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def sockets.Use.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::Use}]
     Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.Use.Insts.CoreCloneClone : core.clone.Clone sockets.Use := {
   clone := sockets.Use.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::marker::Copy for fictionet_stack::sockets::Use}]
     Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.Use.Insts.CoreMarkerCopy : core.marker.Copy sockets.Use := {
   cloneInst := sockets.Use.Insts.CoreCloneClone
 }

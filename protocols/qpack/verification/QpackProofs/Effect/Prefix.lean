@@ -1,6 +1,10 @@
 module
 
 public import QpackProofs.Effect.Integer
+import all FictionetProtoQpack.Groups.decoder_OVERHEAD
+import all FictionetProtoQpack.Groups.decoder_base_of
+import all FictionetProtoQpack.Groups.decoder_nonzero
+import all FictionetProtoQpack.Groups.decoder_required_insert_count
 
 @[expose] public section
 

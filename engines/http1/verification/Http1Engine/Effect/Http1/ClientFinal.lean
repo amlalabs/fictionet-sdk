@@ -4,6 +4,7 @@ public import Http1Engine.Effect.Http1.Emit
 public import Http1Engine.Effect.Http1.DropOldest
 public import Http1Engine.Effect.Http1.StopBody
 public import Http1Engine.Effect.Rules.First
+import all FictionetEngineHttp1.Groups.rules_Http1_client_final
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.client_final` -/

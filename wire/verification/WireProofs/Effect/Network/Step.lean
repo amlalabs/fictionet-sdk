@@ -1,6 +1,7 @@
 module
 
 public import WireProofs.Lemmas.Model
+import all FictionetNetwork.Groups.Network_step
 
 @[expose] public section
 

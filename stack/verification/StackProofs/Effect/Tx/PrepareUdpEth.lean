@@ -3,7 +3,9 @@ module
 public import StackProofs.Effect.Tx.DeferUdpEth
 public import FictionetStack.Groups.tx_UdpEthStep
 public import Library
+public import FictionetStack.Groups.tx_Stack_prepare_udp_eth
 import all FictionetStack.Groups.tx_UdpEthStep
+import all FictionetStack.Groups.tx_Stack_prepare_udp_eth
 
 @[expose] public section
 

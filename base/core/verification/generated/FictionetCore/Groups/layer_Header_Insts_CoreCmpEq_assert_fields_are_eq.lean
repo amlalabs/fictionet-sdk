@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Header_Insts_CoreCmpPartialEqHeader_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,7 +31,7 @@ def layer.Header.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Header<R>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Header.Insts.CoreCmpEq {R : Type _} (corecmpEqInst : core.cmp.Eq R) :
   core.cmp.Eq (layer.Header R) := {
   partialEqInst := layer.Header.Insts.CoreCmpPartialEqHeader

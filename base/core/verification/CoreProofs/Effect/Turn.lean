@@ -2,6 +2,7 @@ module
 
 public import CoreProofs.Lemmas.Copies
 public import FictionetCore.Groups.layer_Turn
+import all FictionetCore.Groups.layer_Turn
 
 public section
 

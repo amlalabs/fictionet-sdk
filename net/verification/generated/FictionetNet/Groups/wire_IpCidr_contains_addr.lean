@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpAddress
-public import FictionetNet.Groups.wire_mask4
-public import FictionetNet.Groups.wire_mask6
-@[expose] public section
+public import FictionetNet.Groups.wire_Ipv4Cidr_contains_addr
+public import FictionetNet.Groups.wire_Ipv6Cidr_contains_addr
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

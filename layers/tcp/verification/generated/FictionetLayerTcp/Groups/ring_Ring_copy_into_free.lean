@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
-public import FictionetCodec.Groups.checksum_copy_long_le
+public import FictionetCodec.Groups.checksum_Internet_copy
 public import FictionetLayerTcp.Groups.ring_Ring
 public import FictionetLayerTcp.Groups.ring_wrap
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

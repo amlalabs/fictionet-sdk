@@ -2,17 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_CUT
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_fits
-public import FictionetProtoSsh.Groups.ssh_put
-public import FictionetProtoSsh.Groups.ssh_DISCONNECT_FIXED
 public import FictionetProtoSsh.Groups.ssh_DisconnectReason
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,167 +37,23 @@ def ssh.Disconnect.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Disconnect}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Disconnect.Insts.CoreCloneClone : core.clone.Clone ssh.Disconnect := {
   clone := ssh.Disconnect.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Disconnect}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Disconnect.Insts.CoreMarkerCopy : core.marker.Copy ssh.Disconnect := {
   cloneInst := ssh.Disconnect.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Disconnect}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Disconnect.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Disconnect := {
 }
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Disconnect> for fictionet_proto_ssh::ssh::Disconnect}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Disconnect.Insts.CoreCmpPartialEqDisconnect.eq
-  (self : ssh.Disconnect) (other : ssh.Disconnect) : Result Bool := do
-  let b ←
-    ssh.DisconnectReason.Insts.CoreCmpPartialEqDisconnectReason.eq self.reason
-      other.reason
-  if b
-  then
-    let b1 ←
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.description
-        other.description
-    if b1
-    then
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.language
-        other.language
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Disconnect> for fictionet_proto_ssh::ssh::Disconnect}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-impl_def ssh.Disconnect.Insts.CoreCmpPartialEqDisconnect : core.cmp.PartialEq
-  ssh.Disconnect ssh.Disconnect := {
-  eq := ssh.Disconnect.Insts.CoreCmpPartialEqDisconnect.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.Disconnect.Insts.CoreCmpPartialEqDisconnect
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Disconnect}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Disconnect.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.Disconnect) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Disconnect}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Disconnect.Insts.CoreCmpEq : core.cmp.Eq ssh.Disconnect := {
-  partialEqInst := ssh.Disconnect.Insts.CoreCmpPartialEqDisconnect
-  assert_fields_are_eq := ssh.Disconnect.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::fits]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
-def ssh.Disconnect.fits
-  (self : ssh.Disconnect) : Result (core.result.Result Unit ssh.Error) := do
-  let i ← fictionet_codec.parse.Span.len self.description
-  let i1 ← ssh.DISCONNECT_FIXED
-  let i2 ← lift (core.num.Usize.saturating_add i1 i)
-  let i3 ← fictionet_codec.parse.Span.len self.language
-  let i4 ← lift (core.num.Usize.saturating_add i2 i3)
-  ssh.fits i4
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::parse]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Disconnect.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh.Disconnect × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh.uint32 source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (code, at1) := val
-    let r1 ← ssh.field source at1 ssh.Content.Utf8
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (description, at2) := val1
-      let r2 ← ssh.field source at2 ssh.Content.Language
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let (language, at3) := val2
-        let dr ← ssh.DisconnectReason.of code
-        let r3 ← ssh.Disconnect.fits { reason := dr, description, language }
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok ({ reason := dr, description, language },
-            at3))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (ssh.Disconnect × Std.Usize) (core.convert.FromSame ssh.Error)
-            residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (ssh.Disconnect × Std.Usize) (core.convert.FromSame ssh.Error)
-          residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh.Disconnect × Std.Usize) (core.convert.FromSame ssh.Error)
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh.Disconnect × Std.Usize) (core.convert.FromSame ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::write]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Disconnect.write
-  (self : ssh.Disconnect) (input : Slice Std.U8) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let r ← ssh.Disconnect.fits self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let b ← ssh.DisconnectReason.sendable self.reason
-    if b
-    then
-      let i ← ssh.DisconnectReason.code self.reason
-      let (r1, out1) ← ssh.put_uint32 out «at» i
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let (r2, out2) ←
-          ssh.put_field input self.description out1 val ssh.Content.Utf8
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          ssh.put_field input self.language out2 val1 ssh.Content.Language
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Std.Usize (core.convert.FromSame ssh.Error) residual
-          ok (r3, out2)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame ssh.Error) residual
-        ok (r2, out1)
-    else ok (core.result.Result.Err ssh.Error.Reserved, out)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

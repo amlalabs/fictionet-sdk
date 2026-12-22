@@ -7,18 +7,14 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_impl_last_now
-public import FictionetStack.Groups.Stack_impl_config_gen
-public import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
-public import FictionetStack.Groups.Stack_impl_sources
+public import FictionetStack.Groups.iface_InterfaceOf_prepare_sockets_bootstrap
 public import FictionetStack.Groups.Upper
-public import FictionetStack.Groups.next_config_gen
-public import FictionetStack.Groups.Stack_configure_loop0
-public import FictionetStack.Groups.Stack_clamped_now
-public import FictionetStack.Groups.is_error
+public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
+public import FictionetStack.Groups.Stack_deliver_frame
 public import FictionetStack.Groups.sockets_upper_SocketSet_finish_poll
 public import FictionetStack.Groups.sockets_udp_UdpSockets_rx_total_loop
 public import FictionetStack.Groups.Stack_set_acquiring4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -116,101 +112,5 @@ def iface.ingress.InterfaceOf.socket_ingress
     else
       ok (iface.PollIngressSingleResult.PacketProcessed, self1, device2,
         socket_set4)
-
-/-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<R, MB>}::acquisition_ingress]:
-    Source: 'stack/src/iface/ingress.rs' -/
-def iface.ingress.InterfaceOf.acquisition_ingress
-  {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
-  {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}
-  {Clause1_Clause0_Rows : Type _} {Clause1_Clause0_Owed : Type _}
-  {Clause2_Entries : Type _} {Clause2_Clause0_Meta : Type _}
-  {Clause2_Clause0_Payload : Type _} {Clause2_Clause0_Rows : Type _}
-  {Clause2_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (deviceDeviceInst : device.Device D) (socketsTcpMemoryInst :
-  sockets.TcpMemory TM Clause1_Entries Clause1_Clause0_Buffer
-  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed)
-  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
-  Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
-  Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
-  (timestamp : time.Instant) (device : D)
-  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
-  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
-  Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
-  Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
-  Result (iface.PollIngressSingleResult × (iface.InterfaceOf R MB) × D ×
-    (sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
-    Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
-    Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
-    Clause2_Clause0_Rows Clause2_Clause0_Addresses))
-  := do
-  let (_, socket_set1) ←
-    iface.InterfaceOf.prepare_sockets_bootstrap socketsTcpMemoryInst
-      socketsUdpMemoryInst self socket_set
-  let (_, self1, socket_set2) ←
-    iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst self
-      socket_set1
-  iface.ingress.InterfaceOf.socket_ingress true deviceDeviceInst
-    socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device
-    socket_set2
-
-/-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<R, MB>}::poll_ingress_single]:
-    Source: 'stack/src/iface/ingress.rs'
-    Visibility: public -/
-def iface.ingress.InterfaceOf.poll_ingress_single
-  {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
-  {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}
-  {Clause1_Clause0_Rows : Type _} {Clause1_Clause0_Owed : Type _}
-  {Clause2_Entries : Type _} {Clause2_Clause0_Meta : Type _}
-  {Clause2_Clause0_Payload : Type _} {Clause2_Clause0_Rows : Type _}
-  {Clause2_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (deviceDeviceInst : device.Device D) (socketsTcpMemoryInst :
-  sockets.TcpMemory TM Clause1_Entries Clause1_Clause0_Buffer
-  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed)
-  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
-  Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
-  Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
-  (timestamp : time.Instant) (device : D)
-  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
-  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
-  Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
-  Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
-  Result (iface.PollIngressSingleResult × (iface.InterfaceOf R MB) × D ×
-    (sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
-    Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
-    Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
-    Clause2_Clause0_Rows Clause2_Clause0_Addresses))
-  := do
-  let (eff_ts, self1) ← iface.InterfaceOf.advance_time self timestamp
-  let self2 ←
-    if self1.changed
-    then iface.InterfaceOf.routes_due self1
-    else ok self1
-  let i ← Stack.impl.config_gen self2.stack
-  if socket_set.config_gen != i
-  then
-    let b ←
-      sockets.upper.SocketSet.has_ipv4_bootstrap socketsTcpMemoryInst
-        socketsUdpMemoryInst socket_set
-    if b
-    then
-      iface.ingress.InterfaceOf.acquisition_ingress deviceDeviceInst
-        socketsTcpMemoryInst socketsUdpMemoryInst self2 eff_ts device
-        socket_set
-    else
-      let socket_set1 ←
-        iface.InterfaceOf.sync_sockets_slow socketsTcpMemoryInst
-          socketsUdpMemoryInst self2 socket_set
-      let (_, self3, socket_set2) ←
-        iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self2 socket_set1
-      iface.ingress.InterfaceOf.socket_ingress false deviceDeviceInst
-        socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
-        socket_set2
-  else
-    let (_, self3, socket_set1) ←
-      iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self2 socket_set
-    iface.ingress.InterfaceOf.socket_ingress false deviceDeviceInst
-      socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device socket_set1
 
 end fictionet_stack

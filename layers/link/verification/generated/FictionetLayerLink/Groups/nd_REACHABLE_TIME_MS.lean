@@ -2,14 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_DadSource
+public import FictionetCore.Groups.entropy_DadSource_into_stream
 public import FictionetCore.Groups.entropy_NdSource
+public import FictionetCore.Groups.entropy_NdSource_into_stream
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_NO_DEST6
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
-public import FictionetLayerLink.Groups.nd_DRAW_OCTETS
+public import FictionetLayerLink.Groups.nd_sample_from
 public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone
@@ -17,7 +19,7 @@ public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Own_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_DUP_ADDR_DETECT_TRANSMITS
 public import FictionetLayerLink.Groups.nd_RETRANS_TIMER_MS
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

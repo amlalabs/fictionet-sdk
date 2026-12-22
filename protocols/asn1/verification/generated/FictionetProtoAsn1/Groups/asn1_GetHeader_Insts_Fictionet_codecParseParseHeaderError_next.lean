@@ -4,12 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoAsn1.Groups.asn1_Error
-public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoAsn1.Groups.asn1_length_value
+public import FictionetProtoAsn1.Groups.asn1_Header
+public import FictionetProtoAsn1.Groups.asn1_GetHeader
+public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseParseHeaderError_show
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseParseHeaderError_reset
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseParseHeaderError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +40,7 @@ def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Header, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::GetHeader}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError :
   fictionet_codec.parse.Parse asn1.GetHeader asn1.Header asn1.Error := {
   BytewiseInst := asn1.GetHeader.Insts.Fictionet_codecParseBytewise

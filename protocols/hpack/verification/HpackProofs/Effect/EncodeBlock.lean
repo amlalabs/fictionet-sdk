@@ -2,6 +2,17 @@ module
 
 public import HpackProofs.Effect.Fields
 public import HpackProofs.Effect.Encode
+import all FictionetProtoHpack.Groups.decoder_Fields_len
+import all FictionetProtoHpack.Groups.encoder_Encoder_encode
+import all FictionetProtoHpack.Groups.encoder_Encoder_finish
+import all FictionetProtoHpack.Groups.encoder_Encoder_new
+import all FictionetProtoHpack.Groups.encoder_Encoder_set_limit
+import all FictionetProtoHpack.Groups.encoder_field
+import all FictionetProtoHpack.Groups.encoder_field_list_loop
+import all FictionetProtoHpack.Groups.encoder_least
+import all FictionetProtoHpack.Groups.encoder_put_integer
+import all FictionetProtoHpack.Groups.encoder_put_string
+import all FictionetProtoHpack.Groups.encoder_size_update
 
 @[expose] public section
 
@@ -580,7 +591,7 @@ theorem encode_spec (e : encoder.Encoder) (f : decoder.Fields) (hf : FieldsHolds
 /-! ## `Encoder::new`, `least`, and `Encoder::set_limit` -/
 
 theorem encoder_new_eq (limit : Usize) :
-    encoder.Encoder.new limit = ok (encoder.Encoder.mk limit limit none) := rfl
+    encoder.Encoder.new limit = ok (encoder.Encoder.mk limit limit none) := by rfl
 
 theorem least_eff (p : Option Usize) (l : Usize) :
     ∃ x, encoder.least p l = ok x ∧

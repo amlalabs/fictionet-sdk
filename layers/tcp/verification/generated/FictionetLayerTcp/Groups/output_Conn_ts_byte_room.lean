@@ -5,10 +5,8 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,62 +45,5 @@ def output.Conn.ts_byte_room
       else ok (UScalar.cast .U64 self.incarnation.send_cold.ts_bytes)
     seq.sub0 2147483647#u64 used
   else ok seq.FAR
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::hold]:
-    Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.hold
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
-  Result (conn.Conn B E)
-  := do
-  let self1 ←
-    output.Conn.arm_persist coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self now
-  let (s, b) ←
-    match self1.incarnation.agreed.stamps with
-    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-    | conn.Stamps.On => ok (conn.Stamps.On, true)
-  let i ←
-    output.Conn.ts_byte_room coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self1
-          with
-          incarnation :=
-            {
-              self1.incarnation
-                with
-                agreed := { self1.incarnation.agreed with stamps := s }
-            }
-      }
-  let t ←
-    if b && ((i = 0#u64) || (i < self1.incarnation.agreed.send_mss))
-    then
-      do
-      let next_ms ← lift (core.num.U64.saturating_add now 1#u64)
-      let i1 ←
-        if next_ms < self1.incarnation.timers.persist
-        then ok next_ms
-        else ok self1.incarnation.timers.persist
-      ok { self1.incarnation.timers with persist := i1 }
-    else ok self1.incarnation.timers
-  let t1 ← conn.Timers.settle t
-  ok
-    {
-      self1
-        with
-        incarnation :=
-          {
-            self1.incarnation
-              with
-              agreed := { self1.incarnation.agreed with stamps := s },
-              timers := t1
-          }
-    }
 
 end fictionet_layer_tcp

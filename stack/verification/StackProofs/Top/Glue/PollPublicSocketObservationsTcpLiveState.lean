@@ -6,6 +6,8 @@ import FictionetStack.Groups.sockets_Endpoint
 import FictionetStack.Groups.sockets_tcp_TcpStatus_Insts_CoreCloneClone_clone
 import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
 import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
+import FictionetStack.Groups.sockets_tcp_TcpSockets_status
 
 /-! # What the public reads of a TCP connection answer: the statement
 

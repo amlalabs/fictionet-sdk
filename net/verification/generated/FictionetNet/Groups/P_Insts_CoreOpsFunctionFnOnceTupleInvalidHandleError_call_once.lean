@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetNet.Groups.net_error_Error
-@[expose] public section
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromInvalidHandle_from
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +33,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleInvalidHandleError.call_once
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::InvalidHandle> for fictionet_net::net::error::Error}::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::InvalidHandle,), fictionet_net::net::error::Error> for fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::InvalidHandle> for fictionet_net::net::error::Error}::from}]
     Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs' -/
-@[reducible]
+@[expose, reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleInvalidHandleError :
   core.ops.function.FnOnce (fictionet_stack.sockets.InvalidHandle → Result
   net.error.Error) fictionet_stack.sockets.InvalidHandle net.error.Error := {

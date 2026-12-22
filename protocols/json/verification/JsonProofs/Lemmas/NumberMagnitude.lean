@@ -2,6 +2,8 @@ module
 
 public import JsonProofs.Lemmas.NumberSignificand
 public import JsonProofs.Lemmas.DecimalMagnitude
+import all FictionetProtoJson.Groups.lex_BINARY64_MAX_DIGITS
+import all FictionetProtoJson.Groups.lex_BINARY64_MIN_DIGITS
 
 @[expose] public section
 

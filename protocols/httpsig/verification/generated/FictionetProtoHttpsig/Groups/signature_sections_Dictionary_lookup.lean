@@ -3,9 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.signature_Error
 public import FictionetProtoHttpsig.Groups.signature_sections_Dictionary
-public import FictionetProtoHttpsig.Groups.signature_lookup_loop
-public import FictionetProtoHttpsig.Groups.signature_SignatureInput
-@[expose] public section
+public import FictionetProtoHttpsig.Groups.signature_sections_lookup_label
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,29 +28,5 @@ def signature.sections.Dictionary.lookup
   Result (core.result.Result Std.Usize signature.Error)
   := do
   signature.sections.lookup_label self.bytes self.nodes label
-
-/-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::MessageSignatures<'a>}::input]:
-    Source: 'protocols/httpsig/src/signature/sections.rs'
-    Visibility: public -/
-def signature.sections.MessageSignatures.input
-  (self : signature.sections.MessageSignatures) (label : Slice Std.U8) :
-  Result (core.result.Result signature.SignatureInput signature.Error)
-  := do
-  let r ← signature.sections.Dictionary.lookup self.inputs.header label
-  match r with
-  | core.result.Result.Ok index =>
-    let si ← signature.sections.Dictionary.input self.inputs.header index
-    ok (core.result.Result.Ok si)
-  | core.result.Result.Err _ =>
-    let r1 ← signature.sections.Dictionary.lookup self.inputs.trailer label
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let si ← signature.sections.Dictionary.input self.inputs.trailer val
-      ok (core.result.Result.Ok si)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        signature.SignatureInput (core.convert.FromSame signature.Error)
-        residual
 
 end fictionet_proto_httpsig

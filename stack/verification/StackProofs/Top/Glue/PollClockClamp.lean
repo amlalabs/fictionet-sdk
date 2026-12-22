@@ -1,6 +1,10 @@
 import Library
 import FictionetStack.Groups.Stack_clamped_now
 import StackProofs.Effect.Time.MaxInstantMs
+import FictionetCore.Groups.clock_micros_to_ms
+import FictionetStack.Groups.facade_MAX_INSTANT_MS
+import FictionetStack.Groups.facade_clamp_micros
+import FictionetStack.Groups.facade_ms_to_micros
 
 /-! Exact independent proofs for the signed public clock and its monotone conversion. -/
 

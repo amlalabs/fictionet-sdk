@@ -1,6 +1,8 @@
 import FictionetLayerTcpCounted.assemble_hole_pipe
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerTcpCounted.assemble_Runs_pipe
+import FictionetLayerTcpCounted.assemble_pipe_loop
 
 /-! # Rounds of `assemble.pipe_loop`
 

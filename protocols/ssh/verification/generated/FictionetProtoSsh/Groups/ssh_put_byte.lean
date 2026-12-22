@@ -2,13 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_part
 public import FictionetProtoSsh.Groups.ssh_put
-public import FictionetProtoSsh.Groups.ssh_Boolean
-public import FictionetProtoSsh.Groups.ssh_authentication_Password_fits
-public import FictionetProtoSsh.Groups.ssh_Boolean_is_true
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,63 +29,5 @@ def ssh.put_byte
   := do
   let s ← lift (Array.to_slice (Array.make 1#usize [ value ]))
   ssh.put out «at» s
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::write]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Boolean.write
-  (self : ssh.Boolean) (out : Slice Std.U8) («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let b ← ssh.Boolean.is_true self
-  let i ← lift (core.convert.num.FromU8Bool.from b)
-  ssh.put_byte out «at» i
-
-/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::write]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Password.write
-  (self : ssh.authentication.Password) (input : Slice Std.U8)
-  (out : Slice Std.U8) («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let r ← ssh.authentication.Password.fits self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, out1) ← ssh.Boolean.write self.change out «at»
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (r2, out2) ←
-        ssh.put_field input self.password out1 val ssh.Content.Utf8
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let r3 ← ssh.part input self.extra
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          ssh.put out2 val1 val2
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r4 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Std.Usize (core.convert.FromSame ssh.Error) residual
-          ok (r4, out2)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame ssh.Error) residual
-        ok (r3, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame ssh.Error) residual
-      ok (r2, out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

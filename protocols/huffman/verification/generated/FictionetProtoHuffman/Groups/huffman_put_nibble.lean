@@ -6,7 +6,7 @@ public import FictionetProtoHuffman.Groups.huffman_Refusal
 public import FictionetProtoHuffman.Groups.huffman_FAIL
 public import FictionetProtoHuffman.Groups.huffman_row
 public import FictionetProtoHuffman.Groups.huffman_emits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

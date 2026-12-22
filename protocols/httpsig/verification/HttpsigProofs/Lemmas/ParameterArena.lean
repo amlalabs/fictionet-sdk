@@ -1,6 +1,8 @@
 module
 
 public import HttpsigProofs.Lemmas.ParameterLoop
+import all FictionetProtoHttpsig.Groups.sf_Chain_append
+import all FictionetProtoHttpsig.Groups.sf_NONE
 
 @[expose] public section
 

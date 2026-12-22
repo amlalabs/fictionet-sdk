@@ -4,11 +4,9 @@ public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_NONE
 public import FictionetProtoHttpsig.Groups.signature_Error
-public import FictionetProtoHttpsig.Groups.signature_Signatures
 public import FictionetProtoHttpsig.Groups.signature_span
-public import FictionetProtoHttpsig.Groups.signature_SignatureInputs
 public import FictionetProtoHttpsig.Groups.signature_lookup_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -57,24 +55,5 @@ def signature.require_labels
   := do
   let n ← Slice.index_usize nodes 0#usize
   signature.require_labels_loop input nodes other_input other_nodes n.children
-
-/-- [fictionet_proto_httpsig::signature::{fictionet_proto_httpsig::signature::SignatureInputs<'a>}::validate_labels]:
-    Source: 'protocols/httpsig/src/signature.rs'
-    Visibility: public -/
-def signature.SignatureInputs.validate_labels
-  (self : signature.SignatureInputs) (signatures : signature.Signatures) :
-  Result (core.result.Result Unit signature.Error)
-  := do
-  let r ←
-    signature.require_labels self.input self.nodes signatures.input
-      signatures.nodes
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    signature.require_labels signatures.input signatures.nodes self.input
-      self.nodes
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Unit (core.convert.FromSame signature.Error) residual
 
 end fictionet_proto_httpsig

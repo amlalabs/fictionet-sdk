@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_MSL_MS
+import all FictionetLayerTcp.Groups.conn_MSL_MS
 
 /-! # `Conn::enter_time_wait`, the one place proofs read it
 

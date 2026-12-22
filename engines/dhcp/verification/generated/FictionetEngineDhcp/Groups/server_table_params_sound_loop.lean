@@ -6,7 +6,7 @@ public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_select_config_param
 public import FictionetEngineDhcp.Groups.server_PARAM_BYTES_MAX
 public import FictionetEngineDhcp.Groups.server_PARAMS_MAX
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

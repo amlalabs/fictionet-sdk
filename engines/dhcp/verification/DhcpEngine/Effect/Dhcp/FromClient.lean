@@ -1,4 +1,5 @@
 import FictionetProtoDhcp.Groups.dhcp_Message
+import FictionetProtoDhcp.Groups.dhcp_MessageType_from_client
 
 /-! # `dhcp::MessageType::from_client`, the one place DHCP engine proofs read it
 

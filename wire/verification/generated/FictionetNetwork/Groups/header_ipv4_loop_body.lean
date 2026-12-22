@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetNetwork.Groups.header_ipv6_loop_body
-@[expose] public section
+public import FictionetCore.Groups.addresses_Address_v4
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -80,24 +80,5 @@ def header.ipv4
           let value ← header.ipv4_loop bytes 0#u32 16#usize
           let a ← fictionet_core.addresses.Address.v4 value
           ok (some a)
-
-/-- [fictionet_network::header::destination]:
-    Source: 'wire/src/header.rs'
-    Visibility: public -/
-def header.destination
-  (bytes : Slice Std.U8) :
-  Result (Option fictionet_core.addresses.Address)
-  := do
-  let length := Slice.len bytes
-  if length = 0#usize
-  then ok none
-  else
-    let i ← Slice.index_usize bytes 0#usize
-    let version ← i >>> 4#i32
-    if version = 4#u8
-    then header.ipv4 bytes
-    else if version = 6#u8
-         then header.ipv6 bytes
-         else ok none
 
 end fictionet_network

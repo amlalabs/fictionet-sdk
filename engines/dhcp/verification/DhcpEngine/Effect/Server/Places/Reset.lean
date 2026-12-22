@@ -1,6 +1,7 @@
 import FictionetEngineDhcp.Groups.server_places_clear
 import DhcpEngine.Effect.Server.Places.Find
 import CoreProofs.Lemmas.Loop.For
+import FictionetEngineDhcp.Groups.server_places_reset_loop0_loop0
 
 /-! # `places::reset`, the one place proofs read it
 

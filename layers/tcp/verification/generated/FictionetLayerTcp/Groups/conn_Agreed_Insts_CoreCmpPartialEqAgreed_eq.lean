@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.conn_Stamps_Insts_CoreCmpPartialEqStamps_
 public import FictionetLayerTcp.Groups.conn_Sack_Insts_CoreCmpPartialEqSack_eq
 public import FictionetLayerTcp.Groups.conn_Ecn_Insts_CoreCmpPartialEqEcn_eq
 public import FictionetLayerTcp.Groups.conn_Scaling_Insts_CoreCmpPartialEqScaling_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -60,7 +60,7 @@ def conn.Agreed.Insts.CoreCmpPartialEqAgreed.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Agreed> for fictionet_layer_tcp::conn::Agreed}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Agreed.Insts.CoreCmpPartialEqAgreed : core.cmp.PartialEq conn.Agreed
   conn.Agreed := {
   eq := conn.Agreed.Insts.CoreCmpPartialEqAgreed.eq

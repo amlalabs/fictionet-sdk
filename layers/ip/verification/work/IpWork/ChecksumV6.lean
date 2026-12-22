@@ -2,6 +2,7 @@ import FictionetProtoIpCounted.icmp_quads
 import FictionetLayerIpCounted.v6_message_of
 import CodecWork.Blocks
 import CodecWork.Sums
+import FictionetProtoIpCounted.icmp_checksum6
 
 /-! # Work of composed byte folds -/
 

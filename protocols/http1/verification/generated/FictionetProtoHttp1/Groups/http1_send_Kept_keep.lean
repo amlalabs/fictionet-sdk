@@ -6,7 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_Row_Insts_CoreCloneClone_clone
 public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_send_Headers
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

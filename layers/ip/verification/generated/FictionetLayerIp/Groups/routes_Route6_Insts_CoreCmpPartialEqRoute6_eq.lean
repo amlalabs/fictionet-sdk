@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ def routes.Route6.Insts.CoreCmpPartialEqRoute6.eq
 
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::cmp::PartialEq<fictionet_layer_ip::routes::Route6> for fictionet_layer_ip::routes::Route6}]
     Source: 'layers/ip/src/routes.rs' -/
-@[reducible]
+@[expose, reducible]
 def routes.Route6.Insts.CoreCmpPartialEqRoute6 : core.cmp.PartialEq
   routes.Route6 routes.Route6 := {
   eq := routes.Route6.Insts.CoreCmpPartialEqRoute6.eq

@@ -1,6 +1,8 @@
 import FictionetCodecCounted.checksum_total_blocks_loop
 import FictionetCodecCounted.checksum_complement
 import CodecWork.Sums
+import FictionetCodecCounted.checksum_internet
+import FictionetCodecCounted.checksum_internet_long
 
 /-! # The work of the Internet checksum of a slice
 

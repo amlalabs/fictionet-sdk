@@ -5,9 +5,8 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Nd_own_place
-public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_loop
 public import FictionetLayerLink.Groups.nd_NO_OWN
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -93,24 +92,5 @@ def discovery.Link.withdraw_own
           nd := { self.nd with own := t1, own_len := i, generation := i1 },
           due := i2
       }
-
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::withdraw]:
-    Source: 'layers/link/src/discovery.rs' -/
-def discovery.Link.withdraw
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (address : Std.U128) :
-  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp)
-  := do
-  let self1 ← discovery.Link.drop_owed_na memoryMemoryInst self address
-  discovery.Link.withdraw_own memoryMemoryInst self1 address
 
 end fictionet_layer_link

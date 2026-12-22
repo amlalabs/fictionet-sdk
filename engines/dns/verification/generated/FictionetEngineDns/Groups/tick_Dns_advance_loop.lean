@@ -7,15 +7,13 @@ public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Draw
-public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.Pending
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.table_remove_loop
-public import FictionetEngineDns.Groups.Dns_room
-public import FictionetEngineDns.Groups.lookup_first_next_loop
 public import FictionetEngineDns.Groups.tick_Dns_expire
 public import FictionetEngineDns.Groups.table_Expired
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -87,17 +85,5 @@ def tick.Dns.advance
       connections := a2,
       opening := a4
     }
-
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tick]:
-    Source: 'engines/dns/src/tick.rs' -/
-def tick.Dns.tick
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (elapsed : Std.U64) :
-  Result (Dns L S A C Q P X)
-  := do
-  let self1 ← tick.Dns.advance self elapsed
-  let self2 ← tick.Dns.service self1
-  tick.Dns.close_idle self2
 
 end fictionet_engine_dns

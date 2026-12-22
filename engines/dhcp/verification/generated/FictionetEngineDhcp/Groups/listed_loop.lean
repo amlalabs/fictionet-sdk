@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.U8_Insts_Fictionet_engine_dhcpSame_same
 public import FictionetEngineDhcp.Groups.same_loop
-public import FictionetEngineDhcp.Groups.inside
-@[expose] public section
+public import FictionetEngineDhcp.Groups.span_octets
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,7 +43,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::listed]:
     Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def listed
   (values : Slice Std.U8) (list : Slice server.config.Span) (x : Slice Std.U8)
   :

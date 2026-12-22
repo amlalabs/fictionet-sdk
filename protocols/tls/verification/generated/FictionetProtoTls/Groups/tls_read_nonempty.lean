@@ -6,7 +6,7 @@ public import FictionetProtoTls.Groups.tls_wire_Reader
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_wire_Reader_vector
 public import FictionetProtoTls.Groups.tls_nonempty
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

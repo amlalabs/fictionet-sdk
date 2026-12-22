@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U32
+public import FictionetPz.Groups.byteorder_U32_get
 public import FictionetPz.Groups.byteorder_U32_set
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

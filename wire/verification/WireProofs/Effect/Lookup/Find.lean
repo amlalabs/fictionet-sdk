@@ -1,6 +1,13 @@
 module
 
 public import WireProofs.Lemmas.Lookup
+import all FictionetNetwork.Groups.lookup_Node_LEAF
+import all FictionetNetwork.Groups.lookup_Routing_port_for
+import all FictionetNetwork.Groups.lookup_aligned
+import all FictionetNetwork.Groups.lookup_bit
+import all FictionetNetwork.Groups.lookup_deeper
+import all FictionetNetwork.Groups.lookup_find_loop_body
+import all FictionetNetwork.Groups.lookup_width
 
 @[expose] public section
 

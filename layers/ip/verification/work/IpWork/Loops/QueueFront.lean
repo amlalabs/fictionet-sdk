@@ -1,5 +1,6 @@
 import FictionetLayerIpCounted.icmp_Icmp_pop
 import CoreProofs.Lemmas.CountedBound
+import FictionetLayerIpCounted.icmp_Icmp_front_fitting_loop
 
 /-! Each recursive queue round removes one entry. The bound is conditional
 on a uniform bound for the external reader's counted work. -/

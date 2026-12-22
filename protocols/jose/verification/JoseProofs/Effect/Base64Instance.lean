@@ -5,6 +5,9 @@ public import JsonProofs.Lemmas.Base64Refines
 public import FictionetProtoJose.Groups.indexed_JsonBase64
 public import Jose.Witnesses.Fixtures
 import all JsonProtoSpec.Base64
+public import FictionetProtoJose.Groups.indexed_JsonBase64_Insts_Fictionet_proto_joseCompactBase64Url_decode
+import all FictionetProtoJose.Groups.indexed_JsonBase64
+import all FictionetProtoJose.Groups.indexed_JsonBase64_Insts_Fictionet_proto_joseCompactBase64Url_decode
 
 /-!
 # The shipped base64url codec is RFC 7515 §2 base64url

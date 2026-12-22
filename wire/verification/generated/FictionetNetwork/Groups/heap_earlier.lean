@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.heap_Before
-public import FictionetNetwork.Groups.heap_swap
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,121 +34,5 @@ def heap.earlier
     match o1 with
     | none => ok true
     | some second => BeforeInst.before first second
-
-/-- [fictionet_network::heap::push]: loop body 0:
-    Source: 'wire/src/heap.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def heap.push_loop.body
-  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
-  («at» : Std.Usize) :
-  Result (ControlFlow ((Slice (Option T)) × Std.Usize) (Slice (Option T)))
-  := do
-  if «at» > 0#usize
-  then
-    let i ← «at» - 1#usize
-    let parent ← i / 2#usize
-    let b ← heap.earlier BeforeInst rows «at» parent
-    if b
-    then let rows1 ← heap.swap rows «at» parent
-         ok (cont (rows1, parent))
-    else ok (done rows)
-  else ok (done rows)
-
-/-- [fictionet_network::heap::push]: loop 0:
-    Source: 'wire/src/heap.rs'
-    Visibility: public -/
-@[rust_loop]
-def heap.push_loop
-  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
-  («at» : Std.Usize) :
-  Result (Slice (Option T))
-  := do
-  loop
-    (fun (rows1, at1) => heap.push_loop.body BeforeInst rows1 at1)
-    (rows, «at»)
-
-/-- [fictionet_network::heap::push]:
-    Source: 'wire/src/heap.rs'
-    Visibility: public -/
-def heap.push
-  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
-  (len : Std.Usize) (item : T) :
-  Result (Slice (Option T))
-  := do
-  let (o, index_mut_back) ← Slice.index_mut_usize rows len
-  let rows1 := index_mut_back o
-  let s ← Slice.update rows1 len (some item)
-  heap.push_loop BeforeInst s len
-
-/-- [fictionet_network::heap::smaller]:
-    Source: 'wire/src/heap.rs' -/
-def heap.smaller
-  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
-  (len : Std.Usize) (left : Std.Usize) :
-  Result Std.Usize
-  := do
-  let right ← left + 1#usize
-  if right >= len
-  then ok left
-  else
-    let b ← heap.earlier BeforeInst rows right left
-    if b
-    then ok right
-    else ok left
-
-/-- [fictionet_network::heap::pop]: loop body 0:
-    Source: 'wire/src/heap.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def heap.pop_loop.body
-  {T : Type _} (BeforeInst : heap.Before T) (rest : Std.Usize)
-  (rows : Slice (Option T)) («at» : Std.Usize) :
-  Result (ControlFlow ((Slice (Option T)) × Std.Usize) (Slice (Option T)))
-  := do
-  let i ← rest / 2#usize
-  if «at» < i
-  then
-    let i1 ← 2#usize * «at»
-    let i2 ← i1 + 1#usize
-    let child ← heap.smaller BeforeInst rows rest i2
-    let b ← heap.earlier BeforeInst rows child «at»
-    if b
-    then let rows1 ← heap.swap rows «at» child
-         ok (cont (rows1, child))
-    else ok (done rows)
-  else ok (done rows)
-
-/-- [fictionet_network::heap::pop]: loop 0:
-    Source: 'wire/src/heap.rs'
-    Visibility: public -/
-@[rust_loop]
-def heap.pop_loop
-  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
-  (rest : Std.Usize) («at» : Std.Usize) :
-  Result (Slice (Option T))
-  := do
-  loop
-    (fun (rows1, at1) => heap.pop_loop.body BeforeInst rest rows1 at1)
-    (rows, «at»)
-
-/-- [fictionet_network::heap::pop]:
-    Source: 'wire/src/heap.rs'
-    Visibility: public -/
-def heap.pop
-  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
-  (len : Std.Usize) :
-  Result ((Option T) × (Slice (Option T)))
-  := do
-  if len = 0#usize
-  then ok (none, rows)
-  else
-    let last ← len - 1#usize
-    let rows1 ← heap.swap rows 0#usize last
-    let (o, index_mut_back) ← Slice.index_mut_usize rows1 last
-    let (taken, o1) := core.option.Option.take o
-    let s := index_mut_back o1
-    let rows2 ← heap.pop_loop BeforeInst s last 0#usize
-    ok (taken, rows2)
 
 end fictionet_network

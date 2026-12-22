@@ -2,6 +2,7 @@ module
 
 public import FictionetCore.Groups.layer_call_time
 public import Table
+import all FictionetCore.Groups.layer_call_time
 
 @[expose] public section
 

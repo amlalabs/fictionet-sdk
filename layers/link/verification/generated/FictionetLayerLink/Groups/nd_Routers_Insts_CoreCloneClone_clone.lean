@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Routers
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def nd.Routers.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::clone::Clone for fictionet_layer_link::nd::Routers}]
     Source: 'layers/link/src/nd.rs' -/
-@[reducible]
+@[expose, reducible]
 def nd.Routers.Insts.CoreCloneClone : core.clone.Clone nd.Routers := {
   clone := nd.Routers.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::marker::Copy for fictionet_layer_link::nd::Routers}]
     Source: 'layers/link/src/nd.rs' -/
-@[reducible]
+@[expose, reducible]
 def nd.Routers.Insts.CoreMarkerCopy : core.marker.Copy nd.Routers := {
   cloneInst := nd.Routers.Insts.CoreCloneClone
 }

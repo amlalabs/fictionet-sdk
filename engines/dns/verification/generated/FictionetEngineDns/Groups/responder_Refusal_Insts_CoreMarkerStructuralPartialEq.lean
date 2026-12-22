@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Refusal
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_dns
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::Refusal}]
     Source: 'engines/dns/src/responder.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.Refusal.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq responder.Refusal := {
 }

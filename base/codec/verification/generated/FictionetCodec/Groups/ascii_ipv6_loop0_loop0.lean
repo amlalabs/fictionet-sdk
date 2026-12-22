@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.ascii_hex_value
 public import FictionetCodec.Groups.parse_byte_at
 public import FictionetCodec.Groups.ascii_ipv4_loop
 public import FictionetCodec.Groups.parse_rest
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

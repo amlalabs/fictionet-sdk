@@ -3,12 +3,13 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_PutMessage
+public import FictionetProtoLink.Groups.ndp_PutMessage_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_ICMP6
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
-public import FictionetLayerLink.Groups.ndwire_six_octet_option
-@[expose] public section
+public import FictionetLayerLink.Groups.ndwire_option_octets
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -4,6 +4,7 @@ import UdpLayer.Effect.WrapSlot
 import UdpLayer.Effect.QueuePlace
 import UdpLayer.Effect.QueuePut
 import Library
+import FictionetLayerUdp.Groups.Queue_push_parts
 
 /-! # `Queue::push_parts`, the one place proofs read it
 

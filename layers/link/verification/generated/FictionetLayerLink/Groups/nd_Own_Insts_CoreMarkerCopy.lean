@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Own_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_link
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::marker::Copy for fictionet_layer_link::nd::Own}]
     Source: 'layers/link/src/nd.rs' -/
-@[reducible]
+@[expose, reducible]
 def nd.Own.Insts.CoreMarkerCopy : core.marker.Copy nd.Own := {
   cloneInst := nd.Own.Insts.CoreCloneClone
 }

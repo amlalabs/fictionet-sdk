@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 import DhcpEngine.Effect.Client.FallbackRow
 import DhcpEngine.Effect.Client.ClientDefault
 import DhcpEngine.Effect.Client.CodesAdd
+import FictionetEngineDhcp.Groups.CATALOG
+import FictionetEngineDhcp.Groups.catalog_rows_loop
 
 /-! # `catalog_rows`, the one place proofs read it
 

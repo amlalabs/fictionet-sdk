@@ -3,16 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
 public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
 public import FictionetProtoHttp1.Groups.http1_field_Member
-public import FictionetProtoHttp1.Groups.http1_field_list_loop
-public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
-public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -52,91 +47,10 @@ def http1.send.Find.Insts.Fictionet_proto_http1Http1FieldMember.member
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::Find<'_0>}]
     Source: 'protocols/http1/src/http1/send.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.send.Find.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.send.Find := {
   member := http1.send.Find.Insts.Fictionet_proto_http1Http1FieldMember.member
 }
-
-/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::option]:
-    Source: 'protocols/http1/src/http1/send.rs'
-    Visibility: public -/
-def http1.send.Headers.option
-  (self : http1.send.Headers) («name» : Slice Std.U8) : Result Bool := do
-  let first ← http1.head.first_of self.section http1.field.CONNECTION
-  if first = 0#usize
-  then ok false
-  else
-    let (valid, find) ←
-      http1.field.list
-        http1.send.Find.Insts.Fictionet_proto_http1Http1FieldMember self.bytes
-        self.rows first { «name», found := false } false
-    ok (valid && find.found)
-
-/-- [fictionet_proto_http1::http1::send::connection_fields]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-@[rust_loop]
-def http1.send.connection_fields_loop
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (s3 : Slice Std.U8) (s4 : Slice http1.lines.Row)
-  (i1 : Std.Usize) (s5 : http1.head.Section) (i2 : Std.Usize) (valid : Bool) :
-  Result Bool
-  := do
-  if (i2 < i1) && valid
-  then
-    let n ←
-      http1.send.Headers.name
-        { bytes := s3, rows := s4, count := i1, «section» := s5 } i2
-    let s6 ← lift (Array.to_slice (Array.make 2#usize [ 84#u8, 69#u8 ]))
-    let b ← http1.send.same n s6
-    let s7 ←
-      lift (Array.to_slice
-        (Array.make 7#usize [
-          85#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
-          ]))
-    let b1 ← http1.send.same n s7
-    let s8 ←
-      lift (Array.to_slice
-        (Array.make 10#usize [
-          75#u8, 101#u8, 101#u8, 112#u8, 45#u8, 65#u8, 108#u8, 105#u8, 118#u8,
-          101#u8
-          ]))
-    let b2 ← http1.send.same n s8
-    let b3 ← KnowledgeInst.connection_specific k n
-    let valid1 ←
-      if ((b || b1) || b2) || b3
-      then
-        do
-        let s9 ←
-          lift (Array.to_slice
-            (Array.make 10#usize [
-              67#u8, 111#u8, 110#u8, 110#u8, 101#u8, 99#u8, 116#u8, 105#u8,
-              111#u8, 110#u8
-              ]))
-        let b4 ← http1.send.same n s9
-        if b4
-        then ok true
-        else
-          http1.send.Headers.option
-            { bytes := s, rows := s1, count := i, «section» := s2 } n
-      else ok true
-    let i3 ← i2 + 1#usize
-    http1.send.connection_fields_loop KnowledgeInst k s s1 i s2 s3 s4 i1 s5 i3
-      valid1
-  else ok valid
-partial_fixpoint
-
-/-- [fictionet_proto_http1::http1::send::connection_fields]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-@[reducible]
-def http1.send.connection_fields
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (head : http1.send.Headers) (fields : http1.send.Headers) :
-  Result Bool
-  := do
-  http1.send.connection_fields_loop KnowledgeInst k head.bytes head.rows
-    head.count head.section fields.bytes fields.rows fields.count
-    fields.section 0#usize true
 
 end fictionet_proto_http1

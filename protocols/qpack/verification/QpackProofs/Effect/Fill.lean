@@ -3,6 +3,8 @@ module
 public import QpackProofs.Effect.String
 public import QpackProofs.Effect.Static
 public import HpackProofs.Effect.TableEvict
+import all FictionetProtoQpack.Groups.decoder_fill
+import all FictionetProtoQpack.Groups.decoder_piece_length
 
 @[expose] public section
 

@@ -1,5 +1,6 @@
 module
 public import StreamsProofs.Top.Over
+import all FictionetInterfaceStreams.Groups.over_Over_new
 @[expose] public section
 
 /-! # Effect lemma for `over.Over.new` -/

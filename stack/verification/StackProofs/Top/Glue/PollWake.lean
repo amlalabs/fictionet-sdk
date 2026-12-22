@@ -10,6 +10,10 @@ import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Effect.Time.TotalMicros
+import FictionetStack.Groups.Stack_next_poll_ms
+import FictionetStack.Groups.iface_InterfaceOf_poll_at
+import FictionetStack.Groups.iface_InterfaceOf_poll_delay
+import FictionetStack.Groups.sockets_upper_SocketSet_wake
 
 /-! Public wake readback (`poll_at` and `poll_delay`) against the joined layers. -/
 

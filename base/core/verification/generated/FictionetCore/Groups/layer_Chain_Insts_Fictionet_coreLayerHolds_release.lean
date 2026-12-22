@@ -6,8 +6,8 @@ public import FictionetCore.Groups.layer_Holds
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_Learns
 public import FictionetCore.Groups.layer_Told
-public import FictionetCore.Groups.layer_Pending
-@[expose] public section
+public import FictionetCore.Groups.layer_Chain
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -55,7 +55,7 @@ def layer.Chain.Insts.Fictionet_coreLayerHolds.release
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Holds<Clause0_Clause1_Answer> for fictionet_core::layer::Chain<L, U, Clause1_Request, Clause2_Clause0_Request, Clause2_Clause0_Unsendable>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Chain.Insts.Fictionet_coreLayerHolds {L : Type _} {U : Type _}
   {Clause0_Above : Type _} {Clause0_UpperRefusal : Type _}
   {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}

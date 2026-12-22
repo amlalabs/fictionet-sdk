@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Upper
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

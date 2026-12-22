@@ -2,6 +2,10 @@ module
 
 public import QpackProofs.Effect.Resolve
 public import QpackProofs.Effect.Lines
+import all FictionetProtoQpack.Groups.decoder_Decoder_decode_body
+import all FictionetProtoQpack.Groups.decoder_Decoder_decode_lines_loop
+import all FictionetProtoQpack.Groups.decoder_Decoder_line
+import all FictionetProtoQpack.Groups.decoder_Decoder_resolve_line
 
 @[expose] public section
 

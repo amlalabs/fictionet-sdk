@@ -5,7 +5,7 @@ public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_handles_UdpSocket
 public import FictionetNet.Groups.net_handles_UdpSocket_Insts_Fictionet_netNetHandlesPrivateUdp_handle
 public import FictionetNet.Groups.net_handles_UdpSocket_Insts_Fictionet_netNetHandlesSocket
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::BoundUdp for fictionet_net::net::handles::UdpSocket}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.UdpSocket.Insts.Fictionet_netNetHandlesBoundUdp :
   net.handles.BoundUdp net.handles.UdpSocket := {
   SocketInst := net.handles.UdpSocket.Insts.Fictionet_netNetHandlesSocket

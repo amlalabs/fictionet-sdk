@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.Send
 public import Http1Engine.Effect.Http1.FinishSending
+import all FictionetEngineHttp1.Groups.rules_Http1_send_end
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.send_end` -/

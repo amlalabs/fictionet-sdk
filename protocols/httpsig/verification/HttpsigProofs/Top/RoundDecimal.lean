@@ -3,6 +3,12 @@ module
 public import HttpsigProofs.Lemmas.Interface
 public import StructuredFields
 public import FictionetProtoHttpsig.Groups.sf_serialize_decimal_place_loop
+public import FictionetProtoHttpsig.Groups.sf_serialize_decimal_thousandths
+public import FictionetProtoHttpsig.Groups.sf_serialize_round_decimal
+import all FictionetProtoHttpsig.Groups.sf_serialize_MAX_INTEGER
+import all FictionetProtoHttpsig.Groups.sf_serialize_decimal_place_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_decimal_thousandths
+import all FictionetProtoHttpsig.Groups.sf_serialize_round_decimal
 
 @[expose] public section
 

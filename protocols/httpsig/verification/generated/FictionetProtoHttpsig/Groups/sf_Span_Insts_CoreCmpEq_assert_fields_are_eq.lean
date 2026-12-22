@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Span
 public import FictionetProtoHttpsig.Groups.sf_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def sf.Span.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::Eq for fictionet_proto_httpsig::sf::Span}]
     Source: 'protocols/httpsig/src/sf.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.Span.Insts.CoreCmpEq : core.cmp.Eq sf.Span := {
   partialEqInst := sf.Span.Insts.CoreCmpPartialEqSpan
   assert_fields_are_eq := sf.Span.Insts.CoreCmpEq.assert_fields_are_eq

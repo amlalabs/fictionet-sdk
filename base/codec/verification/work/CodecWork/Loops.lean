@@ -2,6 +2,7 @@ import FictionetCodecCounted.checksum_add_words_loop
 import FictionetCodecCounted.checksum_le_word
 import CoreProofs.Lemmas.Loop.For
 import CodecWork.Chunks
+import FictionetCodecCounted.checksum_sum_le_halves_loop0
 
 /-! # Rounds of the checksum loops
 

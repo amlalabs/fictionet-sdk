@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_Frame
-@[expose] public section
+public import FictionetProtoX509.Groups.x509_Frame_Insts_CoreCloneClone_clone
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_x509
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Frame}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Frame.Insts.CoreMarkerCopy : core.marker.Copy x509.Frame := {
   cloneInst := x509.Frame.Insts.CoreCloneClone
 }

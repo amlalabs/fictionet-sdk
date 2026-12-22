@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_fits
+public import FictionetProtoSsh.Groups.ssh_authentication_Request_parse
 public import FictionetProtoSsh.Groups.ssh_byte
-public import FictionetProtoSsh.Groups.ssh_authentication_Failure
-public import FictionetProtoSsh.Groups.ssh_whole
-@[expose] public section
+public import FictionetProtoSsh.Groups.ssh_authentication_Failure_parse
+public import FictionetProtoSsh.Groups.ssh_authentication_Message
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -66,33 +66,6 @@ def ssh.authentication.Message.read
     | _ =>
       ok (core.result.Result.Err (ssh.Error.Shape
         fictionet_codec.error.Flaw.Tag))
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh.authentication.Message × Std.Usize) (core.convert.FromSame
-      ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::parse]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Message.parse
-  (source : Slice Std.U8) :
-  Result (core.result.Result (ssh.authentication.Message × Std.Usize)
-    ssh.Error)
-  := do
-  let r ← ssh.authentication.Message.read source
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (message, «at») := val
-    let r1 ← ssh.whole source «at»
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok (message, val1))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh.authentication.Message × Std.Usize) (core.convert.FromSame
-        ssh.Error) residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (ssh.authentication.Message × Std.Usize) (core.convert.FromSame

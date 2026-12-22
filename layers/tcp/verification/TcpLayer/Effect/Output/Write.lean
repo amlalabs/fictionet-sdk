@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_begin_syn
 import Library
+import FictionetLayerTcp.Groups.output_Conn_write
 
 /-! # `Conn::write`, the one place proofs read it
 

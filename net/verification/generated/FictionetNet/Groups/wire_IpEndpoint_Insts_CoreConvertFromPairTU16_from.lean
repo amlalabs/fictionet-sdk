@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.wire_IpEndpoint
-@[expose] public section
+public import FictionetNet.Groups.wire_IpEndpoint_new
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,7 +35,7 @@ def wire.IpEndpoint.Insts.CoreConvertFromPairTU16.from
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<(T, u16)> for fictionet_net::wire::IpEndpoint}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpEndpoint.Insts.CoreConvertFromPairTU16 {T : Type _}
   (coreconvertIntoTIpAddressInst : core.convert.Into T wire.IpAddress) :
   core.convert.From wire.IpEndpoint (T × Std.U16) := {

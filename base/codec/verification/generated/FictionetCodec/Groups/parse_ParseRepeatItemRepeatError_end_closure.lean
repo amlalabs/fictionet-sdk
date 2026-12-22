@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_RepeatError
-public import FictionetCodec.Groups.parse_Repeat
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.ParseRepeatItemRepeatError.end.closure (P : Type _) (Clause0_Out :
   Type _) (Clause0_Error : Type _) :=
 Unit
@@ -43,7 +42,7 @@ def
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{impl core::ops::function::FnOnce<(Clause0_Error,), fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}<P, Clause0_Out, Clause0_Error>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
@@ -55,41 +54,5 @@ def
     parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError.call_once
     ParseInst BytewiseInst
 }
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.end
-  {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
-  parse.Parse P Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P)
-  (self : parse.Repeat P) :
-  Result ((core.result.Result Unit (parse.RepeatError Clause0_Error)) ×
-    (parse.Repeat P))
-  := do
-  if self.given
-  then ok (core.result.Result.Ok (), self)
-  else
-    if self.done >= self.count
-    then ok (core.result.Result.Ok (), self)
-    else
-      let (r, t) ← ParseInst.«end» self.part
-      let r1 ←
-        core.result.Result.map_err
-          (parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError
-          ParseInst BytewiseInst) r ()
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        if self.done = 0#usize
-        then ok (core.result.Result.Ok (), { self with part := t })
-        else
-          ok (core.result.Result.Err parse.RepeatError.Cut,
-            { self with part := t })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame (parse.RepeatError Clause0_Error))
-            residual
-        ok (r2, { self with part := t })
 
 end fictionet_codec

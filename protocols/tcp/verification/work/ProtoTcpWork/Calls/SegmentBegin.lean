@@ -1,5 +1,6 @@
 import ProtoTcpWork.Calls.SegmentHeaderSum
 import ProtoTcpWork.Calls.SegmentPutHeader
+import FictionetProtoTcpCounted.segment_begin
 
 /-! # Work of `segment.begin`
 

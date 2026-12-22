@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoUdp.Groups.datagram_refuses_no_checksum
+import all FictionetProtoUdp.Groups.datagram_refuses_no_checksum
 
 /-! # `datagram::refuses_no_checksum`, the one place proofs read it
 

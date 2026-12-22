@@ -10,7 +10,7 @@ public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.wire_IpListenEndpoint
 public import FictionetNet.Groups.net_Net_new_tcp
 public import FictionetNet.Groups.net_Net_connect_row
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

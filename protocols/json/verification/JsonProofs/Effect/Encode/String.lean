@@ -4,6 +4,12 @@ public import FictionetProtoJson.Groups.encode_short_escape
 public import JsonProofs.Record.Encode.Utf8Bytes
 public import JsonProofs.Effect.Encode.Writer
 public import JsonProofs.Effect.Encode.Utf8
+public import FictionetProtoJson.Groups.encode_escaped
+public import FictionetProtoJson.Groups.encode_open
+public import FictionetProtoJson.Groups.encode_string_loop
+import all FictionetProtoJson.Groups.encode_escaped
+import all FictionetProtoJson.Groups.encode_short_escape
+import all FictionetProtoJson.Groups.encode_string_loop
 
 @[expose] public section
 

@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceStreams.Groups.tcp_TcpName
-public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpState
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,197 +44,23 @@ def tcp.TcpStatus.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpStatus}]
     Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def tcp.TcpStatus.Insts.CoreCloneClone : core.clone.Clone tcp.TcpStatus := {
   clone := tcp.TcpStatus.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::Copy for fictionet_interface_streams::tcp::TcpStatus}]
     Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def tcp.TcpStatus.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpStatus := {
   cloneInst := tcp.TcpStatus.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::StructuralPartialEq for fictionet_interface_streams::tcp::TcpStatus}]
     Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def tcp.TcpStatus.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.TcpStatus := {
-}
-
-/-- [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpStatus> for fictionet_interface_streams::tcp::TcpStatus}::eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
-    Visibility: public -/
-def tcp.TcpStatus.Insts.CoreCmpPartialEqTcpStatus.eq
-  (self : tcp.TcpStatus) (other : tcp.TcpStatus) : Result Bool := do
-  if self.closed_here = other.closed_here
-  then
-    if self.closed_there = other.closed_there
-    then
-      if self.local_port = other.local_port
-      then
-        if self.remote_port = other.remote_port
-        then
-          let b ←
-            tcp.TcpState.Insts.CoreCmpPartialEqTcpState.eq self.state
-              other.state
-          if b
-          then
-            if self.ready = other.ready
-            then
-              if self.queued = other.queued
-              then
-                if self.room = other.room
-                then
-                  let b1 ←
-                    fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
-                      self.local_address other.local_address
-                  if b1
-                  then
-                    fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
-                      self.remote_address other.remote_address
-                  else ok false
-                else ok false
-              else ok false
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpStatus> for fictionet_interface_streams::tcp::TcpStatus}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpStatus.Insts.CoreCmpPartialEqTcpStatus : core.cmp.PartialEq
-  tcp.TcpStatus tcp.TcpStatus := {
-  eq := tcp.TcpStatus.Insts.CoreCmpPartialEqTcpStatus.eq
-}
-
-/-- [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpStatus}::assert_fields_are_eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
-    Visibility: public -/
-def tcp.TcpStatus.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tcp.TcpStatus) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpStatus}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpStatus.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpStatus := {
-  partialEqInst := tcp.TcpStatus.Insts.CoreCmpPartialEqTcpStatus
-  assert_fields_are_eq := tcp.TcpStatus.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_interface_streams::tcp::TcpHostAnswer]
-    Source: 'interfaces/streams/src/tcp.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive tcp.TcpHostAnswer where
-| Named : tcp.TcpName → tcp.TcpHostAnswer
-| Taken : tcp.TcpHostAnswer
-| Received : Std.Usize → tcp.TcpHostAnswer
-| Status : tcp.TcpStatus → tcp.TcpHostAnswer
-| Refused : tcp.TcpError → tcp.TcpHostAnswer
-
-/-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpHostAnswer}::clone]:
-    Source: 'interfaces/streams/src/tcp.rs'
-    Visibility: public -/
-def tcp.TcpHostAnswer.Insts.CoreCloneClone.clone
-  (self : tcp.TcpHostAnswer) : Result tcp.TcpHostAnswer := do
-  ok self
-
-/-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpHostAnswer.Insts.CoreCloneClone : core.clone.Clone tcp.TcpHostAnswer
-  := {
-  clone := tcp.TcpHostAnswer.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::Copy for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpHostAnswer.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpHostAnswer
-  := {
-  cloneInst := tcp.TcpHostAnswer.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::StructuralPartialEq for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpHostAnswer.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq tcp.TcpHostAnswer := {
-}
-
-/-- [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpHostAnswer> for fictionet_interface_streams::tcp::TcpHostAnswer}::eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
-    Visibility: public -/
-def tcp.TcpHostAnswer.Insts.CoreCmpPartialEqTcpHostAnswer.eq
-  (self : tcp.TcpHostAnswer) (other : tcp.TcpHostAnswer) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | tcp.TcpHostAnswer.Named __self_0 =>
-      match other with
-      | tcp.TcpHostAnswer.Named __arg1_0 =>
-        tcp.TcpName.Insts.CoreCmpPartialEqTcpName.eq __self_0 __arg1_0
-      | tcp.TcpHostAnswer.Taken => ok true
-      | tcp.TcpHostAnswer.Received _ => ok true
-      | tcp.TcpHostAnswer.Status _ => ok true
-      | tcp.TcpHostAnswer.Refused _ => ok true
-    | tcp.TcpHostAnswer.Taken => ok true
-    | tcp.TcpHostAnswer.Received __self_0 =>
-      match other with
-      | tcp.TcpHostAnswer.Named _ => ok true
-      | tcp.TcpHostAnswer.Taken => ok true
-      | tcp.TcpHostAnswer.Received __arg1_0 =>
-        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
-      | tcp.TcpHostAnswer.Status _ => ok true
-      | tcp.TcpHostAnswer.Refused _ => ok true
-    | tcp.TcpHostAnswer.Status __self_0 =>
-      match other with
-      | tcp.TcpHostAnswer.Named _ => ok true
-      | tcp.TcpHostAnswer.Taken => ok true
-      | tcp.TcpHostAnswer.Received _ => ok true
-      | tcp.TcpHostAnswer.Status __arg1_0 =>
-        tcp.TcpStatus.Insts.CoreCmpPartialEqTcpStatus.eq __self_0 __arg1_0
-      | tcp.TcpHostAnswer.Refused _ => ok true
-    | tcp.TcpHostAnswer.Refused __self_0 =>
-      match other with
-      | tcp.TcpHostAnswer.Named _ => ok true
-      | tcp.TcpHostAnswer.Taken => ok true
-      | tcp.TcpHostAnswer.Received _ => ok true
-      | tcp.TcpHostAnswer.Status _ => ok true
-      | tcp.TcpHostAnswer.Refused __arg1_0 =>
-        tcp.TcpError.Insts.CoreCmpPartialEqTcpError.eq __self_0 __arg1_0
-  else ok false
-
-/-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpHostAnswer> for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpHostAnswer.Insts.CoreCmpPartialEqTcpHostAnswer : core.cmp.PartialEq
-  tcp.TcpHostAnswer tcp.TcpHostAnswer := {
-  eq := tcp.TcpHostAnswer.Insts.CoreCmpPartialEqTcpHostAnswer.eq
-}
-
-/-- [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpHostAnswer}::assert_fields_are_eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
-    Visibility: public -/
-def tcp.TcpHostAnswer.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tcp.TcpHostAnswer) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpHostAnswer.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpHostAnswer := {
-  partialEqInst := tcp.TcpHostAnswer.Insts.CoreCmpPartialEqTcpHostAnswer
-  assert_fields_are_eq :=
-    tcp.TcpHostAnswer.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_interface_streams

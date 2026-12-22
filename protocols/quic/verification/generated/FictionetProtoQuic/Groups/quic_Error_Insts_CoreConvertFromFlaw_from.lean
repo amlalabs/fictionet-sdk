@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoQuic.Groups.quic_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def quic.Error.Insts.CoreConvertFromFlaw.from
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Error}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.Error.Insts.CoreConvertFromFlaw : core.convert.From quic.Error
   fictionet_codec.error.Flaw := {
   «from» := quic.Error.Insts.CoreConvertFromFlaw.from

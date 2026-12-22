@@ -6,7 +6,7 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.NeighbourHint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

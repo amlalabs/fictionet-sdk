@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.AbandonResponse
 public import Http1Engine.Effect.Http1.Close
+import all FictionetEngineHttp1.Groups.rules_Http1_transport_failed_loop
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.transport_failed` -/

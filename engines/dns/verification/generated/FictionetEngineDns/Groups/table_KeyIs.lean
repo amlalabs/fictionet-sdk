@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.table_Test
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::KeyIs]
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def table.KeyIs := Std.U64
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Connection> for fictionet_engine_dns::table::KeyIs}::test]:
@@ -35,7 +35,7 @@ def table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection.test
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Connection> for fictionet_engine_dns::table::KeyIs}]
     Source: 'engines/dns/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection : table.Test
   table.KeyIs Connection := {
   test := table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection.test

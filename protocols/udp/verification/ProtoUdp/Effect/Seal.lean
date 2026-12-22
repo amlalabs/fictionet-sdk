@@ -4,6 +4,8 @@ public import FictionetProtoUdp.Groups.datagram_transmitted
 public import ProtoUdp.Effect.Transmitted
 public import CodecMeaning.Effect.InternetValue
 import Library
+public import FictionetProtoUdp.Groups.datagram_seal
+import all FictionetProtoUdp.Groups.datagram_seal
 
 /-! # `datagram::seal`, the one place proofs read it
 

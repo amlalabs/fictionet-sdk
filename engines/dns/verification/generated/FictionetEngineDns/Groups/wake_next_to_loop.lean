@@ -2,15 +2,14 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-public import FictionetEngineDns.Groups.Open
+public import FictionetEngineDns.Groups.Endpoint_same
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.lookup_sends
+public import FictionetEngineDns.Groups.Pending
+public import FictionetEngineDns.Groups.lookup_is_next
 public import FictionetEngineDns.Groups.lookup_server_count
-public import FictionetEngineDns.Groups.lookup_all_in_round_loop
-public import FictionetEngineDns.Groups.wake_earlier
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -102,41 +101,5 @@ def wake.next_to
     pending.next pending.server_next pending.remaining pending.tcp pending.edns
     pending.udp_size pending.middle_size_tried pending.preferred retry all_in
     remote count 0#usize
-
-/-- [fictionet_engine_dns::wake::opens_wake]: loop 0:
-    Source: 'engines/dns/src/wake.rs' -/
-@[rust_loop]
-def wake.opens_wake_loop
-  {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} (pending : Pending S A)
-  (retry : Std.U32) (opening : Array Open C) (count : Std.Usize)
-  (all_in : Bool) (best : Option Std.U64) («at» : Std.Usize) :
-  Result (Option Std.U64)
-  := do
-  if «at» < count
-  then
-    let best1 ←
-      if «at» < C
-      then
-        do
-        let «open» ← Array.index_usize opening «at»
-        let b ← wake.next_to pending retry all_in «open».remote
-        if b
-        then wake.earlier best «open».deadline
-        else ok best
-      else ok best
-    let at1 ← «at» + 1#usize
-    wake.opens_wake_loop pending retry opening count all_in best1 at1
-  else ok best
-partial_fixpoint
-
-/-- [fictionet_engine_dns::wake::opens_wake]:
-    Source: 'engines/dns/src/wake.rs' -/
-def wake.opens_wake
-  {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} (pending : Pending S A)
-  (retry : Std.U32) (opening : Array Open C) (count : Std.Usize) :
-  Result (Option Std.U64)
-  := do
-  let all_in ← lookup.all_in_round pending retry
-  wake.opens_wake_loop pending retry opening count all_in none 0#usize
 
 end fictionet_engine_dns

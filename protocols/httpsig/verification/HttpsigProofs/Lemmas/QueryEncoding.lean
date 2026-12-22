@@ -5,6 +5,9 @@ public import HttpsigProofs.Lemmas.Copy
 public import HttpsigProofs.Lemmas.Framing
 public import SignatureBase.Query
 public import FictionetProtoHttpsig.Groups.signature_query_parse_hex
+public import FictionetProtoHttpsig.Groups.signature_query_decode_form_loop
+import all FictionetProtoHttpsig.Groups.signature_query_decode_form_loop
+import all FictionetProtoHttpsig.Groups.signature_query_parse_hex
 
 @[expose] public section
 

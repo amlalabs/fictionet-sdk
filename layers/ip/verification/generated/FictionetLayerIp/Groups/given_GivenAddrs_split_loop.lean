@@ -5,11 +5,12 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.ADDRESSES
 public import FictionetLayerIp.Groups.given_GivenCidr
 public import FictionetLayerIp.Groups.given_GivenAddrs
+public import FictionetLayerIp.Groups.given_GivenAddrs_as_slice
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.NO_CIDR4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

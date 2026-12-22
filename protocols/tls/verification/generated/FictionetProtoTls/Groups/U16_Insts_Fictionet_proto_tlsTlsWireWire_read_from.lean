@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_Reader
 public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
+public import FictionetProtoTls.Groups.tls_wire_Reader_u16
 public import FictionetProtoTls.Groups.tls_wire_Writer
 public import FictionetProtoTls.Groups.U16_Insts_Fictionet_proto_tlsTlsWireWire_size
 public import FictionetProtoTls.Groups.U16_Insts_Fictionet_proto_tlsTlsWireWire_write_to
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def U16.Insts.Fictionet_proto_tlsTlsWireWire.read_from
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl fictionet_proto_tls::tls::wire::Wire for u16}]
     Source: 'protocols/tls/src/tls/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def U16.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire Std.U16 := {
   read_from := U16.Insts.Fictionet_proto_tlsTlsWireWire.read_from
   write_to := U16.Insts.Fictionet_proto_tlsTlsWireWire.write_to

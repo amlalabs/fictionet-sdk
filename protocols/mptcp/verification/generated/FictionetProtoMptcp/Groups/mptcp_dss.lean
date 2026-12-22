@@ -7,9 +7,10 @@ public import FictionetProtoMptcp.Groups.mptcp_DSS_MAPPING
 public import FictionetProtoMptcp.Groups.mptcp_DSS_LONG_ACK
 public import FictionetProtoMptcp.Groups.mptcp_DSS_ACK
 public import FictionetProtoMptcp.Groups.mptcp_Error
-public import FictionetProtoMptcp.Groups.mptcp_Sequence
-public import FictionetProtoMptcp.Groups.mptcp_octet
-@[expose] public section
+public import FictionetProtoMptcp.Groups.mptcp_Dss
+public import FictionetProtoMptcp.Groups.mptcp_be_loop
+public import FictionetProtoMptcp.Groups.mptcp_sequence
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

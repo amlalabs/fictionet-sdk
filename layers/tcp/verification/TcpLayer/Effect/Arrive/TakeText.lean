@@ -1,6 +1,8 @@
 import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
+import FictionetLayerTcp.Groups.arrive_Conn_hold_early
+import FictionetLayerTcp.Groups.arrive_Conn_take_text
 
 /-! # `Conn::take_text`, the one place proofs read it
 

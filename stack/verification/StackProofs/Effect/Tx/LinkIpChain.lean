@@ -4,6 +4,8 @@ import FictionetLayerLink.Groups.arrive_ip
 import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerToldNoLesson_told
 import FictionetLayerIp.Groups.cast6
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLearnsNoLesson_learned
+import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_arrive
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
 
 /-! # The Link and IP layers as core's `Chain`, with the stack's memory -/
 

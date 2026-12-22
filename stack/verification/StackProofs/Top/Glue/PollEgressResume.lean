@@ -1,6 +1,8 @@
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import StackProofs.Top.Glue.PollEgressState
+import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
+import FictionetStack.Groups.iface_egress_InterfaceOf_resume_egress_loop
 
 /-! Each completed egress resume is a finite sequence of blocking phases.
 The pending UDP pull takes place before each phase. -/

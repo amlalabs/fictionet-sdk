@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit_DEFAULT
+import all FictionetLayerTcp.Groups.conn_ChallengeLimit_DEFAULT
 
 /-! # `ChallengeLimit::DEFAULT`, the one place proofs read it
 

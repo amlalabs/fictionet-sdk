@@ -1,6 +1,8 @@
 import ProtoTcpWork.Calls.SegmentBegin
 import ProtoTcpWork.Calls.SegmentSeal
 import IpWork.ChecksumV6
+import FictionetProtoTcp.Groups.segment_write
+import FictionetProtoTcpCounted.segment_write
 
 /-! # Work of `segment.write`
 

@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
+import all FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 
 /-! # `Conn::time_wait_due`, the one place proofs read it
 

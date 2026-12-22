@@ -2,11 +2,13 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.duration_of
 public import FictionetEngineDhcp.Groups.server_select_Context
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public import FictionetEngineDhcp.Groups.server_request_Request_requests_loop
-public import FictionetEngineDhcp.Groups.server_select_word_of
-@[expose] public section
+public import FictionetEngineDhcp.Groups.server_select_choice
+public import FictionetEngineDhcp.Groups.server_select_pick_word
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

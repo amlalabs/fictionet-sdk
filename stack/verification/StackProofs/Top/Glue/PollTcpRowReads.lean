@@ -3,6 +3,7 @@ import FictionetLayerTcp.Groups.stream_read_empty_at
 import TcpLayer.Effect.User.Receive
 import TcpLayer.Effect.Tcp.TcpErrorOf
 import Library
+import FictionetLayerTcp.Groups.stream_Tcp_row_ready
 
 /-! # What the reads of one TCP row answer -/
 

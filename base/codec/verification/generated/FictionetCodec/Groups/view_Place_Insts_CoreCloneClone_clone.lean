@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def view.Place.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Place<'a>}]
     Source: 'base/codec/src/view.rs' -/
-@[reducible]
+@[expose, reducible]
 def view.Place.Insts.CoreCloneClone : core.clone.Clone view.Place := {
   clone := view.Place.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::marker::Copy for fictionet_codec::view::Place<'a>}]
     Source: 'base/codec/src/view.rs' -/
-@[reducible]
+@[expose, reducible]
 def view.Place.Insts.CoreMarkerCopy : core.marker.Copy view.Place := {
   cloneInst := view.Place.Insts.CoreCloneClone
 }

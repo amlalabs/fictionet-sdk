@@ -1,6 +1,17 @@
 module
 
 public import ByteStreamProofs.Lemmas.PipeMemory
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_command
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_command_room
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_room
+import all FictionetInterfaceByteStream.Groups.pipe_Pipe
+import all FictionetInterfaceByteStream.Groups.pipe_Pipe_command
+import all FictionetInterfaceByteStream.Groups.pipe_Pipe_command_room
+import all FictionetInterfaceByteStream.Groups.pipe_Pipe_control
+import all FictionetInterfaceByteStream.Groups.pipe_Pipe_fail
+import all FictionetInterfaceByteStream.Groups.pipe_Pipe_give
+import all FictionetInterfaceByteStream.Groups.pipe_Pipe_holds
+import all FictionetInterfaceByteStream.Groups.pipe_Pipe_take
 
 @[expose] public section
 

@@ -9,6 +9,8 @@ import CodecWork.Blocks
 import IpWork.V4TimeoutCapacity
 import FictionetLayerIpCounted.v4_icmp
 import FictionetLayerIpCounted.v4_reply_target_forbidden_loop
+import FictionetLayerIpCounted.v4_deliver
+import FictionetLayerIpCounted.v4_echo
 
 /-! # Work composition from checked storage bounds -/
 

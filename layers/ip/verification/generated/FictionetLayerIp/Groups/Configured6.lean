@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,21 +43,21 @@ def Configured6.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Configured6}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Configured6.Insts.CoreCloneClone : core.clone.Clone Configured6 := {
   clone := Configured6.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::Copy for fictionet_layer_ip::Configured6}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Configured6.Insts.CoreMarkerCopy : core.marker.Copy Configured6 := {
   cloneInst := Configured6.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::Configured6}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Configured6.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Configured6 := {
 }

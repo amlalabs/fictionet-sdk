@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::default::Default for fictionet_stack::sockets::ListenEndpoint}]
     Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.ListenEndpoint.Insts.CoreDefaultDefault : core.default.Default
   sockets.ListenEndpoint := {
   default := sockets.ListenEndpoint.Insts.CoreDefaultDefault.default

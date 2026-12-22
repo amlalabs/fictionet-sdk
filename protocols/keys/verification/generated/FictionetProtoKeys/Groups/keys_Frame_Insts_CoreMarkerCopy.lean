@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Frame
 public import FictionetProtoKeys.Groups.keys_Frame_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_keys
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Frame}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Frame.Insts.CoreMarkerCopy : core.marker.Copy keys.Frame := {
   cloneInst := keys.Frame.Insts.CoreCloneClone
 }

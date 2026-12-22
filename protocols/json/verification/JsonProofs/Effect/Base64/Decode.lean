@@ -10,6 +10,12 @@ public import FictionetProtoJson.Groups.base64_encode_loop
 import all FictionetProtoJson.Groups.base64_decode_group
 import all FictionetProtoJson.Groups.base64_decode_tail
 import all FictionetProtoJson.Groups.base64_encode_loop
+public import FictionetProtoJson.Groups.base64_decode_groups_loop
+public import FictionetProtoJson.Groups.base64_decode
+import all FictionetProtoJson.Groups.base64_decode
+import all FictionetProtoJson.Groups.base64_decode_blocks_loop
+import all FictionetProtoJson.Groups.base64_decode_groups_loop
+import all FictionetProtoJson.Groups.base64_decode_start
 
 @[expose] public section
 

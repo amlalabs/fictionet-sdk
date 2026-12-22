@@ -3,6 +3,10 @@ module
 public import HttpsigProofs.Lemmas.DisplayString
 import all HttpsigProofs.Lemmas.DisplayString
 import all Init.Data.String.Decode
+import all FictionetProtoHttpsig.Groups.sf_payload_Utf8
+import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_advance
+import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_leading
+import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_set_leading
 
 @[expose] public section
 

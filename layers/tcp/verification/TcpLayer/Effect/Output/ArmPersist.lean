@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 import TcpLayer.Effect.Output.Waits
 import Library
+import FictionetLayerTcp.Groups.output_Conn_arm_persist
 
 /-! # `Conn::arm_persist`, the one place proofs read it
 

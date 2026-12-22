@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def IcmpMessage.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IcmpMessage}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def IcmpMessage.Insts.CoreCloneClone : core.clone.Clone IcmpMessage := {
   clone := IcmpMessage.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::IcmpMessage}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def IcmpMessage.Insts.CoreMarkerCopy : core.marker.Copy IcmpMessage := {
   cloneInst := IcmpMessage.Insts.CoreCloneClone
 }

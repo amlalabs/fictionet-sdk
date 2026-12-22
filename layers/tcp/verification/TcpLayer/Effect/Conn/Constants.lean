@@ -1,6 +1,25 @@
 module
 
 public import FictionetLayerTcp
+import all FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+import all FictionetLayerTcp.Groups.conn_COLD_IW
+import all FictionetLayerTcp.Groups.conn_COLD_LIMITED
+import all FictionetLayerTcp.Groups.conn_COLD_RX
+import all FictionetLayerTcp.Groups.conn_COLD_TX
+import all FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
+import all FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
+import all FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
+import all FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
+import all FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+import all FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
+import all FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
+import all FictionetLayerTcp.Groups.conn_MSL_MS
+import all FictionetLayerTcp.Groups.conn_MSS_V4
+import all FictionetLayerTcp.Groups.conn_MSS_V6
+import all FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
+import all FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MS
+import all FictionetLayerTcp.Groups.conn_TCP_KEEPALIVE_INTVL_MS
+import all FictionetLayerTcp.Groups.conn_TCP_KEEPALIVE_PROBES
 
 @[expose] public section
 

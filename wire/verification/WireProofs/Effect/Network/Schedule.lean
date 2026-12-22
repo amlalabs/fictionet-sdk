@@ -3,6 +3,7 @@ module
 public import WireProofs.Effect.Network.Accessors
 public import WireProofs.Effect.Heap.Ops
 public import WireProofs.Effect.Ranked.Ops
+import all FictionetNetwork.Groups.Network_schedule
 
 @[expose] public section
 

@@ -1,6 +1,7 @@
 import IpWork.ExpiryCapacity
 import IpWork.ReassemblyScans
 import FictionetLayerIpCounted.reasm_same_key
+import FictionetLayerIpCounted.Ip_expire_key
 
 /-! # Work of storage lookup followed by one maintenance operation -/
 

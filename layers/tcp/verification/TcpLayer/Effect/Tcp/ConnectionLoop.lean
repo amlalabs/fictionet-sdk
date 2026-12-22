@@ -1,6 +1,8 @@
 import FictionetLayerTcp.Groups.bound_to
 import CoreProofs.Lemmas.Loop.For
 import Library
+import FictionetLayerTcp.Groups.Tcp_connection_loop
+import FictionetLayerTcp.Groups.matches_row
 
 /-! Read one iteration of `Tcp.connection_loop` through its translation. -/
 

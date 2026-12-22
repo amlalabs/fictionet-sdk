@@ -1,6 +1,7 @@
 module
 
 public import HpackProofs.Lemmas.Decode
+import all FictionetProtoHpack.Groups.decoder_Limits_wide
 
 @[expose] public section
 

@@ -6,7 +6,7 @@ public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_Key_EMPTY
 public import FictionetEngineDhcp.Groups.server_Hardware_EMPTY
 public import FictionetEngineDhcp.Groups.server_Params_EMPTY
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

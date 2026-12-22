@@ -3,6 +3,21 @@ module
 public import FictionetCore
 public import Table
 public import QueueFacts
+import all FictionetCore.Groups.queue_Queue
+import all FictionetCore.Groups.queue_Queue_Insts_CoreDefaultDefault_default
+import all FictionetCore.Groups.queue_Queue_back
+import all FictionetCore.Groups.queue_Queue_commit
+import all FictionetCore.Groups.queue_Queue_discard
+import all FictionetCore.Groups.queue_Queue_front
+import all FictionetCore.Groups.queue_Queue_front_mut
+import all FictionetCore.Groups.queue_Queue_get
+import all FictionetCore.Groups.queue_Queue_impl_len
+import all FictionetCore.Groups.queue_Queue_is_empty
+import all FictionetCore.Groups.queue_Queue_move_to_back_loop_body
+import all FictionetCore.Groups.queue_Queue_new
+import all FictionetCore.Groups.queue_Queue_pop
+import all FictionetCore.Groups.queue_Queue_push
+import FictionetCore.Groups.queue_Queue_new_closure_Insts_CoreOpsFunctionFnOnceTupleUsizeOption_call_once
 
 @[expose] public section
 

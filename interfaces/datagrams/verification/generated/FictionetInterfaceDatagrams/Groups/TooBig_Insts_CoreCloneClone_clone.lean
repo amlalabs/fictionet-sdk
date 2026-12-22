@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.TooBig
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +27,14 @@ def TooBig.Insts.CoreCloneClone.clone (self : TooBig) : Result TooBig := do
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::TooBig}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def TooBig.Insts.CoreCloneClone : core.clone.Clone TooBig := {
   clone := TooBig.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::TooBig}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def TooBig.Insts.CoreMarkerCopy : core.marker.Copy TooBig := {
   cloneInst := TooBig.Insts.CoreCloneClone
 }

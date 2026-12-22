@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_Refusal
 public import FictionetProtoHuffman.Groups.huffman_padding
 public import FictionetProtoHuffman.Groups.huffman_put_nibble
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -59,7 +59,7 @@ partial_fixpoint
 /-- [fictionet_proto_huffman::huffman::decode_into]:
     Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def huffman.decode_into
   (coded : Slice Std.U8) («to» : Slice Std.U8) :
   Result ((core.result.Result Std.Usize huffman.Refusal) × (Slice Std.U8))

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoQuic.Groups.quic_wire_Octets
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def quic.wire.Octets.Insts.CoreCmpPartialEqOctets.eq
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::wire::Octets> for fictionet_proto_quic::quic::wire::Octets}]
     Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.wire.Octets.Insts.CoreCmpPartialEqOctets : core.cmp.PartialEq
   quic.wire.Octets quic.wire.Octets := {
   eq := quic.wire.Octets.Insts.CoreCmpPartialEqOctets.eq

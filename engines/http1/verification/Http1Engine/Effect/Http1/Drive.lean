@@ -5,6 +5,7 @@ public import Http1Engine.Effect.Http1.FinishServer
 public import Http1Engine.Effect.Http1.Timeout
 public import Http1Engine.Effect.Http1.SendError
 public import Http1Engine.Effect.Http1.ContinueNow
+import all FictionetEngineHttp1.Groups.rules_Http1_drive
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.drive` -/

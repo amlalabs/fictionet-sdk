@@ -2,6 +2,8 @@ module
 
 public import FictionetLayerTcp.Groups.assemble_reached_loop
 import Library
+public import FictionetLayerTcp.Groups.assemble_Runs_reached
+import all FictionetLayerTcp.Groups.assemble_Runs_reached
 
 @[expose] public section
 

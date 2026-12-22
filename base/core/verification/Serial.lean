@@ -4,6 +4,17 @@ public import FictionetCore
 public import Table
 public import SerialArithmetic
 public import SerialFacts
+import all FictionetCore.Groups.serial_add
+import all FictionetCore.Groups.serial_compare
+import all FictionetCore.Groups.serial_decode_next
+import all FictionetCore.Groups.serial_distance
+import all FictionetCore.Groups.serial_in_window
+import all FictionetCore.Groups.serial_modulus
+import all FictionetCore.Groups.serial_packet_window
+import all FictionetCore.Groups.serial_quic_decode
+import all FictionetCore.Groups.serial_quic_truncate
+import all FictionetCore.Groups.serial_signed_distance
+import all FictionetCore.Groups.serial_wrap_add
 
 @[expose] public section
 

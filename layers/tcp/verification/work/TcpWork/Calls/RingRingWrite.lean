@@ -1,5 +1,6 @@
 import FictionetLayerTcpCounted.ring_wrap
 import CoreProofs.Lemmas.CountedBound
+import FictionetLayerTcpCounted.ring_Ring_write
 
 /-! # The work of `ring.Ring.write`
 

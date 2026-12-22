@@ -1,6 +1,10 @@
 module
 
 public import WireProofs.Effect.Ranked.Order
+import all FictionetNetwork.Groups.heap_Ranked_clear
+import all FictionetNetwork.Groups.heap_Ranked_least
+import all FictionetNetwork.Groups.heap_Ranked_place
+import all FictionetNetwork.Groups.heap_Ranked_set
 
 @[expose] public section
 

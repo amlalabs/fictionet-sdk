@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_Limits
-public import FictionetProtoHttp1.Groups.http1_decoder_max_start
-public import FictionetProtoHttp1.Groups.http1_decoder_max_response
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,51 +27,5 @@ def http1.decoder.client_head
   match o with
   | none => ok none
   | some sum => ok (Usize.checked_add sum 9#usize)
-
-/-- [fictionet_proto_http1::http1::decoder::fits]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
-def http1.decoder.fits
-  (limits : http1.head.Limits) (head : Std.Usize) (lines : Std.Usize)
-  (server : Bool) :
-  Result Bool
-  := do
-  let o ← http1.decoder.max_start limits
-  match o with
-  | none => ok false
-  | some start =>
-    let (limits1, «section») ←
-      if server
-      then ok (limits, limits.max_header)
-      else
-        do
-        let section1 ← http1.decoder.max_response limits
-        ok (limits, section1)
-    let o1 ← lift (Usize.checked_add start limits1.max_header)
-    let whole ←
-      match o1 with
-      | none => ok none
-      | some sum => ok (Usize.checked_add sum 9#usize)
-    let response ←
-      if server
-      then ok (some 0#usize)
-      else http1.decoder.client_head limits1
-    let trailer ← lift (Usize.checked_add limits1.max_trailer 2#usize)
-    let rows ← lift (Usize.checked_mul lines 3#usize)
-    match whole with
-    | none => ok false
-    | some whole1 =>
-      match response with
-      | none => ok false
-      | some response1 =>
-        match trailer with
-        | none => ok false
-        | some trailer1 =>
-          match rows with
-          | none => ok false
-          | some rows1 =>
-            let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-            ok ((((((whole1 <= head) && (response1 <= head)) && (trailer1 <=
-              head)) && (head <= i)) && («section» < rows1)) &&
-              (limits1.max_trailer < rows1))
 
 end fictionet_proto_http1

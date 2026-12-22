@@ -2,6 +2,7 @@ module
 
 public import JoseProofs.Effect.VerifyCompact
 public import JoseProofs.Effect.Claims
+import all FictionetProtoJose.Groups.jwt_verify_compact_jwt
 
 /-!
 # Effect lemmas for `jwt.verify_compact_jwt`

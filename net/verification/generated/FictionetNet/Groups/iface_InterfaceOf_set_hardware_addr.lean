@@ -6,7 +6,7 @@ public import FictionetStack.Groups.iface_InterfaceOf_stack_mut
 public import FictionetNet.Groups.wire_EthernetAddress
 public import FictionetNet.Groups.iface_HardwareAddrRefused
 public import FictionetNet.Groups.iface_InterfaceOf
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

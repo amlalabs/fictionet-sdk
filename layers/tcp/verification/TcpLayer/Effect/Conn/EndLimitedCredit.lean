@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_end_limited_credit
+import all FictionetLayerTcp.Groups.conn_Conn_end_limited_credit
 
 /-! # `Conn::end_limited_credit`, the one place proofs read it
 

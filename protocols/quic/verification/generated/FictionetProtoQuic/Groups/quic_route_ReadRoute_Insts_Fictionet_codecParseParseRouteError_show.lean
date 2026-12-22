@@ -7,7 +7,7 @@ public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetProtoQuic.Groups.quic_route_Route
 public import FictionetProtoQuic.Groups.quic_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

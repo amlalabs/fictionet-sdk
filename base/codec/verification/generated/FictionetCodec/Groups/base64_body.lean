@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_byte_at
-@[expose] public section
+public import FictionetCodec.Groups.parse_last_byte
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

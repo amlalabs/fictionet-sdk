@@ -1,5 +1,8 @@
 import FictionetLayerTcp.Groups.Tcp_take_general_with_mtu
 import TcpLayer.Lemmas.Scoreboard
+import FictionetLayerTcp.Groups.Tcp_take_cookie_ack
+import FictionetLayerTcp.Groups.Tcp_take_with_ce
+import FictionetLayerTcp.Groups.Tcp_take_with_mtu
 
 /-! # `Tcp::take_with_mtu`, the one place proofs read it
 

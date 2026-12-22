@@ -4,6 +4,7 @@ import TcpWork.Calls.AssembleRunsReached
 import TcpWork.Keeps.AssembleRunsReached
 import TcpWork.Keeps.ConnConnRefreshColdMask
 import TcpWork.Keeps.ArriveConnArriveFin
+import FictionetLayerTcpCounted.arrive_Conn_join_early_held
 
 /-! # What `arrive.Conn.join_early_held` keeps of the row's tables -/
 

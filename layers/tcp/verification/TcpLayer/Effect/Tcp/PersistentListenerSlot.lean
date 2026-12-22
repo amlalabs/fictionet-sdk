@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.bound_to_peer
 import CoreProofs.Lemmas.Loop.For
 import Library
+import FictionetLayerTcp.Groups.Tcp_persistent_listener_slot_loop
 
 /-! # `Tcp::persistent_listener_slot`, the one place proofs read it
 

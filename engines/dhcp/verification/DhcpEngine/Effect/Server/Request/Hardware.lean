@@ -1,6 +1,7 @@
 import FictionetEngineDhcp.Groups.server_Hardware_EMPTY
 import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Effect.Client.Base
+import FictionetEngineDhcp.Groups.server_request_Request_hardware
 
 /-! # `request::Request::hardware`, the one place proofs read it
 

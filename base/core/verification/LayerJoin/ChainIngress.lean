@@ -3,6 +3,18 @@ public import FictionetCore
 public import LayerRfc
 public import LayerRfc.Resolution
 public import LayerDeferred
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerHolds_release
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_forward_refusal
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_arrive
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_held
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_held_refused
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_pull
+import all FictionetCore.Groups.layer_arrive_through
+import all FictionetCore.Groups.layer_held_through
+import all FictionetCore.Groups.layer_pull_through
+import all FictionetCore.Groups.layer_pulled_up
+import all FictionetCore.Groups.layer_teach
+import all FictionetCore.Groups.layer_up_through
 @[expose] public section
 
 /-! # Layers of calls joined: `Chain` and `Pair`

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Permitted
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +41,7 @@ def segment.Outgoing.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Outgoing}]
     Source: 'protocols/tcp/src/segment.rs' -/
-@[reducible]
+@[expose, reducible]
 def segment.Outgoing.Insts.CoreCloneClone : core.clone.Clone segment.Outgoing
   := {
   clone := segment.Outgoing.Insts.CoreCloneClone.clone
@@ -49,7 +49,7 @@ def segment.Outgoing.Insts.CoreCloneClone : core.clone.Clone segment.Outgoing
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::Outgoing}]
     Source: 'protocols/tcp/src/segment.rs' -/
-@[reducible]
+@[expose, reducible]
 def segment.Outgoing.Insts.CoreMarkerCopy : core.marker.Copy segment.Outgoing
   := {
   cloneInst := segment.Outgoing.Insts.CoreCloneClone

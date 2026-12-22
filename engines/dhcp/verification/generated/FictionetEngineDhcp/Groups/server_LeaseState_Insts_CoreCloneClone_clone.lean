@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_LeaseState
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def server.LeaseState.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::LeaseState}]
     Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.LeaseState.Insts.CoreCloneClone : core.clone.Clone server.LeaseState
   := {
   clone := server.LeaseState.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def server.LeaseState.Insts.CoreCloneClone : core.clone.Clone server.LeaseState
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::LeaseState}]
     Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.LeaseState.Insts.CoreMarkerCopy : core.marker.Copy server.LeaseState
   := {
   cloneInst := server.LeaseState.Insts.CoreCloneClone

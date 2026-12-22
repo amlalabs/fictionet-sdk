@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_SvcParams
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def dns_message.SvcParams.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::SvcParams}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.SvcParams.Insts.CoreCloneClone : core.clone.Clone
   dns_message.SvcParams := {
   clone := dns_message.SvcParams.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def dns_message.SvcParams.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::Copy for fictionet_proto_dns::dns_message::SvcParams}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.SvcParams.Insts.CoreMarkerCopy : core.marker.Copy
   dns_message.SvcParams := {
   cloneInst := dns_message.SvcParams.Insts.CoreCloneClone

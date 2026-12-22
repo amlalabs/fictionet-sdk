@@ -3,6 +3,7 @@ import FictionetLayerLinkCounted.discovery_Link_drop_owed_na_to_loop
 import FictionetLayerLinkCounted.elapsed
 import LinkWork.Ring
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerLinkCounted.discovery_Link_expire_anycast_owed_loop
 
 /-! # Bounds of scans that can remove an entry
 

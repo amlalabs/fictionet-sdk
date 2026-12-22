@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def parse.Span.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Span}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Span.Insts.CoreCmpEq : core.cmp.Eq parse.Span := {
   partialEqInst := parse.Span.Insts.CoreCmpPartialEqSpan
   assert_fields_are_eq := parse.Span.Insts.CoreCmpEq.assert_fields_are_eq

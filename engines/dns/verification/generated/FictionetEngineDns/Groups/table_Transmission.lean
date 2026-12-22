@@ -2,12 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
+public import FictionetEngineDns.Groups.Route_same
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,43 +40,10 @@ def table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::table::Transmission}]
     Source: 'engines/dns/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt : table.Test
   table.Transmission Attempt := {
   test := table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
 }
-
-/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::table::Transmission}::test]:
-    Source: 'engines/dns/src/table.rs'
-    Visibility: public -/
-def table.Transmission.Insts.Fictionet_engine_dnsTableTestPending.test
-  {S : Std.Usize} {A : Std.Usize} (self : table.Transmission)
-  (row : Pending S A) :
-  Result Bool
-  := do
-  table.any table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt
-    row.attempts row.attempt_count self
-
-/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::table::Transmission}]
-    Source: 'engines/dns/src/table.rs' -/
-@[reducible]
-def table.Transmission.Insts.Fictionet_engine_dnsTableTestPending (S :
-  Std.Usize) (A : Std.Usize) : table.Test table.Transmission (Pending S A) := {
-  test := table.Transmission.Insts.Fictionet_engine_dnsTableTestPending.test
-}
-
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::fresh]:
-    Source: 'engines/dns/src/tick.rs' -/
-def tick.Dns.fresh
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (route : Route) (id : Std.U16) :
-  Result Bool
-  := do
-  let b ←
-    slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
-      (table.Transmission.Insts.Fictionet_engine_dnsTableTestPending S A)
-      self.lookups { route, id }
-  ok (¬ b)
 
 end fictionet_engine_dns

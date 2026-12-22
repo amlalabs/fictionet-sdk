@@ -8,6 +8,11 @@ import StackProofs.Effect.Stack.DrainLinkUpLoop
 import FictionetStack.Groups.sockets_tcp_icmp_message
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 import FictionetStack.Groups.sockets_udp_UdpSockets_note_error
+import FictionetStack.Groups.sockets_tcp_TcpSockets_keep_report
+import FictionetStack.Groups.sockets_tcp_TcpSockets_keep_reports_loop
+import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_one
+import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_reports
+import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
 
 /-! Extract finite `Tcp.pull` / `Udp.pull` traces from succeeding typed socket
 drains (`pull_reports`, `pull_all`), preserve `too_big`, and rule out

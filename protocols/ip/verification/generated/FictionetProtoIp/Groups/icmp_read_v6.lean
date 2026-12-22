@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Family
 public import FictionetProtoIp.Groups.icmp_Error
 public import FictionetProtoIp.Groups.icmp_Header
-public import FictionetProtoIp.Groups.icmp_next_hop_mtu
-public import FictionetProtoIp.Groups.icmp_quads
-@[expose] public section
+public import FictionetProtoIp.Groups.icmp_read
+public import FictionetProtoIp.Groups.icmp_checksum6
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

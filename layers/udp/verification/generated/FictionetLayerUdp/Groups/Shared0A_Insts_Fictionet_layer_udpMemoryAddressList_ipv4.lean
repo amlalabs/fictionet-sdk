@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.Shared0A_Insts_Fictionet_layer_udpMemoryAddressList_any_ip
 public import FictionetLayerUdp.Groups.Shared0A_Insts_Fictionet_layer_udpMemoryAddressList_ipv6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def Shared0A.Insts.Fictionet_layer_udpMemoryAddressList.ipv4
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl fictionet_layer_udp::memory::AddressList for &'_0 A}]
     Source: 'layers/udp/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def Shared0A.Insts.Fictionet_layer_udpMemoryAddressList {A : Type _}
   (AddressListInst : memory.AddressList A) : memory.AddressList A := {
   ipv4 := Shared0A.Insts.Fictionet_layer_udpMemoryAddressList.ipv4

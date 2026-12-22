@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.ArpOut
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +27,14 @@ def ArpOut.Insts.CoreCloneClone.clone (self : ArpOut) : Result ArpOut := do
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::ArpOut}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def ArpOut.Insts.CoreCloneClone : core.clone.Clone ArpOut := {
   clone := ArpOut.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::marker::Copy for fictionet_layer_link::ArpOut}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def ArpOut.Insts.CoreMarkerCopy : core.marker.Copy ArpOut := {
   cloneInst := ArpOut.Insts.CoreCloneClone
 }

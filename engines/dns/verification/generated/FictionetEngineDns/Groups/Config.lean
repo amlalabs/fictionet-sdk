@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Address
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -51,7 +51,7 @@ def Config.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Config<P, X>}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Config.Insts.CoreCloneClone (P : Std.Usize) (X : Std.Usize) :
   core.clone.Clone (Config P X) := {
   clone := Config.Insts.CoreCloneClone.clone
@@ -59,7 +59,7 @@ def Config.Insts.CoreCloneClone (P : Std.Usize) (X : Std.Usize) :
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Config<P, X>}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Config.Insts.CoreMarkerCopy (P : Std.Usize) (X : Std.Usize) :
   core.marker.Copy (Config P X) := {
   cloneInst := Config.Insts.CoreCloneClone P X

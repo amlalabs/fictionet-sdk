@@ -5,16 +5,18 @@ public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.connection_RequestTraits
-public import FictionetEngineHttp1.Groups.connection_Rules
+public import FictionetEngineHttp1.Groups.connection_Rules_impl_first
+public import FictionetEngineHttp1.Groups.connection_Rules_final_allowed
+public import FictionetEngineHttp1.Groups.connection_Rules_final_sent
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_ConnectionOptions
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_resume_after_connect
-public import FictionetEngineHttp1.Groups.rules_empty_body
+public import FictionetEngineHttp1.Groups.rules_Http1_start_response
 public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
 public import FictionetEngineHttp1.Groups.rules_ResponseMessage
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

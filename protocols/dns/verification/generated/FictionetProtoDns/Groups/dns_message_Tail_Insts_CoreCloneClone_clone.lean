@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Tail
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def dns_message.Tail.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Tail}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Tail.Insts.CoreCloneClone : core.clone.Clone dns_message.Tail
   := {
   clone := dns_message.Tail.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def dns_message.Tail.Insts.CoreCloneClone : core.clone.Clone dns_message.Tail
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::Copy for fictionet_proto_dns::dns_message::Tail}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Tail.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Tail
   := {
   cloneInst := dns_message.Tail.Insts.CoreCloneClone

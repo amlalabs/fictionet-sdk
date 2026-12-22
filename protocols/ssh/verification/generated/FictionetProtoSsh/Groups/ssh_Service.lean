@@ -2,12 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_put
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,82 +34,23 @@ def ssh.Service.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Service}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Service.Insts.CoreCloneClone : core.clone.Clone ssh.Service := {
   clone := ssh.Service.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Service}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Service.Insts.CoreMarkerCopy : core.marker.Copy ssh.Service := {
   cloneInst := ssh.Service.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Service}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Service.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Service := {
 }
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Service> for fictionet_proto_ssh::ssh::Service}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Service.Insts.CoreCmpPartialEqService.eq
-  (self : ssh.Service) (other : ssh.Service) : Result Bool := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.name other.name
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Service> for fictionet_proto_ssh::ssh::Service}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-impl_def ssh.Service.Insts.CoreCmpPartialEqService : core.cmp.PartialEq
-  ssh.Service ssh.Service := {
-  eq := ssh.Service.Insts.CoreCmpPartialEqService.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.Service.Insts.CoreCmpPartialEqService
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Service}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Service.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.Service) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Service}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Service.Insts.CoreCmpEq : core.cmp.Eq ssh.Service := {
-  partialEqInst := ssh.Service.Insts.CoreCmpPartialEqService
-  assert_fields_are_eq := ssh.Service.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Service}::parse]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Service.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh.Service × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh.field source «at» ssh.Content.Name
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let («name», at1) := val
-    ok (core.result.Result.Ok ({ «name» }, at1))
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh.Service × Std.Usize) (core.convert.FromSame ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Service}::write]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Service.write
-  (self : ssh.Service) (input : Slice Std.U8) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  ssh.put_field input self.name out «at» ssh.Content.Name
 
 end fictionet_proto_ssh

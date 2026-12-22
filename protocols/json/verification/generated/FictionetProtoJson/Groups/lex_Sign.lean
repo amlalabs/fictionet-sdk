@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoJson.Groups.Spelling
 public import FictionetProtoJson.Groups.lex_Magnitude
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

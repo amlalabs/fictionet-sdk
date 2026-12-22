@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.siphash_State
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_core
 /-- Trait implementation: [fictionet_core::siphash::{impl core::marker::StructuralPartialEq for fictionet_core::siphash::State}]
     Source: 'base/core/src/siphash.rs' -/
-@[reducible]
+@[expose, reducible]
 def siphash.State.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq siphash.State := {
 }

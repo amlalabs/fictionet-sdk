@@ -1,6 +1,20 @@
 module
 
 public import FictionetCore
+import all FictionetCore.Groups.table_Table
+import all FictionetCore.Groups.table_Table_Insts_CoreDefaultDefault_default
+import all FictionetCore.Groups.table_Table_find_loop_body
+import all FictionetCore.Groups.table_Table_fold_loop_body
+import all FictionetCore.Groups.table_Table_from_rows
+import all FictionetCore.Groups.table_Table_get
+import all FictionetCore.Groups.table_Table_get_mut
+import all FictionetCore.Groups.table_Table_insert
+import all FictionetCore.Groups.table_Table_key
+import all FictionetCore.Groups.table_Table_remove
+import all FictionetCore.Groups.table_Table_vacant_loop_body
+import FictionetCore.Groups.table_Table_new
+import FictionetCore.Groups.table_Table_new_closure_Insts_CoreOpsFunctionFnOnceTupleUsizeOptionPair_call_once
+import all FictionetCore.Groups.table_Table_new
 
 @[expose] public section
 

@@ -2,6 +2,7 @@ import FictionetStack.Groups.next_config_gen
 import LinkLayer.Effect.Decide
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Top.Glue.PollConfigGenCount
+import FictionetStack.Groups.Stack_copied
 
 open Aeneas Aeneas.Std Result fictionet_stack
 

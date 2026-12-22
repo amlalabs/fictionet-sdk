@@ -3,6 +3,7 @@ public import Http1Engine.Effect.Http1.Active
 public import Http1Engine.Effect.Http1.HalfClose
 public import Http1Engine.Effect.Http1.FinishClosure
 public import Http1Engine.Effect.Http1.HandOver
+import all FictionetEngineHttp1.Groups.rules_Http1_finish_sending
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.finish_sending` -/

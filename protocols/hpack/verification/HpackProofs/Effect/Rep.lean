@@ -1,6 +1,12 @@
 module
 
 public import HpackProofs.Lemmas.Rep
+import all FictionetProtoHpack.Groups.decoder_Decoder_indexed
+import all FictionetProtoHpack.Groups.decoder_Decoder_literal
+import all FictionetProtoHpack.Groups.decoder_Decoder_name
+import all FictionetProtoHpack.Groups.decoder_Decoder_representation
+import all FictionetProtoHpack.Groups.decoder_Decoder_size_update
+import all FictionetProtoHpack.Groups.decoder_meets
 
 @[expose] public section
 

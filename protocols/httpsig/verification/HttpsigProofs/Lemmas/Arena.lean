@@ -3,6 +3,9 @@ module
 public import HttpsigProofs.Lemmas.Interface
 public import FictionetProtoHttpsig.Groups.sf_Reader_push
 public import FictionetProtoHttpsig.Groups.sf_Span_of
+import all FictionetProtoHttpsig.Groups.sf_Error
+import all FictionetProtoHttpsig.Groups.sf_Reader_push
+import all FictionetProtoHttpsig.Groups.sf_Span_of
 
 @[expose] public section
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.flight_Flight_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::flight::{impl core::clone::Clone for fictionet_layer_tcp::flight::Flight<E>}]
     Source: 'layers/tcp/src/flight.rs' -/
-@[reducible]
+@[expose, reducible]
 def flight.Flight.Insts.CoreCloneClone {E : Type _} (corecloneCloneInst :
   core.clone.Clone E) : core.clone.Clone (flight.Flight E) := {
   clone := flight.Flight.Insts.CoreCloneClone.clone corecloneCloneInst

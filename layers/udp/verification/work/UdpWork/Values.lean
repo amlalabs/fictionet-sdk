@@ -3,6 +3,9 @@ import UdpLayer.Effect.QueuePop
 import FictionetLayerUdpCounted.Udp_refuse
 import UdpLayer.Inv.Sim
 import CoreProofs.Lemmas.CountedBound
+import FictionetLayerUdpCounted.Queue_pop
+import FictionetLayerUdpCounted.Udp_drop_unfit_loop
+import FictionetLayerUdpCounted.Udp_set_sizes
 
 /-! # What `Queue.pop` and `refuse` leave
 

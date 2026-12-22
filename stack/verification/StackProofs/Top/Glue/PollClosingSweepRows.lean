@@ -5,6 +5,8 @@ import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Top.Glue.PollClosingSweepSettle
 import StackProofs.Top.Glue.PollTcpWakeRows
 import TcpLayer.Lemmas.Close.ReportDrain
+import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
+import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
 
 /-! Row-agreement coupling for `sockets.tcp.TcpSockets.{pull_reports,
 sweep_leaving, settle_pending}` and closing wake invariants. -/

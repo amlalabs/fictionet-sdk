@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_challenge_ack_limit
+import all FictionetLayerTcp.Groups.conn_Conn_set_challenge_ack_limit
 
 /-! # `Conn::set_challenge_ack_limit`, the one place proofs read it
 

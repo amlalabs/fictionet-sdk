@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_octet
-public import FictionetEngineDns.Groups.responder_read_Opt
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,24 +30,5 @@ def responder.read.be16
   let i4 ← responder.names.octet x i3
   let i5 ← lift (UScalar.cast .U16 i4)
   ok (i2 ||| i5)
-
-/-- [fictionet_engine_dns::responder::read::start]:
-    Source: 'engines/dns/src/responder/read.rs' -/
-def responder.read.start (q : Slice Std.U8) : Result responder.read.Query := do
-  let i ← responder.read.be16 q 0#usize
-  let i1 ← responder.read.be16 q 2#usize
-  let i2 ← responder.read.be16 q 4#usize
-  ok
-    {
-      whole := false,
-      id := i,
-      flags := i1,
-      qdcount := i2,
-      questions := 0#usize,
-      first := none,
-      opts := 0#usize,
-      opt := none,
-      opt_present := false
-    }
 
 end fictionet_engine_dns

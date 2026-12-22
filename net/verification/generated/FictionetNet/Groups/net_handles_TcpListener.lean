@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_TcpHandle
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,7 +37,7 @@ def net.handles.TcpListener.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpListener}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.TcpListener.Insts.CoreCloneClone : core.clone.Clone
   net.handles.TcpListener := {
   clone := net.handles.TcpListener.Insts.CoreCloneClone.clone

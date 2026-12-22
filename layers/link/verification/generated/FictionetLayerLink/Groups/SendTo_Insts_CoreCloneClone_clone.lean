@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.SendTo
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +27,14 @@ def SendTo.Insts.CoreCloneClone.clone (self : SendTo) : Result SendTo := do
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::SendTo}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def SendTo.Insts.CoreCloneClone : core.clone.Clone SendTo := {
   clone := SendTo.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::marker::Copy for fictionet_layer_link::SendTo}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def SendTo.Insts.CoreMarkerCopy : core.marker.Copy SendTo := {
   cloneInst := SendTo.Insts.CoreCloneClone
 }

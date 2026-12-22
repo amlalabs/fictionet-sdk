@@ -1,6 +1,8 @@
 import FictionetLayerTcp.Groups.flight_Flight_group
 import Library
 import TcpLayer.Effect.Flight.CancelRetry
+import FictionetLayerTcp.Groups.flight_Flight_begin_retry
+import FictionetLayerTcp.Groups.flight_Flight_oversized_loop
 
 /-! # `Flight::begin_retry`, the one place proofs read it
 

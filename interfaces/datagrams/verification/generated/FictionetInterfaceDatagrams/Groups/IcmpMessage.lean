@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -57,7 +57,7 @@ def Errored.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Errored<P>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Errored.Insts.CoreCloneClone {P : Type _} (coremarkerCopyInst :
   core.marker.Copy P) : core.clone.Clone (Errored P) := {
   clone := Errored.Insts.CoreCloneClone.clone coremarkerCopyInst

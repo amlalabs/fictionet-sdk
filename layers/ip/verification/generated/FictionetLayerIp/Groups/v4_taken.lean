@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ip_Direction
 public import FictionetProtoIp.Groups.ipv4_Header
-public import FictionetProtoIp.Groups.ipv4_options_checked
-@[expose] public section
+public import FictionetProtoIp.Groups.ipv4_decode
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

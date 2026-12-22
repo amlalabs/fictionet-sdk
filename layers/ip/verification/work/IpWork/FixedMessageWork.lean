@@ -3,6 +3,8 @@ import IpWork.ChecksumV6
 import FictionetProtoIpCounted.icmp_kind_and_code
 import FictionetProtoIpCounted.icmp_seal4
 import FictionetProtoIpCounted.icmp_quads
+import FictionetProtoIpCounted.icmp_write
+import FictionetProtoIpCounted.icmp_seal6
 
 /-! # Work of fixed-width copying and byte folds -/
 

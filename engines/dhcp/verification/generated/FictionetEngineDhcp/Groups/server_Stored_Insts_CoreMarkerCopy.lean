@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_Stored_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_dhcp
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::Stored}]
     Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.Stored.Insts.CoreMarkerCopy : core.marker.Copy server.Stored := {
   cloneInst := server.Stored.Insts.CoreCloneClone
 }

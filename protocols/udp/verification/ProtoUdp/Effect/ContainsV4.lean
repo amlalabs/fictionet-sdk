@@ -4,6 +4,7 @@ public import FictionetProtoUdp.Groups.datagram_contains_v4_loop
 public import ProtoUdp.Effect.IsV4Eq
 public import CoreProofs.Lemmas.Loop.For
 import Library
+import all FictionetProtoUdp.Groups.datagram_contains_v4_loop
 
 /-! # `datagram::contains_v4`, the one place proofs read it
 

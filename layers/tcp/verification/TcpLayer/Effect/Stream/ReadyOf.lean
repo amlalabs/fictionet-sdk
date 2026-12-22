@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.user_Conn_readable
+import FictionetLayerTcp.Groups.stream_Tcp_readable
+import FictionetLayerTcp.Groups.stream_ready_of
 
 /-! A row's readable octets come from its receive ring.
 `ready_of_eq` is the only proof that unfolds `stream.ready_of`. -/

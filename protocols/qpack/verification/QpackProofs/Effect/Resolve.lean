@@ -3,6 +3,8 @@ module
 public import QpackProofs.Effect.Relation
 public import QpackProofs.Lemmas.Bounded
 public import QpackProofs.Lemmas.Budget
+import all FictionetProtoQpack.Groups.decoder_Decoder_resolve
+import all FictionetProtoQpack.Groups.decoder_Decoder_resolve_absolute
 
 @[expose] public section
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpError
 public import FictionetStack.Groups.sockets_udp_UdpError_Insts_CoreCmpPartialEqUdpError_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def sockets.udp.UdpError.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::Eq for fictionet_stack::sockets::udp::UdpError}]
     Source: 'stack/src/sockets/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.udp.UdpError.Insts.CoreCmpEq : core.cmp.Eq sockets.udp.UdpError
   := {
   partialEqInst := sockets.udp.UdpError.Insts.CoreCmpPartialEqUdpError

@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Tcp.OfferAfterTick
+import FictionetLayerTcp.Groups.Tcp_offer
 
 /-! # `Tcp::offer` on two hosts whose tables differ in one row's path MSS
 

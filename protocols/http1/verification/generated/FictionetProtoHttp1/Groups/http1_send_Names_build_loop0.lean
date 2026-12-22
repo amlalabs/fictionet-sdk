@@ -6,10 +6,10 @@ public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_send_Names
 public import FictionetProtoHttp1.Groups.http1_send_set_entry
 public import FictionetProtoHttp1.Groups.http1_send_entry
-public import FictionetProtoHttp1.Groups.http1_send_name_hash
+public import FictionetProtoHttp1.Groups.http1_send_bucket_of
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

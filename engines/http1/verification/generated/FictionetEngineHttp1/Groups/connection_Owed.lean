@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +38,7 @@ def connection.Owed.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::Owed}]
     Source: 'engines/http1/src/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def connection.Owed.Insts.CoreCloneClone : core.clone.Clone connection.Owed
   := {
   clone := connection.Owed.Insts.CoreCloneClone.clone
@@ -46,7 +46,7 @@ def connection.Owed.Insts.CoreCloneClone : core.clone.Clone connection.Owed
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::marker::Copy for fictionet_engine_http1::connection::Owed}]
     Source: 'engines/http1/src/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def connection.Owed.Insts.CoreMarkerCopy : core.marker.Copy connection.Owed
   := {
   cloneInst := connection.Owed.Insts.CoreCloneClone

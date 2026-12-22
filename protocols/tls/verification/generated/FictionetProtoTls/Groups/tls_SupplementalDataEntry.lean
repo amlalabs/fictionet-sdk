@@ -2,17 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
-public import FictionetProtoTls.Groups.tls_wire_Reader_vector
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_nonempty
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,7 +35,7 @@ def tls.SupplementalDataEntry.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SupplementalDataEntry}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SupplementalDataEntry.Insts.CoreCloneClone : core.clone.Clone
   tls.SupplementalDataEntry := {
   clone := tls.SupplementalDataEntry.Insts.CoreCloneClone.clone
@@ -53,7 +43,7 @@ def tls.SupplementalDataEntry.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SupplementalDataEntry}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SupplementalDataEntry.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SupplementalDataEntry := {
   cloneInst := tls.SupplementalDataEntry.Insts.CoreCloneClone
@@ -61,276 +51,9 @@ def tls.SupplementalDataEntry.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SupplementalDataEntry}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SupplementalDataEntry.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.SupplementalDataEntry := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupplementalDataEntry> for fictionet_proto_tls::tls::SupplementalDataEntry}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalDataEntry.Insts.CoreCmpPartialEqSupplementalDataEntry.eq
-  (self : tls.SupplementalDataEntry) (other : tls.SupplementalDataEntry) :
-  Result Bool
-  := do
-  if self.data_type = other.data_type
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data
-      other.data
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupplementalDataEntry> for fictionet_proto_tls::tls::SupplementalDataEntry}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalDataEntry.Insts.CoreCmpPartialEqSupplementalDataEntry :
-  core.cmp.PartialEq tls.SupplementalDataEntry tls.SupplementalDataEntry := {
-  eq :=
-    tls.SupplementalDataEntry.Insts.CoreCmpPartialEqSupplementalDataEntry.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SupplementalDataEntry}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalDataEntry.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.SupplementalDataEntry) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SupplementalDataEntry}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalDataEntry.Insts.CoreCmpEq : core.cmp.Eq
-  tls.SupplementalDataEntry := {
-  partialEqInst :=
-    tls.SupplementalDataEntry.Insts.CoreCmpPartialEqSupplementalDataEntry
-  assert_fields_are_eq :=
-    tls.SupplementalDataEntry.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupplementalDataEntry}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalDataEntry.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.SupplementalDataEntry) : Result Std.Usize := do
-  let i ← tls.vector_size self.data 2#usize
-  2#usize + i
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupplementalDataEntry}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalDataEntry.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.SupplementalDataEntry) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let i ← lift (core.convert.num.FromU64U16.from self.data_type)
-  let (r, writer1, number_back) ← tls.wire.Writer.number writer i 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, writer2, vector_back) ←
-      tls.wire.Writer.vector writer1 bytes self.data 2#usize
-    let back :=
-      fun writer3 =>
-        {
-          writer
-            with
-            out :=
-              (number_back
-                { writer1 with out := (vector_back writer3).out }).out
-        }
-    ok (r1, writer2, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back := fun writer2 => { writer with out := (number_back writer2).out }
-    ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupplementalDataEntry}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalDataEntry.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.SupplementalDataEntry tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.wire.Reader.u16 reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ← tls.wire.Reader.vector reader1 2#usize
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { data_type := val, data := val1 }, reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.SupplementalDataEntry (core.convert.FromSame tls.Error) residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.SupplementalDataEntry (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupplementalDataEntry}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalDataEntry.Insts.Fictionet_proto_tlsTlsWireWire :
-  tls.wire.Wire tls.SupplementalDataEntry := {
-  read_from :=
-    tls.SupplementalDataEntry.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.SupplementalDataEntry.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.SupplementalDataEntry.Insts.Fictionet_proto_tlsTlsWireWire.size
-}
-
-/-- [fictionet_proto_tls::tls::SupplementalData]
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-structure tls.SupplementalData where
-  entries : tls.wire.List tls.SupplementalDataEntry
-
-/-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SupplementalData}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalData.Insts.CoreCloneClone.clone
-  (self : tls.SupplementalData) : Result tls.SupplementalData := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalData.Insts.CoreCloneClone : core.clone.Clone
-  tls.SupplementalData := {
-  clone := tls.SupplementalData.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalData.Insts.CoreMarkerCopy : core.marker.Copy
-  tls.SupplementalData := {
-  cloneInst := tls.SupplementalData.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalData.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq tls.SupplementalData := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupplementalData> for fictionet_proto_tls::tls::SupplementalData}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalData.Insts.CoreCmpPartialEqSupplementalData.eq
-  (self : tls.SupplementalData) (other : tls.SupplementalData) :
-  Result Bool
-  := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.entries other.entries
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupplementalData> for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalData.Insts.CoreCmpPartialEqSupplementalData :
-  core.cmp.PartialEq tls.SupplementalData tls.SupplementalData := {
-  eq := tls.SupplementalData.Insts.CoreCmpPartialEqSupplementalData.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SupplementalData}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalData.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.SupplementalData) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalData.Insts.CoreCmpEq : core.cmp.Eq tls.SupplementalData
-  := {
-  partialEqInst := tls.SupplementalData.Insts.CoreCmpPartialEqSupplementalData
-  assert_fields_are_eq :=
-    tls.SupplementalData.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupplementalData}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalData.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.SupplementalData) : Result Std.Usize := do
-  tls.vector_size self.entries.span 3#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupplementalData}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalData.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.SupplementalData) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let r ← tls.nonempty self.entries.span
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, writer1, list_back) ←
-      tls.wire.Writer.list
-        tls.SupplementalDataEntry.Insts.Fictionet_proto_tlsTlsWireWire writer
-        bytes self.entries 3#usize
-    let back := fun writer2 => { writer with out := (list_back writer2).out }
-    ok (r1, writer1, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back := fun writer1 => { writer with out := writer1.out }
-    ok (r1, writer, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupplementalData}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalData.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.SupplementalData tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.wire.Reader.list
-      tls.SupplementalDataEntry.Insts.Fictionet_proto_tlsTlsWireWire reader
-      3#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ← tls.nonempty val.span
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok { entries := val }, reader1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.SupplementalData (core.convert.FromSame tls.Error) residual
-      ok (r2, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.SupplementalData (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalData.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.SupplementalData := {
-  read_from :=
-    tls.SupplementalData.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.SupplementalData.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.SupplementalData.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

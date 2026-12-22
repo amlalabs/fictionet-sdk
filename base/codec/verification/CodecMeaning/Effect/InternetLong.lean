@@ -1,6 +1,8 @@
 module
 
 public import FictionetCodec.Groups.checksum_complement
+public import FictionetCodec.Groups.checksum_internet_long
+import all FictionetCodec.Groups.checksum_internet_long
 
 /-! # `checksum::internet_long`, the one place proofs read it
 

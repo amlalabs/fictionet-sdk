@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Rules.Oldest
 public import Http1Engine.Effect.Rules.MayClose
+import all FictionetEngineHttp1.Groups.connection_Rules_tunnel_allowed
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.tunnel_allowed` -/

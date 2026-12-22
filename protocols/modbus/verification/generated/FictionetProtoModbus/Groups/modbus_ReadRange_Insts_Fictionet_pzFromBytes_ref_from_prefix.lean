@@ -5,8 +5,9 @@ public import FictionetPz.Groups.Ref
 public import FictionetPz.Groups.RefSharedASliceU8T_from_parts
 public import FictionetPz.Groups.SizeError
 public import FictionetProtoModbus.Groups.modbus_ReadRange
+public import FictionetProtoModbus.Groups.modbus_ReadRange_Insts_Fictionet_pzFromBytes_read_from_prefix
 public import FictionetProtoModbus.Groups.modbus_ReadRange_Insts_Fictionet_pzFromBytes_SIZE
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,7 +47,7 @@ def modbus.ReadRange.Insts.Fictionet_pzFromBytes.ref_from_prefix
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl fictionet_pz::FromBytes for fictionet_proto_modbus::modbus::ReadRange}]
     Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
+@[expose, reducible]
 def modbus.ReadRange.Insts.Fictionet_pzFromBytes : fictionet_pz.FromBytes
   modbus.ReadRange := {
   SIZE := ok modbus.ReadRange.Insts.Fictionet_pzFromBytes.SIZE

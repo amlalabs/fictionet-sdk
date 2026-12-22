@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerUdp.Groups.Checksummed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -61,14 +61,14 @@ def Entry.Insts.CoreCloneClone.clone (self : Entry) : Result Entry := do
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Entry}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Entry.Insts.CoreCloneClone : core.clone.Clone Entry := {
   clone := Entry.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::Entry}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Entry.Insts.CoreMarkerCopy : core.marker.Copy Entry := {
   cloneInst := Entry.Insts.CoreCloneClone
 }
@@ -83,55 +83,5 @@ structure Meta where
   offset : Std.Usize
   len : Std.Usize
   entry : Entry
-
-/-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Meta}::clone]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-def Meta.Insts.CoreCloneClone.clone (self : Meta) : Result Meta := do
-  ok self
-
-/-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Meta}]
-    Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
-def Meta.Insts.CoreCloneClone : core.clone.Clone Meta := {
-  clone := Meta.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::Meta}]
-    Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
-def Meta.Insts.CoreMarkerCopy : core.marker.Copy Meta := {
-  cloneInst := Meta.Insts.CoreCloneClone
-}
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Meta}::EMPTY]
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def Meta.EMPTY : Meta :=
-  let a := Array.repeat 4#usize 0#u8
-  let a1 := Array.repeat 4#usize 0#u8
-  {
-    «local» := (fictionet_core.addresses.Address.V4 a),
-    remote := (fictionet_core.addresses.Address.V4 a1),
-    port := 0#u16,
-    offset := 0#usize,
-    len := 0#usize,
-    entry :=
-      (Entry.Outbound
-        0#u16
-        SourceCheck.Unchecked
-        0#u8
-        none
-        fictionet_interface_datagrams.DfMode.Want)
-  }
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Meta}::options]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-def Meta.options (self : Meta) : Result Std.Usize := do
-  match self.entry with
-  | Entry.Outbound _ _ _ _ _ => ok 0#usize
-  | Entry.Datagram _ _ options => ok options
 
 end fictionet_layer_udp

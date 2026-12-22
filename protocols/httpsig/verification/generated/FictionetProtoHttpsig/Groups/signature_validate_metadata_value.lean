@@ -3,12 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Truth
 public import FictionetProtoHttpsig.Groups.sf_Value
-public import FictionetProtoHttpsig.Groups.sf_NONE
 public import FictionetProtoHttpsig.Groups.signature_Error
-public import FictionetProtoHttpsig.Groups.signature_span
 public import FictionetProtoHttpsig.Groups.signature_equal_loop
-public import FictionetProtoHttpsig.Groups.signature_Component
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -96,82 +93,5 @@ def signature.validate_metadata_value
   if valid
   then ok (core.result.Result.Ok ())
   else ok (core.result.Result.Err signature.Error.Invalid)
-
-/-- [fictionet_proto_httpsig::signature::validate_metadata]: loop 0:
-    Source: 'protocols/httpsig/src/signature.rs' -/
-@[rust_loop]
-def signature.validate_metadata_loop
-  (input : Slice Std.U8) (nodes : Slice sf.Node) (param : Std.Usize) :
-  Result (core.result.Result Unit signature.Error)
-  := do
-  if param != sf.NONE
-  then
-    let entry ← Slice.index_usize nodes param
-    let key ← signature.span input entry.key
-    let r ← signature.validate_metadata_value key entry.value
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      signature.validate_metadata_loop input nodes entry.next
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame signature.Error) residual
-  else ok (core.result.Result.Ok ())
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::validate_metadata]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
-@[reducible]
-def signature.validate_metadata
-  (input : Slice Std.U8) (nodes : Slice sf.Node) (param : Std.Usize) :
-  Result (core.result.Result Unit signature.Error)
-  := do
-  signature.validate_metadata_loop input nodes param
-
-/-- [fictionet_proto_httpsig::signature::validate_inputs]: loop 0:
-    Source: 'protocols/httpsig/src/signature.rs' -/
-@[rust_loop]
-def signature.validate_inputs_loop
-  (input : Slice Std.U8) (nodes : Slice sf.Node) (member : Std.Usize) :
-  Result (core.result.Result Unit signature.Error)
-  := do
-  if member = sf.NONE
-  then ok (core.result.Result.Ok ())
-  else
-    let entry ← Slice.index_usize nodes member
-    let b ←
-      match entry.value with
-      | sf.Value.List => ok false
-      | sf.Value.Dictionary => ok false
-      | sf.Value.InnerList => ok true
-      | sf.Value.Item _ => ok false
-    if b
-    then
-      let r ← signature.validate_metadata input nodes entry.params
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let r1 ← signature.validate_components input nodes entry.children
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          signature.validate_inputs_loop input nodes entry.next
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame signature.Error) residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame signature.Error) residual
-    else ok (core.result.Result.Err signature.Error.Invalid)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::validate_inputs]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
-@[reducible]
-def signature.validate_inputs
-  (input : Slice Std.U8) (nodes : Slice sf.Node) (member : Std.Usize) :
-  Result (core.result.Result Unit signature.Error)
-  := do
-  signature.validate_inputs_loop input nodes member
 
 end fictionet_proto_httpsig

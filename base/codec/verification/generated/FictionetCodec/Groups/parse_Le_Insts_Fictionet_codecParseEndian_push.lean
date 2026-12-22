@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Le
 public import FictionetCodec.Groups.parse_Le_Insts_Fictionet_codecParseEndian_number
 public import FictionetCodec.Groups.parse_Le_Insts_Fictionet_codecParseEndian_byte
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ def parse.Le.Insts.Fictionet_codecParseEndian.push
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Le.Insts.Fictionet_codecParseEndian : parse.Endian parse.Le := {
   push := parse.Le.Insts.Fictionet_codecParseEndian.push
   byte := parse.Le.Insts.Fictionet_codecParseEndian.byte

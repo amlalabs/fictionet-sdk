@@ -1,6 +1,12 @@
 module
 
 public import JsonProofs.Effect.Lex.HexQuad
+import all FictionetProtoJson.Groups.lex_escape_at
+import all FictionetProtoJson.Groups.lex_scalar_at
+import all FictionetProtoJson.Groups.lex_unicode_escape
+public import FictionetProtoJson.Groups.lex_escape_at
+public import FictionetProtoJson.Groups.lex_scalar_at
+public import FictionetProtoJson.Groups.lex_unicode_escape
 
 @[expose] public section
 

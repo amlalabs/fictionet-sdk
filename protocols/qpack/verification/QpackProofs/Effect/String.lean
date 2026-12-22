@@ -1,6 +1,9 @@
 module
 
 public import QpackProofs.Effect.Huffman
+import all FictionetProtoQpack.Groups.decoder_huffman_flag
+import all FictionetProtoQpack.Groups.decoder_read_str
+import all FictionetProtoQpack.Groups.decoder_read_str8
 
 @[expose] public section
 

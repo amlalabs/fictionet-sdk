@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_Generator
 public import FictionetCore.Groups.entropy_ChaCha20
-public import FictionetCore.Groups.entropy_quarter_round
-@[expose] public section
+public import FictionetCore.Groups.entropy_ChaCha20_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetCore.Groups.entropy_double_round
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -181,7 +182,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
 
 /-- Trait implementation: [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}]
     Source: 'base/core/src/entropy.rs' -/
-@[reducible]
+@[expose, reducible]
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator : entropy.Generator
   entropy.ChaCha20 := {
   coremarkerCopyInst := entropy.ChaCha20.Insts.CoreMarkerCopy

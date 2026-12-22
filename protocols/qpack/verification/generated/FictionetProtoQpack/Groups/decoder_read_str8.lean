@@ -4,10 +4,8 @@ public import Aeneas
 public import FictionetProtoQpack.Groups.decoder_Fail
 public import FictionetProtoQpack.Groups.decoder_Limits
 public import FictionetProtoQpack.Groups.decoder_Text
-public import FictionetProtoQpack.Groups.decoder_Reference
-public import FictionetProtoQpack.Groups.decoder_read_int_loop
-public import FictionetProtoQpack.Groups.decoder_huffman_length
-@[expose] public section
+public import FictionetProtoQpack.Groups.decoder_read_str
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,27 +29,5 @@ def decoder.read_str8
   Result (core.result.Result (decoder.Text × Std.Usize) decoder.Fail)
   := do
   decoder.read_str block «at» 8#u8 limits
-
-/-- [fictionet_proto_qpack::decoder::read_post_base_name_reference]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
-def decoder.read_post_base_name_reference
-  (block : Slice Std.U8) («at» : Std.Usize) (byte : Std.U8)
-  (limits : decoder.Limits) :
-  Result (core.result.Result (decoder.Representation × Std.Usize)
-    decoder.Fail)
-  := do
-  let r ← decoder.read_int block «at» 3#u8 limits
-  match r with
-  | core.result.Result.Ok found =>
-    let (i, i1) := found
-    let r1 ← decoder.read_str8 block i1 limits
-    match r1 with
-    | core.result.Result.Ok value =>
-      let i2 ← lift (byte &&& 8#u8)
-      let (t, i3) := value
-      ok (core.result.Result.Ok (decoder.Representation.NameReference (i2 !=
-        0#u8) (decoder.Reference.PostBase i) t, i3))
-    | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
-  | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
 
 end fictionet_proto_qpack

@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.device_Medium
-public import FictionetStack.Groups.time_Instant
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -50,142 +49,10 @@ def phy.FixedLoopback.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::phy::{impl core::clone::Clone for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}]
     Source: 'net/src/phy.rs' -/
-@[reducible]
+@[expose, reducible]
 def phy.FixedLoopback.Insts.CoreCloneClone (PACKETS : Std.Usize) (MTU :
   Std.Usize) : core.clone.Clone (phy.FixedLoopback PACKETS MTU) := {
   clone := phy.FixedLoopback.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_net::phy::{fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::new]:
-    Source: 'net/src/phy.rs'
-    Visibility: public -/
-def phy.FixedLoopback.new
-  (PACKETS : Std.Usize) (MTU : Std.Usize)
-  (medium : fictionet_stack.device.Medium) :
-  Result (phy.FixedLoopback PACKETS MTU)
-  := do
-  massert (PACKETS > 0#usize)
-  massert (MTU > 0#usize)
-  let a := Array.repeat MTU 0#u8
-  let a1 := Array.repeat PACKETS a
-  let a2 := Array.repeat PACKETS 0#usize
-  ok { medium, slots := a1, lens := a2, head := 0#usize, len := 0#usize }
-
-/-- [fictionet_net::phy::{fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::queued]:
-    Source: 'net/src/phy.rs'
-    Visibility: public -/
-def phy.FixedLoopback.queued
-  {PACKETS : Std.Usize} {MTU : Std.Usize}
-  (self : phy.FixedLoopback PACKETS MTU) :
-  Result Std.Usize
-  := do
-  ok self.len
-
-/-- [fictionet_net::phy::{impl fictionet_stack::device::Device for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::send]:
-    Source: 'net/src/phy.rs'
-    Visibility: public -/
-def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.send
-  {PACKETS : Std.Usize} {MTU : Std.Usize}
-  (self : phy.FixedLoopback PACKETS MTU) :
-  Result (phy.FixedLoopback PACKETS MTU)
-  := do
-  if self.len < PACKETS
-  then let i ← self.len + 1#usize
-       ok { self with len := i }
-  else ok self
-
-/-- [fictionet_net::phy::{impl fictionet_stack::device::Device for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::transmit]:
-    Source: 'net/src/phy.rs'
-    Visibility: public -/
-def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.transmit
-  {PACKETS : Std.Usize} {MTU : Std.Usize}
-  (self : phy.FixedLoopback PACKETS MTU)
-  (_timestamp : fictionet_stack.time.Instant) (len : Std.Usize) :
-  Result ((Option (Slice Std.U8)) × (Option (Slice Std.U8) →
-    phy.FixedLoopback PACKETS MTU))
-  := do
-  massert ((self.len >= PACKETS) || (len <= MTU))
-  if self.len >= PACKETS
-  then let back := fun o => self
-       ok (none, back)
-  else
-    let i ← self.head + self.len
-    let tail ← i % PACKETS
-    let (_, index_mut_back) ← Array.index_mut_usize self.lens tail
-    let (a, index_mut_back1) ← Array.index_mut_usize self.slots tail
-    let (s, index_mut_back2) ←
-      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) a
-        { «end» := len }
-    let back :=
-      fun o =>
-        let s1 := match o with
-                  | some s2 => s2
-                  | _ => s
-        let a1 := index_mut_back2 s1
-        let a2 := index_mut_back1 a1
-        let a3 := index_mut_back len
-        { self with slots := a2, lens := a3 }
-    ok (some s, back)
-
-/-- [fictionet_net::phy::{impl fictionet_stack::device::Device for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::release]:
-    Source: 'net/src/phy.rs'
-    Visibility: public -/
-def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.release
-  {PACKETS : Std.Usize} {MTU : Std.Usize}
-  (self : phy.FixedLoopback PACKETS MTU) :
-  Result (phy.FixedLoopback PACKETS MTU)
-  := do
-  if self.len > 0#usize
-  then
-    let i ← self.head + 1#usize
-    let i1 ← i % PACKETS
-    let i2 ← self.len - 1#usize
-    ok { self with head := i1, len := i2 }
-  else ok self
-
-/-- [fictionet_net::phy::{impl fictionet_stack::device::Device for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::receive]:
-    Source: 'net/src/phy.rs'
-    Visibility: public -/
-def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.receive
-  {PACKETS : Std.Usize} {MTU : Std.Usize}
-  (self : phy.FixedLoopback PACKETS MTU)
-  (_timestamp : fictionet_stack.time.Instant) :
-  Result ((Option (Slice Std.U8)) × (phy.FixedLoopback PACKETS MTU))
-  := do
-  if self.len = 0#usize
-  then ok (none, self)
-  else
-    let a ← Array.index_usize self.slots self.head
-    let i ← Array.index_usize self.lens self.head
-    let s ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) a
-        { «end» := i }
-    ok (some s, self)
-
-/-- [fictionet_net::phy::{impl fictionet_stack::device::Device for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::capabilities]:
-    Source: 'net/src/phy.rs'
-    Visibility: public -/
-def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.capabilities
-  {PACKETS : Std.Usize} {MTU : Std.Usize}
-  (self : phy.FixedLoopback PACKETS MTU) :
-  Result fictionet_stack.device.DeviceCapabilities
-  := do
-  ok { medium := self.medium, max_transmission_unit := MTU, loopback := true }
-
-/-- Trait implementation: [fictionet_net::phy::{impl fictionet_stack::device::Device for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}]
-    Source: 'net/src/phy.rs' -/
-@[reducible]
-def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice (PACKETS : Std.Usize)
-  (MTU : Std.Usize) : fictionet_stack.device.Device (phy.FixedLoopback PACKETS
-  MTU) := {
-  capabilities :=
-    phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.capabilities
-  receive := phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.receive
-  release := phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.release
-  transmit := phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.transmit
-  send := phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.send
 }
 
 end fictionet_net

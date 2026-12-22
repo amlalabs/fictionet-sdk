@@ -2,6 +2,7 @@ module
 
 public import HttpsigProofs.Lemmas.DictionaryArena
 public import StructuredFields.Ascii
+import all FictionetProtoHttpsig.Groups.sf_Reader_collection_loop0
 
 @[expose] public section
 

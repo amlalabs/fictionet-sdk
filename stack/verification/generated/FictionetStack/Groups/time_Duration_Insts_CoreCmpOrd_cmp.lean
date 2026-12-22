@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Duration
-public import FictionetStack.Groups.time_Duration_Insts_CoreCmpPartialEqDuration_eq
-public import FictionetStack.Groups.time_Duration_Insts_CoreCmpEq_assert_fields_are_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,35 +25,5 @@ namespace fictionet_stack
 def time.Duration.Insts.CoreCmpOrd.cmp
   (self : time.Duration) (other : time.Duration) : Result Ordering := do
   ok (core.cmp.impls.OrdU64.cmp self.micros other.micros)
-
-/-- [fictionet_stack::time::{impl core::cmp::PartialOrd<fictionet_stack::time::Duration> for fictionet_stack::time::Duration}::partial_cmp]:
-    Source: 'stack/src/time.rs'
-    Visibility: public -/
-def time.Duration.Insts.CoreCmpPartialOrdDuration.partial_cmp
-  (self : time.Duration) (other : time.Duration) :
-  Result (Option Ordering)
-  := do
-  let o ← time.Duration.Insts.CoreCmpOrd.cmp self other
-  ok (some o)
-
-/-- Trait implementation: [fictionet_stack::time::{impl core::cmp::PartialOrd<fictionet_stack::time::Duration> for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
-@[reducible]
-def time.Duration.Insts.CoreCmpPartialOrdDuration : core.cmp.PartialOrd
-  time.Duration time.Duration := {
-  partialEqInst := time.Duration.Insts.CoreCmpPartialEqDuration
-  partial_cmp := time.Duration.Insts.CoreCmpPartialOrdDuration.partial_cmp
-}
-
-/-- Trait implementation: [fictionet_stack::time::{impl core::cmp::Ord for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
-@[reducible]
-impl_def time.Duration.Insts.CoreCmpOrd : core.cmp.Ord time.Duration := {
-  eqInst := time.Duration.Insts.CoreCmpEq
-  partialOrdInst := time.Duration.Insts.CoreCmpPartialOrdDuration
-  cmp := time.Duration.Insts.CoreCmpOrd.cmp
-  max := core.cmp.Ord.max.trait_default time.Duration.Insts.CoreCmpOrd
-  min := core.cmp.Ord.min.trait_default time.Duration.Insts.CoreCmpOrd
-}
 
 end fictionet_stack

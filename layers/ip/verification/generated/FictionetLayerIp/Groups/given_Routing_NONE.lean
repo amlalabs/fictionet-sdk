@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_NO_ROUTE6
 public import FictionetLayerIp.Groups.routes_NO_ROUTE4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

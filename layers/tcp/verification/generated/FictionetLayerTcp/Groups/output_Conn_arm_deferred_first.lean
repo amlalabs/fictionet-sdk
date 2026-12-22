@@ -10,15 +10,8 @@ public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
-public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.DEFERRED_ROWS
-public import FictionetLayerTcp.Groups.DEFERRED_OWED
-public import FictionetLayerTcp.Groups.seq_clock_at
-public import FictionetLayerTcp.Groups.Tcp_take_owed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -214,92 +207,5 @@ def output.Conn.arm_deferred_first
           }
     else ok self
   else ok self
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::deferred_chosen]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.deferred_chosen
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  := do
-  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
-  match self1.prepared with
-  | Prepared.Nothing => ok self1
-  | Prepared.Reset =>
-    let i ← seq.FAR - 1#u64
-    if now1 < i
-    then
-      let i1 ← lift (self1.deferred_mask ||| DEFERRED_OWED)
-      ok
-        {
-          self1
-            with
-            prepared := Prepared.Nothing,
-            deferred_mask := i1,
-            deferred_at := now1
-        }
-    else
-      let (_, self2) ← Tcp.take_owed memoryMemoryInst self1
-      ok { self2 with prepared := Prepared.Nothing }
-  | Prepared.Row row =>
-    let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-        self1.rows row
-    let (t, b) ←
-      match o with
-      | none => let t1 := row_mut_back none
-                ok (t1, self1.built)
-      | some c =>
-        do
-        let c1 ←
-          output.Conn.arm_deferred_first
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
-            self1.built.plan now1
-        let i ← lift (c1.incarnation.cold_mask ||| conn.COLD_DEFERRED)
-        let t1 :=
-          row_mut_back (some
-            {
-              c1
-                with
-                incarnation := { c1.incarnation with cold_mask := i },
-                owes := false
-            })
-        ok (t1, self1.built)
-    let i ← lift (self1.deferred_mask ||| DEFERRED_ROWS)
-    let next ← row + 1#usize
-    let i1 ←
-      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-        t
-    if next < i1
-    then
-      ok
-        {
-          self1
-            with
-            rows := t,
-            turn := next,
-            prepared := Prepared.Nothing,
-            built := b,
-            deferred_mask := i,
-            deferred_at := now1
-        }
-    else
-      ok
-        {
-          self1
-            with
-            rows := t,
-            turn := 0#usize,
-            prepared := Prepared.Nothing,
-            built := b,
-            deferred_mask := i,
-            deferred_at := now1
-        }
 
 end fictionet_layer_tcp

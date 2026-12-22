@@ -8,6 +8,10 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_size_loop
 public import Library
 public import PrefixIntProofs.Effect.Constants
 public import PrefixIntProofs.Lemmas.Octets
+import all FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_Insts_Fictionet_codecEmitEmit_emit_loop
+import all FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
+import all FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_next
+import all FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_size_loop
 
 @[expose] public section
 

@@ -5,7 +5,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,7 +56,7 @@ def sockets.SocketSet.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}]
     Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.SocketSet.Insts.CoreCloneClone {TM : Type _} {UM : Type _}
   {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}

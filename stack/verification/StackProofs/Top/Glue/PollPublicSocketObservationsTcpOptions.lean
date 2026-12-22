@@ -4,6 +4,8 @@ import FictionetStack.Groups.sockets_tcp_TcpSockets_options
 import FictionetStack.Groups.time_Duration_total_millis
 import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 import FictionetStack.Groups.sockets_tcp_millis_or_far
+import FictionetStack.Groups.sockets_tcp_ack_delay_ms
+import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
 /-! # What the public read of a TCP socket's options answers
 
 `options` reads the settings kept in the socket's entry. It does not read the

@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkSize
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

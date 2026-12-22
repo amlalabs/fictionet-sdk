@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetKdf.Groups.tls13_ScheduleLabel
 public import FictionetKdf.Groups.tls13_ScheduleLabel_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::tls13::{impl core::clone::Clone for fictionet_kdf::tls13::ScheduleLabel}]
     Source: 'base/crypto/kdf/src/tls13.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls13.ScheduleLabel.Insts.CoreCloneClone : core.clone.Clone
   tls13.ScheduleLabel := {
   clone := tls13.ScheduleLabel.Insts.CoreCloneClone.clone

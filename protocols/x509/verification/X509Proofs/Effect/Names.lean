@@ -2,6 +2,8 @@ import Library
 import FictionetProtoX509.Groups.x509_ia5_byte
 import FictionetProtoX509.Groups.x509_is_letter
 import FictionetProtoX509.Groups.x509_pem_blank
+import FictionetProtoX509.Groups.x509_uri_first_state
+import FictionetProtoX509.Groups.x509_uri_scheme_state
 
 open Aeneas Aeneas.Std Result fictionet_proto_x509
 

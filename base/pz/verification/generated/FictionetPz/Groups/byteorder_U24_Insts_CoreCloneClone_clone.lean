@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U24
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def byteorder.U24.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::clone::Clone for fictionet_pz::byteorder::U24}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def byteorder.U24.Insts.CoreCloneClone : core.clone.Clone byteorder.U24 := {
   clone := byteorder.U24.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::marker::Copy for fictionet_pz::byteorder::U24}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def byteorder.U24.Insts.CoreMarkerCopy : core.marker.Copy byteorder.U24 := {
   cloneInst := byteorder.U24.Insts.CoreCloneClone
 }

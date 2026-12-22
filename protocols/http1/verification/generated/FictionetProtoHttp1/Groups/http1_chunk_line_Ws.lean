@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
 public import FictionetProtoHttp1.Groups.http1_chunk_line_is_ws
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::Ws]
     Source: 'protocols/http1/src/http1/chunk_line.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.chunk_line.Ws := Unit
 
 /-- [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::chunk_line::Ws}::has]:
@@ -34,7 +34,7 @@ def http1.chunk_line.Ws.Insts.Fictionet_codecAsciiClass.has
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::chunk_line::Ws}]
     Source: 'protocols/http1/src/http1/chunk_line.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.chunk_line.Ws.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class http1.chunk_line.Ws := {
   has := http1.chunk_line.Ws.Insts.Fictionet_codecAsciiClass.has

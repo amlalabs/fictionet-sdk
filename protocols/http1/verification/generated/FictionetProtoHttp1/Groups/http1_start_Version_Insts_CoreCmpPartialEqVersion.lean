@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_start_Version_Insts_CoreCmpPartialEqVersion_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::start::Version> for fictionet_proto_http1::http1::start::Version}]
     Source: 'protocols/http1/src/http1/start.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.start.Version.Insts.CoreCmpPartialEqVersion : core.cmp.PartialEq
   http1.start.Version http1.start.Version := {
   eq := http1.start.Version.Insts.CoreCmpPartialEqVersion.eq

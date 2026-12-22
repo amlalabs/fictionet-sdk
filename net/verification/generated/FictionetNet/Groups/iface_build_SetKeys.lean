@@ -3,9 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_CookieKey
 public import FictionetCore.Groups.entropy_IsnKey
+public import FictionetCore.Groups.entropy_IsnKey_into_key
 public import FictionetCore.Groups.entropy_UdpPortSource
+public import FictionetCore.Groups.entropy_UdpPortSource_into_key
+public import FictionetLayerTcp.Groups.Tcp_new
 public import FictionetLayerTcp.Groups.Tcp_set_cookie_key
-public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_new_loop
 public import FictionetLayerUdp.Groups.memory_HostConfig_ZERO
 public import FictionetStack.Groups.sockets_Capacities
@@ -14,7 +16,7 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_SocketConfig
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.iface_build_SetMemory
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

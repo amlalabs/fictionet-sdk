@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.emit_room
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -59,7 +59,7 @@ def parse.Seq.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::parse::Seq<A, B>}]
     Source: 'base/codec/src/emit.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Seq.Insts.Fictionet_codecEmitEmit {A : Type _} {B : Type _} (EmitInst
   : emit.Emit A) (EmitInst1 : emit.Emit B) : emit.Emit (parse.Seq A B) := {
   emit := parse.Seq.Insts.Fictionet_codecEmitEmit.emit EmitInst EmitInst1

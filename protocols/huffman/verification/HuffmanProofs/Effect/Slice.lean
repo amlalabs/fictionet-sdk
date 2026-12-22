@@ -1,6 +1,9 @@
 module
 
 public import HuffmanProofs.Effect.Table
+import all FictionetProtoHuffman.Groups.huffman_decode_into_loop
+import all FictionetProtoHuffman.Groups.huffman_decoded_len_loop
+import all FictionetProtoHuffman.Groups.huffman_put_nibble
 
 @[expose] public section
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def ndp.Header.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Header}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.Header.Insts.CoreCloneClone : core.clone.Clone ndp.Header := {
   clone := ndp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Header}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.Header.Insts.CoreMarkerCopy : core.marker.Copy ndp.Header := {
   cloneInst := ndp.Header.Insts.CoreCloneClone
 }

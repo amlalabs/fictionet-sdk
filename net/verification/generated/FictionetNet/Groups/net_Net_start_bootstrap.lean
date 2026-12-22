@@ -4,11 +4,12 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_BootstrapError
-public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_SocketError
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromBootstrapError_from
 public import FictionetNet.Groups.net_handles_UdpSocket
 public import FictionetNet.Groups.net_handles_BootstrapSocket
 public import FictionetNet.Groups.net_Net
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

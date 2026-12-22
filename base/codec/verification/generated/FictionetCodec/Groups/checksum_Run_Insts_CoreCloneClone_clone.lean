@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Run
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def checksum.Run.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Run}]
     Source: 'base/codec/src/checksum.rs' -/
-@[reducible]
+@[expose, reducible]
 def checksum.Run.Insts.CoreCloneClone : core.clone.Clone checksum.Run := {
   clone := checksum.Run.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::marker::Copy for fictionet_codec::checksum::Run}]
     Source: 'base/codec/src/checksum.rs' -/
-@[reducible]
+@[expose, reducible]
 def checksum.Run.Insts.CoreMarkerCopy : core.marker.Copy checksum.Run := {
   cloneInst := checksum.Run.Insts.CoreCloneClone
 }

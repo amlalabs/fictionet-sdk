@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U32
 public import FictionetPz.Groups.byteorder_U32_Insts_CoreCmpPartialEqU32_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def byteorder.U32.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::cmp::Eq for fictionet_pz::byteorder::U32}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def byteorder.U32.Insts.CoreCmpEq : core.cmp.Eq byteorder.U32 := {
   partialEqInst := byteorder.U32.Insts.CoreCmpPartialEqU32
   assert_fields_are_eq := byteorder.U32.Insts.CoreCmpEq.assert_fields_are_eq

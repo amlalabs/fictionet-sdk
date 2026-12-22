@@ -4,6 +4,9 @@ import IpWork.Loops.FixedBytes
 import FictionetProtoIpCounted.ipv6_extension
 import FictionetProtoIpCounted.ipv4_options_checked
 import CodecWork.Blocks
+import FictionetProtoIpCounted.ipv6_find_jumbo_loop
+import FictionetProtoIpCounted.ipv6_jumbo_field
+import FictionetProtoIpCounted.ipv6_payload_length
 
 /-! # Work of the byte-list helper calls -/
 

@@ -3,6 +3,12 @@ module
 public import HttpsigProofs.Lemmas.Bare
 public import StructuredFields.ParsedValues
 public import FictionetProtoHttpsig.Groups.sf_key_start
+public import FictionetProtoHttpsig.Groups.sf_key_char
+public import FictionetProtoHttpsig.Groups.sf_serialize_emit_key_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_key_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_token_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 

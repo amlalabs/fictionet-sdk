@@ -9,7 +9,7 @@ public import FictionetLayerTcp.Groups.congestion_hystart_on
 public import FictionetLayerTcp.Groups.congestion_N_RTT_SAMPLE
 public import FictionetLayerTcp.Groups.congestion_MIN_RTT_DIVISOR
 public import FictionetLayerTcp.Groups.congestion_MAX_RTT_THRESH
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

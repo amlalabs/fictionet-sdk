@@ -4,6 +4,8 @@ import FictionetLayerLinkCounted.Link_failed4_loop
 import FictionetLayerLinkCounted.nd_Nd_listens_loop
 import FictionetLayerLinkCounted.Link_held
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerLinkCounted.Link_first_free_loop
+import FictionetLayerLinkCounted.Link_free
 
 /-! # Bounds of further finite table searches -/
 

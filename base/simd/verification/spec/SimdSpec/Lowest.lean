@@ -1,6 +1,8 @@
 module
 
 public import FictionetSimd
+import all FictionetSimd.Groups.core_num_U64_wrapping_neg
+import all FictionetSimd.Groups.plain_lowest
 
 @[expose] public section
 

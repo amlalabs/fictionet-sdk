@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetInterfaceDatagrams.Groups.SendResult
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
@@ -12,14 +12,14 @@ public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
-public import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
+public import FictionetLayerUdp.Groups.Udp_next_sender_maybe_deferred
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
-public import FictionetLayerUdp.Groups.Udp_boots
-public import FictionetLayerUdp.Groups.Udp_refuse
-public import FictionetLayerUdp.Groups.Udp_awaits_source
+public import FictionetLayerUdp.Groups.Udp_sendable_unspecified
+public import FictionetLayerUdp.Groups.Udp_drop_unfit_loop
+public import FictionetLayerUdp.Groups.Udp_unsendable
 public import FictionetLayerUdp.Groups.Udp_queue_failed_v6_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

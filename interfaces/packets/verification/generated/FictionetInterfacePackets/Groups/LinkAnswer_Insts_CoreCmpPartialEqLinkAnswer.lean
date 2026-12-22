@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkAnswer
 public import FictionetInterfacePackets.Groups.LinkAnswer_Insts_CoreCmpPartialEqLinkAnswer_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::cmp::PartialEq<fictionet_interface_packets::LinkAnswer> for fictionet_interface_packets::LinkAnswer}]
     Source: 'interfaces/packets/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def LinkAnswer.Insts.CoreCmpPartialEqLinkAnswer : core.cmp.PartialEq LinkAnswer
   LinkAnswer := {
   eq := LinkAnswer.Insts.CoreCmpPartialEqLinkAnswer.eq

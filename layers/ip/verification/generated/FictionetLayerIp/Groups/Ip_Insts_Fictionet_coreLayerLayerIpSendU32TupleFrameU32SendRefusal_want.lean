@@ -5,11 +5,13 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.DfMode_Insts_CoreCmpPartialEqDfMode_eq
+public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.id4_Tuple
-public import FictionetLayerIp.Groups.header_to
+public import FictionetLayerIp.Groups.id4_Identifications_wait
+public import FictionetLayerIp.Groups.Host_header_for
 public import FictionetLayerIp.Groups.reasm_Reassembly
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -3,6 +3,8 @@ import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Lemmas.StackMemory
 import FictionetStack.Groups.tx_LowerStep_frame_len
 import Library
+import FictionetStack.Groups.iface_egress_InterfaceOf_lower_send
+import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 
 /-! The IP callbacks made by one native lower step. -/
 

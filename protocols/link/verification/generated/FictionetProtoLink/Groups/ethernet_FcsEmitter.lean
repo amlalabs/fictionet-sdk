@@ -2,14 +2,15 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Crc
-public import FictionetCodec.Groups.checksum_entry
+public import FictionetCodec.Groups.checksum_Crc_Insts_Fictionet_codecParseBytewise_run_loop0
+public import FictionetCodec.Groups.checksum_Crc_value
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.emit_PutArray
+public import FictionetCodec.Groups.emit_PutArray_Insts_Fictionet_codecEmitEmit_emit
+public import FictionetCodec.Groups.emit_PutArray_new
 public import FictionetCodec.Groups.emit_room
-public import FictionetProtoLink.Groups.ethernet_Client
 public import FictionetProtoLink.Groups.ethernet_FrameEmitter
-public import FictionetProtoLink.Groups.ethernet_outer_type
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -82,24 +83,10 @@ def ethernet.FcsEmitter.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ethernet::FcsEmitter<'_0>}]
     Source: 'protocols/link/src/ethernet.rs' -/
-@[reducible]
+@[expose, reducible]
 def ethernet.FcsEmitter.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit ethernet.FcsEmitter := {
   emit := ethernet.FcsEmitter.Insts.Fictionet_codecEmitEmit.emit
 }
-
-/-- [fictionet_proto_link::ethernet::encode_with_fcs]:
-    Source: 'protocols/link/src/ethernet.rs'
-    Visibility: public -/
-def ethernet.encode_with_fcs
-  (request : ethernet.Request) : Result (Option ethernet.FcsEmitter) := do
-  let o ← ethernet.encode request
-  match o with
-  | none => ok none
-  | some frame =>
-    let c ← fictionet_codec.checksum.Crc.new 3988292384#u32
-    let a := Array.repeat 4#usize 0#u8
-    let pa ← fictionet_codec.emit.PutArray.new a
-    ok (some { frame, crc := c, fcs := pa, on_fcs := false })
 
 end fictionet_proto_link

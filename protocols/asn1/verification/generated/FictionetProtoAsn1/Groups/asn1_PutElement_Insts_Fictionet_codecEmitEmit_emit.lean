@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
-public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetCodec.Groups.emit_PutBytes_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetCodec.Groups.emit_room
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetProtoAsn1.Groups.asn1_PutElement
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,7 +56,7 @@ def asn1.PutElement.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutElement<'_0>}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.PutElement.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   asn1.PutElement := {
   emit := asn1.PutElement.Insts.Fictionet_codecEmitEmit.emit

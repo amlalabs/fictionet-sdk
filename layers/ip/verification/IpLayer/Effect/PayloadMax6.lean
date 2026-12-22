@@ -1,5 +1,7 @@
 import IpLayer.Effect.PathPayload6
 import IpLayer.Effect.Pmtu6Entries
+import FictionetLayerIp.Groups.Host_payload_max6
+import FictionetLayerIp.Groups.path_payload6
 
 /-! Read the IPv6 send payload ceiling and its owed-queue correspondence. -/
 

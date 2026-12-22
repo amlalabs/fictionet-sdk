@@ -3,6 +3,9 @@ import StackProofs.Effect.Tx.Memory
 import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
+import FictionetLayerIp.Groups.Ip_end_slot
+import FictionetLayerIp.Groups.Ip_expire_loop
+import FictionetLayerIp.Groups.reasm_Reassembly_free
 
 /-! The exact slot scan and timeout writer calls of native IP expiration. -/
 

@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.tcp_state_of
+import FictionetLayerTcp.Groups.tcp_status_of
 
 /-! # `tcp_status_of`, the one place proofs read it
 

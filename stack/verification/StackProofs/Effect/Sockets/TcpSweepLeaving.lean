@@ -1,5 +1,8 @@
 import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
 import StackProofs.Effect.Sockets.TcpPullReports
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
+import FictionetStack.Groups.sockets_tcp_TcpSockets_any_leaving_loop
+import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
 
 /-! `TcpSockets.sweep_leaving` and `settle_pending`, the one place proofs read them. -/
 

@@ -3,6 +3,7 @@ module
 public import JsonProofs.Lemmas.GrammarNames
 public import JsonProofs.Lemmas.ParserMembers
 public import JsonProofs.Lemmas.GeneralNumberNormalization
+import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 

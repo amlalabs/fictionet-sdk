@@ -5,6 +5,7 @@ public import JsonProofs.Lemmas.CanonicalScalarRoot
 public import JsonProofs.Lemmas.Render
 import all JsonProofs.Lemmas.CanonicalScalarRoot
 import all JsonProofs.Lemmas.Render
+import all FictionetProtoJson.Groups.decode_canonical
 
 public section
 

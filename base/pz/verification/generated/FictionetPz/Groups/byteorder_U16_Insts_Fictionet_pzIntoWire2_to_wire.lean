@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U16
 public import FictionetPz.Groups.IntoWire
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def byteorder.U16.Insts.Fictionet_pzIntoWire2.to_wire
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl fictionet_pz::IntoWire<2usize> for fictionet_pz::byteorder::U16}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def byteorder.U16.Insts.Fictionet_pzIntoWire2 : IntoWire byteorder.U16 2#usize
   := {
   to_wire := byteorder.U16.Insts.Fictionet_pzIntoWire2.to_wire

@@ -6,7 +6,7 @@ public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_enqueue
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

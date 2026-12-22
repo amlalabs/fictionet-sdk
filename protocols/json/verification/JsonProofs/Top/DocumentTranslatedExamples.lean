@@ -9,6 +9,31 @@ public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
 import all JsonProofs.Lemmas.InterfaceLexical
 import all JsonProtoSpec.Lexical
+public import FictionetProtoJson.Groups.Document
+public import FictionetProtoJson.Groups.Kind
+public import FictionetProtoJson.Groups.Limits
+public import FictionetProtoJson.Groups.NO_NODE
+public import FictionetProtoJson.Groups.Node_EMPTY
+public import FictionetProtoJson.Groups.Span
+public import FictionetProtoJson.Groups.decode
+public import FictionetProtoJson.Groups.decode_canonical
+public import FictionetProtoJson.Groups.parse_Index_child
+public import FictionetProtoJson.Groups.parse_Index_close
+public import FictionetProtoJson.Groups.parse_Index_push
+public import FictionetProtoJson.Groups.parse_Index_step
+public import FictionetProtoJson.Groups.parse_NO_NAME
+public import FictionetProtoJson.Groups.parse_Phase
+public import FictionetProtoJson.Groups.parse_byte
+public import FictionetProtoJson.Groups.parse_child_prefix
+public import FictionetProtoJson.Groups.parse_decode_loop
+public import FictionetProtoJson.Groups.parse_enter
+public import FictionetProtoJson.Groups.parse_finish
+public import FictionetProtoJson.Groups.parse_skip_loop
+public import FictionetProtoJson.Groups.parse_value
+public import FictionetProtoJson.Groups.parse_value_end
+public import FictionetProtoJson.Groups.parse_value_parts
+import all FictionetProtoJson.Groups.decode
+import all FictionetProtoJson.Groups.decode_canonical
 
 namespace JsonProtoSpec.Runtime
 

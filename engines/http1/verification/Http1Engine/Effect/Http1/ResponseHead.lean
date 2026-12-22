@@ -5,6 +5,7 @@ public import Http1Engine.Effect.Http1.ClientInvalidUpgrade
 public import Http1Engine.Effect.Http1.ClientInterim
 public import Http1Engine.Effect.Http1.ClientTunnel
 public import Http1Engine.Effect.Http1.ClientFinal
+import all FictionetEngineHttp1.Groups.rules_Http1_response_head
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.response_head` -/

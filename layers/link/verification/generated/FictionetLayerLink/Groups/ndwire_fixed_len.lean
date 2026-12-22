@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetLayerLink.Groups.ndwire_LinkOption
-public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,19 +32,5 @@ def ndwire.fixed_len
   | fictionet_proto_link.ndp.Header.NeighborAdvertisement _ _ _ _ =>
     ok 24#usize
   | fictionet_proto_link.ndp.Header.Redirect _ _ => ok 40#usize
-
-/-- [fictionet_layer_link::ndwire::packet_len]:
-    Source: 'layers/link/src/ndwire.rs'
-    Visibility: public -/
-def ndwire.packet_len (out : ndwire.NdOut) : Result Std.Usize := do
-  let option ←
-    match out.option with
-    | ndwire.LinkOption.Nothing => ok 0#usize
-    | ndwire.LinkOption.Source => ok 8#usize
-    | ndwire.LinkOption.Target => ok 8#usize
-    | ndwire.LinkOption.Nonce => ok 8#usize
-  let i ← ndwire.fixed_len out.header
-  let i1 ← ndwire.IPV6_HEADER + i
-  i1 + option
 
 end fictionet_layer_link

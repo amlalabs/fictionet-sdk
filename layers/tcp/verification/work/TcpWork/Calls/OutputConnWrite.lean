@@ -2,6 +2,8 @@ import TcpWork.Calls.OutputConnBeginSyn
 import TcpWork.Calls.OutputConnCopyText
 import ProtoTcpWork.Calls.SegmentBeginEstablished
 import ProtoTcpWork.Calls.SegmentSeal
+import FictionetLayerTcp.Groups.output_Conn_write
+import FictionetLayerTcpCounted.output_Conn_write
 
 /-! # Work of `output.Conn.write`
 

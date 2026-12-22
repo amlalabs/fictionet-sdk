@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_RetransLimits_Insts_CoreCmpPartialEqRetransLimits_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def conn.RetransLimits.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::RetransLimits}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.RetransLimits.Insts.CoreCmpEq : core.cmp.Eq conn.RetransLimits := {
   partialEqInst := conn.RetransLimits.Insts.CoreCmpPartialEqRetransLimits
   assert_fields_are_eq :=

@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoUdp.Groups.datagram_is_v4_addr
+import all FictionetProtoUdp.Groups.datagram_is_v4_addr
 
 /-! # `datagram::is_v4_addr`, the one place proofs read it
 

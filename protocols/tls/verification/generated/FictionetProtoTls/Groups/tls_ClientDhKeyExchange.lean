@@ -2,14 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_read_nonempty
-public import FictionetProtoTls.Groups.tls_write_nonempty
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +34,7 @@ def tls.ClientDhKeyExchange.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ClientDhKeyExchange}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.ClientDhKeyExchange.Insts.CoreCloneClone : core.clone.Clone
   tls.ClientDhKeyExchange := {
   clone := tls.ClientDhKeyExchange.Insts.CoreCloneClone.clone
@@ -49,7 +42,7 @@ def tls.ClientDhKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::ClientDhKeyExchange}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.ClientDhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ClientDhKeyExchange := {
   cloneInst := tls.ClientDhKeyExchange.Insts.CoreCloneClone
@@ -57,98 +50,9 @@ def tls.ClientDhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientDhKeyExchange}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.ClientDhKeyExchange.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.ClientDhKeyExchange := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ClientDhKeyExchange> for fictionet_proto_tls::tls::ClientDhKeyExchange}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientDhKeyExchange.Insts.CoreCmpPartialEqClientDhKeyExchange.eq
-  (self : tls.ClientDhKeyExchange) (other : tls.ClientDhKeyExchange) :
-  Result Bool
-  := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.public_key
-    other.public_key
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ClientDhKeyExchange> for fictionet_proto_tls::tls::ClientDhKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientDhKeyExchange.Insts.CoreCmpPartialEqClientDhKeyExchange :
-  core.cmp.PartialEq tls.ClientDhKeyExchange tls.ClientDhKeyExchange := {
-  eq := tls.ClientDhKeyExchange.Insts.CoreCmpPartialEqClientDhKeyExchange.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::ClientDhKeyExchange}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientDhKeyExchange.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.ClientDhKeyExchange) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::ClientDhKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientDhKeyExchange.Insts.CoreCmpEq : core.cmp.Eq
-  tls.ClientDhKeyExchange := {
-  partialEqInst :=
-    tls.ClientDhKeyExchange.Insts.CoreCmpPartialEqClientDhKeyExchange
-  assert_fields_are_eq :=
-    tls.ClientDhKeyExchange.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::ClientDhKeyExchange}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientDhKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.ClientDhKeyExchange) : Result Std.Usize := do
-  tls.vector_size self.public_key 2#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::ClientDhKeyExchange}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientDhKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.ClientDhKeyExchange) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_nonempty_back) ←
-    tls.write_nonempty writer bytes self.public_key 2#usize
-  let back :=
-    fun writer2 => { writer with out := (write_nonempty_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::ClientDhKeyExchange}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientDhKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.ClientDhKeyExchange tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.read_nonempty reader 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { public_key := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.ClientDhKeyExchange (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::ClientDhKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientDhKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire :
-  tls.wire.Wire tls.ClientDhKeyExchange := {
-  read_from :=
-    tls.ClientDhKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.ClientDhKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.ClientDhKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

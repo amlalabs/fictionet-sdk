@@ -7,7 +7,7 @@ public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.PMTU4_SLOTS
 public import FictionetLayerIp.Groups.PMTU6_SLOTS
 public import FictionetLayerIp.Groups.memory_Limits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

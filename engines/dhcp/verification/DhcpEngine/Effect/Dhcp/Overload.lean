@@ -1,4 +1,6 @@
 import FictionetProtoDhcp.Groups.dhcp_Overload
+import FictionetProtoDhcp.Groups.dhcp_Overload_file
+import FictionetProtoDhcp.Groups.dhcp_Overload_sname
 
 /-! # `dhcp::Overload::file` and `sname`, the one place proofs read them
 

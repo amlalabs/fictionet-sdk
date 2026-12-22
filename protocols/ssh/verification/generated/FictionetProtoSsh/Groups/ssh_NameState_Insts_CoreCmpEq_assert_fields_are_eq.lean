@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Part
 public import FictionetProtoSsh.Groups.ssh_NameState_Insts_CoreCmpPartialEqNameState_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def ssh.NameState.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::NameState}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.NameState.Insts.CoreCmpEq : core.cmp.Eq ssh.NameState := {
   partialEqInst := ssh.NameState.Insts.CoreCmpPartialEqNameState
   assert_fields_are_eq := ssh.NameState.Insts.CoreCmpEq.assert_fields_are_eq

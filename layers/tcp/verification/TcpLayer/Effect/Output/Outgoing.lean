@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 import Library
+import FictionetLayerTcp.Groups.output_Conn_options
+import FictionetLayerTcp.Groups.output_Conn_outgoing
 
 /-! # `Conn::outgoing`, the one place proofs read it
 

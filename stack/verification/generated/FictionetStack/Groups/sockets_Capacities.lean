@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.user_Conn_in_use
+public import FictionetLayerTcp.Groups.stream_Tcp_in_use_loop
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_in_use_loop
 public import FictionetStack.Groups.sockets_udp_UdpSockets
@@ -16,7 +16,7 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets_entries_match_loop
 public import FictionetStack.Groups.sockets_udp_UdpSockets_new
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_entries_match_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_new
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

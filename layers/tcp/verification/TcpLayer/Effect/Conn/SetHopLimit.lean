@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_hop_limit
 import Library
+import all FictionetLayerTcp.Groups.conn_Conn_set_hop_limit
 
 /-! # `Conn::set_hop_limit`, the one place proofs read it
 

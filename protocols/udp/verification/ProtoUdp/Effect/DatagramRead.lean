@@ -4,6 +4,8 @@ public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdpPz
 import Library
 import PzProofs
+import all FictionetProtoUdp.Groups.udp_HEADER_LEN
+import all FictionetPz.Groups.byteorder_U16_get
 
 /-! # `datagram::read`, the one place proofs read it
 

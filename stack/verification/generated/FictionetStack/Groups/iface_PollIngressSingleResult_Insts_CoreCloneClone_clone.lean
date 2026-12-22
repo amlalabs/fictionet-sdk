@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.iface_PollIngressSingleResult
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def iface.PollIngressSingleResult.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::PollIngressSingleResult}]
     Source: 'stack/src/iface.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.PollIngressSingleResult.Insts.CoreCloneClone : core.clone.Clone
   iface.PollIngressSingleResult := {
   clone := iface.PollIngressSingleResult.Insts.CoreCloneClone.clone
@@ -38,7 +38,7 @@ def iface.PollIngressSingleResult.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::marker::Copy for fictionet_stack::iface::PollIngressSingleResult}]
     Source: 'stack/src/iface.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.PollIngressSingleResult.Insts.CoreMarkerCopy : core.marker.Copy
   iface.PollIngressSingleResult := {
   cloneInst := iface.PollIngressSingleResult.Insts.CoreCloneClone

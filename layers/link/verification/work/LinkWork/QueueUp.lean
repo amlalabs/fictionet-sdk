@@ -1,6 +1,7 @@
 import FictionetLayerLinkCounted.Link_up_capacity
 import FictionetLayerLinkCounted.Link_owe_up
 import LinkLayer.Inv.State.Memory
+import FictionetLayerLinkCounted.Link_queue_up
 
 /-! # Work of configured queue insertion -/
 

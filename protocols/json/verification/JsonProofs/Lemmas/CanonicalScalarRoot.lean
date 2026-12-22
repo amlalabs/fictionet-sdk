@@ -6,6 +6,7 @@ public import JsonProofs.Lemmas.StringChunkReadiness
 import all JsonProofs.Lemmas.CanonicalNumberGrammar
 import all JsonProofs.Lemmas.CanonicalNumberReadiness
 import all JsonProofs.Lemmas.NumberReadiness
+import all FictionetProtoJson.Groups.decode_canonical
 
 public section
 

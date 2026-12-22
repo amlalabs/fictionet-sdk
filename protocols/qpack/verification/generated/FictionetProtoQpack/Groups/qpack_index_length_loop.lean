@@ -3,17 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
-public import FictionetCodec.Groups.view_Name
-public import FictionetCodec.Groups.view_Value
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
-public import FictionetProtoQpack.Groups.qpack_STATIC_ENTRIES
-public import FictionetProtoQpack.Groups.qpack_show_octets
-public import FictionetProtoQpack.Groups.qpack_EncoderInstruction
-public import FictionetProtoQpack.Groups.qpack_Encoding
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -68,86 +62,5 @@ def qpack.index_length
   | some input =>
     let reader ← fictionet_proto_prefix_int.prefix_int.Integer.new «prefix»
     qpack.index_length_loop input reader 0#usize
-
-/-- [fictionet_proto_qpack::qpack::show_index]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
-def qpack.show_index
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (is_static : Bool) (index : Std.U64) (both : Bool) («prefix» : Std.U8)
-  («at» : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  let i ← qpack.index_length «prefix» «at»
-  let i1 ← lift (core.num.Usize.saturating_add «at».at.start i)
-  let view1 ←
-    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
-      "static")) { «at».at with «end» := i1 }
-      (fictionet_codec.view.Value.Flag is_static)
-  let i2 ← core.convert.IntoFrom.into core.convert.FromU128U64 index
-  let view2 ←
-    fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-      (toStr "index")) { «at».at with «end» := i1 }
-      (fictionet_codec.view.Value.Number i2)
-  if is_static
-  then
-    let o ← qpack.static_entry index
-    match o with
-    | none => ok view2
-    | some p =>
-      let («name», value) := p
-      let view3 ←
-        fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "name")) { «at».at with «end» := i1 }
-          (fictionet_codec.view.Value.Text «name»)
-      if both
-      then
-        fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
-          (toStr "value")) { «at».at with «end» := i1 }
-          (fictionet_codec.view.Value.Text value)
-      else ok view3
-  else ok view2
-
-/-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::EncoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::EncoderStream}::show]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def
-  qpack.EncoderStream.Insts.Fictionet_codecParseParseEncoderInstructionError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : qpack.EncoderStream) (found : qpack.EncoderInstruction)
-  (place : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  match found with
-  | qpack.EncoderInstruction.SetCapacity capacity =>
-    let i ← core.convert.IntoFrom.into core.convert.FromU128U64 capacity
-    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
-      "set dynamic table capacity")) place.at
-      (fictionet_codec.view.Value.Number i)
-  | qpack.EncoderInstruction.InsertWithNameRef is_static index value =>
-    let view1 ←
-      fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        (toStr "insert with name reference")) place.at
-    let view2 ←
-      qpack.show_index fictionet_codecviewViewInst is_static index false 6#u8
-        place view1
-    let view3 ←
-      qpack.show_text fictionet_codecviewViewInst (toStr "value") value place
-        view2
-    fictionet_codecviewViewInst.close view3
-  | qpack.EncoderInstruction.InsertWithLiteralName «name» value =>
-    let view1 ←
-      fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        (toStr "insert with literal name")) place.at
-    let view2 ←
-      qpack.show_text fictionet_codecviewViewInst (toStr "name") «name» place
-        view1
-    let view3 ←
-      qpack.show_text fictionet_codecviewViewInst (toStr "value") value place
-        view2
-    fictionet_codecviewViewInst.close view3
-  | qpack.EncoderInstruction.Duplicate index =>
-    let i ← core.convert.IntoFrom.into core.convert.FromU128U64 index
-    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
-      "duplicate")) place.at (fictionet_codec.view.Value.Number i)
 
 end fictionet_proto_qpack

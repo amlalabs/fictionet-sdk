@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.iface_PollResult
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def iface.PollResult.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::PollResult}]
     Source: 'stack/src/iface.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.PollResult.Insts.CoreCloneClone : core.clone.Clone iface.PollResult
   := {
   clone := iface.PollResult.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def iface.PollResult.Insts.CoreCloneClone : core.clone.Clone iface.PollResult
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::marker::Copy for fictionet_stack::iface::PollResult}]
     Source: 'stack/src/iface.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.PollResult.Insts.CoreMarkerCopy : core.marker.Copy iface.PollResult
   := {
   cloneInst := iface.PollResult.Insts.CoreCloneClone

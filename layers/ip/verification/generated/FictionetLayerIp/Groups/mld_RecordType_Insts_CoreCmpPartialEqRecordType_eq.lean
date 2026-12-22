@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.mld_RecordType
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def mld.RecordType.Insts.CoreCmpPartialEqRecordType.eq
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::cmp::PartialEq<fictionet_layer_ip::mld::RecordType> for fictionet_layer_ip::mld::RecordType}]
     Source: 'layers/ip/src/mld.rs' -/
-@[reducible]
+@[expose, reducible]
 def mld.RecordType.Insts.CoreCmpPartialEqRecordType : core.cmp.PartialEq
   mld.RecordType mld.RecordType := {
   eq := mld.RecordType.Insts.CoreCmpPartialEqRecordType.eq

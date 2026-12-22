@@ -3,16 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
-public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.Queued
-public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.Dns_enqueue
-public import FictionetEngineDns.Groups.table_SameEndpoint
-public import FictionetEngineDns.Groups.tick_Config_unreachable_loop
-public import FictionetEngineDns.Groups.slots_Slots_take_free
-public import FictionetEngineDns.Groups.slots_Slots_free
-@[expose] public section
+public import FictionetEngineDns.Groups.Pending
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -67,48 +59,5 @@ def lookup.begin
         middle_size_tried := false,
         preferred := none
     }
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::begin]:
-    Source: 'engines/dns/src/lib.rs' -/
-def Dns.begin
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (request : Lookup S) :
-  Result (Dns L S A C Q P X)
-  := do
-  let slot ← slots.Slots.free (Pending.Insts.CoreMarkerCopy S A) self.lookups
-  if slot < L
-  then
-    let unreachable ← tick.Config.unreachable self.config request
-    let (p, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
-    let p1 ←
-      lookup.begin p request self.now self.config.work_limit
-        self.config.udp_receive unreachable
-    let a := index_mut_back p1
-    let s ←
-      slots.Slots.take_free (Pending.Insts.CoreMarkerCopy S A)
-        { self.lookups with rows := a }
-    let i ← lift (UScalar.cast .U64 self.config.work_limit)
-    let i1 ← 2#u64 * i
-    let i2 ← i1 + 1#u64
-    let i3 ← self.client_credits + i2
-    ok { self with client_credits := i3, lookups := s }
-  else ok self
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::admit]:
-    Source: 'engines/dns/src/lib.rs' -/
-def Dns.admit
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (request : Lookup S) :
-  Result (Dns L S A C Q P X)
-  := do
-  let b ← lookup.valid request
-  if b
-  then
-    if request.deadline <= self.now
-    then Dns.enqueue self (Queued.Failed request.handle Failure.Timeout)
-    else Dns.begin self request
-  else Dns.enqueue self (Queued.Failed request.handle Failure.BadRequest)
 
 end fictionet_engine_dns

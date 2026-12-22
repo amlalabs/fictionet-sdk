@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoDns.Groups.dns_message_OptFault
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -58,7 +58,7 @@ def dns_message.Error.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Error}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Error.Insts.CoreCloneClone : core.clone.Clone dns_message.Error
   := {
   clone := dns_message.Error.Insts.CoreCloneClone.clone
@@ -66,7 +66,7 @@ def dns_message.Error.Insts.CoreCloneClone : core.clone.Clone dns_message.Error
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::Copy for fictionet_proto_dns::dns_message::Error}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Error.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Error
   := {
   cloneInst := dns_message.Error.Insts.CoreCloneClone
@@ -74,7 +74,7 @@ def dns_message.Error.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Error
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Error}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_message.Error := {
 }

@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_RecordRow_EMPTY
+public import FictionetEngineDns.Groups.responder_store_Server_record
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_store_Server_owned_by
 public import FictionetEngineDns.Groups.responder_store_SOA
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -64,7 +64,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::store::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::held]:
     Source: 'engines/dns/src/responder/store.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.store.Server.held
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
   {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}

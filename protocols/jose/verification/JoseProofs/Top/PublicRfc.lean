@@ -2,6 +2,7 @@ module
 
 public import JoseProofs.Effect.Public
 public import JoseProofs.Top.JwtRfc
+import all FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
 
 /-!
 # The public JOSE functions meet the RFCs

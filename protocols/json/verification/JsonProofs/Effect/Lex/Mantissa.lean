@@ -3,6 +3,11 @@ module
 public import JsonProofs.Record.Lex.Number
 public import JsonProofs.Effect.Lex.Byte
 public import FictionetProtoJson.Groups.lex_Mantissa_observe
+public import FictionetProtoJson.Groups.lex_Mantissa_scan_digits_loop
+public import FictionetProtoJson.Groups.lex_scan_mantissa
+import all FictionetProtoJson.Groups.lex_Mantissa_observe
+import all FictionetProtoJson.Groups.lex_Mantissa_scan_digits_loop
+import all FictionetProtoJson.Groups.lex_scan_mantissa
 
 @[expose] public section
 

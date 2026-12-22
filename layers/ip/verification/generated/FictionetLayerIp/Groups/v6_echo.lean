@@ -2,15 +2,13 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Echo
-public import FictionetProtoIp.Groups.icmp_NextHopMtu
-public import FictionetProtoIp.Groups.ipv6_Tail
+public import FictionetProtoIp.Groups.icmp_Message
+public import FictionetProtoIp.Groups.ipv6_Packet
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_pmtu6_entries
-public import FictionetLayerIp.Groups.v6_ICMP6
-public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_message_of
-@[expose] public section
+public import FictionetLayerIp.Groups.Host_payload_max6
+public import FictionetLayerIp.Groups.v6_send
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -65,54 +63,5 @@ def v6.echo
     v6.send memoryMemoryInst host (h.source, h.destination)
       (fictionet_proto_ip.icmp.Message.V6EchoReply request)
       (Array.make 3#usize [ data, s, s1 ]) room
-
-/-- [fictionet_layer_ip::v6::echo_whole]:
-    Source: 'layers/ip/src/v6.rs' -/
-def v6.echo_whole
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)
-  :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  let o ← v6.message_of h «at» d
-  match o with
-  | none => ok host
-  | some m =>
-    match m with
-    | fictionet_proto_ip.icmp.Message.V4EchoReply _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4SourceQuench => ok host
-    | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4TimestampReply _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4InformationReply _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
-      let b ← v6.multicast h.destination
-      if b
-      then ok host
-      else v6.echo memoryMemoryInst host h «at» request d
-    | fictionet_proto_ip.icmp.Message.V6EchoReply _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => ok host
 
 end fictionet_layer_ip

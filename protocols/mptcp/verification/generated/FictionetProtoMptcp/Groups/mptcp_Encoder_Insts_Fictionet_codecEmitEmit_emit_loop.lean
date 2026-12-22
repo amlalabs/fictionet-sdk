@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetProtoMptcp.Groups.mptcp_Encoder
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -78,7 +78,7 @@ def mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::emit::Emit for fictionet_proto_mptcp::mptcp::Encoder}]
     Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def mptcp.Encoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   mptcp.Encoder := {
   emit := mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit

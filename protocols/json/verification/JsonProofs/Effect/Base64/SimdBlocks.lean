@@ -3,6 +3,17 @@ module
 public import FictionetProtoJson.Groups.base64_repeated_word
 public import JsonProofs.Record.Base64.SimdLanes
 import Mathlib.Tactic.IntervalCases
+public import FictionetProtoJson.Groups.base64_decode_block
+public import FictionetProtoJson.Groups.base64_encode_block
+import all FictionetProtoJson.Groups.base64_DECODE_GATHER
+import all FictionetProtoJson.Groups.base64_DECODE_OFFSETS
+import all FictionetProtoJson.Groups.base64_ENCODE_GATHER
+import all FictionetProtoJson.Groups.base64_ENCODE_OFFSETS
+import all FictionetProtoJson.Groups.base64_HIGH_CLASS
+import all FictionetProtoJson.Groups.base64_LOW_CLASS
+import all FictionetProtoJson.Groups.base64_decode_block
+import all FictionetProtoJson.Groups.base64_encode_block
+import all FictionetProtoJson.Groups.base64_repeated_word
 
 @[expose] public section
 

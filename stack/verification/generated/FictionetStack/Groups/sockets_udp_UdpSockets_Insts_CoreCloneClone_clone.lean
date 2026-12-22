@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +44,7 @@ def sockets.udp.UdpSockets.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}]
     Source: 'stack/src/sockets/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.udp.UdpSockets.Insts.CoreCloneClone {UM : Type _} {Clause0_Entries
   : Type _} {Clause0_Clause0_Meta : Type _} {Clause0_Clause0_Payload : Type _}
   {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Addresses : Type _}

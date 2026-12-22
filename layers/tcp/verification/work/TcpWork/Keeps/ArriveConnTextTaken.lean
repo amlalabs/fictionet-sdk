@@ -1,6 +1,7 @@
 import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.conn_Conn_set_ack
 import TcpWork.Keeps.ArriveConnTextTakenDelayed
+import FictionetLayerTcpCounted.arrive_Conn_text_taken
 
 /-! # What `arrive.Conn.text_taken` keeps of the row's tables -/
 

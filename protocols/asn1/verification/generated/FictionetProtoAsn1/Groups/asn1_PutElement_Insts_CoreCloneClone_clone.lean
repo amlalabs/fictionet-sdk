@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_CoreCloneClone_clone
 public import FictionetProtoAsn1.Groups.asn1_PutElement
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def asn1.PutElement.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutElement<'a>}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.PutElement.Insts.CoreCloneClone : core.clone.Clone asn1.PutElement
   := {
   clone := asn1.PutElement.Insts.CoreCloneClone.clone

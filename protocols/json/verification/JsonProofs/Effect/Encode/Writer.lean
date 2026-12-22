@@ -4,6 +4,9 @@ public import FictionetProtoJson.Groups.encode_Writer_copy_loop
 public import FictionetProtoJson.Groups.encode_close
 public import JsonProofs.Record.Common
 public import JsonProofs.Record.Encode.Writer
+import all FictionetProtoJson.Groups.Error
+import all FictionetProtoJson.Groups.encode_Writer_copy_loop
+import all FictionetProtoJson.Groups.encode_close
 
 @[expose] public section
 

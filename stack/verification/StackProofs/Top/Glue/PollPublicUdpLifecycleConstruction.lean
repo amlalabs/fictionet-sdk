@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddScan
 import FictionetStack.Groups.sockets_Capacities
 import StackProofs.Effect.Stack.SocketSetNew
+import FictionetStack.Groups.sockets_SocketSet_add_udp
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage

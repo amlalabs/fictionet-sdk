@@ -3,6 +3,10 @@ module
 public import CodecMeaning.Checksum
 public import SimdSpec.Dispatch
 public import SimdSpec.Transfer
+import all FictionetCodec.Groups.checksum_vector_BATCH_BYTES
+import all FictionetCodec.Groups.checksum_vector_batch_loop
+import all FictionetCodec.Groups.checksum_vector_internet_simd_loop
+import all FictionetCodec.Groups.checksum_vector_quad_sum
 
 @[expose] public section
 

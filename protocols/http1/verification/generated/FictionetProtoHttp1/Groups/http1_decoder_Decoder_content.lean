@@ -3,14 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_After
-public import FictionetProtoHttp1.Groups.http1_decoder_State
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
-public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_finish
-public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_head
-public import FictionetProtoHttp1.Groups.http1_decoder_trailer_line_ok
-public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_size
-public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -58,79 +52,5 @@ def http1.decoder.Decoder.content
               (http1.decoder.Event.Content
               { start := out.consumed, «end» }))
       })
-
-/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::advance]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
-def http1.decoder.Decoder.advance
-  {HEAD : Std.Usize} {LINES : Std.Usize}
-  (self : http1.decoder.Decoder HEAD LINES) (segment : Slice Std.U8)
-  (out : http1.decoder.Step) :
-  Result (Bool × (http1.decoder.Decoder HEAD LINES) × http1.decoder.Step)
-  := do
-  match self.state with
-  | http1.decoder.State.Head => http1.decoder.Decoder.head self segment out
-  | http1.decoder.State.Length left =>
-    let (rest, self1, out1) ←
-      http1.decoder.Decoder.content self segment out left
-    if rest = 0#u64
-    then ok (false, { self1 with state := http1.decoder.State.Finish }, out1)
-    else
-      ok (false, { self1 with state := (http1.decoder.State.Length rest) },
-        out1)
-  | http1.decoder.State.ChunkSize =>
-    http1.decoder.Decoder.chunk_size self segment out
-  | http1.decoder.State.ChunkData left =>
-    let (rest, self1, out1) ←
-      http1.decoder.Decoder.content self segment out left
-    if rest = 0#u64
-    then
-      ok (false, { self1 with state := (http1.decoder.State.ChunkEnd false) },
-        out1)
-    else
-      ok (false, { self1 with state := (http1.decoder.State.ChunkData rest) },
-        out1)
-  | http1.decoder.State.ChunkEnd after_cr =>
-    http1.decoder.Decoder.chunk_end self segment out after_cr
-  | http1.decoder.State.Trailers =>
-    http1.decoder.Decoder.trailers self segment out
-  | http1.decoder.State.UntilClose =>
-    let (_, self1, out1) ←
-      http1.decoder.Decoder.content self segment out core.num.U64.MAX
-    ok (false, self1, out1)
-  | http1.decoder.State.Finish =>
-    let (self1, out1) ← http1.decoder.Decoder.finish self out
-    ok (false, self1, out1)
-  | http1.decoder.State.Stopped after =>
-    ok (false, self, { out with stop := (some after) })
-
-/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::step]: loop 0:
-    Source: 'protocols/http1/src/http1/decoder.rs'
-    Visibility: public -/
-@[rust_loop]
-def http1.decoder.Decoder.step_loop
-  {HEAD : Std.Usize} {LINES : Std.Usize}
-  (self : http1.decoder.Decoder HEAD LINES) (segment : Slice Std.U8)
-  (out : http1.decoder.Step) (going : Bool) :
-  Result (http1.decoder.Step × (http1.decoder.Decoder HEAD LINES))
-  := do
-  if going
-  then
-    let (going1, self1, out1) ←
-      http1.decoder.Decoder.advance self segment out
-    http1.decoder.Decoder.step_loop self1 segment out1 going1
-  else ok (out, self)
-partial_fixpoint
-
-/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::step]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
-    Visibility: public -/
-@[reducible]
-def http1.decoder.Decoder.step
-  {HEAD : Std.Usize} {LINES : Std.Usize}
-  (self : http1.decoder.Decoder HEAD LINES) (segment : Slice Std.U8) :
-  Result (http1.decoder.Step × (http1.decoder.Decoder HEAD LINES))
-  := do
-  http1.decoder.Decoder.step_loop self segment
-    { consumed := 0#usize, event := none, stop := none } true
 
 end fictionet_proto_http1

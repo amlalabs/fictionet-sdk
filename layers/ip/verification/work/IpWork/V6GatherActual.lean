@@ -5,6 +5,7 @@ import IpWork.ArenaPlacementFrame
 import IpWork.ReassemblyAllocate
 import IpWork.ProtocolHelpers
 import FictionetLayerIpCounted.reasm_Reassembly_abandon
+import FictionetLayerIpCounted.v6_gather
 
 /-! # Actual arena composition under storage capacities and input length -/
 

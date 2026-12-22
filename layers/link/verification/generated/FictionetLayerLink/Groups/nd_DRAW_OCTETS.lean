@@ -4,10 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.entropy_Stream
-public import FictionetCore.Groups.entropy_Stream_position
-public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.Kept
-@[expose] public section
+public import FictionetCore.Groups.entropy_Stream_can_draw
+public import FictionetCore.Groups.entropy_Stream_random_u64
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -54,42 +53,5 @@ def nd.draw_from
     let otherwise1 ← lift (UScalar.cast .U64 i4)
     ok (otherwise1, random1)
   else ok (otherwise, random)
-
-/-- [fictionet_layer_link::nd::sample_from]:
-    Source: 'layers/link/src/nd.rs' -/
-def nd.sample_from
-  (random : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (base : Std.U64) :
-  Result (Std.U64 × (fictionet_core.entropy.Stream
-    fictionet_core.entropy.ChaCha20))
-  := do
-  let least ← core.num.U64.div_ceil base 2#u64
-  let i ← base / 2#u64
-  let most ← lift (core.num.U64.saturating_add i base)
-  let i1 ← most - least
-  let i2 ← base - least
-  let (i3, random1) ← nd.draw_from random i1 i2
-  let i4 ← least + i3
-  ok (i4, random1)
-
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::sample_reachable]:
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-def nd.Nd.sample_reachable
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (base : Std.U64) :
-  Result (Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp))
-  := do
-  let (i, s) ← nd.sample_from self.random base
-  ok (i, { self with random := s })
 
 end fictionet_layer_link

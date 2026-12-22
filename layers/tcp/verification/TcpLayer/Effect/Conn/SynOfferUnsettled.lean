@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
+import all FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
 
 /-! # `Conn::syn_offer_unsettled`, the one place proofs read it
 

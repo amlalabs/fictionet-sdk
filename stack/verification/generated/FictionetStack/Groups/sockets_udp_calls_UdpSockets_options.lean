@@ -7,7 +7,7 @@ public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
 public import FictionetStack.Groups.sockets_udp_UdpOptions
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

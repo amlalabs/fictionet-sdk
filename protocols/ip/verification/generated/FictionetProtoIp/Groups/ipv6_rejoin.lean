@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_HEADER
 public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

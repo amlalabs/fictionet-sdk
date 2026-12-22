@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.checksum_Internet_of_total
 public import FictionetProtoTcp.Groups.segment_put32
 public import FictionetProtoTcp.Groups.segment_put64
 public import FictionetProtoTcp.Groups.segment_TIMESTAMPS_HEAD
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

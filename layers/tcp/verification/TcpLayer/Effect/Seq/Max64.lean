@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp
 public import Library
+import all FictionetLayerTcp.Groups.seq_max64
 
 /-! # `seq::max64`, the one place proofs read it
 

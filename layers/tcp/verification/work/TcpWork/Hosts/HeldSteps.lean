@@ -8,6 +8,14 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakePredictedDeclined
 import TcpLayer.Effect.Cookie.OpenCookieListener
 import TcpWork.Hosts.HeldForward
+import FictionetLayerTcpCounted.Tcp_take_general_looked
+import FictionetLayerTcpCounted.Tcp_take
+import FictionetLayerTcpCounted.Tcp_take_predicted
+import FictionetLayerTcpCounted.Tcp_take_unfiled
+import FictionetLayerTcpCounted.Tcp_step_clock
+import FictionetLayerTcpCounted.cookie_Tcp_confirm_cookie
+import FictionetLayerTcpCounted.cookie_Tcp_open_cookie_listener
+import FictionetLayerTcpCounted.syn_ignored_at
 
 /-! # The host steps of an arrival keep `RowsHeld`
 

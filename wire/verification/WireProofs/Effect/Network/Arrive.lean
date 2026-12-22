@@ -2,6 +2,7 @@ module
 
 public import WireProofs.Effect.Network.Fate
 public import WireProofs.Inv.Net.Frame
+import all FictionetNetwork.Groups.Network_arrive
 
 @[expose] public section
 

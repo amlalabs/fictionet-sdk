@@ -3,6 +3,7 @@ module
 public import FictionetProtoHuffman.Groups.huffman_DECODE
 public import HuffmanProofs.Lemmas.Facts
 public import Library
+import all FictionetProtoHuffman.Groups.huffman_DECODE
 
 @[expose] public section
 

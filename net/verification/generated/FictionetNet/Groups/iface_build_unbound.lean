@@ -5,7 +5,7 @@ public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.WaitV6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

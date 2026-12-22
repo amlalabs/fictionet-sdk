@@ -2,12 +2,11 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_row_u32
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -54,27 +53,5 @@ def sockets.tcp.TcpSockets.handle_at
       | none => ok none
       | some row => ok (some { tag := e.tag, row })
     | sockets.Use.Leaving => ok none
-
-/-- [fictionet_stack::sockets::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::tcp_at]:
-    Source: 'stack/src/sockets/mod.rs'
-    Visibility: public -/
-def sockets.SocketSet.tcp_at
-  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
-  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
-  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
-  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
-  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
-  {Clause1_Clause0_Addresses : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed) (UdpMemoryInst : sockets.UdpMemory
-  UM Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  (self : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses) («at» : Std.Usize) :
-  Result (Option sockets.TcpHandle)
-  := do
-  sockets.tcp.TcpSockets.handle_at TcpMemoryInst self.tcp «at»
 
 end fictionet_stack

@@ -2,19 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-public import FictionetEngineDns.Groups.Route
-public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Config_udp_delay
 public import FictionetEngineDns.Groups.Rtt
-public import FictionetEngineDns.Groups.RTT_ROWS
-public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
-public import FictionetEngineDns.Groups.lookup_rotate_loop
-public import FictionetEngineDns.Groups.slots_Slots_slot
-public import FictionetEngineDns.Groups.tick_Config_source_for_loop
-public import FictionetEngineDns.Groups.lookup_ready
-@[expose] public section
+public import FictionetEngineDns.Groups.Rtt_is_for
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,91 +37,10 @@ def rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
 
 /-- Trait implementation: [fictionet_engine_dns::rtt::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Rtt> for fictionet_engine_dns::rtt::RttFor}]
     Source: 'engines/dns/src/rtt.rs' -/
-@[reducible]
+@[expose, reducible]
 def rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt : table.Test rtt.RttFor
   Rtt := {
   test := rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
 }
-
-/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::remembered]:
-    Source: 'engines/dns/src/rtt.rs' -/
-def rtt.Dns.remembered
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  («local» : Endpoint) (remote : Endpoint) :
-  Result (Option Std.U64)
-  := do
-  let «at» ←
-    slots.Slots.find Rtt.Insts.CoreMarkerCopy
-      rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt self.rtts
-      { «local», remote }
-  if «at» < self.rtts.count
-  then
-    let slot ← slots.Slots.slot Rtt.Insts.CoreMarkerCopy self.rtts «at»
-    if slot < RTT_ROWS
-    then let r ← Array.index_usize self.rtts.rows slot
-         ok (some r.value)
-    else ok none
-  else ok none
-
-/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::predicted]:
-    Source: 'engines/dns/src/rtt.rs' -/
-def rtt.Dns.predicted
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  («local» : Endpoint) (remote : Endpoint) :
-  Result Std.U64
-  := do
-  let o ← rtt.Dns.remembered self «local» remote
-  match o with
-  | none => ok (UScalar.cast .U64 self.config.no_history)
-  | some value => ok value
-
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::route_delay]:
-    Source: 'engines/dns/src/tick.rs' -/
-def tick.Dns.route_delay
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (route : Route) :
-  Result Std.U64
-  := do
-  match route with
-  | Route.Udp «local» remote =>
-    let predicted ← rtt.Dns.predicted self «local» remote
-    Config.udp_delay self.config predicted
-  | Route.Tcp _ => ok self.config.tcp_wait
-
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service_udp]:
-    Source: 'engines/dns/src/tick.rs' -/
-def tick.Dns.service_udp
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  («at» : Std.Usize) (slot : Std.Usize) (all_in : Bool) :
-  Result (Bool × (Dns L S A C Q P X))
-  := do
-  let p ← Array.index_usize self.lookups.rows slot
-  let o ← tick.udp_wait p self.config all_in
-  match o with
-  | none =>
-    let self1 ← tick.Dns.finish self «at» Failure.Exhausted
-    ok (true, self1)
-  | some time =>
-    if time > self.now
-    then
-      let (p1, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
-      let a := index_mut_back { p1 with next := time }
-      ok (false, { self with lookups := { self.lookups with rows := a } })
-    else
-      match self.draw with
-      | none => ok (false, self)
-      | some draw =>
-        let o1 ← tick.Dns.udp_route self slot all_in draw.id draw.port
-        match o1 with
-        | none => ok (false, { self with draw := none })
-        | some p1 =>
-          let (server, route) := p1
-          let delay ← tick.Dns.route_delay self route
-          let self1 ← tick.Dns.send self slot server route draw delay all_in
-          ok (false, self1)
 
 end fictionet_engine_dns

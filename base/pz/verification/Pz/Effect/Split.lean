@@ -1,6 +1,7 @@
 module
 
 public import FictionetPz.Groups.split
+import all FictionetPz.Groups.split
 
 /-! # `fictionet_pz::split`, the one place proofs read it
 

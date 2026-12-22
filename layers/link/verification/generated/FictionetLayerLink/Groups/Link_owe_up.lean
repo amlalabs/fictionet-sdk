@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_up_capacity
-@[expose] public section
+public import FictionetLayerLink.Groups.Link_queue_up
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

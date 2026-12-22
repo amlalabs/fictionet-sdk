@@ -5,7 +5,7 @@ public import FictionetNetwork.Groups.Due
 public import FictionetNetwork.Groups.lookup_Routing
 public import FictionetNetwork.Groups.lookup_Routing_new
 public import FictionetNetwork.Groups.setup_Setup
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

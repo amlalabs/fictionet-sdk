@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +44,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::first_acceptable]:
     Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Client.first_acceptable
   {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
   Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :

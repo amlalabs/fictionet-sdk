@@ -3,6 +3,9 @@ module
 public import FictionetProtoJose.Groups.compact_find_dot_loop
 public import JoseProofs.Lemmas.ProtoFacts
 import all Aeneas.Std.Scalar.Ops.Add
+public import FictionetProtoJose.Groups.compact_Compact_split
+import all FictionetProtoJose.Groups.compact_Compact_split
+import all FictionetProtoJose.Groups.compact_find_dot_loop
 
 @[expose] public section
 

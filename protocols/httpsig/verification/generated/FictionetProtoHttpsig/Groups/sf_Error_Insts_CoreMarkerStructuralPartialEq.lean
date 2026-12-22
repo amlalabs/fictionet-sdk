@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_httpsig
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::marker::StructuralPartialEq for fictionet_proto_httpsig::sf::Error}]
     Source: 'protocols/httpsig/src/sf.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sf.Error := {
 }

@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Reassembles
+import FictionetLayerIp.Groups.memory_limits_valid
 
 /-! # `memory::limits_valid`, the one check of the limits
 

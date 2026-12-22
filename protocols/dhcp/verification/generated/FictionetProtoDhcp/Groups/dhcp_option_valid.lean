@@ -3,16 +3,17 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_be16
 public import FictionetProtoDhcp.Groups.dhcp_OptionKind
+public import FictionetProtoDhcp.Groups.dhcp_option_kind
 public import FictionetProtoDhcp.Groups.dhcp_option_length_ok
 public import FictionetProtoDhcp.Groups.dhcp_stripped_len_loop
 public import FictionetProtoDhcp.Groups.dhcp_ascii_ok_loop
-public import FictionetProtoDhcp.Groups.dhcp_host_char
+public import FictionetProtoDhcp.Groups.dhcp_host_chars_ok_loop
 public import FictionetProtoDhcp.Groups.dhcp_netbios_ok_loop
 public import FictionetProtoDhcp.Groups.dhcp_routes_ok_loop
 public import FictionetProtoDhcp.Groups.dhcp_plateau_ok_loop
 public import FictionetProtoDhcp.Groups.dhcp_codes_ok_loop
 public import FictionetProtoDhcp.Groups.dhcp_subnet_mask_ok
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,6 +2,15 @@ module
 
 public import FictionetCore
 import all Aeneas.Std.Scalar.SaturatingOps
+import all FictionetCore.Groups.byte_stream_octets_Octets_backing_len
+import all FictionetCore.Groups.byte_stream_octets_Octets_len
+import all FictionetCore.Groups.byte_stream_octets_Octets_normalize_bounds
+import all FictionetCore.Groups.byte_stream_octets_SHORT
+import all FictionetCore.Groups.byte_stream_octets_Short_impl_len
+import all FictionetCore.Groups.byte_stream_octets_Short_keep
+import all FictionetCore.Groups.piece_Piece_buffer
+import all FictionetCore.Groups.piece_Piece_len
+import all FictionetCore.Groups.piece_Piece_normalize_bounds
 
 @[expose] public section
 
@@ -17,7 +26,7 @@ def BufferView {B : Type} (inst : core.convert.AsRef B (Slice U8))
     (view : B → Slice U8) : Prop := ∀ b, inst.as_ref b = ok (view b)
 
 theorem piece_buffer_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
-    (p : piece.Piece B) : piece.Piece.buffer inst p = ok p.bytes := rfl
+    (p : piece.Piece B) : piece.Piece.buffer inst p = ok p.bytes := by rfl
 
 def length {B : Type} : byte_stream.octets.Octets B → Usize
   | .Range p => core.num.Usize.saturating_sub p.end p.start
@@ -25,10 +34,10 @@ def length {B : Type} : byte_stream.octets.Octets B → Usize
 
 theorem piece_len_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
     (p : piece.Piece B) :
-    piece.Piece.len inst p = ok (core.num.Usize.saturating_sub p.end p.start) := rfl
+    piece.Piece.len inst p = ok (core.num.Usize.saturating_sub p.end p.start) := by rfl
 
 theorem short_len_spec (s : byte_stream.octets.Short) :
-    byte_stream.octets.Short.impl.len s = ok s.len := rfl
+    byte_stream.octets.Short.impl.len s = ok s.len := by rfl
 
 theorem len_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
     (s : byte_stream.octets.Octets B) :

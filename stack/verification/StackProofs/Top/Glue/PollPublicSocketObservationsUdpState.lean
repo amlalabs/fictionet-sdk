@@ -3,6 +3,8 @@ import UdpLayer.Step.Receive
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_status_at
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_options
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek_slice
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_status
 
 /-! # What the public reads of a UDP socket answer: the statement
 

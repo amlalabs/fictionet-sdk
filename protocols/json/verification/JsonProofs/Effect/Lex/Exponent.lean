@@ -4,6 +4,10 @@ public import JsonProofs.Record.Lex.Number
 public import JsonProofs.Effect.Lex.Byte
 public import FictionetProtoJson.Groups.lex_accumulate_exponent
 public import FictionetProtoJson.Groups.lex_exponent_digits_loop
+public import FictionetProtoJson.Groups.lex_scan_exponent
+import all FictionetProtoJson.Groups.lex_accumulate_exponent
+import all FictionetProtoJson.Groups.lex_exponent_digits_loop
+import all FictionetProtoJson.Groups.lex_scan_exponent
 
 @[expose] public section
 

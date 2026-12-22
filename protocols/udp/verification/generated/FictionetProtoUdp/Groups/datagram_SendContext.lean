@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoUdp.Groups.datagram_Addresses
 public import FictionetProtoUdp.Groups.datagram_Ipv4Checksum
 public import FictionetProtoUdp.Groups.datagram_ChecksumRequirement
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +38,7 @@ def datagram.SendContext.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::SendContext}]
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.SendContext.Insts.CoreCloneClone : core.clone.Clone
   datagram.SendContext := {
   clone := datagram.SendContext.Insts.CoreCloneClone.clone
@@ -46,7 +46,7 @@ def datagram.SendContext.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::SendContext}]
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.SendContext.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.SendContext := {
   cloneInst := datagram.SendContext.Insts.CoreCloneClone
@@ -54,56 +54,9 @@ def datagram.SendContext.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::SendContext}]
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.SendContext.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.SendContext := {
-}
-
-/-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SendContext> for fictionet_proto_udp::datagram::SendContext}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
-    Visibility: public -/
-def datagram.SendContext.Insts.CoreCmpPartialEqSendContext.eq
-  (self : datagram.SendContext) (other : datagram.SendContext) :
-  Result Bool
-  := do
-  let b ←
-    datagram.Addresses.Insts.CoreCmpPartialEqAddresses.eq self.addresses
-      other.addresses
-  if b
-  then
-    let b1 ←
-      datagram.Ipv4Checksum.Insts.CoreCmpPartialEqIpv4Checksum.eq
-        self.ipv4_checksum other.ipv4_checksum
-    if b1
-    then
-      datagram.ChecksumRequirement.Insts.CoreCmpPartialEqChecksumRequirement.eq
-        self.require_checksum other.require_checksum
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SendContext> for fictionet_proto_udp::datagram::SendContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
-def datagram.SendContext.Insts.CoreCmpPartialEqSendContext : core.cmp.PartialEq
-  datagram.SendContext datagram.SendContext := {
-  eq := datagram.SendContext.Insts.CoreCmpPartialEqSendContext.eq
-}
-
-/-- [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::SendContext}::assert_fields_are_eq]:
-    Source: 'protocols/udp/src/datagram.rs'
-    Visibility: public -/
-def datagram.SendContext.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : datagram.SendContext) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::SendContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
-def datagram.SendContext.Insts.CoreCmpEq : core.cmp.Eq datagram.SendContext
-  := {
-  partialEqInst := datagram.SendContext.Insts.CoreCmpPartialEqSendContext
-  assert_fields_are_eq :=
-    datagram.SendContext.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_udp

@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollNativeOwedCheckRecords
 import StackProofs.Top.Glue.PollNativeLowerFrame
 import FictionetStack.Groups.tx_LowerStep_frame_len
 import StackProofs.Effect.Tx.FrameLen
+import FictionetStack.Groups.iface_egress_InterfaceOf_lower_send
+import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 
 /-! The exact owed occurrence carried by a completed native IP lower send. -/
 

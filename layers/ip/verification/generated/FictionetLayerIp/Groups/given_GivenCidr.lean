@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +38,7 @@ def given.GivenCidr.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenCidr}]
     Source: 'layers/ip/src/given.rs' -/
-@[reducible]
+@[expose, reducible]
 def given.GivenCidr.Insts.CoreCloneClone : core.clone.Clone given.GivenCidr
   := {
   clone := given.GivenCidr.Insts.CoreCloneClone.clone
@@ -46,7 +46,7 @@ def given.GivenCidr.Insts.CoreCloneClone : core.clone.Clone given.GivenCidr
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::Copy for fictionet_layer_ip::given::GivenCidr}]
     Source: 'layers/ip/src/given.rs' -/
-@[reducible]
+@[expose, reducible]
 def given.GivenCidr.Insts.CoreMarkerCopy : core.marker.Copy given.GivenCidr
   := {
   cloneInst := given.GivenCidr.Insts.CoreCloneClone
@@ -54,96 +54,9 @@ def given.GivenCidr.Insts.CoreMarkerCopy : core.marker.Copy given.GivenCidr
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::given::GivenCidr}]
     Source: 'layers/ip/src/given.rs' -/
-@[reducible]
+@[expose, reducible]
 def given.GivenCidr.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq given.GivenCidr := {
 }
-
-/-- [fictionet_layer_ip::given::{impl core::cmp::PartialEq<fictionet_layer_ip::given::GivenCidr> for fictionet_layer_ip::given::GivenCidr}::eq]:
-    Source: 'layers/ip/src/given.rs'
-    Visibility: public -/
-def given.GivenCidr.Insts.CoreCmpPartialEqGivenCidr.eq
-  (self : given.GivenCidr) (other : given.GivenCidr) : Result Bool := do
-  if self.prefix_len = other.prefix_len
-  then
-    fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
-      self.address other.address
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_ip::given::{impl core::cmp::PartialEq<fictionet_layer_ip::given::GivenCidr> for fictionet_layer_ip::given::GivenCidr}]
-    Source: 'layers/ip/src/given.rs' -/
-@[reducible]
-def given.GivenCidr.Insts.CoreCmpPartialEqGivenCidr : core.cmp.PartialEq
-  given.GivenCidr given.GivenCidr := {
-  eq := given.GivenCidr.Insts.CoreCmpPartialEqGivenCidr.eq
-}
-
-/-- [fictionet_layer_ip::given::{impl core::cmp::Eq for fictionet_layer_ip::given::GivenCidr}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/given.rs'
-    Visibility: public -/
-def given.GivenCidr.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : given.GivenCidr) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_layer_ip::given::{impl core::cmp::Eq for fictionet_layer_ip::given::GivenCidr}]
-    Source: 'layers/ip/src/given.rs' -/
-@[reducible]
-def given.GivenCidr.Insts.CoreCmpEq : core.cmp.Eq given.GivenCidr := {
-  partialEqInst := given.GivenCidr.Insts.CoreCmpPartialEqGivenCidr
-  assert_fields_are_eq := given.GivenCidr.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_layer_ip::given::NO_GIVEN_CIDR]
-    Source: 'layers/ip/src/given.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def given.NO_GIVEN_CIDR : given.GivenCidr :=
-  let a := Array.repeat 4#usize 0#u8
-  { address := (fictionet_core.addresses.Address.V4 a), prefix_len := 0#u8 }
-
-/-- [fictionet_layer_ip::given::GivenRoute]
-    Source: 'layers/ip/src/given.rs'
-    Visibility: public -/
-structure given.GivenRoute where
-  cidr : given.GivenCidr
-  via_router : fictionet_core.addresses.Address
-  preferred_until : Option Std.I64
-  expires_at : Option Std.I64
-
-/-- [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenRoute}::clone]:
-    Source: 'layers/ip/src/given.rs'
-    Visibility: public -/
-def given.GivenRoute.Insts.CoreCloneClone.clone
-  (self : given.GivenRoute) : Result given.GivenRoute := do
-  ok self
-
-/-- Trait implementation: [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenRoute}]
-    Source: 'layers/ip/src/given.rs' -/
-@[reducible]
-def given.GivenRoute.Insts.CoreCloneClone : core.clone.Clone given.GivenRoute
-  := {
-  clone := given.GivenRoute.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::Copy for fictionet_layer_ip::given::GivenRoute}]
-    Source: 'layers/ip/src/given.rs' -/
-@[reducible]
-def given.GivenRoute.Insts.CoreMarkerCopy : core.marker.Copy given.GivenRoute
-  := {
-  cloneInst := given.GivenRoute.Insts.CoreCloneClone
-}
-
-/-- [fictionet_layer_ip::given::NO_GIVEN_ROUTE]
-    Source: 'layers/ip/src/given.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def given.NO_GIVEN_ROUTE : given.GivenRoute :=
-  let a := Array.repeat 4#usize 0#u8
-  {
-    cidr := given.NO_GIVEN_CIDR,
-    via_router := (fictionet_core.addresses.Address.V4 a),
-    preferred_until := none,
-    expires_at := none
-  }
 
 end fictionet_layer_ip

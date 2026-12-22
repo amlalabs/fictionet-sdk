@@ -4,6 +4,21 @@ public import CodecMeaning.Array
 public import CodecMeaning.Uint
 public import CodecMeaning.Until
 public import Proofs
+import all FictionetCodec.Groups.P_Insts_CoreOpsFunctionFnOnceTupleASeqError_call_once
+import all FictionetCodec.Groups.P_Insts_CoreOpsFunctionFnOnceTupleBSeqError_call_once
+import all FictionetCodec.Groups.P_Insts_CoreOpsFunctionFnOnceTupleYPart_call_once
+import all FictionetCodec.Groups.parse_Fed_found
+import all FictionetCodec.Groups.parse_Fed_is_last
+import all FictionetCodec.Groups.parse_Fed_map
+import all FictionetCodec.Groups.parse_Part_Second_constructor
+import all FictionetCodec.Groups.parse_SeqError_First_constructor
+import all FictionetCodec.Groups.parse_SeqError_Second_constructor
+import all FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseBytewise_byte
+import all FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseBytewise_full
+import all FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_end
+import all FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_next
+import all FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_reset
+import all FictionetCodec.Groups.parse_Seq_new
 
 @[expose] public section
 
@@ -30,7 +45,7 @@ namespace CodecMeaning
 
 /-- A sequence starts with its two parts and no pending completion. -/
 theorem seq_new {A B : Type} (first : A) (second : B) :
-    parse.Seq.new first second = ok ⟨first, second, false, false, false⟩ := rfl
+    parse.Seq.new first second = ok ⟨first, second, false, false, false⟩ := by rfl
 
 #print axioms seq_new
 

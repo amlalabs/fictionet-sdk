@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.Prepared
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,21 +26,5 @@ def seq.clock_at (now : Std.U64) : Result Std.U64 := do
   if now < seq.FAR
   then ok now
   else seq.FAR - 1#u64
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::step_clock]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.step_clock
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
-  Result (Std.U64 × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-    Clause0_Owed))
-  := do
-  let now1 ← seq.clock_at now
-  if now1 > self.clock
-  then ok (now1, { self with clock := now1 })
-  else ok (self.clock, self)
 
 end fictionet_layer_tcp

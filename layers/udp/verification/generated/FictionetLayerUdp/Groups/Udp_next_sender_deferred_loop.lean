@@ -3,9 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.Udp_next_sender_loop
-public import FictionetLayerUdp.Groups.Udp_clear_deferred_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -85,24 +83,5 @@ def Udp.next_sender_deferred
                  then ok self.turn
                  else ok 0#usize
   Udp.next_sender_deferred_loop memoryMemoryInst self.rows count «at» 0#usize
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::next_sender_maybe_deferred]:
-    Source: 'layers/udp/src/lib.rs' -/
-def Udp.next_sender_maybe_deferred
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (now : Std.U64) :
-  Result ((Option Std.Usize) × (Udp M Clause0_Meta Clause0_Payload
-    Clause0_Rows Clause0_Addresses))
-  := do
-  if now != self.deferred_at
-  then
-    let self1 ← Udp.clear_deferred memoryMemoryInst self
-    let o ← Udp.next_sender memoryMemoryInst self1
-    ok (o, self1)
-  else let o ← Udp.next_sender_deferred memoryMemoryInst self
-       ok (o, self)
 
 end fictionet_layer_udp

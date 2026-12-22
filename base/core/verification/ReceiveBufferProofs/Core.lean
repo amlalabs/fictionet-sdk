@@ -5,6 +5,21 @@ public import Table
 public import ByteStream
 public import ReceiveBufferFacts
 public import CreditProofs
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_frontier
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_get
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_holds
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_impl_right_edge
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_new
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_overflows
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_overlap
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_reset
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_slot
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_window
+import all FictionetCore.Groups.byte_stream_WORD_BITS
+import all FictionetCore.Groups.byte_stream_bits
+import all FictionetCore.Groups.byte_stream_chunk
+import all FictionetCore.Groups.byte_stream_low_ones
+import all FictionetCore.Groups.byte_stream_skip_ones
 
 @[expose] public section
 

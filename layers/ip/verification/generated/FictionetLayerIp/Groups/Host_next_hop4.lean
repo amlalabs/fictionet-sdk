@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.addresses_Address_v4
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_next_hop4_v4_at_loop
-@[expose] public section
+public import FictionetLayerIp.Groups.Host_next_hop4_v4
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

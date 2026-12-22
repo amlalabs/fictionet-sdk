@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,26 +55,5 @@ def user.Conn.release_nagle
           changed := true
       }
   else ok { self with incarnation := { self.incarnation with state := s } }
-
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::set_nagle]:
-    Source: 'layers/tcp/src/user.rs' -/
-def user.Conn.set_nagle
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (enabled : Bool) :
-  Result (conn.Conn B E)
-  := do
-  let n ← if enabled
-            then ok conn.Nagle.On
-            else ok conn.Nagle.Off
-  if enabled
-  then ok { self with settings := { self.settings with nagle := n } }
-  else
-    user.Conn.release_nagle coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      { self with settings := { self.settings with nagle := n } }
 
 end fictionet_layer_tcp

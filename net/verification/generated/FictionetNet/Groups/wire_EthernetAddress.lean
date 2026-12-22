@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetLayerLink.Groups.Sources
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ namespace fictionet_net
 /-- [fictionet_net::wire::EthernetAddress]
     Source: 'net/src/wire.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def wire.EthernetAddress := Array Std.U8 6#usize
 
 /-- [fictionet_net::wire::HardwareAddress]

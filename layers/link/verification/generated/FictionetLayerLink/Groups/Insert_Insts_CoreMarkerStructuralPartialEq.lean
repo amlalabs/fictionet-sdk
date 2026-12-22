@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.Insert
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_link
 /-- Trait implementation: [fictionet_layer_link::{impl core::marker::StructuralPartialEq for fictionet_layer_link::Insert}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Insert.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Insert := {
 }

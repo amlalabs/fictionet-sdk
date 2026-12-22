@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Address
-@[expose] public section
+public import FictionetEngineDns.Groups.Address_is_of
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +43,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::udp::own]:
     Source: 'engines/dns/src/responder/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.udp.own
   («local» : Endpoint) (addresses : Slice Address) : Result Bool := do
   responder.udp.own_loop «local» addresses 0#usize

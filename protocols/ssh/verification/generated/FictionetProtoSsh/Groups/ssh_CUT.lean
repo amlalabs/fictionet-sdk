@@ -2,12 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.parse_Span
-public import FictionetPz.Groups.Ref
-public import FictionetPz.Groups.byteorder_U32
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Uint32
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,74 +24,5 @@ namespace fictionet_proto_ssh
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[global_simps, irreducible]
 def ssh.CUT : ssh.Error := ssh.Error.Shape fictionet_codec.error.Flaw.Cut
-
-/-- [fictionet_proto_ssh::ssh::fixed]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.fixed
-  {T : Type _} (fictionet_pzFromBytesInst : fictionet_pz.FromBytes T)
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (T × Std.Usize) ssh.Error)
-  := do
-  let i := Slice.len source
-  if «at» > i
-  then ok (core.result.Result.Err ssh.CUT)
-  else
-    let (_, tail) ← core.slice.Slice.split_at source «at»
-    let r ← fictionet_pzFromBytesInst.read_from_prefix tail
-    match r with
-    | core.result.Result.Ok p =>
-      let (value, _) := p
-      let i1 ← fictionet_pzFromBytesInst.SIZE
-      let i2 ← «at» + i1
-      ok (core.result.Result.Ok (value, i2))
-    | core.result.Result.Err _ => ok (core.result.Result.Err ssh.CUT)
-
-/-- [fictionet_proto_ssh::ssh::uint32]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.uint32
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (Std.U32 × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh.fixed ssh.Uint32.Insts.Fictionet_pzFromBytes source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (value, at1) := val
-    let i ← fictionet_pz.byteorder.U32.get value.value
-    ok (core.result.Result.Ok (i, at1))
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (Std.U32 × Std.Usize) (core.convert.FromSame ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh::string]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.string
-  (source : Slice Std.U8) («at» : Std.Usize) (limit : Std.Usize) :
-  Result (core.result.Result (fictionet_codec.parse.Span × Std.Usize)
-    ssh.Error)
-  := do
-  let r ← ssh.uint32 source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (length, at1) := val
-    let length1 ← lift (UScalar.cast .Usize length)
-    if length1 > limit
-    then ok (core.result.Result.Err ssh.Error.Length)
-    else
-      let i := Slice.len source
-      let i1 ← i - at1
-      if i1 < length1
-      then ok (core.result.Result.Err ssh.CUT)
-      else
-        let «end» ← at1 + length1
-        ok (core.result.Result.Ok ({ start := at1, «end» }, «end»))
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (fictionet_codec.parse.Span × Std.Usize) (core.convert.FromSame
-      ssh.Error) residual
 
 end fictionet_proto_ssh

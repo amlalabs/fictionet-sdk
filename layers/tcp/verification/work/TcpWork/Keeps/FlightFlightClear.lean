@@ -1,5 +1,7 @@
 import TcpWork.Keeps.FlightFlightClearGroups
 import TcpWork.Keeps.FlightFlightCancelRetry
+import FictionetLayerTcp.Groups.flight_Flight_clear
+import FictionetLayerTcpCounted.flight_Flight_clear
 
 /-! # `flight.Flight.clear` empties the flight table -/
 

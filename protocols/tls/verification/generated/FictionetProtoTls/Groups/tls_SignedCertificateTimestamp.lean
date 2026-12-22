@@ -2,21 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoTls.Groups.tls_CertificateVerify
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_byte
-public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
-public import FictionetProtoTls.Groups.tls_wire_Reader_array
-public import FictionetProtoTls.Groups.tls_wire_Reader_vector
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_vector_size
-public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_CoreCmpPartialEqCertificateVerify_eq
-public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_Fictionet_proto_tlsTlsWireWire_size
-public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_Fictionet_proto_tlsTlsWireWire_write_to
-public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_Fictionet_proto_tlsTlsWireWire_read_from
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -54,7 +41,7 @@ def tls.SignedCertificateTimestamp.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SignedCertificateTimestamp.Insts.CoreCloneClone : core.clone.Clone
   tls.SignedCertificateTimestamp := {
   clone := tls.SignedCertificateTimestamp.Insts.CoreCloneClone.clone
@@ -62,7 +49,7 @@ def tls.SignedCertificateTimestamp.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SignedCertificateTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SignedCertificateTimestamp := {
   cloneInst := tls.SignedCertificateTimestamp.Insts.CoreCloneClone
@@ -70,307 +57,9 @@ def tls.SignedCertificateTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SignedCertificateTimestamp.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.SignedCertificateTimestamp := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SignedCertificateTimestamp> for fictionet_proto_tls::tls::SignedCertificateTimestamp}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.SignedCertificateTimestamp.Insts.CoreCmpPartialEqSignedCertificateTimestamp.eq
-  (self : tls.SignedCertificateTimestamp)
-  (other : tls.SignedCertificateTimestamp) :
-  Result Bool
-  := do
-  if self.version = other.version
-  then
-    if self.timestamp = other.timestamp
-    then
-      let b ←
-        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.log_id
-          other.log_id
-      if b
-      then
-        let b1 ←
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-            self.extensions other.extensions
-        if b1
-        then
-          tls.CertificateVerify.Insts.CoreCmpPartialEqCertificateVerify.eq
-            self.signed other.signed
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SignedCertificateTimestamp> for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def
-  tls.SignedCertificateTimestamp.Insts.CoreCmpPartialEqSignedCertificateTimestamp
-  : core.cmp.PartialEq tls.SignedCertificateTimestamp
-  tls.SignedCertificateTimestamp := {
-  eq :=
-    tls.SignedCertificateTimestamp.Insts.CoreCmpPartialEqSignedCertificateTimestamp.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SignedCertificateTimestamp}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SignedCertificateTimestamp.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.SignedCertificateTimestamp) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SignedCertificateTimestamp.Insts.CoreCmpEq : core.cmp.Eq
-  tls.SignedCertificateTimestamp := {
-  partialEqInst :=
-    tls.SignedCertificateTimestamp.Insts.CoreCmpPartialEqSignedCertificateTimestamp
-  assert_fields_are_eq :=
-    tls.SignedCertificateTimestamp.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SignedCertificateTimestamp}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SignedCertificateTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.SignedCertificateTimestamp) : Result Std.Usize := do
-  let i ← tls.vector_size self.extensions 2#usize
-  let i1 ← 41#usize + i
-  let i2 ←
-    tls.CertificateVerify.Insts.Fictionet_proto_tlsTlsWireWire.size self.signed
-  ok (core.num.Usize.saturating_add i1 i2)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SignedCertificateTimestamp}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.SignedCertificateTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.SignedCertificateTimestamp) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  if self.version != 0#u8
-  then
-    let back := fun writer1 => { writer with out := writer1.out }
-    ok (core.result.Result.Err tls.Error.Version, writer, back)
-  else
-    let (r, writer1, byte_back) ← tls.wire.Writer.byte writer self.version
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let s ← lift (Array.to_slice self.log_id)
-      let (r1, writer2, bytes_back) ← tls.wire.Writer.bytes writer1 s
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (r2, writer3, number_back) ←
-          tls.wire.Writer.number writer2 self.timestamp 8#usize
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let (r3, writer4, vector_back) ←
-            tls.wire.Writer.vector writer3 bytes self.extensions 2#usize
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let (r4, writer5, write_to_back) ←
-              tls.CertificateVerify.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-                self.signed bytes writer4
-            let back :=
-              fun writer6 =>
-                {
-                  writer
-                    with
-                    out :=
-                      (byte_back
-                        {
-                          writer1
-                            with
-                            out :=
-                              (bytes_back
-                                {
-                                  writer2
-                                    with
-                                    out :=
-                                      (number_back
-                                        {
-                                          writer3
-                                            with
-                                            out :=
-                                              (vector_back
-                                                {
-                                                  writer4
-                                                    with
-                                                    out :=
-                                                      (write_to_back
-                                                        writer6).out
-                                                }).out
-                                        }).out
-                                }).out
-                        }).out
-                }
-            ok (r4, writer5, back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r4 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame tls.Error) residual
-            let back :=
-              fun writer5 =>
-                {
-                  writer
-                    with
-                    out :=
-                      (byte_back
-                        {
-                          writer1
-                            with
-                            out :=
-                              (bytes_back
-                                {
-                                  writer2
-                                    with
-                                    out :=
-                                      (number_back
-                                        {
-                                          writer3
-                                            with
-                                            out := (vector_back writer5).out
-                                        }).out
-                                }).out
-                        }).out
-                }
-            ok (r4, writer4, back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame tls.Error) residual
-          let back :=
-            fun writer4 =>
-              {
-                writer
-                  with
-                  out :=
-                    (byte_back
-                      {
-                        writer1
-                          with
-                          out :=
-                            (bytes_back
-                              { writer2 with out := (number_back writer4).out }).out
-                      }).out
-              }
-          ok (r3, writer3, back)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame tls.Error) residual
-        let back :=
-          fun writer3 =>
-            {
-              writer
-                with
-                out :=
-                  (byte_back
-                    { writer1 with out := (bytes_back writer3).out }).out
-            }
-        ok (r2, writer2, back)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame tls.Error) residual
-      let back := fun writer2 => { writer with out := (byte_back writer2).out }
-      ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SignedCertificateTimestamp}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.SignedCertificateTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.SignedCertificateTimestamp tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.wire.Reader.byte reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    if val != 0#u8
-    then ok (core.result.Result.Err tls.Error.Version, reader1)
-    else
-      let (r1, reader2) ← tls.wire.Reader.array 32#usize reader1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let (r2, reader3) ← tls.wire.Reader.number reader2 8#usize
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          let (r3, reader4) ← tls.wire.Reader.vector reader3 2#usize
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue val3 =>
-            let (r4, reader5) ←
-              tls.CertificateVerify.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-                reader4
-            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf4 with
-            | core.ops.control_flow.ControlFlow.Continue val4 =>
-              ok (core.result.Result.Ok
-                {
-                  version := val,
-                  log_id := val1,
-                  timestamp := val2,
-                  extensions := val3,
-                  signed := val4
-                }, reader5)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r5 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  tls.SignedCertificateTimestamp (core.convert.FromSame
-                  tls.Error) residual
-              ok (r5, reader5)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r4 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                tls.SignedCertificateTimestamp (core.convert.FromSame
-                tls.Error) residual
-            ok (r4, reader4)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              tls.SignedCertificateTimestamp (core.convert.FromSame tls.Error)
-              residual
-          ok (r3, reader3)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            tls.SignedCertificateTimestamp (core.convert.FromSame tls.Error)
-            residual
-        ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.SignedCertificateTimestamp (core.convert.FromSame tls.Error)
-        residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SignedCertificateTimestamp.Insts.Fictionet_proto_tlsTlsWireWire :
-  tls.wire.Wire tls.SignedCertificateTimestamp := {
-  read_from :=
-    tls.SignedCertificateTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.SignedCertificateTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size :=
-    tls.SignedCertificateTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

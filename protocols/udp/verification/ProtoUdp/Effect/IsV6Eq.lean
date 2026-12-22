@@ -2,6 +2,7 @@ module
 
 public import FictionetProtoUdp.Groups.datagram_is_v6_eq
 public import ProtoUdp.Effect.EqV6
+import all FictionetProtoUdp.Groups.datagram_is_v6_eq
 
 /-! # `datagram::is_v6_eq`, the one place proofs read it
 

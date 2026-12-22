@@ -3,6 +3,12 @@ module
 public import QpackProofs.Effect.Relation
 public import QpackProofs.Effect.Lines
 public import QpackProofs.Effect.Body
+import all FictionetProtoQpack.Groups.decoder_Decoder_apply
+import all FictionetProtoQpack.Groups.decoder_Decoder_apply_read
+import all FictionetProtoQpack.Groups.decoder_Decoder_encoder_stream_loop
+import all FictionetProtoQpack.Groups.decoder_Decoder_insert
+import all FictionetProtoQpack.Groups.decoder_Decoder_read
+import all FictionetProtoQpack.Groups.decoder_Decoder_set_capacity
 
 @[expose] public section
 

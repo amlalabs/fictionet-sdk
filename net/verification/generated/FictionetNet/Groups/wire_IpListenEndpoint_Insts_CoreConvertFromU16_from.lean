@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpListenEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def wire.IpListenEndpoint.Insts.CoreConvertFromU16.from
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<u16> for fictionet_net::wire::IpListenEndpoint}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpListenEndpoint.Insts.CoreConvertFromU16 : core.convert.From
   wire.IpListenEndpoint Std.U16 := {
   «from» := wire.IpListenEndpoint.Insts.CoreConvertFromU16.from

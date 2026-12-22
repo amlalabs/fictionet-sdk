@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Pmtu6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,14 +30,14 @@ def Pmtu6.Insts.CoreCloneClone.clone (self : Pmtu6) : Result Pmtu6 := do
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Pmtu6}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Pmtu6.Insts.CoreCloneClone : core.clone.Clone Pmtu6 := {
   clone := Pmtu6.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::Copy for fictionet_layer_ip::Pmtu6}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Pmtu6.Insts.CoreMarkerCopy : core.marker.Copy Pmtu6 := {
   cloneInst := Pmtu6.Insts.CoreCloneClone
 }

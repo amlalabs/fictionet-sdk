@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw_Insts_CoreCmpPartialEqStartFlaw_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -69,7 +69,7 @@ def http1.lines.Found.Insts.CoreCmpPartialEqFound.eq
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::lines::Found> for fictionet_proto_http1::http1::lines::Found}]
     Source: 'protocols/http1/src/http1/lines.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.lines.Found.Insts.CoreCmpPartialEqFound : core.cmp.PartialEq
   http1.lines.Found http1.lines.Found := {
   eq := http1.lines.Found.Insts.CoreCmpPartialEqFound.eq

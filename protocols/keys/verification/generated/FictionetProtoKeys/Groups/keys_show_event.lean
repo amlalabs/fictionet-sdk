@@ -7,9 +7,8 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetProtoKeys.Groups.keys_Label
-public import FictionetProtoKeys.Groups.keys_RsaPhase
 public import FictionetProtoKeys.Groups.keys_Label_text
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -58,16 +57,5 @@ def keys.show_event
     fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
       "contents")) «at» bytes
   | keys.Event.Close _ _ _ => fictionet_codecviewViewInst.close view
-
-/-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::show]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Get.Insts.Fictionet_codecParseParseEventError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : keys.Get) (event : keys.Event) (place : fictionet_codec.view.Place)
-  (view : V) :
-  Result V
-  := do
-  keys.show_event fictionet_codecviewViewInst event place view
 
 end fictionet_proto_keys

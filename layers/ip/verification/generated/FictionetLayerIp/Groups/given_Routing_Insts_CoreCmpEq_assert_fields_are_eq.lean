@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreCmpPartialEqRoute4_eq
-@[expose] public section
+public import FictionetLayerIp.Groups.given_Routing_Insts_CoreCmpPartialEqRouting_eq
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def given.Routing.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::cmp::Eq for fictionet_layer_ip::given::Routing}]
     Source: 'layers/ip/src/given.rs' -/
-@[reducible]
+@[expose, reducible]
 def given.Routing.Insts.CoreCmpEq : core.cmp.Eq given.Routing := {
   partialEqInst := given.Routing.Insts.CoreCmpPartialEqRouting
   assert_fields_are_eq := given.Routing.Insts.CoreCmpEq.assert_fields_are_eq

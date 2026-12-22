@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
+import all FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 
 /-! # `SendCold::EMPTY`, the one place proofs read it
 

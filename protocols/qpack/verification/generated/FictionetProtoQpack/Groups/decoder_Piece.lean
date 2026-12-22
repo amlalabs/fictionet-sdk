@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQpack.Groups.decoder_Text
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,92 +36,23 @@ def decoder.Piece.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Piece}]
     Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def decoder.Piece.Insts.CoreCloneClone : core.clone.Clone decoder.Piece := {
   clone := decoder.Piece.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::Copy for fictionet_proto_qpack::decoder::Piece}]
     Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def decoder.Piece.Insts.CoreMarkerCopy : core.marker.Copy decoder.Piece := {
   cloneInst := decoder.Piece.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::decoder::Piece}]
     Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def decoder.Piece.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.Piece := {
 }
-
-/-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Piece> for fictionet_proto_qpack::decoder::Piece}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
-    Visibility: public -/
-def decoder.Piece.Insts.CoreCmpPartialEqPiece.eq
-  (self : decoder.Piece) (other : decoder.Piece) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | decoder.Piece.Fixed __self_0 __self_1 =>
-      match other with
-      | decoder.Piece.Fixed __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
-        if b
-        then lift (core.cmp.impls.PartialEqUsize.eq __self_1 __arg1_1)
-        else ok false
-      | decoder.Piece.Ring _ _ => fail panic
-      | decoder.Piece.Wire _ => fail panic
-    | decoder.Piece.Ring __self_0 __self_1 =>
-      match other with
-      | decoder.Piece.Fixed _ _ => fail panic
-      | decoder.Piece.Ring __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
-        if b
-        then lift (core.cmp.impls.PartialEqUsize.eq __self_1 __arg1_1)
-        else ok false
-      | decoder.Piece.Wire _ => fail panic
-    | decoder.Piece.Wire __self_0 =>
-      match other with
-      | decoder.Piece.Fixed _ _ => fail panic
-      | decoder.Piece.Ring _ _ => fail panic
-      | decoder.Piece.Wire __arg1_0 =>
-        decoder.Text.Insts.CoreCmpPartialEqText.eq __self_0 __arg1_0
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Piece> for fictionet_proto_qpack::decoder::Piece}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
-impl_def decoder.Piece.Insts.CoreCmpPartialEqPiece : core.cmp.PartialEq
-  decoder.Piece decoder.Piece := {
-  eq := decoder.Piece.Insts.CoreCmpPartialEqPiece.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    decoder.Piece.Insts.CoreCmpPartialEqPiece
-}
-
-/-- [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Piece}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
-    Visibility: public -/
-def decoder.Piece.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : decoder.Piece) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Piece}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
-def decoder.Piece.Insts.CoreCmpEq : core.cmp.Eq decoder.Piece := {
-  partialEqInst := decoder.Piece.Insts.CoreCmpPartialEqPiece
-  assert_fields_are_eq := decoder.Piece.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_qpack::decoder::piece_length]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
-def decoder.piece_length (piece : decoder.Piece) : Result Std.Usize := do
-  match piece with
-  | decoder.Piece.Fixed _ length => ok length
-  | decoder.Piece.Ring _ length => ok length
-  | decoder.Piece.Wire text => ok text.length
 
 end fictionet_proto_qpack

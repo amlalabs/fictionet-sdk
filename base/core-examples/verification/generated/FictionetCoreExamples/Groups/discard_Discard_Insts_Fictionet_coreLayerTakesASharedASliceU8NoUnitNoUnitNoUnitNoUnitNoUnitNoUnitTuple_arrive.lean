@@ -10,7 +10,7 @@ public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreL
 public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_held_refused
 public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_held
 public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_refused
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +41,7 @@ def
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core::layer::Takes<'a, &'a [u8], fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, ()> for fictionet_core_examples::discard::Discard}]
     Source: 'base/core-examples/src/discard.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple
   : fictionet_core.layer.Takes discard.Discard (Slice Std.U8)

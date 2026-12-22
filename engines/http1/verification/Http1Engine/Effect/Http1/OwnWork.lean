@@ -1,6 +1,8 @@
 module
 public import Http1Engine.Effect.Http1.Room
 public import Http1Engine.Effect.Rules.Owed
+import all FictionetEngineHttp1.Groups.rules_Http1_own_work
+import all FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.own_work` -/

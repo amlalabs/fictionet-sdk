@@ -4,6 +4,15 @@ import all JsonProofs.Lemmas.Literal
 import all JsonProofs.Lemmas.StringScan
 import all JsonProofs.Lemmas.StringChunkReadiness
 import JsonProofs.Lemmas.CanonicalScalarRoot
+public import FictionetProtoJson.Groups.Document
+public import FictionetProtoJson.Groups.Error
+public import FictionetProtoJson.Groups.Limits
+public import FictionetProtoJson.Groups.decode_canonical
+public import FictionetProtoJson.Groups.lex_byte
+public import FictionetProtoJson.Groups.lex_scalar_at
+public import FictionetProtoJson.Groups.lex_scan_string_loop
+public import FictionetProtoJson.Groups.lex_utf8_width
+public import FictionetProtoJson.Groups.parse_literal_loop
 
 namespace JsonProtoSpec.Runtime
 

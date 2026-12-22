@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.core_num_U64_wrapping_neg
 public import FictionetCore.Groups.entropy_Generator
 public import FictionetCore.Groups.entropy_Stream
-@[expose] public section
+public import FictionetCore.Groups.entropy_Stream_random_u64
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

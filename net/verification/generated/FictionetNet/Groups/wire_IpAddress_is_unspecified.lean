@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr_to_bits
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr_to_bits
 public import FictionetNet.Groups.wire_IpAddress
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Address
-public import FictionetEngineDns.Groups.Config
-@[expose] public section
+public import FictionetEngineDns.Groups.Address_unspecified
+public import FictionetEngineDns.Groups.Address_is_of
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,42 +35,5 @@ def tick.fits
     if b
     then ok true
     else Address.is_of wanted «from»
-
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Config<P, X>}::source_to]: loop 0:
-    Source: 'engines/dns/src/tick.rs' -/
-@[rust_loop]
-def tick.Config.source_to_loop
-  {P : Std.Usize} (a : Array Endpoint P) (found : Std.Usize)
-  (remote : Endpoint) (wanted : Address) (found1 : Std.Usize)
-  (source : Std.Usize) :
-  Result Std.Usize
-  := do
-  if source < found
-  then
-    let found2 ←
-      if (source < P) && (found1 = found)
-      then
-        do
-        let e ← Array.index_usize a source
-        let b ← tick.fits e remote wanted
-        if b
-        then ok source
-        else ok found1
-      else ok found1
-    let source1 ← source + 1#usize
-    tick.Config.source_to_loop a found remote wanted found2 source1
-  else ok found1
-partial_fixpoint
-
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Config<P, X>}::source_to]:
-    Source: 'engines/dns/src/tick.rs' -/
-@[reducible]
-def tick.Config.source_to
-  {P : Std.Usize} {X : Std.Usize} (self : Config P X) (remote : Endpoint)
-  (wanted : Address) :
-  Result Std.Usize
-  := do
-  tick.Config.source_to_loop self.sources self.source_count remote wanted
-    self.source_count 0#usize
 
 end fictionet_engine_dns

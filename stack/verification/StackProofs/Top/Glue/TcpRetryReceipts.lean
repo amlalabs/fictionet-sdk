@@ -1,6 +1,7 @@
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import FictionetStack.Groups.Stack_clamped_now
 import StackProofs.Effect.Stack.ClampedNow
+import FictionetStack.Groups.Stack_advance_clock
 
 /-! # Retry receipts from the TCP refinement
 

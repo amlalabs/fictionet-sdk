@@ -9,7 +9,7 @@ public import FictionetKdf.Groups.sha1_Sha1_Insts_Fictionet_kdfIncrementalHashSh
 public import FictionetKdf.Groups.sha1_Sha1_Insts_Fictionet_kdfIncrementalHashSha1State_start
 public import FictionetKdf.Groups.sha1_Sha1_Insts_Fictionet_kdfIncrementalHashSha1State_BLOCK
 public import FictionetKdf.Groups.sha1_Sha1_Insts_Fictionet_kdfIncrementalHashSha1State_OUT
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}]
     Source: 'base/crypto/kdf/src/sha1.rs' -/
-@[reducible]
+@[expose, reducible]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State : IncrementalHash
   sha1.Sha1 sha1.Sha1State := {
   OUT := ok sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.OUT

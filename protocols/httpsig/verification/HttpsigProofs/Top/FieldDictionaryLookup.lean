@@ -2,6 +2,9 @@ module
 
 public import HttpsigProofs.Lemmas.FieldStructured
 public import HttpsigProofs.Lemmas.SignatureRefinement
+import all FictionetProtoHttpsig.Groups.signature_lookup_loop
+import all FictionetProtoHttpsig.Groups.signature_span
+import all FictionetProtoHttpsig.Groups.signature_value_write_field
 
 @[expose] public section
 

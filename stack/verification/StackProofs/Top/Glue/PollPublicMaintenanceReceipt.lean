@@ -7,6 +7,7 @@ import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
 import StackProofs.Effect.Time.TotalMicros
+import FictionetStack.Groups.iface_InterfaceOf_poll_maintenance
 
 /-! # What one public `poll_maintenance` call does, in order
 

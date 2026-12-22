@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Retry
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -68,130 +68,12 @@ structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
 /-- [fictionet_core::layer::Layer::forward_refusal]:
     Source: 'base/core/src/layer.rs'
     Visibility: public -/
-@[trait_default]
+@[expose, trait_default]
 def layer.Layer.forward_refusal.default
   {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
   {Clause0_Unsendable : Type _} (self : Self) (why : Clause0_Unsendable) :
   Result Clause0_Unsendable
   := do
   ok why
-
-/-- [fictionet_core::layer::Layer::forward_prepared_refusal]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.forward_prepared_refusal.default
-  {Self : Type _} {Clause0_Request : Type _} {Clause0_Requested : Type _}
-  {Clause0_Unsendable : Type _} (LayerInst : layer.Layer Self Clause0_Request
-  Clause0_Requested Clause0_Unsendable) (self : Self)
-  (why : Clause0_Unsendable) (_header_len : Std.Usize) :
-  Result Clause0_Unsendable
-  := do
-  LayerInst.forward_refusal self why
-
-/-- [fictionet_core::layer::Layer::want_retry]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.want_retry.default
-  {Self : Type _} {Clause0_Request : Type _} {Clause0_Requested : Type _}
-  {Clause0_Unsendable : Type _} (LayerInst : layer.Layer Self Clause0_Request
-  Clause0_Requested Clause0_Unsendable) (self : Self) (now : Std.U64)
-  (request : Clause0_Request) :
-  Result ((Option layer.Retry) × Self)
-  := do
-  let self1 ← LayerInst.want self now request
-  ok (none, self1)
-
-/-- [fictionet_core::layer::Layer::resolving_v6]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.resolving_v6.default
-  {Self : Type _} {Clause0_Request : Type _} (Clause0_Requested : Type _)
-  (Clause0_Unsendable : Type _) (self : Self) (_request : Clause0_Request) :
-  Result ((Option Std.U64) × Self)
-  := do
-  ok (none, self)
-
-/-- [fictionet_core::layer::Layer::deferred]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.deferred.default
-  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
-  (Clause0_Unsendable : Type _) (self : Self) (_now : Std.U64) :
-  Result Self
-  := do
-  ok self
-
-/-- [fictionet_core::layer::Layer::deferred_for]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.deferred_for.default
-  {Self : Type _} {Clause0_Request : Type _} {Clause0_Requested : Type _}
-  {Clause0_Unsendable : Type _} (LayerInst : layer.Layer Self Clause0_Request
-  Clause0_Requested Clause0_Unsendable) (self : Self) (now : Std.U64)
-  (_retry : layer.Retry) :
-  Result Self
-  := do
-  LayerInst.deferred self now
-
-/-- [fictionet_core::layer::Layer::waiting_for_v6]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.waiting_for_v6.default
-  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
-  (Clause0_Unsendable : Type _) (self : Self) (_resolution : Std.U64) :
-  Result Self
-  := do
-  ok self
-
-/-- [fictionet_core::layer::Layer::take_failed_v6]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.take_failed_v6.default
-  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
-  (Clause0_Unsendable : Type _) (self : Self) :
-  Result ((Option Std.U64) × Self)
-  := do
-  ok (none, self)
-
-/-- [fictionet_core::layer::Layer::failed_v6]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.failed_v6.default
-  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
-  (Clause0_Unsendable : Type _) (self : Self) (_now : Std.U64)
-  (_resolution : Std.U64) :
-  Result Self
-  := do
-  ok self
-
-/-- [fictionet_core::layer::Layer::lower_progress]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.lower_progress.default
-  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
-  (Clause0_Unsendable : Type _) (self : Self) :
-  Result Self
-  := do
-  ok self
-
-/-- [fictionet_core::layer::Layer::unblocked]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-@[trait_default]
-def layer.Layer.unblocked.default
-  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
-  (Clause0_Unsendable : Type _) (self : Self) :
-  Result Self
-  := do
-  ok self
 
 end fictionet_core

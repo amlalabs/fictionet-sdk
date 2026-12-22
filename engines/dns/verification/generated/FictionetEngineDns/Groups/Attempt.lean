@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
-public import FictionetEngineDns.Groups.names_Name
-public import FictionetEngineDns.Groups.Sent
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,79 +37,16 @@ def Attempt.Insts.CoreCloneClone.clone (self : Attempt) : Result Attempt := do
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Attempt}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Attempt.Insts.CoreCloneClone : core.clone.Clone Attempt := {
   clone := Attempt.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Attempt}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Attempt.Insts.CoreMarkerCopy : core.marker.Copy Attempt := {
   cloneInst := Attempt.Insts.CoreCloneClone
-}
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Attempt}::ZERO]
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def Attempt.ZERO : Attempt :=
-  let a := Array.repeat 32#usize 0#u8
-  {
-    route := (Route.Tcp 0#u64),
-    id := 0#u16,
-    opt := none,
-    sent := 0#u64,
-    case := a
-  }
-
-/-- [fictionet_engine_dns::Pending]
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-structure Pending (S : Std.Usize) (A : Std.Usize) where
-  request : Lookup S
-  current : names.Name
-  attempts : Array Attempt A
-  attempt_count : Std.Usize
-  removed : Std.U64
-  round : Array Std.U8 S
-  round_count : Std.Usize
-  sent : Array Sent A
-  sent_count : Std.Usize
-  udp_sends : Array Std.U32 S
-  tcp_sends : Array Std.U32 S
-  next : Std.U64
-  server_next : Array Std.U64 S
-  remaining : Std.U32
-  tcp : Bool
-  edns : Bool
-  udp_size : Std.U16
-  middle_size_tried : Bool
-  preferred : Option Std.U8
-
-/-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Pending<S, A>}::clone]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-def Pending.Insts.CoreCloneClone.clone
-  {S : Std.Usize} {A : Std.Usize} (self : Pending S A) :
-  Result (Pending S A)
-  := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Pending<S, A>}]
-    Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
-def Pending.Insts.CoreCloneClone (S : Std.Usize) (A : Std.Usize) :
-  core.clone.Clone (Pending S A) := {
-  clone := Pending.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Pending<S, A>}]
-    Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
-def Pending.Insts.CoreMarkerCopy (S : Std.Usize) (A : Std.Usize) :
-  core.marker.Copy (Pending S A) := {
-  cloneInst := Pending.Insts.CoreCloneClone S A
 }
 
 end fictionet_engine_dns

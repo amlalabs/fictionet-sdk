@@ -2,6 +2,12 @@ module
 
 public import JoseProofs.Effect.Fields
 public import JoseProofs.Effect.Uri
+import all FictionetProtoJose.Groups.jwt_audience_uris_loop
+import all FictionetProtoJose.Groups.jwt_check_audience
+import all FictionetProtoJose.Groups.jwt_check_dates
+import all FictionetProtoJose.Groups.jwt_claim_uri
+import all FictionetProtoJose.Groups.jwt_text_uri
+import all FictionetProtoJose.Groups.jwt_validate_claims
 
 /-!
 # Effect lemmas for JWT claim validation (`text_uri`, `claim_uri`, `audience_uris`, `check_audience`, `check_dates`, `validate_claims`)

@@ -1,6 +1,7 @@
 import FictionetEngineDhcp.Groups.moment
 import DhcpEngine.Effect.Client.Moment
 import Wakes
+import FictionetEngineDhcp.Groups.Client_lease_wake
 
 /-! # `Client::lease_wake`, the one place proofs read it
 

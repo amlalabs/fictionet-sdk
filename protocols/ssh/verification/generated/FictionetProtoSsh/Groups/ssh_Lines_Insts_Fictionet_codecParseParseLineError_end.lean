@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
-public import FictionetProtoSsh.Groups.ssh_Identification
-@[expose] public section
+public import FictionetProtoSsh.Groups.ssh_Lines
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

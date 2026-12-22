@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
-public import FictionetProtoHttp3.Groups.http3_setting_ENABLE_CONNECT_PROTOCOL
-public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_Pair
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,141 +35,23 @@ def http3.Setting.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::Setting}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.Setting.Insts.CoreCloneClone : core.clone.Clone http3.Setting := {
   clone := http3.Setting.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::Setting}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.Setting.Insts.CoreMarkerCopy : core.marker.Copy http3.Setting := {
   cloneInst := http3.Setting.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::Setting}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.Setting.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.Setting := {
-}
-
-/-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::Setting> for fictionet_proto_http3::http3::Setting}::eq]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Setting.Insts.CoreCmpPartialEqSetting.eq
-  (self : http3.Setting) (other : http3.Setting) : Result Bool := do
-  let b ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
-      self.id other.id
-  if b
-  then
-    fictionet_proto_quic.quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
-      self.value other.value
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::Setting> for fictionet_proto_http3::http3::Setting}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-impl_def http3.Setting.Insts.CoreCmpPartialEqSetting : core.cmp.PartialEq
-  http3.Setting http3.Setting := {
-  eq := http3.Setting.Insts.CoreCmpPartialEqSetting.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    http3.Setting.Insts.CoreCmpPartialEqSetting
-}
-
-/-- [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::Setting}::assert_fields_are_eq]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Setting.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : http3.Setting) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::Setting}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.Setting.Insts.CoreCmpEq : core.cmp.Eq http3.Setting := {
-  partialEqInst := http3.Setting.Insts.CoreCmpPartialEqSetting
-  assert_fields_are_eq := http3.Setting.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::Setting}::second]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Setting.Insts.Fictionet_proto_http3Http3Pair.second
-  (id : fictionet_proto_quic.quic.varint.VarInt)
-  (value : fictionet_proto_quic.quic.varint.VarInt) :
-  Result (core.result.Result Unit http3.Error)
-  := do
-  if id.value != http3.setting.ENABLE_CONNECT_PROTOCOL
-  then ok (core.result.Result.Ok ())
-  else
-    if value.value <= 1#u64
-    then ok (core.result.Result.Ok ())
-    else ok (core.result.Result.Err http3.Error.SettingValue)
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::Setting}::first]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Setting.Insts.Fictionet_proto_http3Http3Pair.first
-  (id : fictionet_proto_quic.quic.varint.VarInt) :
-  Result (core.result.Result Unit http3.Error)
-  := do
-  let b ←
-    if 2#u64 <= id.value
-    then if id.value <= 5#u64
-         then ok true
-         else ok false
-    else ok false
-  if b
-  then ok (core.result.Result.Err (http3.Error.Http2Setting id.value))
-  else ok (core.result.Result.Ok ())
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::Setting}::parts]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Setting.Insts.Fictionet_proto_http3Http3Pair.parts
-  (self : http3.Setting) :
-  Result (fictionet_proto_quic.quic.varint.VarInt ×
-    fictionet_proto_quic.quic.varint.VarInt)
-  := do
-  ok (self.id, self.value)
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::Setting}::of]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Setting.Insts.Fictionet_proto_http3Http3Pair.of
-  (id : fictionet_proto_quic.quic.varint.VarInt)
-  (value : fictionet_proto_quic.quic.varint.VarInt) :
-  Result http3.Setting
-  := do
-  ok { id, value }
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::Setting}::fields]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Setting.Insts.Fictionet_proto_http3Http3Pair.fields
-  : Result (Str × Str) := do
-  ok (toStr "id", toStr "value")
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::Setting}::name]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Setting.Insts.Fictionet_proto_http3Http3Pair.name : Result Str := do
-  ok (toStr "Setting")
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::Setting}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.Setting.Insts.Fictionet_proto_http3Http3Pair : http3.Pair
-  http3.Setting := {
-  coremarkerCopyInst := http3.Setting.Insts.CoreMarkerCopy
-  «name» := http3.Setting.Insts.Fictionet_proto_http3Http3Pair.name
-  fields := http3.Setting.Insts.Fictionet_proto_http3Http3Pair.fields
-  of := http3.Setting.Insts.Fictionet_proto_http3Http3Pair.of
-  parts := http3.Setting.Insts.Fictionet_proto_http3Http3Pair.parts
-  first := http3.Setting.Insts.Fictionet_proto_http3Http3Pair.first
-  second := http3.Setting.Insts.Fictionet_proto_http3Http3Pair.second
 }
 
 end fictionet_proto_http3

@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_RetryKeyShare
-@[expose] public section
+public import FictionetProtoTls.Groups.tls_RetryKeyShare_Insts_Fictionet_pzFromBytes_SIZE
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

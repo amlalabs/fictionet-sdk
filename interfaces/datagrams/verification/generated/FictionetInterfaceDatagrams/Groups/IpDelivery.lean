@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +44,7 @@ def IpDelivery.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IpDelivery<B>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def IpDelivery.Insts.CoreCloneClone {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.clone.Clone (IpDelivery B) := {
   clone := IpDelivery.Insts.CoreCloneClone.clone coremarkerCopyInst
@@ -52,7 +52,7 @@ def IpDelivery.Insts.CoreCloneClone {B : Type _} (coremarkerCopyInst :
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::IpDelivery<B>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def IpDelivery.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.marker.Copy (IpDelivery B) := {
   cloneInst := IpDelivery.Insts.CoreCloneClone coremarkerCopyInst

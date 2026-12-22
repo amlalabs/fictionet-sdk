@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.TooBig
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,71 +38,16 @@ def connected.Peer.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl core::clone::Clone for fictionet_layer_udp::connected::Peer}]
     Source: 'layers/udp/src/connected.rs' -/
-@[reducible]
+@[expose, reducible]
 def connected.Peer.Insts.CoreCloneClone : core.clone.Clone connected.Peer := {
   clone := connected.Peer.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl core::marker::Copy for fictionet_layer_udp::connected::Peer}]
     Source: 'layers/udp/src/connected.rs' -/
-@[reducible]
+@[expose, reducible]
 def connected.Peer.Insts.CoreMarkerCopy : core.marker.Copy connected.Peer := {
   cloneInst := connected.Peer.Insts.CoreCloneClone
 }
-
-/-- [fictionet_layer_udp::connected::{impl core::cmp::PartialEq<fictionet_layer_udp::connected::Peer> for fictionet_layer_udp::connected::Peer}::eq]:
-    Source: 'layers/udp/src/connected.rs'
-    Visibility: public -/
-def connected.Peer.Insts.CoreCmpPartialEqPeer.eq
-  (self : connected.Peer) (other : connected.Peer) : Result Bool := do
-  if self.port = other.port
-  then
-    fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
-      self.address other.address
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_udp::connected::{impl core::cmp::PartialEq<fictionet_layer_udp::connected::Peer> for fictionet_layer_udp::connected::Peer}]
-    Source: 'layers/udp/src/connected.rs' -/
-@[reducible]
-impl_def connected.Peer.Insts.CoreCmpPartialEqPeer : core.cmp.PartialEq
-  connected.Peer connected.Peer := {
-  eq := connected.Peer.Insts.CoreCmpPartialEqPeer.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    connected.Peer.Insts.CoreCmpPartialEqPeer
-}
-
-/-- [fictionet_layer_udp::connected::{impl core::cmp::Eq for fictionet_layer_udp::connected::Peer}::assert_fields_are_eq]:
-    Source: 'layers/udp/src/connected.rs'
-    Visibility: public -/
-def connected.Peer.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : connected.Peer) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_layer_udp::connected::{impl core::cmp::Eq for fictionet_layer_udp::connected::Peer}]
-    Source: 'layers/udp/src/connected.rs' -/
-@[reducible]
-def connected.Peer.Insts.CoreCmpEq : core.cmp.Eq connected.Peer := {
-  partialEqInst := connected.Peer.Insts.CoreCmpPartialEqPeer
-  assert_fields_are_eq := connected.Peer.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- Trait implementation: [fictionet_layer_udp::connected::{impl core::marker::StructuralPartialEq for fictionet_layer_udp::connected::Peer}]
-    Source: 'layers/udp/src/connected.rs' -/
-@[reducible]
-def connected.Peer.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq connected.Peer := {
-}
-
-/-- [fictionet_layer_udp::connected::ConnectedUdp]
-    Source: 'layers/udp/src/connected.rs'
-    Visibility: public -/
-structure connected.ConnectedUdp where
-  «local» : connected.Peer
-  remote : connected.Peer
-  inner_source : fictionet_core.addresses.Address
-  inner_destination : fictionet_core.addresses.Address
-  protocol : Std.U8
-  outer_limit : Std.U32
-  outer_lesson : Option fictionet_interface_datagrams.TooBig
 
 end fictionet_layer_udp

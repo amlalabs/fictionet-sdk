@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceFrames.Groups.Payload
 public import FictionetInterfaceFrames.Groups.Payload_Insts_CoreCloneClone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_frames
 /-- Trait implementation: [fictionet_interface_frames::{impl core::marker::Copy for fictionet_interface_frames::Payload<B>}]
     Source: 'interfaces/frames/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Payload.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.marker.Copy (Payload B) := {
   cloneInst := Payload.Insts.CoreCloneClone coremarkerCopyInst.cloneInst

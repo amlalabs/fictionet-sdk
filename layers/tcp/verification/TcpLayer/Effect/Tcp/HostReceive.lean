@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.user_Conn_receive_end
+import FictionetLayerTcp.Groups.Tcp_host_receive
+import FictionetLayerTcp.Groups.user_Conn_receive_refusal
 
 /-! # `Tcp::host_receive`, the one place proofs read it
 

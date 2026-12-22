@@ -1,6 +1,7 @@
 module
 
 public import FictionetCodec.Groups.checksum_add
+import all FictionetCodec.Groups.checksum_add
 
 /-! # `checksum::add`, the one place proofs read it
 

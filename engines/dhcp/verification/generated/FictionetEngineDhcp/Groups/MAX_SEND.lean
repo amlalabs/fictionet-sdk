@@ -5,7 +5,8 @@ public import FictionetProtoDhcp.Groups.dhcp_MIN_MESSAGE
 public import FictionetEngineDhcp.Groups.ClientId
 public import FictionetEngineDhcp.Groups.hardware
 public import FictionetEngineDhcp.Groups.option_octets
-@[expose] public section
+public import FictionetEngineDhcp.Groups.span_option_octets
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

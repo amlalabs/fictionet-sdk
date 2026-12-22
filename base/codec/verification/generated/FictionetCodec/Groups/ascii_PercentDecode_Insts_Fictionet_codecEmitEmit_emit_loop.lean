@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.ascii_PercentDecode
 public import FictionetCodec.Groups.ascii_hex_at
 public import FictionetCodec.Groups.emit_Emit
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -95,7 +95,7 @@ def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}]
     Source: 'base/codec/src/ascii.rs' -/
-@[reducible]
+@[expose, reducible]
 def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit : emit.Emit
   ascii.PercentDecode := {
   emit := ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit

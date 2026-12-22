@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetProtoAsn1.Groups.asn1_Class
+public import FictionetProtoAsn1.Groups.asn1_Tag
+public import FictionetProtoAsn1.Groups.asn1_Tag_NULL
 public import FictionetProtoX509.Groups.x509_Kind
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -54,19 +55,5 @@ def x509.Frame.EMPTY : Result x509.Frame :=
       count := 0#usize,
       flags := 0#u8
     }
-
-/-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Frame}::clone]:
-    Source: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Frame.Insts.CoreCloneClone.clone
-  (self : x509.Frame) : Result x509.Frame := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Frame}]
-    Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-def x509.Frame.Insts.CoreCloneClone : core.clone.Clone x509.Frame := {
-  clone := x509.Frame.Insts.CoreCloneClone.clone
-}
 
 end fictionet_proto_x509

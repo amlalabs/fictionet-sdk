@@ -5,13 +5,13 @@ public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_same_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
-public import FictionetProtoHttp1.Groups.http1_field_END
+public import FictionetProtoHttp1.Groups.http1_field_Cursor_semicolon
 public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
 public import FictionetProtoHttp1.Groups.http1_field_Member
 public import FictionetProtoHttp1.Groups.http1_field_transfer_parameter
 public import FictionetProtoHttp1.Groups.http1_field_Codings
 public import FictionetProtoHttp1.Groups.http1_field_compression
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -103,7 +103,7 @@ def http1.field.Codings.Insts.Fictionet_proto_http1Http1FieldMember.member
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Codings}]
     Source: 'protocols/http1/src/http1/field.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.field.Codings.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.field.Codings := {
   member :=

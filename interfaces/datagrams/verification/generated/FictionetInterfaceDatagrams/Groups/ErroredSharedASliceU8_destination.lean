@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints_addresses
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,20 +30,5 @@ def ErroredSharedASliceU8.destination
   := do
   let (_, a) ← DatagramEndpoints.addresses self.control_endpoints
   ok a
-
-/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Errored<&'a [u8]>}::specific_destination]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def ErroredSharedASliceU8.specific_destination
-  (self : Errored (Slice Std.U8)) :
-  Result (Option fictionet_core.addresses.Address)
-  := do
-  match self.specific with
-  | Specific.Destination =>
-    let a ← ErroredSharedASliceU8.destination self
-    ok (some a)
-  | Specific.Own4 a => ok (some (fictionet_core.addresses.Address.V4 a))
-  | Specific.Unknown => ok none
-  | Specific.Acquiring => ok none
 
 end fictionet_interface_datagrams

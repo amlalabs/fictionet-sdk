@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def sf.Error.Insts.CoreCmpPartialEqError.eq
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Error> for fictionet_proto_httpsig::sf::Error}]
     Source: 'protocols/httpsig/src/sf.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq sf.Error sf.Error
   := {
   eq := sf.Error.Insts.CoreCmpPartialEqError.eq

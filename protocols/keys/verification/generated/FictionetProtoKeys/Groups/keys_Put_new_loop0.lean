@@ -3,24 +3,23 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoAsn1.Groups.asn1_Header_first_octet
+public import FictionetProtoAsn1.Groups.asn1_Header_emitter
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_CoreCloneClone_clone
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetProtoAsn1.Groups.asn1_Rules
+public import FictionetProtoAsn1.Groups.asn1_Tag
 public import FictionetProtoKeys.Groups.keys_Error
+public import FictionetProtoKeys.Groups.keys_Error_Insts_CoreConvertFromError_from
 public import FictionetProtoKeys.Groups.keys_Kind
-public import FictionetProtoKeys.Groups.keys_PrivateKeyInfo
 public import FictionetProtoKeys.Groups.keys_RsaPhase
-public import FictionetProtoKeys.Groups.keys_RsaPublic_new
+public import FictionetProtoKeys.Groups.keys_Get_new
 public import FictionetProtoKeys.Groups.keys_Put_new_closure_2
 public import FictionetProtoKeys.Groups.keys_Put_new_closure_1
 public import FictionetProtoKeys.Groups.keys_Put_new_closure
 public import FictionetProtoKeys.Groups.keys_Put
-public import FictionetProtoKeys.Groups.keys_ParseGetEventError_end_closure
-public import FictionetProtoKeys.Groups.keys_Get_take_event
-@[expose] public section
+public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_codecParseParseEventError_end
+public import FictionetProtoKeys.Groups.keys_Get_validate_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -215,104 +214,5 @@ def keys.Put.new
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           keys.Put (core.convert.FromSame keys.Error) residual
     else ok (core.result.Result.Err keys.Error.Shape)
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::PrivateKeyInfo}::emitter]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.PrivateKeyInfo.emitter
-  (self : keys.PrivateKeyInfo) (source : Slice Std.U8) :
-  Result (core.result.Result keys.Put keys.Error)
-  := do
-  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s 0#usize
-  match o with
-  | none => ok (core.result.Result.Err keys.Error.Length)
-  | some _ =>
-    let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-    let r ← core.option.Option.ok_or o1 keys.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let s1 := get_mut_back (some self.version)
-      let parts1 := to_slice_mut_back s1
-      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
-      let (o2, get_mut_back1) ←
-        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s2 val
-      match o2 with
-      | none => ok (core.result.Result.Err keys.Error.Length)
-      | some _ =>
-        let o3 ← lift (Usize.checked_add val 1#usize)
-        let r1 ← core.option.Option.ok_or o3 keys.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s3 := get_mut_back1 (some self.algorithm)
-          let parts2 := to_slice_mut_back1 s3
-          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
-          let (o4, get_mut_back2) ←
-            core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s4 val1
-          match o4 with
-          | none => ok (core.result.Result.Err keys.Error.Length)
-          | some _ =>
-            let o5 ← lift (Usize.checked_add val1 1#usize)
-            let r2 ← core.option.Option.ok_or o5 keys.Error.Length
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s5 := get_mut_back2 (some self.private_key)
-              let parts3 := to_slice_mut_back2 s5
-              let (s6, to_slice_mut_back3) ← lift (Array.to_slice_mut parts3)
-              let (o6, get_mut_back3) ←
-                core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                  fictionet_codec.parse.Span) s6 val2
-              match o6 with
-              | none => ok (core.result.Result.Err keys.Error.Length)
-              | some _ =>
-                let o7 ← lift (Usize.checked_add val2 1#usize)
-                let r3 ← core.option.Option.ok_or o7 keys.Error.Length
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  let s7 := get_mut_back3 (some self.attributes)
-                  let parts4 := to_slice_mut_back3 s7
-                  let (s8, to_slice_mut_back4) ←
-                    lift (Array.to_slice_mut parts4)
-                  let (o8, get_mut_back4) ←
-                    core.slice.Slice.get_mut
-                      (core.slice.index.SliceIndexUsizeSlice
-                      fictionet_codec.parse.Span) s8 val3
-                  match o8 with
-                  | none => ok (core.result.Result.Err keys.Error.Length)
-                  | some _ =>
-                    let o9 ← lift (Usize.checked_add val3 1#usize)
-                    let r4 ← core.option.Option.ok_or o9 keys.Error.Length
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue val4 =>
-                      let s9 := get_mut_back4 (some self.public_key)
-                      let parts5 := to_slice_mut_back4 s9
-                      let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
-                      keys.Put.new keys.Kind.PrivateKeyInfo t source parts5
-                        val4
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        keys.Put (core.convert.FromSame keys.Error) residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    keys.Put (core.convert.FromSame keys.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                keys.Put (core.convert.FromSame keys.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            keys.Put (core.convert.FromSame keys.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        keys.Put (core.convert.FromSame keys.Error) residual
 
 end fictionet_proto_keys

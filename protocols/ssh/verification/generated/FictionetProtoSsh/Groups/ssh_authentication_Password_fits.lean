@@ -3,13 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_to_end
 public import FictionetProtoSsh.Groups.ssh_fits
 public import FictionetProtoSsh.Groups.ssh_Boolean
-public import FictionetProtoSsh.Groups.ssh_byte
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,42 +33,5 @@ def ssh.authentication.Password.fits
   let i2 ← lift (core.num.Usize.saturating_add i i1)
   let i3 ← lift (core.num.Usize.saturating_add i2 5#usize)
   ssh.fits i3
-
-/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::parse]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Password.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh.authentication.Password × Std.Usize)
-    ssh.Error)
-  := do
-  let r ← ssh.Boolean.parse source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (change, at1) := val
-    let r1 ← ssh.field source at1 ssh.Content.Utf8
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (password, at2) := val1
-      let (extra, at3) ← ssh.to_end source at2
-      let r2 ← ssh.authentication.Password.fits { change, password, extra }
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok ({ change, password, extra }, at3))
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (ssh.authentication.Password × Std.Usize) (core.convert.FromSame
-          ssh.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh.authentication.Password × Std.Usize) (core.convert.FromSame
-        ssh.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh.authentication.Password × Std.Usize) (core.convert.FromSame
-      ssh.Error) residual
 
 end fictionet_proto_ssh

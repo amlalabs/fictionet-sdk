@@ -2,13 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_field_UPGRADE
-public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_Headers
-public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_Find
-public import FictionetProtoHttp1.Groups.http1_send_EndToEnd
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,40 +26,5 @@ namespace fictionet_proto_http1
 def http1.send.Headers.lines
   (self : http1.send.Headers) (known : Std.U8) : Result Std.Usize := do
   http1.head.lines_of self.section known
-
-/-- [fictionet_proto_http1::http1::send::response_connection]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.response_connection
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (ctx : http1.send.ServerSendCtx) (h : http1.send.Headers) (status : Std.U16)
-  :
-  Result Bool
-  := do
-  let i ← http1.send.Headers.lines h http1.field.UPGRADE
-  let s ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        85#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
-        ]))
-  let b ← http1.send.Headers.option h s
-  if (i > 0#usize) && (¬ b)
-  then ok false
-  else
-    let b1 ← http1.send.connection_options KnowledgeInst k h
-    if b1
-    then
-      let s1 ←
-        lift (Array.to_slice
-          (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
-      let close ← http1.send.Headers.option h s1
-      if ((¬ ctx.persistent) && (¬ (status < 200#u16))) && (¬ close)
-      then ok false
-      else
-        if close && (¬ ctx.closes)
-        then ok false
-        else
-          ok ((((¬ ctx.before_content_read) || (status < 200#u16)) || (¬
-            ctx.closes)) || close)
-    else ok false
 
 end fictionet_proto_http1

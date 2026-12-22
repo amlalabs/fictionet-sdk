@@ -4,12 +4,12 @@ public import Aeneas
 public import FictionetProtoTls.Groups.tls_Extension
 public import FictionetProtoTls.Groups.tls_wire_Reader
 public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
+public import FictionetProtoTls.Groups.tls_wire_Reader_u16
 public import FictionetProtoTls.Groups.tls_wire_Reader_vector
 public import FictionetProtoTls.Groups.tls_wire_Writer
 public import FictionetProtoTls.Groups.tls_Extension_Insts_Fictionet_proto_tlsTlsWireWire_size
 public import FictionetProtoTls.Groups.tls_Extension_Insts_Fictionet_proto_tlsTlsWireWire_write_to
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -55,7 +55,7 @@ def tls.Extension.Insts.Fictionet_proto_tlsTlsWireWire.read_from
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Extension}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Extension.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
   tls.Extension := {
   read_from := tls.Extension.Insts.Fictionet_proto_tlsTlsWireWire.read_from

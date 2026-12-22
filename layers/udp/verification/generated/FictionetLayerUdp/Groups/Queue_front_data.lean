@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.Meta_options
 public import FictionetLayerUdp.Groups.Queue
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

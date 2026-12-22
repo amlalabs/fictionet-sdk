@@ -4,6 +4,11 @@ public import HttpsigProofs.Lemmas.Copy
 public import HttpsigProofs.Lemmas.Lexical
 public import FictionetProtoHttpsig.Groups.sf_Reader_boolean
 public import FictionetProtoHttpsig.Groups.sf_serialize_write_bare
+import all FictionetProtoHttpsig.Groups.sf_Reader_bare
+import all FictionetProtoHttpsig.Groups.sf_Reader_boolean
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 

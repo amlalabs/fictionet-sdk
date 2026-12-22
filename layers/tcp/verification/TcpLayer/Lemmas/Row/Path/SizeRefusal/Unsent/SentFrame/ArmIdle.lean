@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sim
 import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Readers
+import FictionetLayerTcp.Groups.alive_Conn_arm_idle
 
 /-! # `alive::Conn::arm_idle` preserves the path MSS and IPv6 wait marker -/
 

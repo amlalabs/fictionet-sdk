@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +24,7 @@ noncomputable section
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::routes::Route4}]
     Source: 'layers/ip/src/routes.rs' -/
-@[reducible]
+@[expose, reducible]
 def routes.Route4.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq routes.Route4 := {
 }

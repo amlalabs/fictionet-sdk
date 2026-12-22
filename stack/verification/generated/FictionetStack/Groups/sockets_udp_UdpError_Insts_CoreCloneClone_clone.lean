@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpError
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def sockets.udp.UdpError.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpError}]
     Source: 'stack/src/sockets/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.udp.UdpError.Insts.CoreCloneClone : core.clone.Clone
   sockets.udp.UdpError := {
   clone := sockets.udp.UdpError.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def sockets.udp.UdpError.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::Copy for fictionet_stack::sockets::udp::UdpError}]
     Source: 'stack/src/sockets/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.udp.UdpError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.udp.UdpError := {
   cloneInst := sockets.udp.UdpError.Insts.CoreCloneClone

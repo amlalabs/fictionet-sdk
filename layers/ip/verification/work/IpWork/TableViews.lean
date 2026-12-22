@@ -13,6 +13,7 @@ import FictionetLayerIpCounted.Host_payload_max4
 
 import FictionetLayerIpCounted.Host_add_route4
 import FictionetLayerIpCounted.Host_add_route6
+import FictionetLayerIpCounted.Host_payload_max6
 
 /-! # Work of public configuration calls and views -/
 

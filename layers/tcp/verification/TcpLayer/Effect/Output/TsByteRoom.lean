@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
+import all FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 
 @[expose] public section
 

@@ -2,8 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetCore.Groups.layer_Layer_deferred_for_default
+public import FictionetCore.Groups.layer_Layer_forward_prepared_refusal_default
+public import FictionetCore.Groups.layer_Layer_lower_progress_default
+public import FictionetCore.Groups.layer_Layer_resolving_v6_default
+public import FictionetCore.Groups.layer_Layer_take_failed_v6_default
+public import FictionetCore.Groups.layer_Layer_want_retry_default
 public import FictionetCore.Groups.layer_NoUnit
-public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
@@ -17,7 +23,7 @@ public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitI
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_want
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

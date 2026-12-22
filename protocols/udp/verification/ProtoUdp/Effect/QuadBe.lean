@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoUdp.Groups.datagram_quad_be
+import all FictionetProtoUdp.Groups.datagram_quad_be
 
 /-! # `datagram::quad_be`, the one place proofs read it
 

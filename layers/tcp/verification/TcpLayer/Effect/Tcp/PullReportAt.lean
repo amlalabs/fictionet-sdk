@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.tcp_report_of
+import FictionetLayerTcp.Groups.Tcp_pull_report_at
+import FictionetLayerTcp.Groups.Tcp_pull_report_loop
 
 /-! # `Tcp::pull_report_at`, the one place proofs read it
 

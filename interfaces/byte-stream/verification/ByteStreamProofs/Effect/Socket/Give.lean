@@ -2,6 +2,7 @@ module
 
 public import ByteStreamProofs.Effect.Socket.Choose
 public import ByteStreamProofs.Effect.Socket.Apply
+import all FictionetInterfaceByteStream.Groups.socket_State_give
 
 @[expose] public section
 

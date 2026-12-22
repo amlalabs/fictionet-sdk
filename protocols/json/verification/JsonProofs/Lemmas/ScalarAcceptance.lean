@@ -7,6 +7,8 @@ public import JsonProofs.Lemmas.ScalarWireAgreement
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
 import all JsonProofs.Lemmas.Interface
+import all FictionetProtoJson.Groups.decode
+import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 

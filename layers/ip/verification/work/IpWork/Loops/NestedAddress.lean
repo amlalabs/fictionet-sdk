@@ -2,6 +2,10 @@ import IpWork.RouteCalls
 import FictionetLayerIpCounted.v4_broadcast_of
 import FictionetLayerIpCounted.v6_solicited_node
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.v6_Host_for_us6_loop
+import FictionetLayerIp.Groups.v4_Cast4
+import FictionetLayerIp.Groups.v4_Host_addressed4_loop
+import FictionetLayerIpCounted.v4_Host_addressed4_loop
 
 /-! # Bounds of address scans invoking bounded subqueries -/
 

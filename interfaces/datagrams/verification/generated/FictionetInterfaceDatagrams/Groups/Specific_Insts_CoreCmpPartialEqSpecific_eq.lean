@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Specific
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +44,7 @@ def Specific.Insts.CoreCmpPartialEqSpecific.eq
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::Specific> for fictionet_interface_datagrams::Specific}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Specific.Insts.CoreCmpPartialEqSpecific : core.cmp.PartialEq Specific
   Specific := {
   eq := Specific.Insts.CoreCmpPartialEqSpecific.eq

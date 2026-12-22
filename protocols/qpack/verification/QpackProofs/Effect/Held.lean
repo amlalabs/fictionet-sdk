@@ -2,6 +2,13 @@ module
 
 public import QpackProofs.Effect.Integer
 public import QpackProofs.Lemmas.HeldRows
+import all FictionetProtoQpack.Groups.decoder_Decoder_abandon_loop
+import all FictionetProtoQpack.Groups.decoder_Decoder_blocked_count_loop
+import all FictionetProtoQpack.Groups.decoder_Decoder_blocks_loop
+import all FictionetProtoQpack.Groups.decoder_Decoder_drop_held_loop
+import all FictionetProtoQpack.Groups.decoder_Decoder_earliest_loop
+import all FictionetProtoQpack.Groups.decoder_Decoder_first_blocked_loop
+import all FictionetProtoQpack.Groups.decoder_Decoder_holds_loop
 
 @[expose] public section
 

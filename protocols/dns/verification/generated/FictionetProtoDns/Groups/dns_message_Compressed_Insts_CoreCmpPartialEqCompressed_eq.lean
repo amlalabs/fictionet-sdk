@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Compressed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def dns_message.Compressed.Insts.CoreCmpPartialEqCompressed.eq
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Compressed> for fictionet_proto_dns::dns_message::Compressed}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Compressed.Insts.CoreCmpPartialEqCompressed :
   core.cmp.PartialEq dns_message.Compressed dns_message.Compressed := {
   eq := dns_message.Compressed.Insts.CoreCmpPartialEqCompressed.eq

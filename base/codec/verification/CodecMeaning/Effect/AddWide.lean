@@ -1,6 +1,7 @@
 module
 
 public import FictionetCodec.Groups.checksum_add_wide
+import all FictionetCodec.Groups.checksum_add_wide
 
 /-! # `checksum::add_wide`, the one place proofs read it
 

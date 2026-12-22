@@ -5,6 +5,9 @@ import all JsonProofs.Lemmas.CanonicalNumberReadiness
 import all JsonProofs.Lemmas.InterfaceLexical
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
+public import FictionetProtoJson.Groups.Document
+public import FictionetProtoJson.Groups.Limits
+public import FictionetProtoJson.Groups.decode
 
 namespace JsonProtoSpec
 

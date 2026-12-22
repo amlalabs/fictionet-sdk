@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Rules
+public import FictionetProtoAsn1.Groups.asn1_Rules_Insts_CoreCmpPartialEqRules_eq
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Check
-public import FictionetProtoAsn1.Groups.asn1_clock_finish
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -49,59 +49,5 @@ def asn1.Check.time_digits_finish
           else ok (core.result.Result.Ok ())
         else ok (core.result.Result.Ok ())
     else ok (core.result.Result.Err asn1.Error.Time)
-
-/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_finish]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
-def asn1.Check.time_finish
-  (self : asn1.Check) (rules : asn1.Rules) :
-  Result (core.result.Result Unit asn1.Error)
-  := do
-  let r ← asn1.Check.time_digits_finish self rules (self.tag.number = 23#u32)
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r1 ← asn1.Check.calendar_finish self (self.tag.number = 23#u32)
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let ber ←
-        asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Ber
-      match self.time_phase with
-      | 3#uscalar => ok (core.result.Result.Ok ())
-      | 0#uscalar =>
-        if (¬ (self.tag.number = 23#u32)) && ber
-        then ok (core.result.Result.Ok ())
-        else ok (core.result.Result.Err asn1.Error.Time)
-      | 1#uscalar =>
-        if ((¬ (self.tag.number = 23#u32)) && ber) && (self.fraction !=
-          0#usize)
-        then ok (core.result.Result.Ok ())
-        else ok (core.result.Result.Err asn1.Error.Time)
-      | 2#uscalar =>
-        if ber && ((self.offset_digits = 4#usize) || ((¬ (self.tag.number =
-          23#u32)) && (self.offset_digits = 2#usize)))
-        then
-          let (hours, minutes) ←
-            if self.offset_digits = 2#usize
-            then ok (self.offset, 0#u32)
-            else
-              do
-              let i ← self.offset / 100#u32
-              let i1 ← self.offset % 100#u32
-              ok (i, i1)
-          if hours <= 23#u32
-          then
-            if minutes <= 59#u32
-            then ok (core.result.Result.Ok ())
-            else ok (core.result.Result.Err asn1.Error.Time)
-          else ok (core.result.Result.Err asn1.Error.Time)
-        else ok (core.result.Result.Err asn1.Error.Time)
-      | _ => ok (core.result.Result.Err asn1.Error.Time)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame asn1.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Unit (core.convert.FromSame asn1.Error) residual
 
 end fictionet_proto_asn1

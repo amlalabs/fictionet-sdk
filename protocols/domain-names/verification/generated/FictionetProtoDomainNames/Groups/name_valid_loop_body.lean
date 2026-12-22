@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.label_valid
 public import FictionetProtoDomainNames.Groups.LabelBytes
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -66,7 +66,7 @@ def name_valid_loop
 /-- [fictionet_proto_domain_names::name_valid]:
     Source: 'protocols/domain-names/src/lib.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def name_valid
   {L : Type _} (LabelBytesInst : LabelBytes L) (labels : Slice L) :
   Result Bool

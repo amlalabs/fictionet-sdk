@@ -5,6 +5,8 @@ public import QpackProofs.Lemmas.HeldRows
 public import QpackProofs.Lemmas.HeldView
 public import QpackProofs.Effect.Read
 public import QpackProofs.Effect.Prefix
+import all FictionetProtoQpack.Groups.decoder_Decoder_new
+import all FictionetProtoQpack.Groups.decoder_section_fail
 
 @[expose] public section
 

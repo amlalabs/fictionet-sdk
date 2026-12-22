@@ -12,7 +12,7 @@ public import FictionetEngineDhcp.Groups.server_config_SubnetParam
 public import FictionetEngineDhcp.Groups.server_config_ClassParam
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Param
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

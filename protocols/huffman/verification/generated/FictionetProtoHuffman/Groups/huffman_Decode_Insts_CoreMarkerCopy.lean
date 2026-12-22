@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_Decode
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_CoreCloneClone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::marker::Copy for fictionet_proto_huffman::huffman::Decode}]
     Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
+@[expose, reducible]
 def huffman.Decode.Insts.CoreMarkerCopy : core.marker.Copy huffman.Decode := {
   cloneInst := huffman.Decode.Insts.CoreCloneClone
 }

@@ -2,6 +2,8 @@ import FictionetLayerTcpCounted.bound_to
 import TcpWork.Calls.TcpConnection
 import TcpWork.Calls.IcmpConnIcmpErrorWithQuote
 import DatagramsWork.Endpoints
+import FictionetLayerTcpCounted.Tcp_connection_loop
+import FictionetLayerTcpCounted.Tcp_report
 
 /-! # The work of `Tcp.report`
 

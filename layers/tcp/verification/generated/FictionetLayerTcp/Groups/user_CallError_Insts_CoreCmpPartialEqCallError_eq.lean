@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.user_CallError
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def user.CallError.Insts.CoreCmpPartialEqCallError.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::user::{impl core::cmp::PartialEq<fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::user::CallError}]
     Source: 'layers/tcp/src/user.rs' -/
-@[reducible]
+@[expose, reducible]
 def user.CallError.Insts.CoreCmpPartialEqCallError : core.cmp.PartialEq
   user.CallError user.CallError := {
   eq := user.CallError.Insts.CoreCmpPartialEqCallError.eq

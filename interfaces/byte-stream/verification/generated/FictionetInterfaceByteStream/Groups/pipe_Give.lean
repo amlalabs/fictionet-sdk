@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.Failure
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,14 +39,14 @@ def pipe.Give.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_interface_byte_stream::pipe::{impl core::clone::Clone for fictionet_interface_byte_stream::pipe::Give}]
     Source: 'interfaces/byte-stream/src/pipe.rs' -/
-@[reducible]
+@[expose, reducible]
 def pipe.Give.Insts.CoreCloneClone : core.clone.Clone pipe.Give := {
   clone := pipe.Give.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_byte_stream::pipe::{impl core::marker::Copy for fictionet_interface_byte_stream::pipe::Give}]
     Source: 'interfaces/byte-stream/src/pipe.rs' -/
-@[reducible]
+@[expose, reducible]
 def pipe.Give.Insts.CoreMarkerCopy : core.marker.Copy pipe.Give := {
   cloneInst := pipe.Give.Insts.CoreCloneClone
 }

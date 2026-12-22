@@ -1,6 +1,7 @@
 import LinkWork.NeighbourCalls
 import LinkWork.Loops.NeighbourWork
 import FictionetLayerLinkCounted.discovery_Link_remove_router_loop
+import FictionetLayerLinkCounted.discovery_Link_apply6
 
 /-! # Composition of IPv6 neighbour updates -/
 

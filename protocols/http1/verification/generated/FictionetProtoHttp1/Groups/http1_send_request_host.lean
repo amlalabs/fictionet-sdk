@@ -9,7 +9,7 @@ public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_Headers_value
 public import FictionetProtoHttp1.Groups.http1_send_Headers_lines
 public import FictionetProtoHttp1.Groups.http1_send_Headers_first
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -1,6 +1,9 @@
 import FictionetEngineDhcp.Groups.Client_broadcast_tried
 import DhcpEngine.Effect.Result
 import DhcpEngine.Effect.Client.RetryTimer
+import FictionetEngineDhcp.Groups.Client_retry_timer
+import FictionetEngineDhcp.Groups.Client_timer
+import FictionetEngineDhcp.Groups.Client_timer_after_expiry
 
 /-! # `Client::timer_after_expiry`, the one place proofs read it
 

@@ -16,6 +16,12 @@ import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
 import StackProofs.Effect.Time.TotalMicros
 import StackProofs.Effect.Stack.ConfigGen
+import FictionetStack.Groups.Stack_advance_clock
+import FictionetStack.Groups.iface_InterfaceOf_advance_time
+import FictionetStack.Groups.iface_InterfaceOf_routes_due
+import FictionetStack.Groups.iface_InterfaceOf_acquisition_poll
+import FictionetStack.Groups.iface_InterfaceOf_poll
+import FictionetStack.Groups.iface_InterfaceOf_poll_medium
 
 /-! Time clamping, route configuration, IPv6 cache sync, IPv4 acquisition
 framing, and top-level poll dispatch over the typed poll relation. -/

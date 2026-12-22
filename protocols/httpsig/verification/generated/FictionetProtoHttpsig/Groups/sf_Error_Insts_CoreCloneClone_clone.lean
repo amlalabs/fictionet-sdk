@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def sf.Error.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::clone::Clone for fictionet_proto_httpsig::sf::Error}]
     Source: 'protocols/httpsig/src/sf.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.Error.Insts.CoreCloneClone : core.clone.Clone sf.Error := {
   clone := sf.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::marker::Copy for fictionet_proto_httpsig::sf::Error}]
     Source: 'protocols/httpsig/src/sf.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.Error.Insts.CoreMarkerCopy : core.marker.Copy sf.Error := {
   cloneInst := sf.Error.Insts.CoreCloneClone
 }

@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetProtoHuffman.Groups.huffman_Decode
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_byte
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl fictionet_codec::parse::Bytewise for fictionet_proto_huffman::huffman::Decode}]
     Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
+@[expose, reducible]
 def huffman.Decode.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise huffman.Decode := {
   full := huffman.Decode.Insts.Fictionet_codecParseBytewise.full

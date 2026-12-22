@@ -1,5 +1,9 @@
 import StackWork.Loops.RevalidateHop
 import IpWork.QueueDropCalls
+import FictionetLayerIp.Groups.Host_revalidate_owed_loop
+import FictionetLayerIp.Groups.Host_revalidated_owed_hop
+import FictionetLayerIpCounted.Host_revalidate_owed_loop
+import FictionetLayerIpCounted.Host_revalidated_owed_hop
 
 /-! # Work of IP revalidating its owed messages
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dest6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_link
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::marker::StructuralPartialEq for fictionet_layer_link::nd::Dest6}]
     Source: 'layers/link/src/nd.rs' -/
-@[reducible]
+@[expose, reducible]
 def nd.Dest6.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq nd.Dest6 := {
 }

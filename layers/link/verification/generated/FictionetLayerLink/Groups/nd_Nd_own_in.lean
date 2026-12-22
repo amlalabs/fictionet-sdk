@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_OwnState
-public import FictionetLayerLink.Groups.nd_own_place_in_loop
+public import FictionetLayerLink.Groups.nd_own_in
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

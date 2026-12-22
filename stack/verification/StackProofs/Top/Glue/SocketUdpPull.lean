@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.TransportReportDrain
 import StackProofs.Top.Glue.SocketUdpLoops
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
+import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
 
 /-! # Draining UDP reports in the typed socket set
 

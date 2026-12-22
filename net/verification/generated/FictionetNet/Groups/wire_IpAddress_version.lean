@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.wire_IpVersion
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

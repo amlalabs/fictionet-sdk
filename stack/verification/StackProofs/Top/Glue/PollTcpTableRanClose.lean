@@ -6,6 +6,11 @@ import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 import StackProofs.Effect.Sockets.Close
+import FictionetStack.Groups.sockets_SocketSet_remove_tcp
+import FictionetStack.Groups.sockets_tcp_TcpSockets_remove
+import FictionetStack.Groups.sockets_SocketSet_release_tcp
+import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort
+import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_close
 
 /-! # `close`, `abort`, `remove_tcp` and `release_tcp` as host calls -/
 

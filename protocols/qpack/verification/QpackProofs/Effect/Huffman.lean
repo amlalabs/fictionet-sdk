@@ -2,6 +2,8 @@ module
 
 public import QpackProofs.Effect.Integer
 public import HuffmanProofs.Lemmas.Slice
+import all FictionetProtoQpack.Groups.decoder_huffman_copy
+import all FictionetProtoQpack.Groups.decoder_huffman_length
 
 @[expose] public section
 

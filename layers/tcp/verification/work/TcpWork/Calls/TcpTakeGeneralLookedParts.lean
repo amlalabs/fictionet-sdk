@@ -1,5 +1,6 @@
 import FictionetLayerTcpCounted.Tcp_tick_row_for_take
 import TcpWork.Hosts.TwinParts
+import FictionetLayerTcpCounted.Tcp_take_general_looked
 
 /-! # The parts of `Tcp.take_general_looked`
 

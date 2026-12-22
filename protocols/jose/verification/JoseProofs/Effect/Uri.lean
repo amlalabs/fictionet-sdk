@@ -2,6 +2,13 @@ module
 
 public import JoseProofs.Effect.Buffers
 public import JoseProofs.Effect.UriParts
+import all FictionetProtoJose.Groups.uri_authority
+import all FictionetProtoJose.Groups.uri_hier_part
+import all FictionetProtoJose.Groups.uri_host_port
+import all FictionetProtoJose.Groups.uri_is_uri
+import all FictionetProtoJose.Groups.uri_optional_query
+import all FictionetProtoJose.Groups.uri_scheme
+import all FictionetProtoJose.Groups.uri_string_or_uri
 
 /-!
 # Effect lemmas for `uri.scheme`, `uri.host_port`, `uri.authority`, `uri.hier_part`, `uri.optional_query`, `uri.is_uri`, and `uri.string_or_uri`

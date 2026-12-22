@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.BootstrapOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.BootstrapOutcome_Insts_CoreCmpPartialEqBootstrapOutcome_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_datagrams_with_ports
 /-- Trait implementation: [fictionet_interface_datagrams_with_ports::{impl core::cmp::PartialEq<fictionet_interface_datagrams_with_ports::BootstrapOutcome> for fictionet_interface_datagrams_with_ports::BootstrapOutcome}]
     Source: 'interfaces/datagrams-with-ports/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def BootstrapOutcome.Insts.CoreCmpPartialEqBootstrapOutcome :
   core.cmp.PartialEq BootstrapOutcome BootstrapOutcome := {
   eq := BootstrapOutcome.Insts.CoreCmpPartialEqBootstrapOutcome.eq

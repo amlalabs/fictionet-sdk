@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Before]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Before (DELIM : Std.U8) := Unit
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::ascii::Class for fictionet_codec::parse::Before<DELIM>}::has]:
@@ -33,7 +33,7 @@ def parse.Before.Insts.Fictionet_codecAsciiClass.has
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::ascii::Class for fictionet_codec::parse::Before<DELIM>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Before.Insts.Fictionet_codecAsciiClass (DELIM : Std.U8) : ascii.Class
   (parse.Before DELIM) := {
   has := parse.Before.Insts.Fictionet_codecAsciiClass.has DELIM

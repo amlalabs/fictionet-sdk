@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.user_Conn_readable
 import Library
+import FictionetLayerTcp.Groups.stream_Tcp_readable
+import FictionetLayerTcp.Groups.stream_ready_of
 
 /-! A live name returns the ready runs of its receive ring. An absent or
 expired name gives two empty slices. `readable_effect` is the only proof

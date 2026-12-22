@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Binding
+public import FictionetCore.Groups.endpoints_Binding_overlaps
 public import FictionetCore.Groups.table_Matches
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +24,7 @@ namespace fictionet_core
 /-- [fictionet_core::endpoints::Overlapping]
     Source: 'base/core/src/endpoints.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def endpoints.Overlapping := endpoints.Binding
 
 /-- [fictionet_core::endpoints::{impl fictionet_core::table::Matches<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Overlapping}::matches]:
@@ -35,7 +36,7 @@ def endpoints.Overlapping.Insts.Fictionet_coreTableMatchesBinding.matches
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl fictionet_core::table::Matches<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Overlapping}]
     Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
+@[expose, reducible]
 def endpoints.Overlapping.Insts.Fictionet_coreTableMatchesBinding :
   table.Matches endpoints.Overlapping endpoints.Binding := {
   «matches» :=

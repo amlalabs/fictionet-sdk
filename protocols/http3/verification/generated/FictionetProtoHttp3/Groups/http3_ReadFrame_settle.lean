@@ -2,15 +2,11 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_rest
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_allowed_kind
-public import FictionetProtoHttp3.Groups.http3_allowed_length
-public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
+public import FictionetProtoHttp3.Groups.http3_Frame
 public import FictionetProtoHttp3.Groups.http3_FrameAt
-public import FictionetProtoHttp3.Groups.http3_varint_at_loop
-public import FictionetProtoHttp3.Groups.http3_ReadFrame_begin
-@[expose] public section
+public import FictionetProtoHttp3.Groups.http3_ReadFrame
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -58,36 +54,5 @@ def http3.ReadFrame.settle
           «at» := http3.FrameAt.Done,
           out := (some (core.result.Result.Err error))
       }
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::read_header]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def http3.ReadFrame.read_header
-  (self : http3.ReadFrame) (bytes : Slice Std.U8) :
-  Result (Std.Usize × http3.ReadFrame)
-  := do
-  let o ← http3.varint_at bytes
-  match o with
-  | none => ok (0#usize, self)
-  | some kind =>
-    let after ← lift (core.convert.num.FromUsizeU8.from kind.width)
-    let s ← fictionet_codec.parse.rest bytes after
-    let o1 ← http3.varint_at s
-    match o1 with
-    | none => ok (0#usize, self)
-    | some length =>
-      let b ← http3.allowed_kind kind.value
-      if b
-      then
-        let b1 ← http3.allowed_length kind.value length.value
-        if b1
-        then
-          let i ← lift (core.convert.num.FromUsizeU8.from length.width)
-          let used ← after + i
-          let (outcome, self1) ←
-            http3.ReadFrame.begin { self with used } { kind, length }
-          let self2 ← http3.ReadFrame.settle self1 outcome
-          ok (used, self2)
-        else ok (0#usize, self)
-      else ok (0#usize, self)
 
 end fictionet_proto_http3

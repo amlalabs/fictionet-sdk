@@ -4,7 +4,9 @@ public import StackProofs.Effect.Tx.TxIpHeader
 public import StackProofs.Effect.Tx.DeferTcpEth
 public import FictionetStack.Groups.tx_transport_refusal
 public import Library
+public import FictionetStack.Groups.tx_Stack_prepare_tcp_eth
 import all FictionetStack.Groups.tx_transport_refusal
+import all FictionetStack.Groups.tx_Stack_prepare_tcp_eth
 
 @[expose] public section
 

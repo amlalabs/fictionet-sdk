@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_is_hex
-public import FictionetProtoHttp1.Groups.http1_uri_future_run_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,34 +42,9 @@ partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::uri::hex_run]:
     Source: 'protocols/http1/src/http1/uri.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.uri.hex_run
   (bytes : Slice Std.U8) («from» : Std.Usize) : Result Std.Usize := do
   http1.uri.hex_run_loop bytes «from» true
-
-/-- [fictionet_proto_http1::http1::uri::ipv_future]:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
-def http1.uri.ipv_future
-  (bytes : Slice Std.U8) («from» : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  let first ← http1.class.at bytes «from»
-  let i ← lift (UScalar.cast .U16 118#u8)
-  let i1 ← lift (UScalar.cast .U16 86#u8)
-  if (first != i) && (first != i1)
-  then ok none
-  else
-    let digits ← lift (core.num.Usize.wrapping_add «from» 1#usize)
-    let dot ← http1.uri.hex_run bytes digits
-    let i2 ← http1.class.at bytes dot
-    let i3 ← lift (UScalar.cast .U16 46#u8)
-    if (dot = digits) || (i2 != i3)
-    then ok none
-    else
-      let rest ← lift (core.num.Usize.wrapping_add dot 1#usize)
-      let «end» ← http1.uri.future_run bytes rest
-      if «end» = rest
-      then ok none
-      else ok (some «end»)
 
 end fictionet_proto_http1

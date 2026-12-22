@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.byte_stream_WORD_BITS
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer
 public import FictionetCore.Groups.byte_stream_bits
-public import FictionetCore.Groups.byte_stream_ReceiveBuffer_slot
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -68,39 +67,5 @@ def byte_stream.ReceiveBuffer.release_run
       let a2 ← Array.update a1 last i12
       ok { self with held := a2 }
   else ok self
-
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::skip]:
-    Source: 'base/core/src/byte_stream.rs'
-    Visibility: public -/
-def byte_stream.ReceiveBuffer.skip
-  {N : Std.Usize} {WORDS : Std.Usize}
-  (self : byte_stream.ReceiveBuffer N WORDS) (n : Std.U64) :
-  Result (byte_stream.ReceiveBuffer N WORDS)
-  := do
-  let i ← lift (UScalar.cast .U64 self.readable_len)
-  let count ←
-    if n < i
-    then ok (UScalar.cast .Usize n)
-    else ok self.readable_len
-  let i1 ← lift (UScalar.cast .U64 count)
-  let i2 ← self.right_edge + i1
-  let room ← N - self.head
-  let self1 ←
-    if count <= room
-    then
-      byte_stream.ReceiveBuffer.release_run { self with right_edge := i2 }
-        self.head count
-    else
-      do
-      let self2 ←
-        byte_stream.ReceiveBuffer.release_run { self with right_edge := i2 }
-          self.head room
-      let i3 ← count - room
-      byte_stream.ReceiveBuffer.release_run self2 0#usize i3
-  let i3 ← byte_stream.ReceiveBuffer.slot self1 count
-  let i4 ← lift (UScalar.cast .U64 count)
-  let i5 ← self1.base + i4
-  let i6 ← self1.readable_len - count
-  ok { self1 with head := i3, base := i5, readable_len := i6 }
 
 end fictionet_core

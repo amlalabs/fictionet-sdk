@@ -1,6 +1,25 @@
 module
 public import StreamsProofs.Top.Over
 import all Aeneas.Std.Primitives
+import all FictionetCore.Groups.byte_stream_octets_Octets_bytes
+import all FictionetCore.Groups.byte_stream_octets_Octets_new
+import all FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
+import all FictionetCore.Groups.piece_Piece_new
+import all FictionetInterfaceStreams.Groups.over_Over_cut
+import all FictionetInterfaceStreams.Groups.over_Over_down_loop
+import all FictionetInterfaceStreams.Groups.over_Over_next_command
+import all FictionetInterfaceStreams.Groups.over_Over_piece
+import all FictionetInterfaceStreams.Groups.over_Over_up
+import all FictionetInterfaceStreams.Groups.pipe_Pipe_Insts_Fictionet_interface_streamsCallsEndTupleTupleStatusError_call
+import all FictionetInterfaceStreams.Groups.pipe_Pipe_Insts_Fictionet_interface_streamsInPlaceEndStatus_readable
+import all FictionetInterfaceStreams.Groups.pipe_Pipe_Insts_Fictionet_interface_streamsInPlaceEndStatus_status
+import all FictionetInterfaceStreams.Groups.pipe_Pipe_aborted
+import all FictionetInterfaceStreams.Groups.pipe_Pipe_info
+import all FictionetInterfaceStreams.Groups.pipe_Pipe_serve
+import all FictionetInterfaceStreams.Groups.pipe_Ring_readable
+import all FictionetInterfaceStreams.Groups.pipe_Ring_receive
+import all FictionetInterfaceStreams.Groups.pipe_incoming
+import all FictionetInterfaceStreams.Groups.pipe_outgoing
 @[expose] public section
 
 /-! # The hypotheses of `up_run` and `down_run` hold: calls over the in-memory pipe

@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Read
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Row.arrive_Conn_check_retrans_r1_r2
 import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
+import FictionetLayerTcp.Groups.arrive_Conn_retransmission_allowed
 
 /-! # `arrive.Conn.retransmission_allowed` keeps the path MSS
 

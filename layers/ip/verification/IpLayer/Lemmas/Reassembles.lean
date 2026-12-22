@@ -3,6 +3,7 @@ import FictionetLayerIp.Groups.memory_reassembly_data
 import FictionetLayerIp.Groups.memory_REASSEMBLED6
 import FictionetLayerIp.Groups.v6_MTU_MIN
 import Library
+import FictionetLayerIp.Groups.memory_reassembles
 
 /-! # `memory::emtu_r`, `memory::reassembly_data` and `memory::reassembles`
 

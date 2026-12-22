@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetProtoQpack.Groups.decoder_Fail
 public import FictionetProtoQpack.Groups.decoder_Limits
 public import FictionetProtoQpack.Groups.decoder_Reference
+public import FictionetProtoQpack.Groups.decoder_Representation
 public import FictionetProtoQpack.Groups.decoder_read_int_loop
 public import FictionetProtoQpack.Groups.decoder_read_str8
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

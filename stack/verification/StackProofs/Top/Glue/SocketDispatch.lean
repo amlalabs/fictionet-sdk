@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.TransportDispatch
 import FictionetStack.Groups.sockets_upper_SocketSet_arrive_udp_cold
 import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_too_big_taken
 import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_unblocked
+import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_arrive
 
 /-! The typed socket set's calls to the TCP and UDP transport pair. -/
 

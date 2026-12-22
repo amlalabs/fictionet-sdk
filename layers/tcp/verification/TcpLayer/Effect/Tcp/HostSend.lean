@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.ring_Ring_commit
+import FictionetLayerTcp.Groups.Tcp_host_send
+import FictionetLayerTcp.Groups.user_Conn_send_written_urgent
 
 /-! # `Tcp::host_send`, the one place proofs read it
 

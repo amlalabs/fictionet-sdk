@@ -1,5 +1,6 @@
 import FictionetProtoTcpCounted.segment_quads
 import CodecWork.Blocks
+import FictionetProtoTcpCounted.segment_checksum_ok
 
 /-! # The work of `segment.checksum_ok`
 

@@ -1,6 +1,7 @@
 module
 
 public import JsonProofs.Effect.Parser.Decode
+import all FictionetProtoJson.Groups.parse_value_end
 
 @[expose] public section
 

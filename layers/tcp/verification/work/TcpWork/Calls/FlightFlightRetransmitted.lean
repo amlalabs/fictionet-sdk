@@ -1,6 +1,9 @@
 import TcpWork.Calls.FlightFlightReplacePacket
 import TcpWork.Calls.FlightFlightDiscardAckedGroups
 import TcpWork.Flight.FlightOversized
+import FictionetLayerTcp.Groups.flight_Flight_retransmitted
+import FictionetLayerTcpCounted.flight_Flight_retransmitted
+import FictionetLayerTcpCounted.flight_PacketRun_single
 
 /-! # Work of `flight.Flight.retransmitted`
 

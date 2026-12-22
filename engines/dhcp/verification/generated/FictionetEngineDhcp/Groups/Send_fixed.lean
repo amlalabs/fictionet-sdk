@@ -3,13 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Fixed
 public import FictionetProtoDhcp.Groups.dhcp_Overload
-public import FictionetProtoDhcp.Groups.dhcp_Writer
-public import FictionetEngineDhcp.Groups.Diagnostic
+public import FictionetEngineDhcp.Groups.Send
 public import FictionetEngineDhcp.Groups.ClientId
 public import FictionetEngineDhcp.Groups.hardware
-public import FictionetEngineDhcp.Groups.put
-public import FictionetEngineDhcp.Groups.message_type
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -84,64 +81,5 @@ def Send.fixed
         chaddr := chaddr1,
         overload := fictionet_proto_dhcp.dhcp.Overload.None
       }
-
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Send}::start_encode]:
-    Source: 'engines/dhcp/src/lib.rs'
-    Visibility: public -/
-def Send.start_encode
-  (self : Send) (cfg : ClientConfig) (values : Slice Std.U8)
-  (out : Slice Std.U8) :
-  Result ((Option fictionet_proto_dhcp.dhcp.Writer) × (Slice Std.U8))
-  := do
-  let fixed ← Send.fixed self cfg
-  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-  let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-  let (r, out1) ← fictionet_proto_dhcp.dhcp.Writer.start fixed s s1 out
-  match r with
-  | core.result.Result.Ok w =>
-    let i ← message_type self.kind
-    let s2 ← lift (Array.to_slice (Array.make 1#usize [ i ]))
-    let (b, w1, out2) ← put w 53#u8 s2 out1
-    if b
-    then
-      let (b1, w2, out3) ← write_client_id cfg values w1 out2
-      if b1
-      then
-        let (b2, w3, out4) ← write_address w2 50#u8 self.requested_ip out3
-        if b2
-        then
-          let (b3, w4, out5) ← write_address w3 54#u8 self.server_id out4
-          if b3
-          then
-            let (b4, w5, out6) ← write_lease w4 self.lease_time out5
-            if b4
-            then
-              let (b5, w6, out7) ← write_send_tail self cfg values w5 out6
-              if b5
-              then ok (some w6, out7)
-              else ok (none, out7)
-            else ok (none, out6)
-          else ok (none, out5)
-        else ok (none, out4)
-      else ok (none, out3)
-    else ok (none, out2)
-  | core.result.Result.Err _ => ok (none, out1)
-
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Send}::encode]:
-    Source: 'engines/dhcp/src/lib.rs'
-    Visibility: public -/
-def Send.encode
-  (self : Send) (cfg : ClientConfig) (values : Slice Std.U8)
-  (out : Slice Std.U8) :
-  Result ((Option Std.Usize) × (Slice Std.U8))
-  := do
-  let (o, out1) ← Send.start_encode self cfg values out
-  match o with
-  | none => ok (none, out1)
-  | some w =>
-    let (r, out2) ← fictionet_proto_dhcp.dhcp.Writer.finish w 300#usize out1
-    match r with
-    | core.result.Result.Ok len => ok (some len, out2)
-    | core.result.Result.Err _ => ok (none, out2)
 
 end fictionet_engine_dhcp

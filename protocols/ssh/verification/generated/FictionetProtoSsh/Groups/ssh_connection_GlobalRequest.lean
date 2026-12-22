@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoSsh.Groups.ssh_connection_Forward
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +43,7 @@ def ssh_connection.GlobalRequest.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.GlobalRequest.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.GlobalRequest := {
   clone := ssh_connection.GlobalRequest.Insts.CoreCloneClone.clone
@@ -52,7 +51,7 @@ def ssh_connection.GlobalRequest.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.GlobalRequest.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.GlobalRequest := {
   cloneInst := ssh_connection.GlobalRequest.Insts.CoreCloneClone
@@ -60,80 +59,9 @@ def ssh_connection.GlobalRequest.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.GlobalRequest.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.GlobalRequest := {
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::GlobalRequest> for fictionet_proto_ssh::ssh_connection::GlobalRequest}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.GlobalRequest.Insts.CoreCmpPartialEqGlobalRequest.eq
-  (self : ssh_connection.GlobalRequest) (other : ssh_connection.GlobalRequest)
-  :
-  Result Bool
-  := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | ssh_connection.GlobalRequest.TcpIpForward __self_0 =>
-      match other with
-      | ssh_connection.GlobalRequest.TcpIpForward __arg1_0 =>
-        ssh_connection.Forward.Insts.CoreCmpPartialEqForward.eq __self_0
-          __arg1_0
-      | ssh_connection.GlobalRequest.CancelTcpIpForward _ => fail panic
-      | ssh_connection.GlobalRequest.Other _ _ => fail panic
-    | ssh_connection.GlobalRequest.CancelTcpIpForward __self_0 =>
-      match other with
-      | ssh_connection.GlobalRequest.TcpIpForward _ => fail panic
-      | ssh_connection.GlobalRequest.CancelTcpIpForward __arg1_0 =>
-        ssh_connection.Forward.Insts.CoreCmpPartialEqForward.eq __self_0
-          __arg1_0
-      | ssh_connection.GlobalRequest.Other _ _ => fail panic
-    | ssh_connection.GlobalRequest.Other __self_0 __self_1 =>
-      match other with
-      | ssh_connection.GlobalRequest.TcpIpForward _ => fail panic
-      | ssh_connection.GlobalRequest.CancelTcpIpForward _ => fail panic
-      | ssh_connection.GlobalRequest.Other __arg1_0 __arg1_1 =>
-        let b ←
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq __self_0
-            __arg1_0
-        if b
-        then
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq __self_1
-            __arg1_1
-        else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::GlobalRequest> for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-impl_def ssh_connection.GlobalRequest.Insts.CoreCmpPartialEqGlobalRequest :
-  core.cmp.PartialEq ssh_connection.GlobalRequest ssh_connection.GlobalRequest
-  := {
-  eq := ssh_connection.GlobalRequest.Insts.CoreCmpPartialEqGlobalRequest.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_connection.GlobalRequest.Insts.CoreCmpPartialEqGlobalRequest
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::GlobalRequest}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.GlobalRequest.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_connection.GlobalRequest) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.GlobalRequest.Insts.CoreCmpEq : core.cmp.Eq
-  ssh_connection.GlobalRequest := {
-  partialEqInst :=
-    ssh_connection.GlobalRequest.Insts.CoreCmpPartialEqGlobalRequest
-  assert_fields_are_eq :=
-    ssh_connection.GlobalRequest.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_ssh

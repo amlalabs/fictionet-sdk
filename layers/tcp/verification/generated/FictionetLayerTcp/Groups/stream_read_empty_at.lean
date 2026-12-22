@@ -2,16 +2,12 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
-public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcp.Groups.user_Conn_receive_end
-public import FictionetLayerTcp.Groups.stream_Tcp_named
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -63,30 +59,5 @@ def stream.read_empty_at
     else ok none
   | some e => let te ← tcp_error_of e
               ok (some te)
-
-/-- [fictionet_layer_tcp::stream::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::read_refusal]:
-    Source: 'layers/tcp/src/stream.rs'
-    Visibility: public -/
-def stream.Tcp.read_refusal
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («name» : fictionet_interface_streams.tcp.TcpName) :
-  Result (Option fictionet_interface_streams.tcp.TcpError)
-  := do
-  let o ← stream.Tcp.named memoryMemoryInst self «name»
-  match o with
-  | none =>
-    ok (some fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
-  | some row =>
-    if row.recv_buffer.len > 0#usize
-    then ok none
-    else
-      stream.read_empty_at
-        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
 
 end fictionet_layer_tcp

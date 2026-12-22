@@ -3,6 +3,10 @@ module
 public import HttpsigProofs.Lemmas.ByteSequenceEncode
 import all HttpsigProofs.Lemmas.ByteSequenceEncode
 public import FictionetProtoHttpsig.Groups.sf_payload_finish_base64
+public import FictionetProtoHttpsig.Groups.sf_payload_finish_bytes
+public import FictionetProtoHttpsig.Groups.sf_payload_write_bytes_loop
+import all FictionetProtoHttpsig.Groups.sf_payload_finish_bytes
+import all FictionetProtoHttpsig.Groups.sf_payload_write_bytes_loop
 
 @[expose] public section
 

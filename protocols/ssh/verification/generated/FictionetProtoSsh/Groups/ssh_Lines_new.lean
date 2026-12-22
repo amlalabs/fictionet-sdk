@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetProtoSsh.Groups.ssh_Identification
-@[expose] public section
+public import FictionetProtoSsh.Groups.ssh_Lines
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,18 +36,5 @@ def ssh.Lines.new : Result ssh.Lines := do
       done := false,
       out := none
     }
-
-/-- [fictionet_proto_ssh::ssh::{impl core::default::Default for fictionet_proto_ssh::ssh::Lines}::default]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Lines.Insts.CoreDefaultDefault.default : Result ssh.Lines := do
-  ssh.Lines.new
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::default::Default for fictionet_proto_ssh::ssh::Lines}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Lines.Insts.CoreDefaultDefault : core.default.Default ssh.Lines := {
-  default := ssh.Lines.Insts.CoreDefaultDefault.default
-}
 
 end fictionet_proto_ssh

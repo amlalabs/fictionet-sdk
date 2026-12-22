@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.assemble_insert_loop
 public import CoreProofs.Lemmas.Loop.While
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
+import all FictionetLayerTcp.Groups.assemble_insert_loop
 
 @[expose] public section
 

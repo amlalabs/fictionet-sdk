@@ -2,6 +2,9 @@ module
 
 public import WireProofs.Lemmas.Ranked
 public import WireProofs.Effect.Heap.Ops
+import all FictionetNetwork.Groups.heap_Ranked
+import all FictionetNetwork.Groups.heap_Ranked_new
+import all FictionetNetwork.Groups.heap_Ranked_clear_all
 
 @[expose] public section
 

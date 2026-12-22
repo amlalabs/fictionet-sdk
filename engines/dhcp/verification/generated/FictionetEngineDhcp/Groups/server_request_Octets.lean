@@ -5,7 +5,7 @@ public import FictionetProtoDhcp.Groups.dhcp_Header
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_request_Address
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

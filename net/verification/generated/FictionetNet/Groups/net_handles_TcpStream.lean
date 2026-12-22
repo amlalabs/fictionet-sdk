@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_TcpHandle_Insts_CoreCloneClone_clone
-public import FictionetStack.Groups.sockets_TcpHandle_Insts_CoreCmpPartialEqTcpHandle_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +37,7 @@ def net.handles.TcpStream.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpStream}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.TcpStream.Insts.CoreCloneClone : core.clone.Clone
   net.handles.TcpStream := {
   clone := net.handles.TcpStream.Insts.CoreCloneClone.clone
@@ -46,46 +45,9 @@ def net.handles.TcpStream.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::marker::StructuralPartialEq for fictionet_net::net::handles::TcpStream}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.TcpStream.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.handles.TcpStream := {
-}
-
-/-- [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::TcpStream> for fictionet_net::net::handles::TcpStream}::eq]:
-    Source: 'net/src/net/handles.rs'
-    Visibility: public -/
-def net.handles.TcpStream.Insts.CoreCmpPartialEqTcpStream.eq
-  (self : net.handles.TcpStream) (other : net.handles.TcpStream) :
-  Result Bool
-  := do
-  fictionet_stack.sockets.TcpHandle.Insts.CoreCmpPartialEqTcpHandle.eq 
-    self.h other.h
-
-/-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::TcpStream> for fictionet_net::net::handles::TcpStream}]
-    Source: 'net/src/net/handles.rs' -/
-@[reducible]
-impl_def net.handles.TcpStream.Insts.CoreCmpPartialEqTcpStream :
-  core.cmp.PartialEq net.handles.TcpStream net.handles.TcpStream := {
-  eq := net.handles.TcpStream.Insts.CoreCmpPartialEqTcpStream.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    net.handles.TcpStream.Insts.CoreCmpPartialEqTcpStream
-}
-
-/-- [fictionet_net::net::handles::{impl core::cmp::Eq for fictionet_net::net::handles::TcpStream}::assert_fields_are_eq]:
-    Source: 'net/src/net/handles.rs'
-    Visibility: public -/
-def net.handles.TcpStream.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : net.handles.TcpStream) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::Eq for fictionet_net::net::handles::TcpStream}]
-    Source: 'net/src/net/handles.rs' -/
-@[reducible]
-def net.handles.TcpStream.Insts.CoreCmpEq : core.cmp.Eq net.handles.TcpStream
-  := {
-  partialEqInst := net.handles.TcpStream.Insts.CoreCmpPartialEqTcpStream
-  assert_fields_are_eq :=
-    net.handles.TcpStream.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_net

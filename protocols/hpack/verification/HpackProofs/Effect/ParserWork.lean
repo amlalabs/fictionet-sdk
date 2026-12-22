@@ -3,6 +3,10 @@ module
 public import FictionetProtoHpack
 public import HuffmanProofs.Lemmas.Decode
 public import PrefixIntProofs.Top.Work
+import all FictionetProtoHpack.Groups.hpack_LiteralParser_advance_byte_closure
+import all FictionetProtoHpack.Groups.hpack_LiteralParser_advance_byte_closure_1
+import FictionetProtoHpack.Groups.hpack_LiteralParser_advance_byte_loop
+import all FictionetProtoHpack.Groups.hpack_LiteralParser_advance_byte_loop
 
 @[expose] public section
 
@@ -26,12 +30,12 @@ abbrev next := huffman.Decode.symbol
 
 theorem symbol_closure_spec (capture : hpack.LiteralParser.advance_byte.closure) (symbol : U8) :
     hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
-      capture symbol = ok () := rfl
+      capture symbol = ok () := by rfl
 
 theorem error_closure_spec (capture : hpack.LiteralParser.advance_byte.closure_1)
     (error : huffman.Error) :
     hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
-      capture error = ok .Huffman := rfl
+      capture error = ok .Huffman := by rfl
 
 theorem symbol_decreases {before after : Decoder} {symbol : U8}
     (step : next before = ok (some (.Ok symbol), after)) :

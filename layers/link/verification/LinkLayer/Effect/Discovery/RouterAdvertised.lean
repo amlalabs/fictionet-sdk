@@ -1,6 +1,8 @@
 import FictionetLayerLink.Groups.discovery_dad_deadline
 import LinkLayer.Effect.Discovery.ClampMs
 import Library
+import FictionetLayerLink.Groups.discovery_Link_refresh_deadlines_loop0
+import FictionetLayerLink.Groups.discovery_Link_router_advertised
 
 /-! # `discovery::Link::router_advertised`, the one place proofs read it
 

@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_request_Octets
-public import FictionetEngineDhcp.Groups.server_request_Octets_value
+public import FictionetEngineDhcp.Groups.server_request_Request_key
 public import FictionetEngineDhcp.Groups.server_receive_net_of
-public import FictionetEngineDhcp.Groups.server_config_on_pool
+public import FictionetEngineDhcp.Groups.server_config_pool_of_loop
 public import FictionetEngineDhcp.Groups.server_table_binding_for_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

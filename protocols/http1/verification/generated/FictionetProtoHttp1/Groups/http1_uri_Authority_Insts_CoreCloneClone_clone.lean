@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_uri_Authority
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def http1.uri.Authority.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::uri::{impl core::clone::Clone for fictionet_proto_http1::http1::uri::Authority}]
     Source: 'protocols/http1/src/http1/uri.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.uri.Authority.Insts.CoreCloneClone : core.clone.Clone
   http1.uri.Authority := {
   clone := http1.uri.Authority.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def http1.uri.Authority.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::uri::{impl core::marker::Copy for fictionet_proto_http1::http1::uri::Authority}]
     Source: 'protocols/http1/src/http1/uri.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.uri.Authority.Insts.CoreMarkerCopy : core.marker.Copy
   http1.uri.Authority := {
   cloneInst := http1.uri.Authority.Insts.CoreCloneClone

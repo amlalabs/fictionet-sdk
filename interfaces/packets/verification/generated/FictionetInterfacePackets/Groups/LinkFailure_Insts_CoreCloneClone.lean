@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkFailure
 public import FictionetInterfacePackets.Groups.LinkFailure_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::clone::Clone for fictionet_interface_packets::LinkFailure}]
     Source: 'interfaces/packets/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def LinkFailure.Insts.CoreCloneClone : core.clone.Clone LinkFailure := {
   clone := LinkFailure.Insts.CoreCloneClone.clone
 }

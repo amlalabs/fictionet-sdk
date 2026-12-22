@@ -2,6 +2,8 @@ module
 
 public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 public import Library
+public import FictionetLayerTcp.Groups.output_Conn_options
+import all FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 
 @[expose] public section
 

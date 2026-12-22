@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoAsn1.Groups.asn1_Event
-public import FictionetProtoAsn1.Groups.asn1_Open
+public import FictionetProtoAsn1.Groups.asn1_Value
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
 public import FictionetProtoKeys.Groups.keys_Frame
 public import FictionetProtoKeys.Groups.keys_RsaField
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

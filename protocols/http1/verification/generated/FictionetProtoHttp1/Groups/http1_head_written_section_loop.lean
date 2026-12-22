@@ -6,7 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_lines_row
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_head_link
 public import FictionetProtoHttp1.Groups.http1_head_Section_EMPTY
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,7 +45,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::head::written_section]:
     Source: 'protocols/http1/src/http1/head.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.head.written_section
   (rows : Slice http1.lines.Row) (count : Std.Usize) :
   Result (http1.head.Section × (Slice http1.lines.Row))

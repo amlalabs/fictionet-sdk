@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
+import all FictionetLayerTcp.Groups.assemble_Runs_clear
 
 @[expose] public section
 

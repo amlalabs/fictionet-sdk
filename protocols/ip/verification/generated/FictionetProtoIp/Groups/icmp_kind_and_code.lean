@@ -2,16 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Family
-public import FictionetProtoIp.Groups.icmp_NextHopMtu
-public import FictionetProtoIp.Groups.icmp_Error
-public import FictionetProtoIp.Groups.icmp_Header
-public import FictionetProtoIp.Groups.icmp_PutHeader
-public import FictionetProtoIp.Groups.icmp_check_sent_code
-public import FictionetProtoIp.Groups.icmp_put16
-public import FictionetProtoIp.Groups.icmp_put32
-public import FictionetProtoIp.Groups.icmp_check_next_hop_mtu
-public import FictionetProtoIp.Groups.icmp_header_length
-@[expose] public section
+public import FictionetProtoIp.Groups.icmp_Message
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -54,70 +46,5 @@ def icmp.kind_and_code
   | icmp.Message.V6EchoReply _ => ok (icmp.Family.V6, 129#u8, 0#u8)
   | icmp.Message.V4Unknown kind code => ok (icmp.Family.V4, kind, code)
   | icmp.Message.V6Unknown kind code => ok (icmp.Family.V6, kind, code)
-
-/-- [fictionet_proto_ip::icmp::write]:
-    Source: 'protocols/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.write
-  (header : icmp.Header) (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize icmp.Error) × (Slice Std.U8))
-  := do
-  let (family, kind, code) ← icmp.kind_and_code header.message
-  let r ← icmp.check_sent_code family kind code
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r1 ← icmp.check_next_hop_mtu header.message
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let r2 ← icmp.sent_length header.message
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let i := Slice.len out
-        if i < val
-        then ok (core.result.Result.Err icmp.Error.Length, out)
-        else
-          let out1 ← Slice.update out 0#usize kind
-          let out2 ← Slice.update out1 1#usize code
-          let out3 ← icmp.put16 out2 2#usize header.checksum
-          let out4 ← icmp.put_fields header.message out3
-          ok (core.result.Result.Ok val, out4)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame icmp.Error) residual
-        ok (r3, out)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame icmp.Error) residual
-      ok (r2, out)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame icmp.Error) residual
-    ok (r1, out)
-
-/-- [fictionet_proto_ip::icmp::{fictionet_proto_ip::icmp::Header}::emitter]:
-    Source: 'protocols/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Header.emitter
-  (self : icmp.Header) :
-  Result (core.result.Result icmp.PutHeader icmp.Error)
-  := do
-  let bytes := Array.repeat 20#usize 0#u8
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
-  let (r, s1) ← icmp.write self s
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let bytes1 := to_slice_mut_back s1
-    ok (core.result.Result.Ok
-      { bytes := bytes1, length := val, «at» := 0#usize })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      icmp.PutHeader (core.convert.FromSame icmp.Error) residual
 
 end fictionet_proto_ip

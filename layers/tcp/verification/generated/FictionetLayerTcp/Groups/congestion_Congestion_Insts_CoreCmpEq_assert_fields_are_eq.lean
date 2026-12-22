@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_HyStart
-public import FictionetLayerTcp.Groups.congestion_HyStart_Insts_CoreCmpPartialEqHyStart_eq
-@[expose] public section
+public import FictionetLayerTcp.Groups.congestion_Congestion_Insts_CoreCmpPartialEqCongestion_eq
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def congestion.Congestion.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::Eq for fictionet_layer_tcp::congestion::Congestion}]
     Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
+@[expose, reducible]
 def congestion.Congestion.Insts.CoreCmpEq : core.cmp.Eq congestion.Congestion
   := {
   partialEqInst := congestion.Congestion.Insts.CoreCmpPartialEqCongestion

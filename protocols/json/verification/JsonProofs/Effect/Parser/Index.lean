@@ -9,6 +9,16 @@ public import JsonProofs.Effect.Parser.Whitespace
 public import JsonProofs.Effect.Parser.Members
 public import JsonProofs.Effect.Parser.Value
 public import JsonProofs.Record.Common
+public import FictionetProtoJson.Groups.parse_Index_child
+public import FictionetProtoJson.Groups.parse_Index_close
+public import FictionetProtoJson.Groups.parse_Index_step
+import all FictionetProtoJson.Groups.parse_Index_child
+import all FictionetProtoJson.Groups.parse_Index_close
+import all FictionetProtoJson.Groups.parse_Index_link
+import all FictionetProtoJson.Groups.parse_Index_push
+import all FictionetProtoJson.Groups.parse_Index_push_parts
+import all FictionetProtoJson.Groups.parse_Index_step
+import all FictionetProtoJson.Groups.parse_enter
 
 @[expose] public section
 

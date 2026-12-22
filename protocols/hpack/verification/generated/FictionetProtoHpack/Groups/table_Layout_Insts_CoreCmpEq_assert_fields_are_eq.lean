@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHpack.Groups.table_Layout
 public import FictionetProtoHpack.Groups.table_Layout_Insts_CoreCmpPartialEqLayout_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def table.Layout.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::cmp::Eq for fictionet_proto_hpack::table::Layout}]
     Source: 'protocols/hpack/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.Layout.Insts.CoreCmpEq : core.cmp.Eq table.Layout := {
   partialEqInst := table.Layout.Insts.CoreCmpPartialEqLayout
   assert_fields_are_eq := table.Layout.Insts.CoreCmpEq.assert_fields_are_eq

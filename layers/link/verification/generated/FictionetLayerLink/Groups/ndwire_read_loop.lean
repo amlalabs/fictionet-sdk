@@ -6,6 +6,7 @@ public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_is_empty
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Event
@@ -13,6 +14,7 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_end
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_next
+public import FictionetProtoLink.Groups.ndp_Message_receiving
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
@@ -23,10 +25,11 @@ public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_role
+public import FictionetLayerLink.Groups.ndwire_parse_step
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

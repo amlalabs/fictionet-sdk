@@ -5,11 +5,12 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_Section
-public import FictionetProtoQpack.Groups.qpack_Reading
-public import FictionetProtoQpack.Groups.qpack_ParseFieldSectionSectionError_show_closure
+public import FictionetProtoQpack.Groups.qpack_FieldSection
+public import FictionetProtoQpack.Groups.qpack_FieldSection_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetProtoQpack.Groups.qpack_FieldSection_Insts_Fictionet_codecParseParseSectionError_show
 public import FictionetProtoQpack.Groups.qpack_FieldSection_Insts_Fictionet_codecParseParseSectionError_reset
 public import FictionetProtoQpack.Groups.qpack_FieldSection_Insts_Fictionet_codecParseParseSectionError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +40,7 @@ def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.next
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}]
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError :
   fictionet_codec.parse.Parse qpack.FieldSection qpack.Section qpack.Error := {
   BytewiseInst := qpack.FieldSection.Insts.Fictionet_codecParseBytewise

@@ -2,20 +2,13 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed_found
-public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetCodec.Groups.parse_Span_of
-public import FictionetCodec.Groups.parse_rest
-public import FictionetCodec.Groups.view_Name
 public import FictionetProtoHttp3.Groups.http3_Setting
+public import FictionetProtoHttp3.Groups.http3_Setting_Insts_Fictionet_proto_http3Http3Pair_name
 public import FictionetProtoHttp3.Groups.http3_ReadPair
-public import FictionetProtoHttp3.Groups.http3_span_at
+public import FictionetProtoHttp3.Groups.http3_ReadPair_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoHttp3.Groups.http3_ReadPair_Insts_Fictionet_codecParseParseTError_next
 public import FictionetProtoHttp3.Groups.http3_Setting_parser
-public import FictionetProtoHttp3.Groups.http3_Setting_size
-public import FictionetProtoHttp3.Groups.http3_Setting_show
-public import FictionetProtoHttp3.Groups.http3_SettingList
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -97,79 +90,10 @@ def http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting.next
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::iter::traits::iterator::Iterator<fictionet_proto_http3::http3::Setting> for fictionet_proto_http3::http3::SettingItems<'_0>}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting :
   core.iter.traits.iterator.Iterator http3.SettingItems http3.Setting := {
   next := http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting.next
 }
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::SettingList}::items]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.SettingList.items
-  (self : http3.SettingList) (bytes : Slice Std.U8) :
-  Result http3.SettingItems
-  := do
-  let o ← fictionet_codec.parse.Span.of self.span bytes
-  match o with
-  | none =>
-    let entries ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    ok { rest := entries, left := self.count }
-  | some entries => ok { rest := entries, left := self.count }
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Settings}::show]: loop 0:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-@[rust_loop]
-def http3.Settings.show_loop
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (view : V) («at» : Std.Usize) (nth : Std.Usize) (iter : http3.SettingItems)
-  :
-  Result V
-  := do
-  let (o, iter1) ←
-    http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting.next iter
-  match o with
-  | none => ok view
-  | some item =>
-    let view1 ←
-      http3.Setting.show fictionet_codecviewViewInst item
-        (fictionet_codec.view.Name.Nth nth) «at» view
-    let i ← http3.Setting.size item
-    let at1 ← lift (core.num.Usize.saturating_add «at» i)
-    let nth1 ← lift (core.num.Usize.saturating_add nth 1#usize)
-    http3.Settings.show_loop fictionet_codecviewViewInst view1 at1 nth1 iter1
-partial_fixpoint
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Settings}::show]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Settings.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : http3.Settings) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (view : V) :
-  Result V
-  := do
-  let i ← fictionet_codec.parse.Span.len value.entries.span
-  let s ← http3.span_at «at» i
-  let view1 ← fictionet_codecviewViewInst.«open» view «name» s
-  let si ← http3.SettingList.items value.entries bytes
-  let view2 ←
-    http3.Settings.show_loop fictionet_codecviewViewInst view1 «at» 0#usize
-      si
-  fictionet_codecviewViewInst.close view2
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Settings, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadSettings}::show]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : http3.ReadSettings) (found : http3.Settings)
-  (place : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  let s ← fictionet_codec.parse.rest place.input place.fed
-  http3.Settings.show fictionet_codecviewViewInst found
-    (fictionet_codec.view.Name.Is (toStr "settings")) place.fed s view
 
 end fictionet_proto_http3

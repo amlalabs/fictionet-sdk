@@ -5,9 +5,9 @@ public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Put
-public import FictionetProtoX509.Groups.x509_check_ids_loop
+public import FictionetProtoX509.Groups.x509_Put_new_loop
 public import FictionetProtoX509.Groups.x509_GeneralName
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

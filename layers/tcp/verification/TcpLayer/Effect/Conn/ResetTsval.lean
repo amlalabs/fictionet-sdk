@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_reset_tsval
+import all FictionetLayerTcp.Groups.conn_Conn_reset_tsval
 
 /-! # `Conn::reset_tsval`, the one place proofs read it
 

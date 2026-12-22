@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_Error
-public import FictionetProtoX509.Groups.x509_Frame
 public import FictionetProtoX509.Groups.x509_PendingChecks
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,62 +33,5 @@ def x509.Get.ascii_name_check
   if b
   then ok (core.result.Result.Err x509.Error.Value)
   else ok (core.result.Result.Ok ())
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::general_name_check]:
-    Source: 'protocols/x509/src/x509.rs' -/
-def x509.Get.general_name_check
-  (self : x509.Get) (frame : x509.Frame) :
-  Result (core.result.Result Unit x509.Error)
-  := do
-  match frame.tag.number with
-  | 1#uscalar => x509.Get.ascii_name_check self
-  | 2#uscalar =>
-    let r ← x509.Get.ascii_name_check self
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let b ←
-        match self.length.val with
-        | 1 => match self.first with
-               | 32#uscalar => ok true
-               | _ => ok false
-        | _ => ok false
-      if b
-      then ok (core.result.Result.Err x509.Error.Value)
-      else ok (core.result.Result.Ok ())
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame x509.Error) residual
-  | 6#uscalar =>
-    let r ← x509.Get.ascii_name_check self
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      if self.uri != 3#u8
-      then ok (core.result.Result.Err x509.Error.Value)
-      else ok (core.result.Result.Ok ())
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame x509.Error) residual
-  | 7#uscalar =>
-    let b ←
-      match self.length.val with
-      | 4 => ok true
-      | 16 => ok true
-      | _ => ok false
-    if b
-    then ok (core.result.Result.Ok ())
-    else ok (core.result.Result.Err x509.Error.Value)
-  | 8#uscalar =>
-    let b ←
-      match self.length.val with
-      | 0 => ok true
-      | _ => if self.oid_continued
-             then ok true
-             else ok false
-    if b
-    then ok (core.result.Result.Err x509.Error.Value)
-    else ok (core.result.Result.Ok ())
-  | _ => ok (core.result.Result.Ok ())
 
 end fictionet_proto_x509

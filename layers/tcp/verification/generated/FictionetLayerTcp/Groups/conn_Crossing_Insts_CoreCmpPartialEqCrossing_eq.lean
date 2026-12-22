@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Crossing
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def conn.Crossing.Insts.CoreCmpPartialEqCrossing.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Crossing> for fictionet_layer_tcp::conn::Crossing}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Crossing.Insts.CoreCmpPartialEqCrossing : core.cmp.PartialEq
   conn.Crossing conn.Crossing := {
   eq := conn.Crossing.Insts.CoreCmpPartialEqCrossing.eq

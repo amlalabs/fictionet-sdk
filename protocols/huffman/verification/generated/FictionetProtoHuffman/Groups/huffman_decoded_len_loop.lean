@@ -6,7 +6,7 @@ public import FictionetProtoHuffman.Groups.huffman_FAIL
 public import FictionetProtoHuffman.Groups.huffman_row
 public import FictionetProtoHuffman.Groups.huffman_emits
 public import FictionetProtoHuffman.Groups.huffman_padding
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -64,7 +64,7 @@ partial_fixpoint
 /-- [fictionet_proto_huffman::huffman::decoded_len]:
     Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def huffman.decoded_len
   (coded : Slice Std.U8) :
   Result (core.result.Result Std.Usize huffman.Error)

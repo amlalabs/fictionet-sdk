@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Part
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def ssh.Part.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Part}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Part.Insts.CoreCloneClone : core.clone.Clone ssh.Part := {
   clone := ssh.Part.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Part}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Part.Insts.CoreMarkerCopy : core.marker.Copy ssh.Part := {
   cloneInst := ssh.Part.Insts.CoreCloneClone
 }

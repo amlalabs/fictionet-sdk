@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Configuration
-public import FictionetEngineDhcp.Groups.Diagnostic
-@[expose] public section
+public import FictionetEngineDhcp.Groups.Send
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

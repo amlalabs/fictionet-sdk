@@ -6,7 +6,7 @@ public import FictionetCore.Groups.entropy_PortSource
 public import FictionetLayerLink.Groups.Sources
 public import FictionetNet.Groups.wire_EthernetAddress
 public import FictionetNet.Groups.net_config_Config
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

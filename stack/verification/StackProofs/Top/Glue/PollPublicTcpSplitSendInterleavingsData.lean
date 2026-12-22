@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsOther
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_consume
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 
 /-! # The calls that leave every room alone, and the data calls on another row
 

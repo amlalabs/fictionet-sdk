@@ -1,6 +1,7 @@
 import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.conn_COLD_DEFERRED
 import TcpWork.Keeps.ConnConnRefreshColdMask
+import FictionetLayerTcpCounted.alive_Conn_zwp_acked
 
 /-! # What `alive.Conn.zwp_acked` keeps of the row's tables -/
 

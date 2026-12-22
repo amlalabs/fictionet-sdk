@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ethernet_Client
-public import FictionetProtoLink.Groups.ethernet_FrameEmitter
-public import FictionetProtoLink.Groups.ethernet_outer_type
-public import FictionetProtoLink.Groups.ethernet_DEI
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,32 +26,5 @@ def ethernet.client_of
   match client with
   | ethernet.Client.Typed _ => ok client
   | ethernet.Client.Llc => ok ethernet.Client.Llc
-
-/-- [fictionet_proto_link::ethernet::encode_at_port]:
-    Source: 'protocols/link/src/ethernet.rs'
-    Visibility: public -/
-def ethernet.encode_at_port
-  (request : ethernet.Request) (use_dei : Bool) (drop_eligible : Bool) :
-  Result (Option ethernet.FrameEmitter)
-  := do
-  if use_dei
-  then
-    match request.tag with
-    | none =>
-      let c ← ethernet.client_of request.body
-      ethernet.encode { request with body := c }
-    | some control =>
-      let i ← ethernet.with_dei control drop_eligible
-      let c ← ethernet.client_of request.body
-      ethernet.encode { request with tag := (some i), body := c }
-  else
-    match request.tag with
-    | none =>
-      let c ← ethernet.client_of request.body
-      ethernet.encode { request with body := c }
-    | some control =>
-      let i ← ethernet.with_dei control false
-      let c ← ethernet.client_of request.body
-      ethernet.encode { request with tag := (some i), body := c }
 
 end fictionet_proto_link

@@ -2,6 +2,7 @@ import X509Proofs.Effect.Names
 import FictionetProtoX509.Groups.x509_valid_label_loop
 import FictionetProtoX509.Groups.x509_PemBlocks_label_dash
 import FictionetProtoX509.Groups.x509_PemBlocks_base64_digit
+import FictionetProtoX509.Groups.x509_PemBlocks_impl_boundary
 
 open Aeneas Aeneas.Std Result fictionet_proto_x509
 

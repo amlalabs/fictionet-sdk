@@ -1,6 +1,7 @@
 import FictionetEngineDhcp.Groups.Client_transaction_sequence
 import DhcpEngine.Effect.Result
 import DhcpEngine.Effect.Client.TransactionSequence
+import FictionetEngineDhcp.Groups.Client_select_xid
 
 /-! # `Client::select_xid`, the one place proofs read it
 

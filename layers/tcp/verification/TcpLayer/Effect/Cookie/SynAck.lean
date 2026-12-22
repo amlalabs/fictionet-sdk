@@ -2,6 +2,8 @@ import FictionetLayerTcp.Groups.cookie_CookieCodec_encode
 import TcpLayer.Effect.Arrive.Constants
 import Library
 import TcpSegmentRfc.Constants
+import FictionetLayerTcp.Groups.cookie_CookieCodec_issue
+import FictionetLayerTcp.Groups.cookie_CookieCodec_syn_ack
 
 /-! # `CookieCodec::syn_ack`, the one place proofs read it
 

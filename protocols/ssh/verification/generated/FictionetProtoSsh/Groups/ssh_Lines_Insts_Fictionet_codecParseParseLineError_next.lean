@@ -4,12 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Identification
-public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoSsh.Groups.ssh_span_at
+public import FictionetProtoSsh.Groups.ssh_Line
+public import FictionetProtoSsh.Groups.ssh_Lines
+public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseParseLineError_show
 public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseParseLineError_reset
 public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseParseLineError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +40,7 @@ def ssh.Lines.Insts.Fictionet_codecParseParseLineError.next
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Line, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Lines}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Lines.Insts.Fictionet_codecParseParseLineError :
   fictionet_codec.parse.Parse ssh.Lines ssh.Line ssh.Error := {
   BytewiseInst := ssh.Lines.Insts.Fictionet_codecParseBytewise

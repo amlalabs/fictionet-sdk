@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ethernet_Client
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

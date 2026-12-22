@@ -2,6 +2,10 @@ module
 
 public import HttpsigProofs.Lemmas.Framing
 public import HttpsigProofs.Lemmas.BareWork
+import all FictionetProtoHttpsig.Groups.sf_Reader_key_loop
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+import all FictionetProtoHttpsig.Groups.sf_key_start
+import all FictionetProtoHttpsig.Groups.sf_lower
 
 @[expose] public section
 

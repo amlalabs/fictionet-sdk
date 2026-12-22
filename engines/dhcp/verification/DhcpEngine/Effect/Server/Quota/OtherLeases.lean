@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.server_quota_same_hardware_loop
 import CoreProofs.Lemmas.Loop.For
+import FictionetEngineDhcp.Groups.server_quota_other_lease
+import FictionetEngineDhcp.Groups.server_quota_other_leases_loop
 
 /-! # `quota::other_leases`, the one place proofs read it
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_places_Standing
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def server.places.Standing.Insts.CoreCmpPartialEqStanding.eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::places::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::places::Standing> for fictionet_engine_dhcp::server::places::Standing}]
     Source: 'engines/dhcp/src/server/places.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.places.Standing.Insts.CoreCmpPartialEqStanding : core.cmp.PartialEq
   server.places.Standing server.places.Standing := {
   eq := server.places.Standing.Insts.CoreCmpPartialEqStanding.eq

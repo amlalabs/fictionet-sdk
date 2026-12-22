@@ -3,17 +3,16 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_NONE
-public import FictionetProtoHttpsig.Groups.sf_serialize_node_at
+public import FictionetProtoHttpsig.Groups.sf_serialize_write_node
 public import FictionetProtoHttpsig.Groups.signature_Error
 public import FictionetProtoHttpsig.Groups.signature_append
 public import FictionetProtoHttpsig.Groups.signature_Fields
 public import FictionetProtoHttpsig.Groups.signature_Field
 public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
-public import FictionetProtoHttpsig.Groups.signature_Component
-public import FictionetProtoHttpsig.Groups.signature_SignatureInput
+public import FictionetProtoHttpsig.Groups.signature_parse_component_loop
 public import FictionetProtoHttpsig.Groups.signature_Scratch
-public import FictionetProtoHttpsig.Groups.signature_value_write_derived
-@[expose] public section
+public import FictionetProtoHttpsig.Groups.signature_value_write_component
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -193,20 +192,5 @@ def signature.write_base
       let (s, s1) := back scratch2
       ({ bytes := s, nodes := s1 } : signature.Scratch)
   ok (r, scratch1, back1, out1)
-
-/-- [fictionet_proto_httpsig::signature::{fictionet_proto_httpsig::signature::SignatureInput<'_0>}::write_base]:
-    Source: 'protocols/httpsig/src/signature.rs'
-    Visibility: public -/
-def signature.SignatureInput.write_base
-  (self : signature.SignatureInput) (context : signature.Context)
-  (scratch_bytes : Slice Std.U8) (scratch_nodes : Slice sf.Node)
-  (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize signature.Error) × (Slice Std.U8) ×
-    (Slice sf.Node) × (Slice Std.U8))
-  := do
-  let (r, s, write_base_back, out1) ←
-    signature.write_base self.input self.nodes self.index context
-      { bytes := scratch_bytes, nodes := scratch_nodes } out
-  ok (r, (write_base_back s).bytes, (write_base_back s).nodes, out1)
 
 end fictionet_proto_httpsig

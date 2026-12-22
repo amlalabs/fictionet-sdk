@@ -257,7 +257,48 @@ fn namespace_parts(source: &str) -> io::Result<(&str, &str, &str)> {
     Ok((header, namespace, body))
 }
 
-/// The ranges of blocks that form each group, in source order.
+/// Whether the block declares a type, as Aeneas does for what a closure
+/// captures: `def NAME :=`, with no result type.
+fn is_type(block: &Declaration<'_>) -> bool {
+    block
+        .text
+        .lines()
+        .any(|line| line.starts_with("def ") && line.split(' ').nth(2) == Some(":="))
+}
+
+/// A translated function: its body is what the Rust code does, so only the
+/// file that proves its spec may read it. Aeneas marks type aliases and trait
+/// records `reducible`; Lean needs those bodies to check the types.
+fn is_function(block: &Declaration<'_>) -> bool {
+    block
+        .text
+        .lines()
+        .any(|line| line.split(' ').next() == Some("def"))
+        && !block.text.contains("@[reducible")
+        && !is_type(block)
+}
+
+/// The block's text with the bodies other modules need exported: those of
+/// types, trait records and a trait's default methods (Aeneas copies the last
+/// into each `impl_def` that leaves them out).
+fn exported(block: &Declaration<'_>) -> String {
+    if block.text.contains("\nimpl_def") {
+        return block.text.to_owned();
+    }
+    let text = block
+        .text
+        .replace("@[reducible", "@[expose, reducible")
+        .replace("@[trait_default", "@[expose, trait_default");
+    if is_type(block) && !block.text.contains("@[reducible") {
+        text.replace("\ndef ", "\n@[expose]\ndef ")
+    } else {
+        text
+    }
+}
+
+/// The ranges of blocks that form each group, in source order. A group holds
+/// at most one Rust function, with its loops, so that the file which proves
+/// that function's spec can import its body and no other.
 fn group_ranges(blocks: &[Declaration<'_>]) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut start = 0;
@@ -276,7 +317,8 @@ fn group_ranges(blocks: &[Declaration<'_>]) -> Vec<Range<usize>> {
     let size = if blocks.len() <= 128 { 1 } else { 128 };
     for (index, block) in blocks.iter().enumerate().skip(1) {
         let boundary = (index - start >= size
-            || !block.dependencies.iter().any(|&dep| dep >= start))
+            || !block.dependencies.iter().any(|&dep| dep >= start)
+            || is_function(block) && blocks[start..index].iter().any(is_function))
             && family(index).is_none_or(|name| family(index - 1) != Some(name));
         if boundary {
             ranges.push(start..index);
@@ -373,12 +415,16 @@ impl<'a> Groups<'a> {
         for line in self.header.lines().filter(|line| {
             !line.starts_with("public import ") && *line != "module" && !line.starts_with("--")
         }) {
-            text.push_str(line);
+            text.push_str(if line == "@[expose] public section" {
+                "public section"
+            } else {
+                line
+            });
             text.push('\n');
         }
         writeln!(text, "namespace {}", self.namespace).expect("write to String");
         for index in range {
-            text.push_str(self.blocks[index].text);
+            text.push_str(&exported(&self.blocks[index]));
         }
         writeln!(text, "end {}", self.namespace).expect("write to String");
         Ok(text)

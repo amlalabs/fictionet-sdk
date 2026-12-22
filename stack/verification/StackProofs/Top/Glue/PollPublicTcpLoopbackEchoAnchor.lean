@@ -3,6 +3,11 @@ import StackProofs.Top.Glue.PollPublicNetListenerHeadline
 import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
 import FictionetStack.Groups.sockets_tcp_TcpSockets_leaving
 import FictionetStack.Groups.sockets_tcp_icmp_message
+import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
+import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
+import FictionetStack.Groups.sockets_tcp_TcpSockets_any_leaving_loop
+import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_one
+import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_reports
 
 /-! # Bare-IP loopback post-handshake anchor and `finish_egress_poll` helpers
 

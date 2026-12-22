@@ -4,6 +4,9 @@ import StackProofs.Effect.Tx.LinkIpChain
 import LinkLayer.Effect.Arrive
 import LinkLayer.Lemmas.StationSend
 import CallTime
+import FictionetStack.Groups.Stack_deliver_frame
+import FictionetStack.Groups.Stack_deliver_frame_ip
+import FictionetStack.Groups.Stack_deliver_frame_slow
 
 /-! # Bare-IP ingress uses the general stack arrival
 

@@ -1,6 +1,17 @@
 module
 
 public import HpackProofs.Lemmas.Fields
+import all FictionetProtoHpack.Groups.decoder_FieldRow
+import all FictionetProtoHpack.Groups.decoder_Fields_clear
+import all FictionetProtoHpack.Groups.decoder_Fields_close
+import all FictionetProtoHpack.Groups.decoder_Fields_end
+import all FictionetProtoHpack.Groups.decoder_Fields_extend
+import all FictionetProtoHpack.Groups.decoder_Fields_impl_octets
+import all FictionetProtoHpack.Groups.decoder_Fields_len
+import all FictionetProtoHpack.Groups.decoder_Fields_push
+import all FictionetProtoHpack.Groups.decoder_Fields_push_field
+import all FictionetProtoHpack.Groups.decoder_Fields_row
+import all FictionetProtoHpack.Groups.hpack_ENTRY_OVERHEAD
 
 @[expose] public section
 
@@ -22,7 +33,7 @@ namespace HpackRefines
 theorem entry_overhead : hpack.ENTRY_OVERHEAD = 32#usize := by
   unfold hpack.ENTRY_OVERHEAD; rfl
 
-theorem fields_len (f : decoder.Fields) : decoder.Fields.len f = ok f.count := rfl
+theorem fields_len (f : decoder.Fields) : decoder.Fields.len f = ok f.count := by rfl
 
 theorem clear_spec (f : decoder.Fields) {done : List Hpack.Decoded} {cur : List UInt8}
     (h : Arena f done cur) :

@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutArray
+public import FictionetCodec.Groups.emit_PutArray_new
 public import FictionetProtoHttp2.Groups.http2_MAX_FRAME_SIZE
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_FrameHeader
 public import FictionetProtoHttp2.Groups.http2_defined_flags
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -7,6 +7,7 @@ public import JoseProofs.Effect.Jwk
 public import Jose.Spec.Rfc
 public import Jose.Facts.Base64
 public import Jose.Witnesses.Fixtures
+import all FictionetProtoJose.Groups.jwt_Workspace
 
 /-!
 # Effect lemmas for `jwt.verify_compact`

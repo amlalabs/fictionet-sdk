@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_Limits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,14 +42,14 @@ def Config.Insts.CoreCloneClone.clone (self : Config) : Result Config := do
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Config}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Config.Insts.CoreCloneClone : core.clone.Clone Config := {
   clone := Config.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::Config}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Config.Insts.CoreMarkerCopy : core.marker.Copy Config := {
   cloneInst := Config.Insts.CoreCloneClone
 }

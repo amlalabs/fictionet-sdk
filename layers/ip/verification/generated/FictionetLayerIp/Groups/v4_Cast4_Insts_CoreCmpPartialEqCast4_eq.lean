@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.v4_Cast4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def v4.Cast4.Insts.CoreCmpPartialEqCast4.eq
 
 /-- Trait implementation: [fictionet_layer_ip::v4::{impl core::cmp::PartialEq<fictionet_layer_ip::v4::Cast4> for fictionet_layer_ip::v4::Cast4}]
     Source: 'layers/ip/src/v4.rs' -/
-@[reducible]
+@[expose, reducible]
 def v4.Cast4.Insts.CoreCmpPartialEqCast4 : core.cmp.PartialEq v4.Cast4 v4.Cast4
   := {
   eq := v4.Cast4.Insts.CoreCmpPartialEqCast4.eq

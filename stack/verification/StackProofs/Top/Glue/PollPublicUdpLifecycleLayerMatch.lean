@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
 import FictionetLayerUdp.Groups.Udp_bind_loop0
 import UdpLayer.Effect.BindAt
+import FictionetLayerUdp.Groups.Udp_call
 
 /-! Native checked bind and the legacy first-free raw bind comparison.
 The raw operation remains a separate API. This comparison is for existing

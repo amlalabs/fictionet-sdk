@@ -7,7 +7,7 @@ public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.seq_CYCLE
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

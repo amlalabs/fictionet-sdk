@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCmpPartialEqRoute6_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,46 +39,10 @@ def routes.Route4.Insts.CoreCmpPartialEqRoute4.eq
 
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::cmp::PartialEq<fictionet_layer_ip::routes::Route4> for fictionet_layer_ip::routes::Route4}]
     Source: 'layers/ip/src/routes.rs' -/
-@[reducible]
+@[expose, reducible]
 def routes.Route4.Insts.CoreCmpPartialEqRoute4 : core.cmp.PartialEq
   routes.Route4 routes.Route4 := {
   eq := routes.Route4.Insts.CoreCmpPartialEqRoute4.eq
-}
-
-/-- [fictionet_layer_ip::given::{impl core::cmp::PartialEq<fictionet_layer_ip::given::Routing> for fictionet_layer_ip::given::Routing}::eq]:
-    Source: 'layers/ip/src/given.rs'
-    Visibility: public -/
-def given.Routing.Insts.CoreCmpPartialEqRouting.eq
-  (self : given.Routing) (other : given.Routing) : Result Bool := do
-  if self.gateway4 = other.gateway4
-  then
-    if self.gateway6 = other.gateway6
-    then
-      let b ←
-        core.array.equality.PartialEqArray.eq
-          routes.Route4.Insts.CoreCmpPartialEqRoute4 self.routes4 other.routes4
-      if b
-      then
-        if self.routes4_len = other.routes4_len
-        then
-          let b1 ←
-            core.array.equality.PartialEqArray.eq
-              routes.Route6.Insts.CoreCmpPartialEqRoute6 self.routes6
-              other.routes6
-          if b1
-          then ok (self.routes6_len = other.routes6_len)
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_ip::given::{impl core::cmp::PartialEq<fictionet_layer_ip::given::Routing> for fictionet_layer_ip::given::Routing}]
-    Source: 'layers/ip/src/given.rs' -/
-@[reducible]
-def given.Routing.Insts.CoreCmpPartialEqRouting : core.cmp.PartialEq
-  given.Routing given.Routing := {
-  eq := given.Routing.Insts.CoreCmpPartialEqRouting.eq
 }
 
 end fictionet_layer_ip

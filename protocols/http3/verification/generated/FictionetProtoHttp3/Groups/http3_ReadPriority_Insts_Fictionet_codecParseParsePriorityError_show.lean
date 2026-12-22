@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetProtoHttp3.Groups.http3_Priority
 public import FictionetProtoHttp3.Groups.http3_DictAt
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

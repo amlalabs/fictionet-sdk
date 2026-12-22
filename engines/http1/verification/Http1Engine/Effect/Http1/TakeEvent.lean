@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.SettleLoop
+import all FictionetEngineHttp1.Groups.Http1_take_event
 @[expose] public section
 
 /-! # Effect of taking one stream event -/

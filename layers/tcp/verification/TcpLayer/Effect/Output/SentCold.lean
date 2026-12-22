@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_sent_zwp
 import Library
+import FictionetLayerTcp.Groups.output_Conn_sent_cold
 
 /-! # `Conn::sent_cold`, the one place proofs read it
 

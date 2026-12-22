@@ -7,6 +7,10 @@ public import SimdSpec.Transfer
 public import FictionetProtoJson.Groups.base64_encode_loop
 public import FictionetProtoJson.Groups.base64_repeated_word
 import all FictionetProtoJson.Groups.base64_encode_loop
+public import FictionetProtoJson.Groups.base64_encode_blocks_loop
+public import FictionetProtoJson.Groups.base64_encode_start
+import all FictionetProtoJson.Groups.base64_encode_blocks_loop
+import all FictionetProtoJson.Groups.base64_encode_start
 
 @[expose] public section
 

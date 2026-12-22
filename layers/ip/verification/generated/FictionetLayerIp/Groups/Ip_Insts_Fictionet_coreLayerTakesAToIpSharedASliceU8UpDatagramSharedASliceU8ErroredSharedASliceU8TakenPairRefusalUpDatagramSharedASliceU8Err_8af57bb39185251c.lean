@@ -4,15 +4,15 @@ public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
+public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Refused
+public import FictionetLayerIp.Groups.refusal_of
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_refused
-public import FictionetLayerIp.Groups.v4_report
-@[expose] public section
+public import FictionetLayerIp.Groups.v4_refused
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

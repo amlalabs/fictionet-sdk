@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Shared
+import all FictionetEngineHttp1.Groups.rules_Http1_discard_eof
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.discard_eof` -/
@@ -21,7 +22,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 theorem discard_eof_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     rules.Http1.discard_eof aR aM cB hH kK cC s =
     rules.Http1.finish_closure aR aM cB hH kK cC
-      { s with read := .Ended, connection := { s.connection with peer_ended := true } } := rfl
+      { s with read := .Ended, connection := { s.connection with peer_ended := true } } := by rfl
 
 /-- Pure operational effect of `rules.Http1.discard_eof`. -/
 theorem discard_eof_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)

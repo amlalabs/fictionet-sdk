@@ -5,6 +5,8 @@ public import ProtoUdp.Effect.RoutingAddresses
 public import ProtoUdp.Effect.MayOmitChecksum
 public import ProtoUdp.Effect.Write
 import Library
+public import FictionetProtoUdp.Groups.datagram_write_recommended
+import all FictionetProtoUdp.Groups.datagram_write_recommended
 
 /-! # `datagram::write_recommended`, the one place proofs read it
 

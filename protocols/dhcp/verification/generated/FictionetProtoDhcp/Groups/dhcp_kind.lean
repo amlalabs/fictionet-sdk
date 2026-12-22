@@ -3,11 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Reject
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
+public import FictionetProtoDhcp.Groups.dhcp_MessageType_of
 public import FictionetProtoDhcp.Groups.dhcp_Joined
-public import FictionetProtoDhcp.Groups.dhcp_Message
-public import FictionetProtoDhcp.Groups.dhcp_known_op
-public import FictionetProtoDhcp.Groups.dhcp_field
-@[expose] public section
+public import FictionetProtoDhcp.Groups.dhcp_Joined_octet
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,36 +40,5 @@ def dhcp.kind
       | none => ok (core.result.Result.Err dhcp.Reject.BadMessageType)
       | some kind => ok (core.result.Result.Ok kind)
   else ok (core.result.Result.Err dhcp.Reject.NoMessageType)
-
-/-- [fictionet_proto_dhcp::dhcp::decode]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.decode
-  (bytes : Slice Std.U8) :
-  Result (core.result.Result dhcp.Message dhcp.Reject)
-  := do
-  let r ← dhcp.fixed bytes
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ← dhcp.areas bytes
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (overload, joined) := val1
-      let r2 ← dhcp.kind joined
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        ok (core.result.Result.Ok { header := val, overload, kind := val2 })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          dhcp.Message (core.convert.FromSame dhcp.Reject) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dhcp.Message (core.convert.FromSame dhcp.Reject) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      dhcp.Message (core.convert.FromSame dhcp.Reject) residual
 
 end fictionet_proto_dhcp

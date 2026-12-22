@@ -1,6 +1,13 @@
 module
 
 public import ReceiveBufferProofs.RunsAndConflicts
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_advance_loop_body
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_insert
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_release_run
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_store
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_store_gaps_loop_body
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_store_run
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_store_words_loop_body
 
 @[expose] public section
 

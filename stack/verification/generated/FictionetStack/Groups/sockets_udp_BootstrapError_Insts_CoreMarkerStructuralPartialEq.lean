@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_BootstrapError
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::udp::BootstrapError}]
     Source: 'stack/src/sockets/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.udp.BootstrapError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.udp.BootstrapError := {
 }

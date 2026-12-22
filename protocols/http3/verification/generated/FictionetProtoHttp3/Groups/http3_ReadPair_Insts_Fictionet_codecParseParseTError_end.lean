@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoHttp3.Groups.http3_Error
+public import FictionetProtoHttp3.Groups.http3_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoHttp3.Groups.http3_Pair
 public import FictionetProtoHttp3.Groups.http3_ReadPair
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

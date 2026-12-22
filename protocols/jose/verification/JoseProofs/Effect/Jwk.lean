@@ -5,6 +5,15 @@ public import JoseProofs.Effect.HeaderCodec
 public import FictionetProtoJose.Groups.jwk_key_use
 public import Jose.Facts.Base64
 public import Jose.Spec.Rfc
+public import FictionetProtoJose.Groups.jwk_key_members
+public import FictionetProtoJose.Groups.jwk_public_key_members
+public import FictionetProtoJose.Groups.jwk_public_members
+import all FictionetProtoJose.Groups.jwk_PUBLIC_KEY_BYTES
+import all FictionetProtoJose.Groups.jwk_decode_key
+import all FictionetProtoJose.Groups.jwk_key_members
+import all FictionetProtoJose.Groups.jwk_key_use
+import all FictionetProtoJose.Groups.jwk_public_key_members
+import all FictionetProtoJose.Groups.jwk_public_members
 
 /-!
 # Effect lemmas for the JWK readers (`decode_key`, `key_use`, `public_members`, `key_members`, `public_key_members`)

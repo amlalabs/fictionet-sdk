@@ -5,8 +5,8 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_Learns
 public import FictionetCore.Groups.layer_Told
-public import FictionetCore.Groups.layer_Pending
-@[expose] public section
+public import FictionetCore.Groups.layer_Chain
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -54,7 +54,7 @@ def layer.Chain.Insts.Fictionet_coreLayerTold.told
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Told<T> for fictionet_core::layer::Chain<L, U, Clause2_Request, Clause3_Clause0_Request, Clause3_Clause0_Unsendable>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Chain.Insts.Fictionet_coreLayerTold {L : Type _} {U : Type _} {T :
   Type _} {Clause1_Above : Type _} {Clause1_UpperRefusal : Type _}
   {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested : Type _}

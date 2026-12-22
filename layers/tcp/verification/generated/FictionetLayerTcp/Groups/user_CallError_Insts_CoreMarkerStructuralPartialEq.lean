@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.user_CallError
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::user::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::user::CallError}]
     Source: 'layers/tcp/src/user.rs' -/
-@[reducible]
+@[expose, reducible]
 def user.CallError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq user.CallError := {
 }

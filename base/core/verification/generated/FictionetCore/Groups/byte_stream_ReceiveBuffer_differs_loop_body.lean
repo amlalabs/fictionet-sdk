@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -64,7 +64,7 @@ def byte_stream.ReceiveBuffer.differs_loop
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::differs]:
     Source: 'base/core/src/byte_stream.rs' -/
-@[reducible]
+@[expose, reducible]
 def byte_stream.ReceiveBuffer.differs
   {N : Std.Usize} {WORDS : Std.Usize}
   (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)

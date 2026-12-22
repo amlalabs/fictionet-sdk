@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_wire_Writer
-@[expose] public section
+public import FictionetProtoTls.Groups.tls_wire_Writer_number
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

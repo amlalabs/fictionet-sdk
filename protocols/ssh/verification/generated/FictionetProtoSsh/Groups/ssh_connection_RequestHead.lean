@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Boolean
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,7 +34,7 @@ def ssh_connection.RequestHead.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::RequestHead}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.RequestHead.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.RequestHead := {
   clone := ssh_connection.RequestHead.Insts.CoreCloneClone.clone
@@ -42,7 +42,7 @@ def ssh_connection.RequestHead.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::RequestHead}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.RequestHead.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.RequestHead := {
   cloneInst := ssh_connection.RequestHead.Insts.CoreCloneClone
@@ -50,45 +50,9 @@ def ssh_connection.RequestHead.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::RequestHead}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.RequestHead.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.RequestHead := {
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::RequestHead> for fictionet_proto_ssh::ssh_connection::RequestHead}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.RequestHead.Insts.CoreCmpPartialEqRequestHead.eq
-  (self : ssh_connection.RequestHead) (other : ssh_connection.RequestHead) :
-  Result Bool
-  := do
-  ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq self.want_reply other.want_reply
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::RequestHead> for fictionet_proto_ssh::ssh_connection::RequestHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-impl_def ssh_connection.RequestHead.Insts.CoreCmpPartialEqRequestHead :
-  core.cmp.PartialEq ssh_connection.RequestHead ssh_connection.RequestHead := {
-  eq := ssh_connection.RequestHead.Insts.CoreCmpPartialEqRequestHead.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_connection.RequestHead.Insts.CoreCmpPartialEqRequestHead
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::RequestHead}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.RequestHead.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_connection.RequestHead) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::RequestHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.RequestHead.Insts.CoreCmpEq : core.cmp.Eq
-  ssh_connection.RequestHead := {
-  partialEqInst := ssh_connection.RequestHead.Insts.CoreCmpPartialEqRequestHead
-  assert_fields_are_eq :=
-    ssh_connection.RequestHead.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_ssh

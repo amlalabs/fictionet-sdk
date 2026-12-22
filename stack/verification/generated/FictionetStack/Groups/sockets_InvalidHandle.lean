@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_TcpHandle
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +24,7 @@ namespace fictionet_stack
 /-- [fictionet_stack::sockets::InvalidHandle]
     Source: 'stack/src/sockets/mod.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def sockets.InvalidHandle := Unit
 
 /-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::row_of]:

@@ -2,6 +2,12 @@ module
 
 public import CodecMeaning
 public import Proofs
+import all FictionetCodec.Groups.parse_ReadArray_Insts_Fictionet_codecParseBytewise_byte
+import all FictionetCodec.Groups.parse_ReadArray_Insts_Fictionet_codecParseBytewise_full
+import all FictionetCodec.Groups.parse_ReadArray_Insts_Fictionet_codecParseParseArrayU8NCut_end
+import all FictionetCodec.Groups.parse_ReadArray_Insts_Fictionet_codecParseParseArrayU8NCut_next
+import all FictionetCodec.Groups.parse_ReadArray_Insts_Fictionet_codecParseParseArrayU8NCut_reset
+import all FictionetCodec.Groups.parse_ReadArray_new
 
 @[expose] public section
 
@@ -19,7 +25,7 @@ variable (N : Usize)
 
 theorem array_new :
     parse.ReadArray.new N = ok
-      { held := Array.repeat N 0#u8, «have» := 0#usize, given := false, out := none } := rfl
+      { held := Array.repeat N 0#u8, «have» := 0#usize, given := false, out := none } := by rfl
 
 /-- The translated `ReadArray<N>`. -/
 def arrayParser : Parser (parse.ReadArray N) (Array U8 N) error.Cut where
@@ -255,7 +261,7 @@ theorem array_ends_again : (arrayParser N).EndsAgain := by
 /-- `ReadArray`'s `reset` gives its start state. -/
 theorem array_reset (s : parse.ReadArray N) :
     parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset s = parse.ReadArray.new N :=
-  rfl
+  by rfl
 
 theorem array_next_none_repeat (s t : parse.ReadArray N)
     (h : (arrayParser N).next s = ok (none, t)) :

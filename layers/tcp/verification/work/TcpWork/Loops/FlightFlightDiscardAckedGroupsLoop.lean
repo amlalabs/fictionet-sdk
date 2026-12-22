@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.flight_PacketRun_unpack
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerTcpCounted.flight_Flight_discard_acked_groups_loop
 
 /-! # Rounds of `flight.Flight.discard_acked_groups_loop`
 

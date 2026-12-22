@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.relative_timer
 public import FictionetEngineDhcp.Groups.lt_t
 public import FictionetEngineDhcp.Groups.deadline
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

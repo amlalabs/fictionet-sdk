@@ -2,6 +2,7 @@ import FictionetEngineDhcp.Groups.Codes
 import DhcpEngine.Record.Server.View
 import DhcpEngine.Effect.Values.Decode
 import DhcpEncodeBase
+import FictionetEngineDhcp.Groups.Codes_has
 
 /-! # `Codes::has`, the one place proofs read it
 

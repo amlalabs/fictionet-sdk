@@ -7,6 +7,7 @@ public import HttpsigProofs.Lemmas.ByteSequence
 public import HttpsigProofs.Lemmas.StringRoundTrip
 public import HttpsigProofs.Lemmas.DisplayUtf8
 public import StructuredFields.Progress
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
 
 @[expose] public section
 

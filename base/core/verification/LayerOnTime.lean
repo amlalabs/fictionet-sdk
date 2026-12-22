@@ -1,6 +1,8 @@
 module
 public import FictionetCore
 public import LayerJoin
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
+import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_wake
 @[expose] public section
 
 /-! # No deadline missed when polled

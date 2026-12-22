@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_field_Shape
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def http1.field.Shape.Insts.CoreCmpPartialEqShape.eq
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::field::Shape> for fictionet_proto_http1::http1::field::Shape}]
     Source: 'protocols/http1/src/http1/field.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.field.Shape.Insts.CoreCmpPartialEqShape : core.cmp.PartialEq
   http1.field.Shape http1.field.Shape := {
   eq := http1.field.Shape.Insts.CoreCmpPartialEqShape.eq

@@ -2,17 +2,17 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
-public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
+public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
-public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
+public import FictionetInterfaceStreams.Groups.tcp_TcpSetting
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.conn_Conn_takes_ts_offset
-public import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
+public import FictionetLayerTcp.Groups.conn_Conn_apply_setting
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.ts_offset
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
-public import FictionetInterfaceDatagrams.Groups.DfMode
-public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
+public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 public import FictionetStack.Groups.IpArena
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

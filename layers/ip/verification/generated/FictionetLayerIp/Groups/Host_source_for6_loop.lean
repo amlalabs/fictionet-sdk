@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.routes_scope6
-@[expose] public section
+public import FictionetLayerIp.Groups.routes_select_source6_avoiding_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

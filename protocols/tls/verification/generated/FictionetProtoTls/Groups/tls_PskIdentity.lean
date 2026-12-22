@@ -2,15 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_read_nonempty
-public import FictionetProtoTls.Groups.tls_write_nonempty
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,7 +35,7 @@ def tls.PskIdentity.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PskIdentity}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.PskIdentity.Insts.CoreCloneClone : core.clone.Clone tls.PskIdentity
   := {
   clone := tls.PskIdentity.Insts.CoreCloneClone.clone
@@ -51,7 +43,7 @@ def tls.PskIdentity.Insts.CoreCloneClone : core.clone.Clone tls.PskIdentity
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::PskIdentity}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.PskIdentity.Insts.CoreMarkerCopy : core.marker.Copy tls.PskIdentity
   := {
   cloneInst := tls.PskIdentity.Insts.CoreCloneClone
@@ -59,123 +51,9 @@ def tls.PskIdentity.Insts.CoreMarkerCopy : core.marker.Copy tls.PskIdentity
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PskIdentity}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.PskIdentity.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.PskIdentity := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskIdentity> for fictionet_proto_tls::tls::PskIdentity}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskIdentity.Insts.CoreCmpPartialEqPskIdentity.eq
-  (self : tls.PskIdentity) (other : tls.PskIdentity) : Result Bool := do
-  if self.obfuscated_ticket_age = other.obfuscated_ticket_age
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.identity
-      other.identity
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskIdentity> for fictionet_proto_tls::tls::PskIdentity}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PskIdentity.Insts.CoreCmpPartialEqPskIdentity : core.cmp.PartialEq
-  tls.PskIdentity tls.PskIdentity := {
-  eq := tls.PskIdentity.Insts.CoreCmpPartialEqPskIdentity.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::PskIdentity}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskIdentity.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.PskIdentity) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::PskIdentity}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PskIdentity.Insts.CoreCmpEq : core.cmp.Eq tls.PskIdentity := {
-  partialEqInst := tls.PskIdentity.Insts.CoreCmpPartialEqPskIdentity
-  assert_fields_are_eq := tls.PskIdentity.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskIdentity}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.PskIdentity) : Result Std.Usize := do
-  let i ← tls.vector_size self.identity 2#usize
-  ok (core.num.Usize.saturating_add i 4#usize)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskIdentity}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.PskIdentity) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_nonempty_back) ←
-    tls.write_nonempty writer bytes self.identity 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let i ←
-      lift (core.convert.num.FromU64U32.from self.obfuscated_ticket_age)
-    let (r1, writer2, number_back) ← tls.wire.Writer.number writer1 i 4#usize
-    let back :=
-      fun writer3 =>
-        {
-          writer
-            with
-            out :=
-              (write_nonempty_back
-                { writer1 with out := (number_back writer3).out }).out
-        }
-    ok (r1, writer2, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back :=
-      fun writer2 => { writer with out := (write_nonempty_back writer2).out }
-    ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskIdentity}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.PskIdentity tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.read_nonempty reader 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ← tls.wire.Reader.u32 reader1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok
-        { identity := val, obfuscated_ticket_age := val1 }, reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.PskIdentity (core.convert.FromSame tls.Error) residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.PskIdentity (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskIdentity}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.PskIdentity := {
-  read_from := tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

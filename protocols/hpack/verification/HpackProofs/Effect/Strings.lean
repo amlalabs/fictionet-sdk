@@ -1,6 +1,10 @@
 module
 
 public import HpackProofs.Lemmas.Strings
+import all FictionetProtoHpack.Groups.decoder_drain_loop
+import all FictionetProtoHpack.Groups.decoder_put_huffman_loop
+import all FictionetProtoHpack.Groups.decoder_put_static
+import all FictionetProtoHpack.Groups.decoder_read_string
 
 @[expose] public section
 

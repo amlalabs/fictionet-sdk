@@ -7,7 +7,7 @@ public import FictionetProtoJson.Groups.lex_Exp
 public import FictionetProtoJson.Groups.lex_accumulate_exponent
 public import FictionetProtoJson.Groups.lex_is_digit
 public import FictionetProtoJson.Groups.lex_byte
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -95,30 +95,5 @@ def lex.exponent_digits
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       lex.Exp (core.convert.FromSame Error) residual
-
-/-- [fictionet_proto_json::lex::scan_exponent]:
-    Source: 'protocols/json/src/lex.rs' -/
-def lex.scan_exponent
-  (bytes : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result lex.Exp Error)
-  := do
-  let i := Slice.len bytes
-  if «at» = i
-  then
-    ok (core.result.Result.Ok
-      { «end» := «at», value := 0#i128, spelling := Spelling.Canonical })
-  else
-    let marker ← Slice.index_usize bytes «at»
-    let b ←
-      match marker with
-      | 101#uscalar => ok true
-      | 69#uscalar => ok true
-      | _ => ok false
-    if b
-    then let i1 ← «at» + 1#usize
-         lex.exponent_digits bytes i1 marker
-    else
-      ok (core.result.Result.Ok
-        { «end» := «at», value := 0#i128, spelling := Spelling.Canonical })
 
 end fictionet_proto_json

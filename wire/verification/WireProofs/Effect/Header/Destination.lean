@@ -4,6 +4,9 @@ public import WireProofs.Lemmas.Header
 public import WireProofs.Effect.Core.Address
 public import CoreProofs.Effect.Addresses.V4
 public import CoreProofs.Effect.Addresses.V6
+import all FictionetNetwork.Groups.header_destination
+import all FictionetNetwork.Groups.header_ipv4_loop_body
+import all FictionetNetwork.Groups.header_ipv6_loop_body
 
 @[expose] public section
 

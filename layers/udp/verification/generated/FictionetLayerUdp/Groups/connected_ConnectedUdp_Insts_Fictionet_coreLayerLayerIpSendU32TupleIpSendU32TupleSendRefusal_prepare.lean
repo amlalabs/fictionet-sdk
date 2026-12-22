@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetInterfaceDatagrams.Groups.DfMode
-public import FictionetLayerUdp.Groups.connected_Peer
-@[expose] public section
+public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetLayerUdp.Groups.connected_ConnectedUdp
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

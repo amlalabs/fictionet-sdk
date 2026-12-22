@@ -2,12 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
-public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_allowed_kind
-public import FictionetProtoHttp3.Groups.http3_allowed_length
-public import FictionetProtoHttp3.Groups.http3_Pair
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +35,7 @@ def http3.FrameHeader.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::FrameHeader}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http3.FrameHeader
   := {
   clone := http3.FrameHeader.Insts.CoreCloneClone.clone
@@ -48,7 +43,7 @@ def http3.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http3.FrameHeader
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::FrameHeader}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http3.FrameHeader
   := {
   cloneInst := http3.FrameHeader.Insts.CoreCloneClone
@@ -56,122 +51,9 @@ def http3.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http3.FrameHeader
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::FrameHeader}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.FrameHeader.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.FrameHeader := {
-}
-
-/-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::FrameHeader> for fictionet_proto_http3::http3::FrameHeader}::eq]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader.eq
-  (self : http3.FrameHeader) (other : http3.FrameHeader) : Result Bool := do
-  let b ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
-      self.kind other.kind
-  if b
-  then
-    fictionet_proto_quic.quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
-      self.length other.length
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::FrameHeader> for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-impl_def http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader :
-  core.cmp.PartialEq http3.FrameHeader http3.FrameHeader := {
-  eq := http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader
-}
-
-/-- [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::FrameHeader}::assert_fields_are_eq]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.FrameHeader.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : http3.FrameHeader) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.FrameHeader.Insts.CoreCmpEq : core.cmp.Eq http3.FrameHeader := {
-  partialEqInst := http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader
-  assert_fields_are_eq :=
-    http3.FrameHeader.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::FrameHeader}::second]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.second
-  (kind : fictionet_proto_quic.quic.varint.VarInt)
-  (length : fictionet_proto_quic.quic.varint.VarInt) :
-  Result (core.result.Result Unit http3.Error)
-  := do
-  let b ← http3.allowed_length kind.value length.value
-  if b
-  then ok (core.result.Result.Ok ())
-  else ok (core.result.Result.Err http3.Error.Length)
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::FrameHeader}::first]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.first
-  (kind : fictionet_proto_quic.quic.varint.VarInt) :
-  Result (core.result.Result Unit http3.Error)
-  := do
-  let b ← http3.allowed_kind kind.value
-  if b
-  then ok (core.result.Result.Ok ())
-  else ok (core.result.Result.Err http3.Error.Kind)
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::FrameHeader}::parts]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.parts
-  (self : http3.FrameHeader) :
-  Result (fictionet_proto_quic.quic.varint.VarInt ×
-    fictionet_proto_quic.quic.varint.VarInt)
-  := do
-  ok (self.kind, self.length)
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::FrameHeader}::of]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.of
-  (kind : fictionet_proto_quic.quic.varint.VarInt)
-  (length : fictionet_proto_quic.quic.varint.VarInt) :
-  Result http3.FrameHeader
-  := do
-  ok { kind, length }
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::FrameHeader}::fields]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.fields
-  : Result (Str × Str) := do
-  ok (toStr "kind", toStr "length")
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::FrameHeader}::name]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.name
-  : Result Str := do
-  ok (toStr "FrameHeader")
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair : http3.Pair
-  http3.FrameHeader := {
-  coremarkerCopyInst := http3.FrameHeader.Insts.CoreMarkerCopy
-  «name» := http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.name
-  fields := http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.fields
-  of := http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.of
-  parts := http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.parts
-  first := http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.first
-  second := http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.second
 }
 
 end fictionet_proto_http3

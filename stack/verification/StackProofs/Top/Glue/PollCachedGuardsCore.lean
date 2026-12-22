@@ -15,6 +15,8 @@ import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.Offer
+import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_done
+import FictionetStack.Groups.sockets_tcp_TcpSockets_quiet_wake
 
 /-! Core invariants and quiet-prepare proofs for cached TCP and UDP egress
 guards (`due_at`, `udp_quiet`, `waiting`). -/

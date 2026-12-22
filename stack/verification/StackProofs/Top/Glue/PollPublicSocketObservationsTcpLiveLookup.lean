@@ -5,6 +5,8 @@ import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.User.Receive
 import FictionetStack.Groups.sockets_tcp_RecvError
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
 
 /-! # What the lower lookups give for a connection the socket names -/
 

@@ -5,6 +5,11 @@ public import JsonProofs.Record.Common
 public import JsonProofs.Effect.Lex.Byte
 public import JsonProofs.Effect.Lex.Escape
 public import JsonProofs.Effect.Lex.StringSimd
+import all FictionetProtoJson.Groups.lex_decode_scalar
+import all FictionetProtoJson.Groups.lex_scan_string_loop
+import all FictionetProtoJson.Groups.lex_scan_string_reference_body_loop
+public import FictionetProtoJson.Groups.lex_decode_scalar
+public import FictionetProtoJson.Groups.lex_scan_string_loop
 
 @[expose] public section
 

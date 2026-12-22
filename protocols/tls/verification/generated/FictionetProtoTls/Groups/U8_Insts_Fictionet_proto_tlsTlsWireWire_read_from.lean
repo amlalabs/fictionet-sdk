@@ -7,7 +7,7 @@ public import FictionetProtoTls.Groups.tls_wire_Reader_byte
 public import FictionetProtoTls.Groups.tls_wire_Writer
 public import FictionetProtoTls.Groups.U8_Insts_Fictionet_proto_tlsTlsWireWire_size
 public import FictionetProtoTls.Groups.U8_Insts_Fictionet_proto_tlsTlsWireWire_write_to
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def U8.Insts.Fictionet_proto_tlsTlsWireWire.read_from
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl fictionet_proto_tls::tls::wire::Wire for u8}]
     Source: 'protocols/tls/src/tls/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def U8.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire Std.U8 := {
   read_from := U8.Insts.Fictionet_proto_tlsTlsWireWire.read_from
   write_to := U8.Insts.Fictionet_proto_tlsTlsWireWire.write_to

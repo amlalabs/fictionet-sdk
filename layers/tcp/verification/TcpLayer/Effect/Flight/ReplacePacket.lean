@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.flight_Flight_replace_groups
 import Library
+import FictionetLayerTcp.Groups.flight_Flight_repaired
+import FictionetLayerTcp.Groups.flight_Flight_replace_packet
 
 /-! # `Flight::replace_packet`, the one place proofs read it
 

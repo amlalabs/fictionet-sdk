@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_CloseReport_Insts_CoreCmpPartialEqCloseReport_eq
 public import FictionetLayerTcp.Groups.conn_IcmpReport_Insts_CoreCmpPartialEqIcmpReport_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -52,7 +52,7 @@ def conn.Reports.Insts.CoreCmpPartialEqReports.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Reports> for fictionet_layer_tcp::conn::Reports}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Reports.Insts.CoreCmpPartialEqReports : core.cmp.PartialEq
   conn.Reports conn.Reports := {
   eq := conn.Reports.Insts.CoreCmpPartialEqReports.eq

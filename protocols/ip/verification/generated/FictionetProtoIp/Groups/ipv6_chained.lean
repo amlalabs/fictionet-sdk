@@ -6,7 +6,7 @@ public import FictionetProtoIp.Groups.ipv6_ROUTING
 public import FictionetProtoIp.Groups.ipv6_FRAGMENT
 public import FictionetProtoIp.Groups.ipv6_AH
 public import FictionetProtoIp.Groups.ipv6_DESTINATION
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

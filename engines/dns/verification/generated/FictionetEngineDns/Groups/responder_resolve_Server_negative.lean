@@ -8,13 +8,13 @@ public import FictionetEngineDns.Groups.responder_resolve_be32
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_write_EMPTY
+public import FictionetEngineDns.Groups.responder_write_Server_row
 public import FictionetEngineDns.Groups.responder_write_Server_put
-public import FictionetEngineDns.Groups.responder_RecordRow_EMPTY
+public import FictionetEngineDns.Groups.responder_store_Server_record
 public import FictionetEngineDns.Groups.responder_store_Server_octets
-public import FictionetEngineDns.Groups.responder_ZoneRow_EMPTY
-public import FictionetEngineDns.Groups.responder_resolve_Server_push
-@[expose] public section
+public import FictionetEngineDns.Groups.responder_store_Server_zone
+public import FictionetEngineDns.Groups.responder_resolve_Server_add
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

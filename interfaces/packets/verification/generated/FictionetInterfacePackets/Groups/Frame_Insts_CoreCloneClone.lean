@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetInterfacePackets.Groups.Frame_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::clone::Clone for fictionet_interface_packets::Frame<B>}]
     Source: 'interfaces/packets/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Frame.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (Frame B) := {
   clone := Frame.Insts.CoreCloneClone.clone corecloneCloneInst

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpTo
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ namespace fictionet_net
 /-- [fictionet_net::net::view::UdpMetadata]
     Source: 'net/src/net/view.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def net.view.UdpMetadata := fictionet_stack.sockets.udp.UdpTo
 
 /-- [fictionet_net::net::view::{impl core::clone::Clone for fictionet_net::net::view::UdpMetadata}::clone]:
@@ -34,7 +34,7 @@ def net.view.UdpMetadata.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::clone::Clone for fictionet_net::net::view::UdpMetadata}]
     Source: 'net/src/net/view.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreCloneClone : core.clone.Clone
   net.view.UdpMetadata := {
   clone := net.view.UdpMetadata.Insts.CoreCloneClone.clone
@@ -42,7 +42,7 @@ def net.view.UdpMetadata.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::marker::Copy for fictionet_net::net::view::UdpMetadata}]
     Source: 'net/src/net/view.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreMarkerCopy : core.marker.Copy
   net.view.UdpMetadata := {
   cloneInst := net.view.UdpMetadata.Insts.CoreCloneClone
@@ -50,45 +50,9 @@ def net.view.UdpMetadata.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::marker::StructuralPartialEq for fictionet_net::net::view::UdpMetadata}]
     Source: 'net/src/net/view.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.view.UdpMetadata := {
-}
-
-/-- [fictionet_net::net::view::{impl core::cmp::PartialEq<fictionet_net::net::view::UdpMetadata> for fictionet_net::net::view::UdpMetadata}::eq]:
-    Source: 'net/src/net/view.rs'
-    Visibility: public -/
-def net.view.UdpMetadata.Insts.CoreCmpPartialEqUdpMetadata.eq
-  (self : net.view.UdpMetadata) (other : net.view.UdpMetadata) :
-  Result Bool
-  := do
-  fictionet_stack.sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo.eq self other
-
-/-- Trait implementation: [fictionet_net::net::view::{impl core::cmp::PartialEq<fictionet_net::net::view::UdpMetadata> for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
-@[reducible]
-impl_def net.view.UdpMetadata.Insts.CoreCmpPartialEqUdpMetadata :
-  core.cmp.PartialEq net.view.UdpMetadata net.view.UdpMetadata := {
-  eq := net.view.UdpMetadata.Insts.CoreCmpPartialEqUdpMetadata.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    net.view.UdpMetadata.Insts.CoreCmpPartialEqUdpMetadata
-}
-
-/-- [fictionet_net::net::view::{impl core::cmp::Eq for fictionet_net::net::view::UdpMetadata}::assert_fields_are_eq]:
-    Source: 'net/src/net/view.rs'
-    Visibility: public -/
-def net.view.UdpMetadata.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : net.view.UdpMetadata) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_net::net::view::{impl core::cmp::Eq for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
-@[reducible]
-def net.view.UdpMetadata.Insts.CoreCmpEq : core.cmp.Eq net.view.UdpMetadata
-  := {
-  partialEqInst := net.view.UdpMetadata.Insts.CoreCmpPartialEqUdpMetadata
-  assert_fields_are_eq :=
-    net.view.UdpMetadata.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_net

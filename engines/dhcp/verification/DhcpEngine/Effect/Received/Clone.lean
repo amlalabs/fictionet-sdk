@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.Received
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Received_impl_payload
+import FictionetEngineDhcp.Groups.Received_impl_reading
 
 /-! # `Received::clone`, the one place proofs read it
 

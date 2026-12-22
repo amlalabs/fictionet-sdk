@@ -5,12 +5,12 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Limit
-public import FictionetLayerIp.Groups.id4_Tuple
+public import FictionetLayerIp.Groups.id4_Identifications
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_next_hop4_for
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

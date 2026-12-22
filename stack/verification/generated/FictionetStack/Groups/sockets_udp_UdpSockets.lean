@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

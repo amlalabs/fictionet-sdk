@@ -5,6 +5,7 @@ import TcpWork.Calls.ArriveConnRecoveryAcked
 import TcpWork.Keeps.ArriveConnRecoveryAcked
 import TcpWork.Keeps.ArriveConnFinishFastRecovery
 import TcpWork.Keeps.ConnConnRefreshColdMask
+import FictionetLayerTcpCounted.arrive_Conn_recovery_ack
 
 /-! # Work of `arrive.Conn.recovery_ack`
 

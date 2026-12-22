@@ -9,7 +9,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_place_of_loop0
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

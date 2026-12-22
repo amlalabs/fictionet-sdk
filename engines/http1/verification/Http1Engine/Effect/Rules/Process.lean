@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Rules.Row
 public import Http1Engine.Effect.Rules.Blocks
+import all FictionetEngineHttp1.Groups.connection_Rules_process_loop0
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.process` (and `process_loop0`, `process_loop1`) -/

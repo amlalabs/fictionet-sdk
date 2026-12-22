@@ -1,4 +1,6 @@
 import TcpWork.Calls.OutputConnPlanOpen
+import FictionetLayerTcp.Groups.output_Conn_plan
+import FictionetLayerTcpCounted.output_Conn_plan
 
 /-! # Work of `output.Conn.plan`
 

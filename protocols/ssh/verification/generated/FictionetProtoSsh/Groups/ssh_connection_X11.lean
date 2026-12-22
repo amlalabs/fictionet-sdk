@@ -2,13 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_CUT
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_put
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +35,7 @@ def ssh_connection.X11.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::X11}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.X11.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.X11 := {
   clone := ssh_connection.X11.Insts.CoreCloneClone.clone
@@ -49,7 +43,7 @@ def ssh_connection.X11.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::X11}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.X11.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.X11 := {
   cloneInst := ssh_connection.X11.Insts.CoreCloneClone
@@ -57,93 +51,9 @@ def ssh_connection.X11.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::X11}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.X11.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.X11 := {
 }
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::X11> for fictionet_proto_ssh::ssh_connection::X11}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.X11.Insts.CoreCmpPartialEqX11.eq
-  (self : ssh_connection.X11) (other : ssh_connection.X11) : Result Bool := do
-  if self.originator_port = other.originator_port
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.originator
-      other.originator
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::X11> for fictionet_proto_ssh::ssh_connection::X11}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-impl_def ssh_connection.X11.Insts.CoreCmpPartialEqX11 : core.cmp.PartialEq
-  ssh_connection.X11 ssh_connection.X11 := {
-  eq := ssh_connection.X11.Insts.CoreCmpPartialEqX11.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_connection.X11.Insts.CoreCmpPartialEqX11
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::X11}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.X11.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_connection.X11) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::X11}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.X11.Insts.CoreCmpEq : core.cmp.Eq ssh_connection.X11 := {
-  partialEqInst := ssh_connection.X11.Insts.CoreCmpPartialEqX11
-  assert_fields_are_eq :=
-    ssh_connection.X11.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11}::parse]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.X11.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh_connection.X11 × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh.field source «at» ssh.Content.Binary
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (originator, at1) := val
-    let r1 ← ssh.uint32 source at1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (originator_port, at2) := val1
-      ok (core.result.Result.Ok ({ originator, originator_port }, at2))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh_connection.X11 × Std.Usize) (core.convert.FromSame ssh.Error)
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh_connection.X11 × Std.Usize) (core.convert.FromSame ssh.Error)
-      residual
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11}::write]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.X11.write
-  (self : ssh_connection.X11) (input : Slice Std.U8) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let (r, out1) ←
-    ssh.put_field input self.originator out «at» ssh.Content.Binary
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ssh.put_uint32 out1 val self.originator_port
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out1)
 
 end fictionet_proto_ssh

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Ip_max_sizes4
 public import FictionetLayerIp.Groups.Ip_max_sizes6
 public import FictionetStack.Groups.IpArena
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

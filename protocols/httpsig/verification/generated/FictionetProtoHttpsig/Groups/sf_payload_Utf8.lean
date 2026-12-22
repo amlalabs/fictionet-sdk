@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,57 +33,5 @@ def sf.payload.Utf8.finish
   if self.remaining = 0#u8
   then ok (core.result.Result.Ok ())
   else ok (core.result.Result.Err sf.Error.Syntax)
-
-/-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Utf8}::set_leading]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
-def sf.payload.Utf8.set_leading
-  (self : sf.payload.Utf8) (c : Std.U8) : Result sf.payload.Utf8 := do
-  match c with
-  | 224#uscalar => ok { remaining := 2#u8, first := 160#u8, last := 191#u8 }
-  | 237#uscalar => ok { remaining := 2#u8, first := 128#u8, last := 159#u8 }
-  | 240#uscalar => ok { remaining := 3#u8, first := 144#u8, last := 191#u8 }
-  | 244#uscalar => ok { remaining := 3#u8, first := 128#u8, last := 143#u8 }
-  | _ =>
-    let i ← lift (UScalar.cast_fromBool .U8 (c >= 224#u8))
-    let i1 ← 1#u8 + i
-    let i2 ← lift (UScalar.cast_fromBool .U8 (c >= 240#u8))
-    let remaining ← i1 + i2
-    ok { remaining, first := 128#u8, last := 191#u8 }
-
-/-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Utf8}::leading]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
-def sf.payload.Utf8.leading
-  (self : sf.payload.Utf8) (c : Std.U8) :
-  Result ((core.result.Result Unit sf.Error) × sf.payload.Utf8)
-  := do
-  if c < 128#u8
-  then ok (core.result.Result.Ok (), self)
-  else
-    if (c < 194#u8) || (c > 244#u8)
-    then ok (core.result.Result.Err sf.Error.Syntax, self)
-    else
-      let self1 ← sf.payload.Utf8.set_leading self c
-      ok (core.result.Result.Ok (), self1)
-
-/-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Utf8}::advance]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
-def sf.payload.Utf8.advance
-  (self : sf.payload.Utf8) (c : Std.U8) :
-  Result ((core.result.Result Unit sf.Error) × sf.payload.Utf8)
-  := do
-  if self.remaining = 0#u8
-  then sf.payload.Utf8.leading self c
-  else
-    if (c < self.first) || (c > self.last)
-    then ok (core.result.Result.Err sf.Error.Syntax, self)
-    else
-      let i ← self.remaining - 1#u8
-      ok (core.result.Result.Ok (),
-        { remaining := i, first := 128#u8, last := 191#u8 })
-
-/-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Utf8}::new]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
-def sf.payload.Utf8.new : Result sf.payload.Utf8 := do
-  ok { remaining := 0#u8, first := 128#u8, last := 191#u8 }
 
 end fictionet_proto_httpsig

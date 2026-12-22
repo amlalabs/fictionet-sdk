@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_congestion_control
+import all FictionetLayerTcp.Groups.conn_Conn_set_congestion_control
 
 /-! # `Conn::set_congestion_control`, the one place proofs read it
 

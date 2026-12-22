@@ -3,11 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.responder_rate_Account
-public import FictionetEngineDns.Groups.responder_rate_Verdict
 public import FictionetEngineDns.Groups.responder_rate_RateLimit
-public import FictionetEngineDns.Groups.responder_rate_signed
-public import FictionetEngineDns.Groups.responder_rate_same_prefix_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -72,40 +69,5 @@ def responder.rate.RateLimit.prefix_of
     else ok (UScalar.cast .Usize self.config.ipv4_prefix_bits)
   let out := Array.repeat 16#usize 0#u8
   responder.rate.RateLimit.prefix_of_loop client.addr bits out 0#usize
-
-/-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateLimit<T>}::reply]:
-    Source: 'engines/dns/src/responder/rate.rs'
-    Visibility: public -/
-def responder.rate.RateLimit.reply
-  {T : Type _} (coreconvertAsRefTSliceAccountInst : core.convert.AsRef T (Slice
-  responder.rate.Account)) (coreconvertAsMutTSliceAccountInst :
-  core.convert.AsMut T (Slice responder.rate.Account))
-  (self : responder.rate.RateLimit T) (client : Endpoint) (now_ms : Std.U64) :
-  Result (responder.rate.Verdict × (responder.rate.RateLimit T))
-  := do
-  if self.config.responses_per_second = 0#u32
-  then ok (responder.rate.Verdict.Send, self)
-  else
-    let «prefix» ←
-      responder.rate.RateLimit.prefix_of coreconvertAsRefTSliceAccountInst
-        coreconvertAsMutTSliceAccountInst self client
-    let now_s ← now_ms / 1000#u64
-    let (row, self1) ←
-      responder.rate.RateLimit.row_for coreconvertAsRefTSliceAccountInst
-        coreconvertAsMutTSliceAccountInst self «prefix» client.wide now_s
-    let (rows, as_mut_back) ←
-      coreconvertAsMutTSliceAccountInst.as_mut self1.accounts
-    let i := Slice.len rows
-    if row >= i
-    then
-      let t := as_mut_back rows
-      ok (responder.rate.Verdict.Send, { self1 with accounts := t })
-    else
-      let account ← Slice.index_usize rows row
-      let account1 ← responder.rate.credit account self1.config now_s
-      let (verdict, account2) ← responder.rate.debit account1 self1.config
-      let rows1 ← Slice.update rows row account2
-      let t := as_mut_back rows1
-      ok (verdict, { self1 with accounts := t })
 
 end fictionet_engine_dns

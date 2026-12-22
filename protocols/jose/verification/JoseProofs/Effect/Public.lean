@@ -3,6 +3,9 @@ module
 public import JoseProofs.Effect.IndexedParser
 public import JoseProofs.Effect.Base64Instance
 public import JoseProofs.Effect.Jwt
+import all FictionetProtoJose.Groups.jwk_decode_jwk
+import all FictionetProtoJose.Groups.jwk_decode_public_jwk
+import all FictionetProtoJose.Groups.jwt_verify_jwt
 
 /-!
 # Effect lemmas for the public entry points (`verify_jwt`, `decode_jwk`, `decode_public_jwk`)

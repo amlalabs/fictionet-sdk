@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.core_ops_arith_Div
 public import FictionetStack.Groups.time_Duration
 public import FictionetStack.Groups.time_Duration_MAX
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def time.Duration.Insts.CoreOpsArithDivU32Duration.div
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::ops::arith::Div<u32, fictionet_stack::time::Duration> for fictionet_stack::time::Duration}]
     Source: 'stack/src/time.rs' -/
-@[reducible]
+@[expose, reducible]
 def time.Duration.Insts.CoreOpsArithDivU32Duration : core.ops.arith.Div
   time.Duration Std.U32 time.Duration := {
   div := time.Duration.Insts.CoreOpsArithDivU32Duration.div

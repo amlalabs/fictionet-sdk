@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Endpoint_same
 public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.table_Test
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +25,7 @@ namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::OpeningTo]
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def table.OpeningTo := Endpoint
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Open> for fictionet_engine_dns::table::OpeningTo}::test]:
@@ -36,7 +37,7 @@ def table.OpeningTo.Insts.Fictionet_engine_dnsTableTestOpen.test
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Open> for fictionet_engine_dns::table::OpeningTo}]
     Source: 'engines/dns/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.OpeningTo.Insts.Fictionet_engine_dnsTableTestOpen : table.Test
   table.OpeningTo Open := {
   test := table.OpeningTo.Insts.Fictionet_engine_dnsTableTestOpen.test

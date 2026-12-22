@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
 public import FictionetInterfacePackets.Groups.AddressReport_Insts_CoreCmpPartialEqAddressReport
 public import FictionetInterfacePackets.Groups.AddressReport_Insts_CoreCmpEq_assert_fields_are_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::cmp::Eq for fictionet_interface_packets::AddressReport}]
     Source: 'interfaces/packets/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def AddressReport.Insts.CoreCmpEq : core.cmp.Eq AddressReport := {
   partialEqInst := AddressReport.Insts.CoreCmpPartialEqAddressReport
   assert_fields_are_eq := AddressReport.Insts.CoreCmpEq.assert_fields_are_eq

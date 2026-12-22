@@ -1,6 +1,7 @@
 module
 public import FictionetEngineHttp1
 public import Http1Engine.Effect.Core.Result
+import all FictionetEngineHttp1.Groups.connection_Rules_may_close
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.may_close` -/
@@ -13,7 +14,7 @@ namespace Http1EngineRules
 set_option autoImplicit false
 
 theorem rules_may_close_eq {P : Usize} (r : connection.Rules P) :
-    connection.Rules.may_close r = ok (decide (r.errors = 0#usize)) := rfl
+    connection.Rules.may_close r = ok (decide (r.errors = 0#usize)) := by rfl
 
 theorem may_close_ok {P : Usize} (r : connection.Rules P) (b : Bool)
     (h : connection.Rules.may_close r = ok b) :

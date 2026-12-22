@@ -1,6 +1,8 @@
 import FictionetLayerUdpCounted.port_family
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerUdpCounted.Udp_port_overlaps_loop
+import FictionetLayerUdpCounted.overlaps
 
 /-! # Rounds of `Udp.port_overlaps_loop`
 

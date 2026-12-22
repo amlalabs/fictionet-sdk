@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.setup_Link
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def setup.Link.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::clone::Clone for fictionet_network::setup::Link}]
     Source: 'wire/src/setup.rs' -/
-@[reducible]
+@[expose, reducible]
 def setup.Link.Insts.CoreCloneClone : core.clone.Clone setup.Link := {
   clone := setup.Link.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::marker::Copy for fictionet_network::setup::Link}]
     Source: 'wire/src/setup.rs' -/
-@[reducible]
+@[expose, reducible]
 def setup.Link.Insts.CoreMarkerCopy : core.marker.Copy setup.Link := {
   cloneInst := setup.Link.Insts.CoreCloneClone
 }

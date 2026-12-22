@@ -3,6 +3,8 @@ import TcpLayer.Effect.Tcp.Offer
 import TcpWork.Keeps.TcpOfferAfterTick
 import TcpWork.Keeps.PlanRow
 import TcpWork.Keeps.TcpOfferReset
+import FictionetLayerTcpCounted.Tcp_offer
+import FictionetLayerTcpCounted.Tcp_offer_after_tick
 
 /-! # What `Tcp.offer` keeps of the table
 

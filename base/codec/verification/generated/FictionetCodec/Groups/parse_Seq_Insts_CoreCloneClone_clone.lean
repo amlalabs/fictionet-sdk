@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Seq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def parse.Seq.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Seq<A, B>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Seq.Insts.CoreCloneClone {A : Type _} {B : Type _}
   (corecloneCloneInst : core.clone.Clone A) (corecloneCloneInst1 :
   core.clone.Clone B) : core.clone.Clone (parse.Seq A B) := {
@@ -46,7 +46,7 @@ def parse.Seq.Insts.CoreCloneClone {A : Type _} {B : Type _}
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Seq<A, B>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Seq.Insts.CoreMarkerCopy {A : Type _} {B : Type _}
   (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :
   core.marker.Copy B) : core.marker.Copy (parse.Seq A B) := {

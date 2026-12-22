@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Connection
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,7 +46,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dns::reply::connection_remote]:
     Source: 'engines/dns/src/reply.rs' -/
-@[reducible]
+@[expose, reducible]
 def reply.connection_remote
   {C : Std.Usize} (connections : Array Connection C) (count : Std.Usize)
   (key : Std.U64) :

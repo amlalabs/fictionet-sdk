@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Stored
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +41,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::param_of]:
     Source: 'engines/dhcp/src/server/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.table.param_of
   (params : server.Params) (code : Std.U8) :
   Result (Option (Std.Usize × Std.Usize))

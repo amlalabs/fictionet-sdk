@@ -2,16 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_VendorItems
-public import FictionetEngineDhcp.Groups.server_config_KeyKind
-public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Stored
-public import FictionetEngineDhcp.Groups.server_LeaseState
-public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_config_vendor_value_sound
-public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
-public import FictionetEngineDhcp.Groups.server_table_params_sound_loop
-public import FictionetEngineDhcp.Groups.server_table_REMAINING_S
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,61 +49,11 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::params_vendor]:
     Source: 'engines/dhcp/src/server/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.table.params_vendor
   (items : server.config.VendorItems) (params : server.Params) :
   Result Bool
   := do
   server.table.params_vendor_loop items params 0#usize
-
-/-- [fictionet_engine_dhcp::server::table::stored_sound]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
-def server.table.stored_sound
-  (items : server.config.VendorItems) (params : server.Params) :
-  Result Bool
-  := do
-  let b ← server.table.params_sound params
-  if b
-  then server.table.params_vendor items params
-  else ok false
-
-/-- [fictionet_engine_dhcp::server::table::binding_sound]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
-def server.table.binding_sound
-  (config : server.config.Config) (b : server.Binding) (now_s : Std.U64) :
-  Result Bool
-  := do
-  let i := Slice.len config.pools
-  if b.pool >= i
-  then ok false
-  else
-    if b.key.length > server.KEY_BYTES_MAX
-    then ok false
-    else
-      let b1 ←
-        match b.key.kind with
-        | server.config.KeyKind.ClientId => ok false
-        | server.config.KeyKind.Hardware => ok true
-      if b1 && (b.key.length > 16#usize)
-      then ok false
-      else
-        if b.hardware.length > 16#u8
-        then ok false
-        else
-          let p ← Slice.index_usize config.pools b.pool
-          let b2 ← server.config.on_pool p b.address
-          if b2
-          then
-            match b.expires_s with
-            | none => server.table.stored_sound config.vendor_items b.params
-            | some t =>
-              if t > now_s
-              then
-                let i1 ← t - now_s
-                if i1 >= server.table.REMAINING_S
-                then ok false
-                else server.table.stored_sound config.vendor_items b.params
-              else server.table.stored_sound config.vendor_items b.params
-          else ok false
 
 end fictionet_engine_dhcp

@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.output_SWS_OVERRIDE_MS
 import TcpLayer.Effect.Output.ArmPersist
 import TcpWork.Explore.Shrinks
+import FictionetLayerTcpCounted.output_Conn_arm_persist
 
 /-! # What `output.Conn.arm_persist` keeps of the row
 

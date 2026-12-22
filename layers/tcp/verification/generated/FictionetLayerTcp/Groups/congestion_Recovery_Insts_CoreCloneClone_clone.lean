@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def congestion.Recovery.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::clone::Clone for fictionet_layer_tcp::congestion::Recovery}]
     Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
+@[expose, reducible]
 def congestion.Recovery.Insts.CoreCloneClone : core.clone.Clone
   congestion.Recovery := {
   clone := congestion.Recovery.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def congestion.Recovery.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::marker::Copy for fictionet_layer_tcp::congestion::Recovery}]
     Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
+@[expose, reducible]
 def congestion.Recovery.Insts.CoreMarkerCopy : core.marker.Copy
   congestion.Recovery := {
   cloneInst := congestion.Recovery.Insts.CoreCloneClone

@@ -6,10 +6,10 @@ public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Kind
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
-public import FictionetEngineDhcp.Groups.Client_elapsed
+public import FictionetEngineDhcp.Groups.Client_emit
 public import FictionetEngineDhcp.Groups.Client_schedule_renewal
-public import FictionetEngineDhcp.Groups.Client_transaction_sequence
-@[expose] public section
+public import FictionetEngineDhcp.Groups.Client_new_transaction
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

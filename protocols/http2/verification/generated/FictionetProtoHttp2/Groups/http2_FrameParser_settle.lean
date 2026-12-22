@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_State
-@[expose] public section
+public import FictionetProtoHttp2.Groups.http2_FrameParser
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

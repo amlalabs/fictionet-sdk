@@ -2,13 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Error
-public import FictionetProtoHttpsig.Groups.sf_payload_Writer_copy_loop
 public import FictionetProtoHttpsig.Groups.sf_Span
-public import FictionetProtoHttpsig.Groups.sf_lower
-public import FictionetProtoHttpsig.Groups.sf_payload_decode_string_loop
-public import FictionetProtoHttpsig.Groups.sf_payload_decode_display_loop
-public import FictionetProtoHttpsig.Groups.sf_Truth
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,72 +39,5 @@ def sf.Span.of
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) input
           { start := self.start, «end» := self.end }
       ok (core.result.Result.Ok s)
-
-/-- [fictionet_proto_httpsig::sf::payload::decode_payload]:
-    Source: 'protocols/httpsig/src/sf/payload.rs'
-    Visibility: public -/
-def sf.payload.decode_payload
-  (input : Slice Std.U8) (bare : sf.Bare) (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize sf.Error) × (Slice Std.U8))
-  := do
-  match bare with
-  | sf.Bare.Integer _ => ok (core.result.Result.Err sf.Error.Syntax, out)
-  | sf.Bare.Decimal _ => ok (core.result.Result.Err sf.Error.Syntax, out)
-  | sf.Bare.String span =>
-    let r ← sf.Span.of span input
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      sf.payload.decode_string val out
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame sf.Error) residual
-      ok (r1, out)
-  | sf.Bare.Token span =>
-    let r ← sf.Span.of span input
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (r1, writer, out1) ←
-        sf.payload.Writer.copy { «at» := 0#usize } out val
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok writer.at, out1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame sf.Error) residual
-        ok (r2, out1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame sf.Error) residual
-      ok (r1, out)
-  | sf.Bare.Bytes span =>
-    let r ← sf.Span.of span input
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      sf.payload.decode_base64 val out
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame sf.Error) residual
-      ok (r1, out)
-  | sf.Bare.Boolean _ => ok (core.result.Result.Err sf.Error.Syntax, out)
-  | sf.Bare.Date _ => ok (core.result.Result.Err sf.Error.Syntax, out)
-  | sf.Bare.Display span =>
-    let r ← sf.Span.of span input
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      sf.payload.decode_display val out
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame sf.Error) residual
-      ok (r1, out)
 
 end fictionet_proto_httpsig

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::find_option]:
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.find_option
   (options : Slice dhcp.OptionEntry) («from» : Std.Usize) (code : Std.U8) :
   Result Std.Usize

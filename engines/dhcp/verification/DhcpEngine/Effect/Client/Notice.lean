@@ -1,4 +1,5 @@
 import FictionetEngineDhcp.Groups.Client_push
+import FictionetEngineDhcp.Groups.Client_notice
 
 /-! # `Client::notice`, the one place proofs read it
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetPz.Groups.FromWire
 public import FictionetProtoModbus.Groups.modbus_ReadRange
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def modbus.ReadRange.Insts.Fictionet_pzFromWire4.from_wire
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_modbus::modbus::ReadRange}]
     Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
+@[expose, reducible]
 def modbus.ReadRange.Insts.Fictionet_pzFromWire4 : fictionet_pz.FromWire
   modbus.ReadRange 4#usize := {
   from_wire := modbus.ReadRange.Insts.Fictionet_pzFromWire4.from_wire

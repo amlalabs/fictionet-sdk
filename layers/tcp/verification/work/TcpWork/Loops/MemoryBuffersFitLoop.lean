@@ -2,6 +2,7 @@ import FictionetLayerTcpCounted.memory_Layout
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 import TcpWork.Hosts.RowFits
+import FictionetLayerTcpCounted.memory_buffers_fit_loop
 
 /-! # Rounds of `memory.buffers_fit_loop`
 

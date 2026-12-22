@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.Tcp_take_owed
+import FictionetLayerTcp.Groups.Tcp_write_reset
 
 /-! # `Tcp::write_reset`, the one place proofs read it
 

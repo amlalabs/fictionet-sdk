@@ -2,18 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_byte
-public import FictionetProtoTls.Groups.tls_wire_Reader_vector
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_list
-public import FictionetProtoTls.Groups.tls_write_list
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,7 +35,7 @@ def tls.StatusRequestItem.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::StatusRequestItem}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.StatusRequestItem.Insts.CoreCloneClone : core.clone.Clone
   tls.StatusRequestItem := {
   clone := tls.StatusRequestItem.Insts.CoreCloneClone.clone
@@ -54,7 +43,7 @@ def tls.StatusRequestItem.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::StatusRequestItem}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.StatusRequestItem.Insts.CoreMarkerCopy : core.marker.Copy
   tls.StatusRequestItem := {
   cloneInst := tls.StatusRequestItem.Insts.CoreCloneClone
@@ -62,249 +51,9 @@ def tls.StatusRequestItem.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::StatusRequestItem}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.StatusRequestItem.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.StatusRequestItem := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::StatusRequestItem> for fictionet_proto_tls::tls::StatusRequestItem}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequestItem.Insts.CoreCmpPartialEqStatusRequestItem.eq
-  (self : tls.StatusRequestItem) (other : tls.StatusRequestItem) :
-  Result Bool
-  := do
-  if self.status_type = other.status_type
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.request
-      other.request
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::StatusRequestItem> for fictionet_proto_tls::tls::StatusRequestItem}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequestItem.Insts.CoreCmpPartialEqStatusRequestItem :
-  core.cmp.PartialEq tls.StatusRequestItem tls.StatusRequestItem := {
-  eq := tls.StatusRequestItem.Insts.CoreCmpPartialEqStatusRequestItem.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::StatusRequestItem}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequestItem.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.StatusRequestItem) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::StatusRequestItem}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequestItem.Insts.CoreCmpEq : core.cmp.Eq tls.StatusRequestItem
-  := {
-  partialEqInst :=
-    tls.StatusRequestItem.Insts.CoreCmpPartialEqStatusRequestItem
-  assert_fields_are_eq :=
-    tls.StatusRequestItem.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::StatusRequestItem}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequestItem.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.StatusRequestItem) : Result Std.Usize := do
-  let i ← tls.vector_size self.request 2#usize
-  1#usize + i
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::StatusRequestItem}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequestItem.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.StatusRequestItem) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, byte_back) ← tls.wire.Writer.byte writer self.status_type
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, writer2, vector_back) ←
-      tls.wire.Writer.vector writer1 bytes self.request 2#usize
-    let back :=
-      fun writer3 =>
-        {
-          writer
-            with
-            out :=
-              (byte_back { writer1 with out := (vector_back writer3).out }).out
-        }
-    ok (r1, writer2, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back := fun writer2 => { writer with out := (byte_back writer2).out }
-    ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::StatusRequestItem}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequestItem.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.StatusRequestItem tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.wire.Reader.byte reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ← tls.wire.Reader.vector reader1 2#usize
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { status_type := val, request := val1 },
-        reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.StatusRequestItem (core.convert.FromSame tls.Error) residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.StatusRequestItem (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::StatusRequestItem}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequestItem.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.StatusRequestItem := {
-  read_from :=
-    tls.StatusRequestItem.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.StatusRequestItem.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.StatusRequestItem.Insts.Fictionet_proto_tlsTlsWireWire.size
-}
-
-/-- [fictionet_proto_tls::tls::StatusRequests]
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-structure tls.StatusRequests where
-  requests : tls.wire.List tls.StatusRequestItem
-
-/-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::StatusRequests}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequests.Insts.CoreCloneClone.clone
-  (self : tls.StatusRequests) : Result tls.StatusRequests := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::StatusRequests}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequests.Insts.CoreCloneClone : core.clone.Clone
-  tls.StatusRequests := {
-  clone := tls.StatusRequests.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::StatusRequests}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequests.Insts.CoreMarkerCopy : core.marker.Copy
-  tls.StatusRequests := {
-  cloneInst := tls.StatusRequests.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::StatusRequests}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequests.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq tls.StatusRequests := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::StatusRequests> for fictionet_proto_tls::tls::StatusRequests}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequests.Insts.CoreCmpPartialEqStatusRequests.eq
-  (self : tls.StatusRequests) (other : tls.StatusRequests) : Result Bool := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.requests other.requests
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::StatusRequests> for fictionet_proto_tls::tls::StatusRequests}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequests.Insts.CoreCmpPartialEqStatusRequests :
-  core.cmp.PartialEq tls.StatusRequests tls.StatusRequests := {
-  eq := tls.StatusRequests.Insts.CoreCmpPartialEqStatusRequests.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::StatusRequests}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequests.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.StatusRequests) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::StatusRequests}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequests.Insts.CoreCmpEq : core.cmp.Eq tls.StatusRequests := {
-  partialEqInst := tls.StatusRequests.Insts.CoreCmpPartialEqStatusRequests
-  assert_fields_are_eq :=
-    tls.StatusRequests.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::StatusRequests}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequests.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.StatusRequests) : Result Std.Usize := do
-  tls.vector_size self.requests.span 2#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::StatusRequests}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequests.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.StatusRequests) (bytes : Slice Std.U8) (writer : tls.wire.Writer)
-  :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_list_back) ←
-    tls.write_list tls.StatusRequestItem.Insts.Fictionet_proto_tlsTlsWireWire
-      writer bytes self.requests 2#usize 1#usize 65535#usize
-  let back :=
-    fun writer2 => { writer with out := (write_list_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::StatusRequests}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequests.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.StatusRequests tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.read_list tls.StatusRequestItem.Insts.Fictionet_proto_tlsTlsWireWire
-      reader 2#usize 1#usize 65535#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { requests := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.StatusRequests (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::StatusRequests}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequests.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.StatusRequests := {
-  read_from :=
-    tls.StatusRequests.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.StatusRequests.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.StatusRequests.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

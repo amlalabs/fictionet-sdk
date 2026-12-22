@@ -12,6 +12,7 @@ import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.PrepareTcpEth
+import FictionetStack.Groups.iface_egress_InterfaceOf_send_tcp_eth
 
 /-! Native operation extraction for every `.Full` `InterfaceOf.tcp_step` on
 Bare IP and Ethernet, independent of Link medium and without any extra

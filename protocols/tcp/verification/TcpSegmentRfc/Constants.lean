@@ -2,6 +2,7 @@ import FictionetProtoTcp.Groups.segment_FIXED_LEN
 import FictionetProtoTcp.Groups.segment_PROTOCOL
 import FictionetProtoTcp.Groups.segment_Permitted
 import FictionetProtoTcp.Groups.segment_TIMESTAMPS_HEAD
+import FictionetProtoTcp.Groups.segment_Summary_absent
 
 /-! # The constants of `segment.rs`
 

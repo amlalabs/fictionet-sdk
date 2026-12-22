@@ -10,12 +10,10 @@ public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
-public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.Match
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -94,76 +92,5 @@ def Tcp.syn_would_owe_reset
         | conn.State.LastAck => ok false
         | conn.State.TimeWait => ok false
   else ok false
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::time_wait_handoff]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.time_wait_handoff
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (network : fictionet_proto_tcp.segment.Network)
-  (source_port : Std.U16) (destination_port : Std.U16) (seg : arrive.Seg)
-  (mss : Option Std.U16) (mtu : Std.U32) :
-  Result (Bool × (Option Std.Usize))
-  := do
-  let b ← arrive.has seg.flags arrive.SYN
-  if b
-  then
-    let o ←
-      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        self.rows «at»
-    match o with
-    | none => ok (false, none)
-    | some previous =>
-      let (s, b1) ←
-        match previous.incarnation.state with
-        | conn.State.Closed => ok (conn.State.Closed, false)
-        | conn.State.Listen => ok (conn.State.Listen, false)
-        | conn.State.SynSent => ok (conn.State.SynSent, false)
-        | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-        | conn.State.Established => ok (conn.State.Established, false)
-        | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-        | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-        | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-        | conn.State.Closing => ok (conn.State.Closing, false)
-        | conn.State.LastAck => ok (conn.State.LastAck, false)
-        | conn.State.TimeWait => ok (conn.State.TimeWait, true)
-      if b1
-      then
-        let o1 ←
-          Tcp.find_for_with true memoryMemoryInst self network source_port
-            destination_port
-        match o1 with
-        | none => ok (previous.settings.offer_timestamps, none)
-        | some listener =>
-          let o2 ←
-            memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-              self.rows listener
-          match o2 with
-          | none => ok (previous.settings.offer_timestamps, none)
-          | some next =>
-            let b2 ←
-              arrive.Conn.may_hand_off_time_wait
-                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                {
-                  previous
-                    with
-                    incarnation := { previous.incarnation with state := s }
-                } seg next.settings.offer_timestamps
-            if b2
-            then
-              let b3 ←
-                Tcp.syn_would_owe_reset memoryMemoryInst self listener seg mss
-                  network mtu
-              if b3
-              then ok (next.settings.offer_timestamps, none)
-              else ok (next.settings.offer_timestamps, o1)
-            else ok (next.settings.offer_timestamps, none)
-      else ok (previous.settings.offer_timestamps, none)
-  else ok (false, none)
 
 end fictionet_layer_tcp

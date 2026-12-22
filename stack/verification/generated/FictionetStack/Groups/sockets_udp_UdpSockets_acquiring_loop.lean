@@ -2,12 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Bootstrap
-public import FictionetStack.Groups.AUX_GEN_BIT
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -74,31 +72,5 @@ def sockets.udp.UdpSockets.acquiring
   := do
   let rows ← sockets.udp.UdpSockets.rows UdpMemoryInst self
   sockets.udp.UdpSockets.acquiring_loop UdpMemoryInst self rows 0#usize
-
-/-- [fictionet_stack::sockets::upper::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::refresh_ipv4_bootstrap]:
-    Source: 'stack/src/sockets/upper.rs' -/
-def sockets.upper.SocketSet.refresh_ipv4_bootstrap
-  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
-  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
-  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
-  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
-  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
-  {Clause1_Clause0_Addresses : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed) (UdpMemoryInst : sockets.UdpMemory
-  UM Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  (self : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
-  Result (Bool × (sockets.SocketSet TM UM Clause0_Entries
-    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-    Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
-    Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
-  := do
-  let active ← sockets.udp.UdpSockets.acquiring UdpMemoryInst self.udp
-  let i ← facade.aux_gen_set self.config_gen active
-  ok (active, { self with config_gen := i })
 
 end fictionet_stack

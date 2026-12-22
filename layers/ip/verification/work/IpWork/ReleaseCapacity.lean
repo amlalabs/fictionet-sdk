@@ -1,5 +1,6 @@
 import IpWork.FreeWork
 import FictionetLayerIpCounted.reasm_Reassembly_release
+import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerHoldsOptionRefused_release
 
 /-! # Release work from actual byte storage capacity
 

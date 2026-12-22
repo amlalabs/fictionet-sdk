@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.memory_Layout
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,7 +48,7 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::memory::{impl core::cmp::PartialEq<fictionet_layer_tcp::memory::Layout> for fictionet_layer_tcp::memory::Layout}]
     Source: 'layers/tcp/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
   memory.Layout memory.Layout := {
   eq := memory.Layout.Insts.CoreCmpPartialEqLayout.eq

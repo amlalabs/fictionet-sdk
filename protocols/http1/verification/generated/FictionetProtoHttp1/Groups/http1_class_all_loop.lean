@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
 public import FictionetProtoHttp1.Groups.http1_class_at
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +42,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::class::all]:
     Source: 'protocols/http1/src/http1/class.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.class.all
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
   (bytes : Slice Std.U8) :

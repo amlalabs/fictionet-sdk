@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.Stack_set_receive_limit
 public import FictionetStack.Groups.iface_InterfaceOf_stack_mut
 public import FictionetNet.Groups.iface_InterfaceOf
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

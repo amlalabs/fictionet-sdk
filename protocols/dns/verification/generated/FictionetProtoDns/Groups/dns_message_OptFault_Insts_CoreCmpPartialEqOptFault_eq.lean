@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_OptFault
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def dns_message.OptFault.Insts.CoreCmpPartialEqOptFault.eq
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::OptFault> for fictionet_proto_dns::dns_message::OptFault}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.OptFault.Insts.CoreCmpPartialEqOptFault : core.cmp.PartialEq
   dns_message.OptFault dns_message.OptFault := {
   eq := dns_message.OptFault.Insts.CoreCmpPartialEqOptFault.eq

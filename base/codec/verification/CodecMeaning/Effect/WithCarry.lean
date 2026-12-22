@@ -1,6 +1,7 @@
 module
 
 public import FictionetCodec.Groups.checksum_with_carry
+import all FictionetCodec.Groups.checksum_with_carry
 
 /-! # `checksum::with_carry`, the one place proofs read it
 

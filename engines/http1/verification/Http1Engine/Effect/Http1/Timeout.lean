@@ -2,6 +2,8 @@ module
 public import Http1Engine.Effect.Http1.AbandonResponse
 public import Http1Engine.Effect.Http1.HalfClose
 public import Http1Engine.Effect.Http1.FinishClosure
+import all FictionetEngineHttp1.Groups.rules_Http1_timed_out
+import all FictionetEngineHttp1.Groups.rules_Http1_timeout
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.timeout` -/

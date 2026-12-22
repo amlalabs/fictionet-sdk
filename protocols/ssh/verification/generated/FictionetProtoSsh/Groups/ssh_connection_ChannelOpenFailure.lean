@@ -2,15 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_CUT
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_fits
-public import FictionetProtoSsh.Groups.ssh_put
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,7 +39,7 @@ def ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.ChannelOpenFailure := {
   clone := ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone.clone
@@ -55,7 +47,7 @@ def ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.ChannelOpenFailure.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.ChannelOpenFailure := {
   cloneInst := ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone
@@ -63,180 +55,9 @@ def ssh_connection.ChannelOpenFailure.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.ChannelOpenFailure.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.ChannelOpenFailure := {
 }
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ChannelOpenFailure> for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def
-  ssh_connection.ChannelOpenFailure.Insts.CoreCmpPartialEqChannelOpenFailure.eq
-  (self : ssh_connection.ChannelOpenFailure)
-  (other : ssh_connection.ChannelOpenFailure) :
-  Result Bool
-  := do
-  if self.recipient = other.recipient
-  then
-    if self.reason = other.reason
-    then
-      let b ←
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-          self.description other.description
-      if b
-      then
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.language
-          other.language
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ChannelOpenFailure> for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-impl_def
-  ssh_connection.ChannelOpenFailure.Insts.CoreCmpPartialEqChannelOpenFailure :
-  core.cmp.PartialEq ssh_connection.ChannelOpenFailure
-  ssh_connection.ChannelOpenFailure := {
-  eq :=
-    ssh_connection.ChannelOpenFailure.Insts.CoreCmpPartialEqChannelOpenFailure.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_connection.ChannelOpenFailure.Insts.CoreCmpPartialEqChannelOpenFailure
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelOpenFailure.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_connection.ChannelOpenFailure) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ChannelOpenFailure.Insts.CoreCmpEq : core.cmp.Eq
-  ssh_connection.ChannelOpenFailure := {
-  partialEqInst :=
-    ssh_connection.ChannelOpenFailure.Insts.CoreCmpPartialEqChannelOpenFailure
-  assert_fields_are_eq :=
-    ssh_connection.ChannelOpenFailure.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::fits]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-def ssh_connection.ChannelOpenFailure.fits
-  (self : ssh_connection.ChannelOpenFailure) :
-  Result (core.result.Result Unit ssh.Error)
-  := do
-  let i ← fictionet_codec.parse.Span.len self.description
-  let i1 ← fictionet_codec.parse.Span.len self.language
-  let i2 ← lift (core.num.Usize.saturating_add i i1)
-  let i3 ← lift (core.num.Usize.saturating_add i2 17#usize)
-  ssh.fits i3
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::parse]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelOpenFailure.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh_connection.ChannelOpenFailure × Std.Usize)
-    ssh.Error)
-  := do
-  let r ← ssh.uint32 source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (recipient, at1) := val
-    let r1 ← ssh.uint32 source at1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (reason, at2) := val1
-      let r2 ← ssh.field source at2 ssh.Content.Utf8
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let (description, at3) := val2
-        let r3 ← ssh.field source at3 ssh.Content.Language
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue val3 =>
-          let (language, at4) := val3
-          let r4 ←
-            ssh_connection.ChannelOpenFailure.fits
-              { recipient, reason, description, language }
-          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-          match cf4 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            ok (core.result.Result.Ok
-              ({ recipient, reason, description, language }, at4))
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (ssh_connection.ChannelOpenFailure × Std.Usize)
-              (core.convert.FromSame ssh.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (ssh_connection.ChannelOpenFailure × Std.Usize)
-            (core.convert.FromSame ssh.Error) residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (ssh_connection.ChannelOpenFailure × Std.Usize)
-          (core.convert.FromSame ssh.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh_connection.ChannelOpenFailure × Std.Usize) (core.convert.FromSame
-        ssh.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh_connection.ChannelOpenFailure × Std.Usize) (core.convert.FromSame
-      ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::write]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelOpenFailure.write
-  (self : ssh_connection.ChannelOpenFailure) (input : Slice Std.U8)
-  (out : Slice Std.U8) («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let r ← ssh_connection.ChannelOpenFailure.fits self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, out1) ← ssh.put_uint32 out «at» self.recipient
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (r2, out2) ← ssh.put_uint32 out1 val self.reason
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let (r3, out3) ←
-          ssh.put_field input self.description out2 val1 ssh.Content.Utf8
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          ssh.put_field input self.language out3 val2 ssh.Content.Language
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r4 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Std.Usize (core.convert.FromSame ssh.Error) residual
-          ok (r4, out3)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame ssh.Error) residual
-        ok (r3, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame ssh.Error) residual
-      ok (r2, out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

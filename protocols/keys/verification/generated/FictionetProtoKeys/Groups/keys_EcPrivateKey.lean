@@ -2,17 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoKeys.Groups.keys_Error
-public import FictionetProtoKeys.Groups.keys_Kind
-public import FictionetProtoKeys.Groups.keys_Label
-public import FictionetProtoKeys.Groups.keys_RsaPhase
-public import FictionetProtoKeys.Groups.keys_RsaPublic_new
-public import FictionetProtoKeys.Groups.keys_Put
-public import FictionetProtoKeys.Groups.keys_Put_new_loop0
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,7 +37,7 @@ def keys.EcPrivateKey.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::EcPrivateKey}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.EcPrivateKey.Insts.CoreCloneClone : core.clone.Clone keys.EcPrivateKey
   := {
   clone := keys.EcPrivateKey.Insts.CoreCloneClone.clone
@@ -55,7 +45,7 @@ def keys.EcPrivateKey.Insts.CoreCloneClone : core.clone.Clone keys.EcPrivateKey
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::EcPrivateKey}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.EcPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy keys.EcPrivateKey
   := {
   cloneInst := keys.EcPrivateKey.Insts.CoreCloneClone
@@ -63,186 +53,9 @@ def keys.EcPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy keys.EcPrivateKey
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::EcPrivateKey}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.EcPrivateKey.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.EcPrivateKey := {
 }
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::EcPrivateKey> for fictionet_proto_keys::keys::EcPrivateKey}::eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey.eq
-  (self : keys.EcPrivateKey) (other : keys.EcPrivateKey) : Result Bool := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.version
-      other.version
-  if b
-  then
-    let b1 ←
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.private_key
-        other.private_key
-    if b1
-    then
-      let b2 ←
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-          self.parameters other.parameters
-      if b2
-      then
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-          self.public_key other.public_key
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::EcPrivateKey> for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-impl_def keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey :
-  core.cmp.PartialEq keys.EcPrivateKey keys.EcPrivateKey := {
-  eq := keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::EcPrivateKey}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.EcPrivateKey.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : keys.EcPrivateKey) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.EcPrivateKey.Insts.CoreCmpEq : core.cmp.Eq keys.EcPrivateKey := {
-  partialEqInst := keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey
-  assert_fields_are_eq :=
-    keys.EcPrivateKey.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::EcPrivateKey}::parser]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.EcPrivateKey.parser : Result keys.Get := do
-  keys.Get.new keys.Kind.EcPrivateKey
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::EcPrivateKey}::found]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.EcPrivateKey.found
-  (event : keys.Event) : Result (Option keys.EcPrivateKey) := do
-  match event with
-  | keys.Event.Open _ _ _ _ => ok none
-  | keys.Event.Contents _ _ => ok none
-  | keys.Event.Close k _ fields =>
-    match k with
-    | keys.Kind.PrivateKeyInfo => ok none
-    | keys.Kind.EcPrivateKey =>
-      let s ← Array.index_usize fields 0#usize
-      let s1 ← Array.index_usize fields 1#usize
-      let s2 ← Array.index_usize fields 2#usize
-      let s3 ← Array.index_usize fields 3#usize
-      ok (some
-        { version := s, private_key := s1, parameters := s2, public_key := s3 })
-    | keys.Kind.RsaPrivateKey => ok none
-    | keys.Kind.OtherPrimeInfo => ok none
-    | keys.Kind.Ed25519PrivateKey => ok none
-    | keys.Kind.X25519PrivateKey => ok none
-    | keys.Kind.X448PrivateKey => ok none
-    | keys.Kind.Ed448PrivateKey => ok none
-    | keys.Kind.AlgorithmIdentifier => ok none
-    | keys.Kind.Attributes => ok none
-    | keys.Kind.Attribute => ok none
-    | keys.Kind.AttributeValues => ok none
-    | keys.Kind.OtherPrimeInfos => ok none
-    | keys.Kind.Parameters => ok none
-    | keys.Kind.PublicKey => ok none
-    | keys.Kind.Version => ok none
-    | keys.Kind.Integer => ok none
-    | keys.Kind.Octets => ok none
-    | keys.Kind.Oid => ok none
-    | keys.Kind.Null => ok none
-    | keys.Kind.Bits => ok none
-    | keys.Kind.ImplicitBits => ok none
-    | keys.Kind.Raw => ok none
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::EcPrivateKey}::emitter]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.EcPrivateKey.emitter
-  (self : keys.EcPrivateKey) (source : Slice Std.U8) :
-  Result (core.result.Result keys.Put keys.Error)
-  := do
-  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s 0#usize
-  match o with
-  | none => ok (core.result.Result.Err keys.Error.Length)
-  | some _ =>
-    let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-    let r ← core.option.Option.ok_or o1 keys.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let s1 := get_mut_back (some self.version)
-      let parts1 := to_slice_mut_back s1
-      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
-      let (o2, get_mut_back1) ←
-        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s2 val
-      match o2 with
-      | none => ok (core.result.Result.Err keys.Error.Length)
-      | some _ =>
-        let o3 ← lift (Usize.checked_add val 1#usize)
-        let r1 ← core.option.Option.ok_or o3 keys.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s3 := get_mut_back1 (some self.private_key)
-          let parts2 := to_slice_mut_back1 s3
-          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
-          let (o4, get_mut_back2) ←
-            core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s4 val1
-          match o4 with
-          | none => ok (core.result.Result.Err keys.Error.Length)
-          | some _ =>
-            let o5 ← lift (Usize.checked_add val1 1#usize)
-            let r2 ← core.option.Option.ok_or o5 keys.Error.Length
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s5 := get_mut_back2 (some self.parameters)
-              let parts3 := to_slice_mut_back2 s5
-              let (s6, to_slice_mut_back3) ← lift (Array.to_slice_mut parts3)
-              let (o6, get_mut_back3) ←
-                core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                  fictionet_codec.parse.Span) s6 val2
-              match o6 with
-              | none => ok (core.result.Result.Err keys.Error.Length)
-              | some _ =>
-                let o7 ← lift (Usize.checked_add val2 1#usize)
-                let r3 ← core.option.Option.ok_or o7 keys.Error.Length
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  let s7 := get_mut_back3 (some self.public_key)
-                  let parts4 := to_slice_mut_back3 s7
-                  let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
-                  keys.Put.new keys.Kind.EcPrivateKey t source parts4 val3
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    keys.Put (core.convert.FromSame keys.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                keys.Put (core.convert.FromSame keys.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            keys.Put (core.convert.FromSame keys.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        keys.Put (core.convert.FromSame keys.Error) residual
 
 end fictionet_proto_keys

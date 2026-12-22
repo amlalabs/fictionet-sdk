@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_clamped_now
-public import FictionetStack.Groups.Stack_lower_wake
-@[expose] public section
+public import FictionetStack.Groups.Stack_next_poll_ms
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,6 +2,7 @@ import LinkNdKinds
 import FictionetProtoLink.Groups.ndp_received_option
 import Library
 import LinkNdPrefixFacts
+import FictionetProtoLink.Groups.ndp_delivered
 
 open Aeneas Aeneas.Std Result fictionet_proto_link
 

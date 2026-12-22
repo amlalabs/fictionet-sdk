@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_FramingError_Insts_CoreCmpPartialEqFramingError_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -77,7 +77,7 @@ def http1.head.RequestError.Insts.CoreCmpPartialEqRequestError.eq
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::RequestError> for fictionet_proto_http1::http1::head::RequestError}]
     Source: 'protocols/http1/src/http1/head.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.head.RequestError.Insts.CoreCmpPartialEqRequestError :
   core.cmp.PartialEq http1.head.RequestError http1.head.RequestError := {
   eq := http1.head.RequestError.Insts.CoreCmpPartialEqRequestError.eq

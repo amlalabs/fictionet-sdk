@@ -1,5 +1,8 @@
 import StackProofs.Effect.Sockets.TcpPullReports
 import StackProofs.Top.Glue.TransportReportDrain
+import FictionetStack.Groups.sockets_tcp_TcpSockets_keep_reports_loop
+import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_one
+import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_reports
 
 /-! The typed TCP socket drain publishes the pair's TCP report prefix. -/
 

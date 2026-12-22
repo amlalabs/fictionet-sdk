@@ -6,11 +6,11 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoDns.Groups.dns_message_SenderFault
 public import FictionetProtoDns.Groups.dns_message_Name
 public import FictionetProtoDns.Groups.dns_message_Compressed
-public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseBytewise_run
 public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseParseNameError_show
 public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseParseNameError_reset
 public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseParseNameError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +40,7 @@ def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.next
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName<'_0>}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError :
   fictionet_codec.parse.Parse dns_message.ReadName dns_message.Name
   dns_message.Error := {

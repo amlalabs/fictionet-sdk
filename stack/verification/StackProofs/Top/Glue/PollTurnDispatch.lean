@@ -8,6 +8,8 @@ import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU3
 import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 import StackProofs.Effect.Tx.TcpFirst
+import FictionetStack.Groups.sockets_udp_UdpSockets_first_waiting_loop
+import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
 
 /-! # Pair turn dispatch and transport fast-path soundness
 

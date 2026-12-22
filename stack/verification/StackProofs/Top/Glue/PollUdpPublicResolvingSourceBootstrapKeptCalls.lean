@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapKeptRooms
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPlain
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSlice
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 
 /-! # The public calls that send, and the permission itself
 

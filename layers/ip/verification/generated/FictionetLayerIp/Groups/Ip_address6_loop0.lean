@@ -8,7 +8,7 @@ public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.Ip_apply6
 public import FictionetLayerIp.Groups.Ip_deprecate6_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

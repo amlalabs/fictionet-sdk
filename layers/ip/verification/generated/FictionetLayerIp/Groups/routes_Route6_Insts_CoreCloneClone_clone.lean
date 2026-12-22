@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,7 +31,7 @@ def routes.Route6.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::clone::Clone for fictionet_layer_ip::routes::Route6}]
     Source: 'layers/ip/src/routes.rs' -/
-@[reducible]
+@[expose, reducible]
 def routes.Route6.Insts.CoreCloneClone : core.clone.Clone routes.Route6 := {
   clone := routes.Route6.Insts.CoreCloneClone.clone
 }

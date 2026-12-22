@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
+import all FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 
 /-! # `RecvCold::EMPTY`, the one place proofs read it
 

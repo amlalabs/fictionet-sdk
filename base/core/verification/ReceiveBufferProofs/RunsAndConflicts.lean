@@ -1,6 +1,15 @@
 module
 
 public import ReceiveBufferProofs.Core
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_conflicts
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_conflicts_run_loop_body
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_differs_loop_body
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_full_run
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_held_bits
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_mark
+import all FictionetCore.Groups.byte_stream_ReceiveBuffer_matches_loop_body
+import all FictionetCore.Groups.byte_stream_full_words_loop_body
+import all FictionetCore.Groups.byte_stream_or_words_loop_body
 
 @[expose] public section
 

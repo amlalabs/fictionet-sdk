@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
@@ -10,7 +10,7 @@ public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.send_of_owed
 public import FictionetLayerTcp.Groups.tx_ip_fields
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.SocketUdpDrains
+import FictionetStack.Groups.sockets_udp_UdpSockets_pull_heads_loop
+import FictionetStack.Groups.sockets_udp_UdpSockets_pull_single_loop0
 
 /-! # The loops of `pull_all`, step by step
 

@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Duration
-public import FictionetStack.Groups.time_mul_u64
+public import FictionetStack.Groups.time_Duration_from_millis
 public import FictionetStack.Groups.sockets_tcp_FAR
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

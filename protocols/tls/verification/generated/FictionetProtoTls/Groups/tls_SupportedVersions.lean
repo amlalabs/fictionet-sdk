@@ -2,14 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_pairs
-public import FictionetProtoTls.Groups.tls_write_pairs
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +34,7 @@ def tls.SupportedVersions.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SupportedVersions}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SupportedVersions.Insts.CoreCloneClone : core.clone.Clone
   tls.SupportedVersions := {
   clone := tls.SupportedVersions.Insts.CoreCloneClone.clone
@@ -49,7 +42,7 @@ def tls.SupportedVersions.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SupportedVersions}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SupportedVersions.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SupportedVersions := {
   cloneInst := tls.SupportedVersions.Insts.CoreCloneClone
@@ -57,97 +50,9 @@ def tls.SupportedVersions.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SupportedVersions}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SupportedVersions.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.SupportedVersions := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupportedVersions> for fictionet_proto_tls::tls::SupportedVersions}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupportedVersions.Insts.CoreCmpPartialEqSupportedVersions.eq
-  (self : tls.SupportedVersions) (other : tls.SupportedVersions) :
-  Result Bool
-  := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.versions other.versions
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupportedVersions> for fictionet_proto_tls::tls::SupportedVersions}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupportedVersions.Insts.CoreCmpPartialEqSupportedVersions :
-  core.cmp.PartialEq tls.SupportedVersions tls.SupportedVersions := {
-  eq := tls.SupportedVersions.Insts.CoreCmpPartialEqSupportedVersions.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SupportedVersions}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupportedVersions.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.SupportedVersions) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SupportedVersions}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupportedVersions.Insts.CoreCmpEq : core.cmp.Eq tls.SupportedVersions
-  := {
-  partialEqInst :=
-    tls.SupportedVersions.Insts.CoreCmpPartialEqSupportedVersions
-  assert_fields_are_eq :=
-    tls.SupportedVersions.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupportedVersions}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.SupportedVersions) : Result Std.Usize := do
-  tls.vector_size self.versions.span 1#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupportedVersions}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.SupportedVersions) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_pairs_back) ←
-    tls.write_pairs writer bytes self.versions 1#usize 2#usize 254#usize
-  let back :=
-    fun writer2 => { writer with out := (write_pairs_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupportedVersions}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.SupportedVersions tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.read_pairs reader 1#usize 2#usize 254#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { versions := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.SupportedVersions (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SupportedVersions}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.SupportedVersions := {
-  read_from :=
-    tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

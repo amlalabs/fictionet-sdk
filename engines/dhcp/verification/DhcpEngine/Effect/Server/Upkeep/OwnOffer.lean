@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.server_upkeep_held_offer_loop
 import Library
+import FictionetEngineDhcp.Groups.server_upkeep_Server_own_offer
 
 /-! # `upkeep::Server::own_offer`, the one place proofs read it
 

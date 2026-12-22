@@ -2,16 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.sizes_sat_mul_usize
-public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.FLOW_NONE
-public import FictionetLayerTcp.Groups.output_Built_NONE
-public import FictionetLayerTcp.Groups.memory_reset_rows_loop
-public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public import FictionetLayerTcp.Groups.memory_Layout
-public import FictionetLayerTcp.Groups.memory_Arenas
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -59,80 +51,5 @@ def memory.layout (config : memory.Config) : Result memory.Layout := do
       run_places := i2,
       owed := config.resets
     }
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::new]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Tcp.new
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (config : memory.Config)
-  (arenas : memory.Arenas M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (key : Array Std.U8 32#usize) :
-  Result (Option (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
-  := do
-  let i ← memory.MAX_HALF
-  if (config.receive_bytes > i) || (config.send_bytes > i)
-  then ok none
-  else
-    let need ← memory.layout config
-    let i1 ←
-      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-        arenas.rows
-    if i1 < need.rows
-    then ok none
-    else
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-          arenas.owed
-      let owed := Slice.len s
-      if ((owed < need.owed) || (owed = 0#usize)) || (owed > i)
-      then ok none
-      else
-        let b ←
-          memory.buffers_fit
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-            memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-            arenas.rows need
-        if b
-        then
-          let t ←
-            memory.reset_rows
-              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-              arenas.rows
-          let a := Array.repeat 4#usize FLOW_NONE
-          let a1 := Array.repeat 256#usize a
-          ok (some
-            {
-              rows := t,
-              owed := arenas.owed,
-              owed_start := 0#usize,
-              owed_len := 0#usize,
-              key,
-              cookies := none,
-              cookie_sent_at := none,
-              cookie_ack_mtu := 0#u32,
-              generation := 0#u64,
-              turn := 0#usize,
-              prepared := Prepared.Nothing,
-              built := output.Built.NONE,
-              reports_owed := false,
-              advice_owed := false,
-              too_big := none,
-              device_mtu := 0#u32,
-              deferred_mask := 0#u8,
-              deferred_at := seq.FAR,
-              clock := 0#u64,
-              flows := a1
-            })
-        else ok none
 
 end fictionet_layer_tcp

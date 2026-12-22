@@ -5,7 +5,7 @@ public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.XidPolicy
 public import FictionetEngineDhcp.Groups.HostContext
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,14 +40,14 @@ def ClientId.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::ClientId}]
     Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def ClientId.Insts.CoreCloneClone : core.clone.Clone ClientId := {
   clone := ClientId.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::ClientId}]
     Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def ClientId.Insts.CoreMarkerCopy : core.marker.Copy ClientId := {
   cloneInst := ClientId.Insts.CoreCloneClone
 }
@@ -78,26 +78,5 @@ structure ClientConfig where
   retransmission_identifiers : XidPolicy
   lease_seconds_min : Std.U32
   nak_backoff_milliseconds_max : Std.U64
-
-/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::ClientConfig}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
-    Visibility: public -/
-def ClientConfig.Insts.CoreCloneClone.clone
-  (self : ClientConfig) : Result ClientConfig := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::ClientConfig}]
-    Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
-def ClientConfig.Insts.CoreCloneClone : core.clone.Clone ClientConfig := {
-  clone := ClientConfig.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::ClientConfig}]
-    Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
-def ClientConfig.Insts.CoreMarkerCopy : core.marker.Copy ClientConfig := {
-  cloneInst := ClientConfig.Insts.CoreCloneClone
-}
 
 end fictionet_engine_dhcp

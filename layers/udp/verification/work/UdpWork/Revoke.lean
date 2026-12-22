@@ -3,6 +3,7 @@ import FictionetLayerUdpCounted.Udp_port_shared_loop
 import UdpLayer.Inv.Sim
 import UdpWork.Rows
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerUdpCounted.Udp_permit_bootstrap
 
 /-! # The work of `permit_bootstrap`
 

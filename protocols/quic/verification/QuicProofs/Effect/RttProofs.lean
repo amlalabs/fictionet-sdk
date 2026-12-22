@@ -3,6 +3,21 @@ module
 public import FictionetProtoQuic
 public import RttProofs
 public import QuicProofs.Lemmas.RttFacts
+import all FictionetProtoQuic.Groups.rtt_Config
+import all FictionetProtoQuic.Groups.rtt_Config_Insts_CoreDefaultDefault_default
+import all FictionetProtoQuic.Groups.rtt_Quic_average
+import all FictionetProtoQuic.Groups.rtt_Quic_discard_keys
+import all FictionetProtoQuic.Groups.rtt_Quic_expire
+import all FictionetProtoQuic.Groups.rtt_Quic_latest_rtt
+import all FictionetProtoQuic.Groups.rtt_Quic_minimum_rtt
+import all FictionetProtoQuic.Groups.rtt_Quic_new
+import all FictionetProtoQuic.Groups.rtt_Quic_refresh_minimum
+import all FictionetProtoQuic.Groups.rtt_Quic_rtt_variation
+import all FictionetProtoQuic.Groups.rtt_Quic_smoothed_rtt
+import all FictionetProtoQuic.Groups.rtt_Quic_update
+import all FictionetProtoQuic.Groups.rtt_Space
+import all FictionetProtoQuic.Groups.rtt_adjusted_value
+import all FictionetProtoQuic.Groups.rtt_used_delay
 
 @[expose] public section
 

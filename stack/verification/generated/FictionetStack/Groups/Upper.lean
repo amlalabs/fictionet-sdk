@@ -4,18 +4,18 @@ public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.TooBig
+public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports
-public import FictionetStack.Groups.sockets_upper_SocketSet_report_failed_v6_loop
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_pull
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_failed_v6
 public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_unblocked
 public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_too_big_taken
-public import FictionetStack.Groups.sockets_upper_SocketSet_arrive_udp_cold
-@[expose] public section
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_arrive
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -52,7 +52,7 @@ structure Upper (Self : Type _) where
 
 /-- Trait implementation: [fictionet_stack::sockets::upper::{impl fictionet_stack::Upper for fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}]
     Source: 'stack/src/sockets/upper.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.SocketSet.Insts.Fictionet_stackUpper {TM : Type _} {UM : Type _}
   {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}

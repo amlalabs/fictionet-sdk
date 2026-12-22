@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Reader
-public import FictionetProtoHttpsig.Groups.sf_byte
-@[expose] public section
+public import FictionetProtoHttpsig.Groups.sf_Reader_peek
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::spaces]:
     Source: 'protocols/httpsig/src/sf.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.Reader.spaces
   (self : sf.Reader) (input : Slice Std.U8) : Result sf.Reader := do
   sf.Reader.spaces_loop self input

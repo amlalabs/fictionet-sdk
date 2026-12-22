@@ -1,6 +1,7 @@
 module
 
 public import ByteStreamProofs.Effect.Socket.ClearSend
+import all FictionetInterfaceByteStream.Groups.socket_State_fail
 
 @[expose] public section
 

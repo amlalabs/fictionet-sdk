@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.assemble_Runs_add
 import Library
+import all FictionetLayerTcp.Groups.assemble_Runs_add
 
 @[expose] public section
 

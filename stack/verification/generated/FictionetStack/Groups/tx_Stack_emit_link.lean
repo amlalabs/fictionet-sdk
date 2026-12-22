@@ -2,12 +2,11 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_lower_progress
-public import FictionetLayerLink.Groups.Link_write_request
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_emit
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.tx_LinkPlan
-public import FictionetStack.Groups.tx_Stack_emit_ip
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -61,17 +60,5 @@ def tx.Stack.emit_link
     let self1 ← Stack.sync_link_due { self with link := l, ip := i1 }
     ok (self1, out1)
   else ok (self, out)
-
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_lower]:
-    Source: 'stack/src/tx.rs'
-    Visibility: public -/
-def tx.Stack.emit_lower
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (step : tx.LowerStep)
-  (out : Slice Std.U8) :
-  Result ((Stack R MB) × (Slice Std.U8))
-  := do
-  match step with
-  | tx.LowerStep.Link plan => tx.Stack.emit_link self plan out
-  | tx.LowerStep.Ip plan => tx.Stack.emit_ip self plan out
 
 end fictionet_stack

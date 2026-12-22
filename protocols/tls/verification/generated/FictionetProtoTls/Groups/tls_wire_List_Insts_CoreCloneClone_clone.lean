@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_List
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def tls.wire.List.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl core::clone::Clone for fictionet_proto_tls::tls::wire::List<T>}]
     Source: 'protocols/tls/src/tls/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.wire.List.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
   (tls.wire.List T) := {
   clone := tls.wire.List.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def tls.wire.List.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl core::marker::Copy for fictionet_proto_tls::tls::wire::List<T>}]
     Source: 'protocols/tls/src/tls/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.wire.List.Insts.CoreMarkerCopy (T : Type _) : core.marker.Copy
   (tls.wire.List T) := {
   cloneInst := tls.wire.List.Insts.CoreCloneClone T

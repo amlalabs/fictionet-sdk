@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.buffers_Buffers
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,44 +41,5 @@ def socket.Way.new
   | none => ok none
   | some buffers =>
     ok (some { buffers, sealed := false, ended := false, failed := false })
-
-/-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::Way<B, N>}::clear]: loop body 0:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
-@[rust_loop_body]
-def socket.Way.clear_loop.body
-  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : socket.Way B N) :
-  Result (ControlFlow (socket.Way B N) ((buffers.Buffers B N) × Bool × Bool
-    × Bool))
-  := do
-  let (o, b) ← buffers.Buffers.pop coreconvertAsRefBSliceU8Inst self.buffers
-  let b1 := core.option.Option.is_some o
-  if b1
-  then ok (cont { self with buffers := b })
-  else ok (done (b, self.sealed, self.ended, self.failed))
-
-/-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::Way<B, N>}::clear]: loop 0:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
-@[rust_loop]
-def socket.Way.clear_loop
-  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : socket.Way B N) :
-  Result ((buffers.Buffers B N) × Bool × Bool × Bool)
-  := do
-  loop
-    (fun self1 => socket.Way.clear_loop.body coreconvertAsRefBSliceU8Inst
-      self1)
-    self
-
-/-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::Way<B, N>}::clear]:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
-def socket.Way.clear
-  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : socket.Way B N) :
-  Result (socket.Way B N)
-  := do
-  let (b, b1, b2, b3) ←
-    socket.Way.clear_loop coreconvertAsRefBSliceU8Inst self
-  ok { buffers := b, sealed := b1, ended := b2, failed := b3 }
 
 end fictionet_interface_byte_stream

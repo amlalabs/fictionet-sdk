@@ -1,5 +1,6 @@
 import StackProofs.Top.Driven.IfaceChain
 import StackProofs.Effect.Tx.PrepareLower
+import FictionetStack.Groups.Upper
 
 /-! # The stack's lower preparation and the full four-layer `Chain` preparation -/
 

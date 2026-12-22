@@ -5,9 +5,10 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_wire_Writer
+public import FictionetProtoTls.Groups.tls_wire_Writer_vector
 public import FictionetProtoTls.Groups.tls_Extensions
-public import FictionetProtoTls.Groups.tls_Extensions_entry
-@[expose] public section
+public import FictionetProtoTls.Groups.tls_Extensions_impl_entries_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.memory_REASSEMBLED6
 public import FictionetLayerIp.Groups.memory_emtu_r
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

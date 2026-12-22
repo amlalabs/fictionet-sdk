@@ -6,6 +6,7 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetCore.Groups.layer_Turn
+public import FictionetCore.Groups.layer_Pair
 public import FictionetCore.Groups.layer_Either
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_header
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerHoldsEither_release
@@ -13,7 +14,7 @@ public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesACla
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_held_refused
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_held
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_refused
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -99,7 +100,7 @@ def
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Takes<'a, Clause2_Below, fictionet_core::layer::Either<Clause2_Above, Clause0_Above>, fictionet_core::layer::PairRefusal<Clause2_Below, Clause2_Refusal>, fictionet_core::layer::Either<Clause2_UpperRefusal, Clause0_UpperRefusal>, fictionet_core::layer::Either<Clause2_Clause0_Request, Clause1_Request>, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, fictionet_core::layer::Either<Clause2_Clause1_Answer, Clause0_Clause1_Answer>> for fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither
   {A : Type _} {B : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :

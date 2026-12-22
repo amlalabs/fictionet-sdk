@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Rules.Insert
+import all FictionetEngineHttp1.Groups.connection_Rules_send_request
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.send_request` -/

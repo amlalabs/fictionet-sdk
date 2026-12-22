@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
+import FictionetLayerTcp.Groups.Tcp_deferred_chosen
 
 /-! # `Tcp::deferred_chosen`, the one place proofs read it
 

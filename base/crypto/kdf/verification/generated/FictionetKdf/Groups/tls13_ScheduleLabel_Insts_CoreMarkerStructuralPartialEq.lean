@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetKdf.Groups.tls13_ScheduleLabel
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::tls13::{impl core::marker::StructuralPartialEq for fictionet_kdf::tls13::ScheduleLabel}]
     Source: 'base/crypto/kdf/src/tls13.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls13.ScheduleLabel.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls13.ScheduleLabel := {
 }

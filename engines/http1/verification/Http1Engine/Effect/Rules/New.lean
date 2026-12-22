@@ -1,5 +1,6 @@
 module
 public import FictionetEngineHttp1
+import all FictionetEngineHttp1.Groups.connection_Rules
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.new` -/

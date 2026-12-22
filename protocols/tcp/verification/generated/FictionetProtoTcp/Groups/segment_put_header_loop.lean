@@ -5,7 +5,7 @@ public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_put32
 public import FictionetProtoTcp.Groups.segment_put64
 public import FictionetProtoTcp.Groups.segment_put_options_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

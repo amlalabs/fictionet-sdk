@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Outcome_Insts_CoreCmpPartialEqOutcome_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def responder.Outcome.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Outcome}]
     Source: 'engines/dns/src/responder.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.Outcome.Insts.CoreCmpEq : core.cmp.Eq responder.Outcome := {
   partialEqInst := responder.Outcome.Insts.CoreCmpPartialEqOutcome
   assert_fields_are_eq :=

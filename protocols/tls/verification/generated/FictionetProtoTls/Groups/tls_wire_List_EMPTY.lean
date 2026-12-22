@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoTls.Groups.tls_wire_List
 public import FictionetProtoTls.Groups.tls_wire_List_new
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

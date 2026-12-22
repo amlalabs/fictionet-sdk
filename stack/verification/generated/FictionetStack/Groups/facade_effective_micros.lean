@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.clock_micros_to_ms
-public import FictionetStack.Groups.facade_MAX_INSTANT_MICROS
-@[expose] public section
+public import FictionetStack.Groups.facade_ms_to_micros
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

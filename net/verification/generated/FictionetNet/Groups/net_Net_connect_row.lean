@@ -3,18 +3,20 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_SocketSet_remove_tcp
 public import FictionetStack.Groups.sockets_SocketSet_tcp_mut
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
-public import FictionetStack.Groups.sockets_tcp_calls_bad_remote
-public import FictionetStack.Groups.sockets_tcp_millis_or_far
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
+public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
 public import FictionetNet.Groups.iface_InterfaceOf_context
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromConnectError_from
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromOptionsError_from
 public import FictionetNet.Groups.net_handles_TcpStream
 public import FictionetNet.Groups.net_Net
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

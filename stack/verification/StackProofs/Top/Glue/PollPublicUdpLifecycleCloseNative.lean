@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemove
 import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
+import FictionetStack.Groups.sockets_SocketSet_remove_udp
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_close
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage

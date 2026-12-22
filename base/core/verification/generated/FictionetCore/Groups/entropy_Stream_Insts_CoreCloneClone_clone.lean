@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_Generator
 public import FictionetCore.Groups.entropy_Stream
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def entropy.Stream.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<G>}]
     Source: 'base/core/src/entropy.rs' -/
-@[reducible]
+@[expose, reducible]
 def entropy.Stream.Insts.CoreCloneClone {G : Type _} (GeneratorInst :
   entropy.Generator G) : core.clone.Clone (entropy.Stream G) := {
   clone := entropy.Stream.Insts.CoreCloneClone.clone GeneratorInst

@@ -1,6 +1,7 @@
 import FictionetProtoUdpCounted.datagram_transmitted
 import FictionetProtoUdpCounted.datagram_verify
 import CodecWork.Blocks
+import FictionetProtoUdpCounted.datagram_seal
 
 /-! # The work of sealing and verifying a UDP datagram
 

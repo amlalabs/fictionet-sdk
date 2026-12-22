@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Address
 public import FictionetEngineDns.Groups.table_AddressOf
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ structure table.Test (Self : Type _) (T : Type _) where
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Address> for fictionet_engine_dns::table::AddressOf}]
     Source: 'engines/dns/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress : table.Test
   table.AddressOf Address := {
   test := table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress.test

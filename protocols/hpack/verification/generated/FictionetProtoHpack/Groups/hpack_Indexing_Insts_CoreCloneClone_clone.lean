@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.hpack_Indexing
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def hpack.Indexing.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Indexing}]
     Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def hpack.Indexing.Insts.CoreCloneClone : core.clone.Clone hpack.Indexing := {
   clone := hpack.Indexing.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Indexing}]
     Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def hpack.Indexing.Insts.CoreMarkerCopy : core.marker.Copy hpack.Indexing := {
   cloneInst := hpack.Indexing.Insts.CoreCloneClone
 }

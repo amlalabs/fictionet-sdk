@@ -2,14 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_vector
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_vector_size
 public import FictionetProtoTls.Groups.tls_ServerEcdhParameters
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +38,7 @@ def tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone : core.clone.Clone
   tls.ServerEcdhePskKeyExchange := {
   clone := tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone.clone
@@ -52,7 +46,7 @@ def tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.ServerEcdhePskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ServerEcdhePskKeyExchange := {
   cloneInst := tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone
@@ -60,148 +54,9 @@ def tls.ServerEcdhePskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.ServerEcdhePskKeyExchange.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.ServerEcdhePskKeyExchange := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ServerEcdhePskKeyExchange> for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.ServerEcdhePskKeyExchange.Insts.CoreCmpPartialEqServerEcdhePskKeyExchange.eq
-  (self : tls.ServerEcdhePskKeyExchange)
-  (other : tls.ServerEcdhePskKeyExchange) :
-  Result Bool
-  := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.identity_hint
-      other.identity_hint
-  if b
-  then
-    tls.ServerEcdhParameters.Insts.CoreCmpPartialEqServerEcdhParameters.eq
-      self.parameters other.parameters
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ServerEcdhePskKeyExchange> for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def
-  tls.ServerEcdhePskKeyExchange.Insts.CoreCmpPartialEqServerEcdhePskKeyExchange
-  : core.cmp.PartialEq tls.ServerEcdhePskKeyExchange
-  tls.ServerEcdhePskKeyExchange := {
-  eq :=
-    tls.ServerEcdhePskKeyExchange.Insts.CoreCmpPartialEqServerEcdhePskKeyExchange.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerEcdhePskKeyExchange.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.ServerEcdhePskKeyExchange) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerEcdhePskKeyExchange.Insts.CoreCmpEq : core.cmp.Eq
-  tls.ServerEcdhePskKeyExchange := {
-  partialEqInst :=
-    tls.ServerEcdhePskKeyExchange.Insts.CoreCmpPartialEqServerEcdhePskKeyExchange
-  assert_fields_are_eq :=
-    tls.ServerEcdhePskKeyExchange.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerEcdhePskKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.ServerEcdhePskKeyExchange) : Result Std.Usize := do
-  let i ← tls.vector_size self.identity_hint 2#usize
-  let i1 ←
-    tls.ServerEcdhParameters.Insts.Fictionet_proto_tlsTlsWireWire.size
-      self.parameters
-  ok (core.num.Usize.saturating_add i i1)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerEcdhePskKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.ServerEcdhePskKeyExchange) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, vector_back) ←
-    tls.wire.Writer.vector writer bytes self.identity_hint 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, writer2, write_to_back) ←
-      tls.ServerEcdhParameters.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-        self.parameters bytes writer1
-    let back :=
-      fun writer3 =>
-        {
-          writer
-            with
-            out :=
-              (vector_back
-                { writer1 with out := (write_to_back writer3).out }).out
-        }
-    ok (r1, writer2, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back := fun writer2 => { writer with out := (vector_back writer2).out }
-    ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.ServerEcdhePskKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.ServerEcdhePskKeyExchange tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.wire.Reader.vector reader 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ←
-      tls.ServerEcdhParameters.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-        reader1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { identity_hint := val, parameters := val1 },
-        reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.ServerEcdhePskKeyExchange (core.convert.FromSame tls.Error)
-          residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.ServerEcdhePskKeyExchange (core.convert.FromSame tls.Error)
-        residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerEcdhePskKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire :
-  tls.wire.Wire tls.ServerEcdhePskKeyExchange := {
-  read_from :=
-    tls.ServerEcdhePskKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.ServerEcdhePskKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size :=
-    tls.ServerEcdhePskKeyExchange.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

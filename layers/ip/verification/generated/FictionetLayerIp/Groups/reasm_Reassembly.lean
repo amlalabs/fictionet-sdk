@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Retry
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -90,7 +90,7 @@ def Ip.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Ip.Insts.CoreCloneClone {M : Type _} {Clause0_Addresses4 : Type _}
   {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
   Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}

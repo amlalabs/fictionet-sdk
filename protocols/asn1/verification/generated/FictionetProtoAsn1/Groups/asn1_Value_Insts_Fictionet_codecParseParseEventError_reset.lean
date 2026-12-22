@@ -4,10 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Event
-public import FictionetProtoAsn1.Groups.asn1_Open
+public import FictionetProtoAsn1.Groups.asn1_Value
+public import FictionetProtoAsn1.Groups.asn1_Value_new
+public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseParseEventError_next
+public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseParseEventError_end
 public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseParseEventError_show
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +38,7 @@ def asn1.Value.Insts.Fictionet_codecParseParseEventError.reset
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Event, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Value<U, O>}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Value.Insts.Fictionet_codecParseParseEventError (U : Std.U32) (O :
   Bool) : fictionet_codec.parse.Parse (asn1.Value U O) asn1.Event asn1.Error
   := {

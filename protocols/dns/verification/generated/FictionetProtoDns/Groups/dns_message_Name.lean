@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +34,7 @@ def dns_message.Name.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Name}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Name.Insts.CoreCloneClone : core.clone.Clone dns_message.Name
   := {
   clone := dns_message.Name.Insts.CoreCloneClone.clone
@@ -43,7 +42,7 @@ def dns_message.Name.Insts.CoreCloneClone : core.clone.Clone dns_message.Name
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::Copy for fictionet_proto_dns::dns_message::Name}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Name.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Name
   := {
   cloneInst := dns_message.Name.Insts.CoreCloneClone
@@ -51,39 +50,9 @@ def dns_message.Name.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Name
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Name}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Name.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_message.Name := {
-}
-
-/-- [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Name> for fictionet_proto_dns::dns_message::Name}::eq]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Name.Insts.CoreCmpPartialEqName.eq
-  (self : dns_message.Name) (other : dns_message.Name) : Result Bool := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.wire other.wire
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Name> for fictionet_proto_dns::dns_message::Name}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq
-  dns_message.Name dns_message.Name := {
-  eq := dns_message.Name.Insts.CoreCmpPartialEqName.eq
-}
-
-/-- [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::Name}::assert_fields_are_eq]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Name.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : dns_message.Name) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::Name}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Name.Insts.CoreCmpEq : core.cmp.Eq dns_message.Name := {
-  partialEqInst := dns_message.Name.Insts.CoreCmpPartialEqName
-  assert_fields_are_eq := dns_message.Name.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_dns

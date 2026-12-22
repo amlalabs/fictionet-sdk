@@ -3,17 +3,12 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
 public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
 public import FictionetProtoHttp1.Groups.http1_field_Member
-public import FictionetProtoHttp1.Groups.http1_field_list_loop
-public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_Headers
-public import FictionetProtoHttp1.Groups.http1_send_Find
 public import FictionetProtoHttp1.Groups.http1_send_end_to_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -54,7 +49,7 @@ def http1.send.EndToEnd.Insts.Fictionet_proto_http1Http1FieldMember.member
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::EndToEnd<'_0, K>}]
     Source: 'protocols/http1/src/http1/send.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.send.EndToEnd.Insts.Fictionet_proto_http1Http1FieldMember {K :
   Type _} (KnowledgeInst : http1.send.Knowledge K) : http1.field.Member
   (http1.send.EndToEnd K) := {
@@ -62,33 +57,5 @@ def http1.send.EndToEnd.Insts.Fictionet_proto_http1Http1FieldMember {K :
     http1.send.EndToEnd.Insts.Fictionet_proto_http1Http1FieldMember.member
     KnowledgeInst
 }
-
-/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::option_end_to_end]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.Headers.option_end_to_end
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K)
-  (self : http1.send.Headers) (k : K) :
-  Result Bool
-  := do
-  let first ← http1.head.first_of self.section http1.field.CONNECTION
-  if first = 0#usize
-  then ok false
-  else
-    let (valid, find) ←
-      http1.field.list
-        (http1.send.EndToEnd.Insts.Fictionet_proto_http1Http1FieldMember
-        KnowledgeInst) self.bytes self.rows first { k, found := false } false
-    ok (valid && find.found)
-
-/-- [fictionet_proto_http1::http1::send::connection_options]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.connection_options
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (head : http1.send.Headers) :
-  Result Bool
-  := do
-  let b ← http1.send.connection_fields KnowledgeInst k head head
-  let b1 ← http1.send.Headers.option_end_to_end KnowledgeInst head k
-  ok (b && (¬ b1))
 
 end fictionet_proto_http1

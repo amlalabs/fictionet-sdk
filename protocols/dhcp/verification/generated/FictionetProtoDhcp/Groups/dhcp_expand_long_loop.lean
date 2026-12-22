@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
-public import FictionetProtoDhcp.Groups.dhcp_split_item_alloc
-public import FictionetProtoDhcp.Groups.dhcp_DpWin
-public import FictionetProtoDhcp.Groups.dhcp_greedy_fill_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -77,7 +74,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::expand_long]:
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.expand_long
   (options : Slice dhcp.OptionEntry) (rem_f : Std.Usize) (rem_s : Std.Usize)
   (alloc_f : Array Std.U8 256#usize) (alloc_s : Array Std.U8 256#usize) :
@@ -85,40 +82,5 @@ def dhcp.expand_long
     256#usize))
   := do
   dhcp.expand_long_loop options rem_f rem_s alloc_f alloc_s 0#usize
-
-/-- [fictionet_proto_dhcp::dhcp::finish_alloc]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-def dhcp.finish_alloc
-  (options : Slice dhcp.OptionEntry) (skip : Std.Usize) (win : dhcp.DpWin)
-  (f_cap : Std.Usize) (s_cap : Std.Usize) (alloc_f : Array Std.U8 256#usize)
-  (alloc_s : Array Std.U8 256#usize) :
-  Result ((Array Std.U8 256#usize) × (Array Std.U8 256#usize))
-  := do
-  let rem_f ← f_cap - win.f
-  let rem_s ← s_cap - win.s
-  let i := Slice.len options
-  let (alloc_f1, alloc_s1, rem_f1, rem_s1) ←
-    if skip < i
-    then
-      do
-      let oe ← Slice.index_usize options skip
-      let o ←
-        dhcp.split_item_alloc oe.len rem_f rem_s (win.ef = 1#usize) (
-          win.es = 1#usize)
-      match o with
-      | none => ok (alloc_f, alloc_s, rem_f, rem_s)
-      | some p =>
-        let (bf, bs) := p
-        let i1 ← lift (UScalar.cast .U8 bf)
-        let a ← Array.update alloc_f skip i1
-        let i2 ← lift (UScalar.cast .U8 bs)
-        let a1 ← Array.update alloc_s skip i2
-        let rem_f2 ← rem_f - bf
-        let rem_s2 ← rem_s - bs
-        ok (a, a1, rem_f2, rem_s2)
-    else ok (alloc_f, alloc_s, rem_f, rem_s)
-  let (rem_f2, rem_s2, alloc_f2, alloc_s2) ←
-    dhcp.expand_long options rem_f1 rem_s1 alloc_f1 alloc_s1
-  dhcp.greedy_fill options rem_f2 rem_s2 alloc_f2 alloc_s2
 
 end fictionet_proto_dhcp

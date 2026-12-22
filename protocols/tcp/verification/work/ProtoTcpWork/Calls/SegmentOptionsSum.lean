@@ -1,5 +1,6 @@
 import ProtoTcpWork.Calls.SegmentSackSum
 import ProtoTcpWork.Calls.SackCount
+import FictionetProtoTcpCounted.segment_options_sum
 
 /-! # Work of `segment.options_sum`
 

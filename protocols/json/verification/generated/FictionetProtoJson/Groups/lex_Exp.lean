@@ -6,8 +6,8 @@ public import FictionetProtoJson.Groups.Spelling
 public import FictionetProtoJson.Groups.lex_Magnitude
 public import FictionetProtoJson.Groups.lex_Sign
 public import FictionetProtoJson.Groups.lex_Mantissa
-public import FictionetProtoJson.Groups.lex_BINARY64_MIN_DIGITS
-@[expose] public section
+public import FictionetProtoJson.Groups.lex_check_range
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

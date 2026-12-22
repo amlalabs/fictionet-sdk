@@ -1,6 +1,11 @@
 module
 
 public import HttpsigProofs.Lemmas.SignatureWrite
+import all FictionetProtoHttpsig.Groups.signature_value_validate_derived_loop
+import all FictionetProtoHttpsig.Groups.signature_value_write_component
+import all FictionetProtoHttpsig.Groups.signature_value_write_derived
+import all FictionetProtoHttpsig.Groups.signature_value_write_path
+import all FictionetProtoHttpsig.Groups.signature_value_write_request
 
 @[expose] public section
 

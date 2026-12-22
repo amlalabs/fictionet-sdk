@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Holds
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +42,7 @@ def Link.Insts.Fictionet_coreLayerHoldsTuple.release
 
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Holds<()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Link.Insts.Fictionet_coreLayerHoldsTuple {M : Type _} {Clause0_Addresses :
   Type _} {Clause0_Neighbours : Type _} {Clause0_Own : Type _}
   {Clause0_Neighbours6 : Type _} {Clause0_Routers6 : Type _}

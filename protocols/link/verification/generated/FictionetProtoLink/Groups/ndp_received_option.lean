@@ -5,10 +5,8 @@ public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION
-public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_uses_option
-public import FictionetProtoLink.Groups.ndp_deliver_option
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -60,27 +58,5 @@ def ndp.received_option
   | ndp.NdOption.RedirectedHeader _ => ok (core.result.Result.Ok option)
   | ndp.NdOption.Mtu _ => ok (core.result.Result.Ok option)
   | ndp.NdOption.Unknown _ _ => ok (core.result.Result.Ok option)
-
-/-- [fictionet_proto_link::ndp::delivered]:
-    Source: 'protocols/link/src/ndp.rs' -/
-def ndp.delivered
-  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (receiver : Option R)
-  (header : ndp.Header) (option : ndp.NdOption) :
-  Result (core.result.Result (ndp.NdOption × Bool) ndp.Error)
-  := do
-  match receiver with
-  | none => ok (core.result.Result.Ok (option, true))
-  | some receiver1 =>
-    let r ← ndp.received_option header option
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let r1 ← ReceiverViewInst.role receiver1
-      let o ← ReceiverViewInst.configured_mtu receiver1
-      let deliver ← ndp.deliver_option header val r1 o
-      ok (core.result.Result.Ok (val, deliver))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ndp.NdOption × Bool) (core.convert.FromSame ndp.Error) residual
 
 end fictionet_proto_link

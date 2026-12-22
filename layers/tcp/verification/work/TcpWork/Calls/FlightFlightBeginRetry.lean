@@ -1,5 +1,7 @@
 import TcpWork.Calls.FlightFlightDiscardAckedGroups
 import TcpWork.Flight.FlightOversized
+import FictionetLayerTcp.Groups.flight_Flight_begin_retry
+import FictionetLayerTcpCounted.flight_Flight_begin_retry
 
 /-! # The work of `flight.Flight.begin_retry`
 

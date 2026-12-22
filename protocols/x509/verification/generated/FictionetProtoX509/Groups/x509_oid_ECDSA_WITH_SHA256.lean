@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_ECDSA_WITH_SHA256_BYTES
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -4,6 +4,8 @@ public import FictionetLayerTcp.Groups.assemble_first_hole_loop
 public import CoreProofs.Lemmas.Loop.While
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
+public import FictionetLayerTcp.Groups.assemble_Runs_first_hole
+import all FictionetLayerTcp.Groups.assemble_first_hole_loop
 
 @[expose] public section
 

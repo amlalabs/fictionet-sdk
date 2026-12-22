@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.tcp_report_of
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerTcpCounted.Tcp_pull_report_loop
 
 /-! # Rounds of `Tcp.pull_report_loop`
 

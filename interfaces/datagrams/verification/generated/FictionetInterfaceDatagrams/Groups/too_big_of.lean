@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.sixteen_loop
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage_too_big
 public import FictionetInterfaceDatagrams.Groups.TooBig
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

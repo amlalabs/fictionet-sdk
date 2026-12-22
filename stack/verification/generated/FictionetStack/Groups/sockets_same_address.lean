@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.sockets_ListenEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -50,36 +49,5 @@ def sockets.same_address
           let i ← lift (core.num.U128.from_be_bytes x)
           let i1 ← lift (core.num.U128.from_be_bytes y)
           ok (i = i1)
-
-/-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::ListenEndpoint> for fictionet_stack::sockets::ListenEndpoint}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
-    Visibility: public -/
-def sockets.ListenEndpoint.Insts.CoreCmpPartialEqListenEndpoint.eq
-  (self : sockets.ListenEndpoint) (other : sockets.ListenEndpoint) :
-  Result Bool
-  := do
-  if self.port = other.port
-  then sockets.same_address self.address other.address
-  else ok false
-
-/-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::ListenEndpoint> for fictionet_stack::sockets::ListenEndpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
-impl_def sockets.ListenEndpoint.Insts.CoreCmpPartialEqListenEndpoint :
-  core.cmp.PartialEq sockets.ListenEndpoint sockets.ListenEndpoint := {
-  eq := sockets.ListenEndpoint.Insts.CoreCmpPartialEqListenEndpoint.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    sockets.ListenEndpoint.Insts.CoreCmpPartialEqListenEndpoint
-}
-
-/-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::ListenEndpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
-impl_def sockets.ListenEndpoint.Insts.CoreCmpEq : core.cmp.Eq
-  sockets.ListenEndpoint := {
-  partialEqInst := sockets.ListenEndpoint.Insts.CoreCmpPartialEqListenEndpoint
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    sockets.ListenEndpoint.Insts.CoreCmpEq
-}
 
 end fictionet_stack

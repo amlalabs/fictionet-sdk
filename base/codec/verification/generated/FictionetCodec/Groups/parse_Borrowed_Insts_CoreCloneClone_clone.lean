@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Borrowed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def parse.Borrowed.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Borrowed<'a>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Borrowed.Insts.CoreCloneClone : core.clone.Clone parse.Borrowed := {
   clone := parse.Borrowed.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Borrowed<'a>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Borrowed.Insts.CoreMarkerCopy : core.marker.Copy parse.Borrowed := {
   cloneInst := parse.Borrowed.Insts.CoreCloneClone
 }

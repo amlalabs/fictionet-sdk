@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoModbus.Groups.modbus_ReadRange
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def modbus.ReadRange.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadRange}]
     Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
+@[expose, reducible]
 def modbus.ReadRange.Insts.CoreCloneClone : core.clone.Clone modbus.ReadRange
   := {
   clone := modbus.ReadRange.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def modbus.ReadRange.Insts.CoreCloneClone : core.clone.Clone modbus.ReadRange
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ReadRange}]
     Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
+@[expose, reducible]
 def modbus.ReadRange.Insts.CoreMarkerCopy : core.marker.Copy modbus.ReadRange
   := {
   cloneInst := modbus.ReadRange.Insts.CoreCloneClone

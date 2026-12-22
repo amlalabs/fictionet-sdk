@@ -8,7 +8,7 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_view_Udp
 public import FictionetNet.Groups.net_Net
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

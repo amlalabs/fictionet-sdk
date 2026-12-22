@@ -1,6 +1,7 @@
 module
 
 public import ByteStreamProofs.Effect.Socket.ResultBind
+import all FictionetInterfaceByteStream.Groups.socket_State_probe_recv_end
 
 @[expose] public section
 

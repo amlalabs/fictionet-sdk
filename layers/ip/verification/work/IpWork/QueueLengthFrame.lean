@@ -1,5 +1,7 @@
 import IpWork.QueueSlotLength
 import FictionetLayerIpCounted.icmp_Icmp_next
+import FictionetLayerIpCounted.icmp_Icmp_push
+import FictionetLayerIpCounted.icmp_Icmp_slot
 
 /-! # Queue length frames for successful storage runs -/
 

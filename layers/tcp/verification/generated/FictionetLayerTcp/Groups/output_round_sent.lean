@@ -2,10 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
+public import FictionetCore.Groups.rtt_Tcp_impl_rto
+public import FictionetCore.Groups.rtt_Tcp_smoothed_rtt
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.seq_max64
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

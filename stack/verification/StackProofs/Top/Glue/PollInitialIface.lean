@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollStateInvariant
 import StackProofs.Effect.Stack.IsIpMedium
 import StackProofs.Effect.Time.TotalMicros
+import FictionetStack.Groups.iface_InterfaceOf_new
 
 /-! Base-case interface and network invariants from `InterfaceOf::new` and
 `Stack::new` covering both Ethernet and bare-IP media, arbitrary initial clock,

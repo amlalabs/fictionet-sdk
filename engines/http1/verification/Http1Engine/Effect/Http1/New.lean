@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.Fits
 public import Http1Engine.Effect.Rules.New
+import all FictionetEngineHttp1.Groups.Http1_new
 @[expose] public section
 
 /-! # Effect lemma for `Http1.new` -/

@@ -3,6 +3,13 @@ module
 public import HttpsigProofs.Lemmas.SignatureBuffer
 public import SignatureBase.Unfolding
 public import FictionetProtoHttpsig.Groups.signature_value_ByteMode
+public import FictionetProtoHttpsig.Groups.signature_value_write_normalized_loop
+import all FictionetProtoHttpsig.Groups.signature_value_ByteMode
+import all FictionetProtoHttpsig.Groups.signature_value_obs_fold_end_loop
+import all FictionetProtoHttpsig.Groups.signature_value_ows
+import all FictionetProtoHttpsig.Groups.signature_value_ows_start_loop
+import all FictionetProtoHttpsig.Groups.signature_value_trim_loop
+import all FictionetProtoHttpsig.Groups.signature_value_write_normalized_loop
 
 @[expose] public section
 

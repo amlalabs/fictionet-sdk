@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.Upper
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ namespace fictionet_stack
 /-- [fictionet_stack::Upper::failed_v6]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-@[trait_default]
+@[expose, trait_default]
 def Upper.failed_v6.default
   {Self : Type _} (self : Self) (_now : Std.U64) (_hop : Std.U64) :
   Result Self

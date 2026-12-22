@@ -3,6 +3,18 @@ module
 public import HttpsigProofs.Lemmas.RoundTrip
 import all HttpsigProofs.Lemmas.MemberWrite
 import all FictionetProtoHttpsig.Groups.sf_serialize_node_at
+import FictionetProtoHttpsig.Groups.sf_serialize_emit_collection_loop
+import FictionetProtoHttpsig.Groups.sf_serialize_emit_dict_member
+import FictionetProtoHttpsig.Groups.sf_serialize_emit_inner_loop
+import FictionetProtoHttpsig.Groups.sf_serialize_emit_member
+import FictionetProtoHttpsig.Groups.sf_serialize_emit_params_loop
+import FictionetProtoHttpsig.Groups.sf_serialize_write_node
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_collection_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_dict_member
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_inner_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_member
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_params_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_node
 
 public section
 

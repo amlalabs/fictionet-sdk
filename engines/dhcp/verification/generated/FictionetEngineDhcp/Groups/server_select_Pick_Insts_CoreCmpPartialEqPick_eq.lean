@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public import FictionetEngineDhcp.Groups.server_config_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -64,7 +64,7 @@ def server.select.Pick.Insts.CoreCmpPartialEqPick.eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::select::Pick> for fictionet_engine_dhcp::server::select::Pick}]
     Source: 'engines/dhcp/src/server/select.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.select.Pick.Insts.CoreCmpPartialEqPick : core.cmp.PartialEq
   server.select.Pick server.select.Pick := {
   eq := server.select.Pick.Insts.CoreCmpPartialEqPick.eq

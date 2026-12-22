@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.tick_fits
+public import FictionetEngineDns.Groups.tick_Config_source_to_loop
 public import FictionetEngineDns.Groups.lookup_server_count
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

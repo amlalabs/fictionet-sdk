@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_reports
 import Library
+import all FictionetLayerTcp.Groups.conn_Conn_set_reports
 
 /-! # `Conn::set_reports`, the one place proofs read it
 

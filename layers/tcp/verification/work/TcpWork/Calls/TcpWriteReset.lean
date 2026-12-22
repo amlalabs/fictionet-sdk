@@ -1,6 +1,7 @@
 import TcpWork.Calls.EmptySlice
 import ProtoTcpWork.Calls.SegmentWrite
 import FictionetLayerTcpCounted.Tcp_take_owed
+import FictionetLayerTcpCounted.Tcp_write_reset
 
 /-! # Work of `Tcp.write_reset`
 

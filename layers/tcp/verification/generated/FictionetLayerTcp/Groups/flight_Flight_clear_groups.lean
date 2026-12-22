@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
-public import FictionetLayerTcp.Groups.flight_Flight_cancel_retry
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,19 +26,5 @@ def flight.Flight.clear_groups
   ok
     { self with len := 0#usize, tail := { self.tail with packet_len := 0#u64 }
     }
-
-/-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::Flight<E>}::clear]:
-    Source: 'layers/tcp/src/flight.rs'
-    Visibility: public -/
-def flight.Flight.clear
-  {E : Type _} (self : flight.Flight E) : Result (flight.Flight E) := do
-  let b := core.option.Option.is_some self.arena
-  let i ← if b
-            then ok core.num.Usize.MAX
-            else ok 0#usize
-  let self1 ←
-    flight.Flight.clear_groups { self with capacity := i, head := 0#usize }
-  let self2 ← flight.Flight.cancel_retry self1
-  ok { self2 with fin_packet_len := 0#u64 }
 
 end fictionet_layer_tcp

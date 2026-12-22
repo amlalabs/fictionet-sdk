@@ -3,6 +3,28 @@ module
 public import FictionetCore
 public import Table
 public import ByteStream
+import all FictionetCore.Groups.byte_stream_Credit
+import all FictionetCore.Groups.byte_stream_Credit_Insts_CoreCmpEq_assert_fields_are_eq
+import all FictionetCore.Groups.byte_stream_Credit_Insts_CoreCmpPartialEqCredit_eq
+import all FictionetCore.Groups.byte_stream_Credit_allows
+import all FictionetCore.Groups.byte_stream_Credit_available
+import all FictionetCore.Groups.byte_stream_Credit_awaits_positive
+import all FictionetCore.Groups.byte_stream_Credit_charge
+import all FictionetCore.Groups.byte_stream_Credit_charge_stream
+import all FictionetCore.Groups.byte_stream_Credit_charge_to
+import all FictionetCore.Groups.byte_stream_Credit_exceeded_by
+import all FictionetCore.Groups.byte_stream_Credit_grant
+import all FictionetCore.Groups.byte_stream_Credit_impl_limit
+import all FictionetCore.Groups.byte_stream_Credit_impl_used
+import all FictionetCore.Groups.byte_stream_Credit_may_send
+import all FictionetCore.Groups.byte_stream_Credit_new
+import all FictionetCore.Groups.byte_stream_Credit_raise
+import all FictionetCore.Groups.byte_stream_Credit_set_limit
+import all FictionetCore.Groups.byte_stream_Credit_shift
+import all FictionetCore.Groups.byte_stream_Credit_usable
+import all FictionetCore.Groups.byte_stream_Credit_violated
+import all FictionetCore.Groups.byte_stream_EmptyEndStream
+import all FictionetCore.Groups.byte_stream_EmptyEndStream_Insts_CoreCmpPartialEqEmptyEndStream_eq
 
 @[expose] public section
 
@@ -41,7 +63,7 @@ theorem word_bound (x : U64) : x.val ≤ 18446744073709551615 := by scalar_tac
 
 /-! ## Derived functions -/
 
-theorem clone_spec (c : byte_stream.Credit) : byte_stream.Credit.Insts.CoreCloneClone.clone c = ok c := rfl
+theorem clone_spec (c : byte_stream.Credit) : byte_stream.Credit.Insts.CoreCloneClone.clone c = ok c := by rfl
 
 theorem eq_spec (a b : byte_stream.Credit) :
     byte_stream.Credit.Insts.CoreCmpPartialEqCredit.eq a b = ok (decide (view a = view b)) := by
@@ -53,10 +75,10 @@ theorem eq_spec (a b : byte_stream.Credit) :
   by_cases hl : al = bl <;> by_cases hu : au = bu <;> simp [view, hl, hu, ← hl', ← hu']
 
 theorem assert_fields_are_eq_spec (c : byte_stream.Credit) :
-    byte_stream.Credit.Insts.CoreCmpEq.assert_fields_are_eq c = ok () := rfl
+    byte_stream.Credit.Insts.CoreCmpEq.assert_fields_are_eq c = ok () := by rfl
 
 theorem reading_clone_spec (r : byte_stream.EmptyEndStream) :
-    byte_stream.EmptyEndStream.Insts.CoreCloneClone.clone r = ok r := rfl
+    byte_stream.EmptyEndStream.Insts.CoreCloneClone.clone r = ok r := by rfl
 
 theorem reading_eq_spec (a b : byte_stream.EmptyEndStream) :
     byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream.eq a b = ok (decide (reading a = reading b)) := by
@@ -65,11 +87,11 @@ theorem reading_eq_spec (a b : byte_stream.EmptyEndStream) :
 
 /-! ## One theorem per translated function -/
 
-theorem new_spec (limit : I64) : byte_stream.Credit.new limit = ok ⟨limit, 0#u64⟩ := rfl
+theorem new_spec (limit : I64) : byte_stream.Credit.new limit = ok ⟨limit, 0#u64⟩ := by rfl
 
-theorem limit_spec (c : byte_stream.Credit) : byte_stream.Credit.impl.limit c = ok c.limit := rfl
+theorem limit_spec (c : byte_stream.Credit) : byte_stream.Credit.impl.limit c = ok c.limit := by rfl
 
-theorem used_spec (c : byte_stream.Credit) : byte_stream.Credit.impl.used c = ok c.used := rfl
+theorem used_spec (c : byte_stream.Credit) : byte_stream.Credit.impl.used c = ok c.used := by rfl
 
 theorem available_spec (c : byte_stream.Credit) :
     ∃ a, byte_stream.Credit.available c = ok a ∧ a.val = (view c).available := by

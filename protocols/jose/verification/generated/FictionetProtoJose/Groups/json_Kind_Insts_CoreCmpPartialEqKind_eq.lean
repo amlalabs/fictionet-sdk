@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJose.Groups.json_Kind
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def json.Kind.Insts.CoreCmpPartialEqKind.eq
 
 /-- Trait implementation: [fictionet_proto_jose::json::{impl core::cmp::PartialEq<fictionet_proto_jose::json::Kind> for fictionet_proto_jose::json::Kind}]
     Source: 'protocols/jose/src/json.rs' -/
-@[reducible]
+@[expose, reducible]
 def json.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq json.Kind
   json.Kind := {
   eq := json.Kind.Insts.CoreCmpPartialEqKind.eq

@@ -4,6 +4,9 @@ public import FictionetProtoUdp.Groups.datagram_quad_be
 public import ProtoUdp.Effect.PseudoSum
 public import CodecMeaning.Effect.InternetOfTotal
 import Library
+public import FictionetProtoUdp.Groups.datagram_begin
+public import FictionetProtoUdp.Groups.datagram_pseudo_sum
+import all FictionetProtoUdp.Groups.datagram_begin
 
 /-! # `datagram::begin`, the one place proofs read it
 

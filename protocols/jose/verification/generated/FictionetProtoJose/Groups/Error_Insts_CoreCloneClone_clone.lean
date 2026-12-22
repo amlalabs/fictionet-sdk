@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJose.Groups.Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +27,14 @@ def Error.Insts.CoreCloneClone.clone (self : Error) : Result Error := do
 
 /-- Trait implementation: [fictionet_proto_jose::{impl core::clone::Clone for fictionet_proto_jose::Error}]
     Source: 'protocols/jose/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Error.Insts.CoreCloneClone : core.clone.Clone Error := {
   clone := Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::{impl core::marker::Copy for fictionet_proto_jose::Error}]
     Source: 'protocols/jose/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Error.Insts.CoreMarkerCopy : core.marker.Copy Error := {
   cloneInst := Error.Insts.CoreCloneClone
 }

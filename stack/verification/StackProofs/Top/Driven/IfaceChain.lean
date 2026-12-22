@@ -11,6 +11,7 @@ import FictionetLayerUdp.Groups.PROTOCOL
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_574c2b8d3bf1093c
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLearnsTooBig_learned
 import FictionetLayerTcp.Groups.PROTOCOL
+import FictionetInterfaceDatagrams.Groups.Up_Insts_Fictionet_coreLayerRouted_protocol
 
 /-! # The four stack layers as core's joins: the transport `Pair` over the Link/IP `Chain` -/
 

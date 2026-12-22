@@ -7,7 +7,7 @@ public import FictionetProtoIp.Groups.ipv6_FRAGMENT
 public import FictionetProtoIp.Groups.ipv6_AH
 public import FictionetProtoIp.Groups.ipv6_DESTINATION
 public import FictionetProtoIp.Groups.ipv6_extension_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,7 +56,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_ip::ipv6::fragment_follows]:
     Source: 'protocols/ip/src/ipv6.rs' -/
-@[reducible]
+@[expose, reducible]
 def ipv6.fragment_follows
   (p : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) («end» : Std.Usize)
   :

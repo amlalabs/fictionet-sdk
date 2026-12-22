@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ethernet_Tag
+public import FictionetProtoLink.Groups.ethernet_Tag_Insts_Fictionet_pzFromBytes_read_from_prefix
 public import FictionetProtoLink.Groups.ethernet_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

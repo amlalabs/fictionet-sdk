@@ -1,5 +1,6 @@
 import FictionetProtoDhcp.Groups.dhcp_Message
 import DhcpEngine.Effect.Dhcp.FromClient
+import FictionetProtoDhcp.Groups.dhcp_Message_direction_ok
 
 /-! # `dhcp::Message::direction_ok`, the one place DHCP engine proofs read it
 

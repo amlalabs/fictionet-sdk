@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetCore.Groups.layer_Header_Insts_CoreCmpPartialEqHeader_eq
-@[expose] public section
+public import FictionetCore.Groups.layer_Sending_Insts_CoreCmpPartialEqSending_eq
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def layer.Sending.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Sending<R, F>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Sending.Insts.CoreCmpEq {R : Type _} {F : Type _} (corecmpEqInst :
   core.cmp.Eq R) (corecmpEqInst1 : core.cmp.Eq F) : core.cmp.Eq (layer.Sending
   R F) := {

@@ -2,6 +2,7 @@ module
 
 public import FictionetCodec.Groups.checksum_le_word
 import Library
+import all FictionetCodec.Groups.checksum_le_word
 
 /-! # `checksum::le_word`, the one place proofs read it
 

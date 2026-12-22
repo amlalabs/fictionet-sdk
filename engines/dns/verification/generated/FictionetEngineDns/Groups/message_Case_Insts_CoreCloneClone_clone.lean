@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.message_Case
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def message.Case.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dns::message::{impl core::clone::Clone for fictionet_engine_dns::message::Case}]
     Source: 'engines/dns/src/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def message.Case.Insts.CoreCloneClone : core.clone.Clone message.Case := {
   clone := message.Case.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::message::{impl core::marker::Copy for fictionet_engine_dns::message::Case}]
     Source: 'engines/dns/src/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def message.Case.Insts.CoreMarkerCopy : core.marker.Copy message.Case := {
   cloneInst := message.Case.Insts.CoreCloneClone
 }

@@ -3,9 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_UNKNOWN
 public import FictionetLayerIp.Groups.reasm_HEAD
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,41 +43,5 @@ def reasm.Reassembly.base
   := do
   let i ← reasm.slot_bytes self.data_max
   «at» * i
-
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::unit]:
-    Source: 'layers/ip/src/reasm.rs'
-    Visibility: public -/
-def reasm.Reassembly.unit
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) :
-  Result (Slice Std.U8)
-  := do
-  let s ←
-    memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots
-  let slot ← Slice.index_usize s «at»
-  let i ← reasm.Reassembly.base memoryMemoryInst self «at»
-  let i1 ← i + reasm.HEAD
-  let start ← i1 - slot.head
-  let length ←
-    if slot.total = reasm.UNKNOWN
-    then ok slot.reach
-    else ok slot.total
-  let s1 ←
-    memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref
-      self.memory
-  let i2 ← i + reasm.HEAD
-  let i3 ← i2 + length
-  core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-    Std.U8) s1 { start, «end» := i3 }
 
 end fictionet_layer_ip

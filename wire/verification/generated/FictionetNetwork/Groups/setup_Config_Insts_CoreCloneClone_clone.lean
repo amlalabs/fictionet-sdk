@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetNetwork.Groups.Due
 public import FictionetNetwork.Groups.lookup_Routing
 public import FictionetNetwork.Groups.lookup_Routing_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -52,7 +52,7 @@ def setup.Config.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::clone::Clone for fictionet_network::setup::Config<M, Clause1_Packet, Clause1_Links, Clause1_Gateways, Clause1_Routes, Clause1_Nodes, Clause1_Rows, Clause1_Lanes, Clause1_Order, Clause1_Places, Clause1_Times>}]
     Source: 'wire/src/setup.rs' -/
-@[reducible]
+@[expose, reducible]
 def setup.Config.Insts.CoreCloneClone {M : Type _} {Clause1_Packet : Type _}
   {Clause1_Links : Type _} {Clause1_Gateways : Type _} {Clause1_Routes :
   Type _} {Clause1_Nodes : Type _} {Clause1_Rows : Type _} {Clause1_Lanes :

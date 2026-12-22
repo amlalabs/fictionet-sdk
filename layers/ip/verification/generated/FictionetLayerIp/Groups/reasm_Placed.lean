@@ -5,9 +5,9 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
-public import FictionetLayerIp.Groups.reasm_any_marked_tail_loop
+public import FictionetLayerIp.Groups.reasm_any_marked_loop
 public import FictionetLayerIp.Groups.reasm_Overlaps
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

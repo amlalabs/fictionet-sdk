@@ -5,15 +5,20 @@ public import FictionetCodec.Groups.parse_Span_is_empty
 public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_wire_Writer
+public import FictionetProtoQuic.Groups.quic_wire_Writer_span
+public import FictionetProtoQuic.Groups.quic_wire_Writer_byte
 public import FictionetProtoQuic.Groups.quic_wire_List_write_to_loop
 public import FictionetProtoQuic.Groups.quic_MAX_CID_LEN
 public import FictionetProtoQuic.Groups.quic_RETRY_TAG_LEN
-public import FictionetProtoQuic.Groups.quic_Version
-public import FictionetProtoQuic.Groups.quic_LongFields
-public import FictionetProtoQuic.Groups.quic_PacketNumber
+public import FictionetProtoQuic.Groups.quic_Version_Insts_Fictionet_proto_quicQuicWireWire_read_from
+public import FictionetProtoQuic.Groups.quic_LongFields_Insts_Fictionet_proto_quicQuicWireWire_write_to
+public import FictionetProtoQuic.Groups.quic_PacketNumber_valid
+public import FictionetProtoQuic.Groups.quic_PacketNumber_write_to
+public import FictionetProtoQuic.Groups.quic_Packet
 public import FictionetProtoQuic.Groups.quic_PacketKind
+public import FictionetProtoQuic.Groups.quic_first_long
 public import FictionetProtoQuic.Groups.quic_short_flags
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

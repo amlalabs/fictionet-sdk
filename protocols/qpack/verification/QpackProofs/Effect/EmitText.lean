@@ -1,6 +1,13 @@
 module
 
 public import QpackProofs.Effect.Emit
+import all FictionetCodec.Groups.emit_PutBytes_new
+import all FictionetCodec.Groups.parse_Seq_new
+import all FictionetCodec.Groups.parse_Span_of
+import all FictionetProtoQpack.Groups.qpack_huffman_bit
+import all FictionetProtoQpack.Groups.qpack_put_literal
+import all FictionetProtoQpack.Groups.qpack_put_text
+import all FictionetProtoQpack.Groups.qpack_text_in
 
 @[expose] public section
 

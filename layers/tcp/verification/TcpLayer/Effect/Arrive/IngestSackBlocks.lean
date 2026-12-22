@@ -3,6 +3,7 @@ import CoreProofs.Lemmas.Loop.For
 import Library
 import TcpLayer.Effect.Arrive.EpRoundCheck
 import TcpLayer.Effect.Seq.Max64
+import FictionetLayerTcp.Groups.arrive_Conn_ingest_sack_blocks_loop
 
 /-! # `Conn::ingest_sack_blocks`, the one place proofs read it
 

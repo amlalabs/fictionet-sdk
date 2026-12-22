@@ -4,25 +4,21 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.PathNotice
-public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfacePackets.Groups.Taken
-public import FictionetProtoIp.Groups.icmp_NextHopMtu
-public import FictionetProtoIp.Groups.ipv6_Receiver
+public import FictionetProtoIp.Groups.icmp_Message
+public import FictionetProtoIp.Groups.ipv6_Receiver_Insts_Fictionet_proto_ipIpv6Recognizes_option
 public import FictionetProtoIp.Groups.ipv6_Tail
-public import FictionetProtoIp.Groups.ipv6_extension
+public import FictionetProtoIp.Groups.ipv6_decode
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
-public import FictionetLayerIp.Groups.Host_tick
-public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
+public import FictionetLayerIp.Groups.v6_quoted
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
-public import FictionetLayerIp.Groups.v6_transport
 public import FictionetLayerIp.Groups.v6_echo
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -258,66 +254,5 @@ def v6.icmp
     | fictionet_proto_ip.ipv6.Tail.Fragment _ =>
       ok (fictionet_core.layer.Arrival.Done, host)
   | core.result.Result.Err _ => ok (fictionet_core.layer.Arrival.Done, host)
-
-/-- [fictionet_layer_ip::v6::deliver]:
-    Source: 'layers/ip/src/v6.rs' -/
-def v6.deliver
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (h : fictionet_proto_ip.ipv6.Packet)
-  (link : fictionet_interface_packets.LinkCast) (fragments : Bool)
-  (d : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-    fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-    Clause0_PathMtu6))
-  := do
-  match h.tail with
-  | fictionet_proto_ip.ipv6.Tail.Upper protocol «at» =>
-    let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-    if h.end > i
-    then ok (fictionet_core.layer.Arrival.Done, host)
-    else
-      if protocol = v6.ICMP6
-      then
-        let i1 := Slice.len d
-        let asks ←
-          if «at» < i1
-          then do
-               let i2 ← Slice.index_usize d «at»
-               ok (i2 = 128#u8)
-          else ok false
-        if asks && (host.icmp.len >= host.icmp.count)
-        then
-          let host1 ← Host.settle_owed memoryMemoryInst host now
-          if host1.icmp.len >= host1.icmp.count
-          then ok (fictionet_core.layer.Arrival.Done, host1)
-          else
-            let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-            v6.icmp memoryMemoryInst host2 now1 fragments d
-        else
-          let (now1, host1) ← Host.tick memoryMemoryInst host now
-          v6.icmp memoryMemoryInst host1 now1 fragments d
-      else
-        let u ← v6.transport h protocol «at» link d
-        ok (fictionet_core.layer.Arrival.Up u, host)
-  | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, host)
-  | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
-    ok (fictionet_core.layer.Arrival.Done, host)
-  | fictionet_proto_ip.ipv6.Tail.Fragment _ =>
-    ok (fictionet_core.layer.Arrival.Done, host)
 
 end fictionet_layer_ip

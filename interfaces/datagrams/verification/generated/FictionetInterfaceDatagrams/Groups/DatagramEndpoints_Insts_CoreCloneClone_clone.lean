@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def DatagramEndpoints.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::DatagramEndpoints}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def DatagramEndpoints.Insts.CoreCloneClone : core.clone.Clone DatagramEndpoints
   := {
   clone := DatagramEndpoints.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def DatagramEndpoints.Insts.CoreCloneClone : core.clone.Clone DatagramEndpoints
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::DatagramEndpoints}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def DatagramEndpoints.Insts.CoreMarkerCopy : core.marker.Copy DatagramEndpoints
   := {
   cloneInst := DatagramEndpoints.Insts.CoreCloneClone

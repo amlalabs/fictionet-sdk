@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_total_blocks_loop
-public import FictionetCodec.Groups.checksum_le_pair
-@[expose] public section
+public import FictionetCodec.Groups.checksum_sum_short
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

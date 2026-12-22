@@ -5,19 +5,15 @@ public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_Key
-public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_request_Octets
-public import FictionetEngineDhcp.Groups.server_request_Octets_value
-public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_reply_Answer
-public import FictionetEngineDhcp.Groups.server_budget_REPLY_BYTES_MAX
-public import FictionetEngineDhcp.Groups.server_reply_flags
-public import FictionetEngineDhcp.Groups.server_select_ENTRIES_MAX
-public import FictionetEngineDhcp.Groups.server_reply_type_octet
-public import FictionetEngineDhcp.Groups.server_Params_EMPTY
-public import FictionetEngineDhcp.Groups.server_select_config_param
-@[expose] public section
+public import FictionetEngineDhcp.Groups.server_reply_encode
+public import FictionetEngineDhcp.Groups.server_reply_fixed
+public import FictionetEngineDhcp.Groups.server_reply_closing
+public import FictionetEngineDhcp.Groups.server_reply_controls
+public import FictionetEngineDhcp.Groups.server_select_parameters_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -72,40 +68,5 @@ def server.receive.parameters_only
       else ok (none, out)
     else ok (none, out)
   else ok (none, out)
-
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::inform]:
-    Source: 'engines/dhcp/src/server/notice.rs' -/
-def server.notice.Server.inform
-  {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
-  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
-  Clause0_Declined Clause0_Places Clause0_Joined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Places Clause0_Joined) (request : server.request.Request)
-  (out : Slice Std.U8) :
-  Result (server.Outcome × (Slice Std.U8))
-  := do
-  if request.header.ciaddr = 0#u32
-  then ok (server.Outcome.Silent, out)
-  else
-    let o ← server.config.pool_of self.config.pools request.header.ciaddr
-    match o with
-    | none => ok (server.Outcome.Silent, out)
-    | some p =>
-      if request.client_id.length > self.config.client_id_bytes_max
-      then ok (server.Outcome.Refused, out)
-      else
-        let joined ←
-          MemoryInst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref
-            self.arenas.joined
-        let key ← server.request.Request.key request joined
-        let (o1, out1) ←
-          server.receive.parameters_only self.config request joined p key
-            server.Params.EMPTY out
-        match o1 with
-        | none => ok (server.Outcome.Silent, out1)
-        | some p1 =>
-          let (length, dest) := p1
-          ok (server.Outcome.Reply length dest, out1)
 
 end fictionet_engine_dhcp

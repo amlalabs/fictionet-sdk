@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Host_payload_max4
-public import FictionetLayerIp.Groups.Host_pmtu6_entries
+public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetStack.Groups.IpArena
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

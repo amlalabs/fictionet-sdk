@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.Match
+import FictionetLayerTcp.Groups.Tcp_find_for_with_loop
+import FictionetLayerTcp.Groups.matches_peer
 
 /-! Read one row of the search for a matching connection or listener. -/
 

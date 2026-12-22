@@ -2,6 +2,8 @@ module
 
 public import FictionetProtoUdp.Groups.datagram_quote_originated
 public import ProtoUdp.Effect.QuoteOriginated
+public import FictionetProtoUdp.Groups.datagram_icmp_act_allowed
+import all FictionetProtoUdp.Groups.datagram_icmp_act_allowed
 
 /-! # `datagram::icmp_act_allowed`, the one place proofs read it
 

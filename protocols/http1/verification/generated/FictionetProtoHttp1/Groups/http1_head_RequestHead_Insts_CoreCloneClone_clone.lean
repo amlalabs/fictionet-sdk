@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_start_Form
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def http1.head.RequestHead.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::clone::Clone for fictionet_proto_http1::http1::head::RequestHead}]
     Source: 'protocols/http1/src/http1/head.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.head.RequestHead.Insts.CoreCloneClone : core.clone.Clone
   http1.head.RequestHead := {
   clone := http1.head.RequestHead.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def http1.head.RequestHead.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::marker::Copy for fictionet_proto_http1::http1::head::RequestHead}]
     Source: 'protocols/http1/src/http1/head.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.head.RequestHead.Insts.CoreMarkerCopy : core.marker.Copy
   http1.head.RequestHead := {
   cloneInst := http1.head.RequestHead.Insts.CoreCloneClone

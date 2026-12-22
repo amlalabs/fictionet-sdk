@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 import Library
+import FictionetLayerTcp.Groups.arrive_Conn_arrive_reset
 
 /-! # `Conn::arrive_reset`, the one place proofs read it
 

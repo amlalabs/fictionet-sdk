@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-public import FictionetProtoHttp1.Groups.http1_class_in_lanes_loop
+public import FictionetProtoHttp1.Groups.http1_class_scan_listed
 public import FictionetProtoHttp1.Groups.http1_uri_pct_encoded
-public import FictionetProtoHttp1.Groups.http1_uri_NameByte
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,19 +45,12 @@ partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::uri::run]:
     Source: 'protocols/http1/src/http1/uri.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.uri.run
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
   (bytes : Slice Std.U8) («from» : Std.Usize) :
   Result Std.Usize
   := do
   http1.uri.run_loop fictionet_codecasciiClassInst bytes «from» true
-
-/-- [fictionet_proto_http1::http1::uri::reg_name]:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
-def http1.uri.reg_name
-  (bytes : Slice Std.U8) («from» : Std.Usize) : Result Std.Usize := do
-  http1.uri.run http1.uri.NameByte.Insts.Fictionet_codecAsciiClass bytes
-    «from»
 
 end fictionet_proto_http1

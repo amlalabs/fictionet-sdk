@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +42,7 @@ def ident.IdentError.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::clone::Clone for fictionet_proto_ssh::ident::IdentError}]
     Source: 'protocols/ssh/src/ident.rs' -/
-@[reducible]
+@[expose, reducible]
 def ident.IdentError.Insts.CoreCloneClone : core.clone.Clone ident.IdentError
   := {
   clone := ident.IdentError.Insts.CoreCloneClone.clone
@@ -50,7 +50,7 @@ def ident.IdentError.Insts.CoreCloneClone : core.clone.Clone ident.IdentError
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::marker::Copy for fictionet_proto_ssh::ident::IdentError}]
     Source: 'protocols/ssh/src/ident.rs' -/
-@[reducible]
+@[expose, reducible]
 def ident.IdentError.Insts.CoreMarkerCopy : core.marker.Copy ident.IdentError
   := {
   cloneInst := ident.IdentError.Insts.CoreCloneClone

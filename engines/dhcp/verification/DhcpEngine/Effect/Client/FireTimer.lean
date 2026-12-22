@@ -5,6 +5,8 @@ import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 import FictionetEngineDhcp.Groups.Client_begin_renewal
 import DhcpEngine.Effect.Client.Timer
 import DhcpEngine.Effect.Client.FireOrdinary
+import FictionetEngineDhcp.Groups.Client_fire
+import FictionetEngineDhcp.Groups.Client_restart
 
 /-! # `Client::fire`, the one place proofs read it
 

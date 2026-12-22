@@ -1,5 +1,6 @@
 import FictionetLayerTcpCounted.stream_Tcp_row_unread
 import StackWork.Tcp.Bounds
+import FictionetLayerTcpCounted.stream_Tcp_row_ready
 
 /-! # The work of `row_ready`
 

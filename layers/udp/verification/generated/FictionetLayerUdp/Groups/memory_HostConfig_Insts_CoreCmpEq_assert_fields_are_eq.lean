@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.memory_HostConfig
 public import FictionetLayerUdp.Groups.memory_HostConfig_Insts_CoreCmpPartialEqHostConfig_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def memory.HostConfig.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::Eq for fictionet_layer_udp::memory::HostConfig}]
     Source: 'layers/udp/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.HostConfig.Insts.CoreCmpEq : core.cmp.Eq memory.HostConfig := {
   partialEqInst := memory.HostConfig.Insts.CoreCmpPartialEqHostConfig
   assert_fields_are_eq :=

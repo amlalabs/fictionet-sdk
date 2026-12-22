@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.rules_ResponseMessage
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def rules.ResponseMessage.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::clone::Clone for fictionet_engine_http1::rules::ResponseMessage}]
     Source: 'engines/http1/src/rules.rs' -/
-@[reducible]
+@[expose, reducible]
 def rules.ResponseMessage.Insts.CoreCloneClone : core.clone.Clone
   rules.ResponseMessage := {
   clone := rules.ResponseMessage.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def rules.ResponseMessage.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::marker::Copy for fictionet_engine_http1::rules::ResponseMessage}]
     Source: 'engines/http1/src/rules.rs' -/
-@[reducible]
+@[expose, reducible]
 def rules.ResponseMessage.Insts.CoreMarkerCopy : core.marker.Copy
   rules.ResponseMessage := {
   cloneInst := rules.ResponseMessage.Insts.CoreCloneClone

@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.Tcp_take_predicted_state_ack
+import FictionetLayerTcp.Groups.Tcp_take_predicted
 
 /-! # The translated take_predicted equation -/
 

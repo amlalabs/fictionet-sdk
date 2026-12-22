@@ -3,6 +3,7 @@ import LinkWork.QueueUp
 import LinkLayer.Lemmas.Arp.Ring
 import CoreProofs.Lemmas.Loop.For
 import Library
+import FictionetLayerLinkCounted.Link_pull_owed
 
 /-! # Work of configured address resolution maintenance -/
 

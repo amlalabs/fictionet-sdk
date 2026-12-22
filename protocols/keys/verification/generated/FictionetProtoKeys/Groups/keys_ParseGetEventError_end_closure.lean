@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Error
-public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseParseEventError_end
 public import FictionetProtoKeys.Groups.keys_Error
-public import FictionetProtoKeys.Groups.keys_RsaPhase
-@[expose] public section
+public import FictionetProtoKeys.Groups.keys_Error_Insts_CoreConvertFromError_from
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{closure}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.ParseGetEventError.end.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Error,), fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{closure}}::call_once]:
@@ -39,7 +38,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Error,), fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{closure}}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   keys.ParseGetEventError.end.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError
   : core.ops.function.FnOnce keys.ParseGetEventError.end.closure
@@ -47,21 +46,5 @@ def
   call_once :=
     keys.ParseGetEventError.end.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
 }
-
-/-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Get.Insts.Fictionet_codecParseParseEventError.end
-  (self : keys.Get) :
-  Result ((core.result.Result Unit keys.Error) × keys.Get)
-  := do
-  let (r, v) ←
-    fictionet_proto_asn1.asn1.Value.Insts.Fictionet_codecParseParseEventError.end
-      self.der
-  let r1 ←
-    core.result.Result.map_err
-      keys.ParseGetEventError.end.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError
-      r ()
-  ok (r1, { self with der := v })
 
 end fictionet_proto_keys

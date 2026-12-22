@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
-public import FictionetProtoHttp1.Groups.http1_numeral_Amount
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseBytewise_run
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseBytewise_byte
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +31,7 @@ def http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.full
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http1::http1::chunk_line::ChunkLine}]
     Source: 'protocols/http1/src/http1/chunk_line.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise http1.chunk_line.ChunkLine := {
   full := http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.full

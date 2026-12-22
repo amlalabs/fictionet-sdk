@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoTls.Groups.tls_wire_List
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def tls.wire.List.Insts.CoreCmpPartialEqList.eq
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::wire::List<T>> for fictionet_proto_tls::tls::wire::List<T>}]
     Source: 'protocols/tls/src/tls/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.wire.List.Insts.CoreCmpPartialEqList (T : Type _) : core.cmp.PartialEq
   (tls.wire.List T) (tls.wire.List T) := {
   eq := tls.wire.List.Insts.CoreCmpPartialEqList.eq

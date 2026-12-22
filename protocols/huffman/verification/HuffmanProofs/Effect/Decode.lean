@@ -1,6 +1,13 @@
 module
 
 public import HuffmanProofs.Effect.Table
+import all FictionetProtoHuffman.Groups.huffman_Decode_Insts_CoreDefaultDefault_default
+import all FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_byte
+import all FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_full
+import all FictionetProtoHuffman.Groups.huffman_Decode_end
+import all FictionetProtoHuffman.Groups.huffman_Decode_new
+import all FictionetProtoHuffman.Groups.huffman_Decode_reset
+import all FictionetProtoHuffman.Groups.huffman_Decode_symbol
 
 @[expose] public section
 

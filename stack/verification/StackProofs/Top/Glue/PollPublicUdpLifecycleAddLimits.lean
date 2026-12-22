@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddCompatibility
+import FictionetStack.Groups.sockets_ListenEndpoint
+import FictionetStack.Groups.sockets_SocketSet_add_udp
 
 /-! # Allocating a UDP socket keeps the payload limits
 

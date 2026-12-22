@@ -2,6 +2,7 @@ import FictionetEngineDhcp.Groups.hardware
 import DhcpEngine.Effect.Client.Hardware
 import DhcpEngine.Effect.Client.SpanOctets
 import DhcpEngine.Effect.Client.Same
+import FictionetEngineDhcp.Groups.identifier_is
 
 /-! # `identifier_is`, the one place proofs read it
 

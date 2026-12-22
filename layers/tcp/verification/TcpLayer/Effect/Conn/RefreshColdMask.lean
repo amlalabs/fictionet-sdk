@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 import Library
+import all FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 
 /-! # `Conn::refresh_cold_mask`, the one place proofs read it
 

@@ -2,6 +2,9 @@ module
 
 public import HttpsigProofs.Lemmas.Parameter
 public import HttpsigProofs.Lemmas.KeyWork
+import all FictionetProtoHttpsig.Groups.sf_Chain
+import all FictionetProtoHttpsig.Groups.sf_Reader_params_loop
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
 
 @[expose] public section
 

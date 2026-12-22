@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetProtoTls.Groups.tls_CertificateVerify
 public import FictionetProtoTls.Groups.body_ErrorKind
 public import FictionetProtoTls.Groups.body_Cursor
-public import FictionetProtoTls.Groups.body_Cursor_extension
-@[expose] public section
+public import FictionetProtoTls.Groups.body_Cursor_integer_loop
+public import FictionetProtoTls.Groups.body_Cursor_vector
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -49,75 +50,5 @@ def body.Cursor.certificate_verify
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         body.Body (core.convert.FromSame body.ErrorKind) residual
     ok (r1, self1)
-
-/-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::structured]:
-    Source: 'protocols/tls/src/body.rs' -/
-def body.Cursor.structured
-  (self : body.Cursor) (kind : Std.U8) (bytes : Slice Std.U8) :
-  Result ((core.result.Result body.Body body.ErrorKind) × body.Cursor)
-  := do
-  match kind with
-  | 1#uscalar => body.Cursor.client_hello self bytes
-  | 2#uscalar => body.Cursor.server_hello self bytes
-  | 4#uscalar => body.Cursor.ticket self bytes
-  | 8#uscalar =>
-    let (r, self1) ← body.Cursor.extensions self bytes
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok (body.Body.EncryptedExtensions val), self1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          body.Body (core.convert.FromSame body.ErrorKind) residual
-      ok (r1, self1)
-  | 11#uscalar => body.Cursor.certificate self bytes
-  | 13#uscalar => body.Cursor.certificate_request self bytes
-  | 15#uscalar => body.Cursor.certificate_verify self bytes
-  | _ => ok (core.result.Result.Err body.ErrorKind.Unknown, self)
-
-/-- [fictionet_proto_tls::body::decode_structured]:
-    Source: 'protocols/tls/src/body.rs' -/
-def body.decode_structured
-  (kind : Std.U8) (bytes : Slice Std.U8) :
-  Result (core.result.Result body.Body body.ErrorKind)
-  := do
-  let (r, cursor) ← body.Cursor.structured { «at» := 0#usize } kind bytes
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let i := Slice.len bytes
-    if cursor.at != i
-    then ok (core.result.Result.Err body.ErrorKind.Malformed)
-    else ok (core.result.Result.Ok val)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      body.Body (core.convert.FromSame body.ErrorKind) residual
-
-/-- [fictionet_proto_tls::body::decode]:
-    Source: 'protocols/tls/src/body.rs'
-    Visibility: public -/
-def body.decode
-  (kind : Std.U8) (bytes : Slice Std.U8) :
-  Result (core.result.Result body.Body body.ErrorKind)
-  := do
-  match kind with
-  | 5#uscalar =>
-    let b ← core.slice.Slice.is_empty bytes
-    if b
-    then ok (core.result.Result.Ok body.Body.EndOfEarlyData)
-    else ok (core.result.Result.Err body.ErrorKind.Malformed)
-  | 20#uscalar =>
-    let i := Slice.len bytes
-    ok (core.result.Result.Ok (body.Body.Finished
-      { start := 0#usize, «end» := i }))
-  | 24#uscalar =>
-    let i := Slice.len bytes
-    if i = 1#usize
-    then
-      let i1 ← Slice.index_usize bytes 0#usize
-      ok (core.result.Result.Ok (body.Body.KeyUpdate i1))
-    else ok (core.result.Result.Err body.ErrorKind.Malformed)
-  | _ => body.decode_structured kind bytes
 
 end fictionet_proto_tls

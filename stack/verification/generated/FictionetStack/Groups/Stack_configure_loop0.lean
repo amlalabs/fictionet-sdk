@@ -9,6 +9,7 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Host_add4
 public import FictionetLayerIp.Groups.Host_take_redirect4
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Ip_configure6_loop
@@ -22,12 +23,13 @@ public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.Link_address4
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
-public import FictionetLayerLink.Groups.Link_withdraw4_loop
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.When
+public import FictionetLayerLink.Groups.discovery_Link_request
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Dest6
@@ -35,14 +37,12 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
-public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.next_config_gen
+public import FictionetStack.Groups.Stack_copied
 public import FictionetStack.Groups.contains_addr6_loop
 public import FictionetStack.Groups.install_routes_loop0
 public import FictionetStack.Groups.address_count
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -456,16 +456,5 @@ def Stack.configure
     let self2 ← Stack.sync_link_due self1
     ok (true, self2)
   else ok (false, self)
-
-/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::routes_due]:
-    Source: 'stack/src/iface.rs' -/
-def iface.InterfaceOf.routes_due
-  {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB) :
-  Result (iface.InterfaceOf R MB)
-  := do
-  let (_, s) ←
-    Stack.configure self.stack self.cx.addressing.v4 self.cx.addressing.n4
-      self.cx.addressing.v6 self.cx.addressing.n6 self.cx.addressing.routing
-  ok { self with changed := false, stack := s }
 
 end fictionet_stack

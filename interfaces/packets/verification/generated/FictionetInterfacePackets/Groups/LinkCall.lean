@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.Confirm
 public import FictionetInterfacePackets.Groups.AddressRequest
 public import FictionetInterfacePackets.Groups.Address4Request
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

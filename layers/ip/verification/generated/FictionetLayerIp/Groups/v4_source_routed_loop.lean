@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.v4_taken
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -69,17 +68,5 @@ def v4.source_routed
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) p { start := v4.HEADER, «end» := h.header_len }
     v4.source_routed_loop options 0#usize
-
-/-- [fictionet_layer_ip::v4::taken_ingress]:
-    Source: 'layers/ip/src/v4.rs' -/
-def v4.taken_ingress
-  (p : Slice Std.U8) : Result (Option fictionet_proto_ip.ipv4.Header) := do
-  let o ← v4.taken p
-  match o with
-  | none => ok none
-  | some h => let b ← v4.source_routed h p
-              if b
-              then ok none
-              else ok o
 
 end fictionet_layer_ip

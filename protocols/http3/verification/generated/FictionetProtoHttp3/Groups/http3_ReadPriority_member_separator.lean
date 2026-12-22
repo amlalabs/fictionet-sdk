@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Site
 public import FictionetProtoHttp3.Groups.http3_DictAt
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

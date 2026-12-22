@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_Error_Insts_CoreCmpPartialEqError_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def quic.Error.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::Error}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.Error.Insts.CoreCmpEq : core.cmp.Eq quic.Error := {
   partialEqInst := quic.Error.Insts.CoreCmpPartialEqError
   assert_fields_are_eq := quic.Error.Insts.CoreCmpEq.assert_fields_are_eq

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def quic.Error.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::Error}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.Error.Insts.CoreCloneClone : core.clone.Clone quic.Error := {
   clone := quic.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::Error}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.Error.Insts.CoreMarkerCopy : core.marker.Copy quic.Error := {
   cloneInst := quic.Error.Insts.CoreCloneClone
 }

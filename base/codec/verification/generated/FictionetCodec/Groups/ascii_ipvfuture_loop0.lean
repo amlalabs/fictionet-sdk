@@ -4,9 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.ascii_hex_value
 public import FictionetCodec.Groups.parse_byte_at
 public import FictionetCodec.Groups.ascii_is_uri_reg_name_char
-public import FictionetCodec.Groups.parse_rest
-public import FictionetCodec.Groups.ascii_ipv6_loop0_loop0
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -102,23 +100,5 @@ def ascii.ipvfuture (bytes : Slice Std.U8) : Result Bool := do
         else ascii.ipvfuture_loop1 bytes valid «at»
     else ok false
   else ok false
-
-/-- [fictionet_codec::ascii::is_uri_ip_literal]:
-    Source: 'base/codec/src/ascii.rs'
-    Visibility: public -/
-def ascii.is_uri_ip_literal (bytes : Slice Std.U8) : Result Bool := do
-  let o ← parse.byte_at bytes 0#usize
-  let b ←
-    match o with
-    | none => ok false
-    | some i =>
-      match i with
-      | 118#uscalar => ok true
-      | 86#uscalar => ok true
-      | _ => ok false
-  if b
-  then let s ← parse.rest bytes 1#usize
-       ascii.ipvfuture s
-  else ascii.ipv6 bytes
 
 end fictionet_codec

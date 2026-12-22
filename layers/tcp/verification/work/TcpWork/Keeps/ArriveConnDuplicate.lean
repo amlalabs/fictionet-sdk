@@ -7,6 +7,7 @@ import TcpWork.Keeps.ConnConnClearLimitedTransmit
 import TcpWork.Keeps.ArriveConnInitRecoveryBudget
 import TcpWork.Keeps.ArriveConnCapSuccessiveLoss
 import TcpWork.Keeps.ConnConnRefreshColdMask
+import FictionetLayerTcpCounted.arrive_Conn_duplicate
 
 /-! # What `arrive.Conn.duplicate` keeps of the row's tables -/
 

@@ -6,6 +6,7 @@ import TcpWork.Keeps.ArriveConnAdvanceUnaCold
 import TcpWork.Keeps.ArriveConnSampleFromAck
 import TcpWork.Keeps.ArriveConnRecoveryAck
 import TcpWork.Keeps.ConnConnSetRetransmit
+import FictionetLayerTcpCounted.arrive_Conn_advance_una_inner
 
 /-! # What `arrive.Conn.advance_una_inner` keeps of the row's tables -/
 

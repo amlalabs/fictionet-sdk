@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.lookup_Routing
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +38,7 @@ def lookup.Routing.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_network::lookup::{impl core::clone::Clone for fictionet_network::lookup::Routing<R, N>}]
     Source: 'wire/src/lookup.rs' -/
-@[reducible]
+@[expose, reducible]
 def lookup.Routing.Insts.CoreCloneClone {R : Type _} {N : Type _}
   (corecloneCloneInst : core.clone.Clone R) (corecloneCloneInst1 :
   core.clone.Clone N) : core.clone.Clone (lookup.Routing R N) := {

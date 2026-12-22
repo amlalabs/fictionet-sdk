@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_head_Limits_Insts_CoreCmpPartialEqLimits_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def http1.head.Config.Insts.CoreCmpPartialEqConfig.eq
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::Config> for fictionet_proto_http1::http1::head::Config}]
     Source: 'protocols/http1/src/http1/head.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.head.Config.Insts.CoreCmpPartialEqConfig : core.cmp.PartialEq
   http1.head.Config http1.head.Config := {
   eq := http1.head.Config.Insts.CoreCmpPartialEqConfig.eq

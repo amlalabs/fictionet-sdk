@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreCmpParti
 public import FictionetLayerTcp.Groups.conn_Crossing_Insts_CoreCmpPartialEqCrossing_eq
 public import FictionetLayerTcp.Groups.conn_FirstSynAck_Insts_CoreCmpPartialEqFirstSynAck_eq
 public import FictionetLayerTcp.Groups.conn_PartialAck_Insts_CoreCmpPartialEqPartialAck_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -128,7 +128,7 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::SendCold> for fictionet_layer_tcp::conn::SendCold}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.SendCold.Insts.CoreCmpPartialEqSendCold : core.cmp.PartialEq
   conn.SendCold conn.SendCold := {
   eq := conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq

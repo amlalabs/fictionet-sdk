@@ -5,6 +5,13 @@ public import FictionetProtoHttpsig.Groups.signature_validate_metadata_value
 public import FictionetProtoHttpsig.Groups.signature_SignatureInputs_get
 import all Aeneas.Std.Primitives
 import all Init.Internal.Order.Basic
+public import FictionetProtoHttpsig.Groups.signature_validate_inputs_loop
+import all FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
+import all FictionetProtoHttpsig.Groups.signature_SignatureInputs
+import all FictionetProtoHttpsig.Groups.signature_SignatureInputs_get
+import all FictionetProtoHttpsig.Groups.signature_lookup_loop
+import all FictionetProtoHttpsig.Groups.signature_validate_components_loop
+import all FictionetProtoHttpsig.Groups.signature_validate_inputs_loop
 
 @[expose] public section
 

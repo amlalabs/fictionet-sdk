@@ -2,16 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_CUT
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_to_end
-public import FictionetProtoSsh.Groups.ssh_fits
-public import FictionetProtoSsh.Groups.ssh_put
 public import FictionetProtoSsh.Groups.ssh_connection_OpenHead
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,7 +39,7 @@ def ssh_connection.ChannelOpenConfirmation.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.ChannelOpenConfirmation.Insts.CoreCloneClone :
   core.clone.Clone ssh_connection.ChannelOpenConfirmation := {
   clone := ssh_connection.ChannelOpenConfirmation.Insts.CoreCloneClone.clone
@@ -55,7 +47,7 @@ def ssh_connection.ChannelOpenConfirmation.Insts.CoreCloneClone :
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.ChannelOpenConfirmation.Insts.CoreMarkerCopy :
   core.marker.Copy ssh_connection.ChannelOpenConfirmation := {
   cloneInst := ssh_connection.ChannelOpenConfirmation.Insts.CoreCloneClone
@@ -63,151 +55,9 @@ def ssh_connection.ChannelOpenConfirmation.Insts.CoreMarkerCopy :
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.ChannelOpenConfirmation.Insts.CoreMarkerStructuralPartialEq
   : core.marker.StructuralPartialEq ssh_connection.ChannelOpenConfirmation := {
 }
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation> for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def
-  ssh_connection.ChannelOpenConfirmation.Insts.CoreCmpPartialEqChannelOpenConfirmation.eq
-  (self : ssh_connection.ChannelOpenConfirmation)
-  (other : ssh_connection.ChannelOpenConfirmation) :
-  Result Bool
-  := do
-  if self.recipient = other.recipient
-  then
-    let b ←
-      ssh_connection.OpenHead.Insts.CoreCmpPartialEqOpenHead.eq self.head
-        other.head
-    if b
-    then
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data
-        other.data
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation> for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-impl_def
-  ssh_connection.ChannelOpenConfirmation.Insts.CoreCmpPartialEqChannelOpenConfirmation
-  : core.cmp.PartialEq ssh_connection.ChannelOpenConfirmation
-  ssh_connection.ChannelOpenConfirmation := {
-  eq :=
-    ssh_connection.ChannelOpenConfirmation.Insts.CoreCmpPartialEqChannelOpenConfirmation.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_connection.ChannelOpenConfirmation.Insts.CoreCmpPartialEqChannelOpenConfirmation
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelOpenConfirmation.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_connection.ChannelOpenConfirmation) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ChannelOpenConfirmation.Insts.CoreCmpEq : core.cmp.Eq
-  ssh_connection.ChannelOpenConfirmation := {
-  partialEqInst :=
-    ssh_connection.ChannelOpenConfirmation.Insts.CoreCmpPartialEqChannelOpenConfirmation
-  assert_fields_are_eq :=
-    ssh_connection.ChannelOpenConfirmation.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::parse]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelOpenConfirmation.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh_connection.ChannelOpenConfirmation ×
-    Std.Usize) ssh.Error)
-  := do
-  let r ← ssh.uint32 source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (recipient, at1) := val
-    let r1 ←
-      ssh.fixed ssh_connection.OpenHead.Insts.Fictionet_pzFromBytes source at1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (head, at2) := val1
-      let (data, at3) ← ssh.to_end source at2
-      let i ← fictionet_codec.parse.Span.len data
-      let i1 ← lift (core.num.Usize.saturating_add i 17#usize)
-      let r2 ← ssh.fits i1
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok ({ recipient, head, data }, at3))
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (ssh_connection.ChannelOpenConfirmation × Std.Usize)
-          (core.convert.FromSame ssh.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh_connection.ChannelOpenConfirmation × Std.Usize)
-        (core.convert.FromSame ssh.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh_connection.ChannelOpenConfirmation × Std.Usize)
-      (core.convert.FromSame ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::write]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelOpenConfirmation.write
-  (self : ssh_connection.ChannelOpenConfirmation) (input : Slice Std.U8)
-  (out : Slice Std.U8) («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let i ← fictionet_codec.parse.Span.len self.data
-  let i1 ← lift (core.num.Usize.saturating_add i 17#usize)
-  let r ← ssh.fits i1
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, out1) ← ssh.put_uint32 out «at» self.recipient
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let a ← ssh_connection.OpenHead.pz_write self.head
-      let s ← lift (Array.to_slice a)
-      let (r2, out2) ← ssh.put out1 val s
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let r3 ← ssh.part input self.data
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          ssh.put out2 val1 val2
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r4 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Std.Usize (core.convert.FromSame ssh.Error) residual
-          ok (r4, out2)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame ssh.Error) residual
-        ok (r3, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame ssh.Error) residual
-      ok (r2, out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

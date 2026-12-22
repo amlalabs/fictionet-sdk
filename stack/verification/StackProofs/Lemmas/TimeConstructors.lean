@@ -1,6 +1,9 @@
 import FictionetStack.Groups.time_Duration_from_secs
 import FictionetStack.Groups.time_mul_i64
 import Library
+import FictionetStack.Groups.time_Instant_from_millis
+import FictionetStack.Groups.time_Instant_from_secs
+import FictionetStack.Groups.time_Duration_from_millis
 
 /-! # The time constructors answer for every argument
 

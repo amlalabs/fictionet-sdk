@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Unpark
+import all FictionetEngineHttp1.Groups.Http1_event
 @[expose] public section
 
 /-! # Effect lemma for `Http1.event` -/

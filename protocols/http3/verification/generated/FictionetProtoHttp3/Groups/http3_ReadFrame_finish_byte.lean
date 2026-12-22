@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
-public import FictionetProtoHttp3.Groups.http3_FrameAt
-@[expose] public section
+public import FictionetProtoHttp3.Groups.http3_Frame
+public import FictionetProtoHttp3.Groups.http3_ReadFrame
+public import FictionetProtoHttp3.Groups.http3_ReadFrame_finish
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

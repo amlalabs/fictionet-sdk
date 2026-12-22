@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_chunk_rem
 public import FictionetProtoDhcp.Groups.dhcp_area_cap
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -61,45 +61,5 @@ def dhcp.split_item_alloc
           then ok (some (rem_f, bs))
           else ok none
         else ok none
-
-/-- [fictionet_proto_dhcp::dhcp::state_total_gain]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-def dhcp.state_total_gain
-  (g : Std.Usize) (ef : Std.Usize) (es : Std.Usize) (rem_f : Std.Usize)
-  (rem_s : Std.Usize) (split_len : Option Std.Usize) :
-  Result Std.Usize
-  := do
-  match split_len with
-  | none =>
-    let add_f ← if ef = 1#usize
-                  then ok rem_f
-                  else dhcp.area_cap rem_f
-    let add_s ← if es = 1#usize
-                  then ok rem_s
-                  else dhcp.area_cap rem_s
-    let i ← g + add_f
-    i + add_s
-  | some len =>
-    let o ←
-      dhcp.split_item_alloc len rem_f rem_s (ef = 1#usize) (es = 1#usize)
-    match o with
-    | none => ok 0#usize
-    | some p =>
-      let (bf, bs) := p
-      let left_file ← rem_f - bf
-      let left_sname ← rem_s - bs
-      let add_f ←
-        if (ef = 1#usize) || ((bf >= 2#usize) && (len > 255#usize))
-        then ok left_file
-        else dhcp.area_cap left_file
-      let add_s ←
-        if (es = 1#usize) || ((bs >= 2#usize) && (len > 255#usize))
-        then ok left_sname
-        else dhcp.area_cap left_sname
-      let i ← dhcp.chunk_rem len
-      let i1 ← i + 2#usize
-      let i2 ← g + i1
-      let i3 ← i2 + add_f
-      i3 + add_s
 
 end fictionet_proto_dhcp

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNetwork.Groups.lookup_Node
 public import FictionetNetwork.Groups.lookup_bit
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -59,7 +59,7 @@ def lookup.missing_loop
 
 /-- [fictionet_network::lookup::missing]:
     Source: 'wire/src/lookup.rs' -/
-@[reducible]
+@[expose, reducible]
 def lookup.missing
   (nodes : Slice lookup.Node) (aligned : Std.U128) (length : Std.U8) :
   Result Std.Usize

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,33 +35,16 @@ def Rtt.Insts.CoreCloneClone.clone (self : Rtt) : Result Rtt := do
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Rtt}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Rtt.Insts.CoreCloneClone : core.clone.Clone Rtt := {
   clone := Rtt.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Rtt}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Rtt.Insts.CoreMarkerCopy : core.marker.Copy Rtt := {
   cloneInst := Rtt.Insts.CoreCloneClone
 }
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Rtt}::ZERO]
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def Rtt.ZERO : Rtt :=
-  { «local» := Endpoint.ZERO, remote := Endpoint.ZERO, value := 0#u64 }
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Rtt}::is_for]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-def Rtt.is_for
-  (self : Rtt) («local» : Endpoint) (remote : Endpoint) : Result Bool := do
-  let b ← Endpoint.same_addr self.local «local»
-  if b
-  then Endpoint.same self.remote remote
-  else ok false
 
 end fictionet_engine_dns

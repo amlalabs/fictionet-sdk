@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetKdf.Groups.SshKeyUse
 public import FictionetKdf.Groups.SshKeyUse_Insts_CoreCloneClone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::{impl core::marker::Copy for fictionet_kdf::SshKeyUse}]
     Source: 'base/crypto/kdf/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def SshKeyUse.Insts.CoreMarkerCopy : core.marker.Copy SshKeyUse := {
   cloneInst := SshKeyUse.Insts.CoreCloneClone
 }

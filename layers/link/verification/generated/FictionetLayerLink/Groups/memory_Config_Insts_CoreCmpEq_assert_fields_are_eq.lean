@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.memory_Config
 public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def memory.Config.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_link::memory::{impl core::cmp::Eq for fictionet_layer_link::memory::Config}]
     Source: 'layers/link/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Config.Insts.CoreCmpEq : core.cmp.Eq memory.Config := {
   partialEqInst := memory.Config.Insts.CoreCmpPartialEqConfig
   assert_fields_are_eq := memory.Config.Insts.CoreCmpEq.assert_fields_are_eq

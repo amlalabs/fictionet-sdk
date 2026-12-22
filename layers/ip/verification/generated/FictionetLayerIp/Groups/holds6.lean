@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Pmtu6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,31 +29,5 @@ def holds6
   (entry : Pmtu6) (now : Std.U64) (expiry_ms : Std.U64) : Result Bool := do
   let i ← lift (core.num.U64.saturating_sub now entry.too_big_at)
   ok ((entry.mtu != 0#u32) && (i < expiry_ms))
-
-/-- [fictionet_layer_ip::path_payload6]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def path_payload6
-  (entries : Slice Pmtu6) (link : Std.U32) (destination : Std.U128)
-  (now : Std.U64) (expiry_ms : Std.U64) :
-  Result Std.U32
-  := do
-  let b ← core.slice.Slice.is_empty entries
-  if b
-  then ok link
-  else
-    let i := Slice.len entries
-    let i1 ← lift (UScalar.cast .U128 i)
-    let i2 ← destination % i1
-    let i3 ← lift (UScalar.cast .Usize i2)
-    let entry ← Slice.index_usize entries i3
-    let b1 ← holds6 entry now expiry_ms
-    if b1
-    then
-      let path ← lift (core.num.U32.saturating_sub entry.mtu 40#u32)
-      if path < link
-      then ok path
-      else ok link
-    else ok link
 
 end fictionet_layer_ip

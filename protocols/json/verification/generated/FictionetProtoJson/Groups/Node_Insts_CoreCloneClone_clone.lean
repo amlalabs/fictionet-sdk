@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Kind
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +27,14 @@ def Node.Insts.CoreCloneClone.clone (self : Node) : Result Node := do
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::clone::Clone for fictionet_proto_json::Node}]
     Source: 'protocols/json/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Node.Insts.CoreCloneClone : core.clone.Clone Node := {
   clone := Node.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::marker::Copy for fictionet_proto_json::Node}]
     Source: 'protocols/json/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Node.Insts.CoreMarkerCopy : core.marker.Copy Node := {
   cloneInst := Node.Insts.CoreCloneClone
 }

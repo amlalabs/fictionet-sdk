@@ -1,6 +1,12 @@
 module
 
 public import CodecMeaning.Checksum
+import all FictionetCodec.Groups.checksum_Internet_copy
+import all FictionetCodec.Groups.checksum_SHORT_BYTES
+import all FictionetCodec.Groups.checksum_copy_long_le
+import all FictionetCodec.Groups.checksum_copy_rest
+import all FictionetCodec.Groups.checksum_copy_tail
+import all FictionetCodec.Groups.checksum_copy_total_le
 
 @[expose] public section
 

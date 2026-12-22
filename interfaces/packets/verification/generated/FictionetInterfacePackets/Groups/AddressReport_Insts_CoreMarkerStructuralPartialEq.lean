@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::marker::StructuralPartialEq for fictionet_interface_packets::AddressReport}]
     Source: 'interfaces/packets/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def AddressReport.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq AddressReport := {
 }

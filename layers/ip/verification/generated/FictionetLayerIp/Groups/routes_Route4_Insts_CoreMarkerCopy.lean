@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -25,7 +25,7 @@ noncomputable section
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::marker::Copy for fictionet_layer_ip::routes::Route4}]
     Source: 'layers/ip/src/routes.rs' -/
-@[reducible]
+@[expose, reducible]
 def routes.Route4.Insts.CoreMarkerCopy : core.marker.Copy routes.Route4 := {
   cloneInst := routes.Route4.Insts.CoreCloneClone
 }

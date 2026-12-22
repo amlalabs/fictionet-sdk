@@ -2,12 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +36,7 @@ def http3.PushPromise.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::PushPromise}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.PushPromise.Insts.CoreCloneClone : core.clone.Clone http3.PushPromise
   := {
   clone := http3.PushPromise.Insts.CoreCloneClone.clone
@@ -48,7 +44,7 @@ def http3.PushPromise.Insts.CoreCloneClone : core.clone.Clone http3.PushPromise
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::PushPromise}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.PushPromise.Insts.CoreMarkerCopy : core.marker.Copy http3.PushPromise
   := {
   cloneInst := http3.PushPromise.Insts.CoreCloneClone
@@ -56,56 +52,9 @@ def http3.PushPromise.Insts.CoreMarkerCopy : core.marker.Copy http3.PushPromise
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::PushPromise}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.PushPromise.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.PushPromise := {
 }
-
-/-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PushPromise> for fictionet_proto_http3::http3::PushPromise}::eq]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.PushPromise.Insts.CoreCmpPartialEqPushPromise.eq
-  (self : http3.PushPromise) (other : http3.PushPromise) : Result Bool := do
-  let b ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
-      self.push_id other.push_id
-  if b
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.field_section
-      other.field_section
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PushPromise> for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-impl_def http3.PushPromise.Insts.CoreCmpPartialEqPushPromise :
-  core.cmp.PartialEq http3.PushPromise http3.PushPromise := {
-  eq := http3.PushPromise.Insts.CoreCmpPartialEqPushPromise.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    http3.PushPromise.Insts.CoreCmpPartialEqPushPromise
-}
-
-/-- [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::PushPromise}::assert_fields_are_eq]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.PushPromise.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : http3.PushPromise) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.PushPromise.Insts.CoreCmpEq : core.cmp.Eq http3.PushPromise := {
-  partialEqInst := http3.PushPromise.Insts.CoreCmpPartialEqPushPromise
-  assert_fields_are_eq :=
-    http3.PushPromise.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::size]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def http3.PushPromise.size (self : http3.PushPromise) : Result Std.Usize := do
-  let i ← fictionet_proto_quic.quic.varint.VarInt.size self.push_id
-  let i1 ← fictionet_codec.parse.Span.len self.field_section
-  ok (core.num.Usize.saturating_add i i1)
 
 end fictionet_proto_http3

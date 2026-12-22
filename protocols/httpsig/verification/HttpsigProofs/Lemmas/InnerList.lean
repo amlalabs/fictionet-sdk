@@ -1,6 +1,11 @@
 module
 
 public import HttpsigProofs.Lemmas.ItemChain
+import all FictionetProtoHttpsig.Groups.sf_Chain
+import all FictionetProtoHttpsig.Groups.sf_Node_new
+import all FictionetProtoHttpsig.Groups.sf_Reader_inner_list_loop
+import all FictionetProtoHttpsig.Groups.sf_Reader_member
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
 
 @[expose] public section
 

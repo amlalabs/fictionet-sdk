@@ -6,16 +6,12 @@ public import FictionetEngineDhcp.Groups.Timer
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_output_room
-public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
-public import FictionetEngineDhcp.Groups.Client_expire
-public import FictionetEngineDhcp.Groups.Client_reboot_address
+public import FictionetEngineDhcp.Groups.Client_start
 public import FictionetEngineDhcp.Groups.Client_choose
 public import FictionetEngineDhcp.Groups.Client_first_acceptable_loop
-public import FictionetEngineDhcp.Groups.Client_begin_renewal
-public import FictionetEngineDhcp.Groups.Client_renewal_origin
-public import FictionetEngineDhcp.Groups.Client_inform_or_zero
-public import FictionetEngineDhcp.Groups.Client_broadcast_tried
-@[expose] public section
+public import FictionetEngineDhcp.Groups.Client_retry
+public import FictionetEngineDhcp.Groups.Client_give_up
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -99,112 +95,5 @@ def Client.fire_ordinary
           MemoryInst EntropyInst self entropy
       ok (true, self1)
   else ok (false, self)
-
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::fire]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def Client.fire
-  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
-  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
-  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
-  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch) (EntropyInst : Entropy E)
-  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (entropy : E) :
-  Result (Bool × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-    Clause2_Scratch OFFERS OUT))
-  := do
-  let o ←
-    Client.timer coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-      self
-  match o with
-  | none => ok (false, self)
-  | some t =>
-    let (o1, address) ←
-      match self.lease with
-      | none => ok (none, 0#u32)
-      | some l => ok (self.lease, l.configuration.address)
-    match t with
-    | Timer.Expire =>
-      let self1 ←
-        Client.expire coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          MemoryInst EntropyInst { self with lease := o1 } entropy address
-      ok (true, self1)
-    | Timer.CandidateExpire =>
-      let self1 ←
-        Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          MemoryInst EntropyInst { self with lease := o1 } entropy 0#u64
-      ok (true, self1)
-    | Timer.Rebind =>
-      let self1 ←
-        Client.begin_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          MemoryInst EntropyInst { self with lease := o1 } entropy true
-      ok (true, self1)
-    | Timer.Renew =>
-      let self1 ←
-        Client.begin_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          MemoryInst EntropyInst { self with lease := o1 } entropy false
-      ok (true, self1)
-    | Timer.Choose =>
-      Client.fire_ordinary coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst EntropyInst { self with lease := o1 } entropy Timer.Choose
-    | Timer.Start =>
-      Client.fire_ordinary coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst EntropyInst { self with lease := o1 } entropy Timer.Start
-    | Timer.Retry =>
-      Client.fire_ordinary coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst EntropyInst { self with lease := o1 } entropy Timer.Retry
-    | Timer.GiveUp =>
-      Client.fire_ordinary coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst EntropyInst { self with lease := o1 } entropy Timer.GiveUp
-
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::pump]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
-@[rust_loop]
-def Client.pump_loop
-  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
-  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
-  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
-  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch) (EntropyInst : Entropy E)
-  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (entropy : E) (rounds : Std.U8) :
-  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-    Clause2_Scratch OFFERS OUT)
-  := do
-  if rounds > 0#u8
-  then
-    let (b, self1) ←
-      Client.fire coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-        EntropyInst self entropy
-    if b
-    then
-      let rounds1 ← rounds - 1#u8
-      Client.pump_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst EntropyInst self1 entropy rounds1
-    else
-      Client.pump_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst EntropyInst self1 entropy 0#u8
-  else ok self
-partial_fixpoint
-
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::pump]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
-def Client.pump
-  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
-  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
-  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
-  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch) (EntropyInst : Entropy E)
-  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (entropy : E) :
-  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-    Clause2_Scratch OFFERS OUT)
-  := do
-  Client.pump_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-    EntropyInst self entropy 3#u8
 
 end fictionet_engine_dhcp

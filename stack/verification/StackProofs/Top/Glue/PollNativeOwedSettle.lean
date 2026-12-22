@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeOwedCheckRecords
 import IpLayer.Lemmas.Queue.SlotPush
 import FictionetLayerIp.Groups.Host_tick
+import FictionetLayerIp.Groups.Host_settle_owed
 
 /-! Exact physical prefix removal by the native owed IPv6 size check. -/
 

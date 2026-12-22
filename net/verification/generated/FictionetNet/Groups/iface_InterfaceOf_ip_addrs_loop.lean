@@ -4,9 +4,11 @@ public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenCidr
 public import FictionetStack.Groups.iface_InterfaceOf_ip_addrs
 public import FictionetNet.Groups.wire_IpAddress
+public import FictionetNet.Groups.iface_types_IpAddrs_new
+public import FictionetNet.Groups.iface_types_IpAddrs_push
 public import FictionetNet.Groups.iface_InterfaceOf
-public import FictionetNet.Groups.iface_ip_of
-@[expose] public section
+public import FictionetNet.Groups.iface_cidr_of
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

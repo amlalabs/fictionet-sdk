@@ -2,15 +2,19 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetCodec.Groups.emit_PutBytes_new
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_SettingList
+public import FictionetProtoHttp3.Groups.http3_Error_Insts_CoreConvertFromFlaw_from
+public import FictionetProtoHttp3.Groups.http3_Settings
+public import FictionetProtoHttp3.Groups.http3_ReadSettings
+public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_end
 public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_next
 public import FictionetProtoHttp3.Groups.http3_Settings_parser
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

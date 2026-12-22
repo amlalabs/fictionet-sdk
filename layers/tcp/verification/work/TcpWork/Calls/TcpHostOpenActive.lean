@@ -2,6 +2,8 @@ import FictionetLayerTcpCounted.user_invalid_remote
 import TcpWork.Calls.TcpConnectConflicts
 import TcpWork.Calls.TcpOwedMatchesEnds
 import TcpWork.Calls.UserConnOpenActiveOnDevice
+import FictionetLayerTcpCounted.Tcp_host_open_active
+import FictionetLayerTcpCounted.user_Conn_open_active_on_device
 
 /-! # The work of `Tcp.host_open_active`
 

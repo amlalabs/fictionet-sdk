@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::NotSp]
     Source: 'protocols/http1/src/http1/class.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.class.NotSp := Unit
 
 /-- [fictionet_proto_http1::http1::class::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::class::NotSp}::has]:
@@ -33,7 +33,7 @@ def http1.class.NotSp.Insts.Fictionet_codecAsciiClass.has
 
 /-- Trait implementation: [fictionet_proto_http1::http1::class::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::class::NotSp}]
     Source: 'protocols/http1/src/http1/class.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.class.NotSp.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class http1.class.NotSp := {
   has := http1.class.NotSp.Insts.Fictionet_codecAsciiClass.has

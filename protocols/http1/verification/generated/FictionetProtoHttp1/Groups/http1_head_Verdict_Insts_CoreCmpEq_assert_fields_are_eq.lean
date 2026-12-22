@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_Verdict
 public import FictionetProtoHttp1.Groups.http1_head_Verdict_Insts_CoreCmpPartialEqVerdict_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def http1.head.Verdict.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::Eq for fictionet_proto_http1::http1::head::Verdict}]
     Source: 'protocols/http1/src/http1/head.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.head.Verdict.Insts.CoreCmpEq : core.cmp.Eq http1.head.Verdict := {
   partialEqInst := http1.head.Verdict.Insts.CoreCmpPartialEqVerdict
   assert_fields_are_eq :=

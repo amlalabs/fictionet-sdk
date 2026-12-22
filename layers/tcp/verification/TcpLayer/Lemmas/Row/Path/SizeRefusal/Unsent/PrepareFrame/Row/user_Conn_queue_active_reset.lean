@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Read
 import FictionetLayerTcp.Groups.seq_wire
+import FictionetLayerTcp.Groups.user_Conn_queue_active_reset
 
 /-! # `user.Conn.queue_active_reset` keeps the path MSS
 

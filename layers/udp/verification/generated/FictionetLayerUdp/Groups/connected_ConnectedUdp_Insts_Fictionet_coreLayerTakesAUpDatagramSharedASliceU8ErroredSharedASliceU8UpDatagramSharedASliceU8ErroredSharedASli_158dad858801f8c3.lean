@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
-public import FictionetLayerUdp.Groups.connected_Peer
-@[expose] public section
+public import FictionetLayerUdp.Groups.connected_ConnectedUdp
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

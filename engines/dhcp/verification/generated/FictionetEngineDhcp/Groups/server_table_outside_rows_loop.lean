@@ -2,23 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_Declined
-public import FictionetEngineDhcp.Groups.server_LeaseState
-public import FictionetEngineDhcp.Groups.server_places_Standing
-public import FictionetEngineDhcp.Groups.server_request_Octets
-public import FictionetEngineDhcp.Groups.server_request_Address_valid
-public import FictionetEngineDhcp.Groups.server_receive_Server_row
-public import FictionetEngineDhcp.Groups.server_table_declined_row_loop
-public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
-public import FictionetEngineDhcp.Groups.server_places_Mark
-public import FictionetEngineDhcp.Groups.server_places_Found
 public import FictionetEngineDhcp.Groups.server_config_leased_loop
-public import FictionetEngineDhcp.Groups.server_notice_Server_named
-public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
-public import FictionetEngineDhcp.Groups.server_table_offer_of_loop
-public import FictionetEngineDhcp.Groups.server_table_mark_declined
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -57,110 +43,12 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::outside_rows]:
     Source: 'engines/dhcp/src/server/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.table.outside_rows
   (rows : Slice server.Declined) (len : Std.Usize)
   (pools : Slice server.config.Pool) :
   Result Std.Usize
   := do
   server.table.outside_rows_loop rows len pools 0#usize 0#usize
-
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::room_to_decline]:
-    Source: 'engines/dhcp/src/server/notice.rs' -/
-def server.notice.Server.room_to_decline
-  {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
-  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
-  Clause0_Declined Clause0_Places Clause0_Joined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Places Clause0_Joined) (address : Std.U32) :
-  Result Bool
-  := do
-  let b ← server.config.leased self.config.pools address
-  if b
-  then ok true
-  else
-    let rows ←
-      MemoryInst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst.as_ref
-        self.arenas.declined
-    let o ← server.table.declined_row rows self.declined_len address
-    match o with
-    | none =>
-      let outside ←
-        server.table.outside_rows rows self.declined_len self.config.pools
-      ok (outside < self.declined_outside_max)
-    | some _ => ok true
-
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::decline]:
-    Source: 'engines/dhcp/src/server/notice.rs' -/
-def server.notice.Server.decline
-  {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
-  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
-  Clause0_Declined Clause0_Places Clause0_Joined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Places Clause0_Joined) (request : server.request.Request)
-  (interface : Std.U32) :
-  Result (server.Outcome × (server.Server M Clause0_Bindings Clause0_Offers
-    Clause0_Declined Clause0_Places Clause0_Joined))
-  := do
-  let b ← server.notice.Server.named MemoryInst self request
-  if b
-  then
-    let o ← server.request.Address.valid request.requested
-    match o with
-    | none => ok (server.Outcome.Silent, self)
-    | some a =>
-      let b1 ← server.notice.Server.owns MemoryInst self request interface a
-      if b1
-      then
-        let b2 ← server.notice.Server.room_to_decline MemoryInst self a
-        if b2
-        then
-          let row ←
-            server.notice.Server.client_row MemoryInst self request interface
-          let now_s ← server.receive.Server.now_s MemoryInst self
-          let (s, as_mut_back) ←
-            MemoryInst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst.as_mut
-              self.arenas.declined
-          let (o1, s1) ←
-            server.table.mark_declined s self.declined_len a now_s
-          match o1 with
-          | none =>
-            let t := as_mut_back s1
-            ok (server.Outcome.Refused,
-              { self with arenas := { self.arenas with declined := t } })
-          | some n =>
-            let t := as_mut_back s1
-            let self1 ←
-              server.upkeep.Server.mark MemoryInst
-                {
-                  self
-                    with
-                    declined_len := n,
-                    arenas := { self.arenas with declined := t }
-                } a server.places.Mark.Declined
-            match row with
-            | none => ok (server.Outcome.Declined a, self1)
-            | some j =>
-              let b3 ← server.receive.Server.row MemoryInst self1 j
-              if b3.address = a
-              then
-                let self2 ←
-                  server.upkeep.Server.unmark_live MemoryInst self1 j
-                let (s2, as_mut_back1) ←
-                  MemoryInst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut
-                    self2.arenas.bindings
-                let (b4, index_mut_back) ← Slice.index_mut_usize s2 j
-                let s3 :=
-                  index_mut_back
-                    { b4 with state := server.LeaseState.Released }
-                let t1 := as_mut_back1 s3
-                ok (server.Outcome.Declined a,
-                  { self2 with arenas := { self2.arenas with bindings := t1 } })
-              else ok (server.Outcome.Declined a, self1)
-        else ok (server.Outcome.Refused, self)
-      else ok (server.Outcome.Silent, self)
-  else ok (server.Outcome.Silent, self)
 
 end fictionet_engine_dhcp

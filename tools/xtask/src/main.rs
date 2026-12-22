@@ -165,7 +165,8 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         <crate>/verification/generated: the library `lean_lib <Module>` of the root lakefile,\n\
         which must declare it with that srcDir.\n\
         Existing umbrella imports keep working; proofs can import individual groups.\n\
-        Groups follow dependencies in source order, stopping near 128 declarations\n\
+        Groups follow dependencies in source order, at most one function in each,\n\
+        stopping near 128 declarations\n\
         and keeping a function with its loops. Small crates keep function groups.\n\
         --check  Regenerate beside the build output and fail on differences.\n\
         --force  Run Charon and Aeneas for every crate, even an unchanged one.\n\
@@ -783,17 +784,19 @@ fn deliver(
             }
         }
     }
-    let mut written: Vec<PathBuf> = files
-        .into_keys()
-        .map(|relative| folder.join(relative))
-        .collect();
-    written.extend(pz::deliver(
+    let layouts = pz::deliver(
         &run.root.join(&translation.folder),
         &identifier(&translation.name),
         module,
         source,
+        &files,
         check,
-    )?);
+    )?;
+    let mut written: Vec<PathBuf> = files
+        .into_keys()
+        .map(|relative| folder.join(relative))
+        .collect();
+    written.extend(layouts);
     Ok(written)
 }
 

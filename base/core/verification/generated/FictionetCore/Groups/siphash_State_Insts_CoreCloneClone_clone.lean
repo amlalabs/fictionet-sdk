@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.siphash_State
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def siphash.State.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_core::siphash::{impl core::clone::Clone for fictionet_core::siphash::State}]
     Source: 'base/core/src/siphash.rs' -/
-@[reducible]
+@[expose, reducible]
 def siphash.State.Insts.CoreCloneClone : core.clone.Clone siphash.State := {
   clone := siphash.State.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::siphash::{impl core::marker::Copy for fictionet_core::siphash::State}]
     Source: 'base/core/src/siphash.rs' -/
-@[reducible]
+@[expose, reducible]
 def siphash.State.Insts.CoreMarkerCopy : core.marker.Copy siphash.State := {
   cloneInst := siphash.State.Insts.CoreCloneClone
 }

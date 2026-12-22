@@ -7,6 +7,8 @@ import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.User.Close
 import TcpLayer.Effect.User.CloseRefusal
 import Library
+import FictionetLayerTcp.Groups.user_Conn_close
+import FictionetLayerTcp.Groups.user_Conn_release_application
 
 /-! Releasing application ownership closes its send side and arms the
 unowned FIN-WAIT-2 deadline if the row has already reached that state. -/

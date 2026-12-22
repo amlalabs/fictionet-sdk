@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held
 public import Library
+import all FictionetLayerTcp.Groups.output_Conn_stamp_held
 
 @[expose] public section
 

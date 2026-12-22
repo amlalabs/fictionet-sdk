@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Shared
+import all FictionetEngineHttp1.Groups.rules_Http1_gave_up
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.gave_up` -/

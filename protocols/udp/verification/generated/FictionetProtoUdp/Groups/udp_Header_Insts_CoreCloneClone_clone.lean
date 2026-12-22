@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.udp_Header
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def udp.Header.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Header}]
     Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def udp.Header.Insts.CoreCloneClone : core.clone.Clone udp.Header := {
   clone := udp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::Copy for fictionet_proto_udp::udp::Header}]
     Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def udp.Header.Insts.CoreMarkerCopy : core.marker.Copy udp.Header := {
   cloneInst := udp.Header.Insts.CoreCloneClone
 }

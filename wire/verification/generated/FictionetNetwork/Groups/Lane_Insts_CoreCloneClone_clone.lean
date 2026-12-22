@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.Lane
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def Lane.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_network::{impl core::clone::Clone for fictionet_network::Lane<R>}]
     Source: 'wire/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Lane.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
   core.clone.Clone R) : core.clone.Clone (Lane R) := {
   clone := Lane.Insts.CoreCloneClone.clone corecloneCloneInst

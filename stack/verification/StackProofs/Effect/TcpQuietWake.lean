@@ -1,5 +1,7 @@
 import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 import TcpLayer.Top.Calls.WaitsBelow
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
+import FictionetStack.Groups.sockets_tcp_TcpSockets_quiet_wake
 
 /-! # `TcpSockets::quiet_wake`, the one place proofs read it
 

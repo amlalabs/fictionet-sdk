@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_Carrier
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def ipv6.Carrier.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Carrier}]
     Source: 'protocols/ip/src/ipv6.rs' -/
-@[reducible]
+@[expose, reducible]
 def ipv6.Carrier.Insts.CoreCloneClone : core.clone.Clone ipv6.Carrier := {
   clone := ipv6.Carrier.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::Copy for fictionet_proto_ip::ipv6::Carrier}]
     Source: 'protocols/ip/src/ipv6.rs' -/
-@[reducible]
+@[expose, reducible]
 def ipv6.Carrier.Insts.CoreMarkerCopy : core.marker.Copy ipv6.Carrier := {
   cloneInst := ipv6.Carrier.Insts.CoreCloneClone
 }

@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +35,7 @@ def http1.decoder.Field.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::Field}]
     Source: 'protocols/http1/src/http1/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.decoder.Field.Insts.CoreCloneClone : core.clone.Clone
   http1.decoder.Field := {
   clone := http1.decoder.Field.Insts.CoreCloneClone.clone
@@ -44,7 +43,7 @@ def http1.decoder.Field.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::marker::Copy for fictionet_proto_http1::http1::decoder::Field}]
     Source: 'protocols/http1/src/http1/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.decoder.Field.Insts.CoreMarkerCopy : core.marker.Copy
   http1.decoder.Field := {
   cloneInst := http1.decoder.Field.Insts.CoreCloneClone
@@ -52,49 +51,9 @@ def http1.decoder.Field.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::decoder::Field}]
     Source: 'protocols/http1/src/http1/decoder.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.decoder.Field.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.decoder.Field := {
-}
-
-/-- [fictionet_proto_http1::http1::decoder::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::decoder::Field> for fictionet_proto_http1::http1::decoder::Field}::eq]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
-    Visibility: public -/
-def http1.decoder.Field.Insts.CoreCmpPartialEqField.eq
-  (self : http1.decoder.Field) (other : http1.decoder.Field) :
-  Result Bool
-  := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.name
-      other.name
-  if b
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.value
-      other.value
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::decoder::Field> for fictionet_proto_http1::http1::decoder::Field}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
-@[reducible]
-def http1.decoder.Field.Insts.CoreCmpPartialEqField : core.cmp.PartialEq
-  http1.decoder.Field http1.decoder.Field := {
-  eq := http1.decoder.Field.Insts.CoreCmpPartialEqField.eq
-}
-
-/-- [fictionet_proto_http1::http1::decoder::{impl core::cmp::Eq for fictionet_proto_http1::http1::decoder::Field}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
-    Visibility: public -/
-def http1.decoder.Field.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : http1.decoder.Field) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::cmp::Eq for fictionet_proto_http1::http1::decoder::Field}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
-@[reducible]
-def http1.decoder.Field.Insts.CoreCmpEq : core.cmp.Eq http1.decoder.Field := {
-  partialEqInst := http1.decoder.Field.Insts.CoreCmpPartialEqField
-  assert_fields_are_eq :=
-    http1.decoder.Field.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_http1

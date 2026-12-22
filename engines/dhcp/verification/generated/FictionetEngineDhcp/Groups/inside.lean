@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,21 +30,5 @@ def inside
     let i1 := Slice.len values
     let i2 ← i1 - span.start
     ok (span.length <= i2)
-
-/-- [fictionet_engine_dhcp::span_octets]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def span_octets
-  (values : Slice Std.U8) (span : server.config.Span) :
-  Result (Slice Std.U8)
-  := do
-  let b ← inside values span
-  if b
-  then
-    let i ← span.start + span.length
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) values { start := span.start, «end» := i }
-  else
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
-      Std.U8) values { «end» := 0#usize }
 
 end fictionet_engine_dhcp

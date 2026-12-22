@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.user_Conn_receive_end
+import FictionetLayerTcp.Groups.user_Conn_receive_refusal
 
 /-! # `Conn::receive_refusal` and `Conn::receive_end`, the one place proofs read them
 

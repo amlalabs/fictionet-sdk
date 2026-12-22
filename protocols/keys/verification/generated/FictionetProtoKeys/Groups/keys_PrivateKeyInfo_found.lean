@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Kind
 public import FictionetProtoKeys.Groups.keys_Label
 public import FictionetProtoKeys.Groups.keys_PrivateKeyInfo
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

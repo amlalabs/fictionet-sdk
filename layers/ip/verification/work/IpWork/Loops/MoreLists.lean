@@ -4,6 +4,8 @@ import FictionetLayerIpCounted.reasm_Reassembly_oldest_loop
 import FictionetLayerIpCounted.reasm_same_key
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.reasm_Reassembly_open
+import FictionetLayerIpCounted.reasm_Reassembly_find_loop
 
 /-! # Work bounds of storage list scans -/
 

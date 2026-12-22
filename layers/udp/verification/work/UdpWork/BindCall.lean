@@ -3,6 +3,7 @@ import FictionetLayerUdpCounted.Udp_bind_loop0
 import FictionetLayerUdpCounted.ephemeral_draw
 import UdpWork.Bind
 import UdpWork.Holds
+import FictionetLayerUdpCounted.Udp_bind_ephemeral
 
 /-! # The work of `bind` and of binding an ephemeral port -/
 

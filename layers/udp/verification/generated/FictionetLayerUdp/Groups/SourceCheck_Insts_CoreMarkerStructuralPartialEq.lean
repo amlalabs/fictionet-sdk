@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +24,7 @@ noncomputable section
 namespace fictionet_layer_udp
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::StructuralPartialEq for fictionet_layer_udp::SourceCheck}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def SourceCheck.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq SourceCheck := {
 }

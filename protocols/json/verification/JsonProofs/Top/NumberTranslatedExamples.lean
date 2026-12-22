@@ -7,6 +7,15 @@ import all JsonProofs.Lemmas.ExponentScan
 import all JsonProofs.Lemmas.CanonicalNumberGrammar
 import all JsonProofs.Lemmas.InterfaceLexical
 import JsonProofs.Lemmas.ParserBounds
+public import FictionetProtoJson.Groups.Error
+public import FictionetProtoJson.Groups.lex_Exp
+public import FictionetProtoJson.Groups.lex_Mantissa
+public import FictionetProtoJson.Groups.lex_Sign
+public import FictionetProtoJson.Groups.lex_check_range
+public import FictionetProtoJson.Groups.lex_scan_exponent
+public import FictionetProtoJson.Groups.lex_scan_mantissa
+public import FictionetProtoJson.Groups.lex_scan_number
+import all FictionetProtoJson.Groups.lex_BINARY64_MAX_DIGITS
 
 namespace JsonProtoSpec
 

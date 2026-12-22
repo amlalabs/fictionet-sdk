@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_PrefixInformation_Insts_CoreCmpPartialEqPrefixInformation_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def ndp.PrefixInformation.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::PrefixInformation}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.PrefixInformation.Insts.CoreCmpEq : core.cmp.Eq ndp.PrefixInformation
   := {
   partialEqInst :=

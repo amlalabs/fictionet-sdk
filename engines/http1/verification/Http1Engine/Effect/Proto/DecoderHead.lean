@@ -1,5 +1,14 @@
 module
 public import Http1Engine.Effect.Core.Queue
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_line
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_end
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_enter
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_finish
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_request_done
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_request_head
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_response_head
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
+import all FictionetProtoHttp1.Groups.http1_head_request_head
 @[expose] public section
 
 /-! # Pure effect lemmas for `Decoder` head, enter, request_done, and end
@@ -46,22 +55,22 @@ theorem DecoderMeta.trans {d1 d2 d3 : http1.decoder.Decoder HEAD LINES}
   trailer_bounds := h2.trailer_bounds.trans h1.trailer_bounds
 
 theorem decoder_request_head_eq (d : http1.decoder.Decoder HEAD LINES) :
-    http1.decoder.Decoder.request_head d = ok d.request := rfl
+    http1.decoder.Decoder.request_head d = ok d.request := by rfl
 
 theorem decoder_response_head_eq (d : http1.decoder.Decoder HEAD LINES) :
-    http1.decoder.Decoder.response_head d = ok d.response := rfl
+    http1.decoder.Decoder.response_head d = ok d.response := by rfl
 
 theorem decoder_stop_eq (d : http1.decoder.Decoder HEAD LINES) (out : http1.decoder.Step)
     (ev : http1.decoder.Event) (after : http1.head.After) :
     http1.decoder.Decoder.stop d out ev after =
       ok ({ d with state := .Stopped after }, { out with event := some ev, stop := some after }) :=
-  rfl
+  by rfl
 
 theorem decoder_finish_eq (d : http1.decoder.Decoder HEAD LINES) (out : http1.decoder.Step) :
     http1.decoder.Decoder.finish d out =
       ok ({ d with fields := 0#usize, state := .Stopped d.after },
         { out with event := some .EndBody, stop := some d.after }) :=
-  rfl
+  by rfl
 
 theorem decoder_chunk_line_post (d : http1.decoder.Decoder HEAD LINES)
     {d' : http1.decoder.Decoder HEAD LINES}

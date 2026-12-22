@@ -2,14 +2,14 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
+public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
-public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
 public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.tcp_error_of
-public import FictionetLayerTcp.Groups.user_Conn_close_refusal
-@[expose] public section
+public import FictionetLayerTcp.Groups.user_Conn_close
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

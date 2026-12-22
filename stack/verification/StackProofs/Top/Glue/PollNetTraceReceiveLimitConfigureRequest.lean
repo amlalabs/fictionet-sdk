@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressBase
 import FictionetLayerLink.Groups.nd_needs_dad
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureRequestCalls
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitTimersNotices
+import FictionetLayerLink.Groups.discovery_Link_install
+import FictionetLayerLink.Groups.discovery_Link_request
 
 /-! An IPv6 address installed or withdrawn: the same under any receive limit. -/
 

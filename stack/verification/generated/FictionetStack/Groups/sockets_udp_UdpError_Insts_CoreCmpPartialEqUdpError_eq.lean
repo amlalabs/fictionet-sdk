@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage_Insts_CoreCmpPartialEqIcmpMessage_eq
-public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetInterfaceDatagrams.Groups.SendRefusal_Insts_CoreCmpPartialEqSendRefusal_eq
 public import FictionetStack.Groups.sockets_udp_UdpError
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

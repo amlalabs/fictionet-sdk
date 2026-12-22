@@ -4,6 +4,8 @@ public import HttpsigProofs.Lemmas.FieldCombination
 public import HttpsigProofs.Lemmas.RawBase64
 import all HttpsigProofs.Lemmas.FieldCombination
 import HttpsigProofs.Lemmas.ParameterArena
+import all FictionetProtoHttpsig.Groups.signature_value_write_binary_field_loop
+import all FictionetProtoHttpsig.Groups.signature_value_write_field
 
 @[expose] public section
 

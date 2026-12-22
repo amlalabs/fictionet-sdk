@@ -1,5 +1,8 @@
 import IpWork.ProtocolHelpers
 import FictionetProtoIpCounted.ipv4_options_checked
+import FictionetProtoIpCounted.ipv4_decode
+import FictionetProtoIpCounted.ipv4_decode_other
+import FictionetProtoIpCounted.ipv4_options_ok
 
 /-! # Work of bounded array validation and byte folding -/
 

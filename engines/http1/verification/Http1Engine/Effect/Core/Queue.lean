@@ -1,5 +1,7 @@
 module
 public import Http1Engine.Effect.Core.Result
+import all FictionetCore.Groups.queue_Queue_impl_len
+import all FictionetCore.Groups.queue_Queue_push
 @[expose] public section
 
 /-! # Effect lemmas for `Queue.push` and scalar arithmetic helpers -/
@@ -60,7 +62,7 @@ theorem array_index_mut_usize_of_getElem? {Î± : Type _} {n : Usize} (v : Array Î
 
 /-- Pure `Queue.impl.len` equation. -/
 theorem queue_len_eq {T : Type _} {N : Usize} (q : fictionet_core.queue.Queue T N) :
-    fictionet_core.queue.Queue.impl.len q = ok q.len := rfl
+    fictionet_core.queue.Queue.impl.len q = ok q.len := by rfl
 
 /-- `push` on a full queue hands the item back; otherwise it puts the item
 in the slot after the newest. -/

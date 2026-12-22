@@ -5,8 +5,8 @@ public import FictionetProtoLink.Groups.ndp_fixed_FIXED_MAX
 public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_fixed_redirect
-@[expose] public section
+public import FictionetProtoLink.Groups.ndp_fixed_whole
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

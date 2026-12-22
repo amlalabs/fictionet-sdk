@@ -1,5 +1,6 @@
 import FictionetLayerTcpCounted.Match
 import StorageLaws
+import FictionetLayerTcp.Groups.Owed
 
 /-! # A rows table whose rows all hold a property
 

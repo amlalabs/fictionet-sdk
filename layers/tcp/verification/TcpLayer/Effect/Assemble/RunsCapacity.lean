@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.assemble_Runs_capacity
+import all FictionetLayerTcp.Groups.assemble_Runs_capacity
 
 @[expose] public section
 

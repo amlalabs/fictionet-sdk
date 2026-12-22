@@ -1,6 +1,7 @@
 import FictionetEngineDhcp.Groups.Client_mask
 import DhcpEngine.Effect.Result
 import DhcpEngine.Record.Build
+import FictionetEngineDhcp.Groups.Client_configure
 
 /-! # `Client::configure`, the one place proofs read it
 

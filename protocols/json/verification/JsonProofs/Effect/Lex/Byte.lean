@@ -7,6 +7,15 @@ public import FictionetProtoJson.Groups.lex_utf8_width
 public import FictionetProtoJson.Groups.lex_plain_string_byte
 public import FictionetProtoJson.Groups.lex_BINARY64_MIN_DIGITS
 public import FictionetProtoJson.Groups.lex_BINARY64_MAX_DIGITS
+public import FictionetProtoJson.Groups.lex_validate_scalar
+import all FictionetProtoJson.Groups.lex_BINARY64_MAX_DIGITS
+import all FictionetProtoJson.Groups.lex_BINARY64_MIN_DIGITS
+import all FictionetProtoJson.Groups.lex_byte
+import all FictionetProtoJson.Groups.lex_is_digit
+import all FictionetProtoJson.Groups.lex_is_surrogate
+import all FictionetProtoJson.Groups.lex_plain_string_byte
+import all FictionetProtoJson.Groups.lex_utf8_width
+import all FictionetProtoJson.Groups.lex_validate_scalar
 
 @[expose] public section
 

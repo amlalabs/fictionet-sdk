@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,22 +38,5 @@ def sockets.udp.UdpSockets.unblock_cold
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.udp
   ok { self with udp := u }
-
-/-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::unblock]:
-    Source: 'stack/src/sockets/udp.rs' -/
-def sockets.udp.UdpSockets.unblock
-  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
-  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
-  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses) :
-  Result (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-    Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  := do
-  if self.udp.deferred_at != core.num.U64.MAX
-  then sockets.udp.UdpSockets.unblock_cold UdpMemoryInst self
-  else ok self
 
 end fictionet_stack

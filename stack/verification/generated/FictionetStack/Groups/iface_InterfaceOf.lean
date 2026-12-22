@@ -8,11 +8,11 @@ public import FictionetStack.Groups.iface_Went
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.tx_EthPlan
+public import FictionetStack.Groups.iface_egress_InterfaceOf_send_tcp_eth
 public import FictionetStack.Groups.tx_TcpEthStep
-public import FictionetStack.Groups.tx_transport_refusal
+public import FictionetStack.Groups.tx_Stack_prepare_tcp_eth
 public import FictionetStack.Groups.tx_TcpIpStep
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

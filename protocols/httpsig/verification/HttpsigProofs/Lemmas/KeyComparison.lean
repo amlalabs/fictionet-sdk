@@ -3,6 +3,10 @@ module
 public import HttpsigProofs.Lemmas.Lexical
 public import HttpsigProofs.Lemmas.Coverage
 public import FictionetProtoHttpsig.Groups.sf_key_eq_loop
+public import FictionetProtoHttpsig.Groups.sf_Chain_insert_loop
+import all FictionetProtoHttpsig.Groups.sf_Chain_append
+import all FictionetProtoHttpsig.Groups.sf_Chain_insert_loop
+import all FictionetProtoHttpsig.Groups.sf_key_eq_loop
 
 @[expose] public section
 

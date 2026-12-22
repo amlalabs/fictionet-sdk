@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoUdp.Groups.datagram_zero_checksum_addresses_valid
+import all FictionetProtoUdp.Groups.datagram_zero_checksum_addresses_valid
 
 /-! # `datagram::zero_checksum_addresses_valid`, the one place proofs read it
 

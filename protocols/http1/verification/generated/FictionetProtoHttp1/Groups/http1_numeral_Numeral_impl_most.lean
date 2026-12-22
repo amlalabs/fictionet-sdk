@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -25,14 +25,5 @@ namespace fictionet_proto_http1
 def http1.numeral.Numeral.impl.most
   (self : http1.numeral.Numeral) : Result Std.U64 := do
   ok self.most
-
-/-- [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::parse::Parse<fictionet_proto_http1::http1::chunk_line::ChunkSize, fictionet_proto_http1::http1::chunk_line::ChunkLineError> for fictionet_proto_http1::http1::chunk_line::ChunkLine}::reset]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
-    Visibility: public -/
-def
-  http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError.reset
-  (self : http1.chunk_line.ChunkLine) : Result http1.chunk_line.ChunkLine := do
-  let i ← http1.numeral.Numeral.impl.most self.size
-  http1.chunk_line.ChunkLine.new i self.cr_as_space
 
 end fictionet_proto_http1

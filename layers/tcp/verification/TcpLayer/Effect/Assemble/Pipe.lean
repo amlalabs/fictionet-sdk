@@ -3,6 +3,9 @@ module
 public import FictionetLayerTcp.Groups.assemble_hole_pipe
 public import CoreProofs.Lemmas.Loop.For
 import Library
+public import FictionetLayerTcp.Groups.assemble_Runs_pipe
+public import FictionetLayerTcp.Groups.assemble_pipe_loop
+import all FictionetLayerTcp.Groups.assemble_pipe_loop
 
 @[expose] public section
 

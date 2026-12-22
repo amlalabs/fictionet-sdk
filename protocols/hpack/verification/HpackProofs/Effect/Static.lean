@@ -1,6 +1,9 @@
 module
 
 public import HpackProofs.Lemmas.Integer
+import all FictionetProtoHpack.Groups.hpack_STATIC_BYTES
+import all FictionetProtoHpack.Groups.hpack_STATIC_ROWS
+import all FictionetProtoHpack.Groups.hpack_static_entry
 
 @[expose] public section
 

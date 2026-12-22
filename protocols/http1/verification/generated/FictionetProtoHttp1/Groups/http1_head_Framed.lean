@@ -6,7 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_start_Form
 public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_start_Target
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -79,32 +79,5 @@ def http1.head.other_error
                     else ok none
   | core.result.Result.Err error =>
     ok (some (http1.head.RequestError.Framing error))
-
-/-- [fictionet_proto_http1::http1::head::exact_error]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
-def http1.head.exact_error
-  (framed : http1.head.Framed) (host : Bool) :
-  Result (Option http1.head.RequestError)
-  := do
-  if host
-  then
-    match framed.kind with
-    | core.result.Result.Ok _ => ok none
-    | core.result.Result.Err fe =>
-      match fe with
-      | http1.head.FramingError.TeNotChunkedFinal =>
-        ok (some (http1.head.RequestError.Framing
-          http1.head.FramingError.TeNotChunkedFinal))
-      | http1.head.FramingError.InvalidContentLength =>
-        ok (some (http1.head.RequestError.Framing
-          http1.head.FramingError.InvalidContentLength))
-      | http1.head.FramingError.BothClTe => ok none
-      | http1.head.FramingError.RepeatedCl =>
-        ok (some (http1.head.RequestError.Framing
-          http1.head.FramingError.RepeatedCl))
-      | http1.head.FramingError.InvalidTransferEncoding =>
-        ok (some (http1.head.RequestError.Framing
-          http1.head.FramingError.InvalidTransferEncoding))
-  else ok (some http1.head.RequestError.Host)
 
 end fictionet_proto_http1

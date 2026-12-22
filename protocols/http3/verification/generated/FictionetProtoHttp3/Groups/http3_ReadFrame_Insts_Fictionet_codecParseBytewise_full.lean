@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoHttp3.Groups.http3_FrameAt
-@[expose] public section
+public import FictionetProtoHttp3.Groups.http3_FrameAt_Insts_CoreCmpPartialEqFrameAt_eq
+public import FictionetProtoHttp3.Groups.http3_ReadFrame
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

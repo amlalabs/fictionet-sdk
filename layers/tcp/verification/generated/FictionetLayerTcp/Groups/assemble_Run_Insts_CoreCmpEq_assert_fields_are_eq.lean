@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreCmpPartialEqRun_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def assemble.Run.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_tcp::assemble::{impl core::cmp::Eq for fictionet_layer_tcp::assemble::Run}]
     Source: 'layers/tcp/src/assemble.rs' -/
-@[reducible]
+@[expose, reducible]
 def assemble.Run.Insts.CoreCmpEq : core.cmp.Eq assemble.Run := {
   partialEqInst := assemble.Run.Insts.CoreCmpPartialEqRun
   assert_fields_are_eq := assemble.Run.Insts.CoreCmpEq.assert_fields_are_eq

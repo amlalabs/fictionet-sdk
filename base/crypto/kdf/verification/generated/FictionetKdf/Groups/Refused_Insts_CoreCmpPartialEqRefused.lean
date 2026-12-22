@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetKdf.Groups.Refused
 public import FictionetKdf.Groups.Refused_Insts_CoreCmpPartialEqRefused_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::{impl core::cmp::PartialEq<fictionet_kdf::Refused> for fictionet_kdf::Refused}]
     Source: 'base/crypto/kdf/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq Refused Refused
   := {
   eq := Refused.Insts.CoreCmpPartialEqRefused.eq

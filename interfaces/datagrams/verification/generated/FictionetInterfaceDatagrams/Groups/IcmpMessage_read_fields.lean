@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.octet
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -1,6 +1,8 @@
 module
 public import FictionetCore
 public import Machine
+import all FictionetCore.Groups.Time_due
+import all FictionetCore.Groups.Time_earliest
 @[expose] public section
 
 /-! How wakes combine (`Time::due` and `Time::earliest` in `base/core/src/lib.rs`):

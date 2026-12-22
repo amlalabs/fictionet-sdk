@@ -2,17 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_vector
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_pairs
-public import FictionetProtoTls.Groups.tls_write_pairs
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,137 +36,23 @@ def tls.UseSrtp.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::UseSrtp}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.UseSrtp.Insts.CoreCloneClone : core.clone.Clone tls.UseSrtp := {
   clone := tls.UseSrtp.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::UseSrtp}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.UseSrtp.Insts.CoreMarkerCopy : core.marker.Copy tls.UseSrtp := {
   cloneInst := tls.UseSrtp.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::UseSrtp}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.UseSrtp.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.UseSrtp := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::UseSrtp> for fictionet_proto_tls::tls::UseSrtp}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.UseSrtp.Insts.CoreCmpPartialEqUseSrtp.eq
-  (self : tls.UseSrtp) (other : tls.UseSrtp) : Result Bool := do
-  let b ←
-    tls.wire.List.Insts.CoreCmpPartialEqList.eq self.profiles other.profiles
-  if b
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.mki other.mki
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::UseSrtp> for fictionet_proto_tls::tls::UseSrtp}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.UseSrtp.Insts.CoreCmpPartialEqUseSrtp : core.cmp.PartialEq tls.UseSrtp
-  tls.UseSrtp := {
-  eq := tls.UseSrtp.Insts.CoreCmpPartialEqUseSrtp.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::UseSrtp}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.UseSrtp.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.UseSrtp) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::UseSrtp}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.UseSrtp.Insts.CoreCmpEq : core.cmp.Eq tls.UseSrtp := {
-  partialEqInst := tls.UseSrtp.Insts.CoreCmpPartialEqUseSrtp
-  assert_fields_are_eq := tls.UseSrtp.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::UseSrtp}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.UseSrtp.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.UseSrtp) : Result Std.Usize := do
-  let i ← tls.vector_size self.profiles.span 2#usize
-  let i1 ← tls.vector_size self.mki 1#usize
-  ok (core.num.Usize.saturating_add i i1)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::UseSrtp}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.UseSrtp.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.UseSrtp) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_pairs_back) ←
-    tls.write_pairs writer bytes self.profiles 2#usize 2#usize 65534#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, writer2, vector_back) ←
-      tls.wire.Writer.vector writer1 bytes self.mki 1#usize
-    let back :=
-      fun writer3 =>
-        {
-          writer
-            with
-            out :=
-              (write_pairs_back
-                { writer1 with out := (vector_back writer3).out }).out
-        }
-    ok (r1, writer2, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back :=
-      fun writer2 => { writer with out := (write_pairs_back writer2).out }
-    ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::UseSrtp}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.UseSrtp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.UseSrtp tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.read_pairs reader 2#usize 2#usize 65534#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ← tls.wire.Reader.vector reader1 1#usize
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { profiles := val, mki := val1 }, reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.UseSrtp (core.convert.FromSame tls.Error) residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.UseSrtp (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::UseSrtp}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.UseSrtp.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.UseSrtp := {
-  read_from := tls.UseSrtp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.UseSrtp.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.UseSrtp.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

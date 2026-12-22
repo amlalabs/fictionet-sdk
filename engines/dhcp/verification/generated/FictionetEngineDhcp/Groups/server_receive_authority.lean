@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_config_on_pool
-@[expose] public section
+public import FictionetEngineDhcp.Groups.server_config_pool_of_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

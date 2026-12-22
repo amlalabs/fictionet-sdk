@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#2}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Put.new.closure_2 := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#2}<'a, '_1, '_2>}::call_once]:
@@ -35,7 +35,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#2}<'a, '_1, '_2>}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan :
   core.ops.function.FnOnce keys.Put.new.closure_2 fictionet_codec.parse.Span
   fictionet_codec.parse.Span := {

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetEngineDhcp.Groups.server_config_KeySpan_Insts_CoreCmpPartialEqKeySpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +44,7 @@ def server.config.ClientParam.Insts.CoreCmpPartialEqClientParam.eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::ClientParam> for fictionet_engine_dhcp::server::config::ClientParam}]
     Source: 'engines/dhcp/src/server/config.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.config.ClientParam.Insts.CoreCmpPartialEqClientParam :
   core.cmp.PartialEq server.config.ClientParam server.config.ClientParam := {
   eq := server.config.ClientParam.Insts.CoreCmpPartialEqClientParam.eq

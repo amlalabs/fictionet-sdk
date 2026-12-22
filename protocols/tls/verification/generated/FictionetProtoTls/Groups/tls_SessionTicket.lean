@@ -2,13 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_rest
-public import FictionetProtoTls.Groups.tls_wire_Writer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +34,7 @@ def tls.SessionTicket.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SessionTicket}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SessionTicket.Insts.CoreCloneClone : core.clone.Clone tls.SessionTicket
   := {
   clone := tls.SessionTicket.Insts.CoreCloneClone.clone
@@ -48,7 +42,7 @@ def tls.SessionTicket.Insts.CoreCloneClone : core.clone.Clone tls.SessionTicket
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SessionTicket}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SessionTicket.Insts.CoreMarkerCopy : core.marker.Copy tls.SessionTicket
   := {
   cloneInst := tls.SessionTicket.Insts.CoreCloneClone
@@ -56,81 +50,9 @@ def tls.SessionTicket.Insts.CoreMarkerCopy : core.marker.Copy tls.SessionTicket
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SessionTicket}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.SessionTicket.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.SessionTicket := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SessionTicket> for fictionet_proto_tls::tls::SessionTicket}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SessionTicket.Insts.CoreCmpPartialEqSessionTicket.eq
-  (self : tls.SessionTicket) (other : tls.SessionTicket) : Result Bool := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.ticket
-    other.ticket
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SessionTicket> for fictionet_proto_tls::tls::SessionTicket}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SessionTicket.Insts.CoreCmpPartialEqSessionTicket : core.cmp.PartialEq
-  tls.SessionTicket tls.SessionTicket := {
-  eq := tls.SessionTicket.Insts.CoreCmpPartialEqSessionTicket.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SessionTicket}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SessionTicket.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.SessionTicket) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SessionTicket}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SessionTicket.Insts.CoreCmpEq : core.cmp.Eq tls.SessionTicket := {
-  partialEqInst := tls.SessionTicket.Insts.CoreCmpPartialEqSessionTicket
-  assert_fields_are_eq :=
-    tls.SessionTicket.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SessionTicket}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SessionTicket.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.SessionTicket) : Result Std.Usize := do
-  fictionet_codec.parse.Span.len self.ticket
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SessionTicket}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SessionTicket.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.SessionTicket) (bytes : Slice Std.U8) (writer : tls.wire.Writer)
-  :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, span_back) ← tls.wire.Writer.span writer bytes self.ticket
-  let back := fun writer2 => { writer with out := (span_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SessionTicket}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SessionTicket.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.SessionTicket tls.Error) × tls.wire.Reader)
-  := do
-  let (s, reader1) ← tls.wire.Reader.rest reader
-  ok (core.result.Result.Ok { ticket := s }, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SessionTicket}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SessionTicket.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.SessionTicket := {
-  read_from := tls.SessionTicket.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.SessionTicket.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.SessionTicket.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

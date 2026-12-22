@@ -2,23 +2,15 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_head_BodyKind
-public import FictionetProtoHttp1.Groups.http1_head_Asked
-public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_field_list_loop
-public import FictionetProtoHttp1.Groups.http1_field_Options
+public import FictionetProtoHttp1.Groups.http1_head_first_of
+public import FictionetProtoHttp1.Groups.http1_field_expect
+public import FictionetProtoHttp1.Groups.http1_field_connection
 public import FictionetProtoHttp1.Groups.http1_field_EXPECT
 public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
-public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
-public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
-public import FictionetProtoHttp1.Groups.http1_field_HOST
-public import FictionetProtoHttp1.Groups.http1_uri_host_value
-public import FictionetProtoHttp1.Groups.http1_head_bodiless
 public import FictionetProtoHttp1.Groups.http1_send_Kept
-public import FictionetProtoHttp1.Groups.http1_encoder_same_kind
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,78 +40,5 @@ def http1.encoder.Encoder.lists
   let i1 ← http1.head.first_of «section» http1.field.EXPECT
   let e ← http1.field.expect bytes rows i1 true
   ok (c.valid && e.valid)
-
-/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::request_ok]:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
-def http1.encoder.Encoder.request_ok
-  {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
-  (self : http1.encoder.Encoder K LINES) (bytes : Slice Std.U8)
-  (rows : Slice http1.lines.Row) («section» : http1.head.Section)
-  (kind : http1.head.BodyKind) :
-  Result Bool
-  := do
-  let i ← http1.head.lines_of «section» http1.field.HOST
-  let b ← http1.head.host_ok bytes rows «section» self.version
-  if (i != 1#usize) || (¬ b)
-  then ok false
-  else
-    let i1 ← http1.head.lines_of «section» http1.field.TRANSFER_ENCODING
-    let b1 ← http1.start.Version.at_least_11 self.version
-    if (i1 != 0#usize) && (¬ b1)
-    then ok false
-    else
-      let b2 ←
-        match kind with
-        | http1.head.BodyKind.None => ok true
-        | http1.head.BodyKind.Tunnel => ok false
-        | http1.head.BodyKind.Switched => ok false
-        | http1.head.BodyKind.Chunked => ok false
-        | http1.head.BodyKind.UntilClose => ok false
-        | http1.head.BodyKind.Length i2 =>
-          match i2 with
-          | 0#uscalar => ok true
-          | _ => ok false
-      if self.connect && ((i1 != 0#usize) || (¬ b2))
-      then ok false
-      else
-        let b3 ←
-          http1.encoder.Encoder.lists sendKnowledgeInst self bytes rows
-            «section»
-        let b4 ← http1.encoder.framed_as bytes rows «section» true kind
-        ok (b3 && b4)
-
-/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::response_ok]:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
-def http1.encoder.Encoder.response_ok
-  {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
-  (self : http1.encoder.Encoder K LINES) (bytes : Slice Std.U8)
-  (rows : Slice http1.lines.Row) («section» : http1.head.Section)
-  (asked : http1.head.Asked) (kind : http1.head.BodyKind) :
-  Result Bool
-  := do
-  let b ←
-    http1.encoder.Encoder.lists sendKnowledgeInst self bytes rows «section»
-  if b
-  then
-    let i ← http1.head.lines_of «section» http1.field.TRANSFER_ENCODING
-    let i1 ← http1.head.lines_of «section» http1.field.CONTENT_LENGTH
-    let b1 ←
-      match asked with
-      | http1.head.Asked.Head => ok false
-      | http1.head.Asked.Connect => ok true
-      | http1.head.Asked.Other => ok false
-    if (((self.status < 200#u16) || (self.status = 204#u16)) || (b1 &&
-      (self.status < 300#u16))) && ((i != 0#usize) || (i1 != 0#usize))
-    then ok false
-    else
-      let b2 ← http1.start.Version.at_least_11 self.version
-      if (i != 0#usize) && ((i1 != 0#usize) || (¬ b2))
-      then ok false
-      else
-        let o ← http1.head.bodiless asked self.status
-        match o with
-        | none => http1.encoder.framed_as bytes rows «section» false kind
-        | some found => http1.encoder.same_kind found kind
-  else ok false
 
 end fictionet_proto_http1

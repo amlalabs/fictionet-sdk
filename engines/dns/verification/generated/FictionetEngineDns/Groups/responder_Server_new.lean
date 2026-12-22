@@ -8,8 +8,8 @@ public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_STAGE_FIXED
-public import FictionetEngineDns.Groups.responder_STAGE_HEADROOM
-@[expose] public section
+public import FictionetEngineDns.Groups.responder_stage_fits
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

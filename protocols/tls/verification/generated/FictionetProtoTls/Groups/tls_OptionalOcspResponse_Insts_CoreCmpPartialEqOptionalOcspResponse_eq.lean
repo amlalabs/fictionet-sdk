@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoTls.Groups.tls_OptionalOcspResponse
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def tls.OptionalOcspResponse.Insts.CoreCmpPartialEqOptionalOcspResponse.eq
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OptionalOcspResponse> for fictionet_proto_tls::tls::OptionalOcspResponse}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.OptionalOcspResponse.Insts.CoreCmpPartialEqOptionalOcspResponse :
   core.cmp.PartialEq tls.OptionalOcspResponse tls.OptionalOcspResponse := {
   eq := tls.OptionalOcspResponse.Insts.CoreCmpPartialEqOptionalOcspResponse.eq

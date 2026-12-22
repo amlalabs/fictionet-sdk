@@ -1,6 +1,7 @@
 module
 
 public import WireProofs.Effect.Network.Arrive
+import all FictionetNetwork.Groups.Network_take_loop_body
 
 @[expose] public section
 

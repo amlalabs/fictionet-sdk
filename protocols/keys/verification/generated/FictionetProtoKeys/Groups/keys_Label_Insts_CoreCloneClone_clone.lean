@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Label
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def keys.Label.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Label}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Label.Insts.CoreCloneClone : core.clone.Clone keys.Label := {
   clone := keys.Label.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Label}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Label.Insts.CoreMarkerCopy : core.marker.Copy keys.Label := {
   cloneInst := keys.Label.Insts.CoreCloneClone
 }

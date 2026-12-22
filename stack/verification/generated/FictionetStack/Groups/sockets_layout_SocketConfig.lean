@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.memory_Config
-public import FictionetLayerTcp.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
 public import FictionetLayerUdp.Groups.memory_Config
-public import FictionetLayerUdp.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +39,7 @@ def sockets.layout.SocketConfig.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::clone::Clone for fictionet_stack::sockets::layout::SocketConfig}]
     Source: 'stack/src/sockets/layout.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.layout.SocketConfig.Insts.CoreCloneClone : core.clone.Clone
   sockets.layout.SocketConfig := {
   clone := sockets.layout.SocketConfig.Insts.CoreCloneClone.clone
@@ -49,7 +47,7 @@ def sockets.layout.SocketConfig.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::marker::Copy for fictionet_stack::sockets::layout::SocketConfig}]
     Source: 'stack/src/sockets/layout.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.layout.SocketConfig.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.layout.SocketConfig := {
   cloneInst := sockets.layout.SocketConfig.Insts.CoreCloneClone
@@ -57,57 +55,9 @@ def sockets.layout.SocketConfig.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::layout::SocketConfig}]
     Source: 'stack/src/sockets/layout.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.layout.SocketConfig.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.layout.SocketConfig := {
-}
-
-/-- [fictionet_stack::sockets::layout::{impl core::cmp::PartialEq<fictionet_stack::sockets::layout::SocketConfig> for fictionet_stack::sockets::layout::SocketConfig}::eq]:
-    Source: 'stack/src/sockets/layout.rs'
-    Visibility: public -/
-def sockets.layout.SocketConfig.Insts.CoreCmpPartialEqSocketConfig.eq
-  (self : sockets.layout.SocketConfig) (other : sockets.layout.SocketConfig) :
-  Result Bool
-  := do
-  if self.id = other.id
-  then
-    let b ←
-      fictionet_layer_tcp.memory.Config.Insts.CoreCmpPartialEqConfig.eq
-        self.tcp other.tcp
-    if b
-    then
-      fictionet_layer_udp.memory.Config.Insts.CoreCmpPartialEqConfig.eq
-        self.udp other.udp
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::cmp::PartialEq<fictionet_stack::sockets::layout::SocketConfig> for fictionet_stack::sockets::layout::SocketConfig}]
-    Source: 'stack/src/sockets/layout.rs' -/
-@[reducible]
-impl_def sockets.layout.SocketConfig.Insts.CoreCmpPartialEqSocketConfig :
-  core.cmp.PartialEq sockets.layout.SocketConfig sockets.layout.SocketConfig
-  := {
-  eq := sockets.layout.SocketConfig.Insts.CoreCmpPartialEqSocketConfig.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    sockets.layout.SocketConfig.Insts.CoreCmpPartialEqSocketConfig
-}
-
-/-- [fictionet_stack::sockets::layout::{impl core::cmp::Eq for fictionet_stack::sockets::layout::SocketConfig}::assert_fields_are_eq]:
-    Source: 'stack/src/sockets/layout.rs'
-    Visibility: public -/
-def sockets.layout.SocketConfig.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : sockets.layout.SocketConfig) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::cmp::Eq for fictionet_stack::sockets::layout::SocketConfig}]
-    Source: 'stack/src/sockets/layout.rs' -/
-@[reducible]
-def sockets.layout.SocketConfig.Insts.CoreCmpEq : core.cmp.Eq
-  sockets.layout.SocketConfig := {
-  partialEqInst :=
-    sockets.layout.SocketConfig.Insts.CoreCmpPartialEqSocketConfig
-  assert_fields_are_eq :=
-    sockets.layout.SocketConfig.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_stack

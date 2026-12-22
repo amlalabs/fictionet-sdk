@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_wire_Wire
 public import FictionetProtoQuic.Groups.quic_wire_Items
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +40,7 @@ def quic.wire.Items.Insts.CoreIterTraitsIteratorIterator.next
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::iter::traits::iterator::Iterator<T> for fictionet_proto_quic::quic::wire::Items<'_0, T>}]
     Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.wire.Items.Insts.CoreIterTraitsIteratorIterator {T : Type _} (WireInst
   : quic.wire.Wire T) : core.iter.traits.iterator.Iterator (quic.wire.Items T)
   T := {

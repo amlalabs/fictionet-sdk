@@ -1,6 +1,12 @@
 module
 
 public import ByteStreamProofs.Lemmas.PipeFailure
+import all FictionetCore.Groups.queue_Queue_is_empty
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers_is_empty
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_apply
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_choose
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_give
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_take
 
 @[expose] public section
 

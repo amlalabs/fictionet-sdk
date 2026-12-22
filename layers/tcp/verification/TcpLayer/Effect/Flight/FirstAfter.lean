@@ -2,6 +2,7 @@ import FictionetLayerTcp.Groups.flight_Flight_group
 import CoreProofs.Lemmas.Loop.While
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
+import FictionetLayerTcp.Groups.flight_Flight_first_after_loop
 
 /-! # `Flight::first_after`, the one place proofs read it
 

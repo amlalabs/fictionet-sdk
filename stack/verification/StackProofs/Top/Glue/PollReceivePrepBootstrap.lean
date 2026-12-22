@@ -11,6 +11,13 @@ import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Stack.Sizes
 import StackProofs.Effect.Stack.Sources
+import FictionetStack.Groups.facade_aux_gen_set
+import FictionetStack.Groups.facade_has_aux_flag
+import FictionetStack.Groups.facade_needs_config_sync
+import FictionetStack.Groups.iface_InterfaceOf_prepare_sockets_bootstrap
+import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
+import FictionetStack.Groups.sockets_upper_SocketSet_refresh_ipv4_bootstrap
+import FictionetStack.Groups.sockets_upper_SocketSet_unblocked_cold
 
 /-! Generation flags, IPv4 bootstrap scanning, `sync_sockets_slow`, and
 `prepare_sockets_bootstrap` over the typed poll relation. -/

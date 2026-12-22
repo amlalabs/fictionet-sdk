@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def responder.udp.UdpReply.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dns::responder::udp::{impl core::clone::Clone for fictionet_engine_dns::responder::udp::UdpReply}]
     Source: 'engines/dns/src/responder/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.udp.UdpReply.Insts.CoreCloneClone : core.clone.Clone
   responder.udp.UdpReply := {
   clone := responder.udp.UdpReply.Insts.CoreCloneClone.clone
@@ -43,7 +43,7 @@ def responder.udp.UdpReply.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dns::responder::udp::{impl core::marker::Copy for fictionet_engine_dns::responder::udp::UdpReply}]
     Source: 'engines/dns/src/responder/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.udp.UdpReply.Insts.CoreMarkerCopy : core.marker.Copy
   responder.udp.UdpReply := {
   cloneInst := responder.udp.UdpReply.Insts.CoreCloneClone

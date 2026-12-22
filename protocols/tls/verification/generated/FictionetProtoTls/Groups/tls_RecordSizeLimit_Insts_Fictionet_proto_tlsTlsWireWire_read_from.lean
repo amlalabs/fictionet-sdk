@@ -6,9 +6,11 @@ public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_wire_Reader_read
 public import FictionetProtoTls.Groups.tls_wire_Writer
 public import FictionetProtoTls.Groups.tls_RecordSizeLimit
+public import FictionetProtoTls.Groups.tls_RecordSizeLimit_Insts_Fictionet_pzFromBytes_ref_from_prefix
+public import FictionetProtoTls.Groups.tls_RecordSizeLimit_validate
 public import FictionetProtoTls.Groups.tls_RecordSizeLimit_Insts_Fictionet_proto_tlsTlsWireWire_size
 public import FictionetProtoTls.Groups.tls_RecordSizeLimit_Insts_Fictionet_proto_tlsTlsWireWire_write_to
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,7 +58,7 @@ def tls.RecordSizeLimit.Insts.Fictionet_proto_tlsTlsWireWire.read_from
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::RecordSizeLimit}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.RecordSizeLimit.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
   tls.RecordSizeLimit := {
   read_from :=

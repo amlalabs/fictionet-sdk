@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,22 +47,5 @@ def output.Conn.ep_repairing
     | conn.Resend.First => ok true
     | conn.Resend.Lost => ok false
   ok (b && (b1 || b2))
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::ep_holds_new]:
-    Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.ep_holds_new
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result Bool
-  := do
-  let b ←
-    output.Conn.ep_repairing coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  ok ((self.incarnation.send_cold.ep_seg_sent >=
-    self.incarnation.send_cold.ep_seg_budget) || b)
 
 end fictionet_layer_tcp

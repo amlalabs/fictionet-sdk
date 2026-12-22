@@ -151,7 +151,7 @@ theorem request_line_spec (line : Slice U8) (no_cr : Bool) :
       obtain ⟨r, hr, hm⟩ := request_line_words_spec line no_cr me ts ts t hts (by omega) ht
       refine ⟨r, ?_, by simpa only [hts] using hm⟩
       simp only [t, lift, bind_ok] at hr
-      convert hr using 1
+      exact hr
     | some m =>
       cases target with
       | none => simp [htm] at htargetv
@@ -179,7 +179,7 @@ theorem request_line_spec (line : Slice U8) (no_cr : Bool) :
             request_line_words_spec line no_cr me ts target.end t hts htargetle ht
           refine ⟨r, ?_, by simpa only [hend] using hm⟩
           simp only [t, lift, bind_ok] at hr
-          convert hr using 1
+          exact hr
         | some v =>
           simp only [Option.map_some] at hvv
           rw [← hvv]

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_PemEvent
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def x509.PemBlocks.Insts.CoreDefaultDefault.default
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::default::Default for fictionet_proto_x509::x509::PemBlocks}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.PemBlocks.Insts.CoreDefaultDefault : core.default.Default
   x509.PemBlocks := {
   default := x509.PemBlocks.Insts.CoreDefaultDefault.default

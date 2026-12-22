@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def sf.Span.Insts.CoreCmpPartialEqSpan.eq
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Span> for fictionet_proto_httpsig::sf::Span}]
     Source: 'protocols/httpsig/src/sf.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq sf.Span sf.Span
   := {
   eq := sf.Span.Insts.CoreCmpPartialEqSpan.eq

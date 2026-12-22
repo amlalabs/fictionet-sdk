@@ -1,4 +1,5 @@
 import TcpWork.Calls.TcpTakeGeneralWithMtu
+import FictionetLayerTcpCounted.Tcp_take_general
 
 /-! # The work of `Tcp.take_general`
 

@@ -2,6 +2,7 @@ import FictionetLayerTcpCounted.Tcp_earliest_near_max_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 import TcpWork.Hosts.EarliestNearMax
+import FictionetLayerTcpCounted.Tcp_earliest_deferred_loop0
 
 /-! # Rounds of `Tcp.earliest_deferred_loop`
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Arrived
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +27,14 @@ def Arrived.Insts.CoreCloneClone.clone (self : Arrived) : Result Arrived := do
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Arrived}]
     Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Arrived.Insts.CoreCloneClone : core.clone.Clone Arrived := {
   clone := Arrived.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::Copy for fictionet_layer_tcp::Arrived}]
     Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Arrived.Insts.CoreMarkerCopy : core.marker.Copy Arrived := {
   cloneInst := Arrived.Insts.CoreCloneClone
 }

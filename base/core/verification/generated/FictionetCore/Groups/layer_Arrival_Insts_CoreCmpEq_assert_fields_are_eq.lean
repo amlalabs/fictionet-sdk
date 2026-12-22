@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_Arrival_Insts_CoreCmpPartialEqArrival_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def layer.Arrival.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Arrival<A, R>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Arrival.Insts.CoreCmpEq {A : Type _} {R : Type _} (corecmpEqInst :
   core.cmp.Eq A) (corecmpEqInst1 : core.cmp.Eq R) : core.cmp.Eq (layer.Arrival
   A R) := {

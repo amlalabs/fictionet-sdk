@@ -5,9 +5,9 @@ public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_decoder_State
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_lines_Found
-public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_line
+public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_request_done
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_finish
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

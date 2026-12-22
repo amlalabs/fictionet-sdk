@@ -7,6 +7,7 @@ import TcpWork.Calls.SeatSynIss
 import TcpWork.Keeps.SeatSynIss
 import TcpWork.Calls.ArriveConnArriveSynSent
 import TcpWork.Calls.ArriveConnArriveOpenWith
+import FictionetLayerTcpCounted.arrive_row_with_mtu
 
 /-! # Work of `arrive_row_with_mtu`
 

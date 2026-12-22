@@ -1,4 +1,5 @@
 import X509Proofs.Lemmas.Pem
+import FictionetProtoX509.Groups.x509_uri_state
 
 /-!
 # Per-byte checks of names and PEM text meet their RFCs

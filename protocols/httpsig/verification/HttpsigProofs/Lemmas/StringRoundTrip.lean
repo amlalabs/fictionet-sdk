@@ -4,6 +4,16 @@ public import HttpsigProofs.Lemmas.String
 public import HttpsigProofs.Lemmas.Arena
 public import HttpsigProofs.Lemmas.Copy
 public import FictionetProtoHttpsig.Groups.sf_serialize_write_bare
+import all FictionetProtoHttpsig.Groups.sf_Reader_bare
+import all FictionetProtoHttpsig.Groups.sf_Reader_boolean
+import all FictionetProtoHttpsig.Groups.sf_Reader_date
+import all FictionetProtoHttpsig.Groups.sf_Reader_number
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+import all FictionetProtoHttpsig.Groups.sf_payload_emit_string_loop
+import all FictionetProtoHttpsig.Groups.sf_payload_string_byte
+import all FictionetProtoHttpsig.Groups.sf_printable
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 

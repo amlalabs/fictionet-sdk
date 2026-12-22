@@ -1,6 +1,8 @@
 module
 
 public import JoseProofs.Effect.Fields
+public import FictionetProtoJose.Groups.jwt_RegisteredClaims
+public import FictionetProtoJose.Groups.jwt_parse_claims
 
 /-!
 # The translated header, claims and thumbprint codecs meet the JOSE RFCs

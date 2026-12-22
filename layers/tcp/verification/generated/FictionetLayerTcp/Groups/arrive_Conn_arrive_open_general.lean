@@ -5,8 +5,8 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
-public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
-@[expose] public section
+public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general_with
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

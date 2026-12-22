@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Learns
 public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,7 +37,7 @@ def Tcp.Insts.Fictionet_coreLayerLearnsTooBig.learned
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Learns<fictionet_interface_datagrams::TooBig> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Tcp.Insts.Fictionet_coreLayerLearnsTooBig {M : Type _} {Clause0_Buffer :
   Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed :
   Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs

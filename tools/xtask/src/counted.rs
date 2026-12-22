@@ -632,7 +632,7 @@ fn group_file(
             }
         }
     }
-    let mut text = format!("{HEADER}\nmodule\npublic import {group}\n");
+    let mut text = format!("{HEADER}\nmodule\npublic import {group}\nimport all {group}\n");
     for m in &imports {
         writeln!(text, "public import {m}").expect("write to String");
     }

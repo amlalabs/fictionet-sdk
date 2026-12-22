@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.datagram_Checksum
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def datagram.SendRequest.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::SendRequest}]
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.SendRequest.Insts.CoreCloneClone : core.clone.Clone
   datagram.SendRequest := {
   clone := datagram.SendRequest.Insts.CoreCloneClone.clone
@@ -44,7 +44,7 @@ def datagram.SendRequest.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::SendRequest}]
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.SendRequest.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.SendRequest := {
   cloneInst := datagram.SendRequest.Insts.CoreCloneClone
@@ -52,50 +52,9 @@ def datagram.SendRequest.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::SendRequest}]
     Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
+@[expose, reducible]
 def datagram.SendRequest.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.SendRequest := {
-}
-
-/-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SendRequest> for fictionet_proto_udp::datagram::SendRequest}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
-    Visibility: public -/
-def datagram.SendRequest.Insts.CoreCmpPartialEqSendRequest.eq
-  (self : datagram.SendRequest) (other : datagram.SendRequest) :
-  Result Bool
-  := do
-  if self.source_port = other.source_port
-  then
-    if self.destination_port = other.destination_port
-    then
-      datagram.Checksum.Insts.CoreCmpPartialEqChecksum.eq self.checksum
-        other.checksum
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SendRequest> for fictionet_proto_udp::datagram::SendRequest}]
-    Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
-def datagram.SendRequest.Insts.CoreCmpPartialEqSendRequest : core.cmp.PartialEq
-  datagram.SendRequest datagram.SendRequest := {
-  eq := datagram.SendRequest.Insts.CoreCmpPartialEqSendRequest.eq
-}
-
-/-- [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::SendRequest}::assert_fields_are_eq]:
-    Source: 'protocols/udp/src/datagram.rs'
-    Visibility: public -/
-def datagram.SendRequest.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : datagram.SendRequest) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::SendRequest}]
-    Source: 'protocols/udp/src/datagram.rs' -/
-@[reducible]
-def datagram.SendRequest.Insts.CoreCmpEq : core.cmp.Eq datagram.SendRequest
-  := {
-  partialEqInst := datagram.SendRequest.Insts.CoreCmpPartialEqSendRequest
-  assert_fields_are_eq :=
-    datagram.SendRequest.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_udp

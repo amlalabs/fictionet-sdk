@@ -2,6 +2,7 @@ module
 
 public import WireProofs.Effect.Network.Accessors
 public import WireProofs.Effect.Ranked.Ops
+import all FictionetNetwork.Groups.Network_wake
 
 @[expose] public section
 

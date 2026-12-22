@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_NoUnit
 public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetCoreExamples.Groups.quiet_stack_Packet
 public import FictionetCoreExamples.Groups.quiet_stack_Middle
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

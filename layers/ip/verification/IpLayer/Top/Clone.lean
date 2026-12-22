@@ -2,6 +2,22 @@ module
 
 public import CoreProofs.Lemmas.Copies
 public import FictionetLayerIp
+import all FictionetLayerIp.Groups.Acquiring
+import all FictionetLayerIp.Groups.Cidr4
+import all FictionetLayerIp.Groups.Cidr6
+import all FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
+import all FictionetLayerIp.Groups.Pmtu6_Insts_CoreCloneClone_clone
+import all FictionetLayerIp.Groups.given_GivenAddrs
+import all FictionetLayerIp.Groups.given_GivenRoutes
+import all FictionetLayerIp.Groups.icmp_Icmp
+import all FictionetLayerIp.Groups.icmp_Message
+import all FictionetLayerIp.Groups.id4_Entry
+import all FictionetLayerIp.Groups.id4_Identifications
+import all FictionetLayerIp.Groups.reasm_Reassembly
+import all FictionetLayerIp.Groups.reasm_Reassembly_Insts_CoreCloneClone_clone
+import all FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone
+import all FictionetLayerIp.Groups.routes_Route4_Insts_CoreCloneClone_clone
+import all FictionetLayerIp.Groups.routes_Route6_Insts_CoreCloneClone_clone
 
 public section
 

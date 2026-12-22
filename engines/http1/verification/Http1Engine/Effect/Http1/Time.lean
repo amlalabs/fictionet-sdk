@@ -1,6 +1,12 @@
 module
 public import FictionetEngineHttp1.Groups.rules_Http1_room_above
 public import Http1Engine.Effect.Http1.RoomBelow
+import all FictionetEngineHttp1.Groups.rules_Http1_room
+import all FictionetEngineHttp1.Groups.rules_Http1_room_above
+import all FictionetEngineHttp1.Groups.rules_Http1_room_below
+import all FictionetEngineHttp1.Groups.rules_Http1_takes_command
+import all FictionetEngineHttp1.Groups.rules_Http1_time
+import all FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.time` -/

@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.assemble_reached_loop
 import Library
+import FictionetLayerTcp.Groups.arrive_Conn_join_early_held
+import FictionetLayerTcp.Groups.assemble_Runs_reached
 
 /-! # `Conn::join_early_held`, the one place proofs read it
 

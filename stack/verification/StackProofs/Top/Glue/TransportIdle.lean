@@ -10,6 +10,8 @@ import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Tx.PrepareUdpEth
+import FictionetStack.Groups.tx_Stack_prepare_udp_eth
+import FictionetStack.Groups.tx_Stack_prepare_tcp_eth
 
 /-! # Egress with no offer from either transport -/
 

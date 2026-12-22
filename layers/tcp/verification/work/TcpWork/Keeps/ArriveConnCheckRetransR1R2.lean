@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.arrive_Conn_check_retrans_r1_r2
 import TcpLayer.Effect.Arrive.CheckRetransR1R2
 import TcpWork.Explore.Shrinks
+import FictionetLayerTcpCounted.arrive_Conn_retransmission_allowed
 
 /-! # What `arrive.Conn.check_retrans_r1_r2` keeps of the row
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoCharsets.Groups.repertoire_ASSIGNED_2003
 public import FictionetProtoCharsets.Groups.repertoire_in_ranges_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

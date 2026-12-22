@@ -6,14 +6,14 @@ public import FictionetInterfaceFrames.Groups.Device
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
-public import FictionetLayerLink.Groups.nd_Verdict
+public import FictionetLayerLink.Groups.discovery_Link_timers_loop0
 public import FictionetLayerLink.Groups.discovery_Link_prune_owed
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_deferred_now
 public import FictionetLayerLink.Groups.Link_owed_len_of
 public import FictionetLayerLink.Groups.Link_request_header
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -3,14 +3,14 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.parse_Feed_Blanket_feed_loop
-public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
-public import FictionetProtoLink.Groups.ndp_Role
+public import FictionetProtoLink.Groups.ndp_ReceiverView
 public import FictionetProtoLink.Groups.ndp_Message
-public import FictionetProtoLink.Groups.ndp_validate_header
-public import FictionetProtoLink.Groups.ndp_Message_delivered
-@[expose] public section
+public import FictionetProtoLink.Groups.ndp_Message_header_byte
+public import FictionetProtoLink.Groups.ndp_Message_option_byte
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

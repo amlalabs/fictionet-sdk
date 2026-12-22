@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_FirstSynAck
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def conn.FirstSynAck.Insts.CoreCmpPartialEqFirstSynAck.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::FirstSynAck> for fictionet_layer_tcp::conn::FirstSynAck}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.FirstSynAck.Insts.CoreCmpPartialEqFirstSynAck : core.cmp.PartialEq
   conn.FirstSynAck conn.FirstSynAck := {
   eq := conn.FirstSynAck.Insts.CoreCmpPartialEqFirstSynAck.eq

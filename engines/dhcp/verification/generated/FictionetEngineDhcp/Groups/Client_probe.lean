@@ -8,10 +8,10 @@ public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_output_room
-public import FictionetEngineDhcp.Groups.Client_fire_ordinary
+public import FictionetEngineDhcp.Groups.Client_pump_loop
 public import FictionetEngineDhcp.Groups.Client_bind
 public import FictionetEngineDhcp.Groups.Client_decline
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

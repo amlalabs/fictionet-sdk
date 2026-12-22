@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def Df.Insts.CoreCmpPartialEqDf.eq (self : Df) (other : Df) : Result Bool := do
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Df> for fictionet_layer_ip::Df}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Df.Insts.CoreCmpPartialEqDf : core.cmp.PartialEq Df Df := {
   eq := Df.Insts.CoreCmpPartialEqDf.eq
 }

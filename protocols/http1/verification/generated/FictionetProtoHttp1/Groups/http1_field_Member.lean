@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Expectations
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
-public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_field_Expectations_Insts_Fictionet_proto_http1Http1FieldMember_member_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ structure http1.field.Member (Self : Type _) where
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Expectations}]
     Source: 'protocols/http1/src/http1/field.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.field.Expectations.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.field.Expectations := {
   member :=

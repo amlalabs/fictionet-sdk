@@ -4,6 +4,31 @@ module
 
 public import FictionetProtoIp
 public import PzBits
+import all FictionetProtoIp.Groups.ip_Ipv6
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_CoreCloneClone_clone
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_CoreCmpEq_assert_fields_are_eq
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_CoreCmpPartialEqIpv6_eq
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_CoreMarkerStructuralPartialEq
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzFromBytes_SIZE
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzFromBytes_read_from_prefix
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzFromBytes_ref_from_prefix
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzFromWire40_from_wire
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzImmutable
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzIntoBytesArrayU840_as_bytes
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzIntoBytesArrayU840_write_to_prefix
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzIntoWire40_to_wire
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzKnownLayout
+import all FictionetProtoIp.Groups.ip_Ipv6_Insts_Fictionet_pzUnaligned
+import all FictionetProtoIp.Groups.ip_Ipv6_flow_label
+import all FictionetProtoIp.Groups.ip_Ipv6_new
+import all FictionetProtoIp.Groups.ip_Ipv6_parse
+import all FictionetProtoIp.Groups.ip_Ipv6_pz_write
+import all FictionetProtoIp.Groups.ip_Ipv6_set_flow_label
+import all FictionetProtoIp.Groups.ip_Ipv6_set_traffic_class
+import all FictionetProtoIp.Groups.ip_Ipv6_set_version
+import all FictionetProtoIp.Groups.ip_Ipv6_traffic_class
+import all FictionetProtoIp.Groups.ip_Ipv6_validate
+import all FictionetProtoIp.Groups.ip_Ipv6_version
 
 @[expose] public section
 

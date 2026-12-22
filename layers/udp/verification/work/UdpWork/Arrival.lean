@@ -9,6 +9,11 @@ import UdpWork.Holds
 import DatagramsWork.Readers
 import DatagramsWork.Lengths
 import ProtoUdpWork.Datagram
+import FictionetLayerUdpCounted.Udp_take
+import FictionetLayerUdpCounted.Udp_take_acquiring
+import FictionetLayerUdpCounted.Udp_report
+import FictionetLayerUdpCounted.Udp_report_taken
+import FictionetLayerUdpCounted.Queue_push_parts
 
 /-! # The work of a datagram's arrival
 

@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetProtoJson.Groups.Limits
 public import FictionetProtoJose.Groups.Error
 public import FictionetProtoJose.Groups.indexed_IndexedObject
-public import FictionetProtoJose.Groups.indexed_take_node
+public import FictionetProtoJose.Groups.indexed_object
 public import FictionetProtoJose.Groups.indexed_IndexedParser
 public import FictionetProtoJose.Groups.json_Kind
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_member_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +38,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::ParseObject<fictionet_proto_jose::indexed::IndexedObject<VALUES>> for fictionet_proto_jose::indexed::IndexedParser<VALUES>}]
     Source: 'protocols/jose/src/indexed.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject
   (VALUES : Std.Usize) : json.ParseObject (indexed.IndexedParser VALUES)

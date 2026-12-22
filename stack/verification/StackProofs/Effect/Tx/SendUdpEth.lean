@@ -2,7 +2,9 @@ module
 
 public import FictionetStack.Groups.tx_Stack_emit_udp_eth
 public import Library
+public import FictionetStack.Groups.iface_egress_InterfaceOf_send_udp_eth
 import all FictionetStack.Groups.tx_Stack_emit_udp_eth
+import all FictionetStack.Groups.iface_egress_InterfaceOf_send_udp_eth
 
 @[expose] public section
 

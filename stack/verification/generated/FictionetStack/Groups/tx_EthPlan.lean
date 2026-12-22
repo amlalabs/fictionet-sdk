@@ -3,22 +3,17 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Turn
-public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 public import FictionetLayerLink.Groups.HEADER
-public import FictionetLayerLink.Groups.Link_wrapping6_loop
+public import FictionetLayerLink.Groups.Link_wrap_resolved
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
-public import FictionetStack.Groups.time_Instant
-public import FictionetStack.Groups.iface_egress_lent
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -139,47 +134,5 @@ def tx.Stack.emit_tcp_eth
       let out4 := index_mut_back out3
       ok ({ self1 with turn := fictionet_core.layer.Turn.Second }, tcp1, out4)
   else ok ({ self with turn := fictionet_core.layer.Turn.Second }, tcp, out)
-
-/-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::send_tcp_eth]:
-    Source: 'stack/src/iface/egress.rs' -/
-def iface.egress.InterfaceOf.send_tcp_eth
-  {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
-  {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}
-  {Clause1_Clause0_Rows : Type _} {Clause1_Clause0_Owed : Type _}
-  {Clause2_Entries : Type _} {Clause2_Clause0_Meta : Type _}
-  {Clause2_Clause0_Payload : Type _} {Clause2_Clause0_Rows : Type _}
-  {Clause2_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (deviceDeviceInst : device.Device D) (socketsTcpMemoryInst :
-  sockets.TcpMemory TM Clause1_Entries Clause1_Clause0_Buffer
-  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed)
-  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
-  Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
-  Clause2_Clause0_Addresses) (stack : Stack R MB)
-  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
-  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
-  Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
-  Clause2_Clause0_Rows Clause2_Clause0_Addresses) (plan : tx.EthPlan)
-  (timestamp : time.Instant) (device : D) :
-  Result (Bool × (Stack R MB) × (sockets.SocketSet TM UM Clause1_Entries
-    Clause1_Clause0_Buffer Clause1_Clause0_Runs Clause1_Clause0_Rows
-    Clause1_Clause0_Owed Clause2_Entries Clause2_Clause0_Meta
-    Clause2_Clause0_Payload Clause2_Clause0_Rows Clause2_Clause0_Addresses) ×
-    D)
-  := do
-  let (o, lent_back) ←
-    iface.egress.lent deviceDeviceInst device timestamp plan.frame_len
-  match o with
-  | none =>
-    let device1 := lent_back none
-    ok (false, stack, socket_set, device1)
-  | some buf =>
-    let (stack1, t, buf1) ←
-      tx.Stack.emit_tcp_eth
-        socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst stack
-        socket_set.tcp.host plan buf
-    let device1 := lent_back (some buf1)
-    let device2 ← deviceDeviceInst.send device1
-    ok (true, stack1,
-      { socket_set with tcp := { socket_set.tcp with host := t } }, device2)
 
 end fictionet_stack

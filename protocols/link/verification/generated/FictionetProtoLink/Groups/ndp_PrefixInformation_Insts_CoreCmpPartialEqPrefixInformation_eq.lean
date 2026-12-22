@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +44,7 @@ def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::PrefixInformation> for fictionet_proto_link::ndp::PrefixInformation}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation :
   core.cmp.PartialEq ndp.PrefixInformation ndp.PrefixInformation := {
   eq := ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq

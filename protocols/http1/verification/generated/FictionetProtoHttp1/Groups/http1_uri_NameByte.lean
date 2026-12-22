@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
 public import FictionetProtoHttp1.Groups.http1_uri_NameByte_Insts_Fictionet_codecAsciiClass_has
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::NameByte]
     Source: 'protocols/http1/src/http1/uri.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.uri.NameByte := Unit
 
 /-- Trait implementation: [fictionet_proto_http1::http1::uri::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::uri::NameByte}]
     Source: 'protocols/http1/src/http1/uri.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.uri.NameByte.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class http1.uri.NameByte := {
   has := http1.uri.NameByte.Insts.Fictionet_codecAsciiClass.has

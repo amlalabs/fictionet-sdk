@@ -4,6 +4,16 @@ public import FictionetInterfaceByteStream
 public import OctetsProofs
 public import Queue
 public import ByteStream.Ownership
+import all FictionetCore.Groups.queue_Queue_is_empty
+import all FictionetCore.Groups.queue_Queue_pop
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers_front
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers_impl_charged
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers_is_empty
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers_len
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers_pop
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers_push
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers_room
 
 @[expose] public section
 

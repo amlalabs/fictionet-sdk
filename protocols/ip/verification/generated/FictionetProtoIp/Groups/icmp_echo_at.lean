@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Echo
 public import FictionetProtoIp.Groups.icmp_be16
-public import FictionetProtoIp.Groups.icmp_be32
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +26,5 @@ def icmp.echo_at (b : Slice Std.U8) : Result icmp.Echo := do
   let i ← icmp.be16 b 4#usize
   let i1 ← icmp.be16 b 6#usize
   ok { identifier := i, sequence := i1 }
-
-/-- [fictionet_proto_ip::icmp::timestamp_at]:
-    Source: 'protocols/ip/src/icmp.rs' -/
-def icmp.timestamp_at (b : Slice Std.U8) : Result icmp.Timestamp := do
-  let e ← icmp.echo_at b
-  let i ← icmp.be32 b 8#usize
-  let i1 ← icmp.be32 b 12#usize
-  let i2 ← icmp.be32 b 16#usize
-  ok { echo := e, originate := i, receive := i1, transmit := i2 }
 
 end fictionet_proto_ip

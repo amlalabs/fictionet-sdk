@@ -6,6 +6,10 @@ public import FictionetProtoJson.Groups.base64_decode_alphabet_loop
 public import FictionetProtoJson.Groups.base64_sextet
 import all FictionetProtoJson.Groups.base64_ALPHABET
 import all FictionetProtoJson.Groups.base64_sextet
+public import FictionetProtoJson.Groups.base64_DECODE_ALPHABET
+import all FictionetProtoJson.Groups.base64_DECODE_ALPHABET
+import all FictionetProtoJson.Groups.base64_INVALID_SEXTET
+import all FictionetProtoJson.Groups.base64_decode_alphabet_loop
 
 @[expose] public section
 

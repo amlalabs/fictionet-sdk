@@ -3,6 +3,7 @@ import IpWork.V4ArriveActual
 import IpWork.V6ArriveActual
 import IpWork.ClockCapacityFrame
 import FictionetLayerIpCounted.cast6
+import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
 
 /-! # Interface work from abstract input and state dimensions
 

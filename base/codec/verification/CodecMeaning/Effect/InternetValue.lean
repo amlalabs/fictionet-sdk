@@ -3,6 +3,9 @@ module
 public import FictionetCodec.Groups.checksum_Internet
 public import CodecMeaning.Effect.Add
 import Library
+public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_run
+public import FictionetCodec.Groups.checksum_Internet_value
+import all FictionetCodec.Groups.checksum_Internet_value
 
 /-! # `checksum::Internet::value`, the one place proofs read it
 

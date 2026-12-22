@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Declined
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +40,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::declined_row]:
     Source: 'engines/dhcp/src/server/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.table.declined_row
   (rows : Slice server.Declined) (len : Std.Usize) (address : Std.U32) :
   Result (Option Std.Usize)

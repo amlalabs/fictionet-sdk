@@ -1,6 +1,8 @@
 import FictionetCoreCounted.siphash_key_word
 import CoreWork.EndpointsPutAddress
 import CoreWork.SiphashSiphash24
+import FictionetCoreCounted.endpoints_endpoint_4tuple_hash
+import FictionetCoreCounted.siphash_fold_key
 
 /-! # The work of `endpoints.endpoint_4tuple_hash`
 

@@ -3,6 +3,7 @@ import FictionetLayerTcp.Groups.output_Conn_resend_waits
 import TcpLayer.Effect.Flight.HasRetry
 import TcpLayer.Effect.Flight.SmallestMss
 import Library
+import FictionetLayerTcp.Groups.output_Conn_sent
 
 /-! The flight repair and recording steps used by the effect of `Conn::sent`. -/
 

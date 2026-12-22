@@ -3,11 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_decoded_len_loop
 public import FictionetProtoQpack.Groups.decoder_Fail
-public import FictionetProtoQpack.Groups.decoder_Limits
-public import FictionetProtoQpack.Groups.decoder_Text
-public import FictionetProtoQpack.Groups.decoder_read_int_loop
-public import FictionetProtoQpack.Groups.decoder_huffman_flag
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,50 +34,5 @@ def decoder.huffman_length
   | core.result.Result.Ok count => ok (core.result.Result.Ok count)
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err decoder.Fail.BadHuffman)
-
-/-- [fictionet_proto_qpack::decoder::read_str]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
-def decoder.read_str
-  (block : Slice Std.U8) («at» : Std.Usize) («prefix» : Std.U8)
-  (limits : decoder.Limits) :
-  Result (core.result.Result (decoder.Text × Std.Usize) decoder.Fail)
-  := do
-  let i := Slice.len block
-  if «at» >= i
-  then ok (core.result.Result.Err decoder.Fail.Truncated)
-  else
-    let i1 ← Slice.index_usize block «at»
-    let i2 ← decoder.huffman_flag «prefix»
-    let i3 ← lift (i1 &&& i2)
-    let i4 ← «prefix» - 1#u8
-    let r ← decoder.read_int block «at» i4 limits
-    match r with
-    | core.result.Result.Ok found =>
-      let (length, start) := found
-      if length > limits.string_max
-      then ok (core.result.Result.Err decoder.Fail.OverLimit)
-      else
-        let i5 := Slice.len block
-        let i6 ← i5 - start
-        let i7 ← lift (UScalar.cast .U64 i6)
-        if length > i7
-        then ok (core.result.Result.Err decoder.Fail.Truncated)
-        else
-          let i8 ← lift (UScalar.cast .Usize length)
-          let «end» ← start + i8
-          if i3 != 0#u8
-          then
-            let r1 ← decoder.huffman_length block start «end»
-            match r1 with
-            | core.result.Result.Ok decoded =>
-              ok (core.result.Result.Ok
-                ({ start, «end», huffman := true, length := decoded },
-                «end»))
-            | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
-          else
-            let i9 ← «end» - start
-            ok (core.result.Result.Ok
-              ({ start, «end», huffman := false, length := i9 }, «end»))
-    | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
 
 end fictionet_proto_qpack

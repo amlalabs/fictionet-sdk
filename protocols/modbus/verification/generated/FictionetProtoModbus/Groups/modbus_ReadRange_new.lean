@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U16_new
 public import FictionetProtoModbus.Groups.modbus_ReadRange
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

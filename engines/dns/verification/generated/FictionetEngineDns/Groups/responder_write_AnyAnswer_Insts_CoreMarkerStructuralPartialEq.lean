@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_dns
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::write::AnyAnswer}]
     Source: 'engines/dns/src/responder/write.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.write.AnyAnswer.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq responder.write.AnyAnswer := {
 }

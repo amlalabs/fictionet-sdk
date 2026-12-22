@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHpack.Groups.table_Table
 public import FictionetProtoHpack.Groups.table_Row
 public import FictionetProtoHpack.Groups.table_Table_slot
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

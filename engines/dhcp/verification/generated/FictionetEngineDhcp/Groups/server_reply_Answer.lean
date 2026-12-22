@@ -8,9 +8,9 @@ public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_Request_broadcast
 public import FictionetEngineDhcp.Groups.server_reply_to_hardware
-public import FictionetEngineDhcp.Groups.server_reply_BROADCAST
+public import FictionetEngineDhcp.Groups.server_reply_broadcast
 public import FictionetEngineDhcp.Groups.server_reply_to_client
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

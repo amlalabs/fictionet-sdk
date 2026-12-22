@@ -11,7 +11,7 @@ public import FictionetLayerTcp.Groups.conn_TCP_KEEPALIVE_PROBES
 public import FictionetLayerTcp.Groups.conn_TCP_KEEPALIVE_INTVL_MS
 public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

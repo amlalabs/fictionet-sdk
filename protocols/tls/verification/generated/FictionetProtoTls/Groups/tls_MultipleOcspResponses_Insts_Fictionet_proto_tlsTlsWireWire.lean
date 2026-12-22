@@ -3,7 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_Writer
 public import FictionetProtoTls.Groups.tls_OptionalOcspResponse
-@[expose] public section
+public import FictionetProtoTls.Groups.tls_MultipleOcspResponses_Insts_Fictionet_proto_tlsTlsWireWire_size
+public import FictionetProtoTls.Groups.tls_MultipleOcspResponses_Insts_Fictionet_proto_tlsTlsWireWire_write_to
+public import FictionetProtoTls.Groups.tls_MultipleOcspResponses_Insts_Fictionet_proto_tlsTlsWireWire_read_from
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +25,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_tls
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::MultipleOcspResponses}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.MultipleOcspResponses.Insts.Fictionet_proto_tlsTlsWireWire :
   tls.wire.Wire tls.MultipleOcspResponses := {
   read_from :=

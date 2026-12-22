@@ -1,6 +1,8 @@
 module
 
 public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.conn_Conn_room
+import all FictionetLayerTcp.Groups.conn_Conn_room
 
 /-! # `Conn::room`, the one place proofs read it
 

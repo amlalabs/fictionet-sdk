@@ -7,6 +7,8 @@ public import CodecMeaning.Effect.LeQuad
 public import CodecMeaning.Effect.LePair
 public import CodecMeaning.Effect.AddWide
 import Library
+public import FictionetCodec.Groups.checksum_sum_tail
+import all FictionetCodec.Groups.checksum_sum_tail
 
 /-! # `checksum::sum_tail`, the one place proofs read it
 

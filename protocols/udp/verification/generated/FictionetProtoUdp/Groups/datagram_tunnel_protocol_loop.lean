@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.datagram_TunnelRange
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +41,7 @@ partial_fixpoint
 /-- [fictionet_proto_udp::datagram::tunnel_protocol]:
     Source: 'protocols/udp/src/datagram.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def datagram.tunnel_protocol
   (entries : Slice datagram.TunnelRange) (port : Std.U16) :
   Result (Option Std.U32)

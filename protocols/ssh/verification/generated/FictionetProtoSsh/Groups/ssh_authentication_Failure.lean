@@ -2,17 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoSsh.Groups.ssh_authentication_Request
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_put
 public import FictionetProtoSsh.Groups.ssh_Boolean
-public import FictionetProtoSsh.Groups.ssh_byte
-public import FictionetProtoSsh.Groups.ssh_put_byte
-public import FictionetProtoSsh.Groups.ssh_authentication_names_none
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,7 +36,7 @@ def ssh.authentication.Failure.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Failure}]
     Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.authentication.Failure.Insts.CoreCloneClone : core.clone.Clone
   ssh.authentication.Failure := {
   clone := ssh.authentication.Failure.Insts.CoreCloneClone.clone
@@ -53,7 +44,7 @@ def ssh.authentication.Failure.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::Copy for fictionet_proto_ssh::ssh::authentication::Failure}]
     Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.authentication.Failure.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.authentication.Failure := {
   cloneInst := ssh.authentication.Failure.Insts.CoreCloneClone
@@ -61,206 +52,9 @@ def ssh.authentication.Failure.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Failure}]
     Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.authentication.Failure.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.authentication.Failure := {
-}
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Failure> for fictionet_proto_ssh::ssh::authentication::Failure}::eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Failure.Insts.CoreCmpPartialEqFailure.eq
-  (self : ssh.authentication.Failure) (other : ssh.authentication.Failure) :
-  Result Bool
-  := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.methods
-      other.methods
-  if b
-  then ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq self.partial other.partial
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Failure> for fictionet_proto_ssh::ssh::authentication::Failure}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-impl_def ssh.authentication.Failure.Insts.CoreCmpPartialEqFailure :
-  core.cmp.PartialEq ssh.authentication.Failure ssh.authentication.Failure := {
-  eq := ssh.authentication.Failure.Insts.CoreCmpPartialEqFailure.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.authentication.Failure.Insts.CoreCmpPartialEqFailure
-}
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Failure}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Failure.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.authentication.Failure) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Failure}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Failure.Insts.CoreCmpEq : core.cmp.Eq
-  ssh.authentication.Failure := {
-  partialEqInst := ssh.authentication.Failure.Insts.CoreCmpPartialEqFailure
-  assert_fields_are_eq :=
-    ssh.authentication.Failure.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Failure}::parse]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Failure.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh.authentication.Failure × Std.Usize)
-    ssh.Error)
-  := do
-  let r ← ssh.field source «at» ssh.Content.Names
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (methods, at1) := val
-    let r1 ← ssh.Boolean.parse source at1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let («partial», at2) := val1
-      ok (core.result.Result.Ok ({ methods, «partial» }, at2))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh.authentication.Failure × Std.Usize) (core.convert.FromSame
-        ssh.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh.authentication.Failure × Std.Usize) (core.convert.FromSame
-      ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Failure}::write]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Failure.write
-  (self : ssh.authentication.Failure) (input : Slice Std.U8)
-  (out : Slice Std.U8) («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let r ← ssh.part input self.methods
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let b ← ssh.authentication.lists_none val
-    if b
-    then ok (core.result.Result.Err ssh.Error.Name, out)
-    else
-      let (r1, out1) ←
-        ssh.put_field input self.methods out «at» ssh.Content.Names
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        ssh.Boolean.write self.partial out1 val1
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame ssh.Error) residual
-        ok (r2, out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
-
-/-- [fictionet_proto_ssh::ssh::authentication::Message]
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive ssh.authentication.Message where
-| Request : ssh.authentication.Request → ssh.authentication.Message
-| Failure : ssh.authentication.Failure → ssh.authentication.Message
-| Success : ssh.authentication.Message
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Message}::clone]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Message.Insts.CoreCloneClone.clone
-  (self : ssh.authentication.Message) : Result ssh.authentication.Message := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Message}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Message.Insts.CoreCloneClone : core.clone.Clone
-  ssh.authentication.Message := {
-  clone := ssh.authentication.Message.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::Copy for fictionet_proto_ssh::ssh::authentication::Message}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Message.Insts.CoreMarkerCopy : core.marker.Copy
-  ssh.authentication.Message := {
-  cloneInst := ssh.authentication.Message.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Message}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Message.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq ssh.authentication.Message := {
-}
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Message> for fictionet_proto_ssh::ssh::authentication::Message}::eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Message.Insts.CoreCmpPartialEqMessage.eq
-  (self : ssh.authentication.Message) (other : ssh.authentication.Message) :
-  Result Bool
-  := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | ssh.authentication.Message.Request __self_0 =>
-      match other with
-      | ssh.authentication.Message.Request __arg1_0 =>
-        ssh.authentication.Request.Insts.CoreCmpPartialEqRequest.eq __self_0
-          __arg1_0
-      | ssh.authentication.Message.Failure _ => ok true
-      | ssh.authentication.Message.Success => ok true
-    | ssh.authentication.Message.Failure __self_0 =>
-      match other with
-      | ssh.authentication.Message.Request _ => ok true
-      | ssh.authentication.Message.Failure __arg1_0 =>
-        ssh.authentication.Failure.Insts.CoreCmpPartialEqFailure.eq __self_0
-          __arg1_0
-      | ssh.authentication.Message.Success => ok true
-    | ssh.authentication.Message.Success => ok true
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Message> for fictionet_proto_ssh::ssh::authentication::Message}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-impl_def ssh.authentication.Message.Insts.CoreCmpPartialEqMessage :
-  core.cmp.PartialEq ssh.authentication.Message ssh.authentication.Message := {
-  eq := ssh.authentication.Message.Insts.CoreCmpPartialEqMessage.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.authentication.Message.Insts.CoreCmpPartialEqMessage
-}
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Message}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Message.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.authentication.Message) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Message}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Message.Insts.CoreCmpEq : core.cmp.Eq
-  ssh.authentication.Message := {
-  partialEqInst := ssh.authentication.Message.Insts.CoreCmpPartialEqMessage
-  assert_fields_are_eq :=
-    ssh.authentication.Message.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_ssh

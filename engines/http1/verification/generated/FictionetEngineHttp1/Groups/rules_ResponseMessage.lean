@@ -3,27 +3,26 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.piece_Piece
-public import FictionetCore.Groups.table_Table
-public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_line_within
+public import FictionetCore.Groups.piece_Piece_new
+public import FictionetCore.Groups.piece_Piece_truncate
+public import FictionetCore.Groups.table_Table_get
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_field
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_head
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_status_line
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_request_target
 public import FictionetProtoHttp1.Groups.http1_start_Version
-public import FictionetEngineHttp1.Groups.connection_Rules
+public import FictionetEngineHttp1.Groups.connection_Rules_oldest
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
-public import FictionetEngineHttp1.Groups.fields_ConnectionOptions
+public import FictionetEngineHttp1.Groups.fields_facts_of_loop
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ResponseContext
-public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
-public import FictionetEngineHttp1.Groups.rules_Http1_send
-public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
-public import FictionetEngineHttp1.Groups.rules_value_bytes
-public import FictionetEngineHttp1.Groups.rules_Http1_hand_over
+public import FictionetEngineHttp1.Groups.rules_response_context
 public import FictionetEngineHttp1.Groups.rules_write_fields_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -160,64 +159,5 @@ def rules.Http1.encode_response
               { self with encoder := e2 })
           | core.result.Result.Err _ => ok (none, { self with encoder := e2 })
   else ok (none, { self with encoder := e1 })
-
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::server_tunnel]:
-    Source: 'engines/http1/src/rules.rs' -/
-def rules.Http1.server_tunnel
-  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
-  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (fictionet_proto_http1http1sendKnowledgeInst :
-  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (head : H)
-  (response : rules.ResponseMessage) (room : B) :
-  Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
-  := do
-  let (bk, b) ←
-    match response.kind with
-    | fictionet_proto_http1.http1.head.BodyKind.None =>
-      ok (fictionet_proto_http1.http1.head.BodyKind.None, false)
-    | fictionet_proto_http1.http1.head.BodyKind.Tunnel =>
-      ok (fictionet_proto_http1.http1.head.BodyKind.Tunnel, true)
-    | fictionet_proto_http1.http1.head.BodyKind.Switched =>
-      ok (fictionet_proto_http1.http1.head.BodyKind.Switched, false)
-    | fictionet_proto_http1.http1.head.BodyKind.Chunked =>
-      ok (fictionet_proto_http1.http1.head.BodyKind.Chunked, false)
-    | fictionet_proto_http1.http1.head.BodyKind.UntilClose =>
-      ok (fictionet_proto_http1.http1.head.BodyKind.UntilClose, false)
-    | fictionet_proto_http1.http1.head.BodyKind.Length _ =>
-      ok (response.kind, false)
-  let b1 ← connection.Rules.tunnel_allowed self.rules
-  if (¬ b) || (¬ b1)
-  then ok (false, self)
-  else
-    let (o, self1) ←
-      rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
-        { response with kind := bk } room false
-    match o with
-    | none => ok (false, self1)
-    | some bytes =>
-      let number ← connection.Rules.impl.first self1.rules
-      let r ← connection.Rules.switched self1.rules
-      let self2 ←
-        rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          fictionet_proto_http1http1sendKnowledgeInst ClockInst
-          { self1 with rules := r }
-      let self3 ←
-        rules.Http1.send coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
-          (Wire.Octets bytes false)
-      let self4 ←
-        rules.Http1.hand_over coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-          { number, tunnel := true }
-      ok (true, self4)
 
 end fictionet_engine_http1

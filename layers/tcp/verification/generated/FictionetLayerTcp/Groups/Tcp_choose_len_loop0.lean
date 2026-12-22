@@ -7,10 +7,11 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Owed_wire_len
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.seq_clock_at
-public import FictionetLayerTcp.Groups.tick_if_not_deferred
-public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
+public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.Tcp_offer
+public import FictionetLayerTcp.Groups.Tcp_maybe_clear_deferred
 public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

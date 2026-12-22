@@ -2,17 +2,19 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_SocketSet_remove_udp
 public import FictionetStack.Groups.sockets_SocketSet_udp_mut
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpOptions
-public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_bind
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromBindError_from
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpOptionsError_from
 public import FictionetNet.Groups.net_handles_UdpSocket
 public import FictionetNet.Groups.net_Net
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

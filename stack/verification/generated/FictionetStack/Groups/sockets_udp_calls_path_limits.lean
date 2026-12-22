@@ -2,17 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerUdp.Groups.LENGTH4_MAX
 public import FictionetLayerUdp.Groups.LENGTH6_MAX
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_payload_max
 public import FictionetStack.Groups.Stack_path_mtu
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,28 +53,5 @@ def sockets.udp_calls.path_limits
     if most < most1
     then ok (i1, most)
     else ok limits
-
-/-- [fictionet_stack::sockets::udp_calls::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::limits_to]:
-    Source: 'stack/src/sockets/udp_calls.rs' -/
-def sockets.udp_calls.UdpSockets.limits_to
-  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
-  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (UdpMemoryInst : sockets.UdpMemory UM Clause0_Entries Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (stack : Stack R MB) (df_mode : fictionet_interface_datagrams.DfMode)
-  (remote : fictionet_core.addresses.Address) :
-  Result (Std.Usize × Std.Usize)
-  := do
-  match df_mode with
-  | fictionet_interface_datagrams.DfMode.Dont =>
-    ok (self.payload4_max, self.payload6_max)
-  | fictionet_interface_datagrams.DfMode.Want =>
-    ok (self.payload4_max, self.payload6_max)
-  | fictionet_interface_datagrams.DfMode.Do =>
-    sockets.udp_calls.path_limits stack remote (self.payload4_max,
-      self.payload6_max)
 
 end fictionet_stack

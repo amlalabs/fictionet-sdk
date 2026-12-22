@@ -1,6 +1,8 @@
 module
 
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
+public import FictionetLayerTcp.Groups.conn_Conn_update_step
+import all FictionetLayerTcp.Groups.conn_Conn_update_step
 
 /-! # `Conn::update_step`, the one place proofs read it
 

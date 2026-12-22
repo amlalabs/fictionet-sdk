@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetEngineHttp1.Groups.Clock
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::NoClock]
     Source: 'engines/http1/src/lib.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def NoClock := Unit
 
 /-- [fictionet_engine_http1::{impl fictionet_engine_http1::Clock for fictionet_engine_http1::NoClock}::date]:
@@ -37,7 +37,7 @@ def NoClock.Insts.Fictionet_engine_http1Clock.date
 
 /-- Trait implementation: [fictionet_engine_http1::{impl fictionet_engine_http1::Clock for fictionet_engine_http1::NoClock}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def NoClock.Insts.Fictionet_engine_http1Clock : Clock NoClock := {
   date := NoClock.Insts.Fictionet_engine_http1Clock.date
 }

@@ -1,6 +1,14 @@
 module
 
 public import JoseProofs.Effect.VerifyCompact
+import all FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
+import all FictionetProtoJose.Groups.jwt_verify_jws
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_member_loop
+public import FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
+public import FictionetProtoJose.Groups.indexed_JsonBase64_Insts_Fictionet_proto_joseCompactBase64Url_decode
+public import FictionetProtoJose.Groups.indexed_object
+public import FictionetProtoJose.Groups.jwt_verify_jws
+import all FictionetProtoJose.Groups.uri_run_loop
 
 @[expose] public section
 

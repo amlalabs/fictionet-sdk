@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
-public import FictionetStack.Groups.sockets_udp_UdpSockets_tx_len
-public import FictionetStack.Groups.sockets_tcp_icmp_message
-@[expose] public section
+public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
+public import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_reports
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -64,30 +64,5 @@ def sockets.upper.SocketSet.pull_transports
   else
     let us ← sockets.udp.UdpSockets.pull_all UdpMemoryInst self.udp now
     ok { self with tcp := ts1, udp := us, udp_quiet := quiet }
-
-/-- [fictionet_stack::sockets::upper::{impl fictionet_stack::Upper for fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::pull]:
-    Source: 'stack/src/sockets/upper.rs'
-    Visibility: public -/
-def sockets.SocketSet.Insts.Fictionet_stackUpper.pull
-  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
-  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
-  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
-  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
-  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
-  {Clause1_Clause0_Addresses : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed) (UdpMemoryInst : sockets.UdpMemory
-  UM Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  (self : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses) (now : Std.U64) :
-  Result (sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
-    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-    Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-    Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  := do
-  sockets.upper.SocketSet.pull_transports TcpMemoryInst UdpMemoryInst self now
 
 end fictionet_stack

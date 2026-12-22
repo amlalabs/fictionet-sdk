@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.Pending
 public import FictionetEngineDns.Groups.table_OnTcp
 public import FictionetEngineDns.Groups.table_remove_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,46 +42,5 @@ def lookup.lose
         pending.attempt_count key
     ok { pending with attempts := a, attempt_count := i, next := now }
   else ok pending
-
-/-- [fictionet_engine_dns::lookup::lose_all]: loop 0:
-    Source: 'engines/dns/src/lookup.rs'
-    Visibility: public -/
-@[rust_loop]
-def lookup.lose_all_loop
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize}
-  (lookups : slots.Slots (Pending S A) L) (key : Std.U64) (now : Std.U64)
-  («at» : Std.Usize) :
-  Result ((Array (Pending S A) L) × (Array Std.U16 L) × Std.Usize)
-  := do
-  if «at» < lookups.count
-  then
-    let a ←
-      if «at» < L
-      then
-        do
-        let i ← Array.index_usize lookups.order «at»
-        let slot ← lift (UScalar.cast .Usize i)
-        if slot < L
-        then
-          let (p, index_mut_back) ← Array.index_mut_usize lookups.rows slot
-          let p1 ← lookup.lose p key now
-          ok (index_mut_back p1)
-        else ok lookups.rows
-      else ok lookups.rows
-    let at1 ← «at» + 1#usize
-    lookup.lose_all_loop { lookups with rows := a } key now at1
-  else ok (lookups.rows, lookups.order, lookups.count)
-partial_fixpoint
-
-/-- [fictionet_engine_dns::lookup::lose_all]:
-    Source: 'engines/dns/src/lookup.rs'
-    Visibility: public -/
-def lookup.lose_all
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize}
-  (lookups : slots.Slots (Pending S A) L) (key : Std.U64) (now : Std.U64) :
-  Result (slots.Slots (Pending S A) L)
-  := do
-  let (a, a1, i) ← lookup.lose_all_loop lookups key now 0#usize
-  ok { rows := a, order := a1, count := i }
 
 end fictionet_engine_dns

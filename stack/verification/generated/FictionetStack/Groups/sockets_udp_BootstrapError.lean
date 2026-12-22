@@ -2,14 +2,14 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.BootstrapRefusal
-public import FictionetLayerUdp.Groups.Udp_port_shared_loop
-public import FictionetStack.Groups.AUX_GEN_BIT
+public import FictionetLayerUdp.Groups.Udp_permit_bootstrap
+public import FictionetStack.Groups.facade_aux_gen_set
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

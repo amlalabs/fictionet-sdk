@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -50,7 +50,7 @@ def piece.Piece.Insts.CoreConvertAsMutSliceU8.as_mut
 
 /-- Trait implementation: [fictionet_core::piece::{impl core::convert::AsMut<[u8]> for fictionet_core::piece::Piece<B>}]
     Source: 'base/core/src/piece.rs' -/
-@[reducible]
+@[expose, reducible]
 def piece.Piece.Insts.CoreConvertAsMutSliceU8 {B : Type _}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) :

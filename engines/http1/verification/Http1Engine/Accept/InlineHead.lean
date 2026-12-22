@@ -1,5 +1,10 @@
 module
 public import Http1Engine.Effect.Http1.TakeBelow
+import all FictionetCore.Groups.byte_stream_octets_Octets_backing_len
+import all FictionetCore.Groups.byte_stream_octets_Octets_len
+import all FictionetCore.Groups.byte_stream_octets_Short_impl_len
+import all FictionetCore.Groups.byte_stream_octets_Short_new
+import all FictionetCore.Groups.byte_stream_octets_Short_room
 @[expose] public section
 
 /-! # Inline octets for an ordinary fixed-length request head -/
@@ -33,7 +38,7 @@ def shortOfOk (result : Result Short) (success : ∃ s, result = ok s) : Short :
     cases hs
 
 def shortHead : Short := {
-  shortOfOk Short.new ⟨_, rfl⟩ with
+  shortOfOk Short.new (by exact ⟨_, rfl⟩) with
   len := 48#usize
   octets := Array.make 64#usize (headBytes ++ List.replicate 16 0#u8) (by simp [headBytes_length])
 }
@@ -55,10 +60,10 @@ theorem headOctets_bytes (aR : core.convert.AsRef Unit (Slice U8)) :
   exact data
 
 theorem headOctets_len (aR : core.convert.AsRef Unit (Slice U8)) :
-    Octets.len aR headOctets = ok 48#usize := rfl
+    Octets.len aR headOctets = ok 48#usize := by rfl
 
 theorem headOctets_backing_len (aR : core.convert.AsRef Unit (Slice U8)) :
-    Octets.backing_len aR headOctets = ok 0#usize := rfl
+    Octets.backing_len aR headOctets = ok 0#usize := by rfl
 
 theorem take_head {H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
     (aR : core.convert.AsRef Unit (Slice U8)) (aM : core.convert.AsMut Unit (Slice U8))

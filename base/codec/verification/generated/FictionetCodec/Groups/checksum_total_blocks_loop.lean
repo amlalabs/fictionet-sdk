@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_fold_to_16
 public import FictionetCodec.Groups.checksum_sum_le
 public import FictionetCodec.Groups.checksum_BLOCK_BYTES
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

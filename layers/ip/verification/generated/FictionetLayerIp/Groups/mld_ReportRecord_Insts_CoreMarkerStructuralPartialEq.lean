@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.mld_RecordType
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +24,7 @@ noncomputable section
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::mld::ReportRecord}]
     Source: 'layers/ip/src/mld.rs' -/
-@[reducible]
+@[expose, reducible]
 def mld.ReportRecord.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mld.ReportRecord := {
 }

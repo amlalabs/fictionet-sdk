@@ -1,6 +1,14 @@
 module
 
 public import DomainNamesProofs.Effect.Uri
+import all FictionetProtoDomainNames.Groups.Class_Insts_CoreCloneClone_clone
+import all FictionetProtoDomainNames.Groups.all_in_loop_body
+import all FictionetProtoDomainNames.Groups.digits
+import all FictionetProtoDomainNames.Groups.dotted_quad_loop_body
+import all FictionetProtoDomainNames.Groups.host_identity
+import all FictionetProtoDomainNames.Groups.member
+import all FictionetProtoDomainNames.Groups.quad_part
+import all FictionetProtoDomainNames.Groups.sni_host_name
 
 @[expose] public section
 
@@ -43,7 +51,7 @@ def hostIdResult (s : List U8) : fictionet_proto_domain_names.HostIdentity :=
     if isHostName stripped && !isDottedQuad .Form stripped then .Name else .Neither
 
 theorem class_clone_effect (c : fictionet_proto_domain_names.Class) :
-    fictionet_proto_domain_names.Class.Insts.CoreCloneClone.clone c = ok c := rfl
+    fictionet_proto_domain_names.Class.Insts.CoreCloneClone.clone c = ok c := by rfl
 
 theorem member_effect (b : U8) (c : fictionet_proto_domain_names.Class) :
     fictionet_proto_domain_names.member b c = ok (classPred c b) := by

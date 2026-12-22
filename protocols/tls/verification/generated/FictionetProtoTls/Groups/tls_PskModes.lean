@@ -2,15 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.U8_Insts_Fictionet_proto_tlsTlsWireWire_read_from
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_list
-public import FictionetProtoTls.Groups.tls_write_list
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,105 +34,23 @@ def tls.PskModes.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PskModes}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.PskModes.Insts.CoreCloneClone : core.clone.Clone tls.PskModes := {
   clone := tls.PskModes.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::PskModes}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.PskModes.Insts.CoreMarkerCopy : core.marker.Copy tls.PskModes := {
   cloneInst := tls.PskModes.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PskModes}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.PskModes.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.PskModes := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskModes> for fictionet_proto_tls::tls::PskModes}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskModes.Insts.CoreCmpPartialEqPskModes.eq
-  (self : tls.PskModes) (other : tls.PskModes) : Result Bool := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.modes other.modes
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskModes> for fictionet_proto_tls::tls::PskModes}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PskModes.Insts.CoreCmpPartialEqPskModes : core.cmp.PartialEq
-  tls.PskModes tls.PskModes := {
-  eq := tls.PskModes.Insts.CoreCmpPartialEqPskModes.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::PskModes}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskModes.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.PskModes) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::PskModes}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PskModes.Insts.CoreCmpEq : core.cmp.Eq tls.PskModes := {
-  partialEqInst := tls.PskModes.Insts.CoreCmpPartialEqPskModes
-  assert_fields_are_eq := tls.PskModes.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskModes}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.PskModes) : Result Std.Usize := do
-  tls.vector_size self.modes.span 1#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskModes}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.PskModes) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_list_back) ←
-    tls.write_list U8.Insts.Fictionet_proto_tlsTlsWireWire writer bytes
-      self.modes 1#usize 1#usize 255#usize
-  let back :=
-    fun writer2 => { writer with out := (write_list_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskModes}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.PskModes tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.read_list U8.Insts.Fictionet_proto_tlsTlsWireWire reader 1#usize
-      1#usize 255#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { modes := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.PskModes (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskModes}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.PskModes := {
-  read_from := tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

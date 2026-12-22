@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoUdp.Groups.datagram_eq_v4
+import all FictionetProtoUdp.Groups.datagram_eq_v4
 
 /-! # `datagram::eq_v4`, the one place proofs read it
 

@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_answer
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_input
 
 /-! # `Client::input`, the one place proofs read it
 

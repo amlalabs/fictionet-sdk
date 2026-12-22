@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.iface_ip_of
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleAddressIpAddress.call_once
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::ops::function::FnOnce<(fictionet_core::addresses::Address,), fictionet_net::wire::IpAddress> for fictionet_net::iface::ip_of}]
     Source: 'net/src/iface.rs' -/
-@[reducible]
+@[expose, reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleAddressIpAddress :
   core.ops.function.FnOnce (fictionet_core.addresses.Address → Result
   wire.IpAddress) fictionet_core.addresses.Address wire.IpAddress := {

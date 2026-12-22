@@ -6,7 +6,7 @@ public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.net_error_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -26,7 +26,7 @@ namespace fictionet_net
 /-- [fictionet_net::net::handles::private::Here]
     Source: 'net/src/net/handles.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def net.handles.private.Here := Unit
 
 /-- [fictionet_net::net::handles::private::{impl core::clone::Clone for fictionet_net::net::handles::private::Here}::clone]:
@@ -38,7 +38,7 @@ def net.handles.private.Here.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::net::handles::private::{impl core::clone::Clone for fictionet_net::net::handles::private::Here}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.private.Here.Insts.CoreCloneClone : core.clone.Clone
   net.handles.private.Here := {
   clone := net.handles.private.Here.Insts.CoreCloneClone.clone
@@ -46,7 +46,7 @@ def net.handles.private.Here.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_net::net::handles::private::{impl core::marker::Copy for fictionet_net::net::handles::private::Here}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.private.Here.Insts.CoreMarkerCopy : core.marker.Copy
   net.handles.private.Here := {
   cloneInst := net.handles.private.Here.Insts.CoreCloneClone

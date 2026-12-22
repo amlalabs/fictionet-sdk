@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_new
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def checksum.Internet.Insts.CoreDefaultDefault.default
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}]
     Source: 'base/codec/src/checksum.rs' -/
-@[reducible]
+@[expose, reducible]
 def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
   checksum.Internet := {
   default := checksum.Internet.Insts.CoreDefaultDefault.default

@@ -1,6 +1,21 @@
 module
 
 public import PzBe
+import all FictionetPz.Groups.byteorder_U16_bits
+import all FictionetPz.Groups.byteorder_U16_get
+import all FictionetPz.Groups.byteorder_U16_octet_bits
+import all FictionetPz.Groups.byteorder_U16_set
+import all FictionetPz.Groups.byteorder_U16_set_bits
+import all FictionetPz.Groups.byteorder_U32_bits
+import all FictionetPz.Groups.byteorder_U32_get
+import all FictionetPz.Groups.byteorder_U32_octet_bits
+import all FictionetPz.Groups.byteorder_U32_set
+import all FictionetPz.Groups.byteorder_U32_set_bits
+import all FictionetPz.Groups.byteorder_U64_bits
+import all FictionetPz.Groups.byteorder_U64_get
+import all FictionetPz.Groups.byteorder_U64_octet_bits
+import all FictionetPz.Groups.byteorder_U64_set
+import all FictionetPz.Groups.byteorder_U64_set_bits
 
 /-! # Bit fields
 

@@ -3,11 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_Octets_value
-public import FictionetEngineDhcp.Groups.server_select_Context
-public import FictionetEngineDhcp.Groups.server_select_Pick
-public import FictionetEngineDhcp.Groups.server_table_span_is_key
-public import FictionetEngineDhcp.Groups.server_select_explicit_pick_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -51,16 +47,5 @@ def server.request.Request.requests
   := do
   let list ← server.request.Octets.value self.prl joined
   server.request.Request.requests_loop code list 0#usize
-
-/-- [fictionet_engine_dhcp::server::select::choice]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
-def server.select.choice
-  (ctx : server.select.Context) (code : Std.U8) :
-  Result server.select.Pick
-  := do
-  let b ← server.request.Request.requests ctx.request ctx.joined code
-  if b
-  then server.select.requested_pick ctx code
-  else server.select.later_pick ctx code
 
 end fictionet_engine_dhcp

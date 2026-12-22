@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.Ref
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def Ref.Insts.CoreOpsDerefDeref.deref
 
 /-- Trait implementation: [fictionet_pz::{impl core::ops::deref::Deref<T> for fictionet_pz::Ref<B, T>}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Ref.Insts.CoreOpsDerefDeref (B : Type _) (T : Type _) :
   core.ops.deref.Deref (Ref B T) T := {
   deref := Ref.Insts.CoreOpsDerefDeref.deref

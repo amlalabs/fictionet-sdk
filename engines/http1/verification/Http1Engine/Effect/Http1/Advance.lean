@@ -2,6 +2,8 @@ module
 public import Http1Engine.Effect.Http1.Drive
 public import Http1Engine.Effect.Http1.ReleaseSegment
 public import Http1Engine.Effect.Http1.TransportFailed
+import all FictionetEngineHttp1.Groups.rules_Http1_advance
+import all FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.advance` -/

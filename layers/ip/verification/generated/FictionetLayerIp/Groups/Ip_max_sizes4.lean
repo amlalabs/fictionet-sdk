@@ -7,7 +7,7 @@ public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Host_payload_max4
 public import FictionetLayerIp.Groups.reasm_Reassembly
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

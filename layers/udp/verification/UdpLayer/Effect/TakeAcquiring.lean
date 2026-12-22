@@ -5,6 +5,8 @@ import UdpLayer.Effect.FindAcquiring
 import UdpLayer.Effect.Specific
 import UdpLayer.Effect.QueueArrival
 import Library
+import FictionetLayerUdp.Groups.Udp_take
+import FictionetLayerUdp.Groups.Udp_take_acquiring
 
 /-! # `Udp.take_acquiring`, the one place proofs read it
 

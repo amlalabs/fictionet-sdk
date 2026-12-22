@@ -1,6 +1,8 @@
 import FictionetProtoTcpCounted.segment_be64_in
 import CoreProofs.Lemmas.CountedBound
 import ProtoTcpWork.Loops.SegmentSackBlocksLoop
+import FictionetProtoTcpCounted.segment_record
+import FictionetProtoTcpCounted.segment_sack_blocks_loop
 
 /-! # Work of `segment.sack_blocks` and `segment.record`
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def ndp.NdOption.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::NdOption}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.NdOption.Insts.CoreCloneClone : core.clone.Clone ndp.NdOption := {
   clone := ndp.NdOption.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::NdOption}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.NdOption.Insts.CoreMarkerCopy : core.marker.Copy ndp.NdOption := {
   cloneInst := ndp.NdOption.Insts.CoreCloneClone
 }

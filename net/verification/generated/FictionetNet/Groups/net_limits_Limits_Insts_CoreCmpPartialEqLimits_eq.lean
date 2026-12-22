@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
 public import FictionetLayerUdp.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
 public import FictionetNet.Groups.net_limits_Limits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

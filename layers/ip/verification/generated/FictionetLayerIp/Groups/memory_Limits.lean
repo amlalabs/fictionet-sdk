@@ -2,20 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.sizes_sat_mul_usize
-public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.memory_Layout
-public import FictionetLayerIp.Groups.LENGTH_MAX
-public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.Config
-public import FictionetLayerIp.Groups.multicast_NO_GROUP4
-public import FictionetLayerIp.Groups.reassembly_timeout_valid
-public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_HEAD
-public import FictionetLayerIp.Groups.memory_Arenas
-public import FictionetLayerIp.Groups.memory_REASSEMBLED6
-public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -77,90 +67,5 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
       messages_bytes := i3,
       path_mtu_entries := limits.path_mtu_entries
     }
-
-/-- [fictionet_layer_ip::memory::reassembles]:
-    Source: 'layers/ip/src/memory.rs'
-    Visibility: public -/
-def memory.reassembles
-  (limits : memory.Limits) (mtu : Std.Usize) : Result Bool := do
-  let l ← memory.layout limits
-  let i ← l.data_max + v4.HEADER
-  let i1 ← memory.emtu_r mtu
-  let i2 ← memory.data6 mtu
-  ok (((limits.slots != 0#usize) && (i >= i1)) && (l.data_max >= i2))
-
-/-- [fictionet_layer_ip::memory::limits_valid]:
-    Source: 'layers/ip/src/memory.rs'
-    Visibility: public -/
-def memory.limits_valid
-  (limits : memory.Limits) (mtu : Std.Usize) : Result Bool := do
-  if mtu > LENGTH_MAX
-  then ok false
-  else
-    let i ← core.num.Usize.MAX / 2#usize
-    if (limits.messages = 0#usize) || (limits.messages > i)
-    then ok false
-    else
-      if (limits.message_bytes < mtu) || (limits.message_bytes > LENGTH_MAX)
-      then ok false
-      else memory.reassembles limits mtu
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::new]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Ip.new
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6) (config : Config) (limits : memory.Limits)
-  (arenas : memory.Arenas M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
-  Result (Option (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  let b ← config_valid config
-  if b
-  then
-    let b1 ← memory.limits_valid limits config.mtu
-    if b1
-    then
-      let need ← memory.layout limits
-      let b2 ← memory.Arenas.fit memoryMemoryInst arenas need
-      if b2
-      then
-        let owed ←
-          icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes
-            need
-        let host ←
-          Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
-            arenas.routes4 arenas.routes6 owed (arenas.path_mtu4,
-            arenas.path_mtu6)
-        let r ←
-          reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots
-            need
-        ok (some
-          {
-            host :=
-              {
-                host
-                  with
-                  path_mtu_entries := need.path_mtu_entries,
-                  address_limits := (need.addresses4, need.addresses6),
-                  route_limits := (need.routes4, need.routes6)
-              },
-            reasm := r,
-            deferred_at := core.num.U64.MAX,
-            retry := none,
-            failed_v6 := 0#u64
-          })
-      else ok none
-    else ok none
-  else ok none
 
 end fictionet_layer_ip

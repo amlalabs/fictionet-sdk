@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def layer.Pulled.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Pulled<A>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Pulled.Insts.CoreCloneClone {A : Type _} (corecloneCloneInst :
   core.clone.Clone A) : core.clone.Clone (layer.Pulled A) := {
   clone := layer.Pulled.Insts.CoreCloneClone.clone corecloneCloneInst
@@ -44,7 +44,7 @@ def layer.Pulled.Insts.CoreCloneClone {A : Type _} (corecloneCloneInst :
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Pulled<A>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Pulled.Insts.CoreMarkerCopy {A : Type _} (coremarkerCopyInst :
   core.marker.Copy A) : core.marker.Copy (layer.Pulled A) := {
   cloneInst := layer.Pulled.Insts.CoreCloneClone coremarkerCopyInst.cloneInst

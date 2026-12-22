@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoHttp3.Groups.http3_Priority
+public import FictionetProtoHttp3.Groups.http3_Priority_EMPTY
 public import FictionetProtoHttp3.Groups.http3_Site
 public import FictionetProtoHttp3.Groups.http3_DictAt
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,12 +37,5 @@ def http3.Priority.parser : Result http3.ReadPriority := do
       used := 0#usize,
       value := http3.Priority.EMPTY
     }
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadPriority}::reset]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError.reset
-  (self : http3.ReadPriority) : Result http3.ReadPriority := do
-  http3.Priority.parser
 
 end fictionet_proto_http3

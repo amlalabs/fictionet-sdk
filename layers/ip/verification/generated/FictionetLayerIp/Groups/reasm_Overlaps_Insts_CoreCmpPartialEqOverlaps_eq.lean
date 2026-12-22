@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Overlaps
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def reasm.Overlaps.Insts.CoreCmpPartialEqOverlaps.eq
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Overlaps> for fictionet_layer_ip::reasm::Overlaps}]
     Source: 'layers/ip/src/reasm.rs' -/
-@[reducible]
+@[expose, reducible]
 def reasm.Overlaps.Insts.CoreCmpPartialEqOverlaps : core.cmp.PartialEq
   reasm.Overlaps reasm.Overlaps := {
   eq := reasm.Overlaps.Insts.CoreCmpPartialEqOverlaps.eq

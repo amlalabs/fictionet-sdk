@@ -4,6 +4,8 @@ import FictionetLayerLinkCounted.Link_place4_loop
 import LinkWork.NextArp
 import LinkLayer.Lemmas.Arp.Ring
 import Library
+import FictionetLayerLinkCounted.Link_address4
+import FictionetLayerLinkCounted.Link_call
 
 /-! # Configured address-table call costs -/
 

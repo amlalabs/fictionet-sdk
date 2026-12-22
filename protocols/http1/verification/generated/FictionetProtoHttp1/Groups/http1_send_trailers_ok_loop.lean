@@ -9,11 +9,11 @@ public import FictionetProtoHttp1.Groups.http1_send_header_only
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_Headers_value
-public import FictionetProtoHttp1.Groups.http1_send_media_type_loop
+public import FictionetProtoHttp1.Groups.http1_send_fields_ok_loop
 public import FictionetProtoHttp1.Groups.http1_send_trace_field
 public import FictionetProtoHttp1.Groups.http1_send_connection_options_across
-public import FictionetProtoHttp1.Groups.http1_send_Names_has_loop
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_send_repeats_across_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

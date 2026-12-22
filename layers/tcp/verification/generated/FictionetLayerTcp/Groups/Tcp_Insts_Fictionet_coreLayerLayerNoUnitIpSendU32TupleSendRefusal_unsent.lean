@@ -5,9 +5,10 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.icmp_Limit
-public import FictionetLayerTcp.Groups.icmp_Conn_report_icmp
-public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
-@[expose] public section
+public import FictionetLayerTcp.Groups.icmp_Conn_resolution_failed_v6
+public import FictionetLayerTcp.Groups.Tcp_unsent_chosen
+public import FictionetLayerTcp.Groups.Tcp_too_large_chosen
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

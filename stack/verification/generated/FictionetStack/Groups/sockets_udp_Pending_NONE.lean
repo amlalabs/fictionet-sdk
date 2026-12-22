@@ -2,11 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetStack.Groups.sockets_udp_Pending
-public import FictionetStack.Groups.sockets_Use
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,21 +34,6 @@ def sockets.udp.Pending.NONE : sockets.udp.Pending :=
     source := fictionet_layer_udp.SourceCheck.Unchecked,
     place := 0#usize,
     len := core.num.Usize.MAX
-  }
-
-/-- [fictionet_stack::sockets::{fictionet_stack::sockets::UdpEntry}::EMPTY]
-    Source: 'stack/src/sockets/mod.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def sockets.UdpEntry.EMPTY : sockets.UdpEntry :=
-  {
-    tag := 0#u64,
-    generation := 0#u32,
-    state := sockets.Use.Free,
-    error := none,
-    hop_limit := none,
-    df_mode := fictionet_interface_datagrams.DfMode.Want,
-    pending := sockets.udp.Pending.NONE
   }
 
 end fictionet_stack

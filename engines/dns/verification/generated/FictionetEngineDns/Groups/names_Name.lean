@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Address
 public import FictionetEngineDns.Groups.EdnsMode
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,14 +45,14 @@ def Question.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Question}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Question.Insts.CoreCloneClone : core.clone.Clone Question := {
   clone := Question.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Question}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Question.Insts.CoreMarkerCopy : core.marker.Copy Question := {
   cloneInst := Question.Insts.CoreCloneClone
 }
@@ -69,28 +69,5 @@ structure Lookup (S : Std.Usize) where
   deadline : Std.U64
   tcp_first : Bool
   edns : EdnsMode
-
-/-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Lookup<S>}::clone]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-def Lookup.Insts.CoreCloneClone.clone
-  {S : Std.Usize} (self : Lookup S) : Result (Lookup S) := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Lookup<S>}]
-    Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
-def Lookup.Insts.CoreCloneClone (S : Std.Usize) : core.clone.Clone (Lookup S)
-  := {
-  clone := Lookup.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Lookup<S>}]
-    Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
-def Lookup.Insts.CoreMarkerCopy (S : Std.Usize) : core.marker.Copy (Lookup S)
-  := {
-  cloneInst := Lookup.Insts.CoreCloneClone S
-}
 
 end fictionet_engine_dns

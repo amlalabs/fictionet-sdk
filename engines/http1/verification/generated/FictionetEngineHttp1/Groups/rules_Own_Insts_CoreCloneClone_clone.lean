@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.rules_Own
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def rules.Own.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::clone::Clone for fictionet_engine_http1::rules::Own}]
     Source: 'engines/http1/src/rules.rs' -/
-@[reducible]
+@[expose, reducible]
 def rules.Own.Insts.CoreCloneClone : core.clone.Clone rules.Own := {
   clone := rules.Own.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::marker::Copy for fictionet_engine_http1::rules::Own}]
     Source: 'engines/http1/src/rules.rs' -/
-@[reducible]
+@[expose, reducible]
 def rules.Own.Insts.CoreMarkerCopy : core.marker.Copy rules.Own := {
   cloneInst := rules.Own.Insts.CoreCloneClone
 }

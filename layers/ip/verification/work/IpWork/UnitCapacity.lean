@@ -1,5 +1,6 @@
 import FictionetLayerIpCounted.reasm_Reassembly_base
 import CoreProofs.Lemmas.CountedBound
+import FictionetLayerIpCounted.reasm_Reassembly_unit
 
 /-! # Length of a successful storage subview -/
 

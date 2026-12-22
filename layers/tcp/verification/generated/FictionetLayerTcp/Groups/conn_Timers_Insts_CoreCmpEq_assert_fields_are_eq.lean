@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Timers
 public import FictionetLayerTcp.Groups.conn_Timers_Insts_CoreCmpPartialEqTimers_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def conn.Timers.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::Timers}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Timers.Insts.CoreCmpEq : core.cmp.Eq conn.Timers := {
   partialEqInst := conn.Timers.Insts.CoreCmpPartialEqTimers
   assert_fields_are_eq := conn.Timers.Insts.CoreCmpEq.assert_fields_are_eq

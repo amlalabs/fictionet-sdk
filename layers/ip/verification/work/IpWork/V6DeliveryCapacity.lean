@@ -1,6 +1,8 @@
 import IpWork.V6DeliveryReads
 import IpWork.SettlementCapacityFrame
 import IpWork.QueueFrontCalls
+import FictionetLayerIp.Groups.v6_deliver
+import FictionetLayerIpCounted.v6_deliver
 
 /-! # Work of delivery composed from actual reader, queue and table bounds -/
 

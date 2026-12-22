@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Tail
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def http1.lines.Tail.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::Tail}]
     Source: 'protocols/http1/src/http1/lines.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.lines.Tail.Insts.CoreCloneClone : core.clone.Clone http1.lines.Tail
   := {
   clone := http1.lines.Tail.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def http1.lines.Tail.Insts.CoreCloneClone : core.clone.Clone http1.lines.Tail
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::marker::Copy for fictionet_proto_http1::http1::lines::Tail}]
     Source: 'protocols/http1/src/http1/lines.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.lines.Tail.Insts.CoreMarkerCopy : core.marker.Copy http1.lines.Tail
   := {
   cloneInst := http1.lines.Tail.Insts.CoreCloneClone

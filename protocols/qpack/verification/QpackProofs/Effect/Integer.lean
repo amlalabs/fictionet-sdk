@@ -3,6 +3,8 @@ module
 public import FictionetProtoQpack
 public import QpackProofs.Lemmas.ReadInt
 public import PrefixIntProofs.Lemmas.Reader
+import all FictionetProtoQpack.Groups.decoder_VALUE_MAX
+import all FictionetProtoQpack.Groups.decoder_read_int_loop
 
 @[expose] public section
 

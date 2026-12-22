@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def server.config.Span.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::clone::Clone for fictionet_engine_dhcp::server::config::Span}]
     Source: 'engines/dhcp/src/server/config.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.config.Span.Insts.CoreCloneClone : core.clone.Clone
   server.config.Span := {
   clone := server.config.Span.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def server.config.Span.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::marker::Copy for fictionet_engine_dhcp::server::config::Span}]
     Source: 'engines/dhcp/src/server/config.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.config.Span.Insts.CoreMarkerCopy : core.marker.Copy
   server.config.Span := {
   cloneInst := server.config.Span.Insts.CoreCloneClone

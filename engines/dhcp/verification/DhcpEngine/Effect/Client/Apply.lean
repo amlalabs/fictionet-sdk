@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.Client_renewable
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_apply
+import FictionetEngineDhcp.Groups.Client_command
 
 /-! # `Client::apply`, the one place proofs read it
 

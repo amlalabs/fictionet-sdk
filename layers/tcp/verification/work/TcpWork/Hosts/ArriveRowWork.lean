@@ -7,6 +7,10 @@ import FictionetLayerTcpCounted.conn_Conn_end_time_wait
 import FictionetLayerTcpCounted.Match
 import FictionetLayerTcpCounted.arrive_Conn_ack_of_syn
 import CoreProofs.Lemmas.CountedBound
+import FictionetLayerTcpCounted.arrive_row_with
+import FictionetLayerTcpCounted.arrive_row_with_mtu
+import FictionetLayerTcpCounted.user_Conn_accept_syn_with_mtu
+import FictionetLayerTcp.Groups.Owed
 
 /-! # The row-level work an arrival takes as given
 

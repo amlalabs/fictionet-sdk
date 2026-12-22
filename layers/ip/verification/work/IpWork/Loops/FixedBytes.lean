@@ -2,6 +2,7 @@ import FictionetProtoIpCounted.ipv6_be128_loop
 import FictionetProtoIpCounted.ipv6_bounded
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetProtoIpCounted.ipv6_jumbo_value_loop
 
 /-! # Bounds of fixed-width byte folds -/
 

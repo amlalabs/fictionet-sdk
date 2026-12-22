@@ -1,6 +1,7 @@
 module
 
 public import FictionetCodec.Groups.checksum_le_pair
+import all FictionetCodec.Groups.checksum_le_pair
 
 /-! # `checksum::le_pair`, the one place proofs read it
 

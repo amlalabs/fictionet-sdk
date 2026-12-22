@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp
+import all FictionetLayerTcp.Groups.seq_le32
 
 /-! # `seq::le32`, the one place proofs read it
 

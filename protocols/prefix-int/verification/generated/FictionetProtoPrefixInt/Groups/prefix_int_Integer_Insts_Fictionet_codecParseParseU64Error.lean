@@ -9,7 +9,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_reset
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_end
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_next
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_prefix_int
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Parse<u64, fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_prefix_int::prefix_int::Integer}]
     Source: 'protocols/prefix-int/src/prefix_int.rs' -/
-@[reducible]
+@[expose, reducible]
 def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error :
   fictionet_codec.parse.Parse prefix_int.Integer Std.U64 prefix_int.Error := {
   BytewiseInst := prefix_int.Integer.Insts.Fictionet_codecParseBytewise

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetKdf.Groups.tls13_ScheduleLabel
 public import FictionetKdf.Groups.tls13_ScheduleLabel_Insts_CoreCmpPartialEqScheduleLabel
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

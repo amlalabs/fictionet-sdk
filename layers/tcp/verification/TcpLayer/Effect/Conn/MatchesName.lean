@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_matches_name
+import all FictionetLayerTcp.Groups.conn_Conn_matches_name
 
 open Aeneas Aeneas.Std Result
 

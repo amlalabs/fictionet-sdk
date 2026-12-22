@@ -6,6 +6,8 @@ public import CodecMeaning.Effect.LeQuad
 public import CodecMeaning.Effect.SumLe
 public import CodecMeaning.Effect.SumLeHalves
 public import CodecMeaning.Effect.TotalBlocks
+import all FictionetCodec.Groups.checksum_BLOCK_BYTES
+import all FictionetCodec.Groups.checksum_sum_le_widened_loop0
 
 @[expose] public section
 

@@ -2,6 +2,7 @@ module
 
 public import FictionetCodec.Groups.checksum_fold_to_16
 import Library
+import all FictionetCodec.Groups.checksum_fold_to_16
 
 /-! # `checksum::fold_to_16`, the one place proofs read it
 

@@ -6,6 +6,7 @@ public import CodecMeaning.Effect.Internet
 public import CodecMeaning.Effect.InternetOfTotal
 public import CodecMeaning.Effect.InternetValue
 import Library
+import all FictionetProtoUdp.Groups.datagram_verify
 
 /-! # `datagram::verify`, the one place proofs read it
 

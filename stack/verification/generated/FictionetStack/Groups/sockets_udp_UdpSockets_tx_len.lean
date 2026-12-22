@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,69 +39,5 @@ def sockets.udp.UdpSockets.tx_len
   match o with
   | none => ok 0#usize
   | some s => ok s.tx.len
-
-/-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::first_waiting]: loop 0:
-    Source: 'stack/src/sockets/udp.rs' -/
-@[rust_loop]
-def sockets.udp.UdpSockets.first_waiting_loop
-  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
-  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
-  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (rows : Std.Usize) («at» : Std.Usize) :
-  Result Std.Usize
-  := do
-  if «at» < rows
-  then
-    let i ← sockets.udp.UdpSockets.tx_len UdpMemoryInst self «at»
-    if i > 0#usize
-    then ok «at»
-    else
-      let at1 ← «at» + 1#usize
-      sockets.udp.UdpSockets.first_waiting_loop UdpMemoryInst self rows at1
-  else ok core.num.Usize.MAX
-partial_fixpoint
-
-/-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::first_waiting]:
-    Source: 'stack/src/sockets/udp.rs' -/
-def sockets.udp.UdpSockets.first_waiting
-  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
-  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
-  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses) :
-  Result Std.Usize
-  := do
-  let rows ← sockets.udp.UdpSockets.rows UdpMemoryInst self
-  sockets.udp.UdpSockets.first_waiting_loop UdpMemoryInst self rows 0#usize
-
-/-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::waiting]:
-    Source: 'stack/src/sockets/udp.rs' -/
-def sockets.udp.UdpSockets.waiting
-  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
-  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
-  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses) :
-  Result Bool
-  := do
-  if self.count = 0#usize
-  then ok false
-  else
-    let i ← sockets.udp.UdpSockets.rows UdpMemoryInst self
-    if i = 1#usize
-    then
-      let i1 ← sockets.udp.UdpSockets.tx_len UdpMemoryInst self 0#usize
-      ok (i1 > 0#usize)
-    else
-      let i1 ← sockets.udp.UdpSockets.first_waiting UdpMemoryInst self
-      ok (i1 != core.num.Usize.MAX)
 
 end fictionet_stack

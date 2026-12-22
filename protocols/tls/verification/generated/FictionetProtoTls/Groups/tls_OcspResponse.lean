@@ -2,14 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_read_nonempty
-public import FictionetProtoTls.Groups.tls_write_nonempty
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +34,7 @@ def tls.OcspResponse.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OcspResponse}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.OcspResponse.Insts.CoreCloneClone : core.clone.Clone tls.OcspResponse
   := {
   clone := tls.OcspResponse.Insts.CoreCloneClone.clone
@@ -49,7 +42,7 @@ def tls.OcspResponse.Insts.CoreCloneClone : core.clone.Clone tls.OcspResponse
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::OcspResponse}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.OcspResponse.Insts.CoreMarkerCopy : core.marker.Copy tls.OcspResponse
   := {
   cloneInst := tls.OcspResponse.Insts.CoreCloneClone
@@ -57,89 +50,9 @@ def tls.OcspResponse.Insts.CoreMarkerCopy : core.marker.Copy tls.OcspResponse
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OcspResponse}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.OcspResponse.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.OcspResponse := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OcspResponse> for fictionet_proto_tls::tls::OcspResponse}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OcspResponse.Insts.CoreCmpPartialEqOcspResponse.eq
-  (self : tls.OcspResponse) (other : tls.OcspResponse) : Result Bool := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.response
-    other.response
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OcspResponse> for fictionet_proto_tls::tls::OcspResponse}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OcspResponse.Insts.CoreCmpPartialEqOcspResponse : core.cmp.PartialEq
-  tls.OcspResponse tls.OcspResponse := {
-  eq := tls.OcspResponse.Insts.CoreCmpPartialEqOcspResponse.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::OcspResponse}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OcspResponse.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.OcspResponse) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::OcspResponse}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OcspResponse.Insts.CoreCmpEq : core.cmp.Eq tls.OcspResponse := {
-  partialEqInst := tls.OcspResponse.Insts.CoreCmpPartialEqOcspResponse
-  assert_fields_are_eq := tls.OcspResponse.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OcspResponse}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OcspResponse.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.OcspResponse) : Result Std.Usize := do
-  tls.vector_size self.response 3#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OcspResponse}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OcspResponse.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.OcspResponse) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_nonempty_back) ←
-    tls.write_nonempty writer bytes self.response 3#usize
-  let back :=
-    fun writer2 => { writer with out := (write_nonempty_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OcspResponse}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OcspResponse.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.OcspResponse tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.read_nonempty reader 3#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { response := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.OcspResponse (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::OcspResponse}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OcspResponse.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.OcspResponse := {
-  read_from := tls.OcspResponse.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.OcspResponse.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.OcspResponse.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

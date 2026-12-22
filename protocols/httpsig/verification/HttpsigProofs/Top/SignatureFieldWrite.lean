@@ -4,6 +4,9 @@ public import HttpsigProofs.Top.FieldRfc
 public import HttpsigProofs.Lemmas.SignatureBuffer
 public import SignatureBase
 public import FictionetProtoHttpsig.Groups.signature_valid_key_loop
+public import FictionetProtoHttpsig.Groups.signature_write_signature
+import all FictionetProtoHttpsig.Groups.signature_valid_key_loop
+import all FictionetProtoHttpsig.Groups.signature_write_signature
 
 @[expose] public section
 

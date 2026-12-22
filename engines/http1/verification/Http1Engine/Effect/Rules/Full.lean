@@ -1,6 +1,7 @@
 module
 public import FictionetEngineHttp1
 public import Http1Engine.Effect.Core.Result
+import all FictionetEngineHttp1.Groups.connection_Rules_full
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.full` -/
@@ -13,7 +14,7 @@ namespace Http1EngineRules
 set_option autoImplicit false
 
 theorem rules_full_eq {P : Usize} (r : connection.Rules P) :
-    connection.Rules.full r = ok (decide (r.pending ≥ P)) := rfl
+    connection.Rules.full r = ok (decide (r.pending ≥ P)) := by rfl
 
 end Http1EngineRules
 

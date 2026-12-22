@@ -1,4 +1,5 @@
 import TcpWork.Calls.TcpTakeWithCe
+import FictionetLayerTcpCounted.Tcp_take_cookie_ack
 
 /-! # The work of `Tcp.take_cookie_ack`
 

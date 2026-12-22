@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.EncodeResponse
 public import Http1Engine.Effect.Http1.SendError
+import all FictionetEngineHttp1.Groups.rules_Http1_server_final
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.server_final` -/

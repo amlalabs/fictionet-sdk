@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
+import all FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
 
 /-! # `Conn::reset_closed_in_place`, the one place proofs read it
 

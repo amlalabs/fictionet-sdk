@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_FrameHeader
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

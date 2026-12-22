@@ -2,6 +2,7 @@ module
 
 public import FictionetProtoJson.Groups.parse_literal_loop
 public import JsonProofs.Record.Common
+import all FictionetProtoJson.Groups.parse_literal_loop
 
 @[expose] public section
 

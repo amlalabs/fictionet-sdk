@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.v6_Report6
 public import FictionetLayerIp.Groups.v6_Report6_Insts_CoreCmpPartialEqReport6_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def v6.Report6.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_ip::v6::{impl core::cmp::Eq for fictionet_layer_ip::v6::Report6}]
     Source: 'layers/ip/src/v6.rs' -/
-@[reducible]
+@[expose, reducible]
 def v6.Report6.Insts.CoreCmpEq : core.cmp.Eq v6.Report6 := {
   partialEqInst := v6.Report6.Insts.CoreCmpPartialEqReport6
   assert_fields_are_eq := v6.Report6.Insts.CoreCmpEq.assert_fields_are_eq

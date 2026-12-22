@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage_Insts_CoreCmpPartialEqIcmpMessage_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def IcmpMessage.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::IcmpMessage}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def IcmpMessage.Insts.CoreCmpEq : core.cmp.Eq IcmpMessage := {
   partialEqInst := IcmpMessage.Insts.CoreCmpPartialEqIcmpMessage
   assert_fields_are_eq := IcmpMessage.Insts.CoreCmpEq.assert_fields_are_eq

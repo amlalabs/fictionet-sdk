@@ -7,6 +7,11 @@ public import JsonProofs.Effect.Lex.CompareStrings
 public import JsonProofs.Effect.Parser.Whitespace
 public import JsonProofs.Effect.Parser.String
 public import JsonProofs.Record.Common
+public import FictionetProtoJson.Groups.parse_child_predecessor
+public import FictionetProtoJson.Groups.parse_child_prefix
+import all FictionetProtoJson.Groups.parse_child_predecessor
+import all FictionetProtoJson.Groups.parse_child_prefix
+import all FictionetProtoJson.Groups.parse_insert_before_loop
 
 @[expose] public section
 

@@ -5,7 +5,7 @@ public import FictionetKdf.Groups.IncrementalHash
 public import FictionetKdf.Groups.Refused
 public import FictionetKdf.Groups.hkdf_extract
 public import FictionetKdf.Groups.tls13_derived_salt
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

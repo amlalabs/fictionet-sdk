@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.congestion_icbrt_loop
 import Library
+import FictionetLayerTcp.Groups.arrive_Conn_advance_una_cubic
+import FictionetLayerTcp.Groups.congestion_cubic_new_ack
 
 /-! # `Conn::advance_una_cubic`, the one place proofs read it
 

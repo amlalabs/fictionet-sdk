@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.server_places_first_of
 import Library
+import FictionetEngineDhcp.Groups.server_places_take
 
 /-! # `places::take`, the one place proofs read it
 

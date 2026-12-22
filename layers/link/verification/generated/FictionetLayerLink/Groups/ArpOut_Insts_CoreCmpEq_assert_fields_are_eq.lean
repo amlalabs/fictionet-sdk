@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.ArpOut_Insts_CoreCmpPartialEqArpOut_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def ArpOut.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::ArpOut}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def ArpOut.Insts.CoreCmpEq : core.cmp.Eq ArpOut := {
   partialEqInst := ArpOut.Insts.CoreCmpPartialEqArpOut
   assert_fields_are_eq := ArpOut.Insts.CoreCmpEq.assert_fields_are_eq

@@ -2,6 +2,8 @@ module
 
 public import HttpsigProofs.Lemmas.DictionaryMember
 public import HttpsigProofs.Lemmas.KeyWork
+import all FictionetProtoHttpsig.Groups.sf_Chain_append
+import all FictionetProtoHttpsig.Groups.sf_NONE
 
 @[expose] public section
 

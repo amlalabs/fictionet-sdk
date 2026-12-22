@@ -2,11 +2,12 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenAddrs_split_loop
-public import FictionetLayerIp.Groups.given_GivenCidr
-public import FictionetLayerIp.Groups.given_GivenRoutes
+public import FictionetLayerIp.Groups.given_GivenRoute
+public import FictionetLayerIp.Groups.given_GivenRoutes_of_loop
+public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.iface_InterfaceOf_set_addressing
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

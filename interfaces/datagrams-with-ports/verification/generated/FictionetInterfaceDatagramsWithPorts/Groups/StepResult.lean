@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.ArrivalResult
 public import FictionetInterfaceDatagramsWithPorts.Groups.IcmpResult
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindOutcome
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

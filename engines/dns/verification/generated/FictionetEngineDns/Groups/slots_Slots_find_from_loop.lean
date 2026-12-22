@@ -2,12 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.table_queue_any_loop
-public import FictionetEngineDns.Groups.table_OnTcp
-public import FictionetEngineDns.Groups.table_Uses
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -60,7 +56,7 @@ partial_fixpoint
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::find_from]:
     Source: 'engines/dns/src/slots.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def slots.Slots.find_from
   {T : Type _} {K : Type _} {N : Std.Usize} (coremarkerCopyInst :
   core.marker.Copy T) (tableTestInst : table.Test K T) (self : slots.Slots T N)
@@ -68,48 +64,5 @@ def slots.Slots.find_from
   Result Std.Usize
   := do
   slots.Slots.find_from_loop tableTestInst self test «from»
-
-/-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::find]:
-    Source: 'engines/dns/src/slots.rs'
-    Visibility: public -/
-def slots.Slots.find
-  {T : Type _} {K : Type _} {N : Std.Usize} (coremarkerCopyInst :
-  core.marker.Copy T) (tableTestInst : table.Test K T) (self : slots.Slots T N)
-  (test : K) :
-  Result Std.Usize
-  := do
-  slots.Slots.find_from coremarkerCopyInst tableTestInst self test 0#usize
-
-/-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::any]:
-    Source: 'engines/dns/src/slots.rs'
-    Visibility: public -/
-def slots.Slots.any
-  {T : Type _} {K : Type _} {N : Std.Usize} (coremarkerCopyInst :
-  core.marker.Copy T) (tableTestInst : table.Test K T) (self : slots.Slots T N)
-  (test : K) :
-  Result Bool
-  := do
-  let i ← slots.Slots.find coremarkerCopyInst tableTestInst self test
-  ok (i < self.count)
-
-/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::outstanding]:
-    Source: 'engines/dns/src/wake.rs' -/
-def wake.Dns.outstanding
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (key : Std.U64) :
-  Result (Bool × (Dns L S A C Q P X))
-  := do
-  let b ←
-    slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
-      (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S A) self.lookups
-      key
-  if b
-  then ok (true, self)
-  else
-    let (b1, q) ←
-      table.queue_any table.Uses.Insts.Fictionet_engine_dnsTableTestQueued
-        self.output key
-    ok (b1, { self with output := q })
 
 end fictionet_engine_dns

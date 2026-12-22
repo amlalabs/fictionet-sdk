@@ -4,6 +4,8 @@ import TcpWork.Explore.Shrinks
 import TcpWork.Keeps.UserConnQueueActiveReset
 import TcpWork.Keeps.AliveConnDeleteTimedOut
 import TcpWork.Keeps.AliveConnOweKeepAlive
+import FictionetLayerTcpCounted.alive_Conn_idle_due
+import FictionetLayerTcpCounted.alive_Conn_keep_alive_due
 
 /-! # What `alive.Conn.keep_alive_due` keeps of the row
 

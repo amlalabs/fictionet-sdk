@@ -1,5 +1,6 @@
 module
 public import LayerJoin.Reach
+import all FictionetCore.Groups.layer_emit_through
 @[expose] public section
 
 open Aeneas Aeneas.Std Result fictionet_core

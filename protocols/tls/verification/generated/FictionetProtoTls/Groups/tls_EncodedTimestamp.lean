@@ -2,18 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_nonempty
-public import FictionetProtoTls.Groups.tls_write_nonempty
-public import FictionetProtoTls.Groups.tls_read_list
-public import FictionetProtoTls.Groups.tls_write_list
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,7 +34,7 @@ def tls.EncodedTimestamp.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EncodedTimestamp}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.EncodedTimestamp.Insts.CoreCloneClone : core.clone.Clone
   tls.EncodedTimestamp := {
   clone := tls.EncodedTimestamp.Insts.CoreCloneClone.clone
@@ -53,7 +42,7 @@ def tls.EncodedTimestamp.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::EncodedTimestamp}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.EncodedTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EncodedTimestamp := {
   cloneInst := tls.EncodedTimestamp.Insts.CoreCloneClone
@@ -61,235 +50,9 @@ def tls.EncodedTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EncodedTimestamp}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.EncodedTimestamp.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.EncodedTimestamp := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EncodedTimestamp> for fictionet_proto_tls::tls::EncodedTimestamp}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EncodedTimestamp.Insts.CoreCmpPartialEqEncodedTimestamp.eq
-  (self : tls.EncodedTimestamp) (other : tls.EncodedTimestamp) :
-  Result Bool
-  := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.timestamp
-    other.timestamp
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EncodedTimestamp> for fictionet_proto_tls::tls::EncodedTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EncodedTimestamp.Insts.CoreCmpPartialEqEncodedTimestamp :
-  core.cmp.PartialEq tls.EncodedTimestamp tls.EncodedTimestamp := {
-  eq := tls.EncodedTimestamp.Insts.CoreCmpPartialEqEncodedTimestamp.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::EncodedTimestamp}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EncodedTimestamp.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.EncodedTimestamp) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::EncodedTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EncodedTimestamp.Insts.CoreCmpEq : core.cmp.Eq tls.EncodedTimestamp
-  := {
-  partialEqInst := tls.EncodedTimestamp.Insts.CoreCmpPartialEqEncodedTimestamp
-  assert_fields_are_eq :=
-    tls.EncodedTimestamp.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EncodedTimestamp}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.EncodedTimestamp) : Result Std.Usize := do
-  tls.vector_size self.timestamp 2#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EncodedTimestamp}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.EncodedTimestamp) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_nonempty_back) ←
-    tls.write_nonempty writer bytes self.timestamp 2#usize
-  let back :=
-    fun writer2 => { writer with out := (write_nonempty_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EncodedTimestamp}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.EncodedTimestamp tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.read_nonempty reader 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { timestamp := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.EncodedTimestamp (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EncodedTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.EncodedTimestamp := {
-  read_from :=
-    tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.size
-}
-
-/-- [fictionet_proto_tls::tls::SignedCertificateTimestamps]
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-structure tls.SignedCertificateTimestamps where
-  timestamps : tls.wire.List tls.EncodedTimestamp
-
-/-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SignedCertificateTimestamps}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SignedCertificateTimestamps.Insts.CoreCloneClone.clone
-  (self : tls.SignedCertificateTimestamps) :
-  Result tls.SignedCertificateTimestamps
-  := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SignedCertificateTimestamps}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SignedCertificateTimestamps.Insts.CoreCloneClone : core.clone.Clone
-  tls.SignedCertificateTimestamps := {
-  clone := tls.SignedCertificateTimestamps.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SignedCertificateTimestamps}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SignedCertificateTimestamps.Insts.CoreMarkerCopy : core.marker.Copy
-  tls.SignedCertificateTimestamps := {
-  cloneInst := tls.SignedCertificateTimestamps.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SignedCertificateTimestamps}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SignedCertificateTimestamps.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq tls.SignedCertificateTimestamps := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SignedCertificateTimestamps> for fictionet_proto_tls::tls::SignedCertificateTimestamps}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.SignedCertificateTimestamps.Insts.CoreCmpPartialEqSignedCertificateTimestamps.eq
-  (self : tls.SignedCertificateTimestamps)
-  (other : tls.SignedCertificateTimestamps) :
-  Result Bool
-  := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.timestamps other.timestamps
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SignedCertificateTimestamps> for fictionet_proto_tls::tls::SignedCertificateTimestamps}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def
-  tls.SignedCertificateTimestamps.Insts.CoreCmpPartialEqSignedCertificateTimestamps
-  : core.cmp.PartialEq tls.SignedCertificateTimestamps
-  tls.SignedCertificateTimestamps := {
-  eq :=
-    tls.SignedCertificateTimestamps.Insts.CoreCmpPartialEqSignedCertificateTimestamps.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SignedCertificateTimestamps}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SignedCertificateTimestamps.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.SignedCertificateTimestamps) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::SignedCertificateTimestamps}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SignedCertificateTimestamps.Insts.CoreCmpEq : core.cmp.Eq
-  tls.SignedCertificateTimestamps := {
-  partialEqInst :=
-    tls.SignedCertificateTimestamps.Insts.CoreCmpPartialEqSignedCertificateTimestamps
-  assert_fields_are_eq :=
-    tls.SignedCertificateTimestamps.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SignedCertificateTimestamps}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.SignedCertificateTimestamps) : Result Std.Usize := do
-  tls.vector_size self.timestamps.span 2#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SignedCertificateTimestamps}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.SignedCertificateTimestamps) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_list_back) ←
-    tls.write_list tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire
-      writer bytes self.timestamps 2#usize 1#usize 65535#usize
-  let back :=
-    fun writer2 => { writer with out := (write_list_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SignedCertificateTimestamps}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.SignedCertificateTimestamps tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.read_list tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire
-      reader 2#usize 1#usize 65535#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { timestamps := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.SignedCertificateTimestamps (core.convert.FromSame tls.Error)
-        residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::SignedCertificateTimestamps}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire :
-  tls.wire.Wire tls.SignedCertificateTimestamps := {
-  read_from :=
-    tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size :=
-    tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

@@ -1,5 +1,6 @@
 import FictionetLayerLinkCounted.ring_at
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerLinkCounted.shift_owed_loop
 
 /-! # Rounds of the finite ring shift -/
 

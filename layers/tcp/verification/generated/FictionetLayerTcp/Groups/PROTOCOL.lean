@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.addresses_of
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

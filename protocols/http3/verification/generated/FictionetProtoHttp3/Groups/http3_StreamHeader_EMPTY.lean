@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_EMPTY
 public import FictionetProtoHttp3.Groups.http3_StreamHeader
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

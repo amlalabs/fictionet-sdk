@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoAsn1.Groups.asn1_Class
-@[expose] public section
+public import FictionetProtoAsn1.Groups.asn1_Tag
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,62 +36,23 @@ def x509.Value.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Value}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Value.Insts.CoreCloneClone : core.clone.Clone x509.Value := {
   clone := x509.Value.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Value}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Value.Insts.CoreMarkerCopy : core.marker.Copy x509.Value := {
   cloneInst := x509.Value.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Value}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Value.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Value := {
-}
-
-/-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Value> for fictionet_proto_x509::x509::Value}::eq]:
-    Source: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Value.Insts.CoreCmpPartialEqValue.eq
-  (self : x509.Value) (other : x509.Value) : Result Bool := do
-  let b ←
-    fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq self.tag
-      other.tag
-  if b
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.contents
-      other.contents
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Value> for fictionet_proto_x509::x509::Value}]
-    Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-impl_def x509.Value.Insts.CoreCmpPartialEqValue : core.cmp.PartialEq x509.Value
-  x509.Value := {
-  eq := x509.Value.Insts.CoreCmpPartialEqValue.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    x509.Value.Insts.CoreCmpPartialEqValue
-}
-
-/-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Value}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Value.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : x509.Value) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Value}]
-    Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-def x509.Value.Insts.CoreCmpEq : core.cmp.Eq x509.Value := {
-  partialEqInst := x509.Value.Insts.CoreCmpPartialEqValue
-  assert_fields_are_eq := x509.Value.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_x509

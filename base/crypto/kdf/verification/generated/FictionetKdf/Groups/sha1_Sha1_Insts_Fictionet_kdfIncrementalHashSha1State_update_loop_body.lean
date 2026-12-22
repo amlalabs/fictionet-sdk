@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetKdf.Groups.sha1_Sha1
 public import FictionetKdf.Groups.sha1_Sha1State
 public import FictionetKdf.Groups.sha1_compress_loop0_body
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

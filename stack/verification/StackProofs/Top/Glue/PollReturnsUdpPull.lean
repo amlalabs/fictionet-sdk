@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.SocketUdpDrains
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports
+import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
+import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_pull
 
 /-! # The reports of both transports are taken, and the poll goes on
 

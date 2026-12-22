@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_NoUnit
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetCoreExamples.Groups.discard_Discard
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

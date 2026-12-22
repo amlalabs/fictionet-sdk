@@ -9,8 +9,8 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
-public import FictionetLayerLink.Groups.after
-@[expose] public section
+public import FictionetLayerLink.Groups.Link_pop_owed
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

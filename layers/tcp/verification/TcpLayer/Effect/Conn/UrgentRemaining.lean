@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_urgent_remaining
+import all FictionetLayerTcp.Groups.conn_Conn_urgent_remaining
 
 /-! # `Conn::urgent_remaining`, the one place proofs read it
 

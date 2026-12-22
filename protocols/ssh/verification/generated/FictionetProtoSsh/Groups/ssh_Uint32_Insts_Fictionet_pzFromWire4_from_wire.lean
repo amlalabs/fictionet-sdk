@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetPz.Groups.FromWire
 public import FictionetProtoSsh.Groups.ssh_Uint32
-@[expose] public section
+public import FictionetProtoSsh.Groups.ssh_Uint32_pz_read
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +30,7 @@ def ssh.Uint32.Insts.Fictionet_pzFromWire4.from_wire
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_ssh::ssh::Uint32}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Uint32.Insts.Fictionet_pzFromWire4 : fictionet_pz.FromWire ssh.Uint32
   4#usize := {
   from_wire := ssh.Uint32.Insts.Fictionet_pzFromWire4.from_wire

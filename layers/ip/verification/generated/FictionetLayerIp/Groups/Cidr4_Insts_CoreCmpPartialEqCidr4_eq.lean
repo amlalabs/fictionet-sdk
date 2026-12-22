@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def Cidr4.Insts.CoreCmpPartialEqCidr4.eq
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Cidr4> for fictionet_layer_ip::Cidr4}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Cidr4.Insts.CoreCmpPartialEqCidr4 : core.cmp.PartialEq Cidr4 Cidr4 := {
   eq := Cidr4.Insts.CoreCmpPartialEqCidr4.eq
 }

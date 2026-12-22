@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_Integer
-@[expose] public section
+public import FictionetProtoQuic.Groups.quic_varint_Integer_EMPTY
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

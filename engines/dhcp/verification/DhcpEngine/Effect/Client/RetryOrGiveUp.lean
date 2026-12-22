@@ -2,6 +2,7 @@ import FictionetEngineDhcp.Groups.Client_broadcast_tried
 import DhcpEngine.Effect.Result
 import DhcpEngine.Effect.Client.Reached
 import DhcpEngine.Effect.Client.BroadcastTried
+import FictionetEngineDhcp.Groups.Client_retry_or_give_up
 
 /-! # `Client::retry_or_give_up`, the one place proofs read it
 

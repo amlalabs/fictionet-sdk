@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetKdf.Groups.octet
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,7 +56,7 @@ def xor_nonce_loop
 /-- [fictionet_kdf::xor_nonce]:
     Source: 'base/crypto/kdf/src/lib.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def xor_nonce
   (iv : Slice Std.U8) (n : Std.U64) (out : Slice Std.U8) :
   Result (Slice Std.U8)

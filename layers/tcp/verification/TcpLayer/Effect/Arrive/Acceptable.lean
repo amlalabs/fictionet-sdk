@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.seq_HALF
+import FictionetLayerTcp.Groups.arrive_acceptable
 
 /-! # Receive window acceptance
 

@@ -1,6 +1,8 @@
 import FictionetProtoTcpCounted.segment_sack_sum_loop
 import ProtoTcpWork.Calls.SegmentOptionsSum
 import CodecWork.Blocks
+import FictionetProtoTcpCounted.segment_header_sum
+import FictionetProtoTcpCounted.segment_options_sum
 
 /-! # Work of `segment.header_sum`
 

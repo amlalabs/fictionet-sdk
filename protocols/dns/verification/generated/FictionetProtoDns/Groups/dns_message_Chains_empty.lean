@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetProtoDns.Groups.dns_message_Chains_entry
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -26,15 +25,5 @@ namespace fictionet_proto_dns
 def dns_message.Chains.empty : Result dns_message.Chains := do
   let a := Array.repeat 16384#usize 0#u16
   ok { last := a, stop := 0#usize }
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Chains}::new]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Chains.new
-  (bytes : Slice Std.U8) («end» : Std.Usize) :
-  Result dns_message.Chains
-  := do
-  let chains ← dns_message.Chains.empty
-  dns_message.Chains.build chains bytes «end»
 
 end fictionet_proto_dns

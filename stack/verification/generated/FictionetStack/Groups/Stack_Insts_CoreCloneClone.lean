@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_CoreCloneClone_clone
-@[expose] public section
+public import FictionetStack.Groups.Stack_Insts_CoreCloneClone_clone
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::{impl core::clone::Clone for fictionet_stack::Stack<R, MB>}]
     Source: 'stack/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Stack.Insts.CoreCloneClone (R : Std.Usize) (MB : Std.Usize) :
   core.clone.Clone (Stack R MB) := {
   clone := Stack.Insts.CoreCloneClone.clone

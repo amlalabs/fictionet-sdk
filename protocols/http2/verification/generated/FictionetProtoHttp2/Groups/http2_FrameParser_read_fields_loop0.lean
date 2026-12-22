@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoHttp2.Groups.http2_padded
-public import FictionetProtoHttp2.Groups.http2_State
-public import FictionetProtoHttp2.Groups.http2_dependency
+public import FictionetProtoHttp2.Groups.http2_FrameParser
+public import FictionetProtoHttp2.Groups.http2_FrameParser_advance
 public import FictionetProtoHttp2.Groups.http2_FrameParser_settle
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

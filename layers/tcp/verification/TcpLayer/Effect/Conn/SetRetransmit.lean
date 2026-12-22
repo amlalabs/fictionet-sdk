@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
+import all FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 
 /-! # `Conn::set_retransmit`, the one place proofs read it
 

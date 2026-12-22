@@ -1,6 +1,8 @@
 import FictionetEngineDhcp.Groups.Client_new_closure
 import DhcpEngine.Effect.Result
 import DhcpEngine.Record.Build
+import FictionetEngineDhcp.Groups.Client_new
+import FictionetEngineDhcp.Groups.Client_new_closure_Insts_CoreOpsFunctionFnOnceTupleUsizeOptionOffer_call_once
 
 /-! # `Client::new`, the one place proofs read it
 

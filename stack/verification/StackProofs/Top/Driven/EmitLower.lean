@@ -1,5 +1,6 @@
 import StackProofs.Top.Driven.IfaceChain
 import FictionetStack.Groups.tx_Stack_emit_link
+import FictionetStack.Groups.tx_Stack_emit_lower
 
 /-! # The stack's lower emission and the full four-layer `Chain` emission -/
 

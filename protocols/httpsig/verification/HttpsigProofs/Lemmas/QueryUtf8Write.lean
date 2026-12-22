@@ -3,6 +3,10 @@ module
 public import HttpsigProofs.Lemmas.QueryUtf8
 public import HttpsigProofs.Lemmas.QueryWrite
 import all HttpsigProofs.Lemmas.QueryEncoding
+import all FictionetProtoHttpsig.Groups.signature_query_matches_encoded_loop
+import all FictionetProtoHttpsig.Groups.signature_query_write_encoded_loop
+public import FictionetProtoHttpsig.Groups.signature_query_matches_encoded_loop
+public import FictionetProtoHttpsig.Groups.signature_query_write_encoded_loop
 
 @[expose] public section
 

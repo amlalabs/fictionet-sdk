@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_full
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,7 +48,7 @@ partial_fixpoint
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Bytewise for fictionet_proto_prefix_int::prefix_int::Integer}::run]:
     Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run
   (self : prefix_int.Integer) (bytes : Slice Std.U8) :
   Result (Std.Usize × prefix_int.Integer)

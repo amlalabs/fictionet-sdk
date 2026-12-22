@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.parse_Phase
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def parse.Phase.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_json::parse::{impl core::clone::Clone for fictionet_proto_json::parse::Phase}]
     Source: 'protocols/json/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Phase.Insts.CoreCloneClone : core.clone.Clone parse.Phase := {
   clone := parse.Phase.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::parse::{impl core::marker::Copy for fictionet_proto_json::parse::Phase}]
     Source: 'protocols/json/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Phase.Insts.CoreMarkerCopy : core.marker.Copy parse.Phase := {
   cloneInst := parse.Phase.Insts.CoreCloneClone
 }

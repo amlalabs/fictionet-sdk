@@ -2,16 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-public import FictionetCodec.Groups.ascii_leading_short_loop
-public import FictionetCodec.Groups.ascii_wide_loop
-public import FictionetProtoHttp1.Groups.http1_class_at
-public import FictionetProtoHttp1.Groups.http1_class_tail
-public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_LANE
 public import FictionetProtoHttp1.Groups.http1_class_Lanes
-public import FictionetProtoHttp1.Groups.http1_class_in_lane
-public import FictionetProtoHttp1.Groups.http1_class_BLOCK
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_class_lane_loop0
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -62,72 +56,5 @@ def http1.class.in_lanes
   let last ← lift (core.num.Usize.wrapping_sub i http1.class.LANE)
   http1.class.in_lanes_loop fictionet_codecasciiClassInst rest lanes last
     0#usize
-
-/-- [fictionet_proto_http1::http1::class::scan_by]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
-def http1.class.scan_by
-  {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
-  (bytes : Slice Std.U8) («from» : Std.Usize) (lanes : http1.class.Lanes) :
-  Result Std.Usize
-  := do
-  let rest ← http1.class.tail bytes «from»
-  let i := Slice.len rest
-  if i >= http1.class.BLOCK
-  then
-    let b ←
-      match lanes with
-      | http1.class.Lanes.Masked => ok false
-      | http1.class.Lanes.Listed => ok true
-    if b
-    then fictionet_codec.ascii.leading fictionet_codecasciiClassInst rest
-    else
-      let s ← http1.class.part rest 0#usize http1.class.BLOCK
-      let first ← http1.class.in_lanes fictionet_codecasciiClassInst s lanes
-      if first < http1.class.BLOCK
-      then ok first
-      else
-        let s1 ← http1.class.tail rest http1.class.BLOCK
-        let i1 ←
-          fictionet_codec.ascii.leading fictionet_codecasciiClassInst s1
-        ok (core.num.Usize.wrapping_add http1.class.BLOCK i1)
-  else
-    let i1 := Slice.len rest
-    if i1 <= 1#usize
-    then
-      let byte ← http1.class.at rest 0#usize
-      if byte > 255#u16
-      then ok 0#usize
-      else
-        let i2 ← lift (UScalar.cast .U8 byte)
-        let b ← fictionet_codecasciiClassInst.has i2
-        if b
-        then ok 1#usize
-        else ok 0#usize
-    else
-      let i2 := Slice.len rest
-      if i2 < http1.class.LANE
-      then
-        fictionet_codec.ascii.leading_short fictionet_codecasciiClassInst rest
-      else http1.class.in_lanes fictionet_codecasciiClassInst rest lanes
-
-/-- [fictionet_proto_http1::http1::class::scan]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
-def http1.class.scan
-  {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
-  (bytes : Slice Std.U8) («from» : Std.Usize) :
-  Result Std.Usize
-  := do
-  http1.class.scan_by fictionet_codecasciiClassInst bytes «from»
-    http1.class.Lanes.Masked
-
-/-- [fictionet_proto_http1::http1::class::scan_listed]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
-def http1.class.scan_listed
-  {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
-  (bytes : Slice Std.U8) («from» : Std.Usize) :
-  Result Std.Usize
-  := do
-  http1.class.scan_by fictionet_codecasciiClassInst bytes «from»
-    http1.class.Lanes.Listed
 
 end fictionet_proto_http1

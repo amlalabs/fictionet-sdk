@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
+public import FictionetEngineDns.Groups.Route_same
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.reply_offered
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -49,7 +50,7 @@ def reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test
 
 /-- Trait implementation: [fictionet_engine_dns::reply::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::reply::Answers}]
     Source: 'engines/dns/src/reply.rs' -/
-@[reducible]
+@[expose, reducible]
 def reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt : table.Test
   reply.Answers Attempt := {
   test := reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test

@@ -1,5 +1,6 @@
 import FictionetLayerUdp.Groups.Queue
 import Library
+import FictionetLayerUdp.Groups.Queue_place
 
 /-! # `Queue::place`, the one place proofs read it
 

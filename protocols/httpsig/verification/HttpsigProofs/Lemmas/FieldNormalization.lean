@@ -1,6 +1,9 @@
 module
 
 public import HttpsigProofs.Lemmas.FieldNormalization.Core
+import all FictionetProtoHttpsig.Groups.signature_value_ByteMode
+import all FictionetProtoHttpsig.Groups.signature_value_obs_fold_end_loop
+import all FictionetProtoHttpsig.Groups.signature_value_write_normalized_loop
 
 @[expose] public section
 

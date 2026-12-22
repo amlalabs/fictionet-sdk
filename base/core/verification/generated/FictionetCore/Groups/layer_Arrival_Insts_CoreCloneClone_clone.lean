@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ def layer.Arrival.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Arrival<A, R>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Arrival.Insts.CoreCloneClone {A : Type _} {R : Type _}
   (corecloneCloneInst : core.clone.Clone A) (corecloneCloneInst1 :
   core.clone.Clone R) : core.clone.Clone (layer.Arrival A R) := {
@@ -49,7 +49,7 @@ def layer.Arrival.Insts.CoreCloneClone {A : Type _} {R : Type _}
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Arrival<A, R>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Arrival.Insts.CoreMarkerCopy {A : Type _} {R : Type _}
   (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :
   core.marker.Copy R) : core.marker.Copy (layer.Arrival A R) := {

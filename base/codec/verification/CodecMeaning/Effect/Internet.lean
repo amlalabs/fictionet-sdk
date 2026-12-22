@@ -6,6 +6,9 @@ public import CodecMeaning.Effect.TotalBlocks
 public import CodecMeaning.Effect.Complement
 public import CodecMeaning.Effect.InternetLong
 import Library
+public import FictionetCodec.Groups.checksum_internet
+public import FictionetCodec.Groups.checksum_internet_long
+import all FictionetCodec.Groups.checksum_internet
 
 /-! # `checksum::internet`, the one place proofs read it
 

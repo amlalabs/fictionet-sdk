@@ -1,6 +1,7 @@
 module
 
 public import CodecMeaning
+import all FictionetCodec.Groups.parse_Span_shifted
 
 @[expose] public section
 

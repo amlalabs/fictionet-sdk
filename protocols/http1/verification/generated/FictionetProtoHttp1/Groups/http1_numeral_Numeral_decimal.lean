@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_numeral_Numeral_digits_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

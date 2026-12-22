@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_Link_Insts_CoreCmpPartialEqLink
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def server.Link.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::Eq for fictionet_engine_dhcp::server::Link}]
     Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.Link.Insts.CoreCmpEq : core.cmp.Eq server.Link := {
   partialEqInst := server.Link.Insts.CoreCmpPartialEqLink
   assert_fields_are_eq := server.Link.Insts.CoreCmpEq.assert_fields_are_eq

@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek
+public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek_slice
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpRecvError_from
 public import FictionetNet.Groups.net_view_UdpMetadata
 public import FictionetNet.Groups.net_view_Udp
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.core_ops_arith_Sub
 public import FictionetStack.Groups.time_Duration
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def time.Duration.Insts.CoreOpsArithSubDurationDuration.sub
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::ops::arith::Sub<fictionet_stack::time::Duration, fictionet_stack::time::Duration> for fictionet_stack::time::Duration}]
     Source: 'stack/src/time.rs' -/
-@[reducible]
+@[expose, reducible]
 def time.Duration.Insts.CoreOpsArithSubDurationDuration : core.ops.arith.Sub
   time.Duration time.Duration time.Duration := {
   sub := time.Duration.Insts.CoreOpsArithSubDurationDuration.sub

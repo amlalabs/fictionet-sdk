@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.RETRY_MS
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

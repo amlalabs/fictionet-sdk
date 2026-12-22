@@ -4,12 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHpack.Groups.hpack_Error
-public import FictionetProtoHpack.Groups.hpack_Name
-public import FictionetProtoHpack.Groups.hpack_Kind
-public import FictionetProtoHpack.Groups.hpack_show_index
+public import FictionetProtoHpack.Groups.hpack_Representation
+public import FictionetProtoHpack.Groups.hpack_Representations
+public import FictionetProtoHpack.Groups.hpack_Representations_Insts_Fictionet_codecParseBytewise_run
+public import FictionetProtoHpack.Groups.hpack_Representations_Insts_Fictionet_codecParseParseRepresentationError_show
 public import FictionetProtoHpack.Groups.hpack_Representations_Insts_Fictionet_codecParseParseRepresentationError_reset
 public import FictionetProtoHpack.Groups.hpack_Representations_Insts_Fictionet_codecParseParseRepresentationError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +41,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Representation, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Representations}]
     Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError :
   fictionet_codec.parse.Parse hpack.Representations hpack.Representation
   hpack.Error := {

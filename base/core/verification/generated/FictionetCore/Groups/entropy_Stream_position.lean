@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_Generator
-public import FictionetCore.Groups.entropy_KEYSTREAM_BYTES
 public import FictionetCore.Groups.entropy_Stream
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,19 +31,5 @@ def entropy.Stream.position
   let i1 ← i * 64#u128
   let i2 ← lift (UScalar.cast .U128 self.used)
   i1 + i2
-
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::can_draw]:
-    Source: 'base/core/src/entropy.rs'
-    Visibility: public -/
-def entropy.Stream.can_draw
-  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (n : Std.U64) :
-  Result Bool
-  := do
-  let i ← entropy.Stream.position GeneratorInst self
-  let i1 ← lift (UScalar.cast .U128 n)
-  let i2 ← i + i1
-  let i3 ← entropy.KEYSTREAM_BYTES
-  ok (i2 <= i3)
 
 end fictionet_core

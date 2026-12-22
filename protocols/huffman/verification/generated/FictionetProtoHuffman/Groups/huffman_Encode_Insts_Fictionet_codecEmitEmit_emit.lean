@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_Encode
 public import FictionetProtoHuffman.Groups.huffman_Encode_words_loop
 public import FictionetProtoHuffman.Groups.huffman_Encode_octets_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

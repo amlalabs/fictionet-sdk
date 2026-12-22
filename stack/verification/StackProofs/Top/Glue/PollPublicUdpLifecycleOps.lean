@@ -9,6 +9,8 @@ import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv_slice
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_error
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_room
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 
 /-! # Per-operation `UdpSocketTableInv` preservation across `UdpSockets` facade methods
 

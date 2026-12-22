@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,90 +43,23 @@ def ip.Ipv4.Insts.CoreCloneClone.clone (self : ip.Ipv4) : Result ip.Ipv4 := do
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Ipv4}]
     Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
+@[expose, reducible]
 def ip.Ipv4.Insts.CoreCloneClone : core.clone.Clone ip.Ipv4 := {
   clone := ip.Ipv4.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::Ipv4}]
     Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
+@[expose, reducible]
 def ip.Ipv4.Insts.CoreMarkerCopy : core.marker.Copy ip.Ipv4 := {
   cloneInst := ip.Ipv4.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Ipv4}]
     Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
+@[expose, reducible]
 def ip.Ipv4.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.Ipv4 := {
-}
-
-/-- [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv4> for fictionet_proto_ip::ip::Ipv4}::eq]:
-    Source: 'protocols/ip/src/ip.rs'
-    Visibility: public -/
-def ip.Ipv4.Insts.CoreCmpPartialEqIpv4.eq
-  (self : ip.Ipv4) (other : ip.Ipv4) : Result Bool := do
-  if self.traffic_class = other.traffic_class
-  then
-    if self.payload_length = other.payload_length
-    then
-      if self.identification = other.identification
-      then
-        if self.dont_fragment = other.dont_fragment
-        then
-          if self.more_fragments = other.more_fragments
-          then
-            if self.fragment_offset = other.fragment_offset
-            then
-              if self.ttl = other.ttl
-              then
-                if self.protocol = other.protocol
-                then
-                  let b ←
-                    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8
-                      self.source other.source
-                  if b
-                  then
-                    let b1 ←
-                      core.array.equality.PartialEqArray.eq
-                        core.cmp.PartialEqU8 self.destination other.destination
-                    if b1
-                    then
-                      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-                        self.options other.options
-                    else ok false
-                  else ok false
-                else ok false
-              else ok false
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv4> for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.Ipv4.Insts.CoreCmpPartialEqIpv4 : core.cmp.PartialEq ip.Ipv4 ip.Ipv4
-  := {
-  eq := ip.Ipv4.Insts.CoreCmpPartialEqIpv4.eq
-}
-
-/-- [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv4}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/ip.rs'
-    Visibility: public -/
-def ip.Ipv4.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ip.Ipv4) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.Ipv4.Insts.CoreCmpEq : core.cmp.Eq ip.Ipv4 := {
-  partialEqInst := ip.Ipv4.Insts.CoreCmpPartialEqIpv4
-  assert_fields_are_eq := ip.Ipv4.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_ip

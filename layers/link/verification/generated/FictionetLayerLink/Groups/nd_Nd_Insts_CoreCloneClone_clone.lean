@@ -7,7 +7,7 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.When_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Enabled_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -105,7 +105,7 @@ def nd.Nd.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::clone::Clone for fictionet_layer_link::nd::Nd<M, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}]
     Source: 'layers/link/src/nd.rs' -/
-@[reducible]
+@[expose, reducible]
 def nd.Nd.Insts.CoreCloneClone {M : Type _} {Clause1_Addresses : Type _}
   {Clause1_Neighbours : Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 :
   Type _} {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _}

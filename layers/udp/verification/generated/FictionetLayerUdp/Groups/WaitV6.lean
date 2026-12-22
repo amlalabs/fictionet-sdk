@@ -2,16 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagramsWithPorts.Groups.BindOutcome
-public import FictionetInterfaceDatagramsWithPorts.Groups.BindRefusal
-public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
-public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue
-public import FictionetLayerUdp.Groups.memory_AddressList
-public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.Bootstrap
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,14 +42,14 @@ def WaitV6.Insts.CoreCloneClone.clone (self : WaitV6) : Result WaitV6 := do
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::WaitV6}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def WaitV6.Insts.CoreCloneClone : core.clone.Clone WaitV6 := {
   clone := WaitV6.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::WaitV6}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def WaitV6.Insts.CoreMarkerCopy : core.marker.Copy WaitV6 := {
   cloneInst := WaitV6.Insts.CoreCloneClone
 }
@@ -74,133 +68,5 @@ structure Socket (M : Type _) (P : Type _) where
   bootstrap : Bootstrap
   rx : Queue M P
   tx : Queue M P
-
-/-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Socket<M, P>}::clone]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-def Socket.Insts.CoreCloneClone.clone
-  {M : Type _} {P : Type _} (corecloneCloneInst : core.clone.Clone M)
-  (corecloneCloneInst1 : core.clone.Clone P) (self : Socket M P) :
-  Result (Socket M P)
-  := do
-  let q ←
-    Queue.Insts.CoreCloneClone.clone corecloneCloneInst corecloneCloneInst1
-      self.rx
-  let q1 ←
-    Queue.Insts.CoreCloneClone.clone corecloneCloneInst corecloneCloneInst1
-      self.tx
-  ok { self with rx := q, tx := q1 }
-
-/-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Socket<M, P>}]
-    Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
-def Socket.Insts.CoreCloneClone {M : Type _} {P : Type _} (corecloneCloneInst :
-  core.clone.Clone M) (corecloneCloneInst1 : core.clone.Clone P) :
-  core.clone.Clone (Socket M P) := {
-  clone := Socket.Insts.CoreCloneClone.clone corecloneCloneInst
-    corecloneCloneInst1
-}
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::receive_port]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-def Socket.receive_port
-  {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (self : Socket M P) :
-  Result fictionet_interface_datagrams_with_ports.ReceivePort
-  := do
-  ok { address := self.address, port := self.port, remote := self.remote }
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::bind]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-def Socket.bind
-  {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (self : Socket M P)
-  (req : fictionet_interface_datagrams_with_ports.BindRequest) :
-  Result (fictionet_interface_datagrams_with_ports.BindOutcome × (Socket M P))
-  := do
-  if req.port = 0#u16
-  then
-    ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
-      fictionet_interface_datagrams_with_ports.BindRefusal.PortZero, self)
-  else
-    let rp ←
-      Socket.receive_port coreconvertAsRefMSliceMetaInst
-        coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-        coreconvertAsMutPSliceU8Inst
-        {
-          self
-            with
-            port := req.port,
-            address := req.address,
-            checked4 := SourceCheck.Unchecked,
-            checked6 := SourceCheck.Unchecked,
-            remote := req.remote,
-            bootstrap := Bootstrap.Off
-        }
-    ok (fictionet_interface_datagrams_with_ports.BindOutcome.Bound rp,
-      {
-        self
-          with
-          port := req.port,
-          address := req.address,
-          checked4 := SourceCheck.Unchecked,
-          checked6 := SourceCheck.Unchecked,
-          remote := req.remote,
-          bootstrap := Bootstrap.Off
-      })
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::check_source]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-def Socket.check_source
-  {M : Type _} {P : Type _} {T2 : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (memoryAddressListInst :
-  memory.AddressList T2) (self : Socket M P) (source4 : Std.U32)
-  (source6 : Std.U128) (addresses : T2) :
-  Result (Socket M P)
-  := do
-  let (o, checked4, checked6) ←
-    match self.address with
-    | none =>
-      do
-      let a := Array.repeat 4#usize 0#u8
-      let sc ←
-        check memoryAddressListInst source4 source6 addresses
-          (fictionet_core.addresses.Address.V4 a)
-      let a1 := Array.repeat 16#usize 0#u8
-      let sc1 ←
-        check memoryAddressListInst source4 source6 addresses
-          (fictionet_core.addresses.Address.V6 a1)
-      ok (none, sc, sc1)
-    | some a =>
-      do
-      let (sc, sc1) ←
-        match a with
-        | fictionet_core.addresses.Address.V4 _ =>
-          do
-          let sc2 ← check memoryAddressListInst source4 source6 addresses a
-          ok (sc2, SourceCheck.Unchecked)
-        | fictionet_core.addresses.Address.V6 _ =>
-          do
-          let sc2 ← check memoryAddressListInst source4 source6 addresses a
-          ok (SourceCheck.Unchecked, sc2)
-      ok (self.address, sc, sc1)
-  let q ←
-    Queue.check_sources coreconvertAsRefMSliceMetaInst
-      coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-      coreconvertAsMutPSliceU8Inst memoryAddressListInst self.tx source4
-      source6 addresses
-  ok { self with address := o, checked4, checked6, tx := q }
 
 end fictionet_layer_udp

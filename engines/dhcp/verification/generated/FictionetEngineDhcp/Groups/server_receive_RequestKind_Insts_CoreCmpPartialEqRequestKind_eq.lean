@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_receive_RequestKind
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,7 +56,7 @@ def server.receive.RequestKind.Insts.CoreCmpPartialEqRequestKind.eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::receive::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::receive::RequestKind> for fictionet_engine_dhcp::server::receive::RequestKind}]
     Source: 'engines/dhcp/src/server/receive.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.receive.RequestKind.Insts.CoreCmpPartialEqRequestKind :
   core.cmp.PartialEq server.receive.RequestKind server.receive.RequestKind := {
   eq := server.receive.RequestKind.Insts.CoreCmpPartialEqRequestKind.eq

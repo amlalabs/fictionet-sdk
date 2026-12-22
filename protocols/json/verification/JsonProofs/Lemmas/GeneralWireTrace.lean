@@ -10,6 +10,7 @@ import all JsonProofs.Lemmas.CanonicalNumberSpan
 import all JsonProofs.Lemmas.RfcRefinement
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
+import all FictionetProtoJson.Groups.decode
 
 @[expose] public section
 

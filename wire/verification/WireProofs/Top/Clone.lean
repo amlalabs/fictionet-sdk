@@ -2,6 +2,10 @@ module
 
 public import CoreProofs.Lemmas.Copies
 public import FictionetNetwork
+import all FictionetNetwork.Groups.heap_Ranked
+import all FictionetNetwork.Groups.lookup_Routing
+import all FictionetNetwork.Groups.lookup_Routing_Insts_CoreCloneClone_clone
+import all FictionetNetwork.Groups.setup_Config_Insts_CoreCloneClone_clone
 
 public section
 

@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_put
+public import FictionetProtoSsh.Groups.ssh_authentication_Request_write
 public import FictionetProtoSsh.Groups.ssh_put_byte
-public import FictionetProtoSsh.Groups.ssh_authentication_Failure
-@[expose] public section
+public import FictionetProtoSsh.Groups.ssh_authentication_Failure_write
+public import FictionetProtoSsh.Groups.ssh_authentication_Message
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

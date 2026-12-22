@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,14 +37,14 @@ def RequestContext.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::RequestContext}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def RequestContext.Insts.CoreCloneClone : core.clone.Clone RequestContext := {
   clone := RequestContext.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::RequestContext}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def RequestContext.Insts.CoreMarkerCopy : core.marker.Copy RequestContext := {
   cloneInst := RequestContext.Insts.CoreCloneClone
 }

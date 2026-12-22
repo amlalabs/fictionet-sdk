@@ -2,6 +2,9 @@ module
 public import Http1Engine.Effect.Http1.Shared
 public import Http1Engine.Effect.Rules.First
 public import Http1Engine.Effect.Rules.Pending
+import all FictionetEngineHttp1.Groups.connection_Rules_impl_first
+import all FictionetEngineHttp1.Groups.connection_Rules_impl_pending
+import all FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.drop_oldest` -/

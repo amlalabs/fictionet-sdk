@@ -3,15 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Param
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_select_Context
 public import FictionetEngineDhcp.Groups.server_select_Pick
-public import FictionetEngineDhcp.Groups.server_select_or
-public import FictionetEngineDhcp.Groups.server_select_address_octets
-public import FictionetEngineDhcp.Groups.server_select_stored_pick
-public import FictionetEngineDhcp.Groups.server_select_subnet_pick_loop
-public import FictionetEngineDhcp.Groups.server_select_class_pick_loop
-public import FictionetEngineDhcp.Groups.server_table_span_is_key
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,30 +41,11 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::select::explicit_pick]:
     Source: 'engines/dhcp/src/server/select.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.select.explicit_pick
   (config : server.config.Config) (code : Std.U8) :
   Result server.select.Pick
   := do
   server.select.explicit_pick_loop config.explicit code 0#usize
-
-/-- [fictionet_engine_dhcp::server::select::requested_pick]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
-def server.select.requested_pick
-  (ctx : server.select.Context) (code : Std.U8) :
-  Result server.select.Pick
-  := do
-  let client ← server.select.client_pick ctx.config ctx.pool ctx.key code
-  let «class» ←
-    server.select.class_pick ctx.config ctx.request ctx.joined code
-  let subnet ← server.select.subnet_pick ctx.config ctx.pool code
-  let stored ← server.select.stored_pick ctx.binding code
-  let explicit ← server.select.explicit_pick ctx.config code
-  let default ← server.select.default_pick ctx.config ctx.pool code
-  let p ← server.select.or explicit default
-  let p1 ← server.select.or stored p
-  let p2 ← server.select.or subnet p1
-  let p3 ← server.select.or «class» p2
-  server.select.or client p3
 
 end fictionet_engine_dhcp

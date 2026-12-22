@@ -4,11 +4,10 @@ public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_NONE
 public import FictionetProtoHttpsig.Groups.signature_Error
-public import FictionetProtoHttpsig.Groups.signature_sections_Dictionary
 public import FictionetProtoHttpsig.Groups.signature_span
-public import FictionetProtoHttpsig.Groups.signature_lookup_loop
+public import FictionetProtoHttpsig.Groups.signature_sections_require_label_in
 public import FictionetProtoHttpsig.Groups.signature_sections_first_label
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -63,30 +62,5 @@ def signature.sections.require_labels_in
   let member ← signature.sections.first_label nodes
   signature.sections.require_labels_in_loop bytes nodes header_bytes
     header_nodes trailer_bytes trailer_nodes member
-
-/-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::Dictionary<'a>}::require_labels_in]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
-def signature.sections.Dictionary.require_labels_in
-  (self : signature.sections.Dictionary) (other : signature.sections.Sections)
-  :
-  Result (core.result.Result Unit signature.Error)
-  := do
-  signature.sections.require_labels_in self.bytes self.nodes other.header.bytes
-    other.header.nodes other.trailer.bytes other.trailer.nodes
-
-/-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::Sections<'_0>}::require_labels_in]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
-def signature.sections.Sections.require_labels_in
-  (self : signature.sections.Sections) (other : signature.sections.Sections) :
-  Result (core.result.Result Unit signature.Error)
-  := do
-  let r ← signature.sections.Dictionary.require_labels_in self.header other
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    signature.sections.Dictionary.require_labels_in self.trailer other
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Unit (core.convert.FromSame signature.Error) residual
 
 end fictionet_proto_httpsig

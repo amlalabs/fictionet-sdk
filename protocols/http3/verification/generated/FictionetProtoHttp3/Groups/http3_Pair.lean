@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoHttp3.Groups.http3_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

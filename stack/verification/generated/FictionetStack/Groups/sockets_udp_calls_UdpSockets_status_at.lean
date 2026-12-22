@@ -4,12 +4,9 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.Queue_octets_loop
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
-public import FictionetStack.Groups.sockets_UdpHandle
-public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
 public import FictionetStack.Groups.sockets_udp_UdpStatus
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -86,30 +83,5 @@ def sockets.udp_calls.UdpSockets.status_at
         send_queue := i,
         recv_queue := i1
       }
-
-/-- [fictionet_stack::sockets::udp_calls::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::status]:
-    Source: 'stack/src/sockets/udp_calls.rs'
-    Visibility: public -/
-def sockets.udp_calls.UdpSockets.status
-  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
-  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
-  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (h : sockets.UdpHandle) :
-  Result (core.result.Result sockets.udp.UdpStatus sockets.InvalidHandle)
-  := do
-  let r ← sockets.udp.UdpSockets.row_of UdpMemoryInst self h
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let us ← sockets.udp_calls.UdpSockets.status_at UdpMemoryInst self val
-    ok (core.result.Result.Ok us)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      sockets.udp.UdpStatus (core.convert.FromSame sockets.InvalidHandle)
-      residual
 
 end fictionet_stack

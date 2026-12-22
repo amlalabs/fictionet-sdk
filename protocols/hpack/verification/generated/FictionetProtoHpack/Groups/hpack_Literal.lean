@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,59 +35,23 @@ def hpack.Literal.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Literal}]
     Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def hpack.Literal.Insts.CoreCloneClone : core.clone.Clone hpack.Literal := {
   clone := hpack.Literal.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Literal}]
     Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def hpack.Literal.Insts.CoreMarkerCopy : core.marker.Copy hpack.Literal := {
   cloneInst := hpack.Literal.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Literal}]
     Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def hpack.Literal.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Literal := {
-}
-
-/-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Literal> for fictionet_proto_hpack::hpack::Literal}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-  (self : hpack.Literal) (other : hpack.Literal) : Result Bool := do
-  if self.huffman = other.huffman
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.value
-      other.value
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Literal> for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-impl_def hpack.Literal.Insts.CoreCmpPartialEqLiteral : core.cmp.PartialEq
-  hpack.Literal hpack.Literal := {
-  eq := hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    hpack.Literal.Insts.CoreCmpPartialEqLiteral
-}
-
-/-- [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Literal}::assert_fields_are_eq]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Literal.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : hpack.Literal) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Literal.Insts.CoreCmpEq : core.cmp.Eq hpack.Literal := {
-  partialEqInst := hpack.Literal.Insts.CoreCmpPartialEqLiteral
-  assert_fields_are_eq := hpack.Literal.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_hpack

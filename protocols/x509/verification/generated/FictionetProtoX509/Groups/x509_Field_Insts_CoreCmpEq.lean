@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_Field
-@[expose] public section
+public import FictionetProtoX509.Groups.x509_Field_Insts_CoreCmpPartialEqField_eq
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

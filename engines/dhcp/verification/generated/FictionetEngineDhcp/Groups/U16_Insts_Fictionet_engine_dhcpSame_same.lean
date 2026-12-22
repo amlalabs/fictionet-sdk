@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Same
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,7 +27,7 @@ def U16.Insts.Fictionet_engine_dhcpSame.same
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl fictionet_engine_dhcp::Same for u16}]
     Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def U16.Insts.Fictionet_engine_dhcpSame : Same Std.U16 := {
   same := U16.Insts.Fictionet_engine_dhcpSame.same
 }

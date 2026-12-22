@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_UdpHandle
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +38,7 @@ def net.handles.BootstrapSocket.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::BootstrapSocket}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.BootstrapSocket.Insts.CoreCloneClone : core.clone.Clone
   net.handles.BootstrapSocket := {
   clone := net.handles.BootstrapSocket.Insts.CoreCloneClone.clone
@@ -46,48 +46,9 @@ def net.handles.BootstrapSocket.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::marker::StructuralPartialEq for fictionet_net::net::handles::BootstrapSocket}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.BootstrapSocket.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.handles.BootstrapSocket := {
-}
-
-/-- [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::BootstrapSocket> for fictionet_net::net::handles::BootstrapSocket}::eq]:
-    Source: 'net/src/net/handles.rs'
-    Visibility: public -/
-def net.handles.BootstrapSocket.Insts.CoreCmpPartialEqBootstrapSocket.eq
-  (self : net.handles.BootstrapSocket) (other : net.handles.BootstrapSocket) :
-  Result Bool
-  := do
-  fictionet_stack.sockets.UdpHandle.Insts.CoreCmpPartialEqUdpHandle.eq 
-    self.h other.h
-
-/-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::BootstrapSocket> for fictionet_net::net::handles::BootstrapSocket}]
-    Source: 'net/src/net/handles.rs' -/
-@[reducible]
-impl_def net.handles.BootstrapSocket.Insts.CoreCmpPartialEqBootstrapSocket :
-  core.cmp.PartialEq net.handles.BootstrapSocket net.handles.BootstrapSocket
-  := {
-  eq := net.handles.BootstrapSocket.Insts.CoreCmpPartialEqBootstrapSocket.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    net.handles.BootstrapSocket.Insts.CoreCmpPartialEqBootstrapSocket
-}
-
-/-- [fictionet_net::net::handles::{impl core::cmp::Eq for fictionet_net::net::handles::BootstrapSocket}::assert_fields_are_eq]:
-    Source: 'net/src/net/handles.rs'
-    Visibility: public -/
-def net.handles.BootstrapSocket.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : net.handles.BootstrapSocket) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::Eq for fictionet_net::net::handles::BootstrapSocket}]
-    Source: 'net/src/net/handles.rs' -/
-@[reducible]
-def net.handles.BootstrapSocket.Insts.CoreCmpEq : core.cmp.Eq
-  net.handles.BootstrapSocket := {
-  partialEqInst :=
-    net.handles.BootstrapSocket.Insts.CoreCmpPartialEqBootstrapSocket
-  assert_fields_are_eq :=
-    net.handles.BootstrapSocket.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_net

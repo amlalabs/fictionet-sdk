@@ -6,6 +6,10 @@ import UdpWork.Holds
 import UdpWork.Rows
 import FictionetLayerUdpCounted.Udp_acquiring_sender
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerUdpCounted.Socket_receive
+import FictionetLayerUdpCounted.Queue_push
+import FictionetLayerUdpCounted.Udp_send
+import FictionetLayerUdpCounted.Udp_acquiring_of
 
 /-! # The work of `send` and `receive`
 

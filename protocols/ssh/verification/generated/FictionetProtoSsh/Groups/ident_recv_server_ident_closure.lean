@@ -2,12 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoSsh.Groups.ident_IdentMode
-public import FictionetProtoSsh.Groups.ident_IdentError
-public import FictionetProtoSsh.Groups.ident_Ident
-public import FictionetProtoSsh.Groups.ident_ServerLine
 public import FictionetProtoSsh.Groups.ident_shift
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -26,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::recv_server_ident::{closure}]
     Source: 'protocols/ssh/src/ident.rs' -/
-@[reducible]
+@[expose, reducible]
 def ident.recv_server_ident.closure := Std.Usize
 
 /-- [fictionet_proto_ssh::ident::recv_server_ident::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ident::recv_server_ident::{closure}<'_0>}::call_once]:
@@ -41,78 +37,12 @@ def
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::recv_server_ident::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ident::recv_server_ident::{closure}<'_0>}]
     Source: 'protocols/ssh/src/ident.rs' -/
-@[reducible]
+@[expose, reducible]
 def ident.recv_server_ident.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan :
   core.ops.function.FnOnce ident.recv_server_ident.closure
   fictionet_codec.parse.Span fictionet_codec.parse.Span := {
   call_once :=
     ident.recv_server_ident.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once
 }
-
-/-- [fictionet_proto_ssh::ident::recv_server_ident]: loop 0:
-    Source: 'protocols/ssh/src/ident.rs'
-    Visibility: public -/
-@[rust_loop]
-def ident.recv_server_ident_loop
-  (mode : ident.IdentMode) (bytes : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (Std.Usize × ident.Ident × Std.Usize)
-    ident.IdentError)
-  := do
-  let i := Slice.len bytes
-  if «at» < i
-  then
-    let s ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) bytes
-        { start := «at» }
-    let r ← ident.recv_server_line mode s 0#usize
-    match r with
-    | core.result.Result.Ok sl =>
-      match sl with
-      | ident.ServerLine.Other next =>
-        let at1 ← «at» + next
-        ident.recv_server_ident_loop mode bytes at1
-      | ident.ServerLine.Ident found next =>
-        let comments ←
-          core.option.Option.map
-            ident.recv_server_ident.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan
-            found.comments «at»
-        let s1 ← ident.shift found.proto «at»
-        let s2 ← ident.shift found.software «at»
-        let i1 ← «at» + next
-        ok (core.result.Result.Ok («at»,
-          { proto := s1, software := s2, comments }, i1))
-    | core.result.Result.Err ie =>
-      match ie with
-      | ident.IdentError.Incomplete =>
-        ok (core.result.Result.Err ident.IdentError.Incomplete)
-      | ident.IdentError.TooLong =>
-        ok (core.result.Result.Err ident.IdentError.TooLong)
-      | ident.IdentError.MissingCr =>
-        ok (core.result.Result.Err ident.IdentError.MissingCr)
-      | ident.IdentError.NotIdent =>
-        ok (core.result.Result.Err ident.IdentError.NotIdent)
-      | ident.IdentError.Malformed =>
-        ok (core.result.Result.Err ident.IdentError.Malformed)
-      | ident.IdentError.BadChar =>
-        ok (core.result.Result.Err ident.IdentError.BadChar)
-      | ident.IdentError.NullChar =>
-        ok (core.result.Result.Err ident.IdentError.NullChar)
-      | ident.IdentError.VersionNotSupported span =>
-        let s1 ← ident.shift span «at»
-        ok (core.result.Result.Err (ident.IdentError.VersionNotSupported s1))
-  else ok (core.result.Result.Err ident.IdentError.Incomplete)
-partial_fixpoint
-
-/-- [fictionet_proto_ssh::ident::recv_server_ident]:
-    Source: 'protocols/ssh/src/ident.rs'
-    Visibility: public -/
-@[reducible]
-def ident.recv_server_ident
-  (mode : ident.IdentMode) (bytes : Slice Std.U8) :
-  Result (core.result.Result (Std.Usize × ident.Ident × Std.Usize)
-    ident.IdentError)
-  := do
-  ident.recv_server_ident_loop mode bytes 0#usize
 
 end fictionet_proto_ssh

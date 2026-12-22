@@ -1,6 +1,16 @@
 module
 
 public import QpackProofs.Effect.String
+import all FictionetProtoQpack.Groups.decoder_read_feedback
+import all FictionetProtoQpack.Groups.decoder_read_indexed
+import all FictionetProtoQpack.Groups.decoder_read_insert_literal
+import all FictionetProtoQpack.Groups.decoder_read_insert_name_ref
+import all FictionetProtoQpack.Groups.decoder_read_instruction
+import all FictionetProtoQpack.Groups.decoder_read_literal
+import all FictionetProtoQpack.Groups.decoder_read_name_reference
+import all FictionetProtoQpack.Groups.decoder_read_post_base_indexed
+import all FictionetProtoQpack.Groups.decoder_read_post_base_name_reference
+import all FictionetProtoQpack.Groups.decoder_read_representation
 
 @[expose] public section
 

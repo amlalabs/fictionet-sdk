@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_Carrier
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_ip
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ipv6::Carrier}]
     Source: 'protocols/ip/src/ipv6.rs' -/
-@[reducible]
+@[expose, reducible]
 def ipv6.Carrier.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ipv6.Carrier := {
 }

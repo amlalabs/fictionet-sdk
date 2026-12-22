@@ -1,6 +1,11 @@
 module
 
 public import DomainNamesProofs.Effect.SyntaxBase
+import all FictionetProtoDomainNames.Groups.hex
+import all FictionetProtoDomainNames.Groups.hex_value
+import all FictionetProtoDomainNames.Groups.reg_name_character
+import all FictionetProtoDomainNames.Groups.reg_name_loop_body
+import all FictionetProtoDomainNames.Groups.same_reg_name
 
 @[expose] public section
 

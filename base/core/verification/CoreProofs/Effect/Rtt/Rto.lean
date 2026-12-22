@@ -1,6 +1,8 @@
 module
 
 public import FictionetCore.Groups.rtt_Tcp
+public import FictionetCore.Groups.rtt_Tcp_impl_rto
+import all FictionetCore.Groups.rtt_Tcp_impl_rto
 
 @[expose] public section
 

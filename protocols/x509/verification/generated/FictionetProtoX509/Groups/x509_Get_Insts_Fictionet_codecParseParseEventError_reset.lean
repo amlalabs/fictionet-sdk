@@ -5,11 +5,12 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_PendingChecks
+public import FictionetProtoX509.Groups.x509_Get_new
 public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseParseEventError_end
-public import FictionetProtoX509.Groups.x509_Frame_select_closure
-public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseParseEventError_next
+public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseParseEventError_show
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +36,7 @@ def x509.Get.Insts.Fictionet_codecParseParseEventError.reset
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::Event, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Get}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Get.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse x509.Get x509.Event x509.Error := {
   BytewiseInst := x509.Get.Insts.Fictionet_codecParseBytewise

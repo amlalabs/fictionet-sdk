@@ -10,6 +10,14 @@ public import FictionetProtoJson.Groups.lex_write_digits_loop
 public import FictionetProtoJson.Groups.lex_significant_end_loop
 public import FictionetProtoJson.Groups.Order
 public import FictionetProtoJson.Groups.compare_number
+public import FictionetProtoJson.Groups.lex_emit_number
+import all FictionetProtoJson.Groups.Order
+import all FictionetProtoJson.Groups.compare_number
+import all FictionetProtoJson.Groups.lex_emit_exponent_loop0
+import all FictionetProtoJson.Groups.lex_emit_fraction_loop
+import all FictionetProtoJson.Groups.lex_emit_number
+import all FictionetProtoJson.Groups.lex_significant_end_loop
+import all FictionetProtoJson.Groups.lex_write_digits_loop
 
 @[expose] public section
 

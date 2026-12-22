@@ -2,6 +2,7 @@ import FictionetProtoDhcp.Groups.dhcp_emit_direct_loop
 import Library
 import DhcpEncodeTotal
 import DhcpEngine.Effect.Result
+import FictionetProtoDhcp.Groups.dhcp_encode_message_padded
 
 /-! # `dhcp::encode_message_padded`, the one place proofs read it
 

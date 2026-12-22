@@ -5,6 +5,7 @@ public import SimdSpec.Lowest
 public import SimdSpec.Mask
 public import SimdSpec.Transfer
 public import SimdSpec.Words
+import all FictionetSimd.Groups.plain_shuffle_loop
 
 public section
 

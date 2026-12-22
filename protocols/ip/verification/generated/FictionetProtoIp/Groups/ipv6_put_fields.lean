@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ip_Extension
-public import FictionetProtoIp.Groups.ipv6_HEADER
-public import FictionetProtoIp.Groups.ipv6_Fragment
-public import FictionetProtoIp.Groups.ipv6_Shape
-@[expose] public section
+public import FictionetProtoIp.Groups.ipv6_fragment_octets
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -61,53 +59,5 @@ def ipv6.put_fields
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
     ok (index_mut_back s2)
   | ip.Extension.Authentication _ _ _ _ => ok out
-
-/-- [fictionet_proto_ip::ipv6::put_chain]: loop 0:
-    Source: 'protocols/ip/src/ipv6.rs' -/
-@[rust_loop]
-def ipv6.put_chain_loop
-  (out : Slice Std.U8) (headers : Slice ip.Extension) (backing : Slice Std.U8)
-  («at» : Std.Usize) (i : Std.Usize) :
-  Result (Slice Std.U8)
-  := do
-  let i1 := Slice.len headers
-  if i < i1
-  then
-    let header ← Slice.index_usize headers i
-    let i2 := Slice.len backing
-    let o ← ipv6.shape header i2
-    let (out1, at1) ←
-      match o with
-      | none => ok (out, «at»)
-      | some layout =>
-        do
-        let out2 ← ipv6.put_fields out «at» header layout.size
-        let i3 ← «at» + layout.fixed
-        let i4 ← «at» + layout.size
-        let (s, index_mut_back) ←
-          core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
-            { start := i3, «end» := i4 }
-        let s1 ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) backing
-            { start := layout.data.start, «end» := layout.data.end }
-        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-        let out3 := index_mut_back s2
-        ok (out3, i4)
-    let i3 ← i + 1#usize
-    ipv6.put_chain_loop out1 headers backing at1 i3
-  else ok out
-partial_fixpoint
-
-/-- [fictionet_proto_ip::ipv6::put_chain]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
-@[reducible]
-def ipv6.put_chain
-  (out : Slice Std.U8) (headers : Slice ip.Extension) (backing : Slice Std.U8)
-  :
-  Result (Slice Std.U8)
-  := do
-  ipv6.put_chain_loop out headers backing ipv6.HEADER 0#usize
 
 end fictionet_proto_ip

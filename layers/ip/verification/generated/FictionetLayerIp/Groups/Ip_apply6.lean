@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_sends_from4
+public import FictionetLayerIp.Groups.Host_revalidate_owed_loop
 public import FictionetLayerIp.Groups.Host_hold6_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_PrefixInformation_Insts_CoreCmpPartialEqPrefixInformation_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -98,7 +98,7 @@ def ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::NdOption> for fictionet_proto_link::ndp::NdOption}]
     Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndp.NdOption.Insts.CoreCmpPartialEqNdOption : core.cmp.PartialEq
   ndp.NdOption ndp.NdOption := {
   eq := ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq

@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Core.Queue
 public import Library
+import all FictionetCore.Groups.queue_Queue_push
 @[expose] public section
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1

@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Priority
 public import FictionetProtoHttp3.Groups.http3_Site
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,14 +53,14 @@ def http3.DictAt.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::DictAt}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.DictAt.Insts.CoreCloneClone : core.clone.Clone http3.DictAt := {
   clone := http3.DictAt.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::DictAt}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.DictAt.Insts.CoreMarkerCopy : core.marker.Copy http3.DictAt := {
   cloneInst := http3.DictAt.Insts.CoreCloneClone
 }

@@ -1,5 +1,6 @@
 import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.ring_Ring_capacity
+import FictionetLayerTcpCounted.arrive_Conn_offer_window
 
 /-! # What `arrive.Conn.offer_window` keeps of the row's tables -/
 

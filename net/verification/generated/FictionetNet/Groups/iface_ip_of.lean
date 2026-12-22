@@ -2,12 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerIp.Groups.given_GivenCidr
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr_from_octets
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr_from_octets
 public import FictionetNet.Groups.wire_IpAddress
-public import FictionetNet.Groups.wire_IpCidr_of_parts
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,12 +33,5 @@ def iface.ip_of
   | fictionet_core.addresses.Address.V6 o =>
     let ia ← core.net.ip_addr.Ipv6Addr.from_octets o
     ok (wire.IpAddress.Ipv6 ia)
-
-/-- [fictionet_net::iface::cidr_of]:
-    Source: 'net/src/iface.rs' -/
-def iface.cidr_of
-  (cidr : fictionet_layer_ip.given.GivenCidr) : Result wire.IpCidr := do
-  let ia ← iface.ip_of cidr.address
-  wire.IpCidr.of_parts ia cidr.prefix_len
 
 end fictionet_net

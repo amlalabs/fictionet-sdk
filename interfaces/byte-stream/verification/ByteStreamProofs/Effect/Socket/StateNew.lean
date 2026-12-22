@@ -1,6 +1,8 @@
 module
 
 public import ByteStreamProofs.Effect.Socket.WayNew
+import all FictionetInterfaceByteStream.Groups.socket_Notices
+import all FictionetInterfaceByteStream.Groups.socket_State_new
 
 @[expose] public section
 

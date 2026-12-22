@@ -6,6 +6,14 @@ public import FictionetProtoJson.Groups.Node_next_sibling
 public import FictionetProtoJson.Groups.parse_NO_NAME
 public import FictionetProtoJson.Groups.Document
 public import FictionetProtoJson.Groups.string_scalar
+public import FictionetProtoJson.Groups.Document_node
+import all FictionetProtoJson.Groups.Document_node
+import all FictionetProtoJson.Groups.NO_NODE
+import all FictionetProtoJson.Groups.Node_EMPTY
+import all FictionetProtoJson.Groups.Node_first_child
+import all FictionetProtoJson.Groups.Node_next_sibling
+import all FictionetProtoJson.Groups.parse_NO_NAME
+import all FictionetProtoJson.Groups.string_scalar
 
 @[expose] public section
 
@@ -84,6 +92,6 @@ theorem Document_node_some {capacity : Usize} (doc : Document capacity) (slot : 
   simp [Document.node, notOver, read]
 
 theorem string_scalar_eq (source : Slice U8) (pos : Usize) :
-    string_scalar source pos = lex.decode_scalar source pos := rfl
+    string_scalar source pos = lex.decode_scalar source pos := by rfl
 
 end JsonProtoSpec.Runtime

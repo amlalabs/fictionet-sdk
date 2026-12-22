@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Limit
-public import FictionetLayerIp.Groups.id4_Tuple
+public import FictionetLayerIp.Groups.id4_Identifications
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -137,7 +137,7 @@ def Host.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Host.Insts.CoreCloneClone {M : Type _} {Clause0_Addresses4 : Type _}
   {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
   Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
@@ -162,78 +162,5 @@ def Host.Insts.CoreCloneClone {M : Type _} {Clause0_Addresses4 : Type _}
     corecloneCloneInst2 corecloneCloneInst3 corecloneCloneInst4
     corecloneCloneInst5
 }
-
-/-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Acquiring}::clone]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Acquiring.Insts.CoreCloneClone.clone
-  (self : Acquiring) : Result Acquiring := do
-  ok self
-
-/-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Acquiring}]
-    Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
-def Acquiring.Insts.CoreCloneClone : core.clone.Clone Acquiring := {
-  clone := Acquiring.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_layer_ip::{impl core::marker::Copy for fictionet_layer_ip::Acquiring}]
-    Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
-def Acquiring.Insts.CoreMarkerCopy : core.marker.Copy Acquiring := {
-  cloneInst := Acquiring.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_layer_ip::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::Acquiring}]
-    Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
-def Acquiring.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq Acquiring := {
-}
-
-/-- [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Acquiring> for fictionet_layer_ip::Acquiring}::eq]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Acquiring.Insts.CoreCmpPartialEqAcquiring.eq
-  (self : Acquiring) (other : Acquiring) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Acquiring> for fictionet_layer_ip::Acquiring}]
-    Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
-def Acquiring.Insts.CoreCmpPartialEqAcquiring : core.cmp.PartialEq Acquiring
-  Acquiring := {
-  eq := Acquiring.Insts.CoreCmpPartialEqAcquiring.eq
-}
-
-/-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::Eq for fictionet_layer_ip::Acquiring}]
-    Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
-impl_def Acquiring.Insts.CoreCmpEq : core.cmp.Eq Acquiring := {
-  partialEqInst := Acquiring.Insts.CoreCmpPartialEqAcquiring
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    Acquiring.Insts.CoreCmpEq
-}
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::configured6]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.configured6
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
-  Result Configured6
-  := do
-  ok self.six
 
 end fictionet_layer_ip

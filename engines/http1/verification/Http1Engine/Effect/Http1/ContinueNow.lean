@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.Active
 public import Http1Engine.Effect.Http1.Send
+import all FictionetEngineHttp1.Groups.rules_Http1_continue_now
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.continue_now` -/

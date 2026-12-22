@@ -2,6 +2,7 @@ module
 
 public import HuffmanProofs.Effect.Length
 public import HuffmanProofs.Lemmas.Decode
+import all FictionetProtoHuffman.Groups.huffman_LENGTHS
 
 @[expose] public section
 

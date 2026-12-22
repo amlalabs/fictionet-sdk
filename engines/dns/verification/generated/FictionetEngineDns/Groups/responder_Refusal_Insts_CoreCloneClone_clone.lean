@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Refusal
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def responder.Refusal.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::clone::Clone for fictionet_engine_dns::responder::Refusal}]
     Source: 'engines/dns/src/responder.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.Refusal.Insts.CoreCloneClone : core.clone.Clone responder.Refusal
   := {
   clone := responder.Refusal.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def responder.Refusal.Insts.CoreCloneClone : core.clone.Clone responder.Refusal
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::Copy for fictionet_engine_dns::responder::Refusal}]
     Source: 'engines/dns/src/responder.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.Refusal.Insts.CoreMarkerCopy : core.marker.Copy responder.Refusal
   := {
   cloneInst := responder.Refusal.Insts.CoreCloneClone

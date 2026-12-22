@@ -1,5 +1,7 @@
 import TcpWork.Calls.OutputConnOutgoing
 import FictionetProtoTcpCounted.segment_header_len
+import FictionetLayerTcp.Groups.output_Conn_full_header_len
+import FictionetLayerTcpCounted.output_Conn_full_header_len
 
 /-! # Work of `output.Conn.full_header_len`
 

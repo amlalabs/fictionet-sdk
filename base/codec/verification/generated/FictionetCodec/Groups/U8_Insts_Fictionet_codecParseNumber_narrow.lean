@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Number
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_MAX
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_wide
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def U8.Insts.Fictionet_codecParseNumber.narrow
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u8}]
     Source: 'base/codec/src/parse.rs'; this code is generated from a macro invocation in: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def U8.Insts.Fictionet_codecParseNumber : parse.Number Std.U8 := {
   MAX := U8.Insts.Fictionet_codecParseNumber.MAX
   coremarkerCopyInst := core.marker.CopyU8

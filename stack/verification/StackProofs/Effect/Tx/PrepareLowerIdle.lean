@@ -7,6 +7,7 @@ import LinkLayer.Effect.Advance
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import Library
+import FictionetStack.Groups.tx_Stack_prepare_lower
 
 /-! # Idle lower preparation on the Stack fast path and in the Link/IP `Chain` -/
 

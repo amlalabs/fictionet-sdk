@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_receive
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_receive_step
 
 /-! # `Client::receive_step`, the one place proofs read it
 

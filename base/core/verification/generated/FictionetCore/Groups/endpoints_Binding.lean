@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.endpoints_Address_same
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +35,7 @@ def endpoints.Binding.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::Binding}]
     Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
+@[expose, reducible]
 def endpoints.Binding.Insts.CoreCloneClone : core.clone.Clone endpoints.Binding
   := {
   clone := endpoints.Binding.Insts.CoreCloneClone.clone
@@ -44,72 +43,10 @@ def endpoints.Binding.Insts.CoreCloneClone : core.clone.Clone endpoints.Binding
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::Copy for fictionet_core::endpoints::Binding}]
     Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
+@[expose, reducible]
 def endpoints.Binding.Insts.CoreMarkerCopy : core.marker.Copy endpoints.Binding
   := {
   cloneInst := endpoints.Binding.Insts.CoreCloneClone
 }
-
-/-- [fictionet_core::endpoints::{fictionet_core::endpoints::Binding}::same]:
-    Source: 'base/core/src/endpoints.rs'
-    Visibility: public -/
-def endpoints.Binding.same
-  (self : endpoints.Binding) (other : endpoints.Binding) : Result Bool := do
-  if self.port != other.port
-  then ok false
-  else
-    match self.address with
-    | none => match other.address with
-              | none => ok true
-              | some _ => ok false
-    | some a =>
-      match other.address with
-      | none => ok false
-      | some b => endpoints.Address.same a b
-
-/-- [fictionet_core::endpoints::{fictionet_core::endpoints::Binding}::overlaps]:
-    Source: 'base/core/src/endpoints.rs'
-    Visibility: public -/
-def endpoints.Binding.overlaps
-  (self : endpoints.Binding) (other : endpoints.Binding) : Result Bool := do
-  if self.port != other.port
-  then ok false
-  else
-    match self.address with
-    | none => ok true
-    | some a =>
-      match other.address with
-      | none => ok true
-      | some b => endpoints.Address.same a b
-
-/-- [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Binding}::eq]:
-    Source: 'base/core/src/endpoints.rs'
-    Visibility: public -/
-def endpoints.Binding.Insts.CoreCmpPartialEqBinding.eq
-  (self : endpoints.Binding) (other : endpoints.Binding) : Result Bool := do
-  endpoints.Binding.same self other
-
-/-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Binding}]
-    Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
-def endpoints.Binding.Insts.CoreCmpPartialEqBinding : core.cmp.PartialEq
-  endpoints.Binding endpoints.Binding := {
-  eq := endpoints.Binding.Insts.CoreCmpPartialEqBinding.eq
-}
-
-/-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::Eq for fictionet_core::endpoints::Binding}]
-    Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
-impl_def endpoints.Binding.Insts.CoreCmpEq : core.cmp.Eq endpoints.Binding := {
-  partialEqInst := endpoints.Binding.Insts.CoreCmpPartialEqBinding
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    endpoints.Binding.Insts.CoreCmpEq
-}
-
-/-- [fictionet_core::endpoints::Exact]
-    Source: 'base/core/src/endpoints.rs'
-    Visibility: public -/
-@[reducible]
-def endpoints.Exact := endpoints.Binding
 
 end fictionet_core

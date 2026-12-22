@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp3.Groups.http3_MAX_SETTINGS
 public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

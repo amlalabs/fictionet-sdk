@@ -3,12 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_HEADER
 public import FictionetProtoIp.Groups.ipv6_HOP_BY_HOP
-public import FictionetProtoIp.Groups.ipv6_ICMPV6
 public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
-public import FictionetProtoIp.Groups.ipv6_octet
-public import FictionetProtoIp.Groups.ipv6_bounded
-public import FictionetProtoIp.Groups.ipv6_fragment_offset
-@[expose] public section
+public import FictionetProtoIp.Groups.ipv6_be16
+public import FictionetProtoIp.Groups.ipv6_payload_length
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,33 +39,5 @@ def ipv6.inspect_length (p : Slice Std.U8) : Result Std.Usize := do
     if payload > i3
     then ok (Slice.len p)
     else ipv6.HEADER + payload
-
-/-- [fictionet_proto_ip::ipv6::carries_icmp6_error_or_redirect]:
-    Source: 'protocols/ip/src/ipv6.rs'
-    Visibility: public -/
-def ipv6.carries_icmp6_error_or_redirect (p : Slice Std.U8) : Result Bool := do
-  let i := Slice.len p
-  if i < ipv6.HEADER
-  then ok false
-  else
-    let limit ← ipv6.inspect_length p
-    let s ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-        { «end» := limit }
-    let i1 ← Slice.index_usize p 6#usize
-    let o ← ipv6.upper_skipping_ah s i1 ipv6.HEADER
-    match o with
-    | none => ok false
-    | some p1 =>
-      let (next, «at») := p1
-      if next != ipv6.ICMPV6
-      then ok false
-      else
-        if «at» >= limit
-        then ok false
-        else
-          let kind ← Slice.index_usize p «at»
-          ok ((kind < 128#u8) || (kind = 137#u8))
 
 end fictionet_proto_ip

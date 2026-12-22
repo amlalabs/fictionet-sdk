@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_SubnetParam
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_select_Pick
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +42,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::select::subnet_pick]:
     Source: 'engines/dhcp/src/server/select.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.select.subnet_pick
   (config : server.config.Config) (pool : Std.Usize) (code : Std.U8) :
   Result server.select.Pick

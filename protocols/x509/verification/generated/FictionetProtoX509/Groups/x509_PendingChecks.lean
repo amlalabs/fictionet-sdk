@@ -3,16 +3,13 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoAsn1.Groups.asn1_Event
-public import FictionetProtoAsn1.Groups.asn1_Open
-public import FictionetProtoAsn1.Groups.asn1_Rules
+public import FictionetProtoAsn1.Groups.asn1_Value
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
-public import FictionetProtoX509.Groups.x509_Certificate
 public import FictionetProtoX509.Groups.x509_Frame
 public import FictionetProtoX509.Groups.x509_BitStringContents
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -67,46 +64,5 @@ structure x509.Get where
   ascii : Bool
   uri : Std.U8
   year : Std.U32
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::new]:
-    Source: 'protocols/x509/src/x509.rs' -/
-def x509.Get.new (root : x509.Kind) : Result x509.Get := do
-  let v ←
-    fictionet_proto_asn1.asn1.Value.new 4294967295#u32 false
-      fictionet_proto_asn1.asn1.Rules.Der
-  let f ← x509.Frame.EMPTY
-  let a := Array.repeat 33#usize f
-  let a1 := Array.repeat 2#usize fictionet_codec.parse.Span.EMPTY
-  let a2 := Array.repeat 64#usize fictionet_codec.parse.Span.EMPTY
-  ok
-    {
-      root,
-      der := v,
-      frames := a,
-      depth := 0#usize,
-      done := false,
-      out := none,
-      byte := none,
-      algorithms := a1,
-      ids := a2,
-      id_count := 0#usize,
-      pending_checks := x509.PendingChecks.NONE,
-      length := 0#usize,
-      first := 0#u8,
-      second := 0#u8,
-      last := 0#u8,
-      number := (some 0#u128),
-      oid_continued := false,
-      bit_string := x509.BitStringContents.EMPTY,
-      ascii := true,
-      uri := 0#u8,
-      year := 0#u32
-    }
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Certificate}::parser]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Certificate.parser : Result x509.Get := do
-  x509.Get.new x509.Kind.Certificate
 
 end fictionet_proto_x509

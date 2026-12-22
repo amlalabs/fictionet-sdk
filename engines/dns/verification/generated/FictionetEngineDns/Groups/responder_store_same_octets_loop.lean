@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_octet
-public import FictionetEngineDns.Groups.zones_name_end_loop
-public import FictionetEngineDns.Groups.zones_same_label
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,56 +51,5 @@ def responder.store.same_octets
   if alen != blen
   then ok false
   else responder.store.same_octets_loop x a alen y b 0#usize
-
-/-- [fictionet_engine_dns::responder::store::same_mx]:
-    Source: 'engines/dns/src/responder/store.rs' -/
-def responder.store.same_mx
-  (x : Slice Std.U8) (a : Std.Usize) (alen : Std.Usize) (y : Slice Std.U8)
-  (b : Std.Usize) (blen : Std.Usize) :
-  Result Bool
-  := do
-  if (alen < 3#usize) || (blen < 3#usize)
-  then responder.store.same_octets x a alen y b blen
-  else
-    let i ← responder.names.octet x a
-    let i1 ← responder.names.octet y b
-    let i2 ← a + 1#usize
-    let i3 ← responder.names.octet x i2
-    let i4 ← b + 1#usize
-    let i5 ← responder.names.octet y i4
-    if (i != i1) || (i3 != i5)
-    then ok false
-    else
-      let i6 ← a + 2#usize
-      let i7 ← b + 2#usize
-      zones.same_name x i6 y i7
-
-/-- [fictionet_engine_dns::responder::store::same_two_names]:
-    Source: 'engines/dns/src/responder/store.rs' -/
-def responder.store.same_two_names
-  (kind : Std.U16) (x : Slice Std.U8) (a : Std.Usize) (alen : Std.Usize)
-  (y : Slice Std.U8) (b : Std.Usize) (blen : Std.Usize) :
-  Result Bool
-  := do
-  let b1 ← zones.same_name x a y b
-  if b1
-  then
-    let a2 ← zones.name_end x a
-    let b2 ← zones.name_end y b
-    let b3 ← zones.same_name x a2 y b2
-    if b3
-    then
-      if kind = 14#u16
-      then ok true
-      else
-        let a3 ← zones.name_end x a2
-        let b31 ← zones.name_end y b2
-        let i ← a3 - a
-        let i1 ← alen - i
-        let i2 ← b31 - b
-        let i3 ← blen - i2
-        responder.store.same_octets x a3 i1 y b31 i3
-    else ok false
-  else ok false
 
 end fictionet_engine_dns

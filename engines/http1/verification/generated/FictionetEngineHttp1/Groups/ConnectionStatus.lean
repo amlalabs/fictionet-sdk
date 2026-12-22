@@ -10,15 +10,15 @@ public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.RequestFacts
-public import FictionetEngineHttp1.Groups.ReceiveBoundary
-public import FictionetEngineHttp1.Groups.SendClose
+public import FictionetEngineHttp1.Groups.Read
+public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.Handoff
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Held
 public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.RecoveryHistory
 public import FictionetEngineHttp1.Groups.ReadActivity
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -89,7 +89,7 @@ def ConnectionStatus.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ConnectionStatus}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def ConnectionStatus.Insts.CoreCloneClone : core.clone.Clone ConnectionStatus
   := {
   clone := ConnectionStatus.Insts.CoreCloneClone.clone
@@ -97,7 +97,7 @@ def ConnectionStatus.Insts.CoreCloneClone : core.clone.Clone ConnectionStatus
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::ConnectionStatus}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def ConnectionStatus.Insts.CoreMarkerCopy : core.marker.Copy ConnectionStatus
   := {
   cloneInst := ConnectionStatus.Insts.CoreCloneClone

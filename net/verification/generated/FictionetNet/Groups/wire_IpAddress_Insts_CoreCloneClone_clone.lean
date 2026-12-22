@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpAddress
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def wire.IpAddress.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::IpAddress}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpAddress.Insts.CoreCloneClone : core.clone.Clone wire.IpAddress := {
   clone := wire.IpAddress.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::Copy for fictionet_net::wire::IpAddress}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpAddress.Insts.CoreMarkerCopy : core.marker.Copy wire.IpAddress := {
   cloneInst := wire.IpAddress.Insts.CoreCloneClone
 }

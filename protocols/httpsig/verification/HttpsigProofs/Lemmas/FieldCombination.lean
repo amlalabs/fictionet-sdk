@@ -2,6 +2,9 @@ module
 
 public import HttpsigProofs.Lemmas.FieldNormalization
 public import HttpsigProofs.Lemmas.SignatureEquality
+import all FictionetProtoHttpsig.Groups.signature_value_Combined
+import all FictionetProtoHttpsig.Groups.signature_value_FieldOccurrences
+import all FictionetProtoHttpsig.Groups.signature_value_write_field
 
 @[expose] public section
 

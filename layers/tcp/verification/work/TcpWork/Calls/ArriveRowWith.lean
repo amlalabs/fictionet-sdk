@@ -1,6 +1,7 @@
 import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.seat_syn_iss
 import TcpWork.Calls.ArriveRowWithMtu
+import FictionetLayerTcpCounted.arrive_row_with
 
 /-! # Work of `arrive_row_with`
 

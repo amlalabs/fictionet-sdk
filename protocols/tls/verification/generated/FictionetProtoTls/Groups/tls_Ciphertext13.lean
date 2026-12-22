@@ -2,17 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetPz.Groups.byteorder_U16
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_left
-public import FictionetProtoTls.Groups.tls_wire_Reader_read
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_vector_size
-public import FictionetProtoTls.Groups.tls_RecordHeader
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,7 +36,7 @@ def tls.Ciphertext13.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Ciphertext13}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Ciphertext13.Insts.CoreCloneClone : core.clone.Clone tls.Ciphertext13
   := {
   clone := tls.Ciphertext13.Insts.CoreCloneClone.clone
@@ -54,7 +44,7 @@ def tls.Ciphertext13.Insts.CoreCloneClone : core.clone.Clone tls.Ciphertext13
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::Ciphertext13}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Ciphertext13.Insts.CoreMarkerCopy : core.marker.Copy tls.Ciphertext13
   := {
   cloneInst := tls.Ciphertext13.Insts.CoreCloneClone
@@ -62,194 +52,9 @@ def tls.Ciphertext13.Insts.CoreMarkerCopy : core.marker.Copy tls.Ciphertext13
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Ciphertext13}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Ciphertext13.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.Ciphertext13 := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Ciphertext13> for fictionet_proto_tls::tls::Ciphertext13}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Ciphertext13.Insts.CoreCmpPartialEqCiphertext13.eq
-  (self : tls.Ciphertext13) (other : tls.Ciphertext13) : Result Bool := do
-  if self.opaque_type = other.opaque_type
-  then
-    if self.legacy_version = other.legacy_version
-    then
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-        self.encrypted_record other.encrypted_record
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Ciphertext13> for fictionet_proto_tls::tls::Ciphertext13}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Ciphertext13.Insts.CoreCmpPartialEqCiphertext13 : core.cmp.PartialEq
-  tls.Ciphertext13 tls.Ciphertext13 := {
-  eq := tls.Ciphertext13.Insts.CoreCmpPartialEqCiphertext13.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Ciphertext13}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Ciphertext13.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.Ciphertext13) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Ciphertext13}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Ciphertext13.Insts.CoreCmpEq : core.cmp.Eq tls.Ciphertext13 := {
-  partialEqInst := tls.Ciphertext13.Insts.CoreCmpPartialEqCiphertext13
-  assert_fields_are_eq := tls.Ciphertext13.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Ciphertext13}::check]:
-    Source: 'protocols/tls/src/tls.rs' -/
-def tls.Ciphertext13.check
-  (opaque_type : Std.U8) (legacy_version : Std.U16) (length : Std.Usize) :
-  Result (core.result.Result Unit tls.Error)
-  := do
-  if opaque_type != 23#u8
-  then ok (core.result.Result.Err tls.Error.Value)
-  else
-    if legacy_version != 771#u16
-    then ok (core.result.Result.Err tls.Error.Version)
-    else
-      if length > 16640#usize
-      then ok (core.result.Result.Err tls.Error.Length)
-      else ok (core.result.Result.Ok ())
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Ciphertext13}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.Ciphertext13) : Result Std.Usize := do
-  let i ← tls.vector_size self.encrypted_record 2#usize
-  3#usize + i
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Ciphertext13}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.Ciphertext13) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let i ← fictionet_codec.parse.Span.len self.encrypted_record
-  let r ← tls.Ciphertext13.check self.opaque_type self.legacy_version i
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, writer1, byte_back) ←
-      tls.wire.Writer.byte writer self.opaque_type
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let i1 ← lift (core.convert.num.FromU64U16.from self.legacy_version)
-      let (r2, writer2, number_back) ←
-        tls.wire.Writer.number writer1 i1 2#usize
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (r3, writer3, vector_back) ←
-          tls.wire.Writer.vector writer2 bytes self.encrypted_record 2#usize
-        let back :=
-          fun writer4 =>
-            {
-              writer
-                with
-                out :=
-                  (byte_back
-                    {
-                      writer1
-                        with
-                        out :=
-                          (number_back
-                            { writer2 with out := (vector_back writer4).out }).out
-                    }).out
-            }
-        ok (r3, writer3, back)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame tls.Error) residual
-        let back :=
-          fun writer3 =>
-            {
-              writer
-                with
-                out :=
-                  (byte_back
-                    { writer1 with out := (number_back writer3).out }).out
-            }
-        ok (r3, writer2, back)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame tls.Error) residual
-      let back := fun writer2 => { writer with out := (byte_back writer2).out }
-      ok (r2, writer1, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back := fun writer1 => { writer with out := writer1.out }
-    ok (r1, writer, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Ciphertext13}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.Ciphertext13 tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.wire.Reader.read tls.RecordHeader.Insts.Fictionet_pzFromBytes reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let i ← fictionet_pz.byteorder.U16.get val.length
-    let length ← lift (core.convert.num.FromUsizeU16.from i)
-    let i1 ← fictionet_pz.byteorder.U16.get val.legacy_version
-    let r1 ← tls.Ciphertext13.check val.content_type i1 length
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r2, reader2) ← tls.wire.Reader.span reader1 length
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        ok (core.result.Result.Ok
-          {
-            opaque_type := val.content_type,
-            legacy_version := i1,
-            encrypted_record := val1
-          }, reader2)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            tls.Ciphertext13 (core.convert.FromSame tls.Error) residual
-        ok (r3, reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.Ciphertext13 (core.convert.FromSame tls.Error) residual
-      ok (r2, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.Ciphertext13 (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Ciphertext13}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.Ciphertext13 := {
-  read_from := tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

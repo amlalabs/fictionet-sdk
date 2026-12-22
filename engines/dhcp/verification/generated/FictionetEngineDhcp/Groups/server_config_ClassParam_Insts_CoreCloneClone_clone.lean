@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_ClassParam
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def server.config.ClassParam.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::clone::Clone for fictionet_engine_dhcp::server::config::ClassParam}]
     Source: 'engines/dhcp/src/server/config.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.config.ClassParam.Insts.CoreCloneClone : core.clone.Clone
   server.config.ClassParam := {
   clone := server.config.ClassParam.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def server.config.ClassParam.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::marker::Copy for fictionet_engine_dhcp::server::config::ClassParam}]
     Source: 'engines/dhcp/src/server/config.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.config.ClassParam.Insts.CoreMarkerCopy : core.marker.Copy
   server.config.ClassParam := {
   cloneInst := server.config.ClassParam.Insts.CoreCloneClone

@@ -2,6 +2,15 @@ module
 
 public import FictionetSimd
 import all Aeneas.Std.Scalar.SaturatingOps
+import all FictionetSimd.Groups.plain_add_loop
+import all FictionetSimd.Groups.plain_and_loop
+import all FictionetSimd.Groups.plain_eq_loop
+import all FictionetSimd.Groups.plain_lt_loop
+import all FictionetSimd.Groups.plain_or_loop
+import all FictionetSimd.Groups.plain_shuffle_loop
+import all FictionetSimd.Groups.plain_splat
+import all FictionetSimd.Groups.plain_sub_loop
+import all FictionetSimd.Groups.plain_subs_loop
 
 @[expose] public section
 

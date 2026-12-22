@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp
 public import Library
+import all FictionetLayerTcp.Groups.seq_sub0
 
 /-! # `seq::sub0`, the one place proofs read it
 

@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+import all FictionetLayerTcp.Groups.conn_Conn_unsent
 
 /-! # `Conn::unsent`, the one place proofs read it
 

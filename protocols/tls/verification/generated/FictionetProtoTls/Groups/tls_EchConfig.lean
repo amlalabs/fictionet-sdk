@@ -2,18 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
-public import FictionetProtoTls.Groups.tls_wire_Reader_vector
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_list
-public import FictionetProtoTls.Groups.tls_write_list
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,258 +35,23 @@ def tls.EchConfig.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EchConfig}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.EchConfig.Insts.CoreCloneClone : core.clone.Clone tls.EchConfig := {
   clone := tls.EchConfig.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::EchConfig}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.EchConfig.Insts.CoreMarkerCopy : core.marker.Copy tls.EchConfig := {
   cloneInst := tls.EchConfig.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EchConfig}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.EchConfig.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.EchConfig := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchConfig> for fictionet_proto_tls::tls::EchConfig}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchConfig.Insts.CoreCmpPartialEqEchConfig.eq
-  (self : tls.EchConfig) (other : tls.EchConfig) : Result Bool := do
-  if self.version = other.version
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.contents
-      other.contents
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchConfig> for fictionet_proto_tls::tls::EchConfig}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchConfig.Insts.CoreCmpPartialEqEchConfig : core.cmp.PartialEq
-  tls.EchConfig tls.EchConfig := {
-  eq := tls.EchConfig.Insts.CoreCmpPartialEqEchConfig.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::EchConfig}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchConfig.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.EchConfig) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::EchConfig}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchConfig.Insts.CoreCmpEq : core.cmp.Eq tls.EchConfig := {
-  partialEqInst := tls.EchConfig.Insts.CoreCmpPartialEqEchConfig
-  assert_fields_are_eq := tls.EchConfig.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EchConfig}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchConfig.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.EchConfig) : Result Std.Usize := do
-  let i ← tls.vector_size self.contents 2#usize
-  2#usize + i
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EchConfig}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchConfig.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.EchConfig) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let i ← lift (core.convert.num.FromU64U16.from self.version)
-  let (r, writer1, number_back) ← tls.wire.Writer.number writer i 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, writer2, vector_back) ←
-      tls.wire.Writer.vector writer1 bytes self.contents 2#usize
-    let back :=
-      fun writer3 =>
-        {
-          writer
-            with
-            out :=
-              (number_back
-                { writer1 with out := (vector_back writer3).out }).out
-        }
-    ok (r1, writer2, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back := fun writer2 => { writer with out := (number_back writer2).out }
-    ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EchConfig}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchConfig.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.EchConfig tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.wire.Reader.u16 reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ← tls.wire.Reader.vector reader1 2#usize
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { version := val, contents := val1 }, reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.EchConfig (core.convert.FromSame tls.Error) residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.EchConfig (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EchConfig}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchConfig.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.EchConfig := {
-  read_from := tls.EchConfig.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.EchConfig.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.EchConfig.Insts.Fictionet_proto_tlsTlsWireWire.size
-}
-
-/-- [fictionet_proto_tls::tls::EchRetryConfigs]
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-structure tls.EchRetryConfigs where
-  configs : tls.wire.List tls.EchConfig
-
-/-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EchRetryConfigs}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchRetryConfigs.Insts.CoreCloneClone.clone
-  (self : tls.EchRetryConfigs) : Result tls.EchRetryConfigs := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EchRetryConfigs}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchRetryConfigs.Insts.CoreCloneClone : core.clone.Clone
-  tls.EchRetryConfigs := {
-  clone := tls.EchRetryConfigs.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::EchRetryConfigs}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchRetryConfigs.Insts.CoreMarkerCopy : core.marker.Copy
-  tls.EchRetryConfigs := {
-  cloneInst := tls.EchRetryConfigs.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EchRetryConfigs}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchRetryConfigs.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq tls.EchRetryConfigs := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchRetryConfigs> for fictionet_proto_tls::tls::EchRetryConfigs}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchRetryConfigs.Insts.CoreCmpPartialEqEchRetryConfigs.eq
-  (self : tls.EchRetryConfigs) (other : tls.EchRetryConfigs) :
-  Result Bool
-  := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.configs other.configs
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchRetryConfigs> for fictionet_proto_tls::tls::EchRetryConfigs}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchRetryConfigs.Insts.CoreCmpPartialEqEchRetryConfigs :
-  core.cmp.PartialEq tls.EchRetryConfigs tls.EchRetryConfigs := {
-  eq := tls.EchRetryConfigs.Insts.CoreCmpPartialEqEchRetryConfigs.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::EchRetryConfigs}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchRetryConfigs.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.EchRetryConfigs) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::EchRetryConfigs}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchRetryConfigs.Insts.CoreCmpEq : core.cmp.Eq tls.EchRetryConfigs := {
-  partialEqInst := tls.EchRetryConfigs.Insts.CoreCmpPartialEqEchRetryConfigs
-  assert_fields_are_eq :=
-    tls.EchRetryConfigs.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EchRetryConfigs}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchRetryConfigs.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.EchRetryConfigs) : Result Std.Usize := do
-  tls.vector_size self.configs.span 2#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EchRetryConfigs}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchRetryConfigs.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.EchRetryConfigs) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_list_back) ←
-    tls.write_list tls.EchConfig.Insts.Fictionet_proto_tlsTlsWireWire writer
-      bytes self.configs 2#usize 1#usize 65535#usize
-  let back :=
-    fun writer2 => { writer with out := (write_list_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EchRetryConfigs}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchRetryConfigs.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.EchRetryConfigs tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.read_list tls.EchConfig.Insts.Fictionet_proto_tlsTlsWireWire reader
-      2#usize 1#usize 65535#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { configs := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.EchRetryConfigs (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EchRetryConfigs}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchRetryConfigs.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.EchRetryConfigs := {
-  read_from :=
-    tls.EchRetryConfigs.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.EchRetryConfigs.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.EchRetryConfigs.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

@@ -1,4 +1,7 @@
 import FictionetLayerTcp.Groups.Tcp_take_predicted_state_ack
+import FictionetLayerTcp.Groups.Tcp_take
+import FictionetLayerTcp.Groups.Tcp_take_predicted
+import FictionetLayerTcp.Groups.Tcp_take_unfiled
 
 /-! # `Tcp::take_unfiled`, the one place proofs read it
 

@@ -17,6 +17,9 @@ import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_consume
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 import StackProofs.Effect.Sockets.Close
+import FictionetStack.Groups.sockets_SocketSet_remove_tcp
+import FictionetStack.Groups.sockets_tcp_TcpSockets_remove
+import FictionetStack.Groups.sockets_SocketSet_release_tcp
 
 set_option autoImplicit false
 

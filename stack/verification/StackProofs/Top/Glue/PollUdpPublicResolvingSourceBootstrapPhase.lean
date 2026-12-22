@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapTable
 import FictionetLayerUdp.Groups.Udp_boots
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
+import FictionetLayerUdp.Groups.Udp_prepare_unspecified
+import FictionetLayerUdp.Groups.Udp_sendable_unspecified
 
 /-! # Whether a datagram queued from 0.0.0.0 may go
 

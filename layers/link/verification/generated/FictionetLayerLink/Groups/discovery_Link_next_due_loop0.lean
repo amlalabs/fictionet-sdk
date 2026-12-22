@@ -14,8 +14,8 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_active_at
-public import FictionetLayerLink.Groups.when_ready_at
-@[expose] public section
+public import FictionetLayerLink.Groups.discovery_Link_ns_ready_at
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

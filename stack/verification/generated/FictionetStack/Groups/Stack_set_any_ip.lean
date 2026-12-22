@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Ip_set_any_ip
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.next_config_gen
-@[expose] public section
+public import FictionetStack.Groups.Stack_copied
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

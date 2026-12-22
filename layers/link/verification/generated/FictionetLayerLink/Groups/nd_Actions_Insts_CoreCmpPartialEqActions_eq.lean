@@ -5,7 +5,7 @@ public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.nd_Solicit_Insts_CoreCmpPartialEqSolicit_eq
 public import FictionetLayerLink.Groups.nd_Queued_Insts_CoreCmpPartialEqQueued_eq
 public import FictionetLayerLink.Groups.nd_Routers_Insts_CoreCmpPartialEqRouters_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

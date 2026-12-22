@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.icmp_MIN_PMTU_V4
 public import Library
 public import TcpLayer.Effect.Seq.Max64
+import all FictionetLayerTcp.Groups.icmp_MIN_PMTU_V4
 
 /-! # `icmp::floored_path_mss` and `MIN_PMTU_V4`, the one place proofs read them
 

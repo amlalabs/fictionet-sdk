@@ -2,6 +2,8 @@ import IpWork.ReadV4
 import IpWork.ReadV6Helpers
 import FictionetLayerIpCounted.v6_transport
 import FictionetLayerIpCounted.v4_Host_acquired4_loop
+import FictionetLayerIpCounted.v6_held
+import FictionetLayerIpCounted.v4_acquired
 
 /-! # Work from independently composed read helpers
 

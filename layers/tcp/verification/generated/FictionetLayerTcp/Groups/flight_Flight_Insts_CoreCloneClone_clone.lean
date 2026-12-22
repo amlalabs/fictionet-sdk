@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
-public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Runs_Insts_CoreCloneClone_clone
-public import FictionetLayerTcp.Groups.ring_Ring_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,44 +32,5 @@ def flight.Flight.Insts.CoreCloneClone.clone
   | some arena =>
     let t ← corecloneCloneInst.clone arena
     ok { self with arena := (some t) }
-
-/-- [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::Conn<B, E>}::clone]:
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-def conn.Conn.Insts.CoreCloneClone.clone
-  {B : Type _} {E : Type _} (corecloneCloneInst : core.clone.Clone B)
-  (corecloneCloneInst1 : core.clone.Clone E) (self : conn.Conn B E) :
-  Result (conn.Conn B E)
-  := do
-  let r ←
-    assemble.Runs.Insts.CoreCloneClone.clone corecloneCloneInst1 self.sacked
-  let f ←
-    flight.Flight.Insts.CoreCloneClone.clone corecloneCloneInst1 self.flight
-  let r1 ←
-    ring.Ring.Insts.CoreCloneClone.clone corecloneCloneInst self.send_buffer
-  let r2 ←
-    ring.Ring.Insts.CoreCloneClone.clone corecloneCloneInst self.recv_buffer
-  let r3 ←
-    assemble.Runs.Insts.CoreCloneClone.clone corecloneCloneInst1 self.early
-  ok
-    {
-      self
-        with
-        sacked := r,
-        flight := f,
-        send_buffer := r1,
-        recv_buffer := r2,
-        early := r3
-    }
-
-/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::Conn<B, E>}]
-    Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
-def conn.Conn.Insts.CoreCloneClone {B : Type _} {E : Type _}
-  (corecloneCloneInst : core.clone.Clone B) (corecloneCloneInst1 :
-  core.clone.Clone E) : core.clone.Clone (conn.Conn B E) := {
-  clone := conn.Conn.Insts.CoreCloneClone.clone corecloneCloneInst
-    corecloneCloneInst1
-}
 
 end fictionet_layer_tcp

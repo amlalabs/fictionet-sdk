@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicTcpReportReads
 import CoreProofs.Lemmas.Loop.Admissible
 import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
+import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
 
 /-! # The sweep at the end of a poll leaves every room as it was
 

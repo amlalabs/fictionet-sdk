@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U32
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def byteorder.U32.Insts.CoreDefaultDefault.default : Result byteorder.U32 := do
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::default::Default for fictionet_pz::byteorder::U32}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def byteorder.U32.Insts.CoreDefaultDefault : core.default.Default byteorder.U32
   := {
   default := byteorder.U32.Insts.CoreDefaultDefault.default

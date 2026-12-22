@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.tx_TcpIpStep
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def tx.TcpIpStep.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::TcpIpStep}]
     Source: 'stack/src/tx.rs' -/
-@[reducible]
+@[expose, reducible]
 def tx.TcpIpStep.Insts.CoreCloneClone : core.clone.Clone tx.TcpIpStep := {
   clone := tx.TcpIpStep.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::TcpIpStep}]
     Source: 'stack/src/tx.rs' -/
-@[reducible]
+@[expose, reducible]
 def tx.TcpIpStep.Insts.CoreMarkerCopy : core.marker.Copy tx.TcpIpStep := {
   cloneInst := tx.TcpIpStep.Insts.CoreCloneClone
 }

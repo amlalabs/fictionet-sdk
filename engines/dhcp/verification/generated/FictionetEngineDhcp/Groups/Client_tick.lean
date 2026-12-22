@@ -6,8 +6,8 @@ public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_within
-public import FictionetEngineDhcp.Groups.Client_fire_ordinary
-@[expose] public section
+public import FictionetEngineDhcp.Groups.Client_pump_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

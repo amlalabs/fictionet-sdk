@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJose.Groups.json_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def json.Span.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_jose::json::{impl core::clone::Clone for fictionet_proto_jose::json::Span}]
     Source: 'protocols/jose/src/json.rs' -/
-@[reducible]
+@[expose, reducible]
 def json.Span.Insts.CoreCloneClone : core.clone.Clone json.Span := {
   clone := json.Span.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::json::{impl core::marker::Copy for fictionet_proto_jose::json::Span}]
     Source: 'protocols/jose/src/json.rs' -/
-@[reducible]
+@[expose, reducible]
 def json.Span.Insts.CoreMarkerCopy : core.marker.Copy json.Span := {
   cloneInst := json.Span.Insts.CoreCloneClone
 }

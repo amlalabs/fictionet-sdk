@@ -4,9 +4,11 @@ public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoHttp3.Groups.http3_Error
+public import FictionetProtoHttp3.Groups.http3_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoHttp3.Groups.http3_span_at
-public import FictionetProtoHttp3.Groups.http3_SettingList
-@[expose] public section
+public import FictionetProtoHttp3.Groups.http3_SettingList_new
+public import FictionetProtoHttp3.Groups.http3_ReadSettings
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

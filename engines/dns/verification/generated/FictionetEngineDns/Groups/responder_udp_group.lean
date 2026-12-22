@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-public import FictionetEngineDns.Groups.Address
-public import FictionetEngineDns.Groups.responder_udp_UdpReply
-public import FictionetEngineDns.Groups.responder_udp_own_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,21 +35,5 @@ def responder.udp.group (endpoint : Endpoint) : Result Bool := do
     let i6 ← lift (i4 &&& i5)
     let i7 ← lift (i &&& 240#u8)
     ok ((i7 = 224#u8) || (i6 = 255#u8))
-
-/-- [fictionet_engine_dns::responder::udp::udp_reply]:
-    Source: 'engines/dns/src/responder/udp.rs'
-    Visibility: public -/
-def responder.udp.udp_reply
-  («local» : Endpoint) (remote : Endpoint) (addresses : Slice Address) :
-  Result (Option responder.udp.UdpReply)
-  := do
-  let b ← responder.udp.group remote
-  if b
-  then ok none
-  else
-    let b1 ← responder.udp.own «local» addresses
-    if b1
-    then ok (some { «local», remote })
-    else ok none
 
 end fictionet_engine_dns

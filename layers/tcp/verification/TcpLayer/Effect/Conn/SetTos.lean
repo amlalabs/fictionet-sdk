@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_tos
+import all FictionetLayerTcp.Groups.conn_Conn_set_tos
 
 /-! # `Conn::set_tos`, the one place proofs read it
 

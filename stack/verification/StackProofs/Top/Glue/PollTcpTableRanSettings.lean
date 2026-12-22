@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 import FictionetStack.Groups.sockets_tcp_millis_or_far
+import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
 
 /-! # `set_options` and the settings an open gives, as host calls -/
 

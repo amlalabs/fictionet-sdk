@@ -5,6 +5,23 @@ import all Aeneas.Data.List.List
 import all Init.Data.List.Control
 public import CodecMeaning
 public import CodecMeaning.Uint
+import all FictionetCodec.Groups.emit_Each_Insts_Fictionet_codecEmitEmit_emit_loop
+import all FictionetCodec.Groups.emit_Each_new
+import all FictionetCodec.Groups.emit_PutArray_Insts_Fictionet_codecEmitEmit_emit
+import all FictionetCodec.Groups.emit_PutArray_new
+import all FictionetCodec.Groups.emit_PutBytes_Insts_Fictionet_codecEmitEmit_emit
+import all FictionetCodec.Groups.emit_PutBytes_new
+import all FictionetCodec.Groups.emit_PutLine_Insts_Fictionet_codecEmitEmit_emit
+import all FictionetCodec.Groups.emit_PutLine_new
+import all FictionetCodec.Groups.emit_PutUint_WIDTH
+import all FictionetCodec.Groups.emit_PutUint_new
+import all FictionetCodec.Groups.emit_room
+import all FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_byte
+import all FictionetCodec.Groups.parse_Endian
+import all FictionetCodec.Groups.parse_Le_Insts_Fictionet_codecParseEndian_byte
+import all FictionetCodec.Groups.parse_Seq
+import all FictionetCodec.Groups.parse_Seq_new
+import all FictionetCodec.Groups.parse_shifted_down
 
 @[expose] public section
 
@@ -32,7 +49,7 @@ open fictionet_codec CodecInputProofs Library Wire
 namespace CodecMeaning
 
 /-- A byte emitter starts with the entire borrowed slice remaining. -/
-theorem putBytes_new (bytes : Slice U8) : emit.PutBytes.new bytes = ok ⟨bytes⟩ := rfl
+theorem putBytes_new (bytes : Slice U8) : emit.PutBytes.new bytes = ok ⟨bytes⟩ := by rfl
 
 #print axioms putBytes_new
 

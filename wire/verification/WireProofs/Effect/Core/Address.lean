@@ -2,6 +2,12 @@ module
 
 public import FictionetCore
 public import WireProofs.Lemmas.Header
+import all FictionetCore.Groups.addresses_Address_v4
+import all FictionetCore.Groups.addresses_Address_v6
+import all FictionetCore.Groups.addresses_Prefix_impl_address
+import all FictionetCore.Groups.addresses_Prefix_impl_length
+import all FictionetCore.Groups.addresses_Prefix_new
+import all FictionetCore.Groups.addresses_width
 
 @[expose] public section
 

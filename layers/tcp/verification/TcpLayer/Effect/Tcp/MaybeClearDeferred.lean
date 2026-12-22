@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
+import FictionetLayerTcp.Groups.Tcp_maybe_clear_deferred
 
 /-! # `Tcp::maybe_clear_deferred`, the one place proofs read it
 

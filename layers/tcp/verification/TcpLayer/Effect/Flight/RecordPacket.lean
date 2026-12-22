@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.flight_Flight_initialize_capacity
 import Library
+import FictionetLayerTcp.Groups.flight_Flight_append_group
+import FictionetLayerTcp.Groups.flight_Flight_record_packet
 
 /-! # `Flight::record_packet`, the one place proofs read it
 

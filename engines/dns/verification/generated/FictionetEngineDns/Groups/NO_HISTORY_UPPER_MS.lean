@@ -5,7 +5,7 @@ public import FictionetEngineDns.Groups.CLOCK_LIMIT
 public import FictionetEngineDns.Groups.UDP_MINIMUM_LOWER_MS
 public import FictionetEngineDns.Groups.UDP_MINIMUM_UPPER_MS
 public import FictionetEngineDns.Groups.NO_HISTORY_LOWER_MS
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

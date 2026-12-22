@@ -1,4 +1,6 @@
 import TcpWork.Calls.TcpFindForWith
+import FictionetLayerTcp.Groups.Tcp_find_for
+import FictionetLayerTcpCounted.Tcp_find_for
 
 /-! # The work of `Tcp.find_for`
 

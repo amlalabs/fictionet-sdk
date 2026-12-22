@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.Tcp_clear_deferred_loop
 import TcpLayer.Effect.Tcp.ClearDeferredLoop
 import TcpWork.Explore.Rows
+import FictionetLayerTcpCounted.Tcp_maybe_clear_deferred
 
 /-! # What `Tcp.clear_deferred_loop` keeps of the table
 

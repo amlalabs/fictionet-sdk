@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.Configured6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,10 +40,5 @@ def NO_CONFIGURED6 : Configured6 :=
     router := 0#u128,
     changes := 0#u64
   }
-
-/-- [fictionet_layer_ip::configured6_of]:
-    Source: 'layers/ip/src/lib.rs' -/
-def configured6_of (gateway : Std.U128) : Result Configured6 := do
-  ok { NO_CONFIGURED6 with gateway }
 
 end fictionet_layer_ip

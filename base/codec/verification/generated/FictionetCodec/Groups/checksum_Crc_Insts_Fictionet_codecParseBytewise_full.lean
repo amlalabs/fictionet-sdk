@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.checksum_Crc
-public import FictionetCodec.Groups.checksum_entry
-@[expose] public section
+public import FictionetCodec.Groups.checksum_Crc_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetCodec.Groups.checksum_Crc_Insts_Fictionet_codecParseBytewise_run_loop0
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +31,7 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.full
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}]
     Source: 'base/codec/src/checksum.rs' -/
-@[reducible]
+@[expose, reducible]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise (POLY : Std.U32) :
   parse.Bytewise (checksum.Crc POLY) := {
   full := checksum.Crc.Insts.Fictionet_codecParseBytewise.full

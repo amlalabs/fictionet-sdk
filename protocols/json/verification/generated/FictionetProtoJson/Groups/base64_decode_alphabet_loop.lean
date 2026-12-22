@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoJson.Groups.base64_ALPHABET
 public import FictionetProtoJson.Groups.base64_INVALID_SEXTET
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,11 +45,5 @@ partial_fixpoint
 def base64.decode_alphabet : Result (Array Std.U8 256#usize) := do
   let table := Array.repeat 256#usize base64.INVALID_SEXTET
   base64.decode_alphabet_loop table 0#usize
-
-/-- [fictionet_proto_json::base64::DECODE_ALPHABET]
-    Source: 'protocols/json/src/base64.rs' -/
-@[global_simps, irreducible]
-def base64.DECODE_ALPHABET : Result (Array Std.U8 256#usize) :=
-  base64.decode_alphabet
 
 end fictionet_proto_json

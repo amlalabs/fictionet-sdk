@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,104 +40,23 @@ def tcp.TcpOption.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::TcpOption}]
     Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def tcp.TcpOption.Insts.CoreCloneClone : core.clone.Clone tcp.TcpOption := {
   clone := tcp.TcpOption.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::TcpOption}]
     Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def tcp.TcpOption.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpOption := {
   cloneInst := tcp.TcpOption.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::TcpOption}]
     Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def tcp.TcpOption.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.TcpOption := {
-}
-
-/-- [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::TcpOption> for fictionet_proto_tcp::tcp::TcpOption}::eq]:
-    Source: 'protocols/tcp/src/tcp.rs'
-    Visibility: public -/
-def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
-  (self : tcp.TcpOption) (other : tcp.TcpOption) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | tcp.TcpOption.End => ok true
-    | tcp.TcpOption.Nop => ok true
-    | tcp.TcpOption.MaximumSegmentSize __self_0 =>
-      match other with
-      | tcp.TcpOption.End => ok true
-      | tcp.TcpOption.Nop => ok true
-      | tcp.TcpOption.MaximumSegmentSize __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU16.eq __self_0 __arg1_0)
-      | tcp.TcpOption.WindowScale _ => ok true
-      | tcp.TcpOption.Timestamp _ _ => ok true
-      | tcp.TcpOption.Other _ _ => ok true
-    | tcp.TcpOption.WindowScale __self_0 =>
-      match other with
-      | tcp.TcpOption.End => ok true
-      | tcp.TcpOption.Nop => ok true
-      | tcp.TcpOption.MaximumSegmentSize _ => ok true
-      | tcp.TcpOption.WindowScale __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
-      | tcp.TcpOption.Timestamp _ _ => ok true
-      | tcp.TcpOption.Other _ _ => ok true
-    | tcp.TcpOption.Timestamp __self_0 __self_1 =>
-      match other with
-      | tcp.TcpOption.End => ok true
-      | tcp.TcpOption.Nop => ok true
-      | tcp.TcpOption.MaximumSegmentSize _ => ok true
-      | tcp.TcpOption.WindowScale _ => ok true
-      | tcp.TcpOption.Timestamp __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
-        if b
-        then lift (core.cmp.impls.PartialEqU32.eq __self_1 __arg1_1)
-        else ok false
-      | tcp.TcpOption.Other _ _ => ok true
-    | tcp.TcpOption.Other __self_0 __self_1 =>
-      match other with
-      | tcp.TcpOption.End => ok true
-      | tcp.TcpOption.Nop => ok true
-      | tcp.TcpOption.MaximumSegmentSize _ => ok true
-      | tcp.TcpOption.WindowScale _ => ok true
-      | tcp.TcpOption.Timestamp _ _ => ok true
-      | tcp.TcpOption.Other __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
-        if b
-        then
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq __self_1
-            __arg1_1
-        else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::TcpOption> for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption : core.cmp.PartialEq
-  tcp.TcpOption tcp.TcpOption := {
-  eq := tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
-}
-
-/-- [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::TcpOption}::assert_fields_are_eq]:
-    Source: 'protocols/tcp/src/tcp.rs'
-    Visibility: public -/
-def tcp.TcpOption.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tcp.TcpOption) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpOption.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpOption := {
-  partialEqInst := tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption
-  assert_fields_are_eq := tcp.TcpOption.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_tcp

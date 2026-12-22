@@ -1,6 +1,13 @@
 module
 
 public import FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
+import all FictionetProtoJose.Groups.indexed_IndexedObject
+import all FictionetProtoJose.Groups.indexed_object
+import all FictionetProtoJose.Groups.indexed_snapshot_loop
+import all FictionetProtoJose.Groups.indexed_take_node
+import all FictionetProtoJson.Groups.Document_node
+import all FictionetProtoJson.Groups.Document_value_count
+import all FictionetProtoJson.Groups.Node_impl_kind
 
 /-!
 # The indexed parser keeps the JSON decoder's nodes
@@ -195,7 +202,7 @@ theorem object_complete {VALUES : Usize} (input : Slice U8) (limits : fictionet_
     fictionet_proto_json.Document.value_count, fits, run]
 
 theorem node_impl_kind_eq (n : fictionet_proto_json.Node) :
-    fictionet_proto_json.Node.impl.kind n = ok n.kind := rfl
+    fictionet_proto_json.Node.impl.kind n = ok n.kind := by rfl
 
 theorem document_node_eq_some_iff {VALUES : Usize} (doc : fictionet_proto_json.Document VALUES)
     (slot : Usize) (n : fictionet_proto_json.Node) :

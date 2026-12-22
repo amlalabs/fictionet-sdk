@@ -1,6 +1,11 @@
 module
 
 public import DomainNamesProofs.Effect.SyntaxBase
+import all FictionetProtoDomainNames.Groups.PresentedIdentifiers
+import all FictionetProtoDomainNames.Groups.SanEncoding
+import all FictionetProtoDomainNames.Groups.certificate_label_match
+import all FictionetProtoDomainNames.Groups.certificate_name_match_loop_body
+import all FictionetProtoDomainNames.Groups.dns_id_match
 
 @[expose] public section
 

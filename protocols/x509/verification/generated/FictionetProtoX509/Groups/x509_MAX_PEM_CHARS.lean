@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_MAX_PEM_DATA
-public import FictionetProtoX509.Groups.x509_MAX_PEM_LINE
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -26,16 +25,5 @@ namespace fictionet_proto_x509
 def x509.MAX_PEM_CHARS : Result Std.Usize := do
   let i ← core.num.Usize.div_ceil x509.MAX_PEM_DATA 3#usize
   i * 4#usize
-
-/-- [fictionet_proto_x509::x509::MAX_PEM_FRAME]
-    Source: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def x509.MAX_PEM_FRAME : Result Std.Usize := do
-  let i ← x509.MAX_PEM_CHARS
-  let i1 ← 2#usize * i
-  let i2 ← x509.MAX_PEM_LINE
-  let i3 ← 2#usize * i2
-  i1 + i3
 
 end fictionet_proto_x509

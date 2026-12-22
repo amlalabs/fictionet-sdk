@@ -6,7 +6,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Phase
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_fail
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_give
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

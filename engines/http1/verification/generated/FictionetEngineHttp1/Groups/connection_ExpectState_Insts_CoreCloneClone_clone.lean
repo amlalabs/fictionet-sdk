@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.connection_ExpectState
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def connection.ExpectState.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::ExpectState}]
     Source: 'engines/http1/src/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def connection.ExpectState.Insts.CoreCloneClone : core.clone.Clone
   connection.ExpectState := {
   clone := connection.ExpectState.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def connection.ExpectState.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::marker::Copy for fictionet_engine_http1::connection::ExpectState}]
     Source: 'engines/http1/src/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def connection.ExpectState.Insts.CoreMarkerCopy : core.marker.Copy
   connection.ExpectState := {
   cloneInst := connection.ExpectState.Insts.CoreCloneClone

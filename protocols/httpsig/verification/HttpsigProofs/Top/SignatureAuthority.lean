@@ -2,6 +2,8 @@ module
 
 public import HttpsigProofs.Lemmas.SignatureEquality
 import HttpsigProofs.Lemmas.ParameterArena
+import all FictionetProtoHttpsig.Groups.signature_value_write_authority_loop0
+import all FictionetProtoHttpsig.Groups.signature_value_write_request
 
 @[expose] public section
 

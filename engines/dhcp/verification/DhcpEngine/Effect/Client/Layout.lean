@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Layout
 import DhcpEngine.Record.Build
+import FictionetEngineDhcp.Groups.layout
 
 /-! # `layout`, the one place proofs read it
 

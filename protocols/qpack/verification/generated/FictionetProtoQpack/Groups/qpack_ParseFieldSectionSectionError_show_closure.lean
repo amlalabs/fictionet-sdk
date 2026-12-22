@@ -4,11 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
-public import FictionetProtoQpack.Groups.qpack_show_octets
-public import FictionetProtoQpack.Groups.qpack_index_length_loop
-public import FictionetProtoQpack.Groups.qpack_Section
-public import FictionetProtoQpack.Groups.qpack_Reading
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{closure}]
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def qpack.ParseFieldSectionSectionError.show.closure (V : Type _) := Std.Usize
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{impl core::ops::function::Fn<(bool, &'_1 mut V), ()> for fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{closure}<'_0, V>}::call]:
@@ -43,95 +39,5 @@ def
   fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
     "never indexed")) { start := c, «end» := c }
     (fictionet_codec.view.Value.Flag never_indexed)
-
-/-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : qpack.FieldSection) (found : qpack.Section)
-  (place : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  match found with
-  | qpack.Section.Prefix «prefix» =>
-    let view1 ←
-      fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        (toStr "prefix")) place.at
-    let i ←
-      core.convert.IntoFrom.into core.convert.FromU128U64
-        «prefix».insert_count
-    let view2 ←
-      fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-        (toStr "encoded required insert count")) place.at
-        (fictionet_codec.view.Value.Number i)
-    let view3 ←
-      fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-        (toStr "sign")) place.at (fictionet_codec.view.Value.Flag
-        «prefix».sign)
-    let i1 ←
-      core.convert.IntoFrom.into core.convert.FromU128U64 «prefix».delta_base
-    let view4 ←
-      fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
-        (toStr "delta base")) place.at (fictionet_codec.view.Value.Number i1)
-    fictionet_codecviewViewInst.close view4
-  | qpack.Section.Indexed is_static index =>
-    let view1 ←
-      fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        (toStr "indexed field line")) place.at
-    let view2 ←
-      qpack.show_index fictionet_codecviewViewInst is_static index true 6#u8
-        place view1
-    fictionet_codecviewViewInst.close view2
-  | qpack.Section.IndexedPostBase index =>
-    let i ← core.convert.IntoFrom.into core.convert.FromU128U64 index
-    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
-      "indexed field line with post-base index")) place.at
-      (fictionet_codec.view.Value.Number i)
-  | qpack.Section.LiteralWithNameRef never_indexed is_static index value =>
-    let view1 ←
-      fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        (toStr "literal field line with name reference")) place.at
-    let view2 ←
-      qpack.ParseFieldSectionSectionError.show.closure.Insts.CoreOpsFunctionFnPairBoolMut1VTuple.call
-        fictionet_codecviewViewInst place.at.start (never_indexed, view1)
-    let view3 ←
-      qpack.show_index fictionet_codecviewViewInst is_static index false 4#u8
-        place view2
-    let view4 ←
-      qpack.show_text fictionet_codecviewViewInst (toStr "value") value place
-        view3
-    fictionet_codecviewViewInst.close view4
-  | qpack.Section.LiteralWithPostBaseName never_indexed index value =>
-    let view1 ←
-      fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        (toStr "literal field line with post-base name reference")) place.at
-    let view2 ←
-      qpack.ParseFieldSectionSectionError.show.closure.Insts.CoreOpsFunctionFnPairBoolMut1VTuple.call
-        fictionet_codecviewViewInst place.at.start (never_indexed, view1)
-    let i ← core.convert.IntoFrom.into core.convert.FromU128U64 index
-    let view3 ←
-      fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-        (toStr "index")) { place.at with «end» := place.at.start }
-        (fictionet_codec.view.Value.Number i)
-    let view4 ←
-      qpack.show_text fictionet_codecviewViewInst (toStr "value") value place
-        view3
-    fictionet_codecviewViewInst.close view4
-  | qpack.Section.LiteralWithLiteralName never_indexed «name» value =>
-    let view1 ←
-      fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        (toStr "literal field line with literal name")) place.at
-    let view2 ←
-      qpack.ParseFieldSectionSectionError.show.closure.Insts.CoreOpsFunctionFnPairBoolMut1VTuple.call
-        fictionet_codecviewViewInst place.at.start (never_indexed, view1)
-    let view3 ←
-      qpack.show_text fictionet_codecviewViewInst (toStr "name") «name» place
-        view2
-    let view4 ←
-      qpack.show_text fictionet_codecviewViewInst (toStr "value") value place
-        view3
-    fictionet_codecviewViewInst.close view4
-  | qpack.Section.End => ok view
 
 end fictionet_proto_qpack

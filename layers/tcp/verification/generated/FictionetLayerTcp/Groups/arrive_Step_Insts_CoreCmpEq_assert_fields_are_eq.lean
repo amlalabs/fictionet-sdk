@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.arrive_Step
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreCmpPartialEqStep_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def arrive.Step.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_tcp::arrive::{impl core::cmp::Eq for fictionet_layer_tcp::arrive::Step}]
     Source: 'layers/tcp/src/arrive.rs' -/
-@[reducible]
+@[expose, reducible]
 def arrive.Step.Insts.CoreCmpEq : core.cmp.Eq arrive.Step := {
   partialEqInst := arrive.Step.Insts.CoreCmpPartialEqStep
   assert_fields_are_eq := arrive.Step.Insts.CoreCmpEq.assert_fields_are_eq

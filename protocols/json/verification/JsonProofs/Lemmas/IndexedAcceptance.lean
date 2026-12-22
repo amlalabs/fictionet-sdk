@@ -7,6 +7,8 @@ public import JsonProofs.Lemmas.ParserSourceReadiness
 import JsonProofs.Lemmas.Runtime
 import all JsonProofs.Lemmas.Interface
 import all JsonProofs.Lemmas.CanonicalWireTrace
+import all FictionetProtoJson.Groups.decode
+import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 

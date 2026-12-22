@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def server.config.LeaseRequests.Insts.CoreCmpPartialEqLeaseRequests.eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::LeaseRequests> for fictionet_engine_dhcp::server::config::LeaseRequests}]
     Source: 'engines/dhcp/src/server/config.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.config.LeaseRequests.Insts.CoreCmpPartialEqLeaseRequests :
   core.cmp.PartialEq server.config.LeaseRequests server.config.LeaseRequests
   := {

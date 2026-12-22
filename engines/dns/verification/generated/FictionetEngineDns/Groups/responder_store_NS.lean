@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_octet
 public import FictionetEngineDns.Groups.responder_store_SRV
 public import FictionetEngineDns.Groups.responder_store_MX
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,7 +34,7 @@ def assemble.Runs.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_tcp::assemble::{impl core::clone::Clone for fictionet_layer_tcp::assemble::Runs<E>}]
     Source: 'layers/tcp/src/assemble.rs' -/
-@[reducible]
+@[expose, reducible]
 def assemble.Runs.Insts.CoreCloneClone {E : Type _} (corecloneCloneInst :
   core.clone.Clone E) : core.clone.Clone (assemble.Runs E) := {
   clone := assemble.Runs.Insts.CoreCloneClone.clone corecloneCloneInst

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_is_nvt_text_option
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,35 +44,5 @@ def dhcp.entry_has_trailing_nul
           let i5 ← Slice.index_usize values i4
           ok (i5 = 0#u8)
   else ok false
-
-/-- [fictionet_proto_dhcp::dhcp::text_nul_free]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-@[rust_loop]
-def dhcp.text_nul_free_loop
-  (options : Slice dhcp.OptionEntry) (values : Slice Std.U8) (i : Std.Usize) :
-  Result Bool
-  := do
-  let i1 := Slice.len options
-  if i < i1
-  then
-    let oe ← Slice.index_usize options i
-    let b ← dhcp.entry_has_trailing_nul oe values
-    if b
-    then ok false
-    else let i2 ← i + 1#usize
-         dhcp.text_nul_free_loop options values i2
-  else ok true
-partial_fixpoint
-
-/-- [fictionet_proto_dhcp::dhcp::text_nul_free]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-@[reducible]
-def dhcp.text_nul_free
-  (options : Slice dhcp.OptionEntry) (values : Slice Std.U8) :
-  Result Bool
-  := do
-  dhcp.text_nul_free_loop options values 0#usize
 
 end fictionet_proto_dhcp

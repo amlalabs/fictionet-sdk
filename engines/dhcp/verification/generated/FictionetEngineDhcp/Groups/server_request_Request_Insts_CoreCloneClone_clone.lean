@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_request_Octets
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def server.request.Request.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::request::{impl core::clone::Clone for fictionet_engine_dhcp::server::request::Request}]
     Source: 'engines/dhcp/src/server/request.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.request.Request.Insts.CoreCloneClone : core.clone.Clone
   server.request.Request := {
   clone := server.request.Request.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def server.request.Request.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::request::{impl core::marker::Copy for fictionet_engine_dhcp::server::request::Request}]
     Source: 'engines/dhcp/src/server/request.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.request.Request.Insts.CoreMarkerCopy : core.marker.Copy
   server.request.Request := {
   cloneInst := server.request.Request.Insts.CoreCloneClone

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
 import FictionetStack.Groups.sockets_tcp_icmp_message
+import FictionetStack.Groups.sockets_tcp_TcpSockets_keep_report
 
 /-! # A report that arrives between two reads
 

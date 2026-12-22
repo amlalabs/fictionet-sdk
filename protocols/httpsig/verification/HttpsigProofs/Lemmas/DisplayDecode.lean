@@ -5,6 +5,10 @@ public import HttpsigProofs.Lemmas.Arena
 public import FictionetProtoHttpsig.Groups.sf_Span_of
 import all HttpsigProofs.Lemmas.DisplayString
 import all HttpsigProofs.Lemmas.ByteSequenceDecode
+public import FictionetProtoHttpsig.Groups.sf_payload_decode_payload
+import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_new
+import all FictionetProtoHttpsig.Groups.sf_payload_decode_display_loop
+import all FictionetProtoHttpsig.Groups.sf_payload_decode_payload
 
 @[expose] public section
 

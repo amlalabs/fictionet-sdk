@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_Reader
 public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_left
-@[expose] public section
+public import FictionetProtoTls.Groups.tls_wire_Reader_span
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -60,44 +60,6 @@ def tls.wire.Reader.number
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Std.U64 (core.convert.FromSame tls.Error) residual
-    ok (r1, self1)
-
-/-- [fictionet_proto_tls::tls::wire::{fictionet_proto_tls::tls::wire::Reader<'a>}::u16]:
-    Source: 'protocols/tls/src/tls/wire.rs'
-    Visibility: public -/
-def tls.wire.Reader.u16
-  (self : tls.wire.Reader) :
-  Result ((core.result.Result Std.U16 tls.Error) × tls.wire.Reader)
-  := do
-  let (r, self1) ← tls.wire.Reader.number self 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let i ← lift (UScalar.cast .U16 val)
-    ok (core.result.Result.Ok i, self1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.U16 (core.convert.FromSame tls.Error) residual
-    ok (r1, self1)
-
-/-- [fictionet_proto_tls::tls::wire::{fictionet_proto_tls::tls::wire::Reader<'a>}::u32]:
-    Source: 'protocols/tls/src/tls/wire.rs'
-    Visibility: public -/
-def tls.wire.Reader.u32
-  (self : tls.wire.Reader) :
-  Result ((core.result.Result Std.U32 tls.Error) × tls.wire.Reader)
-  := do
-  let (r, self1) ← tls.wire.Reader.number self 4#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let i ← lift (UScalar.cast .U32 val)
-    ok (core.result.Result.Ok i, self1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.U32 (core.convert.FromSame tls.Error) residual
     ok (r1, self1)
 
 end fictionet_proto_tls

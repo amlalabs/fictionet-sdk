@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.memory_Limits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +24,7 @@ noncomputable section
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::memory::Limits}]
     Source: 'layers/ip/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Limits.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq memory.Limits := {
 }

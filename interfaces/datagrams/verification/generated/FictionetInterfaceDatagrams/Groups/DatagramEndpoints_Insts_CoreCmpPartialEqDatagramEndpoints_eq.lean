@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -49,7 +49,7 @@ def DatagramEndpoints.Insts.CoreCmpPartialEqDatagramEndpoints.eq
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::DatagramEndpoints> for fictionet_interface_datagrams::DatagramEndpoints}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def DatagramEndpoints.Insts.CoreCmpPartialEqDatagramEndpoints :
   core.cmp.PartialEq DatagramEndpoints DatagramEndpoints := {
   eq := DatagramEndpoints.Insts.CoreCmpPartialEqDatagramEndpoints.eq

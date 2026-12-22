@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.slots_Slots
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}]
     Source: 'engines/dns/src/slots.rs' -/
-@[reducible]
+@[expose, reducible]
 def slots.Slots.new.closure (T : Type _) (N : Std.Usize) := Unit
 
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{impl core::ops::function::FnMut<(usize,), u16> for fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}<T, N>}::call_mut]:
@@ -33,57 +33,5 @@ def slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16.call_mut
   := do
   let i ← lift (UScalar.cast .U16 tupled_args)
   ok (i, c)
-
-/-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), u16> for fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}<T, N>}::call_once]:
-    Source: 'engines/dns/src/slots.rs' -/
-def slots.Slots.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU16.call_once
-  {T : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy T)
-  (c : slots.Slots.new.closure T N) (i : Std.Usize) :
-  Result Std.U16
-  := do
-  let (i1, _) ←
-    slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16.call_mut
-      coremarkerCopyInst c i
-  ok i1
-
-/-- Trait implementation: [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), u16> for fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}<T, N>}]
-    Source: 'engines/dns/src/slots.rs' -/
-@[reducible]
-def slots.Slots.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU16 {T :
-  Type _} (N : Std.Usize) (coremarkerCopyInst : core.marker.Copy T) :
-  core.ops.function.FnOnce (slots.Slots.new.closure T N) Std.Usize Std.U16 := {
-  call_once :=
-    slots.Slots.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU16.call_once
-    coremarkerCopyInst
-}
-
-/-- Trait implementation: [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{impl core::ops::function::FnMut<(usize,), u16> for fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}<T, N>}]
-    Source: 'engines/dns/src/slots.rs' -/
-@[reducible]
-def slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16 {T :
-  Type _} (N : Std.Usize) (coremarkerCopyInst : core.marker.Copy T) :
-  core.ops.function.FnMut (slots.Slots.new.closure T N) Std.Usize Std.U16 := {
-  FnOnceInst :=
-    slots.Slots.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU16 N
-    coremarkerCopyInst
-  call_mut :=
-    slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16.call_mut
-    coremarkerCopyInst
-}
-
-/-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new]:
-    Source: 'engines/dns/src/slots.rs'
-    Visibility: public -/
-def slots.Slots.new
-  {T : Type _} (N : Std.Usize) (coremarkerCopyInst : core.marker.Copy T)
-  (empty : T) :
-  Result (slots.Slots T N)
-  := do
-  let a := Array.repeat N empty
-  let a1 ←
-    core.array.from_fn N
-      (slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16 N
-      coremarkerCopyInst) ()
-  ok { rows := a, order := a1, count := 0#usize }
 
 end fictionet_engine_dns

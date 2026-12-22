@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.cookie_CookieCodec
 import CoreProofs.Effect.Entropy.CookieKeyIntoKey
+import FictionetLayerTcp.Groups.cookie_CookieCodec_new
 
 /-! # `CookieCodec::new`, the one place proofs read it
 

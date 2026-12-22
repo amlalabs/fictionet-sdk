@@ -4,6 +4,8 @@ public import FictionetCodec.Groups.checksum_span_at
 public import CodecMeaning.Effect.SpanAt
 public import CodecMeaning.Effect.LeWord
 import Library
+public import FictionetCodec.Groups.checksum_le_word_at
+import all FictionetCodec.Groups.checksum_le_word_at
 
 /-! # `checksum::le_word_at`, the one place proofs read it
 

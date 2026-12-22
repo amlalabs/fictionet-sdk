@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.time_Duration
 public import FictionetStack.Groups.time_Duration_Insts_CoreCmpPartialEqDuration_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def time.Duration.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::cmp::Eq for fictionet_stack::time::Duration}]
     Source: 'stack/src/time.rs' -/
-@[reducible]
+@[expose, reducible]
 def time.Duration.Insts.CoreCmpEq : core.cmp.Eq time.Duration := {
   partialEqInst := time.Duration.Insts.CoreCmpPartialEqDuration
   assert_fields_are_eq := time.Duration.Insts.CoreCmpEq.assert_fields_are_eq

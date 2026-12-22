@@ -6,6 +6,8 @@ import Library
 import LinkWork.Loops.AddressMaintenance
 import LinkWork.Loops.RouterQuery
 import LinkLayer.Lemmas.Nd.Core.Lengths
+import FictionetLayerLinkCounted.discovery_Link_dad_timer
+import FictionetLayerLinkCounted.discovery_Link_timers_loop0
 
 /-! # Work composition for scheduled table maintenance -/
 

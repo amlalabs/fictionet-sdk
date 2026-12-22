@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_SenderFault
-public import FictionetProtoDns.Groups.dns_message_SenderFault_Insts_CoreCmpPartialEqSenderFault_eq
-@[expose] public section
+public import FictionetProtoDns.Groups.dns_message_Error_Insts_CoreCmpPartialEqError_eq
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def dns_message.Error.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::Error}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Error.Insts.CoreCmpEq : core.cmp.Eq dns_message.Error := {
   partialEqInst := dns_message.Error.Insts.CoreCmpPartialEqError
   assert_fields_are_eq :=

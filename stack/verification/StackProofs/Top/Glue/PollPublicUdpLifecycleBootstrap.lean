@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import FictionetStack.Groups.sockets_udp_BootstrapError
 import FictionetStack.Groups.sockets_SocketSet_end_ipv4_bootstrap
 import FictionetLayerUdp.Groups.Udp_bind_loop0
+import FictionetLayerUdp.Groups.Udp_call
 
 /-! # Public IPv4 bootstrap facade operations and exact `Udp.call` equivalence
 

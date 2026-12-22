@@ -4,6 +4,7 @@ import TcpWork.Keeps.ArriveConnHoldEarly
 import TcpWork.Keeps.ArriveConnWriteUncovered
 import TcpWork.Keeps.ArriveConnJoinEarlyHeld
 import TcpWork.Keeps.ArriveConnTextTaken
+import FictionetLayerTcpCounted.arrive_Conn_take_text
 
 /-! # What `arrive.Conn.take_text` keeps of the row's tables -/
 

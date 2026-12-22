@@ -3,6 +3,9 @@ module
 public import FictionetProtoJson.Groups.parse_check_spelling
 public import JsonProofs.Effect.Lex.StringScan
 public import JsonProofs.Record.Common
+public import FictionetProtoJson.Groups.parse_string
+import all FictionetProtoJson.Groups.parse_check_spelling
+import all FictionetProtoJson.Groups.parse_string
 
 @[expose] public section
 

@@ -2,6 +2,7 @@ import FictionetLayerUdp.Groups.fits
 import UdpLayer.Effect.Header
 import UdpLayer.Effect.Length4Max
 import UdpLayer.Effect.Length6Max
+import FictionetLayerUdp.Groups.fits_family
 
 /-! # Effect of `fits_family`
 

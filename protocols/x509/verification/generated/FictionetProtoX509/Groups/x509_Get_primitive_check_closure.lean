@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_PendingChecks
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{closure}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Get.primitive_check.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{impl core::ops::function::FnOnce<((fictionet_proto_x509::x509::Kind, usize),), fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{closure}}::call_once]:
@@ -38,7 +38,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{impl core::ops::function::FnOnce<((fictionet_proto_x509::x509::Kind, usize),), fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{closure}}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   x509.Get.primitive_check.closure.Insts.CoreOpsFunctionFnOnceTuplePairKindUsizeKind
   : core.ops.function.FnOnce x509.Get.primitive_check.closure (x509.Kind ×

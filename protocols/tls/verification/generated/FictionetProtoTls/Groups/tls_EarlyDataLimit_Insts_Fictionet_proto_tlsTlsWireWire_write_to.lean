@@ -3,8 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_wire_Writer
+public import FictionetProtoTls.Groups.tls_wire_Writer_put
 public import FictionetProtoTls.Groups.tls_EarlyDataLimit
-@[expose] public section
+public import FictionetProtoTls.Groups.tls_EarlyDataLimit_Insts_Fictionet_pzFromBytes_ref_from_prefix
+public import FictionetProtoTls.Groups.tls_EarlyDataLimit_Insts_Fictionet_pzIntoBytesArrayU84_as_bytes
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

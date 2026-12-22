@@ -6,11 +6,10 @@ public import FictionetProtoDns.Groups.dns_message_SenderFault
 public import FictionetProtoDns.Groups.dns_message_Name
 public import FictionetProtoDns.Groups.dns_message_Compressed
 public import FictionetProtoDns.Groups.dns_message_Record
-public import FictionetProtoDns.Groups.dns_message_Section
+public import FictionetProtoDns.Groups.dns_message_Event
 public import FictionetProtoDns.Groups.dns_message_Bitmaps
 public import FictionetProtoDns.Groups.dns_message_Stage
-public import FictionetProtoDns.Groups.dns_message_Bitmaps_whole
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -85,100 +84,5 @@ def dns_message.ReadMessage.advance
       opt_seen := b,
       out := o
     }
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::complete]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
-def dns_message.ReadMessage.complete
-  (self : dns_message.ReadMessage) (event : dns_message.Event) :
-  Result ((core.result.Result Unit dns_message.Error) ×
-    dns_message.ReadMessage)
-  := do
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.counts)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U16) s
-      self.section
-  match o with
-  | none =>
-    let s1 := get_mut_back none
-    let a := to_slice_mut_back s1
-    ok (core.result.Result.Err dns_message.Error.Length,
-      { self with counts := a })
-  | some left =>
-    let o1 ← lift (U16.checked_sub left 1#u16)
-    let r ← core.option.Option.ok_or o1 dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let s1 := get_mut_back (some val)
-      let a := to_slice_mut_back s1
-      let self1 ← dns_message.ReadMessage.advance { self with counts := a }
-      let (s2, b) ←
-        match self1.stage with
-        | dns_message.Stage.Header => ok (dns_message.Stage.Header, false)
-        | dns_message.Stage.Name => ok (dns_message.Stage.Name, false)
-        | dns_message.Stage.Question => ok (dns_message.Stage.Question, false)
-        | dns_message.Stage.Record => ok (dns_message.Stage.Record, false)
-        | dns_message.Stage.Data => ok (dns_message.Stage.Data, false)
-        | dns_message.Stage.Done => ok (dns_message.Stage.Done, true)
-      if b
-      then
-        ok (core.result.Result.Ok (),
-          {
-            self1
-              with
-              stage := s2,
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  event)))
-          })
-      else
-        ok (core.result.Result.Ok (),
-          {
-            self1
-              with
-              stage := s2,
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.More
-                  event)))
-          })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame dns_message.Error) residual
-      let s1 := get_mut_back o
-      let a := to_slice_mut_back s1
-      ok (r1, { self with counts := a })
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::record_done]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
-def dns_message.ReadMessage.record_done
-  (self : dns_message.ReadMessage) :
-  Result ((core.result.Result Unit dns_message.Error) ×
-    dns_message.ReadMessage)
-  := do
-  let r ← dns_message.DataRule.finish self.data
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    match self.section.val with
-    | 1 =>
-      dns_message.ReadMessage.complete self (dns_message.Event.Record
-        dns_message.Section.Answer self.record)
-    | 2 =>
-      dns_message.ReadMessage.complete self (dns_message.Event.Record
-        dns_message.Section.Authority self.record)
-    | 3 =>
-      dns_message.ReadMessage.complete self (dns_message.Event.Record
-        dns_message.Section.Additional self.record)
-    | _ => ok (core.result.Result.Err dns_message.Error.Length, self)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame dns_message.Error) residual
-    ok (r1, self)
 
 end fictionet_proto_dns

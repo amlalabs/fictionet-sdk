@@ -3,6 +3,7 @@ import FictionetStack.Groups.Stack_set_loopback
 import FictionetStack.Groups.link_layer
 import Library
 import StackProofs.Effect.SetLoopback
+import FictionetStack.Groups.Stack_new
 
 /-! # Native stack initialization for the facade -/
 

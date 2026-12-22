@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_RsaPhase
-public import FictionetProtoKeys.Groups.keys_RsaPublic_new
-@[expose] public section
+public import FictionetProtoKeys.Groups.keys_Get_new
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

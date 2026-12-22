@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport_Insts_CoreCmpPartialEqAddressReport_eq
 public import FictionetInterfacePackets.Groups.LinkParameters_Insts_CoreCmpPartialEqLinkParameters_eq
 public import FictionetInterfacePackets.Groups.LinkAnswer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

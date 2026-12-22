@@ -4,13 +4,11 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
 public import FictionetProtoHttp1.Groups.http1_field_END
-public import FictionetProtoHttp1.Groups.http1_field_Cursor_line
+public import FictionetProtoHttp1.Groups.http1_field_Cursor_bump
 public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
 public import FictionetProtoHttp1.Groups.http1_field_Member
-public import FictionetProtoHttp1.Groups.http1_field_list_loop
-public import FictionetProtoHttp1.Groups.http1_send_single_row
 public import FictionetProtoHttp1.Groups.http1_send_Range
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -73,32 +71,11 @@ def http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::TokenMembers}]
     Source: 'protocols/http1/src/http1/send.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.send.TokenMembers := {
   member :=
     http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
 }
-
-/-- [fictionet_proto_http1::http1::send::tokens]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.tokens
-  (bytes : Slice Std.U8) (protocol : Bool) (recipient : Bool) :
-  Result (Option (alloc.vec.Vec http1.send.Range))
-  := do
-  let a ← http1.send.single_row bytes
-  let s ← lift (Array.to_slice a)
-  let (b, members) ←
-    http1.field.list
-      http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember bytes
-      s 1#usize
-      {
-        protocol,
-        record := true,
-        ranges := (alloc.vec.Vec.new http1.send.Range)
-      } (¬ recipient)
-  if b
-  then ok (some members.ranges)
-  else ok none
 
 end fictionet_proto_http1

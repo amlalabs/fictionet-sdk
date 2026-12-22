@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Family
-public import FictionetProtoIp.Groups.icmp_NextHopMtu
-public import FictionetProtoIp.Groups.icmp_next_hop_mtu
-public import FictionetProtoIp.Groups.icmp_quads
-public import FictionetProtoIp.Groups.ipv6_Tail
-@[expose] public section
+public import FictionetProtoIp.Groups.icmp_Message
+public import FictionetProtoIp.Groups.icmp_checksum6
+public import FictionetProtoIp.Groups.icmp_read
+public import FictionetProtoIp.Groups.ipv6_Packet
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.SocketUdpLoops
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
+import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
 
 /-! # UDP report drain (`pull_all` and `pullAfterRetry`) totality and rank bound
 

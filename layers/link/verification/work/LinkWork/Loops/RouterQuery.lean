@@ -6,6 +6,11 @@ import LinkLayer.Lemmas.Nd.Core.Lengths
 import Library
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerLinkCounted.discovery_Link_owe_parameters
+import FictionetLayerLinkCounted.discovery_Link_routers_changed
+import FictionetLayerLinkCounted.nd_Nd_default_router
+import FictionetLayerLinkCounted.nd_Nd_reachable_router_loop
+import FictionetLayerLinkCounted.nd_Nd_resolved
 
 /-! # Composition of the router table query work -/
 

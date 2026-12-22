@@ -1,4 +1,6 @@
 import TcpWork.Calls.TcpClearDeferred
+import FictionetLayerTcp.Groups.Tcp_maybe_clear_deferred
+import FictionetLayerTcpCounted.Tcp_maybe_clear_deferred
 
 /-! # Work of `Tcp.maybe_clear_deferred`
 

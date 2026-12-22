@@ -4,6 +4,30 @@ public import FictionetCore
 public import EntropySpec
 public import Table
 public import AddressOctets
+import all FictionetCore.Groups.endpoints_Address_is_group
+import all FictionetCore.Groups.endpoints_Address_is_v4
+import all FictionetCore.Groups.endpoints_Address_same
+import all FictionetCore.Groups.endpoints_Binding
+import all FictionetCore.Groups.endpoints_Binding_Insts_CoreCmpPartialEqBinding_eq
+import all FictionetCore.Groups.endpoints_Binding_overlaps
+import all FictionetCore.Groups.endpoints_Binding_same
+import all FictionetCore.Groups.endpoints_Endpoints_Insts_CoreDefaultDefault_default
+import all FictionetCore.Groups.endpoints_Endpoints_Insts_Fictionet_coreEndpointsSuitableOptionAddress_suitable
+import all FictionetCore.Groups.endpoints_Endpoints_binding
+import all FictionetCore.Groups.endpoints_Endpoints_conflicts
+import all FictionetCore.Groups.endpoints_Endpoints_find
+import all FictionetCore.Groups.endpoints_Endpoints_get
+import all FictionetCore.Groups.endpoints_Endpoints_get_mut
+import all FictionetCore.Groups.endpoints_Endpoints_insert
+import all FictionetCore.Groups.endpoints_Endpoints_lookup
+import all FictionetCore.Groups.endpoints_Endpoints_new
+import all FictionetCore.Groups.endpoints_Endpoints_remove
+import all FictionetCore.Groups.endpoints_Exact_Insts_Fictionet_coreTableMatchesBinding_matches
+import all FictionetCore.Groups.endpoints_Overlapping
+import all FictionetCore.Groups.endpoints_Suitable
+import all FictionetCore.Groups.table_Table_find_loop_body
+import FictionetCore.Groups.endpoints_Endpoints_bind_result
+import all FictionetCore.Groups.endpoints_Endpoints_bind_result
 
 @[expose] public section
 
@@ -110,7 +134,7 @@ theorem binding_same_spec (a b : Binding) : Binding.same a b = ok (decide (a = b
         cases aa <;> cases ba <;> simp [Binding.same, same_spec]
       · simp [Binding.same, hp]
 
-theorem binding_clone_spec (a : Binding) : Binding.Insts.CoreCloneClone.clone a = ok a := rfl
+theorem binding_clone_spec (a : Binding) : Binding.Insts.CoreCloneClone.clone a = ok a := by rfl
 
 theorem binding_eq_spec (a b : Binding) :
     Binding.Insts.CoreCmpPartialEqBinding.eq a b = ok (decide (a = b)) :=

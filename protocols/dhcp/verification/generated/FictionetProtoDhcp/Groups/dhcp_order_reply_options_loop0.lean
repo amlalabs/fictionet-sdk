@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
 public import FictionetProtoDhcp.Groups.dhcp_find_option_loop
 public import FictionetProtoDhcp.Groups.dhcp_move_option_to_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

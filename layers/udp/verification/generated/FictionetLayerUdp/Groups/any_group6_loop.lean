@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.group6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +41,7 @@ partial_fixpoint
 
 /-- [fictionet_layer_udp::any_group6]:
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def any_group6 (addresses : Slice Std.U128) : Result Bool := do
   any_group6_loop addresses 0#usize
 

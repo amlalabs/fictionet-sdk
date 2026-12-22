@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNetwork.Groups.heap_Before
 public import FictionetNetwork.Groups.Due
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,7 +34,7 @@ def Due.Insts.Fictionet_networkHeapBefore.before
 
 /-- Trait implementation: [fictionet_network::{impl fictionet_network::heap::Before for fictionet_network::Due<P>}]
     Source: 'wire/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Due.Insts.Fictionet_networkHeapBefore (P : Type _) : heap.Before (Due P)
   := {
   before := Due.Insts.Fictionet_networkHeapBefore.before

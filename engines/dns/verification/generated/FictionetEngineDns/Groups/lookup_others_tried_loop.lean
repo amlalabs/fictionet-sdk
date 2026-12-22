@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.lookup_round_place_loop
+public import FictionetEngineDns.Groups.Pending
+public import FictionetEngineDns.Groups.lookup_in_round
 public import FictionetEngineDns.Groups.lookup_removed
 public import FictionetEngineDns.Groups.lookup_server_count
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
 public import FictionetProtoHttp1.Groups.http1_field_END
-public import FictionetProtoHttp1.Groups.http1_field_Cursor_line
+public import FictionetProtoHttp1.Groups.http1_field_Cursor_bump
 public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_field_Cursor_token_or_quoted
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

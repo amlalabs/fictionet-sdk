@@ -5,7 +5,7 @@ public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.congestion_initial_window
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

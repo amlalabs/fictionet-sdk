@@ -3,8 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseParseEventError_end
 public import FictionetProtoX509.Groups.x509_Error
+public import FictionetProtoX509.Groups.x509_Error_Insts_CoreConvertFromError_from
+public import FictionetProtoX509.Groups.P_Insts_CoreOpsFunctionFnOnceTupleErrorError_call_once
 public import FictionetProtoX509.Groups.x509_PendingChecks
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

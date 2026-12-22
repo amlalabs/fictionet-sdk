@@ -1,6 +1,8 @@
 import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 import Library
 import TcpSegmentRfc.Constants
+import FictionetLayerTcp.Groups.output_Conn_options
+import FictionetLayerTcp.Groups.output_Conn_outgoing
 
 /-! # `Conn::options`, the one place proofs read it
 

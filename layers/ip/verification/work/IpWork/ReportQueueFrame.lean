@@ -3,6 +3,10 @@ import FictionetLayerIpCounted.v4_report
 import FictionetLayerIpCounted.v6_multicast
 import FictionetLayerIpCounted.v4_broadcast_of
 import FictionetLayerIpCounted.reasm_Reassembly_slot
+import FictionetLayerIpCounted.v6_report
+import FictionetLayerIpCounted.v6_timed_out
+import FictionetLayerIp.Groups.v4_timed_out
+import FictionetLayerIpCounted.v4_timed_out
 
 /-! # Table dimensions through composed abstract calls -/
 

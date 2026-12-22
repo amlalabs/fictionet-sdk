@@ -6,6 +6,9 @@ public import HttpsigProofs.Lemmas.ByteSequence
 public import HttpsigProofs.Lemmas.String
 public import HttpsigProofs.Lemmas.DisplayString
 import all HttpsigProofs.Lemmas.String
+import all FictionetProtoHttpsig.Groups.sf_Reader_bare
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+import all FictionetProtoHttpsig.Groups.sf_Reader_token_loop
 
 @[expose] public section
 

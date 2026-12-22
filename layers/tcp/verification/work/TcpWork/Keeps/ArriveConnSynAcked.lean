@@ -4,6 +4,7 @@ import TcpWork.Keeps.ArriveConnSampleFromAck
 import TcpWork.Keeps.ConnConnRefreshColdMask
 import TcpWork.Keeps.ConnConnSetRetransmit
 import TcpWork.Keeps.AliveConnArmIdle
+import FictionetLayerTcpCounted.arrive_Conn_syn_acked
 
 /-! # What `arrive.Conn.syn_acked` keeps of the row's tables -/
 

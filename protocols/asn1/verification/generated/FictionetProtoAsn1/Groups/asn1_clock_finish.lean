@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Error
-public import FictionetProtoAsn1.Groups.asn1_Check
-public import FictionetProtoAsn1.Groups.asn1_leap_year
-public import FictionetProtoAsn1.Groups.asn1_full_year
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,49 +45,5 @@ def asn1.clock_finish
             last_day
           then ok (core.result.Result.Ok ())
           else ok (core.result.Result.Err asn1.Error.Time)
-
-/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::calendar_finish]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
-def asn1.Check.calendar_finish
-  (self : asn1.Check) (utc : Bool) :
-  Result (core.result.Result Unit asn1.Error)
-  := do
-  let full ← if utc
-               then ok 12#usize
-               else ok 14#usize
-  let i ← lift (core.cmp.impls.OrdUsize.min self.time_digits full)
-  let i1 ← full - i
-  let scale ←
-    match i1.val with
-    | 0 => ok 1#u64
-    | 1 => ok 10#u64
-    | 2 => ok 100#u64
-    | 3 => ok 1000#u64
-    | _ => ok 10000#u64
-  let o ← lift (U64.checked_mul self.time_value scale)
-  match o with
-  | none => ok (core.result.Result.Err asn1.Error.Time)
-  | some value =>
-    let i2 ← value / 10000000000#u64
-    let i3 ← asn1.full_year i2 utc
-    let i4 ← value / 100000000#u64
-    let i5 ← i4 % 100#u64
-    let r ← asn1.days_in_month i3 i5
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let i6 ← value / 1000000#u64
-      let day ← i6 % 100#u64
-      if day = 0#u64
-      then ok (core.result.Result.Err asn1.Error.Time)
-      else
-        if day > val
-        then ok (core.result.Result.Err asn1.Error.Time)
-        else
-          let i7 ← value % 1000000#u64
-          asn1.clock_finish i7 (day = val) utc
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame asn1.Error) residual
 
 end fictionet_proto_asn1

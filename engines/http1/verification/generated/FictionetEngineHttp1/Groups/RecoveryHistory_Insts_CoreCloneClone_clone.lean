@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.RecoveryHistory
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def RecoveryHistory.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::RecoveryHistory}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def RecoveryHistory.Insts.CoreCloneClone : core.clone.Clone RecoveryHistory
   := {
   clone := RecoveryHistory.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def RecoveryHistory.Insts.CoreCloneClone : core.clone.Clone RecoveryHistory
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::RecoveryHistory}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def RecoveryHistory.Insts.CoreMarkerCopy : core.marker.Copy RecoveryHistory
   := {
   cloneInst := RecoveryHistory.Insts.CoreCloneClone

@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
 public import FictionetCodec.Groups.ber_LengthError
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseBytewise_full
+public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseParseExtentLengthError_reset
 public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseParseExtentLengthError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +38,7 @@ def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.next
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<fictionet_codec::ber::Extent, fictionet_codec::ber::LengthError> for fictionet_codec::ber::Length}]
     Source: 'base/codec/src/ber.rs' -/
-@[reducible]
+@[expose, reducible]
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError : parse.Parse
   ber.Length ber.Extent ber.LengthError := {
   BytewiseInst := ber.Length.Insts.Fictionet_codecParseBytewise

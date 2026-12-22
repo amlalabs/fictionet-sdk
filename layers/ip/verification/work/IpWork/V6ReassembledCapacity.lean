@@ -4,6 +4,7 @@ import IpWork.ArenaOwnershipWork
 import IpWork.RejoinWork
 import IpWork.DecodeProgress
 import FictionetLayerIpCounted.reasm_Reassembly_unit_mut
+import FictionetLayerIpCounted.v6_reassembled
 
 /-! # Work of composed arena reads and ownership changes under actual capacities -/
 

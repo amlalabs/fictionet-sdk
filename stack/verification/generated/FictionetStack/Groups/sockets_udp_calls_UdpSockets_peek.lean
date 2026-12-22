@@ -10,8 +10,7 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
 public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetStack.Groups.sockets_udp_UdpRecvError
 public import FictionetStack.Groups.sockets_udp_calls_to_of
-public import FictionetStack.Groups.sockets_udp_calls_copy_into
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -74,39 +73,5 @@ def sockets.udp_calls.UdpSockets.peek
         ok (core.result.Result.Ok (s, ut))
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err sockets.udp.UdpRecvError.InvalidHandle)
-
-/-- [fictionet_stack::sockets::udp_calls::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::peek_slice]:
-    Source: 'stack/src/sockets/udp_calls.rs'
-    Visibility: public -/
-def sockets.udp_calls.UdpSockets.peek_slice
-  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
-  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
-  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (h : sockets.UdpHandle) (out : Slice Std.U8) :
-  Result ((core.result.Result (Std.Usize × sockets.udp.UdpTo)
-    sockets.udp.UdpRecvError) × (Slice Std.U8))
-  := do
-  let r ← sockets.udp_calls.UdpSockets.peek UdpMemoryInst self h
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue p =>
-    let (payload, «to») := p
-    let n := Slice.len payload
-    let i := Slice.len out
-    if i < n
-    then ok (core.result.Result.Err sockets.udp.UdpRecvError.Truncated, out)
-    else
-      let out1 ← sockets.udp_calls.copy_into out payload
-      ok (core.result.Result.Ok (n, «to»), out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Std.Usize × sockets.udp.UdpTo) (core.convert.FromSame
-        sockets.udp.UdpRecvError) residual
-    ok (r1, out)
 
 end fictionet_stack

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.values_be16
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::values::plateau]:
     Source: 'engines/dhcp/src/values.rs' -/
-@[reducible]
+@[expose, reducible]
 def values.plateau (value : Slice Std.U8) : Result Bool := do
   values.plateau_loop value true 0#u16 0#usize
 

@@ -5,10 +5,10 @@ public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
-public import FictionetEngineDhcp.Groups.Client_push
-public import FictionetEngineDhcp.Groups.values_Kind
+public import FictionetEngineDhcp.Groups.Client_notice
+public import FictionetEngineDhcp.Groups.Client_parameter
 public import FictionetEngineDhcp.Groups.Client_vendor_recognized
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

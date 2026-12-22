@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.memory_runs_for
 public import FictionetNet.Groups.net_limits_Limits
-public import FictionetNet.Groups.net_config_Config
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,18 +36,5 @@ def net.limits.Limits.impl.tcp
         tcp :=
           { self.tcp with connections, receive_bytes, send_bytes, runs := i }
     }
-
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::tcp]:
-    Source: 'net/src/net/builder.rs'
-    Visibility: public -/
-def net.builder.Builder.tcp
-  {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
-  (self : net.builder.Builder ACQUIRE R MB) (connections : Std.Usize)
-  (receive_bytes : Std.Usize) (send_bytes : Std.Usize) :
-  Result (net.builder.Builder ACQUIRE R MB)
-  := do
-  let l ←
-    net.limits.Limits.impl.tcp self.limits connections receive_bytes send_bytes
-  ok { self with limits := l }
 
 end fictionet_net

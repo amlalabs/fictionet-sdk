@@ -6,7 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.DatagramSource
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -58,34 +58,5 @@ def not_single_host
       | fictionet_interface_datagrams.DatagramSource.Multicast => ok false
       | fictionet_interface_datagrams.DatagramSource.Anycast => ok true
     ok (((n = 0#u128) || b) || b1)
-
-/-- [fictionet_layer_udp::unanswerable]:
-    Source: 'layers/udp/src/lib.rs' -/
-def unanswerable
-  (source : fictionet_core.addresses.Address)
-  (destination : fictionet_core.addresses.Address)
-  (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
-  Result Bool
-  := do
-  let group ←
-    match destination with
-    | fictionet_core.addresses.Address.V4 a =>
-      do
-      let i ← lift (core.num.U32.from_be_bytes a)
-      group4 i
-    | fictionet_core.addresses.Address.V6 a =>
-      do
-      let i ← lift (core.num.U128.from_be_bytes a)
-      group6 i
-  let (dd, b) ←
-    match d.delivery with
-    | fictionet_interface_datagrams.DatagramDelivery.Unicast =>
-      ok (fictionet_interface_datagrams.DatagramDelivery.Unicast, true)
-    | fictionet_interface_datagrams.DatagramDelivery.Broadcast =>
-      ok (fictionet_interface_datagrams.DatagramDelivery.Broadcast, false)
-    | fictionet_interface_datagrams.DatagramDelivery.Multicast =>
-      ok (fictionet_interface_datagrams.DatagramDelivery.Multicast, false)
-  let b1 ← not_single_host source { d with delivery := dd }
-  ok ((group || (¬ b)) || b1)
 
 end fictionet_layer_udp

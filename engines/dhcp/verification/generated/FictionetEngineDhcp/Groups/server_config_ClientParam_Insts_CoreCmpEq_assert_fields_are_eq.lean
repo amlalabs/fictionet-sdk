@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_ClientParam_Insts_CoreCmpPartialEqClientParam_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def server.config.ClientParam.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::Eq for fictionet_engine_dhcp::server::config::ClientParam}]
     Source: 'engines/dhcp/src/server/config.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.config.ClientParam.Insts.CoreCmpEq : core.cmp.Eq
   server.config.ClientParam := {
   partialEqInst := server.config.ClientParam.Insts.CoreCmpPartialEqClientParam

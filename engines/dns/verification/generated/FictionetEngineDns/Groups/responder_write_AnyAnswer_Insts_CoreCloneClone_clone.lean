@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def responder.write.AnyAnswer.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::clone::Clone for fictionet_engine_dns::responder::write::AnyAnswer}]
     Source: 'engines/dns/src/responder/write.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.write.AnyAnswer.Insts.CoreCloneClone : core.clone.Clone
   responder.write.AnyAnswer := {
   clone := responder.write.AnyAnswer.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def responder.write.AnyAnswer.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::marker::Copy for fictionet_engine_dns::responder::write::AnyAnswer}]
     Source: 'engines/dns/src/responder/write.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.write.AnyAnswer.Insts.CoreMarkerCopy : core.marker.Copy
   responder.write.AnyAnswer := {
   cloneInst := responder.write.AnyAnswer.Insts.CoreCloneClone

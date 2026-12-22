@@ -3,6 +3,10 @@ module
 public import HttpsigProofs.Lemmas.BareWrite
 public import HttpsigProofs.Lemmas.ParameterArena
 public import FictionetProtoHttpsig.Groups.sf_serialize_node_at
+public import FictionetProtoHttpsig.Groups.sf_serialize_emit_params_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_param_value
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_params_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_node_at
 
 @[expose] public section
 

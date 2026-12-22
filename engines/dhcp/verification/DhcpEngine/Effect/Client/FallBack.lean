@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_remembered_copy
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_fall_back
 
 /-! # `Client::fall_back`, the one place proofs read it
 

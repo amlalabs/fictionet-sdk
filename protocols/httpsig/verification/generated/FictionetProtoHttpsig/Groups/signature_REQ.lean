@@ -4,14 +4,13 @@ public import Aeneas
 public import FictionetProtoHttpsig.Groups.signature_Error
 public import FictionetProtoHttpsig.Groups.signature_valid_field_name_loop
 public import FictionetProtoHttpsig.Groups.signature_require_flags
-public import FictionetProtoHttpsig.Groups.signature_equal_loop
 public import FictionetProtoHttpsig.Groups.signature_Derived
 public import FictionetProtoHttpsig.Groups.signature_NAME
 public import FictionetProtoHttpsig.Groups.signature_KEY
 public import FictionetProtoHttpsig.Groups.signature_SF
 public import FictionetProtoHttpsig.Groups.signature_BS
 public import FictionetProtoHttpsig.Groups.signature_TR
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -73,45 +72,5 @@ def signature.validate_component
       let i1 ← lift (signature.REQ ||| signature.NAME)
       signature.require_flags flags i1
   | signature.Derived.Status => signature.require_flags flags 0#u8
-
-/-- [fictionet_proto_httpsig::signature::component_flag]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
-def signature.component_flag (key : Slice Std.U8) : Result Std.U8 := do
-  let s ←
-    lift (Array.to_slice (Array.make 3#usize [ 114#u8, 101#u8, 113#u8 ]))
-  let b ← signature.equal key s
-  if b
-  then ok signature.REQ
-  else
-    let s1 ← lift (Array.to_slice (Array.make 2#usize [ 116#u8, 114#u8 ]))
-    let b1 ← signature.equal key s1
-    if b1
-    then ok signature.TR
-    else
-      let s2 ← lift (Array.to_slice (Array.make 2#usize [ 98#u8, 115#u8 ]))
-      let b2 ← signature.equal key s2
-      if b2
-      then ok signature.BS
-      else
-        let s3 ←
-          lift (Array.to_slice (Array.make 2#usize [ 115#u8, 102#u8 ]))
-        let b3 ← signature.equal key s3
-        if b3
-        then ok signature.SF
-        else
-          let s4 ←
-            lift (Array.to_slice
-              (Array.make 3#usize [ 107#u8, 101#u8, 121#u8 ]))
-          let b4 ← signature.equal key s4
-          if b4
-          then ok signature.KEY
-          else
-            let s5 ←
-              lift (Array.to_slice
-                (Array.make 4#usize [ 110#u8, 97#u8, 109#u8, 101#u8 ]))
-            let b5 ← signature.equal key s5
-            if b5
-            then ok signature.NAME
-            else ok 0#u8
 
 end fictionet_proto_httpsig

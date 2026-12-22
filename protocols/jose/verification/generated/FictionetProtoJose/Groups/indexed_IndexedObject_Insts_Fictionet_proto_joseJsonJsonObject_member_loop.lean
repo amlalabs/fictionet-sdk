@@ -8,12 +8,14 @@ public import FictionetProtoJose.Groups.indexed_IndexedObject
 public import FictionetProtoJose.Groups.json_Kind
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_number_order
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_element_loop
-public import FictionetProtoJose.Groups.indexed_utf8_width
-public import FictionetProtoJose.Groups.indexed_utf8_eq_loop
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_copy_text
+public import FictionetProtoJose.Groups.indexed_text_eq_loop
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_string_eq
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_has_string_loop
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_strings_loop
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_span
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_kind
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -79,7 +81,7 @@ def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member
 
 /-- Trait implementation: [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::JsonObject for fictionet_proto_jose::indexed::IndexedObject<VALUES>}]
     Source: 'protocols/jose/src/indexed.rs' -/
-@[reducible]
+@[expose, reducible]
 def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject (VALUES :
   Std.Usize) : json.JsonObject (indexed.IndexedObject VALUES) := {
   member :=

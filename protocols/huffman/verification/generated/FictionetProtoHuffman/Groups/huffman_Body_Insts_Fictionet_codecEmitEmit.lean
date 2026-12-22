@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetProtoHuffman.Groups.huffman_Body
 public import FictionetProtoHuffman.Groups.huffman_Body_Insts_Fictionet_codecEmitEmit_emit
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl fictionet_codec::emit::Emit for fictionet_proto_huffman::huffman::Body<'_0>}]
     Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
+@[expose, reducible]
 def huffman.Body.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   huffman.Body := {
   emit := huffman.Body.Insts.Fictionet_codecEmitEmit.emit

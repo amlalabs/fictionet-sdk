@@ -4,6 +4,12 @@ public import FictionetProtoJson.Groups.lex_utf8_width
 public import JsonProofs.Record.Common
 public import JsonProofs.Record.Encode.Utf8Bytes
 public import JsonProofs.Effect.Lex.Byte
+public import FictionetProtoJson.Groups.lex_finish_utf8
+public import FictionetProtoJson.Groups.lex_utf8_at
+public import FictionetProtoJson.Groups.lex_utf8_continuations_loop
+import all FictionetProtoJson.Groups.lex_finish_utf8
+import all FictionetProtoJson.Groups.lex_utf8_at
+import all FictionetProtoJson.Groups.lex_utf8_continuations_loop
 
 @[expose] public section
 

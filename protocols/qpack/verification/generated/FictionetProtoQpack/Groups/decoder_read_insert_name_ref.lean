@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetProtoQpack.Groups.decoder_Fail
 public import FictionetProtoQpack.Groups.decoder_Limits
 public import FictionetProtoQpack.Groups.decoder_Name
+public import FictionetProtoQpack.Groups.decoder_Instruction
 public import FictionetProtoQpack.Groups.decoder_read_int_loop
 public import FictionetProtoQpack.Groups.decoder_read_str8
-public import FictionetProtoQpack.Groups.decoder_read_insert_literal
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -50,38 +50,5 @@ def decoder.read_insert_name_ref
           (decoder.Name.Dynamic i) t, i3))
     | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
   | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
-
-/-- [fictionet_proto_qpack::decoder::read_instruction]:
-    Source: 'protocols/qpack/src/decoder.rs'
-    Visibility: public -/
-def decoder.read_instruction
-  (block : Slice Std.U8) («at» : Std.Usize) (limits : decoder.Limits) :
-  Result (core.result.Result (decoder.Instruction × Std.Usize) decoder.Fail)
-  := do
-  let byte ← Slice.index_usize block «at»
-  let i ← lift (byte &&& 128#u8)
-  if i != 0#u8
-  then decoder.read_insert_name_ref block «at» byte limits
-  else
-    let i1 ← lift (byte &&& 64#u8)
-    if i1 != 0#u8
-    then decoder.read_insert_literal block «at» limits
-    else
-      let i2 ← lift (byte &&& 32#u8)
-      if i2 != 0#u8
-      then
-        let r ← decoder.read_int block «at» 5#u8 limits
-        match r with
-        | core.result.Result.Ok found =>
-          let (i3, i4) := found
-          ok (core.result.Result.Ok (decoder.Instruction.SetCapacity i3, i4))
-        | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
-      else
-        let r ← decoder.read_int block «at» 5#u8 limits
-        match r with
-        | core.result.Result.Ok found =>
-          let (i3, i4) := found
-          ok (core.result.Result.Ok (decoder.Instruction.Duplicate i3, i4))
-        | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
 
 end fictionet_proto_qpack

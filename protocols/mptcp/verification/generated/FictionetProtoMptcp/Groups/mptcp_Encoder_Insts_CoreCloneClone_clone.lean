@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoMptcp.Groups.mptcp_Encoder
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,7 +31,7 @@ def mptcp.Encoder.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Encoder}]
     Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def mptcp.Encoder.Insts.CoreCloneClone : core.clone.Clone mptcp.Encoder := {
   clone := mptcp.Encoder.Insts.CoreCloneClone.clone
 }

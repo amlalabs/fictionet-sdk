@@ -4,10 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_MAX_PAYLOAD
-public import FictionetProtoSsh.Groups.ssh_CUT
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,41 +37,5 @@ def ssh.part
     let (head, _) ← core.slice.Slice.split_at source span.end
     let (_, data) ← core.slice.Slice.split_at head span.start
     ok (core.result.Result.Ok data)
-
-/-- [fictionet_proto_ssh::ssh::field]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.field
-  (source : Slice Std.U8) («at» : Std.Usize) (content : ssh.Content) :
-  Result (core.result.Result (fictionet_codec.parse.Span × Std.Usize)
-    ssh.Error)
-  := do
-  let i ← ssh.Content.limit content
-  let r ← ssh.string source «at» i
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (span, _) := val
-    let r1 ← ssh.part source span
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let r2 ← ssh.Content.check content val1
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok val)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (fictionet_codec.parse.Span × Std.Usize) (core.convert.FromSame
-          ssh.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (fictionet_codec.parse.Span × Std.Usize) (core.convert.FromSame
-        ssh.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (fictionet_codec.parse.Span × Std.Usize) (core.convert.FromSame
-      ssh.Error) residual
 
 end fictionet_proto_ssh

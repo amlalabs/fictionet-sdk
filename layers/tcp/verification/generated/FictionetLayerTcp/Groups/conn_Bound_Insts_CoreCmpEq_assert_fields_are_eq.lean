@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_Bound_Insts_CoreCmpPartialEqBound_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def conn.Bound.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::Bound}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Bound.Insts.CoreCmpEq : core.cmp.Eq conn.Bound := {
   partialEqInst := conn.Bound.Insts.CoreCmpPartialEqBound
   assert_fields_are_eq := conn.Bound.Insts.CoreCmpEq.assert_fields_are_eq

@@ -3,6 +3,7 @@ module
 public import FictionetProtoUdp.Groups.datagram_tunnel_enabled_loop
 public import CoreProofs.Lemmas.Loop.For
 import Library
+import all FictionetProtoUdp.Groups.datagram_tunnel_enabled_loop
 
 /-! # `datagram::tunnel_enabled`, the one place proofs read it
 

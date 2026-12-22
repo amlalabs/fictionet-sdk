@@ -2,11 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_places_Standing
-public import FictionetEngineDhcp.Groups.server_Params_EMPTY
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,21 +36,5 @@ def server.receive.Server.row
     MemoryInst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref
       self.arenas.bindings
   Slice.index_usize s row
-
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::params_of]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
-def server.receive.Server.params_of
-  {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
-  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
-  Clause0_Declined Clause0_Places Clause0_Joined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Places Clause0_Joined) (row : Option Std.Usize) :
-  Result server.Params
-  := do
-  match row with
-  | none => ok server.Params.EMPTY
-  | some j => let b ← server.receive.Server.row MemoryInst self j
-              ok b.params
 
 end fictionet_engine_dhcp

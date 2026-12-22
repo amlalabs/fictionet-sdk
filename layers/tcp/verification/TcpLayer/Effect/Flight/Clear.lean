@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 import TcpLayer.Effect.Flight.ClearGroups
 import TcpLayer.Effect.Flight.CancelRetry
+import FictionetLayerTcp.Groups.flight_Flight_clear
 
 /-! # `Flight::clear`, the one place proofs read it
 

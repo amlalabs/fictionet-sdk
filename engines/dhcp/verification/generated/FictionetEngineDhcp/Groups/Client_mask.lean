@@ -2,14 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.Configuration
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
-public import FictionetEngineDhcp.Groups.Client_locate
-public import FictionetEngineDhcp.Groups.values_Kind
-public import FictionetEngineDhcp.Groups.Client_vendor_recognized
-public import FictionetEngineDhcp.Groups.cover
-@[expose] public section
+public import FictionetEngineDhcp.Groups.Client_word
+public import FictionetEngineDhcp.Groups.Client_parameter
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,58 +45,5 @@ def Client.mask
     Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
       self1 message 1#u8
   else ok (self1.fallback_mask, self1)
-
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::configure]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def Client.configure
-  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
-  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
-  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch)
-  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (m : Received B) (address : Std.U32) :
-  Result ((Configuration B) × (Client B M Clause2_Values Clause2_Defaults
-    Clause2_Vendors Clause2_Scratch OFFERS OUT))
-  := do
-  let (vendor, self1) ←
-    Client.vendor_recognized coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      MemoryInst self m
-  let s ←
-    MemoryInst.coreconvertAsRefSelf_DefaultsSliceParameterInst.as_ref
-      self1.arenas.defaults
-  let (s1, as_mut_back) ←
-    MemoryInst.coreconvertAsMutSelf_ScratchSliceU8Inst.as_mut
-      self1.arenas.scratch
-  let (covered, s2) ←
-    covered_codes coreconvertAsRefBSliceU8Inst s self1.host_rows self1.index s1
-      m vendor
-  let t := as_mut_back s2
-  let (b, self2) ←
-    Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-      { self1 with arenas := { self1.arenas with scratch := t } } m 28#u8
-  let (self3, broadcast) ←
-    if b
-    then ok (self2, none)
-    else
-      if self2.fallback_broadcast
-      then ok (self2, none)
-      else
-        do
-        let (o, self4) ←
-          Client.mask coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            MemoryInst self2 m
-        let o1 ←
-          match o with
-          | none => ok none
-          | some mask =>
-            do
-            let i ← lift (~~~ mask)
-            let i1 ← lift (address ||| i)
-            ok (some i1)
-        ok (self4, o1)
-  let r ← Received.Insts.CoreCloneClone.clone corecloneCloneInst m
-  ok ({ address, source := (some r), vendor, covered, broadcast }, self3)
 
 end fictionet_engine_dhcp

@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.table_any_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -25,7 +23,7 @@ namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::OnPort]
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def table.OnPort := Std.U16
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Endpoint> for fictionet_engine_dns::table::OnPort}::test]:
@@ -37,28 +35,10 @@ def table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint.test
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Endpoint> for fictionet_engine_dns::table::OnPort}]
     Source: 'engines/dns/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint : table.Test
   table.OnPort Endpoint := {
   test := table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint.test
 }
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Config<P, X>}::tables_valid]:
-    Source: 'engines/dns/src/lib.rs' -/
-def Config.tables_valid
-  {P : Std.Usize} {X : Std.Usize} (self : Config P X) : Result Bool := do
-  let b ←
-    table.any table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint
-      self.sources self.source_count 0#u16
-  if b
-  then ok false
-  else
-    let b1 ←
-      table.any (table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint P)
-        self.sources self.source_count
-        { unicast := self.unicast, count := self.unicast_count }
-    if b1
-    then ok false
-    else ok true
 
 end fictionet_engine_dns

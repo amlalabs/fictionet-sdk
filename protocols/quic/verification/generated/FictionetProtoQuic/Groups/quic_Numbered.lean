@@ -2,16 +2,15 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_is_empty
-public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_MAX_DATAGRAM
 public import FictionetProtoQuic.Groups.quic_wire_Reader
+public import FictionetProtoQuic.Groups.quic_wire_Reader_impl_at
+public import FictionetProtoQuic.Groups.quic_wire_Reader_span
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoQuic.Groups.quic_wire_Writer
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_valid
 public import FictionetProtoQuic.Groups.quic_PacketNumber
-@[expose] public section
+public import FictionetProtoQuic.Groups.quic_PacketNumber_read_from
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -86,77 +85,5 @@ def quic.Numbered.read
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         quic.Numbered (core.convert.FromSame quic.Error) residual
     ok (r1, reader1)
-
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Numbered}::write]:
-    Source: 'protocols/quic/src/quic.rs' -/
-def quic.Numbered.write
-  (self : quic.Numbered) (bytes : Slice Std.U8) (writer : quic.wire.Writer) :
-  Result ((core.result.Result Unit quic.Error) × quic.wire.Writer ×
-    (quic.wire.Writer → quic.wire.Writer))
-  := do
-  let i ← fictionet_codec.parse.Span.len self.payload
-  let i1 ← lift (UScalar.cast .U64 i)
-  let i2 ← lift (core.convert.num.FromU64U8.from self.number.len)
-  let covered ← lift (core.num.U64.saturating_add i1 i2)
-  if self.length.value != covered
-  then
-    let back := fun writer1 => { writer with out := writer1.out }
-    ok (core.result.Result.Err quic.Error.Length, writer, back)
-  else
-    let b ← fictionet_codec.parse.Span.is_empty self.payload
-    if b
-    then
-      let back := fun writer1 => { writer with out := writer1.out }
-      ok (core.result.Result.Err quic.Error.Length, writer, back)
-    else
-      let (r, writer1, varint_back) ←
-        quic.wire.Writer.varint writer self.length
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (r1, writer2, write_to_back) ←
-          quic.PacketNumber.write_to self.number writer1
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let (r2, writer3, span_back) ←
-            quic.wire.Writer.span writer2 bytes self.payload
-          let back :=
-            fun writer4 =>
-              {
-                writer
-                  with
-                  out :=
-                    (varint_back
-                      {
-                        writer1
-                          with
-                          out :=
-                            (write_to_back
-                              { writer2 with out := (span_back writer4).out }).out
-                      }).out
-              }
-          ok (r2, writer3, back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame quic.Error) residual
-          let back :=
-            fun writer3 =>
-              {
-                writer
-                  with
-                  out :=
-                    (varint_back
-                      { writer1 with out := (write_to_back writer3).out }).out
-              }
-          ok (r2, writer2, back)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame quic.Error) residual
-        let back :=
-          fun writer2 => { writer with out := (varint_back writer2).out }
-        ok (r1, writer1, back)
 
 end fictionet_proto_quic

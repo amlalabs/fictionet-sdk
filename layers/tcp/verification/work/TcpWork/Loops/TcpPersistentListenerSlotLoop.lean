@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.bound_to_peer
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerTcpCounted.Tcp_persistent_listener_slot_loop
 
 /-! # Rounds of `Tcp.persistent_listener_slot_loop`
 

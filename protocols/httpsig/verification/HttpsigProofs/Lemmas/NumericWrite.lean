@@ -3,6 +3,12 @@ module
 public import HttpsigProofs.Lemmas.NumericDigits
 public import HttpsigProofs.Lemmas.Bare
 public import StructuredFields.Bare
+import all FictionetProtoHttpsig.Groups.sf_serialize_MAX_INTEGER
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_decimal
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_integer
+import all FictionetProtoHttpsig.Groups.sf_serialize_magnitude
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 

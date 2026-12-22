@@ -4,13 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
-public import FictionetProtoHttp3.Groups.http3_FrameAt
-public import FictionetProtoHttp3.Groups.http3_ReadFrame_payload_byte
-public import FictionetProtoHttp3.Groups.http3_Frame_wire_size
+public import FictionetProtoHttp3.Groups.http3_Frame
+public import FictionetProtoHttp3.Groups.http3_ReadFrame
+public import FictionetProtoHttp3.Groups.http3_ReadFrame_Insts_Fictionet_codecParseBytewise_run
+public import FictionetProtoHttp3.Groups.http3_ReadFrame_Insts_Fictionet_codecParseParseFrameError_show
 public import FictionetProtoHttp3.Groups.http3_ReadFrame_Insts_Fictionet_codecParseParseFrameError_reset
 public import FictionetProtoHttp3.Groups.http3_ReadFrame_Insts_Fictionet_codecParseParseFrameError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +40,7 @@ def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.next
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Frame, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadFrame}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError :
   fictionet_codec.parse.Parse http3.ReadFrame http3.Frame http3.Error := {
   BytewiseInst := http3.ReadFrame.Insts.Fictionet_codecParseBytewise

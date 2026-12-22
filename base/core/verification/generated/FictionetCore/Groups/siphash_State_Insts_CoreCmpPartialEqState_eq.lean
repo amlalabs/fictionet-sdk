@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.siphash_State
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def siphash.State.Insts.CoreCmpPartialEqState.eq
 
 /-- Trait implementation: [fictionet_core::siphash::{impl core::cmp::PartialEq<fictionet_core::siphash::State> for fictionet_core::siphash::State}]
     Source: 'base/core/src/siphash.rs' -/
-@[reducible]
+@[expose, reducible]
 def siphash.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
   siphash.State siphash.State := {
   eq := siphash.State.Insts.CoreCmpPartialEqState.eq

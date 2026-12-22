@@ -6,6 +6,7 @@ public import CodecMeaning.Effect.SumLeHalves
 public import CodecMeaning.Effect.FoldTo16
 public import CoreProofs.Lemmas.Loop.Chunks
 import Library
+import all FictionetCodec.Groups.checksum_total_blocks_loop
 
 /-! # `checksum::total_blocks`, the one place proofs read it
 

@@ -4,9 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.routes_lookup4_loop
-public import FictionetLayerIp.Groups.routes_is_unicast4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -66,37 +64,5 @@ def Host.holds4
     memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
       self.v4
   Host.holds4_loop self.v4_len address addresses 0#usize
-
-/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::any_ip_ours4]:
-    Source: 'layers/ip/src/v4.rs' -/
-def v4.Host.any_ip_ours4
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (destination : Std.U32) :
-  Result Bool
-  := do
-  if self.config.any_ip
-  then
-    let b ← routes.is_unicast4 destination
-    if b
-    then
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
-          self.routes4
-      let o ← routes.lookup4 s self.routes4_len destination self.now
-      match o with
-      | none => ok false
-      | some gw => Host.holds4 memoryMemoryInst self gw
-    else ok false
-  else ok false
 
 end fictionet_layer_ip

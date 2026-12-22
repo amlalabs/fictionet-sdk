@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
 import TcpLayer.Effect.Cookie.SynAck
 import TcpLayer.Effect.Arrive.Constants
+import FictionetLayerTcp.Groups.cookie_Tcp_cookie_overflow
 
 /-! # `Tcp::cookie_overflow`, the one place proofs read it
 

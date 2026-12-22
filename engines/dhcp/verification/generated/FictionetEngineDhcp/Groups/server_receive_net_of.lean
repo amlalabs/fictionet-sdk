@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
 public import FictionetEngineDhcp.Groups.server_request_Octets
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

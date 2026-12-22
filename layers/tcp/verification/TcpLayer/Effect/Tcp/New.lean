@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.memory_Config
+import FictionetLayerTcp.Groups.Tcp_new
 
 /-! # `Tcp::new`, the one place proofs read it
 

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr_impl_octets
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr_impl_octets
 public import FictionetNet.Groups.wire_IpAddress
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,24 +33,5 @@ def iface.address_of
   | wire.IpAddress.Ipv6 v6 =>
     let a1 ← core.net.ip_addr.Ipv6Addr.impl.octets v6
     ok (fictionet_core.addresses.Address.V6 a1)
-
-/-- [fictionet_net::iface::{impl core::ops::function::FnOnce<(fictionet_net::wire::IpAddress,), fictionet_core::addresses::Address> for fictionet_net::iface::address_of}::call_once]:
-    Source: 'net/src/iface.rs' -/
-def P.Insts.CoreOpsFunctionFnOnceTupleIpAddressAddress.call_once
-  (state : wire.IpAddress → Result fictionet_core.addresses.Address)
-  (args : wire.IpAddress) :
-  Result fictionet_core.addresses.Address
-  := do
-  iface.address_of args
-
-/-- Trait implementation: [fictionet_net::iface::{impl core::ops::function::FnOnce<(fictionet_net::wire::IpAddress,), fictionet_core::addresses::Address> for fictionet_net::iface::address_of}]
-    Source: 'net/src/iface.rs' -/
-@[reducible]
-def P.Insts.CoreOpsFunctionFnOnceTupleIpAddressAddress :
-  core.ops.function.FnOnce (wire.IpAddress → Result
-  fictionet_core.addresses.Address) wire.IpAddress
-  fictionet_core.addresses.Address := {
-  call_once := P.Insts.CoreOpsFunctionFnOnceTupleIpAddressAddress.call_once
-}
 
 end fictionet_net

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.names_Name
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def names.Name.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dns::names::{impl core::clone::Clone for fictionet_engine_dns::names::Name}]
     Source: 'engines/dns/src/names.rs' -/
-@[reducible]
+@[expose, reducible]
 def names.Name.Insts.CoreCloneClone : core.clone.Clone names.Name := {
   clone := names.Name.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::names::{impl core::marker::Copy for fictionet_engine_dns::names::Name}]
     Source: 'engines/dns/src/names.rs' -/
-@[reducible]
+@[expose, reducible]
 def names.Name.Insts.CoreMarkerCopy : core.marker.Copy names.Name := {
   cloneInst := names.Name.Insts.CoreCloneClone
 }

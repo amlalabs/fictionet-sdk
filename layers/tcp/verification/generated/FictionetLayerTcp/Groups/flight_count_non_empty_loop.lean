@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +40,7 @@ partial_fixpoint
 
 /-- [fictionet_layer_tcp::flight::count_non_empty]:
     Source: 'layers/tcp/src/flight.rs' -/
-@[reducible]
+@[expose, reducible]
 def flight.count_non_empty
   (parts : Slice flight.PacketRun) : Result Std.Usize := do
   flight.count_non_empty_loop parts 0#usize 0#usize

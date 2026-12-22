@@ -9,8 +9,9 @@ public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.U8_Insts_Fictionet_engine_dhcpSame_same
 public import FictionetEngineDhcp.Groups.same_loop
 public import FictionetEngineDhcp.Groups.hardware
+public import FictionetEngineDhcp.Groups.identifier_is
 public import FictionetEngineDhcp.Groups.Client_locate
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

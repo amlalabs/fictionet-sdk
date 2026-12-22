@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::SynTimestampOffer> for fictionet_layer_tcp::conn::SynTimestampOffer}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer :
   core.cmp.PartialEq conn.SynTimestampOffer conn.SynTimestampOffer := {
   eq := conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer.eq

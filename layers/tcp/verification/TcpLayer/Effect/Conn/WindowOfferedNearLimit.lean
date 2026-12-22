@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
+import all FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
 
 /-! # `Conn::window_offered_near_limit`, the one place proofs read it
 

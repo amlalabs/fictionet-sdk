@@ -5,7 +5,7 @@ public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetEngineHttp1.Groups.connection_Work
 public import FictionetEngineHttp1.Groups.Error
 public import FictionetEngineHttp1.Groups.connection_ExpectState
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -52,7 +52,7 @@ def connection.Info.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::Info}]
     Source: 'engines/http1/src/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def connection.Info.Insts.CoreCloneClone : core.clone.Clone connection.Info
   := {
   clone := connection.Info.Insts.CoreCloneClone.clone
@@ -60,33 +60,10 @@ def connection.Info.Insts.CoreCloneClone : core.clone.Clone connection.Info
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::marker::Copy for fictionet_engine_http1::connection::Info}]
     Source: 'engines/http1/src/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def connection.Info.Insts.CoreMarkerCopy : core.marker.Copy connection.Info
   := {
   cloneInst := connection.Info.Insts.CoreCloneClone
-}
-
-/-- [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::RequestTraits}::clone]:
-    Source: 'engines/http1/src/connection.rs'
-    Visibility: public -/
-def connection.RequestTraits.Insts.CoreCloneClone.clone
-  (self : connection.RequestTraits) : Result connection.RequestTraits := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::RequestTraits}]
-    Source: 'engines/http1/src/connection.rs' -/
-@[reducible]
-def connection.RequestTraits.Insts.CoreCloneClone : core.clone.Clone
-  connection.RequestTraits := {
-  clone := connection.RequestTraits.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_http1::connection::{impl core::marker::Copy for fictionet_engine_http1::connection::RequestTraits}]
-    Source: 'engines/http1/src/connection.rs' -/
-@[reducible]
-def connection.RequestTraits.Insts.CoreMarkerCopy : core.marker.Copy
-  connection.RequestTraits := {
-  cloneInst := connection.RequestTraits.Insts.CoreCloneClone
 }
 
 end fictionet_engine_http1

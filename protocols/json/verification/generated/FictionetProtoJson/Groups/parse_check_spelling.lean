@@ -3,9 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.Spelling
-public import FictionetProtoJson.Groups.lex_scan_plain_run_loop
-public import FictionetProtoJson.Groups.Limits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,29 +32,5 @@ def parse.check_spelling
     | Spelling.Canonical => ok (core.result.Result.Ok ())
     | Spelling.Alternate => ok (core.result.Result.Err Error.NonCanonical)
   | Spelling.Alternate => ok (core.result.Result.Ok ())
-
-/-- [fictionet_proto_json::parse::string]:
-    Source: 'protocols/json/src/parse.rs' -/
-def parse.string
-  (input : Slice Std.U8) (start : Std.Usize) (limits : Limits)
-  (spelling : Spelling) :
-  Result (core.result.Result Std.Usize Error)
-  := do
-  let r ← lex.scan_string input start limits.string_bytes_max
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let («end», actual) := val
-    let r1 ← parse.check_spelling spelling actual
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok «end»)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Std.Usize (core.convert.FromSame Error) residual
 
 end fictionet_proto_json

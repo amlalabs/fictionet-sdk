@@ -4,6 +4,7 @@ import FictionetStack.Groups.sockets_udp_calls_ends_of
 import FictionetStack.Groups.sockets_udp_calls_unheld
 import StackProofs.Top.Glue.UdpStackHolds
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_room
 
 /-! # What `UdpSockets.send_room` and `UdpSockets.send_written` each do
 

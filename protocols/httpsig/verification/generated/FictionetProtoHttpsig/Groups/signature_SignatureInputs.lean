@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_NONE
-public import FictionetProtoHttpsig.Groups.sf_Reader_ows_loop
+public import FictionetProtoHttpsig.Groups.sf_parse_unique_dictionary
 public import FictionetProtoHttpsig.Groups.signature_Error
 public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
-public import FictionetProtoHttpsig.Groups.signature_validate_metadata_value
-@[expose] public section
+public import FictionetProtoHttpsig.Groups.signature_validate_inputs_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

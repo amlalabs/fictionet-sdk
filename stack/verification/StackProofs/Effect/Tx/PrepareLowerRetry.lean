@@ -5,6 +5,9 @@ import FictionetStack.Groups.tx_Stack_needs_ip_drain
 import FictionetStack.Groups.tx_Stack_needs_link_drain
 import FictionetStack.Groups.tx_LinkPlan_Insts_CoreCloneClone_clone
 import Library
+import FictionetStack.Groups.tx_Stack_prepare_lower_ip
+import FictionetStack.Groups.tx_Stack_prepare_lower_link
+import FictionetStack.Groups.tx_Stack_prepare_lower
 
 /-! # Stack and Chain preparation after an IP offer cannot be sent now -/
 

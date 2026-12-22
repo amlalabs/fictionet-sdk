@@ -3,6 +3,16 @@ module
 import all Aeneas.Std.Scalar.SaturatingOps
 public import CodecMeaning
 public import Library
+import all FictionetCodec.Groups.parse_Borrowed
+import all FictionetCodec.Groups.parse_byte_at
+import all FictionetCodec.Groups.parse_last_byte
+import all FictionetCodec.Groups.parse_rest
+import all FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
+import all FictionetCore.Groups.piece_Piece_is_empty
+import all FictionetCore.Groups.piece_Piece_len
+import all FictionetCore.Groups.piece_Piece_new
+import all FictionetCore.Groups.piece_Piece_skip
+import all FictionetCore.Groups.piece_Piece_take_byte
 
 @[expose] public section
 

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkParameters
 public import FictionetInterfacePackets.Groups.LinkParameters_Insts_CoreCmpPartialEqLinkParameters
 public import FictionetInterfacePackets.Groups.LinkParameters_Insts_CoreCmpEq_assert_fields_are_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::cmp::Eq for fictionet_interface_packets::LinkParameters}]
     Source: 'interfaces/packets/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def LinkParameters.Insts.CoreCmpEq : core.cmp.Eq LinkParameters := {
   partialEqInst := LinkParameters.Insts.CoreCmpPartialEqLinkParameters
   assert_fields_are_eq := LinkParameters.Insts.CoreCmpEq.assert_fields_are_eq

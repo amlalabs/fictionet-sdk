@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 
 /-! # `recv_slice` as the host's RECEIVE
 

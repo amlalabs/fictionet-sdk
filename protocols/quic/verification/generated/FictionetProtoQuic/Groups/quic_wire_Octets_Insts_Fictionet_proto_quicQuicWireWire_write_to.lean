@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_wire_Octets
 public import FictionetProtoQuic.Groups.quic_wire_Writer
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_valid
-@[expose] public section
+public import FictionetProtoQuic.Groups.quic_wire_Writer_octets
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

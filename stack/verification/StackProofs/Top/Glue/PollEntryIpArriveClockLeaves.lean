@@ -3,6 +3,9 @@ import IpLayer.Top.LaterClock
 import FictionetLayerIp.Groups.cast6
 import FictionetLayerIp.Groups.v4_Host_acquired4_loop
 import FictionetLayerIp.Groups.v6_solicited_node
+import FictionetLayerIp.Groups.v4_arrive
+import FictionetLayerIp.Groups.v6_arrive
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
 
 /-! Pure native IP clock-bound leaf for `Ip.Takes.arrive`: IPv4/IPv6 packet
 delivery, ICMP replies/redirects, fragmentation reassembly, and link-up notices. -/

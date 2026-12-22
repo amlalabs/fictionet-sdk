@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Opened
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def conn.Opened.Insts.CoreCmpPartialEqOpened.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Opened> for fictionet_layer_tcp::conn::Opened}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Opened.Insts.CoreCmpPartialEqOpened : core.cmp.PartialEq conn.Opened
   conn.Opened := {
   eq := conn.Opened.Insts.CoreCmpPartialEqOpened.eq

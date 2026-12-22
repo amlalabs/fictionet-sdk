@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Time
 public import FictionetNetwork.Groups.heap_Ranked
 public import FictionetNetwork.Groups.Due
 public import FictionetNetwork.Groups.Counts
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -96,7 +96,7 @@ def Network.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_network::{impl core::clone::Clone for fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}]
     Source: 'wire/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Network.Insts.CoreCloneClone {M : Type _} {Clause0_Packet : Type _}
   {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
   Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :

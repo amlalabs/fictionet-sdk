@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.lex_Exp
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +27,14 @@ def lex.Exp.Insts.CoreCloneClone.clone (self : lex.Exp) : Result lex.Exp := do
 
 /-- Trait implementation: [fictionet_proto_json::lex::{impl core::clone::Clone for fictionet_proto_json::lex::Exp}]
     Source: 'protocols/json/src/lex.rs' -/
-@[reducible]
+@[expose, reducible]
 def lex.Exp.Insts.CoreCloneClone : core.clone.Clone lex.Exp := {
   clone := lex.Exp.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::lex::{impl core::marker::Copy for fictionet_proto_json::lex::Exp}]
     Source: 'protocols/json/src/lex.rs' -/
-@[reducible]
+@[expose, reducible]
 def lex.Exp.Insts.CoreMarkerCopy : core.marker.Copy lex.Exp := {
   cloneInst := lex.Exp.Insts.CoreCloneClone
 }

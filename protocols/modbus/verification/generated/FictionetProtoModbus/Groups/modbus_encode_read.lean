@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutArray
+public import FictionetCodec.Groups.emit_PutArray_new
 public import FictionetProtoModbus.Groups.modbus_ReadFunction
 public import FictionetProtoModbus.Groups.modbus_ReadRange
 public import FictionetProtoModbus.Groups.modbus_ReadRange_pz_write
-public import FictionetProtoModbus.Groups.modbus_read_limit
+public import FictionetProtoModbus.Groups.modbus_validate_read
 public import FictionetProtoModbus.Groups.modbus_read_code
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

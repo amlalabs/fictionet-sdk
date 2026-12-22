@@ -3,6 +3,7 @@ module
 public import FictionetProtoUdp.Groups.datagram_eq_v6_loop
 public import CoreProofs.Lemmas.Loop.For
 import Library
+import all FictionetProtoUdp.Groups.datagram_eq_v6_loop
 
 /-! # `datagram::eq_v6`, the one place proofs read it
 

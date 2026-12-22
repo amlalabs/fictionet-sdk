@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoHttpsig.Groups.sf_Value_Insts_CoreCmpPartialEqValue_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,7 +43,7 @@ def sf.Node.Insts.CoreCmpPartialEqNode.eq
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Node> for fictionet_proto_httpsig::sf::Node}]
     Source: 'protocols/httpsig/src/sf.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.Node.Insts.CoreCmpPartialEqNode : core.cmp.PartialEq sf.Node sf.Node
   := {
   eq := sf.Node.Insts.CoreCmpPartialEqNode.eq

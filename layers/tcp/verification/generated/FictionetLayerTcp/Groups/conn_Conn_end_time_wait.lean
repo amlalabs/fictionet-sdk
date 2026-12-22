@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_Timers_NONE
-@[expose] public section
+public import FictionetLayerTcp.Groups.arrive_Conn_close_row
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

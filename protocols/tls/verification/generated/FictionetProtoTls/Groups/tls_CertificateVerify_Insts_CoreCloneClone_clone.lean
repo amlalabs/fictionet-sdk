@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_CertificateVerify
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def tls.CertificateVerify.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::CertificateVerify}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CertificateVerify.Insts.CoreCloneClone : core.clone.Clone
   tls.CertificateVerify := {
   clone := tls.CertificateVerify.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def tls.CertificateVerify.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::CertificateVerify}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CertificateVerify.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateVerify := {
   cloneInst := tls.CertificateVerify.Insts.CoreCloneClone

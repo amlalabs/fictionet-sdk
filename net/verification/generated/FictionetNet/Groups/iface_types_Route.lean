@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.wire_IpAddress
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +38,7 @@ def iface.types.Route.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::Route}]
     Source: 'net/src/iface/types.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.types.Route.Insts.CoreCloneClone : core.clone.Clone iface.types.Route
   := {
   clone := iface.types.Route.Insts.CoreCloneClone.clone
@@ -46,7 +46,7 @@ def iface.types.Route.Insts.CoreCloneClone : core.clone.Clone iface.types.Route
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::marker::Copy for fictionet_net::iface::types::Route}]
     Source: 'net/src/iface/types.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.types.Route.Insts.CoreMarkerCopy : core.marker.Copy iface.types.Route
   := {
   cloneInst := iface.types.Route.Insts.CoreCloneClone
@@ -54,7 +54,7 @@ def iface.types.Route.Insts.CoreMarkerCopy : core.marker.Copy iface.types.Route
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::marker::StructuralPartialEq for fictionet_net::iface::types::Route}]
     Source: 'net/src/iface/types.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.types.Route.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq iface.types.Route := {
 }

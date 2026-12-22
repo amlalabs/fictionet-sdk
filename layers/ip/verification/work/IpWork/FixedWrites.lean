@@ -1,7 +1,9 @@
 import FictionetProtoIpCounted.ipv4_put32
 import FictionetProtoIpCounted.ipv4_put64
-import FictionetProtoIpCounted.ipv6_Outgoing
 import CoreProofs.Lemmas.CountedBound
+import FictionetProtoIpCounted.ipv4_write
+import FictionetProtoIpCounted.ipv6_put_fixed
+import FictionetProtoIpCounted.ipv6_write
 
 /-! # Work of fixed-width array copies
 

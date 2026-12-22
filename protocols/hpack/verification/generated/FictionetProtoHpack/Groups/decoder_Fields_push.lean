@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.decoder_DecodeError
-public import FictionetProtoHpack.Groups.decoder_FieldRow
-@[expose] public section
+public import FictionetProtoHpack.Groups.decoder_Fields
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

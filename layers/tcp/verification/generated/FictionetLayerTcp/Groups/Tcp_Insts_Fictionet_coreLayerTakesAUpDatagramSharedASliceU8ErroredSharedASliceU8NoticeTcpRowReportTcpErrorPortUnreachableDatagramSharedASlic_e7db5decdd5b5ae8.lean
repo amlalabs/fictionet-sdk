@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
-public import FictionetInterfaceStreams.Groups.tcp_TcpReport
+public import FictionetInterfaceStreams.Groups.tcp_TcpRowReport
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.tcp_report_of
-@[expose] public section
+public import FictionetLayerTcp.Groups.Tcp_pull_report_at
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

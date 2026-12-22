@@ -1,5 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.CommandRoom
+import all FictionetEngineHttp1.Groups.rules_Http1_takes_command
+import all FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.takes_command` -/
@@ -21,7 +23,7 @@ theorem takes_command_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
       if s.connection.live then
         rules.Http1.command_room aR aM cB hH kK cC s
       else
-        rules.Http1.room aR aM cB hH kK cC s 1#usize 0#usize := rfl
+        rules.Http1.room aR aM cB hH kK cC s 1#usize 0#usize := by rfl
 
 theorem takes_command_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (h : rules.Http1.takes_command aR aM cB hH kK cC s = ok true) :

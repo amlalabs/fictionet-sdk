@@ -2,6 +2,8 @@ module
 
 public import HttpsigProofs.Lemmas.ParameterWrite
 public import HttpsigProofs.Lemmas.Item
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_member
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_node
 
 @[expose] public section
 

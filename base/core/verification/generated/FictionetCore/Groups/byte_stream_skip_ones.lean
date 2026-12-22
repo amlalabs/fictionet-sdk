@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_bits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,25 +32,5 @@ def byte_stream.skip_ones
        let i2 ← rest >>> width
        ok (i1, i2)
   else ok (count, rest)
-
-/-- [fictionet_core::byte_stream::low_ones]:
-    Source: 'base/core/src/byte_stream.rs' -/
-def byte_stream.low_ones (x : Std.U64) (n : Std.Usize) : Result Std.Usize := do
-  let low ← byte_stream.bits 0#usize n
-  let i ← lift (x &&& low)
-  if i = low
-  then ok n
-  else
-    let i1 ← lift (x &&& 1#u64)
-    if i1 = 0#u64
-    then ok 0#usize
-    else
-      let (count, rest) ← byte_stream.skip_ones 0#usize x 32#usize
-      let (count1, rest1) ← byte_stream.skip_ones count rest 16#usize
-      let (count2, rest2) ← byte_stream.skip_ones count1 rest1 8#usize
-      let (count3, rest3) ← byte_stream.skip_ones count2 rest2 4#usize
-      let (count4, rest4) ← byte_stream.skip_ones count3 rest3 2#usize
-      let (count5, _) ← byte_stream.skip_ones count4 rest4 1#usize
-      ok count5
 
 end fictionet_core

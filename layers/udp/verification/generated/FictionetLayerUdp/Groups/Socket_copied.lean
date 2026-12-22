@@ -5,11 +5,9 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.Queue_front
-public import FictionetLayerUdp.Groups.Queue_front_run
-public import FictionetLayerUdp.Groups.Queue_pop_front
 public import FictionetLayerUdp.Groups.WaitV6
-@[expose] public section
+public import FictionetLayerUdp.Groups.Socket_receive_port
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -88,79 +86,5 @@ def Socket.copied
           options,
           tos := none
         }))
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::receive]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-def Socket.receive
-  {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (self : Socket M P) (handle : Std.Usize)
-  (out : Slice Std.U8) :
-  Result ((Option (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize
-    Std.Usize fictionet_interface_datagrams.IcmpMessage)) × (Socket M P) ×
-    (Slice Std.U8))
-  := do
-  let o ←
-    Queue.front coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-      coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self.rx
-  match o with
-  | none =>
-    ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Received handle
-      none), self, out)
-  | some m =>
-    let i := Slice.len out
-    if m.len > i
-    then
-      ok (some
-        (fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall
-        handle m.len), self, out)
-    else
-      let up ←
-        Socket.copied coreconvertAsRefMSliceMetaInst
-          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-          coreconvertAsMutPSliceU8Inst self handle m
-      let run ←
-        Queue.front_run coreconvertAsRefMSliceMetaInst
-          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-          coreconvertAsMutPSliceU8Inst self.rx
-      let options ← Meta.options m
-      let i1 := Slice.len run
-      if options > i1
-      then
-        ok (some
-          (fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall
-          handle m.len), self, out)
-      else
-        let i2 := Slice.len run
-        let data ← i2 - options
-        let (s, index_mut_back) ←
-          core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
-            { «end» := data }
-        let s1 ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) run
-            { start := options }
-        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-        let out1 := index_mut_back s2
-        let i3 := Slice.len run
-        let (s3, index_mut_back1) ←
-          core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
-            { start := data, «end» := i3 }
-        let s4 ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) run
-            { «end» := options }
-        let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
-        let q ←
-          Queue.pop coreconvertAsRefMSliceMetaInst
-            coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-            coreconvertAsMutPSliceU8Inst self.rx
-        let out2 := index_mut_back1 s5
-        ok (some up, { self with rx := q }, out2)
 
 end fictionet_layer_udp

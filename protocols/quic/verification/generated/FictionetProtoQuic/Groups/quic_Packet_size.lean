@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoQuic.Groups.quic_wire_Octets_Insts_Fictionet_proto_quicQuicWireWire_size
-public import FictionetProtoQuic.Groups.quic_LongFields
-public import FictionetProtoQuic.Groups.quic_PacketNumber
-@[expose] public section
+public import FictionetProtoQuic.Groups.quic_LongFields_Insts_Fictionet_proto_quicQuicWireWire_size
+public import FictionetProtoQuic.Groups.quic_Packet
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

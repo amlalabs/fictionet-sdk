@@ -5,6 +5,7 @@ public import CodecMeaning.Effect.AddWide
 public import CodecMeaning.Effect.FoldTo16
 public import CodecMeaning.Effect.Swapped
 import Library
+import all FictionetCodec.Groups.checksum_complement
 
 /-! # `checksum::complement`, the one place proofs read it
 

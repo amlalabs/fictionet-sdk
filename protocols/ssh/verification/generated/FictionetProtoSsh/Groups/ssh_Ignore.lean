@@ -2,14 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_put
-public import FictionetProtoSsh.Groups.ssh_MAX_DATA
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,108 +34,23 @@ def ssh.Ignore.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Ignore}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Ignore.Insts.CoreCloneClone : core.clone.Clone ssh.Ignore := {
   clone := ssh.Ignore.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Ignore}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Ignore.Insts.CoreMarkerCopy : core.marker.Copy ssh.Ignore := {
   cloneInst := ssh.Ignore.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Ignore}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Ignore.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Ignore := {
 }
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Ignore> for fictionet_proto_ssh::ssh::Ignore}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Ignore.Insts.CoreCmpPartialEqIgnore.eq
-  (self : ssh.Ignore) (other : ssh.Ignore) : Result Bool := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data other.data
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Ignore> for fictionet_proto_ssh::ssh::Ignore}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-impl_def ssh.Ignore.Insts.CoreCmpPartialEqIgnore : core.cmp.PartialEq
-  ssh.Ignore ssh.Ignore := {
-  eq := ssh.Ignore.Insts.CoreCmpPartialEqIgnore.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.Ignore.Insts.CoreCmpPartialEqIgnore
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Ignore}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Ignore.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.Ignore) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Ignore}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Ignore.Insts.CoreCmpEq : core.cmp.Eq ssh.Ignore := {
-  partialEqInst := ssh.Ignore.Insts.CoreCmpPartialEqIgnore
-  assert_fields_are_eq := ssh.Ignore.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Ignore}::fits]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
-def ssh.Ignore.fits
-  (self : ssh.Ignore) : Result (core.result.Result Unit ssh.Error) := do
-  let i ← fictionet_codec.parse.Span.len self.data
-  let i1 ← ssh.MAX_DATA
-  if i <= i1
-  then ok (core.result.Result.Ok ())
-  else ok (core.result.Result.Err ssh.Error.Length)
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Ignore}::parse]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Ignore.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh.Ignore × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh.field source «at» ssh.Content.Binary
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (data, at1) := val
-    let r1 ← ssh.Ignore.fits { data }
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok ({ data }, at1))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh.Ignore × Std.Usize) (core.convert.FromSame ssh.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh.Ignore × Std.Usize) (core.convert.FromSame ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Ignore}::write]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Ignore.write
-  (self : ssh.Ignore) (input : Slice Std.U8) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let r ← ssh.Ignore.fits self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    ssh.put_field input self.data out «at» ssh.Content.Binary
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

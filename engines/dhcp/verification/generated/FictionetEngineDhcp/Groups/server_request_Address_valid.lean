@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_request_Address
-public import FictionetEngineDhcp.Groups.server_request_Octets
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,14 +28,5 @@ def server.request.Address.valid
   | server.request.Address.Absent => ok none
   | server.request.Address.Invalid => ok none
   | server.request.Address.Valid a => ok (some a)
-
-/-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Request}::request_address]:
-    Source: 'engines/dhcp/src/server/request.rs'
-    Visibility: public -/
-def server.request.Request.request_address
-  (self : server.request.Request) : Result (Option Std.U32) := do
-  if self.header.ciaddr != 0#u32
-  then ok (some self.header.ciaddr)
-  else server.request.Address.valid self.requested
 
 end fictionet_engine_dhcp

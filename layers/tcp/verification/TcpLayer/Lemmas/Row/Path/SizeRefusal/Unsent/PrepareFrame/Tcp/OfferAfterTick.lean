@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Tcp.OfferReset
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Row.plan_row
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Row.tick_if_not_deferred
 import FictionetLayerTcp.Groups.tick_if_not_deferred
+import FictionetLayerTcp.Groups.Tcp_offer_after_tick
 
 /-! # `Tcp::offer_after_tick` on two hosts whose tables differ in one row's path MSS
 

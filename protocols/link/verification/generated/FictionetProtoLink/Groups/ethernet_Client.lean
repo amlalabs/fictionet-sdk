@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.arp_ETHER_TYPE
 public import FictionetProtoLink.Groups.arp_BROADCAST
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

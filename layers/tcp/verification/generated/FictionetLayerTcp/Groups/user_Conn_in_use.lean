@@ -5,10 +5,8 @@ public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.user_Conn_receive_end
-@[expose] public section
+public import FictionetLayerTcp.Groups.user_Conn_receive_refusal
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -59,58 +57,5 @@ def user.Conn.in_use
     | conn.Reset.None => ok true
     | conn.Reset.Owed _ _ _ _ _ _ _ => ok false
   ok ((¬ b) || (¬ b1))
-
-/-- [fictionet_layer_tcp::stream::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::in_use]: loop 0:
-    Source: 'layers/tcp/src/stream.rs'
-    Visibility: public -/
-@[rust_loop]
-def stream.Tcp.in_use_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  (count : Std.Usize) («at» : Std.Usize) :
-  Result Bool
-  := do
-  if «at» < count
-  then
-    let o ←
-      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        t «at»
-    match o with
-    | none =>
-      let at1 ← «at» + 1#usize
-      stream.Tcp.in_use_loop memoryMemoryInst t count at1
-    | some row =>
-      let b ←
-        user.Conn.in_use
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
-      if b
-      then ok true
-      else
-        let at1 ← «at» + 1#usize
-        stream.Tcp.in_use_loop memoryMemoryInst t count at1
-  else ok false
-partial_fixpoint
-
-/-- [fictionet_layer_tcp::stream::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::in_use]:
-    Source: 'layers/tcp/src/stream.rs'
-    Visibility: public -/
-def stream.Tcp.in_use
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
-  Result Bool
-  := do
-  if self.owed_len > 0#usize
-  then ok true
-  else
-    let count ←
-      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-        self.rows
-    stream.Tcp.in_use_loop memoryMemoryInst self.rows count 0#usize
 
 end fictionet_layer_tcp

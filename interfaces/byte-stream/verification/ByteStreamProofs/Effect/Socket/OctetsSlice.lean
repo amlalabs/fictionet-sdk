@@ -1,6 +1,13 @@
 module
 
 public import ByteStreamProofs.Effect.Socket.ResultBind
+import all FictionetCore.Groups.byte_stream_octets_Octets_new
+import all FictionetCore.Groups.byte_stream_octets_Octets_part
+import all FictionetCore.Groups.piece_Piece
+import all FictionetCore.Groups.piece_Piece_len
+import all FictionetCore.Groups.piece_Piece_new
+import all FictionetCore.Groups.piece_Piece_skip
+import all FictionetCore.Groups.piece_Piece_truncate
 
 @[expose] public section
 

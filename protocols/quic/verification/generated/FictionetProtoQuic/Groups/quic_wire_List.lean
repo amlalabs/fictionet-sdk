@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoQuic.Groups.core_marker_PhantomData
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +37,7 @@ def quic.wire.List.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::clone::Clone for fictionet_proto_quic::quic::wire::List<T>}]
     Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.wire.List.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
   (quic.wire.List T) := {
   clone := quic.wire.List.Insts.CoreCloneClone.clone
@@ -47,58 +45,10 @@ def quic.wire.List.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::marker::Copy for fictionet_proto_quic::quic::wire::List<T>}]
     Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.wire.List.Insts.CoreMarkerCopy (T : Type _) : core.marker.Copy
   (quic.wire.List T) := {
   cloneInst := quic.wire.List.Insts.CoreCloneClone T
 }
-
-/-- [fictionet_proto_quic::quic::wire::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::wire::List<T>> for fictionet_proto_quic::quic::wire::List<T>}::eq]:
-    Source: 'protocols/quic/src/quic/wire.rs'
-    Visibility: public -/
-def quic.wire.List.Insts.CoreCmpPartialEqList.eq
-  {T : Type _} (self : quic.wire.List T) (other : quic.wire.List T) :
-  Result Bool
-  := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.span
-      other.span
-  if b
-  then ok (self.count = other.count)
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::wire::List<T>> for fictionet_proto_quic::quic::wire::List<T>}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
-def quic.wire.List.Insts.CoreCmpPartialEqList (T : Type _) : core.cmp.PartialEq
-  (quic.wire.List T) (quic.wire.List T) := {
-  eq := quic.wire.List.Insts.CoreCmpPartialEqList.eq
-}
-
-/-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::cmp::Eq for fictionet_proto_quic::quic::wire::List<T>}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
-@[reducible]
-impl_def quic.wire.List.Insts.CoreCmpEq (T : Type _) : core.cmp.Eq
-  (quic.wire.List T) := {
-  partialEqInst := quic.wire.List.Insts.CoreCmpPartialEqList T
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    (quic.wire.List.Insts.CoreCmpEq T)
-}
-
-/-- [fictionet_proto_quic::quic::wire::{fictionet_proto_quic::quic::wire::List<T>}::new]:
-    Source: 'protocols/quic/src/quic/wire.rs'
-    Visibility: public -/
-def quic.wire.List.new
-  (T : Type _) (span : fictionet_codec.parse.Span) (count : Std.Usize) :
-  Result (quic.wire.List T)
-  := do
-  ok { span, count, item := () }
-
-/-- [fictionet_proto_quic::quic::wire::{fictionet_proto_quic::quic::wire::List<T>}::EMPTY]
-    Source: 'protocols/quic/src/quic/wire.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def quic.wire.List.EMPTY (T : Type _) : Result (quic.wire.List T) :=
-  quic.wire.List.new T fictionet_codec.parse.Span.EMPTY 0#usize
 
 end fictionet_proto_quic

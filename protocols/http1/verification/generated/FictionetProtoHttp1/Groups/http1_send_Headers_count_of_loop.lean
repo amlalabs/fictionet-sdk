@@ -5,9 +5,7 @@ public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
-public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_Headers_value
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -51,33 +49,12 @@ partial_fixpoint
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::count_of]:
     Source: 'protocols/http1/src/http1/send.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def http1.send.Headers.count_of
   (self : http1.send.Headers) («name» : Slice Std.U8) :
   Result Std.Usize
   := do
   http1.send.Headers.count_of_loop self.bytes self.rows self.count self.section
     «name» 0#usize 0#usize
-
-/-- [fictionet_proto_http1::http1::send::response_dates]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.response_dates
-  (ctx : http1.send.ServerSendCtx) (h : http1.send.Headers) (status : Std.U16)
-  :
-  Result Bool
-  := do
-  let s ←
-    lift (Array.to_slice (Array.make 4#usize [ 68#u8, 97#u8, 116#u8, 101#u8 ]))
-  let dates ← http1.send.Headers.count_of h s
-  if ((ctx.has_clock && (status >= 200#u16)) && (status <= 499#u16)) && (dates
-    = 0#usize)
-  then ok false
-  else
-    if (¬ ctx.has_clock) && (dates != 0#usize)
-    then ok false
-    else
-      match ctx.clock_now with
-      | none => ok true
-      | some now => http1.send.dates_equal h now
 
 end fictionet_proto_http1

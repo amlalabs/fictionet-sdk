@@ -3,9 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoDns.Groups.dns_message_Record
-public import FictionetEngineDns.Groups.responder_Arenas
-public import FictionetEngineDns.Groups.responder_ZoneRow
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,25 +31,5 @@ def responder.write.EMPTY : fictionet_proto_dns.dns_message.Record :=
     ttl := 0#u32,
     data := fictionet_codec.parse.Span.EMPTY
   }
-
-/-- [fictionet_engine_dns::responder::write::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::row]:
-    Source: 'engines/dns/src/responder/write.rs' -/
-def responder.write.Server.row
-  {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
-  {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
-  {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
-  Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
-  Clause0_Sections)
-  (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
-  Clause0_Octets Clause0_Stage Clause0_Sections) (n : Std.Usize) :
-  Result fictionet_proto_dns.dns_message.Record
-  := do
-  let rows ←
-    MemoryInst.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref
-      self.arenas.sections
-  let i := Slice.len rows
-  if n < i
-  then Slice.index_usize rows n
-  else ok responder.write.EMPTY
 
 end fictionet_engine_dns

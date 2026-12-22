@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +44,7 @@ def sockets.tcp.TcpSockets.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}]
     Source: 'stack/src/sockets/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.tcp.TcpSockets.Insts.CoreCloneClone {TM : Type _} {Clause0_Entries
   : Type _} {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
   {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}

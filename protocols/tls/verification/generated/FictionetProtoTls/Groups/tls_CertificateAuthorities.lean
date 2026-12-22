@@ -2,15 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_list
-public import FictionetProtoTls.Groups.tls_write_list
-public import FictionetProtoTls.Groups.tls_vector_size
 public import FictionetProtoTls.Groups.tls_DistinguishedName
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +35,7 @@ def tls.CertificateAuthorities.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::CertificateAuthorities}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CertificateAuthorities.Insts.CoreCloneClone : core.clone.Clone
   tls.CertificateAuthorities := {
   clone := tls.CertificateAuthorities.Insts.CoreCloneClone.clone
@@ -50,7 +43,7 @@ def tls.CertificateAuthorities.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::CertificateAuthorities}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CertificateAuthorities.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateAuthorities := {
   cloneInst := tls.CertificateAuthorities.Insts.CoreCloneClone
@@ -58,102 +51,9 @@ def tls.CertificateAuthorities.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateAuthorities}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CertificateAuthorities.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.CertificateAuthorities := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CertificateAuthorities> for fictionet_proto_tls::tls::CertificateAuthorities}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateAuthorities.Insts.CoreCmpPartialEqCertificateAuthorities.eq
-  (self : tls.CertificateAuthorities) (other : tls.CertificateAuthorities) :
-  Result Bool
-  := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.authorities
-    other.authorities
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CertificateAuthorities> for fictionet_proto_tls::tls::CertificateAuthorities}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateAuthorities.Insts.CoreCmpPartialEqCertificateAuthorities :
-  core.cmp.PartialEq tls.CertificateAuthorities tls.CertificateAuthorities := {
-  eq :=
-    tls.CertificateAuthorities.Insts.CoreCmpPartialEqCertificateAuthorities.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::CertificateAuthorities}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateAuthorities.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.CertificateAuthorities) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::CertificateAuthorities}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateAuthorities.Insts.CoreCmpEq : core.cmp.Eq
-  tls.CertificateAuthorities := {
-  partialEqInst :=
-    tls.CertificateAuthorities.Insts.CoreCmpPartialEqCertificateAuthorities
-  assert_fields_are_eq :=
-    tls.CertificateAuthorities.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::CertificateAuthorities}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.CertificateAuthorities) : Result Std.Usize := do
-  tls.vector_size self.authorities.span 2#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::CertificateAuthorities}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.CertificateAuthorities) (bytes : Slice Std.U8)
-  (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_list_back) ←
-    tls.write_list tls.DistinguishedName.Insts.Fictionet_proto_tlsTlsWireWire
-      writer bytes self.authorities 2#usize 3#usize 65535#usize
-  let back :=
-    fun writer2 => { writer with out := (write_list_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::CertificateAuthorities}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.CertificateAuthorities tls.Error) ×
-    tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.read_list tls.DistinguishedName.Insts.Fictionet_proto_tlsTlsWireWire
-      reader 2#usize 3#usize 65535#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { authorities := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.CertificateAuthorities (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::CertificateAuthorities}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire :
-  tls.wire.Wire tls.CertificateAuthorities := {
-  read_from :=
-    tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to :=
-    tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

@@ -4,12 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
-public import FictionetProtoHpack.Groups.hpack_STATIC_ROWS
-public import FictionetProtoHpack.Groups.hpack_literal_value
-public import FictionetProtoHpack.Groups.hpack_Indexing_label
-public import FictionetProtoHpack.Groups.hpack_Name
-public import FictionetProtoHpack.Groups.hpack_Kind
-@[expose] public section
+public import FictionetProtoHpack.Groups.hpack_static_entry
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -51,43 +47,5 @@ def hpack.show_index
       fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
         (toStr "value")) place.at (fictionet_codec.view.Value.Text value)
     else ok view2
-
-/-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Representation, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Representations}::show]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def
-  hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : hpack.Representations) (found : hpack.Representation)
-  (place : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  match found with
-  | hpack.Representation.Indexed index =>
-    hpack.show_index fictionet_codecviewViewInst index true place view
-  | hpack.Representation.SizeUpdate size =>
-    let i ← core.convert.IntoFrom.into core.convert.FromU128U64 size
-    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
-      "table size update")) place.at (fictionet_codec.view.Value.Number i)
-  | hpack.Representation.Literal «name» value indexing =>
-    let view1 ←
-      fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        (toStr "literal field")) place.at
-    let s ← hpack.Indexing.label indexing
-    let view2 ←
-      fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-        (toStr "indexing")) place.at (fictionet_codec.view.Value.Word s)
-    let view3 ←
-      match «name» with
-      | hpack.Name.Index i =>
-        hpack.show_index fictionet_codecviewViewInst i false place view2
-      | hpack.Name.Literal n =>
-        hpack.show_literal fictionet_codecviewViewInst (toStr "name") n place
-          view2
-    let view4 ←
-      hpack.show_literal fictionet_codecviewViewInst (toStr "value") value
-        place view3
-    fictionet_codecviewViewInst.close view4
-  | hpack.Representation.End => ok view
 
 end fictionet_proto_hpack

@@ -1,9 +1,9 @@
 import FictionetLayerLinkCounted.Link_withdraw4_loop
-import FictionetLayerLinkCounted.nd_NO_DEST6
-import FictionetLayerLinkCounted.nd_Reach
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 import FictionetLayerLinkCounted.discovery_Link_remove_router_loop
+import FictionetLayerLinkCounted.nd_Nd_drop_router_loop
+import FictionetLayerLinkCounted.nd_cache_is_router_in_loop
 
 /-! # Work of ordinary address-table maintenance -/
 

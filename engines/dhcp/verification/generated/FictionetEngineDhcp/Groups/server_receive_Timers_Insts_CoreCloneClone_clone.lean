@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_receive_Timers
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def server.receive.Timers.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::receive::{impl core::clone::Clone for fictionet_engine_dhcp::server::receive::Timers}]
     Source: 'engines/dhcp/src/server/receive.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.receive.Timers.Insts.CoreCloneClone : core.clone.Clone
   server.receive.Timers := {
   clone := server.receive.Timers.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def server.receive.Timers.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::receive::{impl core::marker::Copy for fictionet_engine_dhcp::server::receive::Timers}]
     Source: 'engines/dhcp/src/server/receive.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.receive.Timers.Insts.CoreMarkerCopy : core.marker.Copy
   server.receive.Timers := {
   cloneInst := server.receive.Timers.Insts.CoreCloneClone

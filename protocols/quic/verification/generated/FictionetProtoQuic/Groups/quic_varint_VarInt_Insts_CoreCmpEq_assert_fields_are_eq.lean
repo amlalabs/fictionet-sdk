@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def quic.varint.VarInt.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::cmp::Eq for fictionet_proto_quic::quic::varint::VarInt}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def quic.varint.VarInt.Insts.CoreCmpEq : core.cmp.Eq quic.varint.VarInt := {
   partialEqInst := quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt
   assert_fields_are_eq :=

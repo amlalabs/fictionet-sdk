@@ -1,6 +1,10 @@
 module
 
 public import DomainNamesProofs.Effect.Quad
+import all FictionetProtoDomainNames.Groups.ServerName_Insts_Fictionet_proto_domain_namesServerNameView_name_type
+import all FictionetProtoDomainNames.Groups.ServerName_Insts_Fictionet_proto_domain_namesServerNameView_payload
+import all FictionetProtoDomainNames.Groups.sni_list_valid_loop_body
+import all FictionetProtoDomainNames.Groups.sni_payload_valid
 
 @[expose] public section
 
@@ -53,11 +57,11 @@ theorem sniBitmap_set (seen : Array Bool 256#usize) (kind : U8) :
 
 theorem server_name_type_effect (n : fictionet_proto_domain_names.ServerName) :
     fictionet_proto_domain_names.ServerName.Insts.Fictionet_proto_domain_namesServerNameView.name_type n =
-      ok n.name_type := rfl
+      ok n.name_type := by rfl
 
 theorem server_payload_effect (n : fictionet_proto_domain_names.ServerName) :
     fictionet_proto_domain_names.ServerName.Insts.Fictionet_proto_domain_namesServerNameView.payload n =
-      ok n.payload := rfl
+      ok n.payload := by rfl
 
 theorem sni_payload_valid_effect (kind : U8) (payload : Slice U8) :
     fictionet_proto_domain_names.sni_payload_valid kind payload =

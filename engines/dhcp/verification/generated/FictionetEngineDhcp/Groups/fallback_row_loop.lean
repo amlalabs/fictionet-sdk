@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,28 +43,5 @@ def fallback_row
   (fallback : Slice Parameter) (code : Std.U8) : Result Std.Usize := do
   let count := Slice.len fallback
   fallback_row_loop fallback code count count 0#usize
-
-/-- [fictionet_engine_dhcp::first_mask]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def first_mask (fallback : Slice Parameter) : Result (Option Std.U32) := do
-  let row ← fallback_row fallback 1#u8
-  let i := Slice.len fallback
-  if row >= i
-  then ok none
-  else
-    let p ← Slice.index_usize fallback row
-    match p.value with
-    | Value.Addr mask => ok (some mask)
-    | Value.Addrs _ => ok none
-    | Value.AddrPairs _ => ok none
-    | Value.I32 _ => ok none
-    | Value.U32 _ => ok none
-    | Value.U16 _ => ok none
-    | Value.U8 _ => ok none
-    | Value.Flag _ => ok none
-    | Value.Text _ => ok none
-    | Value.Opaque _ => ok none
-    | Value.U16s _ => ok none
-    | Value.NodeType _ => ok none
 
 end fictionet_engine_dhcp

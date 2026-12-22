@@ -3,10 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Param
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_budget_count_subnets_loop
-public import FictionetEngineDhcp.Groups.server_budget_count_classes_loop
-public import FictionetEngineDhcp.Groups.server_budget_count_clients_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,21 +42,9 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::count_explicit]:
     Source: 'engines/dhcp/src/server/budget.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.budget.count_explicit
   (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do
   server.budget.count_explicit_loop config.explicit code 0#usize 0#usize
-
-/-- [fictionet_engine_dhcp::server::budget::count_all]:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
-def server.budget.count_all
-  (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do
-  let i ← server.budget.count_explicit config code
-  let i1 ← server.budget.count_clients config code
-  let i2 ← i + i1
-  let i3 ← server.budget.count_classes config code
-  let i4 ← i2 + i3
-  let i5 ← server.budget.count_subnets config code
-  i4 + i5
 
 end fictionet_engine_dhcp

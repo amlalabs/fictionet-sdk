@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Holds
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ def Udp.Insts.Fictionet_coreLayerHoldsTuple.release
 
 /-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Udp.Insts.Fictionet_coreLayerHoldsTuple {M : Type _} {Clause0_Meta :
   Type _} {Clause0_Payload : Type _} {Clause0_Rows : Type _} {Clause0_Addresses
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload

@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import all FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 
 /-! # `Settings::DEFAULT`, the one place proofs read it
 

@@ -7,7 +7,7 @@ public import FictionetProtoDns.Groups.dns_message_Caa
 public import FictionetProtoDns.Groups.dns_message_Nxt
 public import FictionetProtoDns.Groups.dns_message_TsigPart
 public import FictionetProtoDns.Groups.dns_message_SvcParams
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

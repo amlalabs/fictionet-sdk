@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.core_marker_PhantomData
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +38,7 @@ def emit.PutUint.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutUint<E, N>}]
     Source: 'base/codec/src/emit.rs' -/
-@[reducible]
+@[expose, reducible]
 def emit.PutUint.Insts.CoreCloneClone (E : Type _) (N : Std.Usize) :
   core.clone.Clone (emit.PutUint E N) := {
   clone := emit.PutUint.Insts.CoreCloneClone.clone
@@ -46,27 +46,10 @@ def emit.PutUint.Insts.CoreCloneClone (E : Type _) (N : Std.Usize) :
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutUint<E, N>}]
     Source: 'base/codec/src/emit.rs' -/
-@[reducible]
+@[expose, reducible]
 def emit.PutUint.Insts.CoreMarkerCopy (E : Type _) (N : Std.Usize) :
   core.marker.Copy (emit.PutUint E N) := {
   cloneInst := emit.PutUint.Insts.CoreCloneClone E N
 }
-
-/-- [fictionet_codec::emit::{fictionet_codec::emit::PutUint<E, N>}::WIDTH]
-    Source: 'base/codec/src/emit.rs' -/
-@[global_simps, irreducible]
-def emit.PutUint.WIDTH (E : Type _) (N : Std.Usize) : Result Unit := do
-  massert (N >= 1#usize)
-  massert (N <= 8#usize)
-
-/-- [fictionet_codec::emit::{fictionet_codec::emit::PutUint<E, N>}::new]:
-    Source: 'base/codec/src/emit.rs'
-    Visibility: public -/
-def emit.PutUint.new
-  (E : Type _) (N : Std.Usize) (value : Std.U64) :
-  Result (emit.PutUint E N)
-  := do
-  emit.PutUint.WIDTH E N
-  ok { value, «at» := 0#u8, order := () }
 
 end fictionet_codec

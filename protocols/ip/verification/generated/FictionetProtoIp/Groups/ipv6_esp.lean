@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_ESP
 public import FictionetProtoIp.Groups.ipv6_Error
 public import FictionetProtoIp.Groups.ipv6_Tail
-public import FictionetProtoIp.Groups.ipv6_octet
+public import FictionetProtoIp.Groups.ipv6_be32
 public import FictionetProtoIp.Groups.ipv6_Step
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,6 +2,9 @@ module
 
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import Library
+public import FictionetLayerTcp.Groups.output_Conn_plan_owed
+public import FictionetLayerTcp.Groups.output_Conn_plan_resend
+import all FictionetLayerTcp.Groups.output_Conn_plan_owed
 
 @[expose] public section
 

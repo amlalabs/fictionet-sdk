@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Incarnation_EMPTY
+import all FictionetLayerTcp.Groups.conn_Incarnation_EMPTY
 
 /-! # `Incarnation::EMPTY`, the one place proofs read it
 

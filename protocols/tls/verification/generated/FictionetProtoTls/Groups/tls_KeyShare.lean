@@ -2,17 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_number_loop
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_nonempty
-public import FictionetProtoTls.Groups.tls_write_nonempty
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,250 +35,23 @@ def tls.KeyShare.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::KeyShare}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.KeyShare.Insts.CoreCloneClone : core.clone.Clone tls.KeyShare := {
   clone := tls.KeyShare.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::KeyShare}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.KeyShare.Insts.CoreMarkerCopy : core.marker.Copy tls.KeyShare := {
   cloneInst := tls.KeyShare.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::KeyShare}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.KeyShare.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.KeyShare := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::KeyShare> for fictionet_proto_tls::tls::KeyShare}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShare.Insts.CoreCmpPartialEqKeyShare.eq
-  (self : tls.KeyShare) (other : tls.KeyShare) : Result Bool := do
-  if self.group = other.group
-  then
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.key_exchange
-      other.key_exchange
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::KeyShare> for fictionet_proto_tls::tls::KeyShare}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShare.Insts.CoreCmpPartialEqKeyShare : core.cmp.PartialEq
-  tls.KeyShare tls.KeyShare := {
-  eq := tls.KeyShare.Insts.CoreCmpPartialEqKeyShare.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::KeyShare}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShare.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.KeyShare) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::KeyShare}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShare.Insts.CoreCmpEq : core.cmp.Eq tls.KeyShare := {
-  partialEqInst := tls.KeyShare.Insts.CoreCmpPartialEqKeyShare
-  assert_fields_are_eq := tls.KeyShare.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::KeyShare}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.KeyShare) : Result Std.Usize := do
-  let i ← tls.vector_size self.key_exchange 2#usize
-  2#usize + i
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::KeyShare}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.KeyShare) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let i ← lift (core.convert.num.FromU64U16.from self.group)
-  let (r, writer1, number_back) ← tls.wire.Writer.number writer i 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, writer2, write_nonempty_back) ←
-      tls.write_nonempty writer1 bytes self.key_exchange 2#usize
-    let back :=
-      fun writer3 =>
-        {
-          writer
-            with
-            out :=
-              (number_back
-                { writer1 with out := (write_nonempty_back writer3).out }).out
-        }
-    ok (r1, writer2, back)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    let back := fun writer2 => { writer with out := (number_back writer2).out }
-    ok (r1, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::KeyShare}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.KeyShare tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ← tls.wire.Reader.u16 reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ← tls.read_nonempty reader1 2#usize
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { group := val, key_exchange := val1 },
-        reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          tls.KeyShare (core.convert.FromSame tls.Error) residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.KeyShare (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::KeyShare}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.KeyShare := {
-  read_from := tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.size
-}
-
-/-- [fictionet_proto_tls::tls::KeyShares]
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-structure tls.KeyShares where
-  shares : tls.wire.List tls.KeyShare
-
-/-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::KeyShares}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShares.Insts.CoreCloneClone.clone
-  (self : tls.KeyShares) : Result tls.KeyShares := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::KeyShares}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShares.Insts.CoreCloneClone : core.clone.Clone tls.KeyShares := {
-  clone := tls.KeyShares.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::KeyShares}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShares.Insts.CoreMarkerCopy : core.marker.Copy tls.KeyShares := {
-  cloneInst := tls.KeyShares.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::KeyShares}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShares.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq tls.KeyShares := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::KeyShares> for fictionet_proto_tls::tls::KeyShares}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShares.Insts.CoreCmpPartialEqKeyShares.eq
-  (self : tls.KeyShares) (other : tls.KeyShares) : Result Bool := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.shares other.shares
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::KeyShares> for fictionet_proto_tls::tls::KeyShares}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShares.Insts.CoreCmpPartialEqKeyShares : core.cmp.PartialEq
-  tls.KeyShares tls.KeyShares := {
-  eq := tls.KeyShares.Insts.CoreCmpPartialEqKeyShares.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::KeyShares}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShares.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.KeyShares) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::KeyShares}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShares.Insts.CoreCmpEq : core.cmp.Eq tls.KeyShares := {
-  partialEqInst := tls.KeyShares.Insts.CoreCmpPartialEqKeyShares
-  assert_fields_are_eq := tls.KeyShares.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::KeyShares}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.KeyShares) : Result Std.Usize := do
-  tls.vector_size self.shares.span 2#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::KeyShares}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.KeyShares) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, list_back) ←
-    tls.wire.Writer.list tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire
-      writer bytes self.shares 2#usize
-  let back := fun writer2 => { writer with out := (list_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::KeyShares}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.KeyShares tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.wire.Reader.list tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire
-      reader 2#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { shares := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.KeyShares (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::KeyShares}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.KeyShares := {
-  read_from := tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollNativeOwedPrepareQueue
 import StackProofs.Top.Glue.PollNativeOwedPreparedPlan
 import FictionetStack.Groups.tx_LowerStep_frame_len
+import FictionetStack.Groups.iface_egress_InterfaceOf_lower_send
+import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 
 /-! A denied lower device loan returns the actual prepared IP queue. -/
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,92 +41,23 @@ def keys.Error.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Error}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Error.Insts.CoreCloneClone : core.clone.Clone keys.Error := {
   clone := keys.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Error}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Error.Insts.CoreMarkerCopy : core.marker.Copy keys.Error := {
   cloneInst := keys.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::Error}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.Error := {
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Error}::eq]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Error.Insts.CoreCmpPartialEqError.eq
-  (self : keys.Error) (other : keys.Error) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | keys.Error.Der __self_0 =>
-      match other with
-      | keys.Error.Der __arg1_0 =>
-        fictionet_proto_asn1.asn1.Error.Insts.CoreCmpPartialEqError.eq __self_0
-          __arg1_0
-      | keys.Error.Shape => ok true
-      | keys.Error.Version => ok true
-      | keys.Error.Algorithm => ok true
-      | keys.Error.Length => ok true
-      | keys.Error.Integer => ok true
-      | keys.Error.Bits => ok true
-    | keys.Error.Shape => ok true
-    | keys.Error.Version => ok true
-    | keys.Error.Algorithm => ok true
-    | keys.Error.Length => ok true
-    | keys.Error.Integer => ok true
-    | keys.Error.Bits => ok true
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-impl_def keys.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq keys.Error
-  keys.Error := {
-  eq := keys.Error.Insts.CoreCmpPartialEqError.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    keys.Error.Insts.CoreCmpPartialEqError
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Error}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Error.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : keys.Error) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Error.Insts.CoreCmpEq : core.cmp.Eq keys.Error := {
-  partialEqInst := keys.Error.Insts.CoreCmpPartialEqError
-  assert_fields_are_eq := keys.Error.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_keys::keys::Error}::from]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Error.Insts.CoreConvertFromError.from
-  (error : fictionet_proto_asn1.asn1.Error) : Result keys.Error := do
-  ok (keys.Error.Der error)
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Error.Insts.CoreConvertFromError : core.convert.From keys.Error
-  fictionet_proto_asn1.asn1.Error := {
-  «from» := keys.Error.Insts.CoreConvertFromError.from
 }
 
 end fictionet_proto_keys

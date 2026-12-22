@@ -2,18 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
-public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetStack.Groups.time_Instant
-public import FictionetStack.Groups.iface_egress_lent
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.tx_IpPlan
-public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -67,47 +62,5 @@ def tx.Stack.emit_udp_ip
     ok ({ self with ip := i1, turn := fictionet_core.layer.Turn.First }, udp1,
       out2)
   else ok ({ self with turn := fictionet_core.layer.Turn.First }, udp, out)
-
-/-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::send_udp_ip]:
-    Source: 'stack/src/iface/egress.rs' -/
-def iface.egress.InterfaceOf.send_udp_ip
-  {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
-  {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}
-  {Clause1_Clause0_Rows : Type _} {Clause1_Clause0_Owed : Type _}
-  {Clause2_Entries : Type _} {Clause2_Clause0_Meta : Type _}
-  {Clause2_Clause0_Payload : Type _} {Clause2_Clause0_Rows : Type _}
-  {Clause2_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (deviceDeviceInst : device.Device D) (socketsTcpMemoryInst :
-  sockets.TcpMemory TM Clause1_Entries Clause1_Clause0_Buffer
-  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed)
-  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
-  Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
-  Clause2_Clause0_Addresses) (stack : Stack R MB)
-  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
-  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
-  Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
-  Clause2_Clause0_Rows Clause2_Clause0_Addresses) (plan : tx.IpPlan)
-  (timestamp : time.Instant) (device : D) :
-  Result (Bool × (Stack R MB) × (sockets.SocketSet TM UM Clause1_Entries
-    Clause1_Clause0_Buffer Clause1_Clause0_Runs Clause1_Clause0_Rows
-    Clause1_Clause0_Owed Clause2_Entries Clause2_Clause0_Meta
-    Clause2_Clause0_Payload Clause2_Clause0_Rows Clause2_Clause0_Addresses) ×
-    D)
-  := do
-  let (o, lent_back) ←
-    iface.egress.lent deviceDeviceInst device timestamp plan.total
-  match o with
-  | none =>
-    let device1 := lent_back none
-    ok (false, stack, socket_set, device1)
-  | some buf =>
-    let (stack1, u, buf1) ←
-      tx.Stack.emit_udp_ip
-        socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst stack
-        socket_set.udp.udp plan buf
-    let device1 := lent_back (some buf1)
-    let device2 ← deviceDeviceInst.send device1
-    ok (true, stack1,
-      { socket_set with udp := { socket_set.udp with udp := u } }, device2)
 
 end fictionet_stack

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Seq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,46 +41,5 @@ def parse.Seq.Insts.Fictionet_codecParseBytewise.full
       if self.on_second
       then BytewiseInst1.full self.second
       else BytewiseInst.full self.first
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Seq<A, B>}::byte]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.Seq.Insts.Fictionet_codecParseBytewise.byte
-  {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
-  {Clause2_Out : Type _} {Clause2_Error : Type _} (ParseInst : parse.Parse A
-  Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise A) (ParseInst1 :
-  parse.Parse B Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B)
-  (self : parse.Seq A B) (byte : Std.U8) :
-  Result (parse.Seq A B)
-  := do
-  let b ←
-    parse.Seq.Insts.Fictionet_codecParseBytewise.full ParseInst BytewiseInst
-      ParseInst1 BytewiseInst1 self
-  if b
-  then ok self
-  else
-    if self.on_second
-    then
-      let t ← BytewiseInst1.byte self.second byte
-      ok { self with second := t }
-    else
-      let t ← BytewiseInst.byte self.first byte
-      ok { self with first := t }
-
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'base/codec/src/parse.rs' -/
-@[reducible]
-def parse.Seq.Insts.Fictionet_codecParseBytewise {A : Type _} {B : Type _}
-  {Clause0_Out : Type _} {Clause0_Error : Type _} {Clause2_Out : Type _}
-  {Clause2_Error : Type _} (ParseInst : parse.Parse A Clause0_Out
-  Clause0_Error) (BytewiseInst : parse.Bytewise A) (ParseInst1 : parse.Parse B
-  Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B) :
-  parse.Bytewise (parse.Seq A B) := {
-  full := parse.Seq.Insts.Fictionet_codecParseBytewise.full ParseInst
-    BytewiseInst ParseInst1 BytewiseInst1
-  byte := parse.Seq.Insts.Fictionet_codecParseBytewise.byte ParseInst
-    BytewiseInst ParseInst1 BytewiseInst1
-  run := parse.Bytewise.run.default
-}
 
 end fictionet_codec

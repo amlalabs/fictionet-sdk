@@ -2,15 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_CUT
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_fits
-public import FictionetProtoSsh.Groups.ssh_put
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,7 +38,7 @@ def ssh_connection.ExtendedData.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::ExtendedData}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.ExtendedData.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.ExtendedData := {
   clone := ssh_connection.ExtendedData.Insts.CoreCloneClone.clone
@@ -54,7 +46,7 @@ def ssh_connection.ExtendedData.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::ExtendedData}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.ExtendedData.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.ExtendedData := {
   cloneInst := ssh_connection.ExtendedData.Insts.CoreCloneClone
@@ -62,140 +54,9 @@ def ssh_connection.ExtendedData.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ExtendedData}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.ExtendedData.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.ExtendedData := {
 }
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ExtendedData> for fictionet_proto_ssh::ssh_connection::ExtendedData}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ExtendedData.Insts.CoreCmpPartialEqExtendedData.eq
-  (self : ssh_connection.ExtendedData) (other : ssh_connection.ExtendedData) :
-  Result Bool
-  := do
-  if self.recipient = other.recipient
-  then
-    if self.kind = other.kind
-    then
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data
-        other.data
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ExtendedData> for fictionet_proto_ssh::ssh_connection::ExtendedData}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-impl_def ssh_connection.ExtendedData.Insts.CoreCmpPartialEqExtendedData :
-  core.cmp.PartialEq ssh_connection.ExtendedData ssh_connection.ExtendedData
-  := {
-  eq := ssh_connection.ExtendedData.Insts.CoreCmpPartialEqExtendedData.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_connection.ExtendedData.Insts.CoreCmpPartialEqExtendedData
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ExtendedData}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ExtendedData.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_connection.ExtendedData) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ExtendedData}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ExtendedData.Insts.CoreCmpEq : core.cmp.Eq
-  ssh_connection.ExtendedData := {
-  partialEqInst :=
-    ssh_connection.ExtendedData.Insts.CoreCmpPartialEqExtendedData
-  assert_fields_are_eq :=
-    ssh_connection.ExtendedData.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExtendedData}::parse]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ExtendedData.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh_connection.ExtendedData × Std.Usize)
-    ssh.Error)
-  := do
-  let r ← ssh.uint32 source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (recipient, at1) := val
-    let r1 ← ssh.uint32 source at1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (kind, at2) := val1
-      let r2 ← ssh.field source at2 ssh.Content.Binary
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let (data, at3) := val2
-        let i ← fictionet_codec.parse.Span.len data
-        let i1 ← lift (core.num.Usize.saturating_add i 13#usize)
-        let r3 ← ssh.fits i1
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok ({ recipient, kind, data }, at3))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (ssh_connection.ExtendedData × Std.Usize) (core.convert.FromSame
-            ssh.Error) residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (ssh_connection.ExtendedData × Std.Usize) (core.convert.FromSame
-          ssh.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh_connection.ExtendedData × Std.Usize) (core.convert.FromSame
-        ssh.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh_connection.ExtendedData × Std.Usize) (core.convert.FromSame
-      ssh.Error) residual
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExtendedData}::write]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ExtendedData.write
-  (self : ssh_connection.ExtendedData) (input : Slice Std.U8)
-  (out : Slice Std.U8) («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let i ← fictionet_codec.parse.Span.len self.data
-  let i1 ← lift (core.num.Usize.saturating_add i 13#usize)
-  let r ← ssh.fits i1
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, out1) ← ssh.put_uint32 out «at» self.recipient
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (r2, out2) ← ssh.put_uint32 out1 val self.kind
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        ssh.put_field input self.data out2 val1 ssh.Content.Binary
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame ssh.Error) residual
-        ok (r3, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame ssh.Error) residual
-      ok (r2, out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

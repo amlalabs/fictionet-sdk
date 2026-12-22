@@ -3,12 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
-public import FictionetCodec.Groups.view_Name
-public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
-public import FictionetProtoHpack.Groups.hpack_Literal
-public import FictionetProtoHpack.Groups.hpack_TextState
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,38 +34,5 @@ def hpack.literal_value
     if huffman
     then ok (fictionet_codec.view.Value.Bytes bytes)
     else ok (fictionet_codec.view.Value.Text bytes)
-
-/-- [fictionet_proto_hpack::hpack::show_literal]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
-def hpack.show_literal
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  («name» : Str) (literal : hpack.Literal)
-  (place : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  let span ← fictionet_codec.view.Place.span place literal.value
-  let view1 ←
-    fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-      «name») span
-  let view2 ←
-    fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-      (toStr "huffman")) span (fictionet_codec.view.Value.Flag literal.huffman)
-  let v ← hpack.literal_value span place.input literal.huffman
-  let view3 ←
-    fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-      (toStr "text")) span v
-  fictionet_codecviewViewInst.close view3
-
-/-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}::show]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : hpack.LiteralParser) (found : hpack.Literal)
-  (place : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  hpack.show_literal fictionet_codecviewViewInst (toStr "string") found place
-    view
 
 end fictionet_proto_hpack

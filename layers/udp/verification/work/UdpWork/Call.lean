@@ -4,6 +4,7 @@ import UdpWork.SendCall
 import UdpWork.Rows
 import UdpWork.Revoke
 import FictionetLayerUdpCounted.Udp_end_bootstrap
+import FictionetLayerUdpCounted.Udp_call
 
 /-! # The work of `call`: one request of the socket API
 

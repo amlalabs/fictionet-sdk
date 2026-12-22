@@ -5,7 +5,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints
 public import FictionetInterfaceDatagrams.Groups.DatagramSource
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -61,7 +61,7 @@ def Datagram.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Datagram<P>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Datagram.Insts.CoreCloneClone {P : Type _} (coremarkerCopyInst :
   core.marker.Copy P) : core.clone.Clone (Datagram P) := {
   clone := Datagram.Insts.CoreCloneClone.clone coremarkerCopyInst
@@ -69,66 +69,10 @@ def Datagram.Insts.CoreCloneClone {P : Type _} (coremarkerCopyInst :
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Datagram<P>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Datagram.Insts.CoreMarkerCopy {P : Type _} (coremarkerCopyInst :
   core.marker.Copy P) : core.marker.Copy (Datagram P) := {
   cloneInst := Datagram.Insts.CoreCloneClone coremarkerCopyInst
-}
-
-/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::DatagramDelivery}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def DatagramDelivery.Insts.CoreCloneClone.clone
-  (self : DatagramDelivery) : Result DatagramDelivery := do
-  ok self
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::DatagramDelivery}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
-def DatagramDelivery.Insts.CoreCloneClone : core.clone.Clone DatagramDelivery
-  := {
-  clone := DatagramDelivery.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::DatagramDelivery}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
-def DatagramDelivery.Insts.CoreMarkerCopy : core.marker.Copy DatagramDelivery
-  := {
-  cloneInst := DatagramDelivery.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::StructuralPartialEq for fictionet_interface_datagrams::DatagramDelivery}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
-def DatagramDelivery.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq DatagramDelivery := {
-}
-
-/-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::DatagramDelivery> for fictionet_interface_datagrams::DatagramDelivery}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def DatagramDelivery.Insts.CoreCmpPartialEqDatagramDelivery.eq
-  (self : DatagramDelivery) (other : DatagramDelivery) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::DatagramDelivery> for fictionet_interface_datagrams::DatagramDelivery}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
-def DatagramDelivery.Insts.CoreCmpPartialEqDatagramDelivery :
-  core.cmp.PartialEq DatagramDelivery DatagramDelivery := {
-  eq := DatagramDelivery.Insts.CoreCmpPartialEqDatagramDelivery.eq
-}
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::DatagramDelivery}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
-@[reducible]
-impl_def DatagramDelivery.Insts.CoreCmpEq : core.cmp.Eq DatagramDelivery := {
-  partialEqInst := DatagramDelivery.Insts.CoreCmpPartialEqDatagramDelivery
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    DatagramDelivery.Insts.CoreCmpEq
 }
 
 end fictionet_interface_datagrams

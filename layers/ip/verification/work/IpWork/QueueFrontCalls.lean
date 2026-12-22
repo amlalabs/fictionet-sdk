@@ -1,6 +1,7 @@
 import IpWork.Loops.QueueFront
 import IpWork.ReadV6Helpers
 import FictionetLayerIpCounted.Host_tick
+import FictionetLayerIpCounted.Host_settle_owed
 
 /-! # Composition of queue scan work from the fixed reader bound -/
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_Encode
 public import FictionetProtoHuffman.Groups.huffman_Encode_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Encode<'a>}]
     Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
+@[expose, reducible]
 def huffman.Encode.Insts.CoreCloneClone : core.clone.Clone huffman.Encode := {
   clone := huffman.Encode.Insts.CoreCloneClone.clone
 }

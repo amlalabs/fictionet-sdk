@@ -2,15 +2,14 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.Observation
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_within
-public import FictionetEngineDhcp.Groups.Client_output_room
-public import FictionetEngineDhcp.Groups.Client_fire_ordinary
-public import FictionetEngineDhcp.Groups.Client_answer
-@[expose] public section
+public import FictionetEngineDhcp.Groups.Client_room
+public import FictionetEngineDhcp.Groups.Client_pump_loop
+public import FictionetEngineDhcp.Groups.Client_input
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -61,32 +60,5 @@ def Client.receive
       ok (none, self2)
     else ok (some message, self)
   else ok (some message, self)
-
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::receive_step]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def Client.receive_step
-  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
-  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
-  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
-  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch) (EntropyInst : Entropy E)
-  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (entropy : E) (message : Received B) :
-  Result ((Observation B) × (Client B M Clause2_Values Clause2_Defaults
-    Clause2_Vendors Clause2_Scratch OFFERS OUT))
-  := do
-  let b ←
-    Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-      self
-  if b
-  then
-    let (o, self1) ←
-      Client.receive coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-        EntropyInst self entropy message
-    match o with
-    | none => ok (Observation.Consumed, self1)
-    | some _ => ok (Observation.Blocked o, self1)
-  else ok (Observation.Refused, self)
 
 end fictionet_engine_dhcp

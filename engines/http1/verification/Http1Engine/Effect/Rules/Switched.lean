@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Rules.RemoveOldest
+import all FictionetEngineHttp1.Groups.connection_Rules_switched
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.switched` -/

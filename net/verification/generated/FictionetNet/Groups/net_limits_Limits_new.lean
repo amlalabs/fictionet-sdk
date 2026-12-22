@@ -6,8 +6,7 @@ public import FictionetLayerTcp.Groups.memory_EARLY_RUNS
 public import FictionetLayerTcp.Groups.memory_runs_for
 public import FictionetLayerUdp.Groups.MIN_RECEIVE_BUFFER
 public import FictionetNet.Groups.net_limits_Limits
-public import FictionetNet.Groups.net_config_Config
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,14 +46,5 @@ def net.limits.Limits.new : Result net.limits.Limits := do
           payload_bytes := fictionet_layer_udp.MIN_RECEIVE_BUFFER
         }
     }
-
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<false, 7172usize, 6000usize>}::new]:
-    Source: 'net/src/net/builder.rs' -/
-def net.builder.BuilderFalse71726000.new
-  (config : net.config.Config) :
-  Result (net.builder.Builder false 7172#usize 6000#usize)
-  := do
-  let l ← net.limits.Limits.new
-  ok { config, limits := l }
 
 end fictionet_net

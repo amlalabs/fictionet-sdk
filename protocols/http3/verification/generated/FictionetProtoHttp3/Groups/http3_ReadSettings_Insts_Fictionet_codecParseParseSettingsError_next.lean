@@ -4,11 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_SettingList
-public import FictionetProtoHttp3.Groups.http3_SettingItems
+public import FictionetProtoHttp3.Groups.http3_Settings
+public import FictionetProtoHttp3.Groups.http3_ReadSettings
+public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_show
 public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_reset
 public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +40,7 @@ def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.next
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Settings, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadSettings}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError :
   fictionet_codec.parse.Parse http3.ReadSettings http3.Settings http3.Error
   := {

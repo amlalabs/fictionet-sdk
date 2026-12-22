@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoHttp3.Groups.http3_FrameHeader_EMPTY
-public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
-@[expose] public section
+public import FictionetProtoHttp3.Groups.http3_Payload
+public import FictionetProtoHttp3.Groups.http3_Frame
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

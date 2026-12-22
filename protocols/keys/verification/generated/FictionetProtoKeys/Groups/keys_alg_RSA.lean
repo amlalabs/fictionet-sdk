@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
+public import FictionetProtoKeys.Groups.keys_Kind_Insts_CoreCmpPartialEqKind_eq
 public import FictionetProtoKeys.Groups.keys_Frame
 public import FictionetProtoKeys.Groups.keys_RsaPhase
-public import FictionetProtoKeys.Groups.keys_RsaPublic_tag
-public import FictionetProtoKeys.Groups.keys_oid_step
-@[expose] public section
+public import FictionetProtoKeys.Groups.keys_Get_public_key_byte
+public import FictionetProtoKeys.Groups.keys_Frame_advance_byte
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

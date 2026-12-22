@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Nagle
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def conn.Nagle.Insts.CoreCmpPartialEqNagle.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Nagle> for fictionet_layer_tcp::conn::Nagle}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Nagle.Insts.CoreCmpPartialEqNagle : core.cmp.PartialEq conn.Nagle
   conn.Nagle := {
   eq := conn.Nagle.Insts.CoreCmpPartialEqNagle.eq

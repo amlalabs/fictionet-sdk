@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def responder.read.Asked.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dns::responder::read::{impl core::clone::Clone for fictionet_engine_dns::responder::read::Asked}]
     Source: 'engines/dns/src/responder/read.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.read.Asked.Insts.CoreCloneClone : core.clone.Clone
   responder.read.Asked := {
   clone := responder.read.Asked.Insts.CoreCloneClone.clone
@@ -43,7 +43,7 @@ def responder.read.Asked.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dns::responder::read::{impl core::marker::Copy for fictionet_engine_dns::responder::read::Asked}]
     Source: 'engines/dns/src/responder/read.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.read.Asked.Insts.CoreMarkerCopy : core.marker.Copy
   responder.read.Asked := {
   cloneInst := responder.read.Asked.Insts.CoreCloneClone

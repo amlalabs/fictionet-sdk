@@ -1,6 +1,8 @@
 import FictionetEngineDhcp.Groups.Received
 import DhcpEngine.Effect.Result
 import DhcpEngine.Record.Build
+import FictionetEngineDhcp.Groups.Received_impl_payload
+import FictionetEngineDhcp.Groups.Received_new
 
 /-! # `Received::new`, the one place proofs read it
 

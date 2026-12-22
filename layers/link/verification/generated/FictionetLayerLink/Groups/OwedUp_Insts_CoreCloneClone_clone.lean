@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.OwedUp
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +27,14 @@ def OwedUp.Insts.CoreCloneClone.clone (self : OwedUp) : Result OwedUp := do
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::OwedUp}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def OwedUp.Insts.CoreCloneClone : core.clone.Clone OwedUp := {
   clone := OwedUp.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::marker::Copy for fictionet_layer_link::OwedUp}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def OwedUp.Insts.CoreMarkerCopy : core.marker.Copy OwedUp := {
   cloneInst := OwedUp.Insts.CoreCloneClone
 }

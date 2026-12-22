@@ -1,5 +1,6 @@
 import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.flight_Flight_has_retry
+import FictionetLayerTcpCounted.arrive_Conn_update_window_scaled
 
 /-! # What `arrive.Conn.update_window_scaled` keeps of the row's tables -/
 

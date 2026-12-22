@@ -3,6 +3,8 @@ module
 public import FictionetProtoJson.Groups.parse_byte
 public import JsonProofs.Record.Common
 import all FictionetProtoJson.Groups.parse_byte
+public import FictionetProtoJson.Groups.parse_skip_loop
+import all FictionetProtoJson.Groups.parse_skip_loop
 
 @[expose] public section
 

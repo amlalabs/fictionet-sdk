@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Placed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def reasm.Placed.Insts.CoreCmpPartialEqPlaced.eq
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Placed> for fictionet_layer_ip::reasm::Placed}]
     Source: 'layers/ip/src/reasm.rs' -/
-@[reducible]
+@[expose, reducible]
 def reasm.Placed.Insts.CoreCmpPartialEqPlaced : core.cmp.PartialEq reasm.Placed
   reasm.Placed := {
   eq := reasm.Placed.Insts.CoreCmpPartialEqPlaced.eq

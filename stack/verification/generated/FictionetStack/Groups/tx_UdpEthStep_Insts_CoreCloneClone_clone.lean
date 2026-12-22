@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.tx_UdpEthStep
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def tx.UdpEthStep.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::UdpEthStep}]
     Source: 'stack/src/tx.rs' -/
-@[reducible]
+@[expose, reducible]
 def tx.UdpEthStep.Insts.CoreCloneClone : core.clone.Clone tx.UdpEthStep := {
   clone := tx.UdpEthStep.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::UdpEthStep}]
     Source: 'stack/src/tx.rs' -/
-@[reducible]
+@[expose, reducible]
 def tx.UdpEthStep.Insts.CoreMarkerCopy : core.marker.Copy tx.UdpEthStep := {
   cloneInst := tx.UdpEthStep.Insts.CoreCloneClone
 }

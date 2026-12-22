@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoQuic.Groups.quic_route_Route
 public import FictionetProtoQuic.Groups.quic_route_At
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -84,55 +84,5 @@ def quic.route.ReadRoute.new
         «have» := 0#u8,
         out := none
       })
-
-/-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::finish]:
-    Source: 'protocols/quic/src/quic/route.rs' -/
-def quic.route.ReadRoute.finish
-  (self : quic.route.ReadRoute) : Result quic.route.ReadRoute := do
-  ok
-    {
-      self
-        with
-        «at» := quic.route.At.Done,
-        out :=
-          (some
-            (core.result.Result.Ok
-            (fictionet_codec.parse.Fed.Last
-            self.route)))
-    }
-
-/-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::after_destination]:
-    Source: 'protocols/quic/src/quic/route.rs' -/
-def quic.route.ReadRoute.after_destination
-  (self : quic.route.ReadRoute) : Result quic.route.ReadRoute := do
-  let i ← lift (self.route.first &&& 128#u8)
-  if i = 0#u8
-  then
-    quic.route.ReadRoute.finish
-      {
-        self
-          with
-          route :=
-            {
-              self.route
-                with
-                destination :=
-                  { self.route.destination with «end» := self.route.end }
-            }
-      }
-  else
-    ok
-      {
-        self
-          with
-          route :=
-            {
-              self.route
-                with
-                destination :=
-                  { self.route.destination with «end» := self.route.end }
-            },
-          «at» := quic.route.At.SourceLength
-      }
 
 end fictionet_proto_quic

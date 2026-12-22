@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_count_of
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,7 +35,7 @@ def Usize.Insts.CoreConvertTryFromVarIntFlaw.try_from
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::convert::TryFrom<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}]
     Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
+@[expose, reducible]
 def Usize.Insts.CoreConvertTryFromVarIntFlaw : core.convert.TryFrom Std.Usize
   quic.varint.VarInt fictionet_codec.error.Flaw := {
   try_from := Usize.Insts.CoreConvertTryFromVarIntFlaw.try_from

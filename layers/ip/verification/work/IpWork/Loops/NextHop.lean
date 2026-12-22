@@ -2,6 +2,10 @@ import IpWork.ScanCalls
 import FictionetLayerIpCounted.Host_next_hop4_v4_at_loop
 import FictionetLayerIpCounted.v4_broadcast_of
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.Host_gateway4_hop
+import FictionetLayerIpCounted.v4_broadcast_hop4_loop
+import FictionetLayerIp.Groups.Host_next_hop6_at_loop
+import FictionetLayerIpCounted.Host_next_hop6_at_loop
 
 /-! # Bounds for the two-level routing table walks -/
 

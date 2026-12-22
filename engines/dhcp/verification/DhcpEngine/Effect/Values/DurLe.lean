@@ -1,4 +1,5 @@
 import FictionetEngineDhcp.Groups.Duration
+import FictionetEngineDhcp.Groups.dur_le
 
 /-! # `dur_le`, the one place proofs read it
 

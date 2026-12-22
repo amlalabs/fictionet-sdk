@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,29 +38,16 @@ def Connection.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Connection}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Connection.Insts.CoreCloneClone : core.clone.Clone Connection := {
   clone := Connection.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Connection}]
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Connection.Insts.CoreMarkerCopy : core.marker.Copy Connection := {
   cloneInst := Connection.Insts.CoreCloneClone
 }
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Connection}::ZERO]
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def Connection.ZERO : Connection :=
-  {
-    key := 0#u64,
-    «local» := Endpoint.ZERO,
-    remote := Endpoint.ZERO,
-    client := false,
-    activity := 0#u64
-  }
 
 end fictionet_engine_dns

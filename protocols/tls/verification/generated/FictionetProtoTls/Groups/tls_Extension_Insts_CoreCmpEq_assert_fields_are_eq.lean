@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_Extension
 public import FictionetProtoTls.Groups.tls_Extension_Insts_CoreCmpPartialEqExtension_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def tls.Extension.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Extension}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Extension.Insts.CoreCmpEq : core.cmp.Eq tls.Extension := {
   partialEqInst := tls.Extension.Insts.CoreCmpPartialEqExtension
   assert_fields_are_eq := tls.Extension.Insts.CoreCmpEq.assert_fields_are_eq

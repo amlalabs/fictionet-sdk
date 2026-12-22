@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoDns.Groups.dns_message_SenderFault
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def dns_message.Error.Insts.CoreConvertFromFlaw.from
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_message::Error}]
     Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
+@[expose, reducible]
 def dns_message.Error.Insts.CoreConvertFromFlaw : core.convert.From
   dns_message.Error fictionet_codec.error.Flaw := {
   «from» := dns_message.Error.Insts.CoreConvertFromFlaw.from

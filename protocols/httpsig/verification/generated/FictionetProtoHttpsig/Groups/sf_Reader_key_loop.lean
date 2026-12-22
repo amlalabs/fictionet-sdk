@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Error
 public import FictionetProtoHttpsig.Groups.sf_Reader
-public import FictionetProtoHttpsig.Groups.sf_byte
+public import FictionetProtoHttpsig.Groups.sf_Reader_peek
 public import FictionetProtoHttpsig.Groups.sf_Span
 public import FictionetProtoHttpsig.Groups.sf_key_start
-@[expose] public section
+public import FictionetProtoHttpsig.Groups.sf_key_char
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

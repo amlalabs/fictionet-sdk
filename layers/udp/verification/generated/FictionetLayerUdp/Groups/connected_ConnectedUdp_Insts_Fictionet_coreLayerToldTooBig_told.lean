@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Told
 public import FictionetInterfaceDatagrams.Groups.TooBig
-public import FictionetLayerUdp.Groups.connected_Peer
-@[expose] public section
+public import FictionetLayerUdp.Groups.connected_ConnectedUdp
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def connected.ConnectedUdp.Insts.Fictionet_coreLayerToldTooBig.told
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl fictionet_core::layer::Told<fictionet_interface_datagrams::TooBig> for fictionet_layer_udp::connected::ConnectedUdp}]
     Source: 'layers/udp/src/connected.rs' -/
-@[reducible]
+@[expose, reducible]
 def connected.ConnectedUdp.Insts.Fictionet_coreLayerToldTooBig :
   fictionet_core.layer.Told connected.ConnectedUdp
   fictionet_interface_datagrams.TooBig := {

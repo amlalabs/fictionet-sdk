@@ -1,6 +1,8 @@
 module
 
 public import HttpsigProofs.Lemmas.SignatureLowercase
+import all FictionetProtoHttpsig.Groups.signature_equal_loop
+import all FictionetProtoHttpsig.Groups.signature_value_equal_ci_loop
 
 @[expose] public section
 

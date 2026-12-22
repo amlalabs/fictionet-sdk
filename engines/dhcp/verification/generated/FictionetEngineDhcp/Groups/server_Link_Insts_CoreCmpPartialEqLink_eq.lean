@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Link
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,28 +43,5 @@ def server.Link.Insts.CoreCmpPartialEqLink.eq
             __arg1_1
         else ok false
   else ok false
-
-/-- [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Dest> for fictionet_engine_dhcp::server::Dest}::eq]:
-    Source: 'engines/dhcp/src/server.rs'
-    Visibility: public -/
-def server.Dest.Insts.CoreCmpPartialEqDest.eq
-  (self : server.Dest) (other : server.Dest) : Result Bool := do
-  if self.source = other.source
-  then
-    if self.destination = other.destination
-    then
-      if self.port = other.port
-      then server.Link.Insts.CoreCmpPartialEqLink.eq self.link other.link
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Dest> for fictionet_engine_dhcp::server::Dest}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.Dest.Insts.CoreCmpPartialEqDest : core.cmp.PartialEq server.Dest
-  server.Dest := {
-  eq := server.Dest.Insts.CoreCmpPartialEqDest.eq
-}
 
 end fictionet_engine_dhcp

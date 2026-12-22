@@ -7,7 +7,7 @@ public import FictionetKdf.Groups.expand_label
 public import FictionetKdf.Groups.tls13_EXPORTER
 public import FictionetKdf.Groups.tls13_empty_hash
 public import FictionetKdf.Groups.tls13_derive_secret
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

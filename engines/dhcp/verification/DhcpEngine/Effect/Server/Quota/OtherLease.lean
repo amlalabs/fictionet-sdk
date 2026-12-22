@@ -2,6 +2,7 @@ import FictionetEngineDhcp.Groups.server_quota_same_hardware_loop
 import DhcpEngine.Effect.Server.Quota.SameHardware
 import DhcpEngine.Effect.Server.Table.SameKey
 import DhcpEngine.Effect.Server.Table.Active
+import FictionetEngineDhcp.Groups.server_quota_other_lease
 
 /-! # `quota::other_lease`, the one place proofs read it
 

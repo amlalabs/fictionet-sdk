@@ -23,6 +23,8 @@ import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.DrainNotice
 import StackProofs.Effect.Stack.DrainRetry
 import IpLayer.Top.Rfc.IpRelCore
+import FictionetStack.Groups.Stack_drain_link_up_loop
+import FictionetStack.Groups.Stack_pull
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack

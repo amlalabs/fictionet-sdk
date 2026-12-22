@@ -1,4 +1,6 @@
 import TcpWork.Calls.AssembleFits
+import FictionetLayerTcp.Groups.assemble_Runs_fits
+import FictionetLayerTcpCounted.assemble_Runs_fits
 
 /-! # Work of `assemble.Runs.fits`
 

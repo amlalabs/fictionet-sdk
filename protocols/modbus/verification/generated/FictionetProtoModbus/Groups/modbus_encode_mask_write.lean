@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutArray
+public import FictionetCodec.Groups.emit_PutArray_new
 public import FictionetProtoModbus.Groups.modbus_MaskWrite
-@[expose] public section
+public import FictionetProtoModbus.Groups.modbus_MaskWrite_pz_write
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

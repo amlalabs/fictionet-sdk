@@ -4,6 +4,8 @@ import TcpLayer.Effect.Conn.EndTimeWait
 import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 import TcpLayer.Effect.Seq.Reached
 import Library
+import FictionetLayerTcp.Groups.output_Conn_tick
+import FictionetLayerTcp.Groups.output_Conn_waits
 
 /-! # `Conn::tick`, the one place proofs read it
 

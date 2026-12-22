@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetProtoAsn1.Groups.asn1_PutHeader
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -79,7 +79,7 @@ def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutHeader}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.PutHeader.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   asn1.PutHeader := {
   emit := asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit

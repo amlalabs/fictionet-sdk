@@ -3,6 +3,8 @@ public import Http1Engine.Effect.Http1.Emit
 public import Http1Engine.Effect.Rules.StopRequests
 public import Http1Engine.Effect.Rules.AfterRequest
 public import Http1Engine.Effect.Rules.ContentEnd
+import all FictionetEngineHttp1.Groups.connection_Rules_impl_stop_requests
+import all FictionetEngineHttp1.Groups.rules_Http1_finish_receive
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.finish_receive` -/

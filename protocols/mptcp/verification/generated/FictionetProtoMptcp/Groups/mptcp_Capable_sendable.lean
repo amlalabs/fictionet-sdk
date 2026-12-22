@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetProtoMptcp.Groups.mptcp_VERSION
 public import FictionetProtoMptcp.Groups.mptcp_algorithm_HMAC_SHA256
 public import FictionetProtoMptcp.Groups.mptcp_Keys
-@[expose] public section
+public import FictionetProtoMptcp.Groups.mptcp_Capable
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

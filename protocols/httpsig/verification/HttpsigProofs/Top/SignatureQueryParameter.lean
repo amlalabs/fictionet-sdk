@@ -5,6 +5,7 @@ public import HttpsigProofs.Lemmas.QueryParameter
 import all HttpsigProofs.Lemmas.QueryParameter
 import all SignatureBase.QueryUtf8
 import all SignatureBase
+import all FictionetProtoHttpsig.Groups.signature_value_write_request
 
 @[expose] public section
 

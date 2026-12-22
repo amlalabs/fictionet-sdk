@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetPz.Groups.core_marker_PhantomData
 public import FictionetPz.Groups.Read
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +40,7 @@ def All.Insts.Fictionet_pzRead.read
 
 /-- Trait implementation: [fictionet_pz::{impl fictionet_pz::Read<'a, E> for fictionet_pz::All<'a, E>}]
     Source: 'base/pz/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def All.Insts.Fictionet_pzRead (E : Type _) : Read (All E) E := {
   read := All.Insts.Fictionet_pzRead.read E
 }

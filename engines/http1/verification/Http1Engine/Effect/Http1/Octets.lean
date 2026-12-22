@@ -1,6 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.Shared
 public import Http1Engine.Effect.Fields.Tail
+import all FictionetEngineHttp1.Groups.Http1_octets
 @[expose] public section
 
 /-! # Effect lemma for `Http1.octets` -/
@@ -26,7 +27,7 @@ theorem http1_octets_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
       | some held => (do
         let sl ← fictionet_core.byte_stream.octets.Octets.bytes aR held.bytes
         let sl1 ← fields.tail sl s.head_at
-        fictionet_proto_http1.http1.decoder.Decoder.octets s.decoder sl1)) := rfl
+        fictionet_proto_http1.http1.decoder.Decoder.octets s.decoder sl1)) := by rfl
 
 theorem http1_octets_of_held (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     {held : Held B} {s0 s1 bytes : Slice U8} {at0 : Usize}

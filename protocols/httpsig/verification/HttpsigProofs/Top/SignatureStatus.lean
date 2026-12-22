@@ -1,6 +1,8 @@
 module
 
 public import HttpsigProofs.Lemmas.SignatureEquality
+import all FictionetProtoHttpsig.Groups.signature_value_write_component
+import all FictionetProtoHttpsig.Groups.signature_value_write_status
 
 @[expose] public section
 

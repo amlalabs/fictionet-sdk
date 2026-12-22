@@ -2,11 +2,12 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_vector_BATCH_BYTES
-public import FictionetCodec.Groups.checksum_vector_quad_sum
+public import FictionetCodec.Groups.checksum_vector_batch_loop
 public import FictionetCodec.Groups.checksum_fold_to_16
 public import FictionetCodec.Groups.checksum_add
-public import FictionetCodec.Groups.checksum_Internet
-@[expose] public section
+public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_run
+public import FictionetCodec.Groups.checksum_Internet_value
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

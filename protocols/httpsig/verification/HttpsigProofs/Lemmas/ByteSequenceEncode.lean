@@ -6,6 +6,12 @@ public import FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 public import FictionetProtoHttpsig.Groups.sf_Span_of
 import all HttpsigProofs.Lemmas.ByteSequenceDecode
 import all HttpsigProofs.Lemmas.ByteSequence
+public import FictionetProtoHttpsig.Groups.sf_payload_decode_payload
+import all FictionetProtoHttpsig.Groups.sf_payload_BASE64
+import all FictionetProtoHttpsig.Groups.sf_payload_emit_base64_loop
+import all FictionetProtoHttpsig.Groups.sf_payload_finish_base64
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 

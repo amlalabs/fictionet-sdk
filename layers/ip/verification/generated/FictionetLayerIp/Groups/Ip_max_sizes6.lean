@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.LENGTH_MAX
-public import FictionetLayerIp.Groups.Host_pmtu6_entries
+public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.reasm_Reassembly
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

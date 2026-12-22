@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetNet.Groups.wire_IpCidr_IPV6_DEFAULT
-@[expose] public section
+public import FictionetNet.Groups.iface_types_IPV6_DEFAULT
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

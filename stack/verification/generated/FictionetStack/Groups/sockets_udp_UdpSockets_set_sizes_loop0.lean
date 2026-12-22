@@ -6,12 +6,12 @@ public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerUdp.Groups.BootstrapMode
 public import FictionetLayerUdp.Groups.LENGTH4_MAX
 public import FictionetLayerUdp.Groups.LENGTH6_MAX
-public import FictionetLayerUdp.Groups.Udp_refuse
+public import FictionetLayerUdp.Groups.Udp_set_sizes
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_udp_error_of
+public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_once
 public import FictionetStack.Groups.sockets_udp_payload_max
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

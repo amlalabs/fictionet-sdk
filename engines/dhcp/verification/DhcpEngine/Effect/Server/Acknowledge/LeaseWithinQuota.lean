@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.server_quota_same_hardware_loop
 import Library
+import FictionetEngineDhcp.Groups.server_acknowledge_Server_lease_within_quota
+import FictionetEngineDhcp.Groups.server_quota_Server_leases_room
 
 /-! # `acknowledge::Server::lease_within_quota`, the one place proofs read it
 

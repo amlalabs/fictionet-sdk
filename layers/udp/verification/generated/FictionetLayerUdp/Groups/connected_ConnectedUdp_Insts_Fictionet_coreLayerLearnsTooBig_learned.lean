@@ -5,8 +5,8 @@ public import FictionetCore.Groups.layer_Learns
 public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerUdp.Groups.core_mem_take
 public import FictionetLayerUdp.Groups.core_option_Option_Insts_CoreDefaultDefault_default
-public import FictionetLayerUdp.Groups.connected_Peer
-@[expose] public section
+public import FictionetLayerUdp.Groups.connected_ConnectedUdp
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,7 +41,7 @@ def connected.ConnectedUdp.Insts.Fictionet_coreLayerLearnsTooBig.learned
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl fictionet_core::layer::Learns<fictionet_interface_datagrams::TooBig> for fictionet_layer_udp::connected::ConnectedUdp}]
     Source: 'layers/udp/src/connected.rs' -/
-@[reducible]
+@[expose, reducible]
 def connected.ConnectedUdp.Insts.Fictionet_coreLayerLearnsTooBig :
   fictionet_core.layer.Learns connected.ConnectedUdp
   fictionet_interface_datagrams.TooBig := {

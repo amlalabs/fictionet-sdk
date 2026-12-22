@@ -6,7 +6,7 @@ public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_Learns
 public import FictionetCore.Groups.layer_Told
 public import FictionetCore.Groups.layer_teach
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -58,43 +58,5 @@ def layer.pulled_up
       ok (lower2, upper1, layer.Pulled.Taken)
   let (lower2, upper3) ← layer.teach LearnsInst ToldInst lower1 upper2 now
   ok (answer, lower2, upper3)
-
-/-- [fictionet_core::layer::pull_through]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-def layer.pull_through
-  {L : Type _} {U : Type _} {Clause0_Below : Type _} {Clause0_Above : Type _}
-  {Clause0_Refusal : Type _} {Clause0_UpperRefusal : Type _}
-  {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}
-  {Clause0_Clause0_Unsendable : Type _} {Clause0_Clause1_Answer : Type _}
-  {Clause2_Above : Type _} {Clause2_UpperRefusal : Type _}
-  {Clause2_Clause0_Request : Type _} {Clause2_Clause0_Requested : Type _}
-  {Clause2_Clause0_Unsendable : Type _} {Clause2_Clause1_Answer : Type _}
-  {Clause3_Lesson : Type _} (TakesInst : layer.Takes L Clause0_Below
-  Clause0_Above Clause0_Refusal Clause0_UpperRefusal Clause0_Clause0_Request
-  Clause0_Clause0_Requested Clause0_Clause0_Unsendable Clause0_Clause1_Answer)
-  (ToldInst : layer.Told L Clause3_Lesson) (TakesInst1 : layer.Takes U
-  Clause0_Above Clause2_Above Clause0_UpperRefusal Clause2_UpperRefusal
-  Clause2_Clause0_Request Clause2_Clause0_Requested Clause2_Clause0_Unsendable
-  Clause2_Clause1_Answer) (LearnsInst : layer.Learns U Clause3_Lesson)
-  (lower : L) (upper : U) (now : Std.U64) :
-  Result ((layer.Pulled Clause2_Above) × L × U)
-  := do
-  let (p, lower1) ← TakesInst.pull lower now
-  match p with
-  | layer.Pulled.Up record =>
-    layer.pulled_up TakesInst ToldInst TakesInst1 LearnsInst lower1 upper now
-      record
-  | layer.Pulled.Taken =>
-    let (o, lower2) ← TakesInst.LayerInst.take_failed_v6 lower1
-    let upper1 ←
-      match o with
-      | none => ok upper
-      | some hop => TakesInst1.LayerInst.failed_v6 upper now hop
-    let upper2 ← TakesInst1.LayerInst.unblocked upper1
-    ok (layer.Pulled.Taken, lower2, upper2)
-  | layer.Pulled.Nothing =>
-    let (p1, upper1) ← TakesInst1.pull upper now
-    ok (p1, lower1, upper1)
 
 end fictionet_core

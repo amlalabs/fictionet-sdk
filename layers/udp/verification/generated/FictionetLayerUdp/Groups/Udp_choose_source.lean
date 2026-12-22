@@ -2,25 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.DfMode
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
-public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
+public import FictionetCore.Groups.addresses_Address_v4
+public import FictionetCore.Groups.addresses_Address_v6
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
-public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
-public import FictionetLayerUdp.Groups.PROTOCOL
-public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.Udp_own
-public import FictionetLayerUdp.Groups.Udp_acquiring_sender
-public import FictionetLayerUdp.Groups.Udp_queue_anywhere_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -86,132 +77,5 @@ def Udp.choose_source
     else
       ok (core.result.Result.Err
         fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal)
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::send]:
-    Source: 'layers/udp/src/lib.rs' -/
-def Udp.send
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice Std.U8)) :
-  Result ((fictionet_interface_datagrams_with_ports.FromUdp Std.Usize Std.Usize
-    fictionet_interface_datagrams.IcmpMessage) × (Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  let b ← core.slice.Slice.is_empty req.options
-  if b
-  then
-    let i := Slice.len req.data
-    let b1 ← fits_family req.destination i self.size4_max self.size6_max
-    if b1
-    then
-      let acquiring1 ←
-        Udp.acquiring_of memoryMemoryInst self req.source req.src_port
-          req.destination
-      match acquiring1 with
-      | none =>
-        let r ←
-          Udp.choose_source memoryMemoryInst self req.source req.destination
-        match r with
-        | core.result.Result.Ok a =>
-          let tos ← match req.tos with
-                      | none => ok 0#u8
-                      | some t => ok t
-          let df_mode ←
-            if req.dont_fragment
-            then ok fictionet_interface_datagrams.DfMode.Do
-            else ok fictionet_interface_datagrams.DfMode.Dont
-          let sc ←
-            check memoryMemoryInst.AddressListInst self.source4 self.source6
-              self.addresses a
-          let (queued, self1) ←
-            Udp.queue_anywhere memoryMemoryInst self a req.destination
-              req.dst_port (Entry.Outbound req.src_port sc tos req.ttl df_mode)
-              req.data
-          if queued
-          then
-            ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-              (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
-              {
-                source := a,
-                destination := req.destination,
-                protocol := PROTOCOL,
-                tos,
-                hop_limit := req.ttl,
-                df_mode,
-                options := (),
-                payload := (),
-                receiver_limit := none,
-                initializing := false
-              } (some a)), self1)
-          else
-            ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-              (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-              fictionet_interface_datagrams_with_ports.SendRefusal.BufferFull),
-              self1)
-        | core.result.Result.Err why =>
-          ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-            (fictionet_interface_datagrams_with_ports.SendOutcome.Refused why),
-            self)
-      | some «at» =>
-        let «local» ← fictionet_core.addresses.Address.v4 0#u32
-        let tos ← match req.tos with
-                    | none => ok 0#u8
-                    | some t => ok t
-        let df_mode ←
-          if req.dont_fragment
-          then ok fictionet_interface_datagrams.DfMode.Do
-          else ok fictionet_interface_datagrams.DfMode.Dont
-        let (o, row_mut_back) ←
-          memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-            self.rows «at»
-        let (t, queued) ←
-          match o with
-          | none => let t1 := row_mut_back none
-                    ok (t1, false)
-          | some s =>
-            do
-            let (queued1, q) ←
-              Queue.push
-                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
-                s.tx «local» req.destination req.dst_port (Entry.Outbound
-                req.src_port SourceCheck.Unspecified tos req.ttl df_mode)
-                req.data
-            let t1 := row_mut_back (some { s with tx := q })
-            ok (t1, queued1)
-        if queued
-        then
-          ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-            (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
-            {
-              source := «local»,
-              destination := req.destination,
-              protocol := PROTOCOL,
-              tos,
-              hop_limit := req.ttl,
-              df_mode,
-              options := (),
-              payload := (),
-              receiver_limit := none,
-              initializing := true
-            } (some «local»)), { self with rows := t })
-        else
-          ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-            (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-            fictionet_interface_datagrams_with_ports.SendRefusal.BufferFull),
-            { self with rows := t })
-    else
-      ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-        (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-        fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit), self)
-  else
-    ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-      (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-      fictionet_interface_datagrams_with_ports.SendRefusal.OptionsUnsupported),
-      self)
 
 end fictionet_layer_udp

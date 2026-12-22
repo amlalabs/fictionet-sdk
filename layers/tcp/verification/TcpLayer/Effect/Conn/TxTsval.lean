@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.seq_wire
 public import TcpLayer.Effect.Seq.Wire
+import all FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 
 /-! # `Conn::tx_tsval`, the one place proofs read it
 

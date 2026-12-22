@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::move_option_to]:
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.move_option_to
   (options : Slice dhcp.OptionEntry) (dst : Std.Usize) (idx : Std.Usize) :
   Result (Slice dhcp.OptionEntry)

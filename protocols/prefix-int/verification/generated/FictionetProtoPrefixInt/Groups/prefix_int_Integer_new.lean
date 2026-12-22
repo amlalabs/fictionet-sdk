@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoPrefixInt.Groups.prefix_int_MAX_BYTES
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_with_limits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

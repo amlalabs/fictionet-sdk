@@ -1,6 +1,8 @@
 module
 
 public import StreamsProofs.Top.Pipe.RingAndCalls
+import all FictionetInterfaceStreams.Groups.pipe_Pipe
+import all FictionetInterfaceStreams.Groups.pipe_Ring
 
 @[expose] public section
 

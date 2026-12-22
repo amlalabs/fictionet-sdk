@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_core
 /-- Trait implementation: [fictionet_core::piece::{impl core::clone::Clone for fictionet_core::piece::Piece<B>}]
     Source: 'base/core/src/piece.rs' -/
-@[reducible]
+@[expose, reducible]
 def piece.Piece.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (piece.Piece B) := {
   clone := piece.Piece.Insts.CoreCloneClone.clone corecloneCloneInst

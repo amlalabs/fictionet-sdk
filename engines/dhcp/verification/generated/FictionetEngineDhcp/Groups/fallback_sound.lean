@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.ClientId
 public import FictionetEngineDhcp.Groups.CATALOG
-public import FictionetEngineDhcp.Groups.values_configuration_code
-@[expose] public section
+public import FictionetEngineDhcp.Groups.configuration_codes_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

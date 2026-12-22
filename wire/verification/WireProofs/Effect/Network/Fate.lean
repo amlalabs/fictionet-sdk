@@ -3,6 +3,7 @@ module
 public import WireProofs.Effect.Network.Schedule
 public import WireProofs.Effect.Header.Destination
 public import WireProofs.Effect.Setup.Config
+import all FictionetNetwork.Groups.Network_fate
 
 @[expose] public section
 

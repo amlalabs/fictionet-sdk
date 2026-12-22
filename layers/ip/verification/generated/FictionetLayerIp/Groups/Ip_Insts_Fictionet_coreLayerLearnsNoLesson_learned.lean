@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Learns
 public import FictionetCore.Groups.layer_NoLesson
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -49,7 +49,7 @@ def Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned
 
 /-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Learns<fictionet_core::layer::NoLesson> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Ip.Insts.Fictionet_coreLayerLearnsNoLesson {M : Type _} {Clause0_Addresses4
   : Type _} {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _}
   {Clause0_Routes6 : Type _} {Clause0_Slots : Type _} {Clause0_Reassembly :

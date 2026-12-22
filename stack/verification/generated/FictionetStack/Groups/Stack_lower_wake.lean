@@ -4,21 +4,8 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetStack.Groups.time_Instant
-public import FictionetStack.Groups.facade_effective_micros
-public import FictionetStack.Groups.facade_poll_at_micros
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.Stack_impl_last_now
-public import FictionetStack.Groups.time_Instant_total_micros
-public import FictionetStack.Groups.time_Instant_from_micros
-public import FictionetStack.Groups.Stack_clamped_now
-public import FictionetStack.Groups.iface_instant_to_ms
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_live
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -51,61 +38,5 @@ def Stack.lower_wake
   if a < b
   then ok a
   else ok b
-
-/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::next_poll_ms]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
-def Stack.next_poll_ms
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (raw_now_ms : Std.U64)
-  (transport_wake : Std.U64) :
-  Result (Option Std.U64)
-  := do
-  let now ← Stack.clamped_now self raw_now_ms
-  let a ← Stack.lower_wake self
-  let «at» ← if a < transport_wake
-                 then ok a
-                 else ok transport_wake
-  if «at» = core.num.U64.MAX
-  then ok none
-  else if «at» < now
-       then ok (some now)
-       else ok (some «at»)
-
-/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::poll_at]:
-    Source: 'stack/src/iface.rs'
-    Visibility: public -/
-def iface.InterfaceOf.poll_at
-  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
-  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
-  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
-  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
-  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
-  {Clause1_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (socketsTcpMemoryInst : sockets.TcpMemory TM Clause0_Entries
-  Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-  Clause0_Clause0_Owed) (socketsUdpMemoryInst : sockets.UdpMemory UM
-  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  (self : iface.InterfaceOf R MB) (timestamp : time.Instant)
-  (socket_set : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
-  Result ((Option time.Instant) × (iface.InterfaceOf R MB))
-  := do
-  let i ← Stack.impl.last_now self.stack
-  let i1 ← time.Instant.total_micros timestamp
-  let base ← facade.effective_micros i i1
-  let raw_ms ← iface.instant_to_ms timestamp
-  let wake ←
-    sockets.upper.SocketSet.wake socketsTcpMemoryInst socketsUdpMemoryInst
-      socket_set
-  let next_ms ← Stack.next_poll_ms self.stack raw_ms wake
-  let o ← facade.poll_at_micros base next_ms
-  match o with
-  | none => ok (none, self)
-  | some «at» =>
-    let i2 ← time.Instant.from_micros «at»
-    ok (some i2, self)
 
 end fictionet_stack

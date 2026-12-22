@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetKdf.Groups.sha1_Sha1State
 public import FictionetKdf.Groups.sha1_Sha1State_Insts_CoreCmpPartialEqSha1State_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::sha1::{impl core::cmp::PartialEq<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1State}]
     Source: 'base/crypto/kdf/src/sha1.rs' -/
-@[reducible]
+@[expose, reducible]
 def sha1.Sha1State.Insts.CoreCmpPartialEqSha1State : core.cmp.PartialEq
   sha1.Sha1State sha1.Sha1State := {
   eq := sha1.Sha1State.Insts.CoreCmpPartialEqSha1State.eq

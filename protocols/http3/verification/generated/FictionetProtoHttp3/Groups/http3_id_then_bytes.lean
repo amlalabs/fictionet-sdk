@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetCodec.Groups.emit_PutBytes_new
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
@@ -11,8 +12,8 @@ public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_emitter
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_PushPromise
-@[expose] public section
+public import FictionetProtoHttp3.Groups.http3_Error_Insts_CoreConvertFromFlaw_from
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -60,15 +61,5 @@ def http3.id_then_bytes
       (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
       fictionet_codec.emit.PutBytes) http3.Error.Insts.CoreConvertFromFlaw
       residual
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::emitter]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def http3.PushPromise.emitter
-  (self : http3.PushPromise) (bytes : Slice Std.U8) :
-  Result (core.result.Result (fictionet_codec.parse.Seq
-    fictionet_proto_quic.quic.varint.PutInteger fictionet_codec.emit.PutBytes)
-    http3.Error)
-  := do
-  http3.id_then_bytes self.push_id self.field_section bytes
 
 end fictionet_proto_http3

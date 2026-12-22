@@ -1,6 +1,7 @@
 import TcpWork.Calls.OutputConnPlanOwed
 import TcpWork.Calls.OutputConnPlanPathRetry
 import FictionetLayerTcpCounted.output_Conn_plan_syn
+import FictionetLayerTcpCounted.output_Conn_plan_open
 
 /-! # Work of `output.Conn.plan_open`
 

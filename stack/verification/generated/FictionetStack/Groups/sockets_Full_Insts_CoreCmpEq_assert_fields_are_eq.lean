@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_Full
 public import FictionetStack.Groups.sockets_Full_Insts_CoreCmpPartialEqFull_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def sockets.Full.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::Full}]
     Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.Full.Insts.CoreCmpEq : core.cmp.Eq sockets.Full := {
   partialEqInst := sockets.Full.Insts.CoreCmpPartialEqFull
   assert_fields_are_eq := sockets.Full.Insts.CoreCmpEq.assert_fields_are_eq

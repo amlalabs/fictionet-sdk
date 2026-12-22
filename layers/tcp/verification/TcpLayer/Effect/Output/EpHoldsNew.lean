@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_ep_repairing
 import TcpLayer.Effect.Output.EpRepairing
+import FictionetLayerTcp.Groups.output_Conn_ep_holds_new
 
 /-! # `Conn::ep_holds_new`, the one place proofs read it
 

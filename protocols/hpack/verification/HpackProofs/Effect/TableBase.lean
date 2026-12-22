@@ -2,6 +2,17 @@ module
 
 public import HpackProofs.Lemmas.Table
 public import HpackProofs.Effect.Fields
+import all FictionetProtoHpack.Groups.table_Layout
+import all FictionetProtoHpack.Groups.table_Row
+import all FictionetProtoHpack.Groups.table_Table_len
+import all FictionetProtoHpack.Groups.table_Table_new
+import all FictionetProtoHpack.Groups.table_Table_room
+import all FictionetProtoHpack.Groups.table_Table_row
+import all FictionetProtoHpack.Groups.table_Table_slot
+import all FictionetProtoHpack.Groups.table_Table_tail
+import all FictionetProtoHpack.Groups.table_Table_value_start
+import all FictionetProtoHpack.Groups.table_Table_wrap
+import all FictionetProtoHpack.Groups.table_Table_write
 
 @[expose] public section
 

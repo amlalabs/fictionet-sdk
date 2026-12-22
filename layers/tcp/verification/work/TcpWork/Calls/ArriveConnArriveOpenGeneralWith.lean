@@ -13,6 +13,7 @@ import TcpWork.Keeps.AliveConnHeard
 import TcpWork.Keeps.ArriveConnNoteTimestamp
 import TcpWork.Keeps.ConnConnRefreshColdMask
 import TcpWork.Calls.ArriveConnArriveText
+import FictionetLayerTcpCounted.arrive_Conn_arrive_open_general_with
 
 /-! # Work of `arrive.Conn.arrive_open_general_with`
 

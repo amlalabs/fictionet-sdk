@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.arrive_Conn_advance_una
+import FictionetLayerTcp.Groups.arrive_Conn_arrive_open
 
 /-! # `Conn::arrive_open`, the one place proofs read it
 

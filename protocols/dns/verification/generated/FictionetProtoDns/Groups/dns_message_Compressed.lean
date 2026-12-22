@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoDns.Groups.dns_message_SenderFault
 public import FictionetProtoDns.Groups.dns_message_Name
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -66,15 +66,5 @@ def dns_message.NameScan.new
       «have» := 0#usize,
       compressed
     }
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Name}::parser]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Name.parser
-  («prefix» : Slice Std.U8) : Result dns_message.ReadName := do
-  let i := Slice.len «prefix»
-  let ns ← dns_message.NameScan.new i dns_message.Compressed.Allowed
-  let i1 := Slice.len «prefix»
-  ok { «prefix», scan := ns, offset := i1, done := false, out := none }
 
 end fictionet_proto_dns

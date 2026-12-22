@@ -5,7 +5,7 @@ public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.Span
 public import FictionetProtoJson.Groups.Kind
 public import FictionetProtoJson.Groups.NO_NODE
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

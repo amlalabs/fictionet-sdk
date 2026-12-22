@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_start_Form
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::start::Form}]
     Source: 'protocols/http1/src/http1/start.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.start.Form.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.start.Form := {
 }

@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_output_room
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_room
 
 /-! # `Client::room`, the one place proofs read it
 

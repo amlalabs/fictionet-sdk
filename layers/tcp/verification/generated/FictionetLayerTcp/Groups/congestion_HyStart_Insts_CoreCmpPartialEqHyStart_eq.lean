@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_HyStart
-public import FictionetLayerTcp.Groups.congestion_Recovery_Insts_CoreCmpPartialEqRecovery_eq
-public import FictionetLayerTcp.Groups.congestion_Repair_Insts_CoreCmpPartialEqRepair_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,53 +39,5 @@ def congestion.HyStart.Insts.CoreCmpPartialEqHyStart.eq
       else ok false
     else ok false
   else ok false
-
-/-- [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Congestion> for fictionet_layer_tcp::congestion::Congestion}::eq]:
-    Source: 'layers/tcp/src/congestion.rs'
-    Visibility: public -/
-def congestion.Congestion.Insts.CoreCmpPartialEqCongestion.eq
-  (self : congestion.Congestion) (other : congestion.Congestion) :
-  Result Bool
-  := do
-  if self.cwnd = other.cwnd
-  then
-    if self.ssthresh = other.ssthresh
-    then
-      if self.mss = other.mss
-      then
-        if self.duplicate_acks = other.duplicate_acks
-        then
-          if self.round_end = other.round_end
-          then
-            if self.recover = other.recover
-            then
-              let b ←
-                congestion.Recovery.Insts.CoreCmpPartialEqRecovery.eq
-                  self.recovery other.recovery
-              if b
-              then
-                let b1 ←
-                  congestion.Repair.Insts.CoreCmpPartialEqRepair.eq self.repair
-                    other.repair
-                if b1
-                then
-                  congestion.HyStart.Insts.CoreCmpPartialEqHyStart.eq
-                    self.hystart other.hystart
-                else ok false
-              else ok false
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Congestion> for fictionet_layer_tcp::congestion::Congestion}]
-    Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
-def congestion.Congestion.Insts.CoreCmpPartialEqCongestion : core.cmp.PartialEq
-  congestion.Congestion congestion.Congestion := {
-  eq := congestion.Congestion.Insts.CoreCmpPartialEqCongestion.eq
-}
 
 end fictionet_layer_tcp

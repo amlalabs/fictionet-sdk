@@ -1,6 +1,8 @@
 import Ipv6Walk
 import IpWork.ProtocolHelpers
 import IpWork.ProtocolStep
+import FictionetProtoIpCounted.ipv6_decode
+import FictionetProtoIpCounted.ipv6_walk_loop
 
 /-! # Composition of the byte-list reader
 

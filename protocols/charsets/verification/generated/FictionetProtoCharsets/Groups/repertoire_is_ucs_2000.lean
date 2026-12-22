@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoCharsets.Groups.repertoire_ASSIGNED_2000
 public import FictionetProtoCharsets.Groups.repertoire_in_ranges_loop
 public import FictionetProtoCharsets.Groups.repertoire_is_private_use_2000
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

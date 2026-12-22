@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.siphash_State
-public import FictionetCore.Groups.siphash_IV0
-@[expose] public section
+public import FictionetCore.Groups.siphash_finalize
+public import FictionetCore.Groups.siphash_compress
+public import FictionetCore.Groups.siphash_init
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

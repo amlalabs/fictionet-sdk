@@ -8,10 +8,10 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
-public import FictionetLayerLink.Groups.Link_first_empty_loop
+public import FictionetLayerLink.Groups.Link_free_place
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

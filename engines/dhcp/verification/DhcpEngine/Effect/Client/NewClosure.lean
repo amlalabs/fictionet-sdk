@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.Client_new_closure
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_new
+import FictionetEngineDhcp.Groups.Client_new_closure_Insts_CoreOpsFunctionFnOnceTupleUsizeOptionOffer_call_once
 
 /-! # The offer table's initializer in `Client::new`, the one place proofs read it
 

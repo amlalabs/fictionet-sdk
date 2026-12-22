@@ -2,6 +2,7 @@ import Library
 import FictionetLayerTcpCounted.seq_clock_at
 import TcpLayer.Effect.Tcp.StepClock
 import TcpWork.Explore.Rows
+import FictionetLayerTcpCounted.Tcp_step_clock
 
 /-! # What `Tcp.step_clock` keeps of the host
 

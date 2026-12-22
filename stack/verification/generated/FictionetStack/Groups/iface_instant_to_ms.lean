@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.clock_micros_to_ms
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.time_Instant_total_micros
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

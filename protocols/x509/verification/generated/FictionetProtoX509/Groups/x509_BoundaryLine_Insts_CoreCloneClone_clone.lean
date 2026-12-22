@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_BoundaryLine
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def x509.BoundaryLine.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::BoundaryLine}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.BoundaryLine.Insts.CoreCloneClone : core.clone.Clone x509.BoundaryLine
   := {
   clone := x509.BoundaryLine.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def x509.BoundaryLine.Insts.CoreCloneClone : core.clone.Clone x509.BoundaryLine
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::BoundaryLine}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.BoundaryLine.Insts.CoreMarkerCopy : core.marker.Copy x509.BoundaryLine
   := {
   cloneInst := x509.BoundaryLine.Insts.CoreCloneClone

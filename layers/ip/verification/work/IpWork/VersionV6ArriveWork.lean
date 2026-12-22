@@ -3,6 +3,7 @@ import IpWork.NestedAddressCalls
 import IpWork.DecodeProgress
 import IpWork.SettlementFrame
 import FictionetLayerIpCounted.v6_solicited_node
+import FictionetLayerIpCounted.v6_arrive
 
 /-! # Version work from actual reader and table costs -/
 

@@ -1,6 +1,8 @@
 import FictionetLayerTcp.Groups.user_invalid_remote
 import TcpLayer.Effect.Stream.NamedMut
 import TcpLayer.Effect.User.Release
+import FictionetLayerTcp.Groups.Tcp_host_call
+import FictionetLayerTcp.Groups.Tcp_host_open_active
 
 /-! # `Tcp::host_call`, the one place proofs read it
 

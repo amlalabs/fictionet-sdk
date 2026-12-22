@@ -1,6 +1,8 @@
 module
 public import Http1Engine.Effect.Http1.Room
 public import Http1Engine.Effect.Rules.Pending
+import all FictionetEngineHttp1.Groups.connection_Rules_impl_pending
+import all FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.read_room` -/

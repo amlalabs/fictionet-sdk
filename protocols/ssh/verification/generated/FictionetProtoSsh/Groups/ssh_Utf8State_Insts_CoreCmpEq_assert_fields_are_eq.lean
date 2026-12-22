@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Utf8State
 public import FictionetProtoSsh.Groups.ssh_Utf8State_Insts_CoreCmpPartialEqUtf8State_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def ssh.Utf8State.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Utf8State}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Utf8State.Insts.CoreCmpEq : core.cmp.Eq ssh.Utf8State := {
   partialEqInst := ssh.Utf8State.Insts.CoreCmpPartialEqUtf8State
   assert_fields_are_eq := ssh.Utf8State.Insts.CoreCmpEq.assert_fields_are_eq

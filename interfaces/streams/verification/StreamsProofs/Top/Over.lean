@@ -1,6 +1,7 @@
 module
 public import StreamsProofs.Over.Up
 public import StreamsProofs.Over.Down
+import all FictionetInterfaceStreams.Groups.over_Over_up
 @[expose] public section
 
 /-! # One call of the adapter `Over` is a run of the provider and of the user

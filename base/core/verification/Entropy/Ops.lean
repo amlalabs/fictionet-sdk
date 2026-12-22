@@ -5,6 +5,23 @@ public import EntropySpec
 public import Table
 public import EntropyFacts
 public import CryptoSpec.Montgomery
+import all FictionetCore.Groups.core_num_U64_wrapping_neg
+import all FictionetCore.Groups.entropy_KEYSTREAM_BYTES
+import all FictionetCore.Groups.entropy_Stream
+import all FictionetCore.Groups.entropy_StreamChaCha20_new
+import all FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone
+import all FictionetCore.Groups.entropy_Stream_Insts_CoreCmpPartialEqStream_eq_loop_body
+import all FictionetCore.Groups.entropy_Stream_can_draw
+import all FictionetCore.Groups.entropy_Stream_fill_loop_body
+import all FictionetCore.Groups.entropy_Stream_fork
+import all FictionetCore.Groups.entropy_Stream_next_block
+import all FictionetCore.Groups.entropy_Stream_next_byte
+import all FictionetCore.Groups.entropy_Stream_position
+import all FictionetCore.Groups.entropy_Stream_random_below_loop_body
+import all FictionetCore.Groups.entropy_Stream_random_f64_bits
+import all FictionetCore.Groups.entropy_Stream_random_u32
+import all FictionetCore.Groups.entropy_Stream_random_u64
+import all FictionetCore.Groups.entropy_unit_bits
 
 @[expose] public section
 
@@ -169,7 +186,7 @@ theorem with_generator_spec (inst : entropy.Generator G) (gen : Generator)
 theorem new_spec (a : Array U8 32#usize) :
     entropy.StreamChaCha20.new a =
       entropy.Stream.with_generator entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator () a :=
-  rfl
+  by rfl
 
 /-- A bind (as the loops write it) on a call that does not return does not
 return. -/
@@ -886,7 +903,7 @@ theorem eq_spec (inst : entropy.Generator G) (m n : entropy.Stream G) (b : Bool)
 
 /-- `clone`: the same state. -/
 theorem clone_spec (inst : entropy.Generator G) (m : entropy.Stream G) :
-    entropy.Stream.Insts.CoreCloneClone.clone inst m = ok m := rfl
+    entropy.Stream.Insts.CoreCloneClone.clone inst m = ok m := by rfl
 
 
 

@@ -4,9 +4,7 @@ public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_RsaField
 public import FictionetProtoKeys.Groups.keys_RsaPhase
-public import FictionetProtoKeys.Groups.keys_RsaPublic_count
-public import FictionetProtoKeys.Groups.keys_RsaPublic_count_field
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -35,62 +33,5 @@ def keys.RsaPublic.tag
   else
     ok (core.result.Result.Ok (),
       { self with phase := keys.RsaPhase.LengthFirst, field })
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPublic}::integer_tag]:
-    Source: 'protocols/keys/src/keys.rs' -/
-def keys.RsaPublic.integer_tag
-  (self : keys.RsaPublic) (byte : Std.U8) :
-  Result ((core.result.Result Unit keys.Error) × keys.RsaPublic)
-  := do
-  let (r, self1) ← keys.RsaPublic.count self
-  match r with
-  | core.result.Result.Ok _ =>
-    keys.RsaPublic.tag self1 byte 2#u8 keys.RsaField.Integer
-  | core.result.Result.Err _ => ok (r, self1)
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPublic}::byte]:
-    Source: 'protocols/keys/src/keys.rs' -/
-def keys.RsaPublic.byte
-  (self : keys.RsaPublic) (byte : Std.U8) :
-  Result ((core.result.Result Unit keys.Error) × keys.RsaPublic)
-  := do
-  let (self1, result) ←
-    match self.phase with
-    | keys.RsaPhase.SequenceTag =>
-      do
-      let (result1, self2) ←
-        keys.RsaPublic.tag self byte 48#u8 keys.RsaField.Sequence
-      ok (self2, result1)
-    | keys.RsaPhase.LengthFirst =>
-      do
-      let (result1, self2) ← keys.RsaPublic.length_first self byte
-      ok (self2, result1)
-    | keys.RsaPhase.LengthMore =>
-      do
-      let (result1, self2) ← keys.RsaPublic.length_more self byte
-      ok (self2, result1)
-    | keys.RsaPhase.IntegerTag =>
-      do
-      let (result1, self2) ← keys.RsaPublic.integer_tag self byte
-      ok (self2, result1)
-    | keys.RsaPhase.IntegerContents =>
-      do
-      let (result1, self2) ← keys.RsaPublic.integer_contents self byte
-      ok (self2, result1)
-    | keys.RsaPhase.Done => ok (self, core.result.Result.Err keys.Error.Bits)
-    | keys.RsaPhase.Failed => ok (self, core.result.Result.Err keys.Error.Bits)
-  match result with
-  | core.result.Result.Ok _ => ok (core.result.Result.Ok (), self1)
-  | core.result.Result.Err _ =>
-    ok (result, { self1 with phase := keys.RsaPhase.Failed })
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::public_key_byte]:
-    Source: 'protocols/keys/src/keys.rs' -/
-def keys.Get.public_key_byte
-  (self : keys.Get) (byte : Std.U8) :
-  Result ((core.result.Result Unit keys.Error) × keys.Get)
-  := do
-  let (r, rp) ← keys.RsaPublic.byte self.rsa byte
-  ok (r, { self with rsa := rp })
 
 end fictionet_proto_keys

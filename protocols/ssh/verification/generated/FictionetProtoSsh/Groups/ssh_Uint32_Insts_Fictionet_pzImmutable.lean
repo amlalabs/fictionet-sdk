@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetPz.Groups.Immutable
 public import FictionetProtoSsh.Groups.ssh_Uint32
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_ssh
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_pz::Immutable for fictionet_proto_ssh::ssh::Uint32}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Uint32.Insts.Fictionet_pzImmutable : fictionet_pz.Immutable ssh.Uint32
   := {
 }

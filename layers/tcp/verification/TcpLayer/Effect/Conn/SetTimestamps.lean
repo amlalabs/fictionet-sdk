@@ -2,6 +2,8 @@ module
 
 public import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
 import Library
+public import FictionetLayerTcp.Groups.conn_Conn_set_timestamps
+import all FictionetLayerTcp.Groups.conn_Conn_set_timestamps
 
 /-! # `Conn::set_timestamps`, the one place proofs read it
 

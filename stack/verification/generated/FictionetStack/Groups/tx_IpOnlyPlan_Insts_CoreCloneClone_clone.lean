@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.tx_IpOnlyPlan
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def tx.IpOnlyPlan.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpOnlyPlan}]
     Source: 'stack/src/tx.rs' -/
-@[reducible]
+@[expose, reducible]
 def tx.IpOnlyPlan.Insts.CoreCloneClone : core.clone.Clone tx.IpOnlyPlan := {
   clone := tx.IpOnlyPlan.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::IpOnlyPlan}]
     Source: 'stack/src/tx.rs' -/
-@[reducible]
+@[expose, reducible]
 def tx.IpOnlyPlan.Insts.CoreMarkerCopy : core.marker.Copy tx.IpOnlyPlan := {
   cloneInst := tx.IpOnlyPlan.Insts.CoreCloneClone
 }

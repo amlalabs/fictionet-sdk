@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,7 +53,7 @@ partial_fixpoint
 /-- [fictionet_engine_dns::table::remove]:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def table.remove
   {T : Type _} {K : Type _} {N : Std.Usize} (coremarkerCopyInst :
   core.marker.Copy T) (TestInst : table.Test K T) (rows : Array T N)

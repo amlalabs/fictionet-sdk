@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Configured6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,7 +45,7 @@ partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Configured6}::reported]:
     Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Configured6.reported
   (self : Configured6) (address : Std.U128) : Result (Bool × Bool) := do
   Configured6.reported_loop self address 0#usize

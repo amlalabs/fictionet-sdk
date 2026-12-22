@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Error
-public import FictionetProtoAsn1.Groups.asn1_Class
-@[expose] public section
+public import FictionetProtoAsn1.Groups.asn1_Tag
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -49,49 +49,16 @@ def asn1.Check.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Check}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Check.Insts.CoreCloneClone : core.clone.Clone asn1.Check := {
   clone := asn1.Check.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Check}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Check.Insts.CoreMarkerCopy : core.marker.Copy asn1.Check := {
   cloneInst := asn1.Check.Insts.CoreCloneClone
 }
-
-/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::new]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
-def asn1.Check.new (tag : asn1.Tag) : Result asn1.Check := do
-  ok
-    {
-      result := (core.result.Result.Ok ()),
-      tag,
-      count := 0#usize,
-      first := 0#u8,
-      last := 0#u8,
-      continued := false,
-      code := 0#u32,
-      digits := 0#u8,
-      minimum := 0#u32,
-      escape := false,
-      time_value := 0#u64,
-      time_digits := 0#usize,
-      time_phase := 0#u8,
-      fraction := 0#usize,
-      offset := 0#u32,
-      offset_digits := 0#usize
-    }
-
-/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::finish_byte]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
-def asn1.Check.finish_byte
-  (self : asn1.Check) (byte : Std.U8) : Result asn1.Check := do
-  let i ← if self.count = 0#usize
-            then ok byte
-            else ok self.first
-  let i1 ← lift (core.num.Usize.saturating_add self.count 1#usize)
-  ok { self with count := i1, first := i, last := byte }
 
 end fictionet_proto_asn1

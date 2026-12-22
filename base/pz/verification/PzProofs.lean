@@ -5,6 +5,19 @@ public import PzAttr
 public import Pz.Effect.U16FromWire
 public import Pz.Effect.Split
 public import Mathlib.Tactic.IntervalCases
+import all FictionetPz.Groups.RefSharedASliceU8T_from_parts
+import all FictionetPz.Groups.byteorder_U16_Insts_Fictionet_pzIntoWire2_to_wire
+import all FictionetPz.Groups.byteorder_U16_get
+import all FictionetPz.Groups.byteorder_U16_new
+import all FictionetPz.Groups.byteorder_U32
+import all FictionetPz.Groups.byteorder_U32_Insts_Fictionet_pzIntoWire4_to_wire
+import all FictionetPz.Groups.byteorder_U32_get
+import all FictionetPz.Groups.byteorder_U32_new
+import all FictionetPz.Groups.byteorder_U64_Insts_Fictionet_pzFromWire8_from_wire
+import all FictionetPz.Groups.byteorder_U64_Insts_Fictionet_pzIntoWire8_to_wire
+import all FictionetPz.Groups.byteorder_U64_get
+import all FictionetPz.Groups.byteorder_U64_new
+import all FictionetPz.Groups.take
 
 /-! # What every derived struct's Lean block uses
 
@@ -194,6 +207,10 @@ macro "pz_write " tv:ident b:ident : tactic => `(tactic| (
 macro "pz_prefix " h:ident s:ident n:num : tactic => `(tactic| (
   by_cases hs : Slice.length $s < $n <;> simp [Pz.split_eq, Pz.readOf, hs, $h:ident]))
 
+/-- `Ref::from_parts` keeps the value and the octets it was read from. -/
+theorem ref_from_parts {T : Type _} (value : T) (bytes : Slice U8) :
+    fictionet_pz.RefSharedASliceU8T.from_parts value bytes = ok { value, bytes } := by rfl
+
 /-- `ref_from_prefix` against `refOf`: it is `read_from_prefix`, then the
 checked prefix kept beside the copy. -/
 macro "pz_ref " h:ident s:ident n:num : tactic => `(tactic| (
@@ -201,7 +218,7 @@ macro "pz_ref " h:ident s:ident n:num : tactic => `(tactic| (
   by_cases hs : Slice.length $s < $n
   · simp [Pz.readOf, Pz.refOf, hs]
   · have hs' : $n ≤ ($s).val.length := by simp [Slice.length] at hs; omega
-    simp [Pz.readOf, Pz.refOf, hs, hs', fictionet_pz.RefSharedASliceU8T.from_parts,
+    simp [Pz.readOf, Pz.refOf, hs, hs', Pz.ref_from_parts,
       core.slice.index.Slice.index, core.slice.index.SliceIndexRangeToUsizeSlice.index, List.slice]))
 
 /-- A checked struct's `parse` against `parseOf`. -/

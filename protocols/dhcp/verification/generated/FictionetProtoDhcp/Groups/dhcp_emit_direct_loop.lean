@@ -5,17 +5,12 @@ public import FictionetProtoDhcp.Groups.dhcp_SNAME_AT
 public import FictionetProtoDhcp.Groups.dhcp_FILE_AT
 public import FictionetProtoDhcp.Groups.dhcp_OPTIONS_AT
 public import FictionetProtoDhcp.Groups.dhcp_MIN_MESSAGE
-public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
 public import FictionetProtoDhcp.Groups.dhcp_Overload
-public import FictionetProtoDhcp.Groups.dhcp_Fixed
+public import FictionetProtoDhcp.Groups.dhcp_Overload_file
+public import FictionetProtoDhcp.Groups.dhcp_Overload_sname
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
-public import FictionetProtoDhcp.Groups.dhcp_EncodeError
-public import FictionetProtoDhcp.Groups.dhcp_write_header_bytes
-public import FictionetProtoDhcp.Groups.dhcp_ValidatedOptions
 public import FictionetProtoDhcp.Groups.dhcp_write_chunks_loop
-public import FictionetProtoDhcp.Groups.dhcp_try_pack_with_skip_loop
-public import FictionetProtoDhcp.Groups.dhcp_emit_one_allocated
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -95,114 +90,5 @@ def dhcp.emit_direct
     else ok out2
   let i ← pos + 1#usize
   ok (i, out3)
-
-/-- [fictionet_proto_dhcp::dhcp::encode_message_padded]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.encode_message_padded
-  (fixed : dhcp.Fixed) (sname : Slice Std.U8) (file : Slice Std.U8)
-  (options : Slice dhcp.OptionEntry) (values : Slice Std.U8)
-  (min_len : Std.Usize) (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize dhcp.EncodeError) × (Slice Std.U8))
-  := do
-  let (r, out1) ← dhcp.write_fixed fixed sname file out
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r1 ← dhcp.validate_options fixed options values
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let i := Slice.len out1
-      let limit ←
-        if i > dhcp.MAX_MESSAGE
-        then ok dhcp.MAX_MESSAGE
-        else ok (Slice.len out1)
-      if (limit <= dhcp.MIN_MESSAGE) || (min_len > limit)
-      then ok (core.result.Result.Err dhcp.EncodeError.NoRoom, out1)
-      else
-        let i1 ← limit - dhcp.MIN_MESSAGE
-        let opt_cap ← i1 - 1#usize
-        if val <= opt_cap
-        then
-          let (len, out2) ←
-            dhcp.emit_direct fixed.overload options values out1
-          if min_len > len
-          then
-            let (s, index_mut_back) ←
-              core.slice.index.Slice.index_mut
-                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
-                { start := len, «end» := min_len }
-            let s1 ← core.slice.Slice.fill core.clone.CloneU8 s 0#u8
-            let out3 := index_mut_back s1
-            ok (core.result.Result.Ok min_len, out3)
-          else ok (core.result.Result.Ok len, out2)
-        else
-          if opt_cap < 3#usize
-          then ok (core.result.Result.Err dhcp.EncodeError.NoRoom, out1)
-          else
-            let b ← dhcp.Overload.file fixed.overload
-            let f_cap ← if b
-                          then ok 127#usize
-                          else ok 0#usize
-            let b1 ← dhcp.Overload.sname fixed.overload
-            let s_cap ← if b1
-                          then ok 63#usize
-                          else ok 0#usize
-            let need ← val - opt_cap
-            let i2 ← f_cap + s_cap
-            if need > i2
-            then ok (core.result.Result.Err dhcp.EncodeError.NoRoom, out1)
-            else
-              let alloc_f := Array.repeat 256#usize 0#u8
-              let alloc_s := Array.repeat 256#usize 0#u8
-              let (b2, alloc_f1, alloc_s1) ←
-                dhcp.pack_overload options f_cap s_cap need alloc_f alloc_s
-              if b2
-              then
-                let (r2, out2) ←
-                  dhcp.emit_allocated fixed options values alloc_f1 alloc_s1
-                    out1
-                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                match cf2 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  if min_len > val1
-                  then
-                    let (s, index_mut_back) ←
-                      core.slice.index.Slice.index_mut
-                        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
-                        out2 { start := val1, «end» := min_len }
-                    let s1 ← core.slice.Slice.fill core.clone.CloneU8 s 0#u8
-                    let out3 := index_mut_back s1
-                    ok (core.result.Result.Ok min_len, out3)
-                  else ok (core.result.Result.Ok val1, out2)
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r3 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Std.Usize (core.convert.FromSame dhcp.EncodeError)
-                      residual
-                  ok (r3, out2)
-              else ok (core.result.Result.Err dhcp.EncodeError.NoRoom, out1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame dhcp.EncodeError) residual
-      ok (r2, out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame dhcp.EncodeError) residual
-    ok (r1, out1)
-
-/-- [fictionet_proto_dhcp::dhcp::encode_message]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.encode_message
-  (fixed : dhcp.Fixed) (sname : Slice Std.U8) (file : Slice Std.U8)
-  (options : Slice dhcp.OptionEntry) (values : Slice Std.U8)
-  (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize dhcp.EncodeError) × (Slice Std.U8))
-  := do
-  dhcp.encode_message_padded fixed sname file options values 0#usize out
 
 end fictionet_proto_dhcp

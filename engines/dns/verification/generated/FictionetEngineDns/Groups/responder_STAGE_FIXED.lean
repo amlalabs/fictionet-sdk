@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_NAME_MAX
-public import FictionetEngineDns.Groups.responder_Limits
-public import FictionetEngineDns.Groups.responder_Layout
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -26,26 +24,5 @@ namespace fictionet_engine_dns
 @[global_simps, irreducible]
 def responder.STAGE_FIXED : Result Std.Usize :=
   responder.names.NAME_MAX + 16#usize
-
-/-- [fictionet_engine_dns::responder::layout]:
-    Source: 'engines/dns/src/responder.rs'
-    Visibility: public -/
-def responder.layout
-  (limits : responder.Limits) : Result responder.Layout := do
-  let i ← limits.reply_records * 2#usize
-  let i1 ← i * responder.names.NAME_MAX
-  let i2 ← limits.octets + i1
-  let i3 ← responder.STAGE_FIXED
-  let i4 ← i2 + i3
-  let i5 ← limits.reply_records + 1#usize
-  ok
-    {
-      zones := limits.zones,
-      records := limits.records,
-      blocked := limits.blocked,
-      octets := limits.octets,
-      stage := i4,
-      sections := i5
-    }
 
 end fictionet_engine_dns

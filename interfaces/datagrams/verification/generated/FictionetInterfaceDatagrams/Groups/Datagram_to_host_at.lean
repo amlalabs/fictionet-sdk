@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
-public import FictionetInterfaceDatagrams.Groups.Datagram_destination
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,16 +32,5 @@ def Datagram.to_host_at
   := do
   let b ← fictionet_core.endpoints.Address.is_group destination
   ok ((¬ b) && (¬ self.directed_broadcast))
-
-/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Datagram<P>}::to_host]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def Datagram.to_host
-  {P : Type _} (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice
-  Std.U8)) (self : Datagram P) :
-  Result Bool
-  := do
-  let a ← Datagram.destination coreconvertAsRefPSliceU8Inst self
-  Datagram.to_host_at coreconvertAsRefPSliceU8Inst self a
 
 end fictionet_interface_datagrams

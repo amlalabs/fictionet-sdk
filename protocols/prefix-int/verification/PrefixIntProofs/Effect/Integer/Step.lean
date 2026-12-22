@@ -13,6 +13,13 @@ public import Driver
 public import PrefixIntProofs.Effect.Constants
 public import PrefixIntProofs.Effect.Integer.Init
 public import PrefixIntProofs.Lemmas.IntegerState
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_run_loop
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_added
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_fail
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_first
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_give
+import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_group
 
 @[expose] public section
 

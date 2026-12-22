@@ -2,16 +2,16 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
-public import FictionetProtoIp.Groups.icmp_NextHopMtu
-public import FictionetProtoIp.Groups.ipv6_Receiver
+public import FictionetProtoIp.Groups.icmp_Message
+public import FictionetProtoIp.Groups.ipv6_Receiver_Insts_Fictionet_proto_ipIpv6Recognizes_option
 public import FictionetProtoIp.Groups.ipv6_Tail
-public import FictionetProtoIp.Groups.ipv6_extension
+public import FictionetProtoIp.Groups.ipv6_decode
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_ICMP6
-public import FictionetLayerIp.Groups.v6_multicast
-@[expose] public section
+public import FictionetLayerIp.Groups.v6_report
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

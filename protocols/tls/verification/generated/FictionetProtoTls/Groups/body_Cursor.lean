@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoTls.Groups.body_ErrorKind
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,64 +42,5 @@ def body.Cursor.take
       let i1 ← self.at + count
       ok (core.result.Result.Ok { start := self.at, «end» := i1 },
         { «at» := i1 })
-
-/-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::integer]: loop 0:
-    Source: 'protocols/tls/src/body.rs' -/
-@[rust_loop]
-def body.Cursor.integer_loop
-  (bytes : Slice Std.U8) (i : Std.Usize) («at» : Std.Usize) (value : Std.U32)
-  :
-  Result Std.U32
-  := do
-  if «at» < i
-  then
-    let i1 ← value <<< 8#i32
-    let i2 ← Slice.index_usize bytes «at»
-    let i3 ← lift (core.convert.num.FromU32U8.from i2)
-    let value1 ← lift (i1 ||| i3)
-    let at1 ← «at» + 1#usize
-    body.Cursor.integer_loop bytes i at1 value1
-  else ok value
-partial_fixpoint
-
-/-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::integer]:
-    Source: 'protocols/tls/src/body.rs' -/
-def body.Cursor.integer
-  (WIDTH : Std.Usize) (self : body.Cursor) (bytes : Slice Std.U8) :
-  Result ((core.result.Result Std.U32 body.ErrorKind) × body.Cursor)
-  := do
-  let i := Slice.len bytes
-  let (r, self1) ← body.Cursor.take self WIDTH i
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let value ← body.Cursor.integer_loop bytes val.end val.start 0#u32
-    ok (core.result.Result.Ok value, self1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.U32 (core.convert.FromSame body.ErrorKind) residual
-    ok (r1, self1)
-
-/-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::vector]:
-    Source: 'protocols/tls/src/body.rs' -/
-def body.Cursor.vector
-  (WIDTH : Std.Usize) (self : body.Cursor) (bytes : Slice Std.U8) :
-  Result ((core.result.Result fictionet_codec.parse.Span body.ErrorKind) ×
-    body.Cursor)
-  := do
-  let (r, self1) ← body.Cursor.integer WIDTH self bytes
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let length ← lift (UScalar.cast .Usize val)
-    let i := Slice.len bytes
-    body.Cursor.take self1 length i
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        fictionet_codec.parse.Span (core.convert.FromSame body.ErrorKind)
-        residual
-    ok (r1, self1)
 
 end fictionet_proto_tls

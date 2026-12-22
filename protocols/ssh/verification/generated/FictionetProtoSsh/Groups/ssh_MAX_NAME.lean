@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_alphanumeric
 public import FictionetProtoSsh.Groups.ssh_Part
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

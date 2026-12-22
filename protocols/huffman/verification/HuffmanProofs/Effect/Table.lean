@@ -2,6 +2,13 @@ module
 
 public import FictionetProtoHuffman
 public import Library
+import all FictionetProtoHuffman.Groups.huffman_Error
+import all FictionetProtoHuffman.Groups.huffman_Error_Insts_CoreCmpPartialEqError_eq
+import all FictionetProtoHuffman.Groups.huffman_FAIL
+import all FictionetProtoHuffman.Groups.huffman_emits
+import all FictionetProtoHuffman.Groups.huffman_padded
+import all FictionetProtoHuffman.Groups.huffman_padding
+import all FictionetProtoHuffman.Groups.huffman_row
 
 @[expose] public section
 

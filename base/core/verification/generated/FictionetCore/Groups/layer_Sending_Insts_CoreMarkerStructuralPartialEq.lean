@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_core
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::StructuralPartialEq for fictionet_core::layer::Sending<R, F>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Sending.Insts.CoreMarkerStructuralPartialEq {R : Type _} {F : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq R R) (corecmpPartialEqInst1 :
   core.cmp.PartialEq F F) : core.marker.StructuralPartialEq (layer.Sending R F)

@@ -4,6 +4,9 @@ public import FictionetProtoJson.Groups.encode_utf8_loop
 public import FictionetProtoJson.Groups.encode_control_escape
 public import JsonProofs.Record.Encode.Utf8Bytes
 public import JsonProofs.Effect.Encode.Writer
+import all FictionetProtoJson.Groups.encode_control_escape
+import all FictionetProtoJson.Groups.encode_utf8_form
+import all FictionetProtoJson.Groups.encode_utf8_loop
 
 @[expose] public section
 

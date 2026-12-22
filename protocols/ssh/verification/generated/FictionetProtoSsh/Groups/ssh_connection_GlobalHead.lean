@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Boolean
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,7 +34,7 @@ def ssh_connection.GlobalHead.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::GlobalHead}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.GlobalHead.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.GlobalHead := {
   clone := ssh_connection.GlobalHead.Insts.CoreCloneClone.clone
@@ -42,7 +42,7 @@ def ssh_connection.GlobalHead.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::GlobalHead}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.GlobalHead.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.GlobalHead := {
   cloneInst := ssh_connection.GlobalHead.Insts.CoreCloneClone
@@ -50,45 +50,9 @@ def ssh_connection.GlobalHead.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::GlobalHead}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.GlobalHead.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.GlobalHead := {
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::GlobalHead> for fictionet_proto_ssh::ssh_connection::GlobalHead}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.GlobalHead.Insts.CoreCmpPartialEqGlobalHead.eq
-  (self : ssh_connection.GlobalHead) (other : ssh_connection.GlobalHead) :
-  Result Bool
-  := do
-  ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq self.want_reply other.want_reply
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::GlobalHead> for fictionet_proto_ssh::ssh_connection::GlobalHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-impl_def ssh_connection.GlobalHead.Insts.CoreCmpPartialEqGlobalHead :
-  core.cmp.PartialEq ssh_connection.GlobalHead ssh_connection.GlobalHead := {
-  eq := ssh_connection.GlobalHead.Insts.CoreCmpPartialEqGlobalHead.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_connection.GlobalHead.Insts.CoreCmpPartialEqGlobalHead
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::GlobalHead}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.GlobalHead.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_connection.GlobalHead) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::GlobalHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.GlobalHead.Insts.CoreCmpEq : core.cmp.Eq
-  ssh_connection.GlobalHead := {
-  partialEqInst := ssh_connection.GlobalHead.Insts.CoreCmpPartialEqGlobalHead
-  assert_fields_are_eq :=
-    ssh_connection.GlobalHead.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_ssh

@@ -5,17 +5,16 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerTcp.Groups.stream_Tcp_row_can_send
 public import FictionetLayerTcp.Groups.stream_Tcp_row_may_recv
 public import FictionetLayerTcp.Groups.stream_Tcp_row_may_send
+public import FictionetLayerTcp.Groups.stream_Tcp_row_ready
 public import FictionetLayerTcp.Groups.stream_Tcp_row_unread
 public import FictionetLayerTcp.Groups.stream_Tcp_status
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_tcp_State
-public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
-public import FictionetStack.Groups.sockets_tcp_state_of
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_listened_at
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -186,30 +185,5 @@ def sockets.tcp.TcpSockets.status_at
       remote,
       listen := le
     }
-
-/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::status]:
-    Source: 'stack/src/sockets/tcp.rs'
-    Visibility: public -/
-def sockets.tcp.TcpSockets.status
-  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (h : sockets.TcpHandle) :
-  Result (core.result.Result sockets.tcp.TcpStatus sockets.InvalidHandle)
-  := do
-  let r ← sockets.tcp.TcpSockets.row_of TcpMemoryInst self h
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let ts ← sockets.tcp.TcpSockets.status_at TcpMemoryInst self val
-    ok (core.result.Result.Ok ts)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      sockets.tcp.TcpStatus (core.convert.FromSame sockets.InvalidHandle)
-      residual
 
 end fictionet_stack

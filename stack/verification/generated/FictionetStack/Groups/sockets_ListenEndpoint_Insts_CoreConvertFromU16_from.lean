@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def sockets.ListenEndpoint.Insts.CoreConvertFromU16.from
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::convert::From<u16> for fictionet_stack::sockets::ListenEndpoint}]
     Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.ListenEndpoint.Insts.CoreConvertFromU16 : core.convert.From
   sockets.ListenEndpoint Std.U16 := {
   «from» := sockets.ListenEndpoint.Insts.CoreConvertFromU16.from

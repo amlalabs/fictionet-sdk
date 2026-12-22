@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Uint32
 public import FictionetProtoSsh.Groups.ssh_Uint32_Insts_CoreCmpPartialEqUint32_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def ssh.Uint32.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Uint32}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Uint32.Insts.CoreCmpEq : core.cmp.Eq ssh.Uint32 := {
   partialEqInst := ssh.Uint32.Insts.CoreCmpPartialEqUint32
   assert_fields_are_eq := ssh.Uint32.Insts.CoreCmpEq.assert_fields_are_eq

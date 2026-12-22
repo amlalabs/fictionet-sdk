@@ -2,6 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetCore.Groups.layer_Layer_deferred_default
+public import FictionetCore.Groups.layer_Layer_deferred_for_default
+public import FictionetCore.Groups.layer_Layer_failed_v6_default
+public import FictionetCore.Groups.layer_Layer_forward_prepared_refusal_default
+public import FictionetCore.Groups.layer_Layer_lower_progress_default
+public import FictionetCore.Groups.layer_Layer_resolving_v6_default
+public import FictionetCore.Groups.layer_Layer_take_failed_v6_default
+public import FictionetCore.Groups.layer_Layer_unblocked_default
+public import FictionetCore.Groups.layer_Layer_waiting_for_v6_default
+public import FictionetCore.Groups.layer_Layer_want_retry_default
 public import FictionetCore.Groups.layer_NoUnit
 public import FictionetCoreExamples.Groups.quiet_stack_Middle
 public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_wake
@@ -10,7 +20,7 @@ public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_co
 public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_emit
 public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_prepare
 public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_want
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

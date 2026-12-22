@@ -1,5 +1,6 @@
 module
 public import LayerJoin.ChainIngress
+import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTold_told
 @[expose] public section
 
 /-! # A lesson crossing a join, recorded as the call it is

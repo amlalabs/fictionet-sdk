@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.server_quota_other_offer
 import CoreProofs.Lemmas.Loop.For
+import FictionetEngineDhcp.Groups.server_quota_other_offers_loop
 
 /-! # `quota::other_offers`, the one place proofs read it
 

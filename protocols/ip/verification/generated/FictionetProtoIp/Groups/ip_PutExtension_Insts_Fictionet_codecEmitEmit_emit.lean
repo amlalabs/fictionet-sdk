@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
-public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetCodec.Groups.emit_PutBytes_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetCodec.Groups.emit_room
 public import FictionetProtoIp.Groups.ip_PutExtension
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -64,7 +64,7 @@ def ip.PutExtension.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::ip::PutExtension<'_0>}]
     Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
+@[expose, reducible]
 def ip.PutExtension.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ip.PutExtension := {
   emit := ip.PutExtension.Insts.Fictionet_codecEmitEmit.emit

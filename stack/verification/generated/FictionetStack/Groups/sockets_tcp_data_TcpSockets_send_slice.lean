@@ -9,7 +9,7 @@ public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_tcp_SendError
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

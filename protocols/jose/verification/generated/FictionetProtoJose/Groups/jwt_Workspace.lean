@@ -3,13 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoJson.Groups.Limits
 public import FictionetProtoJose.Groups.Error
-public import FictionetProtoJose.Groups.compact_DecodedJws
-public import FictionetProtoJose.Groups.indexed_JsonBase64
+public import FictionetProtoJose.Groups.compact_decode_jws
 public import FictionetProtoJose.Groups.json_Kind
-public import FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
 public import FictionetProtoJose.Groups.jwt_Verification
 public import FictionetProtoJose.Groups.jwt_check_header
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -108,30 +106,5 @@ def jwt.verify_compact
       fun workspace1 =>
         { workspace1 with json_limits := workspace.json_limits }
     ok (r1, { workspace with header := s, payload := s1 }, back)
-
-/-- [fictionet_proto_jose::jwt::verify_jws]:
-    Source: 'protocols/jose/src/jwt.rs'
-    Visibility: public -/
-def jwt.verify_jws
-  {V : Type _} (VALUES : Std.Usize) (VerifyEd25519Inst : jwt.VerifyEd25519 V)
-  (wire : Slice Std.U8) (expected_type : Slice Std.U8)
-  (public_key : Array Std.U8 32#usize) (workspace : jwt.Workspace) :
-  Result ((core.result.Result Std.Usize Error) × jwt.Workspace ×
-    (jwt.Workspace → jwt.Workspace))
-  := do
-  let (r, workspace1, verify_compact_back) ←
-    jwt.verify_compact
-      indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url
-      (indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject
-      VALUES) VerifyEd25519Inst wire expected_type public_key workspace
-  let back :=
-    fun workspace2 =>
-      {
-        verify_compact_back
-          workspace2
-          with
-          json_limits := workspace.json_limits
-      }
-  ok (r, workspace1, back)
 
 end fictionet_proto_jose

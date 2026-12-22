@@ -2,6 +2,8 @@ module
 
 public import FictionetLayerTcp.Groups.assemble_lost_edge_loop
 import Library
+public import FictionetLayerTcp.Groups.assemble_Runs_lost_edge
+import all FictionetLayerTcp.Groups.assemble_Runs_lost_edge
 
 @[expose] public section
 

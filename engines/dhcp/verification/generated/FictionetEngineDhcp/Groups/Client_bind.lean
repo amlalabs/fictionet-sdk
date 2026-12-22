@@ -7,8 +7,9 @@ public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
+public import FictionetEngineDhcp.Groups.Client_notice
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

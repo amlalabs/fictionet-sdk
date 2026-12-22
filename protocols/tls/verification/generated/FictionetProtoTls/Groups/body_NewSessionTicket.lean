@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoTls.Groups.tls_wire_List
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ def body.NewSessionTicket.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::NewSessionTicket}]
     Source: 'protocols/tls/src/body.rs' -/
-@[reducible]
+@[expose, reducible]
 def body.NewSessionTicket.Insts.CoreCloneClone : core.clone.Clone
   body.NewSessionTicket := {
   clone := body.NewSessionTicket.Insts.CoreCloneClone.clone
@@ -47,7 +47,7 @@ def body.NewSessionTicket.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::NewSessionTicket}]
     Source: 'protocols/tls/src/body.rs' -/
-@[reducible]
+@[expose, reducible]
 def body.NewSessionTicket.Insts.CoreMarkerCopy : core.marker.Copy
   body.NewSessionTicket := {
   cloneInst := body.NewSessionTicket.Insts.CoreCloneClone

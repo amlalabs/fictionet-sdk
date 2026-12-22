@@ -1,6 +1,13 @@
 module
 
 public import HuffmanProofs.Effect.Length
+import all FictionetProtoHuffman.Groups.huffman_CODES
+import all FictionetProtoHuffman.Groups.huffman_Encode_Insts_Fictionet_codecEmitEmit_emit
+import all FictionetProtoHuffman.Groups.huffman_Encode_fill_loop
+import all FictionetProtoHuffman.Groups.huffman_Encode_new
+import all FictionetProtoHuffman.Groups.huffman_Encode_octets_loop
+import all FictionetProtoHuffman.Groups.huffman_Encode_words_loop
+import all FictionetProtoHuffman.Groups.huffman_LENGTHS
 
 @[expose] public section
 
@@ -860,7 +867,7 @@ theorem octets_effect (before : List Bool) (hb8 : before.length % 8 = 0) (stream
   }⟩
 
 theorem encode_new_effect (plain : Slice U8) :
-    huffman.Encode.new plain = ok (huffman.Encode.mk plain 0#u64 0#u32) := rfl
+    huffman.Encode.new plain = ok (huffman.Encode.mk plain 0#u64 0#u32) := by rfl
 
 /-- Outcome of `Encode::emit`. -/
 structure EmitOutcome (before stream : List Bool) (e : huffman.Encode) (out : Slice U8) where

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_field_ContentLength
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,7 +47,7 @@ def http1.field.ContentLength.Insts.CoreCmpPartialEqContentLength.eq
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::field::ContentLength> for fictionet_proto_http1::http1::field::ContentLength}]
     Source: 'protocols/http1/src/http1/field.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.field.ContentLength.Insts.CoreCmpPartialEqContentLength :
   core.cmp.PartialEq http1.field.ContentLength http1.field.ContentLength := {
   eq := http1.field.ContentLength.Insts.CoreCmpPartialEqContentLength.eq

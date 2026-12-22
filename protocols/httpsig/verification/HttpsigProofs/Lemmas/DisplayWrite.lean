@@ -9,6 +9,13 @@ public import FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 import all HttpsigProofs.Lemmas.DisplayString
 import all HttpsigProofs.Lemmas.DisplayDecode
 import all HttpsigProofs.Lemmas.ByteSequenceDecode
+import all FictionetProtoHttpsig.Groups.sf_payload_HEX
+import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_new
+import all FictionetProtoHttpsig.Groups.sf_payload_emit_display_byte
+import all FictionetProtoHttpsig.Groups.sf_payload_emit_display_loop
+import all FictionetProtoHttpsig.Groups.sf_printable
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 

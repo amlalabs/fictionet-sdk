@@ -2,6 +2,16 @@ module
 
 public import WireProofs.Inv.Config.Frame
 public import WireProofs.Effect.Lookup.Grow
+import all FictionetNetwork.Groups.setup_Config_attach
+import all FictionetNetwork.Groups.setup_Config_attached
+import all FictionetNetwork.Groups.setup_Config_impl_ports
+import all FictionetNetwork.Groups.setup_Config_is_gateway
+import all FictionetNetwork.Groups.setup_Config_link
+import all FictionetNetwork.Groups.setup_Config_mark_gateway
+import all FictionetNetwork.Groups.setup_Config_port_for
+import all FictionetNetwork.Groups.setup_Config_route
+import all FictionetNetwork.Groups.setup_Setup
+import all FictionetNetwork.Groups.setup_Config_new
 
 @[expose] public section
 

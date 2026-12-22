@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def server.config.Span.Insts.CoreCmpPartialEqSpan.eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::Span> for fictionet_engine_dhcp::server::config::Span}]
     Source: 'engines/dhcp/src/server/config.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.config.Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq
   server.config.Span server.config.Span := {
   eq := server.config.Span.Insts.CoreCmpPartialEqSpan.eq

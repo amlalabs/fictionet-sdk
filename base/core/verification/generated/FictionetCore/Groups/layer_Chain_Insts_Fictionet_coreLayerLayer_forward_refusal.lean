@@ -2,10 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetCore.Groups.layer_Layer_forward_prepared_refusal_default
+public import FictionetCore.Groups.layer_Layer_want_retry_default
+public import FictionetCore.Groups.layer_Layer_deferred_for_default
+public import FictionetCore.Groups.layer_Layer_waiting_for_v6_default
+public import FictionetCore.Groups.layer_Layer_failed_v6_default
+public import FictionetCore.Groups.layer_Layer_lower_progress_default
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_Learns
 public import FictionetCore.Groups.layer_Told
-public import FictionetCore.Groups.layer_Pending
+public import FictionetCore.Groups.layer_Chain
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wrap
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unblocked
@@ -17,7 +23,7 @@ public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_ta
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_resolving_v6
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_want
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_header
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

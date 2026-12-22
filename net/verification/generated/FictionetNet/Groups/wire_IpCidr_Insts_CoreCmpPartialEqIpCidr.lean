@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpAddress
-public import FictionetNet.Groups.wire_IpAddress_Insts_CoreCmpPartialEqIpAddress_eq
-@[expose] public section
+public import FictionetNet.Groups.wire_IpCidr_Insts_CoreCmpPartialEqIpCidr_eq
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

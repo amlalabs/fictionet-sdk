@@ -2,6 +2,7 @@ module
 
 public import HttpsigProofs.Lemmas.Arena
 public import FictionetProtoHttpsig.Groups.sf_payload_Writer_copy_loop
+import all FictionetProtoHttpsig.Groups.sf_payload_Writer_copy_loop
 
 @[expose] public section
 

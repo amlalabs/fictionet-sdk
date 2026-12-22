@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_OptionalOcspResponse
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def tls.OptionalOcspResponse.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OptionalOcspResponse}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.OptionalOcspResponse.Insts.CoreCloneClone : core.clone.Clone
   tls.OptionalOcspResponse := {
   clone := tls.OptionalOcspResponse.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def tls.OptionalOcspResponse.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::OptionalOcspResponse}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.OptionalOcspResponse.Insts.CoreMarkerCopy : core.marker.Copy
   tls.OptionalOcspResponse := {
   cloneInst := tls.OptionalOcspResponse.Insts.CoreCloneClone

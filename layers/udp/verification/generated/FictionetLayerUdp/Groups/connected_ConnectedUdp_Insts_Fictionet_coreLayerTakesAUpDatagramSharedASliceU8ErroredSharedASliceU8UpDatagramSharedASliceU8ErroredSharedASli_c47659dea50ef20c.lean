@@ -4,13 +4,13 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
-public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetLayerUdp.Groups.connected_Peer
+public import FictionetLayerUdp.Groups.connected_ConnectedUdp
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_path_error
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_receive
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_Insts_Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal_header
@@ -19,7 +19,7 @@ public import FictionetLayerUdp.Groups.connected_ConnectedUdp_Insts_Fictionet_co
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASli_158dad858801f8c3
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASli_c39fd89710839758
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASli_bf6aef4925e5c12d
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -84,7 +84,7 @@ def
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_udp::connected::ConnectedUdp}]
     Source: 'layers/udp/src/connected.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   connected.ConnectedUdp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8PairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleIpSendU32TupleSendRefusalTuple
   : fictionet_core.layer.Takes connected.ConnectedUdp

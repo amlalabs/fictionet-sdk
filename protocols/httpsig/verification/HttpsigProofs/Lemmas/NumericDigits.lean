@@ -4,6 +4,7 @@ public import HttpsigProofs.Lemmas.Copy
 public import HttpsigProofs.Lemmas.Lexical
 public import StructuredFields.Numeric
 public import FictionetProtoHttpsig.Groups.sf_serialize_emit_digits_loop0
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_digits_loop0
 
 @[expose] public section
 

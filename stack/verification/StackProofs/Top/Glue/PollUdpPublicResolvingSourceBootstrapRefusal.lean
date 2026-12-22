@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
 import FictionetLayerUdp.Groups.Udp_awaits_source
 import UdpLayer.Lemmas.Queue
+import FictionetLayerUdp.Groups.Udp_unsendable
 
 /-! # The refusal of a datagram queued from 0.0.0.0
 

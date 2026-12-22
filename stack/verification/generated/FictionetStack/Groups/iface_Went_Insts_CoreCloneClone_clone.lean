@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.iface_Went
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def iface.Went.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::Went}]
     Source: 'stack/src/iface.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.Went.Insts.CoreCloneClone : core.clone.Clone iface.Went := {
   clone := iface.Went.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::marker::Copy for fictionet_stack::iface::Went}]
     Source: 'stack/src/iface.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.Went.Insts.CoreMarkerCopy : core.marker.Copy iface.Went := {
   cloneInst := iface.Went.Insts.CoreCloneClone
 }

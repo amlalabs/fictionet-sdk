@@ -6,6 +6,7 @@ public import CodecMeaning.Effect.AddCarry
 public import CodecMeaning.Effect.WithCarry
 public import CoreProofs.Lemmas.Loop.For
 import Library
+import all FictionetCodec.Groups.checksum_add_words_loop
 
 /-! # `checksum::add_words`, the one place proofs read it
 

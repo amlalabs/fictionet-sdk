@@ -8,6 +8,7 @@ import TcpWork.Keeps.ArriveConnWriteUncovered
 import TcpWork.Calls.ArriveConnJoinEarlyHeld
 import TcpWork.Keeps.ArriveConnJoinEarlyHeld
 import TcpWork.Keeps.ArriveConnTextTaken
+import FictionetLayerTcpCounted.arrive_Conn_take_text
 
 /-! # Work of `arrive.Conn.take_text`
 

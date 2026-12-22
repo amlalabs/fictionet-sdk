@@ -1,4 +1,7 @@
 import TcpWork.Calls.FlightFlightDiscardAckedGroups
+import FictionetLayerTcp.Groups.flight_Flight_acknowledge_retry
+import FictionetLayerTcpCounted.seq_max64
+import FictionetLayerTcpCounted.flight_Flight_acknowledge_retry
 
 /-! # Work of `flight.Flight.acknowledge_retry`
 

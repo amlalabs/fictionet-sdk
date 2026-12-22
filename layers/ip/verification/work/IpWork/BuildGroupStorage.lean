@@ -1,7 +1,11 @@
 import IpWork.Loops.ChainScans
 import FictionetLayerIpCounted.multicast_is_reportable_group4
-import FictionetLayerIpCounted.mld_ALL_NODES
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.Host_join_group4
+import FictionetLayerIpCounted.multicast_join_group4
+import FictionetLayerIpCounted.Host_join_group6
+import FictionetLayerIpCounted.multicast_is_reportable_group6
+import FictionetLayerIpCounted.multicast_join_group6
 
 /-! # Work bounded by physical group table capacity
 

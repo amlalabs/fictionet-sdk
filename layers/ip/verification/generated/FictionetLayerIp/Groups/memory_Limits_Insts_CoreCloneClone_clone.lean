@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.memory_Limits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,14 +31,14 @@ def memory.Limits.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::clone::Clone for fictionet_layer_ip::memory::Limits}]
     Source: 'layers/ip/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Limits.Insts.CoreCloneClone : core.clone.Clone memory.Limits := {
   clone := memory.Limits.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::marker::Copy for fictionet_layer_ip::memory::Limits}]
     Source: 'layers/ip/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Limits.Insts.CoreMarkerCopy : core.marker.Copy memory.Limits := {
   cloneInst := memory.Limits.Insts.CoreCloneClone
 }

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.byte_stream_WORD_BITS
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer
 public import FictionetCore.Groups.byte_stream_bits
 public import FictionetCore.Groups.byte_stream_or_words_loop_body
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,13 +2,14 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Family
-public import FictionetProtoIp.Groups.icmp_NextHopMtu
+public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.icmp_Error
 public import FictionetProtoIp.Groups.icmp_check_sent_code
-public import FictionetProtoIp.Groups.icmp_header_length
+public import FictionetProtoIp.Groups.icmp_sent_length
 public import FictionetProtoIp.Groups.icmp_kind_and_code
-public import FictionetProtoIp.Groups.icmp_quads
-@[expose] public section
+public import FictionetProtoIp.Groups.icmp_write
+public import FictionetProtoIp.Groups.icmp_seal6
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

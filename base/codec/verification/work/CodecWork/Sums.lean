@@ -5,6 +5,11 @@ import FictionetCodecCounted.checksum_sum_le
 import FictionetCodec.Groups.checksum_le_word
 import Library
 import CodecWork.Loops
+import FictionetCodecCounted.checksum_sum_le_halves_loop0
+import FictionetCodecCounted.checksum_sum_rest
+import FictionetCodecCounted.checksum_sum_short
+import FictionetCodecCounted.checksum_sum_tail
+import FictionetCodec.Groups.checksum_sum_le_halves_loop0
 
 /-! # The work of the checksum sums
 

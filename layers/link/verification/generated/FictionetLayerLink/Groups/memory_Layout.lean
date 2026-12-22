@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetLayerLink.Groups.memory_owed_up_places
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

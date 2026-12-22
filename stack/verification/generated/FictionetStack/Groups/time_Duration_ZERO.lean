@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Duration
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -25,19 +25,5 @@ namespace fictionet_stack
 @[global_simps, irreducible]
 def time.Duration.ZERO : Result time.Duration :=
   time.Duration.from_micros 0#u64
-
-/-- [fictionet_stack::time::{impl core::default::Default for fictionet_stack::time::Duration}::default]:
-    Source: 'stack/src/time.rs'
-    Visibility: public -/
-def time.Duration.Insts.CoreDefaultDefault.default : Result time.Duration := do
-  time.Duration.ZERO
-
-/-- Trait implementation: [fictionet_stack::time::{impl core::default::Default for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
-@[reducible]
-def time.Duration.Insts.CoreDefaultDefault : core.default.Default time.Duration
-  := {
-  default := time.Duration.Insts.CoreDefaultDefault.default
-}
 
 end fictionet_stack

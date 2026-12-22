@@ -12,6 +12,7 @@ import FictionetEngineDhcp.Groups.lease_request_sound
 import DhcpBehavior
 import DhcpEngine.Record.Build
 import DhcpEngine.Effect.Client.Broadcast
+import FictionetEngineDhcp.Groups.Client_message
 
 
 open Aeneas Aeneas.Std Result

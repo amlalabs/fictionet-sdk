@@ -3,6 +3,9 @@ module
 public import HttpsigProofs.Lemmas.Collection
 public import HttpsigProofs.Lemmas.MemberWrite
 import all HttpsigProofs.Lemmas.ParameterWrite
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_collection_loop
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_dict_member
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_node
 
 @[expose] public section
 

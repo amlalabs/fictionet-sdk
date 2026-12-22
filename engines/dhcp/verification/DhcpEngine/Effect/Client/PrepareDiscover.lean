@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_prepare_discover
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Entropy
 
 /-! # `Client::prepare_discover`, the one place proofs read it
 

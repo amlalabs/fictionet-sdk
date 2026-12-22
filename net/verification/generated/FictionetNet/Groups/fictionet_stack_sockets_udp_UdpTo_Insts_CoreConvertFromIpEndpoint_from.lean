@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpTo
-public import FictionetNet.Groups.wire_IpAddress
-public import FictionetNet.Groups.net_view_UdpMetadata
 public import FictionetNet.Groups.wire_IpEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,47 +29,5 @@ def fictionet_stack.sockets.udp.UdpTo.Insts.CoreConvertFromIpEndpoint.from
     core.convert.IntoFrom.into
       fictionet_stack.sockets.Endpoint.Insts.CoreConvertFromIpEndpoint e
   ok { remote := e1, «local» := none }
-
-/-- [fictionet_net::net::view::{impl core::convert::From<fictionet_net::wire::IpEndpoint> for fictionet_net::net::view::UdpMetadata}::from]:
-    Source: 'net/src/net/view.rs'
-    Visibility: public -/
-def net.view.UdpMetadata.Insts.CoreConvertFromIpEndpoint.from
-  (endpoint : wire.IpEndpoint) : Result net.view.UdpMetadata := do
-  let ut ←
-    fictionet_stack.sockets.udp.UdpTo.Insts.CoreConvertFromIpEndpoint.from
-      endpoint
-  ok ut
-
-/-- Trait implementation: [fictionet_net::net::view::{impl core::convert::From<fictionet_net::wire::IpEndpoint> for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
-@[reducible]
-def net.view.UdpMetadata.Insts.CoreConvertFromIpEndpoint : core.convert.From
-  net.view.UdpMetadata wire.IpEndpoint := {
-  «from» := net.view.UdpMetadata.Insts.CoreConvertFromIpEndpoint.from
-}
-
-/-- [fictionet_net::net::view::{impl core::convert::From<(T, u16)> for fictionet_net::net::view::UdpMetadata}::from]:
-    Source: 'net/src/net/view.rs'
-    Visibility: public -/
-def net.view.UdpMetadata.Insts.CoreConvertFromPairTU16.from
-  {T : Type _} (coreconvertIntoTIpAddressInst : core.convert.Into T
-  wire.IpAddress) (p : (T × Std.U16)) :
-  Result net.view.UdpMetadata
-  := do
-  let (address, port) := p
-  let ia ← coreconvertIntoTIpAddressInst.into address
-  let ie ← wire.IpEndpoint.new ia port
-  core.convert.IntoFrom.into
-    net.view.UdpMetadata.Insts.CoreConvertFromIpEndpoint ie
-
-/-- Trait implementation: [fictionet_net::net::view::{impl core::convert::From<(T, u16)> for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
-@[reducible]
-def net.view.UdpMetadata.Insts.CoreConvertFromPairTU16 {T : Type _}
-  (coreconvertIntoTIpAddressInst : core.convert.Into T wire.IpAddress) :
-  core.convert.From net.view.UdpMetadata (T × Std.U16) := {
-  «from» := net.view.UdpMetadata.Insts.CoreConvertFromPairTU16.from
-    coreconvertIntoTIpAddressInst
-}
 
 end fictionet_net

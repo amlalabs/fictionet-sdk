@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_CUT
+public import FictionetProtoSsh.Groups.ssh_fixed
 public import FictionetProtoSsh.Groups.ssh_byte
-public import FictionetProtoSsh.Groups.ssh_connection_TerminalMode
-@[expose] public section
+public import FictionetProtoSsh.Groups.ssh_connection_TerminalMode_Insts_Fictionet_pzFromBytes_ref_from_prefix
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -61,7 +61,7 @@ partial_fixpoint
 /-- [fictionet_proto_ssh::ssh_connection::check_modes]:
     Source: 'protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def ssh_connection.check_modes
   (data : Slice Std.U8) : Result (core.result.Result Std.Usize ssh.Error) := do
   ssh_connection.check_modes_loop data 0#usize

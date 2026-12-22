@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCmpPartialEqDest6_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def nd.Dest6.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::Eq for fictionet_layer_link::nd::Dest6}]
     Source: 'layers/link/src/nd.rs' -/
-@[reducible]
+@[expose, reducible]
 def nd.Dest6.Insts.CoreCmpEq : core.cmp.Eq nd.Dest6 := {
   partialEqInst := nd.Dest6.Insts.CoreCmpPartialEqDest6
   assert_fields_are_eq := nd.Dest6.Insts.CoreCmpEq.assert_fields_are_eq

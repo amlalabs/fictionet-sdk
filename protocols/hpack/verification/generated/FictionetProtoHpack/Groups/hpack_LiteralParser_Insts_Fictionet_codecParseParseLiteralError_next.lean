@@ -5,11 +5,12 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHpack.Groups.hpack_Error
 public import FictionetProtoHpack.Groups.hpack_Literal
-public import FictionetProtoHpack.Groups.hpack_TextState
-public import FictionetProtoHpack.Groups.hpack_literal_value
+public import FictionetProtoHpack.Groups.hpack_LiteralParser
+public import FictionetProtoHpack.Groups.hpack_LiteralParser_Insts_Fictionet_codecParseBytewise_run
+public import FictionetProtoHpack.Groups.hpack_LiteralParser_Insts_Fictionet_codecParseParseLiteralError_show
 public import FictionetProtoHpack.Groups.hpack_LiteralParser_Insts_Fictionet_codecParseParseLiteralError_reset
 public import FictionetProtoHpack.Groups.hpack_LiteralParser_Insts_Fictionet_codecParseParseLiteralError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +40,7 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.next
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}]
     Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError :
   fictionet_codec.parse.Parse hpack.LiteralParser hpack.Literal hpack.Error
   := {

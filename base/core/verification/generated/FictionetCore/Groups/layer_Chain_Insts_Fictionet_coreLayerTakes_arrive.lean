@@ -5,15 +5,15 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_Learns
 public import FictionetCore.Groups.layer_Told
-public import FictionetCore.Groups.layer_Pending
-public import FictionetCore.Groups.layer_up_through
+public import FictionetCore.Groups.layer_Chain
+public import FictionetCore.Groups.layer_arrive_through
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_forward_refusal
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerHolds_release
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_pull
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_held_refused
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_held
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_refused
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -62,7 +62,7 @@ def layer.Chain.Insts.Fictionet_coreLayerTakes.arrive
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Takes<'a, Clause2_Below, Clause0_Above, Clause2_Refusal, Clause0_UpperRefusal, Clause1_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause0_Clause1_Answer> for fictionet_core::layer::Chain<L, U, Clause1_Request, Clause2_Clause0_Request, Clause2_Clause0_Unsendable>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Chain.Insts.Fictionet_coreLayerTakes {L : Type _} {U : Type _}
   {Clause0_Above : Type _} {Clause0_UpperRefusal : Type _}
   {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}

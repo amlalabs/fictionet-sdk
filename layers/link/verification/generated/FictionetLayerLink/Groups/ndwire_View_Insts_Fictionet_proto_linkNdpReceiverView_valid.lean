@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.nd_own_place_in_loop
-@[expose] public section
+public import FictionetLayerLink.Groups.nd_own_in
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

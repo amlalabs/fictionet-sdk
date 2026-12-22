@@ -9,12 +9,14 @@ public import FictionetCodec.Groups.parse_Fed_map
 public import FictionetCodec.Groups.parse_Fed_is_last
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Part
+public import FictionetCodec.Groups.parse_Part_Second_constructor
+public import FictionetCodec.Groups.P_Insts_CoreOpsFunctionFnOnceTupleYPart_call_once
 public import FictionetCodec.Groups.parse_SeqError
-public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseBytewise_full
+public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_show
 public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_reset
 public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -117,7 +119,7 @@ def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.next
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause2_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause2_Error>> for fictionet_codec::parse::Seq<A, B>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError {A : Type _} {B :
   Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} {Clause2_Out :
   Type _} {Clause2_Error : Type _} (ParseInst : parse.Parse A Clause0_Out

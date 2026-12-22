@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Error
-public import FictionetProtoJson.Groups.lex_utf8_width
-@[expose] public section
+public import FictionetProtoJson.Groups.lex_decode_scalar
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

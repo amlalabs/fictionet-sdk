@@ -1,6 +1,7 @@
 module
 public import FictionetEngineHttp1
 public import Http1Engine.Effect.Core.Result
+import all FictionetEngineHttp1.Groups.rules_empty_body
 @[expose] public section
 
 /-! # Effect lemma for `rules.empty_body` -/

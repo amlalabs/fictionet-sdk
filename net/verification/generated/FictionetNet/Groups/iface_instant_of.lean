@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.time_Instant_from_micros
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

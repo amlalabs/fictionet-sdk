@@ -6,7 +6,7 @@ public import FictionetProtoJson.Groups.lex_Sign
 public import FictionetProtoJson.Groups.lex_compare_significands_loop
 public import FictionetProtoJson.Groups.lex_write_digits_loop
 public import FictionetProtoJson.Groups.lex_significant_end_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

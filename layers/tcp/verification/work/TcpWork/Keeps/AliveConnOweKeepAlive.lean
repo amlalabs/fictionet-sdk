@@ -1,6 +1,8 @@
 import FictionetLayerTcpCounted.alive_Conn_owe_keep_alive
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.Shrinks
+import FictionetLayerTcpCounted.alive_Conn_idle_due
+import FictionetLayerTcpCounted.alive_Conn_keep_alive_due
 
 /-! # What `alive.Conn.owe_keep_alive` keeps of the row
 

@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
+import all FictionetLayerTcp.Groups.conn_Timers_NONE
 
 /-! # `Timers::NONE`, the one place proofs read it
 

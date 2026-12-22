@@ -1,6 +1,10 @@
 import FictionetLayerIpCounted.multicast_is_reportable_group4
-import FictionetLayerIpCounted.mld_ALL_NODES
 import IpWork.ScanCalls
+import FictionetLayerIpCounted.Host_join_group4
+import FictionetLayerIpCounted.multicast_join_group4
+import FictionetLayerIpCounted.Host_join_group6
+import FictionetLayerIpCounted.multicast_is_reportable_group6
+import FictionetLayerIpCounted.multicast_join_group6
 
 /-! Building either group table takes at most one walk through its used
 places. The caller supplies an upper bound on their number. -/

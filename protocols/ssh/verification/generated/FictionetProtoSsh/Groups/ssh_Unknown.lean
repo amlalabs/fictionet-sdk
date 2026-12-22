@@ -2,14 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_to_end
-public import FictionetProtoSsh.Groups.ssh_fits
-public import FictionetProtoSsh.Groups.ssh_put
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,103 +34,23 @@ def ssh.Unknown.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Unknown}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Unknown.Insts.CoreCloneClone : core.clone.Clone ssh.Unknown := {
   clone := ssh.Unknown.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Unknown}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Unknown.Insts.CoreMarkerCopy : core.marker.Copy ssh.Unknown := {
   cloneInst := ssh.Unknown.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Unknown}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Unknown.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Unknown := {
 }
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Unknown> for fictionet_proto_ssh::ssh::Unknown}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Unknown.Insts.CoreCmpPartialEqUnknown.eq
-  (self : ssh.Unknown) (other : ssh.Unknown) : Result Bool := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data other.data
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Unknown> for fictionet_proto_ssh::ssh::Unknown}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-impl_def ssh.Unknown.Insts.CoreCmpPartialEqUnknown : core.cmp.PartialEq
-  ssh.Unknown ssh.Unknown := {
-  eq := ssh.Unknown.Insts.CoreCmpPartialEqUnknown.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.Unknown.Insts.CoreCmpPartialEqUnknown
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Unknown}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Unknown.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.Unknown) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Unknown}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Unknown.Insts.CoreCmpEq : core.cmp.Eq ssh.Unknown := {
-  partialEqInst := ssh.Unknown.Insts.CoreCmpPartialEqUnknown
-  assert_fields_are_eq := ssh.Unknown.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unknown}::fits]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
-def ssh.Unknown.fits
-  (self : ssh.Unknown) : Result (core.result.Result Unit ssh.Error) := do
-  let i ← fictionet_codec.parse.Span.len self.data
-  let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-  ssh.fits i1
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unknown}::parse]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Unknown.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh.Unknown × Std.Usize) ssh.Error)
-  := do
-  let (data, «end») ← ssh.to_end source «at»
-  let r ← ssh.Unknown.fits { data }
-  match r with
-  | core.result.Result.Ok _ => ok (core.result.Result.Ok ({ data }, «end»))
-  | core.result.Result.Err error => ok (core.result.Result.Err error)
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unknown}::write]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Unknown.write
-  (self : ssh.Unknown) (input : Slice Std.U8) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let r ← ssh.Unknown.fits self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r1 ← ssh.part input self.data
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val => ssh.put out «at» val
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame ssh.Error) residual
-      ok (r2, out)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

@@ -4,11 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.entropy_Stream
-public import FictionetCore.Groups.entropy_Stream_position
-public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.Kept
+public import FictionetCore.Groups.entropy_Stream_can_draw
+public import FictionetCore.Groups.entropy_Stream_random_u64
 public import FictionetLayerLink.Groups.nd_DRAW_OCTETS
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,25 +46,5 @@ def nd.draw_nonce_from
     then ok (1#u64, nonces1)
     else ok (word, nonces1)
   else ok (0#u64, nonces)
-
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::draw_nonce]:
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-def nd.Nd.draw_nonce
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) :
-  Result (Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp))
-  := do
-  let (i, s) ← nd.draw_nonce_from self.nonces
-  ok (i, { self with nonces := s })
 
 end fictionet_layer_link

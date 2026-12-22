@@ -1,4 +1,8 @@
 import TcpLayer.Effect.Output.InitialSegmentsSent
+import FictionetLayerTcp.Groups.output_Conn_sendable_counted
+import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
+import FictionetLayerTcp.Groups.seq_min64
+import FictionetLayerTcp.Groups.seq_sub0
 
 /-! # `Conn::sendable_counted`, the one place proofs read it
 

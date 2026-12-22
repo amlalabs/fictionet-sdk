@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PathLesson
 import FictionetStack.Groups.Stack_ip_refused
 import FictionetStack.Groups.is_error
 import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_refused
+import FictionetStack.Groups.Stack_deliver_frame
+import FictionetStack.Groups.deliver_ip_packet
 
 /-! # Frame ingress through the two network layers
 

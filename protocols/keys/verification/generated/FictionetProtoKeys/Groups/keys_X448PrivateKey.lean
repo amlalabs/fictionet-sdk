@@ -2,17 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoKeys.Groups.keys_Error
-public import FictionetProtoKeys.Groups.keys_Kind
-public import FictionetProtoKeys.Groups.keys_Label
-public import FictionetProtoKeys.Groups.keys_RsaPhase
-public import FictionetProtoKeys.Groups.keys_RsaPublic_new
-public import FictionetProtoKeys.Groups.keys_Put
-public import FictionetProtoKeys.Groups.keys_Put_new_loop0
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +34,7 @@ def keys.X448PrivateKey.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::X448PrivateKey}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.X448PrivateKey.Insts.CoreCloneClone : core.clone.Clone
   keys.X448PrivateKey := {
   clone := keys.X448PrivateKey.Insts.CoreCloneClone.clone
@@ -52,7 +42,7 @@ def keys.X448PrivateKey.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::X448PrivateKey}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.X448PrivateKey.Insts.CoreMarkerCopy : core.marker.Copy
   keys.X448PrivateKey := {
   cloneInst := keys.X448PrivateKey.Insts.CoreCloneClone
@@ -60,114 +50,9 @@ def keys.X448PrivateKey.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::X448PrivateKey}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.X448PrivateKey.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.X448PrivateKey := {
 }
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::X448PrivateKey> for fictionet_proto_keys::keys::X448PrivateKey}::eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.X448PrivateKey.Insts.CoreCmpPartialEqX448PrivateKey.eq
-  (self : keys.X448PrivateKey) (other : keys.X448PrivateKey) :
-  Result Bool
-  := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.key other.key
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::X448PrivateKey> for fictionet_proto_keys::keys::X448PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-impl_def keys.X448PrivateKey.Insts.CoreCmpPartialEqX448PrivateKey :
-  core.cmp.PartialEq keys.X448PrivateKey keys.X448PrivateKey := {
-  eq := keys.X448PrivateKey.Insts.CoreCmpPartialEqX448PrivateKey.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    keys.X448PrivateKey.Insts.CoreCmpPartialEqX448PrivateKey
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::X448PrivateKey}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.X448PrivateKey.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : keys.X448PrivateKey) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::X448PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.X448PrivateKey.Insts.CoreCmpEq : core.cmp.Eq keys.X448PrivateKey := {
-  partialEqInst := keys.X448PrivateKey.Insts.CoreCmpPartialEqX448PrivateKey
-  assert_fields_are_eq :=
-    keys.X448PrivateKey.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::X448PrivateKey}::parser]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.X448PrivateKey.parser : Result keys.Get := do
-  keys.Get.new keys.Kind.X448PrivateKey
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::X448PrivateKey}::found]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.X448PrivateKey.found
-  (event : keys.Event) : Result (Option keys.X448PrivateKey) := do
-  match event with
-  | keys.Event.Open _ _ _ _ => ok none
-  | keys.Event.Contents _ _ => ok none
-  | keys.Event.Close k _ fields =>
-    match k with
-    | keys.Kind.PrivateKeyInfo => ok none
-    | keys.Kind.EcPrivateKey => ok none
-    | keys.Kind.RsaPrivateKey => ok none
-    | keys.Kind.OtherPrimeInfo => ok none
-    | keys.Kind.Ed25519PrivateKey => ok none
-    | keys.Kind.X25519PrivateKey => ok none
-    | keys.Kind.X448PrivateKey =>
-      let s ← Array.index_usize fields 0#usize
-      ok (some { key := s })
-    | keys.Kind.Ed448PrivateKey => ok none
-    | keys.Kind.AlgorithmIdentifier => ok none
-    | keys.Kind.Attributes => ok none
-    | keys.Kind.Attribute => ok none
-    | keys.Kind.AttributeValues => ok none
-    | keys.Kind.OtherPrimeInfos => ok none
-    | keys.Kind.Parameters => ok none
-    | keys.Kind.PublicKey => ok none
-    | keys.Kind.Version => ok none
-    | keys.Kind.Integer => ok none
-    | keys.Kind.Octets => ok none
-    | keys.Kind.Oid => ok none
-    | keys.Kind.Null => ok none
-    | keys.Kind.Bits => ok none
-    | keys.Kind.ImplicitBits => ok none
-    | keys.Kind.Raw => ok none
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::X448PrivateKey}::emitter]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.X448PrivateKey.emitter
-  (self : keys.X448PrivateKey) (source : Slice Std.U8) :
-  Result (core.result.Result keys.Put keys.Error)
-  := do
-  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s 0#usize
-  match o with
-  | none => ok (core.result.Result.Err keys.Error.Length)
-  | some _ =>
-    let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-    let r ← core.option.Option.ok_or o1 keys.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let s1 := get_mut_back (some self.key)
-      let parts1 := to_slice_mut_back s1
-      let t ← fictionet_proto_asn1.asn1.Tag.OCTET_STRING
-      keys.Put.new keys.Kind.X448PrivateKey t source parts1 val
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        keys.Put (core.convert.FromSame keys.Error) residual
 
 end fictionet_proto_keys

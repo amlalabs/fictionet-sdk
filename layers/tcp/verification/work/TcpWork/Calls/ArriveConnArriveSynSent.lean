@@ -7,6 +7,7 @@ import TcpWork.Keeps.ConnConnRefreshColdMask
 import TcpWork.Keeps.ArriveConnSynAcked
 import TcpWork.Keeps.ArriveConnOfferWindow
 import TcpWork.Calls.ArriveConnArriveText
+import FictionetLayerTcpCounted.arrive_Conn_arrive_syn_sent
 
 /-! # Work of `arrive.Conn.arrive_syn_sent`
 

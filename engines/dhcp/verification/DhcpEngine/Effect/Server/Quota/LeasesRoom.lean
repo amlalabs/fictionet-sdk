@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.server_quota_same_hardware_loop
 import Library
+import FictionetEngineDhcp.Groups.server_quota_Server_leases_room
+import FictionetEngineDhcp.Groups.server_quota_other_leases_loop
 
 /-! # `quota::Server::leases_room`, the one place proofs read it
 

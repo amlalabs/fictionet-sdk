@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -51,21 +51,21 @@ def given.Routing.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::Routing}]
     Source: 'layers/ip/src/given.rs' -/
-@[reducible]
+@[expose, reducible]
 def given.Routing.Insts.CoreCloneClone : core.clone.Clone given.Routing := {
   clone := given.Routing.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::Copy for fictionet_layer_ip::given::Routing}]
     Source: 'layers/ip/src/given.rs' -/
-@[reducible]
+@[expose, reducible]
 def given.Routing.Insts.CoreMarkerCopy : core.marker.Copy given.Routing := {
   cloneInst := given.Routing.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::given::Routing}]
     Source: 'layers/ip/src/given.rs' -/
-@[reducible]
+@[expose, reducible]
 def given.Routing.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq given.Routing := {
 }

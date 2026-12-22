@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.Client_locate
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_duration_option
+import FictionetEngineDhcp.Groups.Client_word
 
 /-! # `Client::duration_option`, the one place proofs read it
 

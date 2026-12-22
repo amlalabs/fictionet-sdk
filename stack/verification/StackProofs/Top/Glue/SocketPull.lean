@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.SocketTcpPull
 import StackProofs.Top.Glue.SocketUdpPull
 import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports
+import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_pull
 
 /-! The typed socket callbacks drain the pair in TCP-first order. -/
 

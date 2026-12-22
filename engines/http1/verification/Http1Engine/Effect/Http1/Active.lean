@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Shared
+import all FictionetEngineHttp1.Groups.rules_Http1_active
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.active` -/
@@ -18,7 +19,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 
 /-- Exact equation for `rules.Http1.active`. -/
 theorem active_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    rules.Http1.active aR aM cB hH kK cC s = ok { s with last_activity := s.now } := rfl
+    rules.Http1.active aR aM cB hH kK cC s = ok { s with last_activity := s.now } := by rfl
 
 theorem active_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     Ok (rules.Http1.active aR aM cB hH kK cC s) fun s' => SameCore s s' ∧ s'.user = s.user := by

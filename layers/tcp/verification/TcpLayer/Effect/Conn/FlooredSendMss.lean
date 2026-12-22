@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.conn_MIN_SEND_MSS
 public import Library
 public import TcpLayer.Effect.Seq.Max64
+import all FictionetLayerTcp.Groups.conn_MIN_SEND_MSS
 
 /-! # `conn::floored_send_mss` and `MIN_SEND_MSS`, the one place proofs read them
 

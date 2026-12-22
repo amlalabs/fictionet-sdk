@@ -6,7 +6,7 @@ public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrame
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.tx_IpOnlyPlan
 public import FictionetStack.Groups.IpArena
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

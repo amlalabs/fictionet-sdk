@@ -2,6 +2,8 @@ import FictionetLayerTcpCounted.user_invalid_remote
 import TcpWork.Calls.TcpHostOpenActive
 import TcpWork.Calls.TcpHostSet
 import TcpWork.Keeps.TcpStepClock
+import FictionetLayerTcpCounted.Tcp_host_call
+import FictionetLayerTcpCounted.Tcp_host_open_active
 
 /-! # The work of `Tcp.host_call`
 

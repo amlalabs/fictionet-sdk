@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,14 +31,14 @@ def SourceCheck.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::SourceCheck}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def SourceCheck.Insts.CoreCloneClone : core.clone.Clone SourceCheck := {
   clone := SourceCheck.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::SourceCheck}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def SourceCheck.Insts.CoreMarkerCopy : core.marker.Copy SourceCheck := {
   cloneInst := SourceCheck.Insts.CoreCloneClone
 }

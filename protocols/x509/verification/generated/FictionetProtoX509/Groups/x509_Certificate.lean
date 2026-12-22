@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,7 +36,7 @@ def x509.Certificate.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Certificate}]
     Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Certificate.Insts.CoreCloneClone : core.clone.Clone x509.Certificate
   := {
   clone := x509.Certificate.Insts.CoreCloneClone.clone
@@ -45,7 +44,7 @@ def x509.Certificate.Insts.CoreCloneClone : core.clone.Clone x509.Certificate
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Certificate}]
     Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Certificate.Insts.CoreMarkerCopy : core.marker.Copy x509.Certificate
   := {
   cloneInst := x509.Certificate.Insts.CoreCloneClone
@@ -53,53 +52,9 @@ def x509.Certificate.Insts.CoreMarkerCopy : core.marker.Copy x509.Certificate
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Certificate}]
     Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Certificate.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Certificate := {
-}
-
-/-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Certificate> for fictionet_proto_x509::x509::Certificate}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Certificate.Insts.CoreCmpPartialEqCertificate.eq
-  (self : x509.Certificate) (other : x509.Certificate) : Result Bool := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.tbs other.tbs
-  if b
-  then
-    let b1 ←
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
-        self.signature_algorithm other.signature_algorithm
-    if b1
-    then
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.signature
-        other.signature
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Certificate> for fictionet_proto_x509::x509::Certificate}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-impl_def x509.Certificate.Insts.CoreCmpPartialEqCertificate :
-  core.cmp.PartialEq x509.Certificate x509.Certificate := {
-  eq := x509.Certificate.Insts.CoreCmpPartialEqCertificate.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    x509.Certificate.Insts.CoreCmpPartialEqCertificate
-}
-
-/-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Certificate}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Certificate.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : x509.Certificate) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Certificate}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-def x509.Certificate.Insts.CoreCmpEq : core.cmp.Eq x509.Certificate := {
-  partialEqInst := x509.Certificate.Insts.CoreCmpPartialEqCertificate
-  assert_fields_are_eq := x509.Certificate.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_x509

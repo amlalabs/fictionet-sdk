@@ -11,14 +11,14 @@ public import FictionetProtoKeys.Groups.keys_Kind
 public import FictionetProtoKeys.Groups.keys_Label
 public import FictionetProtoKeys.Groups.keys_Frame
 public import FictionetProtoKeys.Groups.keys_RsaPhase
-public import FictionetProtoKeys.Groups.keys_ParseGetEventError_end_closure
-public import FictionetProtoKeys.Groups.keys_Kind_tag
+public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_codecParseParseEventError_end
+public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoKeys.Groups.keys_Get_take_event
 public import FictionetProtoKeys.Groups.keys_Kind_name
 public import FictionetProtoKeys.Groups.keys_Kind_field
-public import FictionetProtoKeys.Groups.keys_show_event
+public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_codecParseParseEventError_show
 public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_codecParseParseEventError_reset
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -165,7 +165,7 @@ def keys.Get.Insts.Fictionet_codecParseParseEventError.next
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Get.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse keys.Get keys.Event keys.Error := {
   BytewiseInst := keys.Get.Insts.Fictionet_codecParseBytewise

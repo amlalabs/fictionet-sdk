@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_OptionsError
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::tcp::OptionsError}]
     Source: 'stack/src/sockets/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.tcp.OptionsError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.tcp.OptionsError := {
 }

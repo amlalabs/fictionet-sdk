@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-public import FictionetCodec.Groups.ascii_wide_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Text]
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.Text := Unit
 
 /-- [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::ascii::Class for fictionet_proto_dhcp::dhcp::Text}::has]:
@@ -34,25 +33,10 @@ def dhcp.Text.Insts.Fictionet_codecAsciiClass.has
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::ascii::Class for fictionet_proto_dhcp::dhcp::Text}]
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.Text.Insts.Fictionet_codecAsciiClass : fictionet_codec.ascii.Class
   dhcp.Text := {
   has := dhcp.Text.Insts.Fictionet_codecAsciiClass.has
 }
-
-/-- [fictionet_proto_dhcp::dhcp::text]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-def dhcp.text
-  (bytes : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
-  Result (Slice Std.U8)
-  := do
-  let field ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) bytes { start, «end» }
-  let n ←
-    fictionet_codec.ascii.leading dhcp.Text.Insts.Fictionet_codecAsciiClass
-      field
-  core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
-    Std.U8) field { «end» := n }
 
 end fictionet_proto_dhcp

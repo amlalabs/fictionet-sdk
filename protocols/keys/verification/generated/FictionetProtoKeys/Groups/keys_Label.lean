@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoAsn1.Groups.asn1_Class
+public import FictionetProtoAsn1.Groups.asn1_Header
 public import FictionetProtoKeys.Groups.keys_Kind
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -91,106 +90,16 @@ def keys.Event.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Event}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Event.Insts.CoreCloneClone : core.clone.Clone keys.Event := {
   clone := keys.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Event}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Event.Insts.CoreMarkerCopy : core.marker.Copy keys.Event := {
   cloneInst := keys.Event.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Label> for fictionet_proto_keys::keys::Label}::eq]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Label.Insts.CoreCmpPartialEqLabel.eq
-  (self : keys.Label) (other : keys.Label) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Event> for fictionet_proto_keys::keys::Event}::eq]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Event.Insts.CoreCmpPartialEqEvent.eq
-  (self : keys.Event) (other : keys.Event) : Result Bool := do
-  match self with
-  | keys.Event.Open a_kind a_name a_header a_span =>
-    match other with
-    | keys.Event.Open b_kind b_name b_header b_span =>
-      let b ← keys.Kind.Insts.CoreCmpPartialEqKind.eq a_kind b_kind
-      if b
-      then
-        let b1 ← keys.Label.Insts.CoreCmpPartialEqLabel.eq a_name b_name
-        if b1
-        then
-          let b2 ←
-            fictionet_proto_asn1.asn1.Header.Insts.CoreCmpPartialEqHeader.eq
-              a_header b_header
-          if b2
-          then
-            fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq a_span
-              b_span
-          else ok false
-        else ok false
-      else ok false
-    | keys.Event.Contents _ _ => ok false
-    | keys.Event.Close _ _ _ => ok false
-  | keys.Event.Contents a_kind a_span =>
-    match other with
-    | keys.Event.Open _ _ _ _ => ok false
-    | keys.Event.Contents b_kind b_span =>
-      let b ← keys.Kind.Insts.CoreCmpPartialEqKind.eq a_kind b_kind
-      if b
-      then
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq a_span b_span
-      else ok false
-    | keys.Event.Close _ _ _ => ok false
-  | keys.Event.Close a_kind a_span a_fields =>
-    match other with
-    | keys.Event.Open _ _ _ _ => ok false
-    | keys.Event.Contents _ _ => ok false
-    | keys.Event.Close b_kind b_span b_fields =>
-      let b ← keys.Kind.Insts.CoreCmpPartialEqKind.eq a_kind b_kind
-      if b
-      then
-        let b1 ←
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq a_span
-            b_span
-        if b1
-        then
-          core.array.equality.PartialEqArray.eq
-            fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan a_fields
-            b_fields
-        else ok false
-      else ok false
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Event> for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-impl_def keys.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq keys.Event
-  keys.Event := {
-  eq := keys.Event.Insts.CoreCmpPartialEqEvent.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    keys.Event.Insts.CoreCmpPartialEqEvent
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Event}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Event.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : keys.Event) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Event.Insts.CoreCmpEq : core.cmp.Eq keys.Event := {
-  partialEqInst := keys.Event.Insts.CoreCmpPartialEqEvent
-  assert_fields_are_eq := keys.Event.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_keys

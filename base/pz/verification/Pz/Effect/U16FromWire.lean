@@ -2,6 +2,7 @@ module
 
 public import FictionetPz.Groups.byteorder_U16
 public import PzAttr
+import all FictionetPz.Groups.byteorder_U16
 
 /-! # `U16::from_wire`, the one place proofs read it
 

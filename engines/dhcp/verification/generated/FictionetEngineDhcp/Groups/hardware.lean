@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.ClientId
-public import FictionetEngineDhcp.Groups.U8_Insts_Fictionet_engine_dhcpSame_same
-public import FictionetEngineDhcp.Groups.same_loop
-public import FictionetEngineDhcp.Groups.inside
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,30 +29,5 @@ def hardware (config : ClientConfig) : Result (Slice Std.U8) := do
       (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) config.chaddr
       { «end» := n }
   else ok (Array.to_slice config.chaddr)
-
-/-- [fictionet_engine_dhcp::identifier_is]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def identifier_is
-  (config : ClientConfig) (values : Slice Std.U8) (x : Slice Std.U8) :
-  Result Bool
-  := do
-  match config.client_id with
-  | ClientId.Absent => ok false
-  | ClientId.Hardware =>
-    let i := Slice.len x
-    if i = 0#usize
-    then ok false
-    else
-      let i1 ← Slice.index_usize x 0#usize
-      let s ← hardware config
-      let s1 ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) x
-          { start := 1#usize }
-      let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
-      ok ((i1 = config.htype) && b)
-  | ClientId.Octets id =>
-    let s ← span_octets values id
-    same U8.Insts.Fictionet_engine_dhcpSame s x
 
 end fictionet_engine_dhcp

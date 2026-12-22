@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
-public import FictionetEngineDhcp.Groups.inside
-public import FictionetEngineDhcp.Groups.values_be16
-@[expose] public section
+public import FictionetEngineDhcp.Groups.span_octets
+public import FictionetEngineDhcp.Groups.contains_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

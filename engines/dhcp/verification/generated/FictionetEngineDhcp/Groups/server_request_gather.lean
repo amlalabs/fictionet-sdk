@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Overload
 public import FictionetProtoDhcp.Groups.dhcp_Value
+public import FictionetProtoDhcp.Groups.dhcp_option
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_REGION_BYTES
 public import FictionetEngineDhcp.Groups.server_request_Octets_ABSENT
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

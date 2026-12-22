@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.SendTo
 public import FictionetLayerLink.Groups.SendTo_Insts_CoreCmpPartialEqSendTo_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def SendTo.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::SendTo}]
     Source: 'layers/link/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def SendTo.Insts.CoreCmpEq : core.cmp.Eq SendTo := {
   partialEqInst := SendTo.Insts.CoreCmpPartialEqSendTo
   assert_fields_are_eq := SendTo.Insts.CoreCmpEq.assert_fields_are_eq

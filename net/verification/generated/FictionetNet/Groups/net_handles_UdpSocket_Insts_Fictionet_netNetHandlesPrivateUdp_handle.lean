@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_handles_UdpSocket
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def net.handles.UdpSocket.Insts.Fictionet_netNetHandlesPrivateUdp.handle
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::private::Udp for fictionet_net::net::handles::UdpSocket}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.UdpSocket.Insts.Fictionet_netNetHandlesPrivateUdp :
   net.handles.private.Udp net.handles.UdpSocket := {
   handle :=

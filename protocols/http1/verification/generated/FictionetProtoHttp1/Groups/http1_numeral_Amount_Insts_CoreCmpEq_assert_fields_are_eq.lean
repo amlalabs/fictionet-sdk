@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_numeral_Amount
 public import FictionetProtoHttp1.Groups.http1_numeral_Amount_Insts_CoreCmpPartialEqAmount_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def http1.numeral.Amount.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::cmp::Eq for fictionet_proto_http1::http1::numeral::Amount}]
     Source: 'protocols/http1/src/http1/numeral.rs' -/
-@[reducible]
+@[expose, reducible]
 def http1.numeral.Amount.Insts.CoreCmpEq : core.cmp.Eq http1.numeral.Amount
   := {
   partialEqInst := http1.numeral.Amount.Insts.CoreCmpPartialEqAmount

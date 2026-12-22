@@ -2,6 +2,10 @@ module
 
 public import WireProofs.Lemmas.LookupBuild
 public import WireProofs.Effect.Core.Address
+import all FictionetNetwork.Groups.lookup_Routing_add
+import all FictionetNetwork.Groups.lookup_Routing_new
+import all FictionetNetwork.Groups.lookup_grow_loop_body
+import all FictionetNetwork.Groups.lookup_missing_loop_body
 
 @[expose] public section
 

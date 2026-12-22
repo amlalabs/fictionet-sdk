@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_MAX_VARINT
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

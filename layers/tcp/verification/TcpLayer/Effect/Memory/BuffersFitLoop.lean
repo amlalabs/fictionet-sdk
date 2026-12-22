@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.memory_Layout
 import CoreProofs.Lemmas.Loop.For
 import Library
+import FictionetLayerTcp.Groups.memory_buffers_fit_loop
 
 /-! Each index in the row scan skips an empty or fitting row. The scan
 stops at the first row whose capacities do not fit. -/

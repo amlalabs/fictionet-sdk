@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Rules.InterimAllowed
+import all FictionetEngineHttp1.Groups.connection_Rules_interim_sent
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.interim_sent` -/

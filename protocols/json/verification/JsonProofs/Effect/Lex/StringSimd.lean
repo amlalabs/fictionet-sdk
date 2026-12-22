@@ -5,6 +5,12 @@ public import FictionetProtoJson.Groups.lex_special_mask
 public import FictionetProtoJson.Groups.lex_scan_plain_run_loop
 public import JsonProofs.Effect.Lex.Byte
 import all Aeneas.Std.Scalar.SaturatingOps
+public import FictionetProtoJson.Groups.lex_first_special_loop
+public import FictionetProtoJson.Groups.lex_vector_plain_prefix
+import all FictionetProtoJson.Groups.lex_first_special_loop
+import all FictionetProtoJson.Groups.lex_scan_plain_run_loop
+import all FictionetProtoJson.Groups.lex_special_mask
+import all FictionetProtoJson.Groups.lex_vector_plain_prefix
 
 @[expose] public section
 

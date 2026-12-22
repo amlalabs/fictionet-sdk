@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoModbus.Groups.modbus_ReadRange
 public import FictionetProtoModbus.Groups.modbus_ReadRange_Insts_CoreCmpPartialEqReadRange_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def modbus.ReadRange.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadRange}]
     Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
+@[expose, reducible]
 def modbus.ReadRange.Insts.CoreCmpEq : core.cmp.Eq modbus.ReadRange := {
   partialEqInst := modbus.ReadRange.Insts.CoreCmpPartialEqReadRange
   assert_fields_are_eq := modbus.ReadRange.Insts.CoreCmpEq.assert_fields_are_eq

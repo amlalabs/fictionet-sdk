@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.wire_EthernetAddress
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def wire.EthernetAddress.Insts.CoreDefaultDefault.default
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::default::Default for fictionet_net::wire::EthernetAddress}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.EthernetAddress.Insts.CoreDefaultDefault : core.default.Default
   wire.EthernetAddress := {
   default := wire.EthernetAddress.Insts.CoreDefaultDefault.default

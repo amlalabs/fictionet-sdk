@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Matches
-public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.rtt_TcpSample
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_core
 /-- [fictionet_core::rtt::Eligible]
     Source: 'base/core/src/rtt.rs' -/
-@[reducible]
+@[expose, reducible]
 def rtt.Eligible := Unit
 
 /-- [fictionet_core::rtt::{impl fictionet_core::table::Matches<fictionet_core::rtt::TcpSample> for fictionet_core::rtt::Eligible}::matches]:
@@ -35,20 +34,10 @@ def rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample.matches
 
 /-- Trait implementation: [fictionet_core::rtt::{impl fictionet_core::table::Matches<fictionet_core::rtt::TcpSample> for fictionet_core::rtt::Eligible}]
     Source: 'base/core/src/rtt.rs' -/
-@[reducible]
+@[expose, reducible]
 def rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample : table.Matches
   rtt.Eligible rtt.TcpSample := {
   «matches» := rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample.matches
 }
-
-/-- [fictionet_core::rtt::select_tcp]:
-    Source: 'base/core/src/rtt.rs'
-    Visibility: public -/
-def rtt.select_tcp
-  {N : Std.Usize} (available : table.Table rtt.TcpSample Unit N) :
-  Result (Option Std.Usize)
-  := do
-  table.Table.find rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample
-    available ()
 
 end fictionet_core

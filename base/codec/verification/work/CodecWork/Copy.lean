@@ -1,6 +1,9 @@
 import FictionetCodecCounted.checksum_copy_tail
 import FictionetCodecCounted.checksum_copy_long_le
 import CodecWork.Blocks
+import FictionetCodecCounted.checksum_copy_rest
+import FictionetCodecCounted.checksum_Internet_copy
+import FictionetCodecCounted.checksum_copy_total_le
 
 /-! # The work of copying while summing
 

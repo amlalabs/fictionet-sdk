@@ -1,6 +1,7 @@
 module
 
 public import FictionetCodec.Groups.checksum_span_at
+import all FictionetCodec.Groups.checksum_span_at
 
 /-! # `checksum::span_at`, the one place proofs read it
 

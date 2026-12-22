@@ -1,5 +1,6 @@
 import TcpWork.Calls.OutputConnFillSack
 import FictionetLayerTcpCounted.output_Conn_sack_blocks_cap
+import FictionetLayerTcpCounted.output_Conn_options
 
 /-! # Work of `output.Conn.options`
 

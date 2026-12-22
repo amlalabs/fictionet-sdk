@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.tcp_state_of
+import FictionetLayerTcp.Groups.Tcp_host_status
+import FictionetLayerTcp.Groups.tcp_status_of
 
 /-! # `Tcp::host_status`, the one place proofs read it
 

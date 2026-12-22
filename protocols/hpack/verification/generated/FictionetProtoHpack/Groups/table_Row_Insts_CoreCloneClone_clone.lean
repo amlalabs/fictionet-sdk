@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.table_Row
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def table.Row.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::clone::Clone for fictionet_proto_hpack::table::Row}]
     Source: 'protocols/hpack/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.Row.Insts.CoreCloneClone : core.clone.Clone table.Row := {
   clone := table.Row.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::marker::Copy for fictionet_proto_hpack::table::Row}]
     Source: 'protocols/hpack/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.Row.Insts.CoreMarkerCopy : core.marker.Copy table.Row := {
   cloneInst := table.Row.Insts.CoreCloneClone
 }

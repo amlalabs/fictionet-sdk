@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Error
-public import FictionetProtoLink.Groups.ndp_Role
+public import FictionetProtoLink.Groups.ndp_ReceiverView
 public import FictionetProtoLink.Groups.ndp_checksum_value
 public import FictionetProtoLink.Groups.ndp_Message
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

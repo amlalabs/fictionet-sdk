@@ -1,5 +1,7 @@
 import TcpWork.Calls.TcpPullReport
 import TcpWork.Hosts.StepClockRows
+import FictionetLayerTcp.Groups.Tcp_pull_report_at
+import FictionetLayerTcpCounted.Tcp_pull_report_at
 
 /-! # Work of `Tcp.pull_report_at`
 

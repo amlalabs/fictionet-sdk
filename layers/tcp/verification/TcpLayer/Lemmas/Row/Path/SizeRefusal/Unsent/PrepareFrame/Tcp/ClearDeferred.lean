@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Tcp.Sim
 import TcpLayer.Effect.Tcp.ClearDeferredLoop
+import FictionetLayerTcp.Groups.Tcp_maybe_clear_deferred
 
 /-! # Clearing deferred rows on two tables that differ in one row's path MSS
 

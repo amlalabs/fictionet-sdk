@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
-public import FictionetProtoAsn1.Groups.asn1_Class
-@[expose] public section
+public import FictionetProtoAsn1.Groups.asn1_Header
+public import FictionetProtoAsn1.Groups.asn1_GetHeader
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.udp_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_udp
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::udp::Error}]
     Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
+@[expose, reducible]
 def udp.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq udp.Error := {
 }

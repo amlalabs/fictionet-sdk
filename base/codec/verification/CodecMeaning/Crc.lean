@@ -3,6 +3,16 @@ module
 public import CodecMeaning.Checksum
 public import FictionetCodec.Groups.checksum_Crc
 public import FictionetCodec.Groups.checksum_entry
+public import FictionetCodec.Groups.checksum_Crc_TABLES
+public import FictionetCodec.Groups.checksum_Crc_TABLES_loop0_loop0
+public import FictionetCodec.Groups.checksum_Crc_value
+public import FictionetCodec.Groups.checksum_Crc_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetCodec.Groups.checksum_Crc_Insts_Fictionet_codecParseBytewise_run_loop0
+import all FictionetCodec.Groups.checksum_Crc_Insts_Fictionet_codecParseBytewise_byte
+import all FictionetCodec.Groups.checksum_Crc_Insts_Fictionet_codecParseBytewise_run_loop0
+import all FictionetCodec.Groups.checksum_Crc_TABLES
+import all FictionetCodec.Groups.checksum_Crc_TABLES_loop0_loop0
+import all FictionetCodec.Groups.checksum_entry
 
 @[expose] public section
 

@@ -8,10 +8,10 @@ public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Draw
-public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.Pending
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -1,6 +1,8 @@
 import FictionetLayerTcpCounted.Match
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerTcpCounted.Tcp_find_for_with_loop
+import FictionetLayerTcpCounted.matches_peer
 
 /-! # Rounds of `Tcp.find_for_with_loop`
 

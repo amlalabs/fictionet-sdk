@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def ndwire.NdOut.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::clone::Clone for fictionet_layer_link::ndwire::NdOut}]
     Source: 'layers/link/src/ndwire.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndwire.NdOut.Insts.CoreCloneClone : core.clone.Clone ndwire.NdOut := {
   clone := ndwire.NdOut.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::marker::Copy for fictionet_layer_link::ndwire::NdOut}]
     Source: 'layers/link/src/ndwire.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndwire.NdOut.Insts.CoreMarkerCopy : core.marker.Copy ndwire.NdOut := {
   cloneInst := ndwire.NdOut.Insts.CoreCloneClone
 }

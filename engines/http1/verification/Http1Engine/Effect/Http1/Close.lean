@@ -5,6 +5,7 @@ public import Http1Engine.Effect.Http1.Emit
 public import Http1Engine.Effect.Rules.First
 public import Http1Engine.Effect.Rules.Pending
 public import Http1Engine.Effect.Rules.Close
+import all FictionetEngineHttp1.Groups.rules_Http1_close
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.close` -/

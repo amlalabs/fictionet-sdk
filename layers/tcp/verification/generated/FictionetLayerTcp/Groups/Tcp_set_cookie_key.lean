@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_CookieKey
-public import FictionetLayerTcp.Groups.cookie_CookieCodec
+public import FictionetLayerTcp.Groups.cookie_CookieCodec_new
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Read
 import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
+import FictionetLayerTcp.Groups.output_Conn_arm_persist
 
 /-! # `output.Conn.arm_persist` keeps the path MSS
 

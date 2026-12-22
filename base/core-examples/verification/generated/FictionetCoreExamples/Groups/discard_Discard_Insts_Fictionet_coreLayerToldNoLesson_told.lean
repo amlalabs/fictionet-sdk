@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_NoLesson
 public import FictionetCore.Groups.layer_Told
 public import FictionetCoreExamples.Groups.discard_Discard
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def discard.Discard.Insts.Fictionet_coreLayerToldNoLesson.told
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core::layer::Told<fictionet_core::layer::NoLesson> for fictionet_core_examples::discard::Discard}]
     Source: 'base/core-examples/src/discard.rs' -/
-@[reducible]
+@[expose, reducible]
 def discard.Discard.Insts.Fictionet_coreLayerToldNoLesson :
   fictionet_core.layer.Told discard.Discard fictionet_core.layer.NoLesson := {
   told := discard.Discard.Insts.Fictionet_coreLayerToldNoLesson.told

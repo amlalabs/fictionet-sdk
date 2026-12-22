@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_CertificateVerify
 public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_CoreCmpPartialEqCertificateVerify_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def tls.CertificateVerify.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::CertificateVerify}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.CertificateVerify.Insts.CoreCmpEq : core.cmp.Eq tls.CertificateVerify
   := {
   partialEqInst :=

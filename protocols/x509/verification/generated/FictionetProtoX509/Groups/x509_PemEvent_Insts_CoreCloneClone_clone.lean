@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_PemEvent
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def x509.PemEvent.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PemEvent}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.PemEvent.Insts.CoreCloneClone : core.clone.Clone x509.PemEvent := {
   clone := x509.PemEvent.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::PemEvent}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.PemEvent.Insts.CoreMarkerCopy : core.marker.Copy x509.PemEvent := {
   cloneInst := x509.PemEvent.Insts.CoreCloneClone
 }

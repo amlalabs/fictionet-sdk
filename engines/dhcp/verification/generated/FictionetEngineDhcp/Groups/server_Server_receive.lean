@@ -6,13 +6,13 @@ public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_budget_REPLY_BYTES_MAX
-public import FictionetEngineDhcp.Groups.server_acknowledge_Server_extendable
-public import FictionetEngineDhcp.Groups.server_table_outside_rows_loop
+public import FictionetEngineDhcp.Groups.server_acknowledge_Server_request
+public import FictionetEngineDhcp.Groups.server_notice_Server_decline
 public import FictionetEngineDhcp.Groups.server_notice_Server_release
-public import FictionetEngineDhcp.Groups.server_receive_parameters_only
-public import FictionetEngineDhcp.Groups.server_table_replaced
-public import FictionetEngineDhcp.Groups.server_request_Lists
-@[expose] public section
+public import FictionetEngineDhcp.Groups.server_notice_Server_inform
+public import FictionetEngineDhcp.Groups.server_receive_Server_discover
+public import FictionetEngineDhcp.Groups.server_request_Request_read
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

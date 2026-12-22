@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_PartialAck
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def conn.PartialAck.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::PartialAck}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.PartialAck.Insts.CoreCloneClone : core.clone.Clone conn.PartialAck
   := {
   clone := conn.PartialAck.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def conn.PartialAck.Insts.CoreCloneClone : core.clone.Clone conn.PartialAck
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::Copy for fictionet_layer_tcp::conn::PartialAck}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.PartialAck.Insts.CoreMarkerCopy : core.marker.Copy conn.PartialAck
   := {
   cloneInst := conn.PartialAck.Insts.CoreCloneClone

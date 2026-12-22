@@ -8,7 +8,7 @@ public import FictionetProtoHpack.Groups.table_Table_row
 public import FictionetProtoHpack.Groups.table_Table_value_start
 public import FictionetProtoQpack.Groups.decoder_Piece
 public import FictionetProtoQpack.Groups.decoder_Pair
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

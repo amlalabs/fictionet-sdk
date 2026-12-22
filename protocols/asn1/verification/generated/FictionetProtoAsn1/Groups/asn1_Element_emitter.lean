@@ -5,8 +5,8 @@ public import FictionetProtoAsn1.Groups.asn1_Rules
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_PutElement
 public import FictionetProtoAsn1.Groups.asn1_Element
-public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseParseEventError_end
-@[expose] public section
+public import FictionetProtoAsn1.Groups.asn1_Value_emitter
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

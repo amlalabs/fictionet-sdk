@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Algorithm
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Algorithm> for fictionet_layer_tcp::congestion::Algorithm}]
     Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
+@[expose, reducible]
 def congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm : core.cmp.PartialEq
   congestion.Algorithm congestion.Algorithm := {
   eq := congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq

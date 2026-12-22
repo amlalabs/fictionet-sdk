@@ -2,15 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_max64
-public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.seq_LIMIT
-public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.ring_Ring_room
-public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,90 +29,5 @@ def ring.Ring.capacity
   := do
   let s ← coreconvertAsRefBSliceU8Inst.as_ref self.storage
   ok (Slice.len s)
-
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::update_step]:
-    Source: 'layers/tcp/src/conn.rs' -/
-def conn.Conn.update_step
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result Std.U64
-  := do
-  let i ←
-    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self.recv_buffer
-  let i1 ← core.num.Usize.div_ceil i 2#usize
-  let i2 ← lift (UScalar.cast .U64 i1)
-  seq.min64 i2 self.incarnation.agreed.send_mss
-
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::window_offered]:
-    Source: 'layers/tcp/src/conn.rs' -/
-def conn.Conn.window_offered
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result Std.U64
-  := do
-  let kept ←
-    conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  let room ←
-    conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
-  if room = kept
-  then ok kept
-  else
-    let i ←
-      conn.Conn.update_step coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
-    let i1 ← kept + i
-    if room >= i1
-    then
-      let i2 ← 1#u64 <<< 31#i32
-      let i3 ← seq.LIMIT - i2
-      if self.incarnation.recv.next >= i3
-      then
-        conn.Conn.window_offered_near_limit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self room
-      else ok room
-    else ok kept
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::offer_window]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.offer_window
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result (conn.Conn B E)
-  := do
-  let i ←
-    conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  let i1 ← i >>> self.incarnation.agreed.receive_shift
-  let field ← seq.min64 i1 65535#u64
-  let i2 ← field <<< self.incarnation.agreed.receive_shift
-  let edge ← self.incarnation.recv.next + i2
-  let i3 ← seq.max64 self.incarnation.recv.edge edge
-  ok
-    {
-      self
-        with
-        incarnation :=
-          {
-            self.incarnation
-              with
-              recv := { self.incarnation.recv with edge := i3 }
-          }
-    }
 
 end fictionet_layer_tcp

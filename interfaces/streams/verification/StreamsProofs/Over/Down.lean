@@ -2,6 +2,8 @@ module
 public import StreamsProofs.Over.Send
 import all Aeneas.Std.Primitives
 import all Init.Internal.Order.Basic
+import all FictionetInterfaceStreams.Groups.over_Over_down_loop
+import all FictionetInterfaceStreams.Groups.over_Over_next_command
 @[expose] public section
 
 /-! # `Over::down`, function by function

@@ -2,6 +2,9 @@ import FictionetLayerTcpCounted.arrive_Conn_listen_again
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.Shrinks
 import TcpWork.Keeps.ArriveConnListenAgain
+import FictionetLayerTcpCounted.arrive_Conn_arrive_text
+import FictionetLayerTcpCounted.arrive_Conn_passive_back_to_listen
+import FictionetLayerTcpCounted.arrive_Conn_reset
 
 /-! # What `arrive.Conn.passive_back_to_listen` keeps of the row
 

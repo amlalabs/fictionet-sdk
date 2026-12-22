@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoHttp3.Groups.http3_FrameHeader
+public import FictionetProtoHttp3.Groups.http3_FrameHeader_Insts_Fictionet_proto_http3Http3Pair_name
 public import FictionetProtoHttp3.Groups.http3_pair_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

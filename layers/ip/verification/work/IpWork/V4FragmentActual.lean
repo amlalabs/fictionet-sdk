@@ -6,6 +6,11 @@ import IpWork.ReassemblyAllocate
 import IpWork.VersionReadWork
 import IpWork.ReassemblyWork
 import IpWork.V4FragmentCapacity
+import FictionetLayerIp.Groups.v4_fragment
+import FictionetLayerIp.Groups.v4_reassembled
+import FictionetLayerIpCounted.reasm_Reassembly_complete
+import FictionetLayerIpCounted.v4_fragment
+import FictionetLayerIpCounted.v4_reassembled
 
 /-! # Work of composed arena operations from actual capacity bounds -/
 

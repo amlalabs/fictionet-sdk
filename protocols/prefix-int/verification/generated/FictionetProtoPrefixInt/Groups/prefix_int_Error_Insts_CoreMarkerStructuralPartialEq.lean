@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoPrefixInt.Groups.prefix_int_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_prefix_int
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::marker::StructuralPartialEq for fictionet_proto_prefix_int::prefix_int::Error}]
     Source: 'protocols/prefix-int/src/prefix_int.rs' -/
-@[reducible]
+@[expose, reducible]
 def prefix_int.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq prefix_int.Error := {
 }

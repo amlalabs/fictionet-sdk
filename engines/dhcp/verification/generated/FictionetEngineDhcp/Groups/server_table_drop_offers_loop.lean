@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Key
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -44,7 +44,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::drop_offers]:
     Source: 'engines/dhcp/src/server/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.table.drop_offers
   (rows : Slice server.Offer) (len : Std.Usize) (now_ms : Std.U64) :
   Result (Std.Usize × (Slice server.Offer))

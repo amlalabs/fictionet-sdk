@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Medium
 public import FictionetStack.Groups.device_Medium
-@[expose] public section
+public import FictionetStack.Groups.device_DeviceCapabilities
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

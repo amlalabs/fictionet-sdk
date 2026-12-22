@@ -5,7 +5,8 @@ public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
 public import FictionetEngineDns.Groups.message_Case
-@[expose] public section
+public import FictionetEngineDns.Groups.message_Message_name_as_loop
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

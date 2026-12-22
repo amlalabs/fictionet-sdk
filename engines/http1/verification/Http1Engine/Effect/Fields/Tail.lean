@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Core.Result
+import all FictionetEngineHttp1.Groups.fields_tail
 @[expose] public section
 
 /-! # Effect lemma for `fields.tail` -/

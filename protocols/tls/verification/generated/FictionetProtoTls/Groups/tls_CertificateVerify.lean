@@ -3,9 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoTls.Groups.tls_wire_List
+public import FictionetProtoTls.Groups.body_ServerHello
+public import FictionetProtoTls.Groups.body_CertificateRequest
 public import FictionetProtoTls.Groups.body_Certificate
 public import FictionetProtoTls.Groups.body_NewSessionTicket
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -54,14 +56,14 @@ def body.Body.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::Body}]
     Source: 'protocols/tls/src/body.rs' -/
-@[reducible]
+@[expose, reducible]
 def body.Body.Insts.CoreCloneClone : core.clone.Clone body.Body := {
   clone := body.Body.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::Body}]
     Source: 'protocols/tls/src/body.rs' -/
-@[reducible]
+@[expose, reducible]
 def body.Body.Insts.CoreMarkerCopy : core.marker.Copy body.Body := {
   cloneInst := body.Body.Insts.CoreCloneClone
 }

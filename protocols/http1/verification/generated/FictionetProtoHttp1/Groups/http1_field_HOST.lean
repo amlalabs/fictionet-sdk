@@ -6,17 +6,19 @@ public import FictionetProtoHttp1.Groups.http1_start_Form
 public import FictionetProtoHttp1.Groups.http1_start_Target
 public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
 public import FictionetProtoHttp1.Groups.http1_head_span
+public import FictionetProtoHttp1.Groups.http1_head_host_field
 public import FictionetProtoHttp1.Groups.http1_field_Connection
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_field_list_loop
-public import FictionetProtoHttp1.Groups.http1_field_Protocols
-public import FictionetProtoHttp1.Groups.http1_field_Options
+public import FictionetProtoHttp1.Groups.http1_head_first_of
+public import FictionetProtoHttp1.Groups.http1_field_expect
+public import FictionetProtoHttp1.Groups.http1_field_upgrade
+public import FictionetProtoHttp1.Groups.http1_field_connection
 public import FictionetProtoHttp1.Groups.http1_field_UPGRADE
 public import FictionetProtoHttp1.Groups.http1_field_EXPECT
 public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
 public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
 public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

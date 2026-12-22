@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.wire_PrefixTooLong
 public import FictionetNet.Groups.wire_PrefixTooLong_Insts_CoreCmpPartialEqPrefixTooLong_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def wire.PrefixTooLong.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::PrefixTooLong}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.PrefixTooLong.Insts.CoreCmpEq : core.cmp.Eq wire.PrefixTooLong := {
   partialEqInst := wire.PrefixTooLong.Insts.CoreCmpPartialEqPrefixTooLong
   assert_fields_are_eq :=

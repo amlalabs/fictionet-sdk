@@ -3,6 +3,11 @@ module
 public import ByteStreamProofs.Lemmas.Buffers
 public import FictionetCore
 public import FictionetInterfaceByteStream
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_apply
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_choose
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_give
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_room
+import all FictionetInterfaceByteStream.Groups.pipe_Ends_take
 
 @[expose] public section
 

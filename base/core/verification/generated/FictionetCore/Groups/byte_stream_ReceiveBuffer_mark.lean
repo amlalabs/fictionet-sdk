@@ -4,10 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.byte_stream_WORD_BITS
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer
 public import FictionetCore.Groups.byte_stream_bits
-public import FictionetCore.Groups.byte_stream_ReceiveBuffer_slot
-public import FictionetCore.Groups.byte_stream_ReceiveBuffer_store_gaps_loop_body
-public import FictionetCore.Groups.byte_stream_ReceiveBuffer_held_bits
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -64,55 +61,5 @@ def byte_stream.ReceiveBuffer.mark
     let i10 ← lift (i9 ||| i8)
     let a2 ← Array.update a1 last i10
     ok { self with held := a2 }
-
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_run]:
-    Source: 'base/core/src/byte_stream.rs' -/
-def byte_stream.ReceiveBuffer.store_run
-  {N : Std.Usize} {WORDS : Std.Usize}
-  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
-  («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize) :
-  Result (byte_stream.ReceiveBuffer N WORDS)
-  := do
-  if len > 0#usize
-  then
-    let i ← byte_stream.ReceiveBuffer.held_bits self start len
-    let self1 ←
-      if i = 0#u64
-      then
-        do
-        let i1 ← start + len
-        let (s, index_mut_back) ←
-          core.array.Array.index_mut (core.ops.index.IndexMutSlice
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
-            { start, «end» := i1 }
-        let i2 ← «from» + len
-        let s1 ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) data
-            { start := «from», «end» := i2 }
-        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-        let a := index_mut_back s2
-        ok { self with bytes := a }
-      else byte_stream.ReceiveBuffer.store_words self data «from» start len
-    byte_stream.ReceiveBuffer.mark self1 start len
-  else ok self
-
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store]:
-    Source: 'base/core/src/byte_stream.rs' -/
-def byte_stream.ReceiveBuffer.store
-  {N : Std.Usize} {WORDS : Std.Usize}
-  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
-  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
-  Result (byte_stream.ReceiveBuffer N WORDS)
-  := do
-  let start ← byte_stream.ReceiveBuffer.slot self first
-  let room ← N - start
-  if count <= room
-  then byte_stream.ReceiveBuffer.store_run self data skip start count
-  else
-    let self1 ← byte_stream.ReceiveBuffer.store_run self data skip start room
-    let i ← skip + room
-    let i1 ← count - room
-    byte_stream.ReceiveBuffer.store_run self1 data i 0#usize i1
 
 end fictionet_core

@@ -4,6 +4,7 @@ public import JsonProofs.Lemmas.ParserBounds
 public import JsonProofs.Lemmas.EncodeRefinement
 public import FictionetProtoJson.Groups.Error
 public import JsonProofs.Lemmas.NameComparison
+import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 

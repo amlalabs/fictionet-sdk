@@ -1,6 +1,7 @@
 import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.alive_Conn_keep_alive_eligible
 import TcpWork.Keeps.AliveConnArmIdle
+import FictionetLayerTcpCounted.alive_Conn_start_idle
 
 /-! # What `alive.Conn.start_idle` keeps of the row's tables -/
 

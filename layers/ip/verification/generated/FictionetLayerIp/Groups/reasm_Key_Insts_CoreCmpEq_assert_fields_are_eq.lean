@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Key_Insts_CoreCmpPartialEqKey_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -32,7 +32,7 @@ def reasm.Key.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::Eq for fictionet_layer_ip::reasm::Key}]
     Source: 'layers/ip/src/reasm.rs' -/
-@[reducible]
+@[expose, reducible]
 def reasm.Key.Insts.CoreCmpEq : core.cmp.Eq reasm.Key := {
   partialEqInst := reasm.Key.Insts.CoreCmpPartialEqKey
   assert_fields_are_eq := reasm.Key.Insts.CoreCmpEq.assert_fields_are_eq

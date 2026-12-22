@@ -14,8 +14,8 @@ public import FictionetLayerUdp.Groups.memory_Arenas
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_HostConfig
 public import FictionetLayerUdp.Groups.source4_of_loop
-public import FictionetLayerUdp.Groups.any_group4_loop
-@[expose] public section
+public import FictionetLayerUdp.Groups.any_group
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

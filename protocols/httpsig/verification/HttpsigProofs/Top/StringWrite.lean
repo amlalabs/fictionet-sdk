@@ -2,6 +2,8 @@ module
 
 public import HttpsigProofs.Top.FieldRfc
 public import FictionetProtoHttpsig.Groups.sf_payload_write_string_loop
+import all FictionetProtoHttpsig.Groups.sf_payload_write_string_loop
+import all FictionetProtoHttpsig.Groups.sf_printable
 
 @[expose] public section
 

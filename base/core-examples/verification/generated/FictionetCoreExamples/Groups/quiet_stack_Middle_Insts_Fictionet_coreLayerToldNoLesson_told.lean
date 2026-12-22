@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_NoLesson
 public import FictionetCore.Groups.layer_Told
 public import FictionetCoreExamples.Groups.quiet_stack_Middle
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -33,7 +33,7 @@ def quiet_stack.Middle.Insts.Fictionet_coreLayerToldNoLesson.told
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Told<fictionet_core::layer::NoLesson> for fictionet_core_examples::quiet_stack::Middle}]
     Source: 'base/core-examples/src/quiet_stack.rs' -/
-@[reducible]
+@[expose, reducible]
 def quiet_stack.Middle.Insts.Fictionet_coreLayerToldNoLesson :
   fictionet_core.layer.Told quiet_stack.Middle fictionet_core.layer.NoLesson
   := {

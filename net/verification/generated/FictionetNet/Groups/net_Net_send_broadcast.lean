@@ -5,13 +5,14 @@ public import FictionetStack.Groups.iface_InterfaceOf_impl_stack
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_SocketSet_udp_mut
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_udp_calls_unheld
+public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpSendError_from
 public import FictionetNet.Groups.net_handles_BootstrapSocket
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_broadcast
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

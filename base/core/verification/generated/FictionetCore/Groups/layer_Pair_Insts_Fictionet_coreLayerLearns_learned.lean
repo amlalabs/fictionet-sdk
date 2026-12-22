@@ -5,8 +5,8 @@ public import FictionetCore.Groups.layer_Routed
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_Learns
-public import FictionetCore.Groups.layer_Turn
-@[expose] public section
+public import FictionetCore.Groups.layer_Pair
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -64,7 +64,7 @@ def layer.Pair.Insts.Fictionet_coreLayerLearns.learned
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Learns<Clause5_Lesson> for fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Pair.Insts.Fictionet_coreLayerLearns {A : Type _} {B : Type _}
   {Clause0_Above : Type _} {Clause0_UpperRefusal : Type _}
   {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}

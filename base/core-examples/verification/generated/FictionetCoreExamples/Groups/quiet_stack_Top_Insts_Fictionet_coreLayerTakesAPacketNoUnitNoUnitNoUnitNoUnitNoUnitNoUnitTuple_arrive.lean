@@ -11,7 +11,7 @@ public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreL
 public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreLayerTakesAPacketNoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_held_refused
 public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreLayerTakesAPacketNoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_held
 public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreLayerTakesAPacketNoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_refused
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +42,7 @@ def
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Takes<'a, fictionet_core_examples::quiet_stack::Packet, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, ()> for fictionet_core_examples::quiet_stack::Top}]
     Source: 'base/core-examples/src/quiet_stack.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   quiet_stack.Top.Insts.Fictionet_coreLayerTakesAPacketNoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple
   : fictionet_core.layer.Takes quiet_stack.Top quiet_stack.Packet

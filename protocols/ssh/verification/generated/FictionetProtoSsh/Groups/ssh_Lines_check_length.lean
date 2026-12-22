@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_MAX_VERSION_LINE
 public import FictionetProtoSsh.Groups.ssh_MAX_BANNER_LINE
-public import FictionetProtoSsh.Groups.ssh_Identification
-@[expose] public section
+public import FictionetProtoSsh.Groups.ssh_Lines
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

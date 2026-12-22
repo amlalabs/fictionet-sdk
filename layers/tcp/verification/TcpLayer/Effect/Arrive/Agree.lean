@@ -2,6 +2,8 @@ import TcpLayer.Effect.Arrive.ReceiveMss
 import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 import Library
 import TcpLayer.Effect.Conn.RefreshColdMask
+import FictionetLayerTcp.Groups.arrive_Conn_agree
+import FictionetLayerTcp.Groups.congestion_Congestion_opened
 
 /-! # `Conn::agree`, the one place proofs read it
 

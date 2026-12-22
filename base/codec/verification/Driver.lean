@@ -2,6 +2,8 @@ module
 
 public import FictionetCodec
 public import Library
+import all FictionetCodec.Groups.parse_Bytewise
+import all FictionetCodec.Groups.parse_Feed_Blanket_feed_loop
 
 /-! The translated driver refines the bytewise specification on ordered
 sources. The specification is independent of input cuts. -/

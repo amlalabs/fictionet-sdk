@@ -4,6 +4,8 @@ import IpWork.RouteCalls
 import IpWork.AddressCalls
 import IpWork.SendsFrom4
 import FictionetLayerIpCounted.v4_on_arrival_net_loop
+import FictionetLayerIp.Groups.v4_handle_redirect
+import FictionetLayerIpCounted.v4_handle_redirect
 
 /-! # Work of table and queue lookup composition -/
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Truth
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def sf.Truth.Insts.CoreCmpPartialEqTruth.eq
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Truth> for fictionet_proto_httpsig::sf::Truth}]
     Source: 'protocols/httpsig/src/sf.rs' -/
-@[reducible]
+@[expose, reducible]
 def sf.Truth.Insts.CoreCmpPartialEqTruth : core.cmp.PartialEq sf.Truth sf.Truth
   := {
   eq := sf.Truth.Insts.CoreCmpPartialEqTruth.eq

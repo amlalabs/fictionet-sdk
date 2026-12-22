@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.mld_RecordType
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,7 +31,7 @@ def mld.ReportRecord.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::clone::Clone for fictionet_layer_ip::mld::ReportRecord}]
     Source: 'layers/ip/src/mld.rs' -/
-@[reducible]
+@[expose, reducible]
 def mld.ReportRecord.Insts.CoreCloneClone : core.clone.Clone mld.ReportRecord
   := {
   clone := mld.ReportRecord.Insts.CoreCloneClone.clone
@@ -39,7 +39,7 @@ def mld.ReportRecord.Insts.CoreCloneClone : core.clone.Clone mld.ReportRecord
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::marker::Copy for fictionet_layer_ip::mld::ReportRecord}]
     Source: 'layers/ip/src/mld.rs' -/
-@[reducible]
+@[expose, reducible]
 def mld.ReportRecord.Insts.CoreMarkerCopy : core.marker.Copy mld.ReportRecord
   := {
   cloneInst := mld.ReportRecord.Insts.CoreCloneClone

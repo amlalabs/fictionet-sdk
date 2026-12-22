@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
 public import FictionetLayerTcp.Groups.ring_Ring_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::ring::{impl core::clone::Clone for fictionet_layer_tcp::ring::Ring<B>}]
     Source: 'layers/tcp/src/ring.rs' -/
-@[reducible]
+@[expose, reducible]
 def ring.Ring.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (ring.Ring B) := {
   clone := ring.Ring.Insts.CoreCloneClone.clone corecloneCloneInst

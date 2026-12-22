@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoHpack.Groups.hpack_Error
-public import FictionetProtoHpack.Groups.hpack_Name
+public import FictionetProtoHpack.Groups.hpack_Representation
 public import FictionetProtoHpack.Groups.hpack_State
-public import FictionetProtoHpack.Groups.hpack_Kind
-@[expose] public section
+public import FictionetProtoHpack.Groups.hpack_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetProtoHpack.Groups.hpack_Representations
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

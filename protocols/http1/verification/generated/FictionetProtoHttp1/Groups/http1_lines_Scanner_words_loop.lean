@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
-public import FictionetProtoHttp1.Groups.http1_class_in_lanes_loop
+public import FictionetProtoHttp1.Groups.http1_class_scan
 public import FictionetProtoHttp1.Groups.http1_class_NotSp
 public import FictionetProtoHttp1.Groups.http1_lines_Phase
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

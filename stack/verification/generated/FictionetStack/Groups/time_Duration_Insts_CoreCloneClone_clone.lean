@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Duration
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def time.Duration.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::clone::Clone for fictionet_stack::time::Duration}]
     Source: 'stack/src/time.rs' -/
-@[reducible]
+@[expose, reducible]
 def time.Duration.Insts.CoreCloneClone : core.clone.Clone time.Duration := {
   clone := time.Duration.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::marker::Copy for fictionet_stack::time::Duration}]
     Source: 'stack/src/time.rs' -/
-@[reducible]
+@[expose, reducible]
 def time.Duration.Insts.CoreMarkerCopy : core.marker.Copy time.Duration := {
   cloneInst := time.Duration.Insts.CoreCloneClone
 }

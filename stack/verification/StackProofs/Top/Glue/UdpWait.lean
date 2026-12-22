@@ -5,6 +5,7 @@ import LinkLayer.Effect.Header
 import FictionetStack.Groups.tx_UdpEthStep_Insts_CoreCloneClone_clone
 import StackProofs.Effect.Tx.PrepareUdpEth
 import StackProofs.Effect.Stack.SyncLinkDue
+import FictionetStack.Groups.tx_Stack_prepare_udp_eth
 
 /-! # UDP waiting for an Ethernet next hop -/
 

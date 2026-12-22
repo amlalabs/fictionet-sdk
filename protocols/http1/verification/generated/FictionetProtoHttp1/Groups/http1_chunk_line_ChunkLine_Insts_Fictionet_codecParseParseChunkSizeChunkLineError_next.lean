@@ -8,9 +8,9 @@ public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLineError
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseParseChunkSizeChunkLineError_show
-public import FictionetProtoHttp1.Groups.http1_numeral_Numeral_impl_most
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseParseChunkSizeChunkLineError_reset
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseParseChunkSizeChunkLineError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +42,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::parse::Parse<fictionet_proto_http1::http1::chunk_line::ChunkSize, fictionet_proto_http1::http1::chunk_line::ChunkLineError> for fictionet_proto_http1::http1::chunk_line::ChunkLine}]
     Source: 'protocols/http1/src/http1/chunk_line.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError
   : fictionet_codec.parse.Parse http1.chunk_line.ChunkLine

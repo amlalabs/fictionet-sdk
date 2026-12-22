@@ -9,8 +9,8 @@ public import FictionetEngineDhcp.Groups.server_receive_Server_row
 public import FictionetEngineDhcp.Groups.server_table_active
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
 public import FictionetEngineDhcp.Groups.server_receive_remaining
-public import FictionetEngineDhcp.Groups.server_receive_zero_seconds
-@[expose] public section
+public import FictionetEngineDhcp.Groups.server_receive_policy_duration
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

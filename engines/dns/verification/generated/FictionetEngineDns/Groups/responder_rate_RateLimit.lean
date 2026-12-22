@@ -5,7 +5,8 @@ public import FictionetEngineDns.Groups.responder_rate_WINDOW_S_MAX
 public import FictionetEngineDns.Groups.responder_rate_SLIP_MAX
 public import FictionetEngineDns.Groups.responder_rate_RateConfig
 public import FictionetEngineDns.Groups.responder_rate_Account
-@[expose] public section
+public import FictionetEngineDns.Groups.responder_rate_Account_EMPTY
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -73,28 +74,5 @@ def responder.rate.RateLimit.new
         let rows1 ← responder.rate.RateLimit.new_loop rows 0#usize
         let accounts1 := as_mut_back rows1
         ok (some { config, accounts := accounts1 })
-
-/-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateLimit<T>}::unlimited]:
-    Source: 'engines/dns/src/responder/rate.rs'
-    Visibility: public -/
-def responder.rate.RateLimit.unlimited
-  {T : Type _} (coreconvertAsRefTSliceAccountInst : core.convert.AsRef T (Slice
-  responder.rate.Account)) (coreconvertAsMutTSliceAccountInst :
-  core.convert.AsMut T (Slice responder.rate.Account)) (accounts : T) :
-  Result (responder.rate.RateLimit T)
-  := do
-  ok { config := responder.rate.RateConfig.DEFAULT, accounts }
-
-/-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateLimit<T>}::config]:
-    Source: 'engines/dns/src/responder/rate.rs'
-    Visibility: public -/
-def responder.rate.RateLimit.impl.config
-  {T : Type _} (coreconvertAsRefTSliceAccountInst : core.convert.AsRef T (Slice
-  responder.rate.Account)) (coreconvertAsMutTSliceAccountInst :
-  core.convert.AsMut T (Slice responder.rate.Account))
-  (self : responder.rate.RateLimit T) :
-  Result responder.rate.RateConfig
-  := do
-  ok self.config
 
 end fictionet_engine_dns

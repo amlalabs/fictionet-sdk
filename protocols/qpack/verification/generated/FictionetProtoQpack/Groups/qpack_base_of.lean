@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQpack.Groups.qpack_Error
-public import FictionetProtoQpack.Groups.qpack_Prefix
-public import FictionetProtoQpack.Groups.qpack_Base
-public import FictionetProtoQpack.Groups.qpack_required_insert_count
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,28 +39,5 @@ def qpack.base_of
     match o with
     | none => ok (core.result.Result.Err qpack.Error.Base)
     | some base => ok (core.result.Result.Ok base)
-
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Prefix}::base]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Prefix.base
-  (self : qpack.Prefix) (max_entries : Std.U64) (inserted : Std.U64) :
-  Result (core.result.Result qpack.Base qpack.Error)
-  := do
-  let r ← qpack.required_insert_count self.insert_count max_entries inserted
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ← qpack.base_of val self.sign self.delta_base
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { required := val, base := val1 })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        qpack.Base (core.convert.FromSame qpack.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      qpack.Base (core.convert.FromSame qpack.Error) residual
 
 end fictionet_proto_qpack

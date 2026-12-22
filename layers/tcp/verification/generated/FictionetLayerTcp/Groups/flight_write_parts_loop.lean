@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.flight_index
-public import FictionetLayerTcp.Groups.flight_PacketRun_packet
-@[expose] public section
+public import FictionetLayerTcp.Groups.flight_PacketRun_pack
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -52,7 +52,7 @@ partial_fixpoint
 
 /-- [fictionet_layer_tcp::flight::write_parts]:
     Source: 'layers/tcp/src/flight.rs' -/
-@[reducible]
+@[expose, reducible]
 def flight.write_parts
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
   (first : Std.Usize) (parts : Slice flight.PacketRun) (una : Std.U64) :

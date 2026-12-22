@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Address
-@[expose] public section
+public import FictionetEngineDns.Groups.Address_is_of
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +24,7 @@ namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::AddressOf]
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def table.AddressOf := Endpoint
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Address> for fictionet_engine_dns::table::AddressOf}::test]:

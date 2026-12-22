@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_FILE_AT
 public import FictionetProtoDhcp.Groups.dhcp_OPTIONS_AT
-public import FictionetProtoDhcp.Groups.dhcp_Text
-@[expose] public section
+public import FictionetProtoDhcp.Groups.dhcp_text
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

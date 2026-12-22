@@ -1,6 +1,11 @@
 module
 
 public import FictionetCore
+import all FictionetCore.Groups.layer_Places
+import all FictionetCore.Groups.layer_Places_Blanket_place
+import all FictionetCore.Groups.layer_Rows
+import all FictionetCore.Groups.layer_Rows_Blanket_count
+import all FictionetCore.Groups.layer_Rows_Blanket_row
 
 @[expose] public section
 

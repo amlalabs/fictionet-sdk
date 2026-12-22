@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoUdp.Groups.datagram_transmitted
+import all FictionetProtoUdp.Groups.datagram_transmitted
 
 /-! # `datagram::transmitted`, the one place proofs read it
 

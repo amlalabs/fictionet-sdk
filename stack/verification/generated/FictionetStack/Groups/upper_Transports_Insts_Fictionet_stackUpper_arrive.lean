@@ -5,9 +5,9 @@ public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
-public import FictionetInterfaceDatagrams.Groups.upward_protocol
+public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.Up_Insts_Fictionet_coreLayerRouted_protocol
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_574c2b8d3bf1093c
@@ -20,7 +20,7 @@ public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_too_big_taken
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_failed_v6
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_unblocked
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -95,7 +95,7 @@ def upper.Transports.Insts.Fictionet_stackUpper.arrive
 
 /-- Trait implementation: [fictionet_stack::upper::{impl fictionet_stack::Upper for fictionet_stack::upper::Transports<TM, UM, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause1_Meta, Clause1_Payload, Clause1_Rows, Clause1_Addresses>}]
     Source: 'stack/src/upper.rs' -/
-@[reducible]
+@[expose, reducible]
 def upper.Transports.Insts.Fictionet_stackUpper {TM : Type _} {UM : Type _}
   {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _}
   {Clause0_Owed : Type _} {Clause1_Meta : Type _} {Clause1_Payload : Type _}

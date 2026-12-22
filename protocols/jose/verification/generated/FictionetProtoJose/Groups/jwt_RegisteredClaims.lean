@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJose.Groups.json_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,7 +40,7 @@ def jwt.RegisteredClaims.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::RegisteredClaims}]
     Source: 'protocols/jose/src/jwt.rs' -/
-@[reducible]
+@[expose, reducible]
 def jwt.RegisteredClaims.Insts.CoreCloneClone : core.clone.Clone
   jwt.RegisteredClaims := {
   clone := jwt.RegisteredClaims.Insts.CoreCloneClone.clone
@@ -48,7 +48,7 @@ def jwt.RegisteredClaims.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::marker::Copy for fictionet_proto_jose::jwt::RegisteredClaims}]
     Source: 'protocols/jose/src/jwt.rs' -/
-@[reducible]
+@[expose, reducible]
 def jwt.RegisteredClaims.Insts.CoreMarkerCopy : core.marker.Copy
   jwt.RegisteredClaims := {
   cloneInst := jwt.RegisteredClaims.Insts.CoreCloneClone

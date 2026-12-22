@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_datagrams_with_ports
 /-- Trait implementation: [fictionet_interface_datagrams_with_ports::{impl core::marker::StructuralPartialEq for fictionet_interface_datagrams_with_ports::SendRefusal}]
     Source: 'interfaces/datagrams-with-ports/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def SendRefusal.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq SendRefusal := {
 }

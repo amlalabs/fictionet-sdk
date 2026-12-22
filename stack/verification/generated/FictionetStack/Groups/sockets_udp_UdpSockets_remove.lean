@@ -5,8 +5,8 @@ public import FictionetLayerUdp.Groups.Socket_close
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_Pending_NONE
-public import FictionetStack.Groups.sockets_udp_UdpSockets_leaving
-@[expose] public section
+public import FictionetStack.Groups.sockets_udp_UdpSockets_free_if_settled
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

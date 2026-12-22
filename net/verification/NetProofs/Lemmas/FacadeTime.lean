@@ -6,6 +6,12 @@ public import Table
 public import StackProofs.Effect.Stack.ClampedNow
 public import StackProofs.Effect.Time.MaxInstantMicros
 public import StackProofs.Effect.Time.MaxInstantMs
+import all FictionetCore.Groups.clock_micros_to_ms
+import all FictionetStack.Groups.facade_clamp_micros
+import all FictionetStack.Groups.facade_effective_micros
+import all FictionetStack.Groups.facade_ms_to_micros
+import all FictionetStack.Groups.facade_poll_at_micros
+import all FictionetStack.Groups.facade_poll_delay_micros
 
 @[expose] public section
 

@@ -5,7 +5,7 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetNet.Groups.iface_ip_of
 public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleAddressIpAddress_call_once
 public import FictionetNet.Groups.wire_IpListenEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,7 +36,7 @@ def wire.IpListenEndpoint.Insts.CoreConvertFromListenEndpoint.from
 
 /-- Trait implementation: [fictionet_net::socket::{impl core::convert::From<fictionet_stack::sockets::ListenEndpoint> for fictionet_net::wire::IpListenEndpoint}]
     Source: 'net/src/socket.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpListenEndpoint.Insts.CoreConvertFromListenEndpoint :
   core.convert.From wire.IpListenEndpoint
   fictionet_stack.sockets.ListenEndpoint := {

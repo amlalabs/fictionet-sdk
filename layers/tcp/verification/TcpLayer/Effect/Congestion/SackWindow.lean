@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp
 public import Library
 public import TcpLayer.Effect.Seq.Min64
+import all FictionetLayerTcp.Groups.congestion_sack_window
 
 /-! # `congestion::sack_window`, the one place proofs read it
 

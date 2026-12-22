@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.Client_fire_ordinary
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_fire
+import FictionetEngineDhcp.Groups.Client_pump_loop
 
 /-! # `Client::pump`'s loop, the one place proofs read it
 

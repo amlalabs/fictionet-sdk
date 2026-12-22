@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.congestion_HyStart_Insts_CoreCmpPartialEqHyStart_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::HyStart> for fictionet_layer_tcp::congestion::HyStart}]
     Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
+@[expose, reducible]
 def congestion.HyStart.Insts.CoreCmpPartialEqHyStart : core.cmp.PartialEq
   congestion.HyStart congestion.HyStart := {
   eq := congestion.HyStart.Insts.CoreCmpPartialEqHyStart.eq

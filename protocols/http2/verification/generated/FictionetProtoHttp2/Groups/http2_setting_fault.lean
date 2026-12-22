@@ -5,7 +5,7 @@ public import FictionetProtoHttp2.Groups.http2_MAX_FRAME_SIZE
 public import FictionetProtoHttp2.Groups.http2_DEFAULT_FRAME_SIZE
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
 public import FictionetProtoHttp2.Groups.http2_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,14 +45,5 @@ def http2.setting_fault
       then ok (some http2.Error.Setting)
       else ok none
   | _ => ok none
-
-/-- [fictionet_proto_http2::http2::setting_refusal]:
-    Source: 'protocols/http2/src/http2.rs' -/
-def http2.setting_refusal
-  (id : Std.U16) (value : Std.U32) : Result http2.Error := do
-  let o ← http2.setting_fault id value
-  match o with
-  | none => ok http2.Error.Setting
-  | some fault => ok fault
 
 end fictionet_proto_http2

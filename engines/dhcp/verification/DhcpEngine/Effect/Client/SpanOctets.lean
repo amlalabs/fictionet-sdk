@@ -1,6 +1,7 @@
 import FictionetEngineDhcp.Groups.inside
 import DhcpEngine.Effect.Client.Inside
 import DhcpEngine.Effect.Send.Defs
+import FictionetEngineDhcp.Groups.span_octets
 
 /-! # `span_octets`, the one place proofs read it
 

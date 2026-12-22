@@ -1,5 +1,8 @@
 import FictionetLayerTcp.Groups.output_Conn_fits
 import Library
+import FictionetLayerTcp.Groups.output_Conn_plan_new_initial
+import FictionetLayerTcp.Groups.output_Conn_plan_new_text
+import FictionetLayerTcp.Groups.output_Conn_plan_new_tx
 
 /-! # `Conn::plan_new_initial`, the one place proofs read it
 

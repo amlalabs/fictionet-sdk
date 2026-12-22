@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Declined
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,39 +29,5 @@ def server.table.probation_over
   | none => ok false
   | some p => let i ← now_s - d.at_s
               ok ((d.at_s <= now_s) && (i >= p))
-
-/-- [fictionet_engine_dhcp::server::table::drop_declined]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
-@[rust_loop]
-def server.table.drop_declined_loop
-  (rows : Slice server.Declined) (len : Std.Usize) (now_s : Std.U64)
-  (probation : Option Std.U64) (kept : Std.Usize) (i : Std.Usize) :
-  Result (Std.Usize × (Slice server.Declined))
-  := do
-  if i < len
-  then
-    let d ← Slice.index_usize rows i
-    let b ← server.table.probation_over d now_s probation
-    if b
-    then
-      let i1 ← i + 1#usize
-      server.table.drop_declined_loop rows len now_s probation kept i1
-    else
-      let s ← Slice.update rows kept d
-      let kept1 ← kept + 1#usize
-      let i1 ← i + 1#usize
-      server.table.drop_declined_loop s len now_s probation kept1 i1
-  else ok (kept, rows)
-partial_fixpoint
-
-/-- [fictionet_engine_dhcp::server::table::drop_declined]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
-@[reducible]
-def server.table.drop_declined
-  (rows : Slice server.Declined) (len : Std.Usize) (now_s : Std.U64)
-  (probation : Option Std.U64) :
-  Result (Std.Usize × (Slice server.Declined))
-  := do
-  server.table.drop_declined_loop rows len now_s probation 0#usize 0#usize
 
 end fictionet_engine_dhcp

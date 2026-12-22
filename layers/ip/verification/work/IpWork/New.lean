@@ -1,6 +1,9 @@
 import FictionetLayerIpCounted.memory_Limits
 import IpLayer.Effect.MemoryLayout
 import IpWork.NewParts
+import FictionetLayerIpCounted.Ip_new
+import FictionetLayerIpCounted.memory_limits_valid
+import FictionetLayerIpCounted.memory_reassembles
 
 /-! # Work of creating an IP layer
 

@@ -5,7 +5,7 @@ public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
 public import FictionetEngineDhcp.Groups.server_select_Context
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public import FictionetEngineDhcp.Groups.server_config_octets
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -47,23 +47,5 @@ def server.select.pick_is
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) bytes
         { «end» := length }
     server.table.same_octets s value
-
-/-- [fictionet_engine_dhcp::server::select::is_default]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
-def server.select.is_default
-  (ctx : server.select.Context) (pick : server.select.Pick)
-  (default : server.select.Pick) :
-  Result Bool
-  := do
-  match default with
-  | server.select.Pick.Nothing => ok false
-  | server.select.Pick.Configured _ => ok false
-  | server.select.Pick.Stored _ _ => ok false
-  | server.select.Pick.Default length bytes =>
-    let s ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) bytes
-        { «end» := length }
-    server.select.pick_is ctx pick s
 
 end fictionet_engine_dhcp

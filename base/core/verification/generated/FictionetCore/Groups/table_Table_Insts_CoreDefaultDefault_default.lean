@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Table
-@[expose] public section
+public import FictionetCore.Groups.table_Table_new
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +29,7 @@ def table.Table.Insts.CoreDefaultDefault.default
 
 /-- Trait implementation: [fictionet_core::table::{impl core::default::Default for fictionet_core::table::Table<K, V, N>}]
     Source: 'base/core/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.Table.Insts.CoreDefaultDefault (K : Type _) (V : Type _) (N :
   Std.Usize) : core.default.Default (table.Table K V N) := {
   default := table.Table.Insts.CoreDefaultDefault.default K V N

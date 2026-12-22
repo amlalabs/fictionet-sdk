@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_RsaPhase
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,110 +31,5 @@ def keys.RsaPublic.count
   else
     let i ← self.sequence_left - 1#usize
     ok (core.result.Result.Ok (), { self with sequence_left := i })
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPublic}::integer_contents]:
-    Source: 'protocols/keys/src/keys.rs' -/
-def keys.RsaPublic.integer_contents
-  (self : keys.RsaPublic) (byte : Std.U8) :
-  Result ((core.result.Result Unit keys.Error) × keys.RsaPublic)
-  := do
-  let (r, self1) ← keys.RsaPublic.count self
-  match r with
-  | core.result.Result.Ok _ =>
-    let first ←
-      if self1.integer_read = 0#usize
-      then ok byte
-      else ok self1.first
-    if self1.integer_read = 1#usize
-    then
-      if ((first = 0#u8) && (byte < 128#u8)) || ((first = 255#u8) && (byte >=
-        128#u8))
-      then ok (core.result.Result.Err keys.Error.Bits, { self1 with first })
-      else
-        let i ← self1.integer_read + 1#usize
-        let i1 ← self1.integer_left - 1#usize
-        if i1 != 0#usize
-        then
-          ok (core.result.Result.Ok (),
-            { self1 with integer_left := i1, integer_read := i, first })
-        else
-          let i2 ← self1.integers + 1#u8
-          if i2 = 1#u8
-          then
-            ok (core.result.Result.Ok (),
-              {
-                self1
-                  with
-                  phase := keys.RsaPhase.IntegerTag,
-                  integer_left := i1,
-                  integer_read := i,
-                  first,
-                  integers := i2
-              })
-          else
-            if self1.sequence_left != 0#usize
-            then
-              ok (core.result.Result.Err keys.Error.Bits,
-                {
-                  self1
-                    with
-                    integer_left := i1,
-                    integer_read := i,
-                    first,
-                    integers := i2
-                })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self1
-                    with
-                    phase := keys.RsaPhase.Done,
-                    integer_left := i1,
-                    integer_read := i,
-                    first,
-                    integers := i2
-                })
-    else
-      let i ← self1.integer_read + 1#usize
-      let i1 ← self1.integer_left - 1#usize
-      if i1 != 0#usize
-      then
-        ok (core.result.Result.Ok (),
-          { self1 with integer_left := i1, integer_read := i, first })
-      else
-        let i2 ← self1.integers + 1#u8
-        if i2 = 1#u8
-        then
-          ok (core.result.Result.Ok (),
-            {
-              self1
-                with
-                phase := keys.RsaPhase.IntegerTag,
-                integer_left := i1,
-                integer_read := i,
-                first,
-                integers := i2
-            })
-        else
-          if self1.sequence_left != 0#usize
-          then
-            ok (core.result.Result.Err keys.Error.Bits,
-              {
-                self1
-                  with
-                  integer_left := i1, integer_read := i, first, integers := i2
-              })
-          else
-            ok (core.result.Result.Ok (),
-              {
-                self1
-                  with
-                  phase := keys.RsaPhase.Done,
-                  integer_left := i1,
-                  integer_read := i,
-                  first,
-                  integers := i2
-              })
-  | core.result.Result.Err _ => ok (r, self1)
 
 end fictionet_proto_keys

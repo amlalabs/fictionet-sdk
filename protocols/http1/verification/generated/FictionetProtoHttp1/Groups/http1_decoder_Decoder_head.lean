@@ -5,10 +5,10 @@ public import FictionetProtoHttp1.Groups.http1_class_tail
 public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_lines_Found
-public import FictionetProtoHttp1.Groups.http1_lines_Scanner_taken
-public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_line
-public import FictionetProtoHttp1.Groups.http1_decoder_folded_loop
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_scan
+public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_request_done
+public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_response_done
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -5,6 +5,7 @@ public import JsonProofs.Lemmas.IndexedMeaning
 import all JsonProofs.Lemmas.GeneralNumberReadiness
 import all JsonProofs.Lemmas.CanonicalNumberGrammar
 import all JsonProofs.Lemmas.NumberReadiness
+import all FictionetProtoJson.Groups.decode
 
 public section
 

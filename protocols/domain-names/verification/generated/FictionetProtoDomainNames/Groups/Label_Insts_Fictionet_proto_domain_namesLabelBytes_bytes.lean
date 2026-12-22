@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.Label
 public import FictionetProtoDomainNames.Groups.LabelBytes
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def Label.Insts.Fictionet_proto_domain_namesLabelBytes.bytes
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl fictionet_proto_domain_names::LabelBytes for fictionet_proto_domain_names::Label<'_0>}]
     Source: 'protocols/domain-names/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Label.Insts.Fictionet_proto_domain_namesLabelBytes : LabelBytes Label := {
   bytes := Label.Insts.Fictionet_proto_domain_namesLabelBytes.bytes
 }

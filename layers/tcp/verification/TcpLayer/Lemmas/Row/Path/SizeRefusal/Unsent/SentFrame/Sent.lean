@@ -9,6 +9,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.IdleSent
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.ArmIdle
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.SentCold
 import FictionetLayerTcp.Groups.output_Conn_resend_waits
+import FictionetLayerTcp.Groups.output_Conn_sent
 
 /-! # `output::Conn::sent` keeps the path MSS
 

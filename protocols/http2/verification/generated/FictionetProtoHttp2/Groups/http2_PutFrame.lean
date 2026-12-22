@@ -3,9 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.emit_PutArray
+public import FictionetCodec.Groups.emit_PutArray_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetCodec.Groups.emit_PutBytes_Insts_Fictionet_codecEmitEmit_emit
+public import FictionetCodec.Groups.emit_PutBytes_new
 public import FictionetCodec.Groups.emit_room
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -88,7 +91,7 @@ def http2.PutFrame.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::emit::Emit for fictionet_proto_http2::http2::PutFrame<'_0>}]
     Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
+@[expose, reducible]
 def http2.PutFrame.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   http2.PutFrame := {
   emit := http2.PutFrame.Insts.Fictionet_codecEmitEmit.emit

@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollLowerPrepare
 import StackProofs.Top.Driven.EmitLower
 import FictionetStack.Groups.tx_LowerStep_frame_len
 import FictionetStack.Groups.iface_egress_lent
+import FictionetStack.Groups.iface_egress_InterfaceOf_lower_send
+import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 
 /-! Lower-step correspondence (`lent`, `lower_send`, and `lower_step`) against
 the four-layer join via `PollRelation`. -/

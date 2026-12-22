@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp
 public import TcpLayer.Effect.Seq.Sub0
+import all FictionetLayerTcp.Groups.seq_HALF
 
 /-! # `seq::lift_seq`, the one place proofs read it
 

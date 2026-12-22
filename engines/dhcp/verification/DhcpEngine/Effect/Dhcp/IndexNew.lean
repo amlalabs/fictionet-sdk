@@ -1,4 +1,5 @@
 import FictionetProtoDhcp.Groups.dhcp_Index
+import FictionetProtoDhcp.Groups.dhcp_Index_new
 
 /-! # `dhcp::Index::new`, the one place proofs read it
 

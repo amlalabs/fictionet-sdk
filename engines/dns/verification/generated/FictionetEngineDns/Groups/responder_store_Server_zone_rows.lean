@@ -8,7 +8,7 @@ public import FictionetEngineDns.Groups.responder_store_SOA
 public import FictionetEngineDns.Groups.responder_Refusal
 public import FictionetEngineDns.Groups.responder_store_Server_append
 public import FictionetEngineDns.Groups.responder_store_Server_encodable
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -3,6 +3,7 @@ public import Http1Engine.Effect.Http1.Readable
 public import Http1Engine.Effect.Http1.MessageReady
 public import Http1Engine.Effect.Http1.Discard
 public import Http1Engine.Effect.Http1.ReleaseSegment
+import all FictionetEngineHttp1.Groups.rules_Http1_receive
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.receive` -/

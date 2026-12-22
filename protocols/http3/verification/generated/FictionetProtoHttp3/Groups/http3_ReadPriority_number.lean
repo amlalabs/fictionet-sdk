@@ -4,10 +4,8 @@ public import Aeneas
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Scalar
 public import FictionetProtoHttp3.Groups.http3_DictAt
-public import FictionetProtoHttp3.Groups.http3_is_digit
-public import FictionetProtoHttp3.Groups.http3_digit_value
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_scalar
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -51,98 +49,5 @@ def http3.ReadPriority.number
     | _ =>
       let self1 ← http3.ReadPriority.scalar self http3.Scalar.Other
       ok (core.result.Result.Ok (), self1)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadPriority}::number_byte]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def http3.ReadPriority.number_byte
-  (self : http3.ReadPriority) (byte : Std.U8) (negative : Bool)
-  (digits : Std.U8) (whole : Std.I64) (fraction : Option Std.U8) :
-  Result ((core.result.Result Bool http3.Error) × http3.ReadPriority)
-  := do
-  let b ← http3.is_digit byte
-  if b
-  then
-    match fraction with
-    | none =>
-      if digits >= 15#u8
-      then ok (core.result.Result.Err http3.Error.Priority, self)
-      else
-        let digits1 ← lift (core.num.U8.saturating_add digits 1#u8)
-        let r ← http3.next_whole whole byte
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          ok (core.result.Result.Ok false,
-            {
-              self
-                with
-                «at» := (http3.DictAt.Number negative digits1 val none)
-            })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Bool (core.convert.FromSame http3.Error) residual
-          ok (r1, self)
-    | some fraction1 =>
-      if fraction1 >= 3#u8
-      then ok (core.result.Result.Err http3.Error.Priority, self)
-      else
-        let i ← lift (core.num.U8.saturating_add fraction1 1#u8)
-        ok (core.result.Result.Ok false,
-          {
-            self
-              with
-              «at» := (http3.DictAt.Number negative digits whole (some i))
-          })
-  else
-    if byte = 46#u8
-    then
-      let b1 := core.option.Option.is_none fraction
-      if b1
-      then
-        if digits <= 12#u8
-        then
-          ok (core.result.Result.Ok false,
-            {
-              self
-                with
-                «at» :=
-                  (http3.DictAt.Number negative digits whole (some 0#u8))
-            })
-        else
-          let (r, self1) ←
-            http3.ReadPriority.number self negative whole fraction
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            ok (core.result.Result.Ok true, self1)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Bool (core.convert.FromSame http3.Error) residual
-            ok (r1, self1)
-      else
-        let (r, self1) ←
-          http3.ReadPriority.number self negative whole fraction
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok true, self1)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Bool (core.convert.FromSame http3.Error) residual
-          ok (r1, self1)
-    else
-      let (r, self1) ← http3.ReadPriority.number self negative whole fraction
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok true, self1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Bool (core.convert.FromSame http3.Error) residual
-        ok (r1, self1)
 
 end fictionet_proto_http3

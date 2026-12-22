@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJose.Groups.uri_Class
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def uri.Class.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_jose::uri::{impl core::clone::Clone for fictionet_proto_jose::uri::Class}]
     Source: 'protocols/jose/src/uri.rs' -/
-@[reducible]
+@[expose, reducible]
 def uri.Class.Insts.CoreCloneClone : core.clone.Clone uri.Class := {
   clone := uri.Class.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::uri::{impl core::marker::Copy for fictionet_proto_jose::uri::Class}]
     Source: 'protocols/jose/src/uri.rs' -/
-@[reducible]
+@[expose, reducible]
 def uri.Class.Insts.CoreMarkerCopy : core.marker.Copy uri.Class := {
   cloneInst := uri.Class.Insts.CoreCloneClone
 }

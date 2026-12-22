@@ -1,5 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.Send
+import all FictionetCore.Groups.queue_Queue_impl_len
+import all FictionetEngineHttp1.Groups.rules_Http1_cancel_requests_loop
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.cancel_requests` and `cancel_requests_loop` -/

@@ -2,6 +2,7 @@ import StackWork.Loops.AddressWork
 import FictionetStackCounted.Stack_first_addresses
 import LinkLayer.Inv.State.Memory
 import FictionetStackCounted.next_config_gen
+import FictionetStackCounted.Stack_copied
 
 /-! # Work of refreshing the stack's copied address view -/
 

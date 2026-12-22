@@ -3,6 +3,7 @@ module
 public import HttpsigProofs.Lemmas.SignatureWrite
 public import HttpsigProofs.Lemmas.MemberWrite
 import all HttpsigProofs.Lemmas.ParameterWrite
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_node
 
 @[expose] public section
 

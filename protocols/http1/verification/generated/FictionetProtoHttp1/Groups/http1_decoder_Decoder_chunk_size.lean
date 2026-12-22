@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkSize
-public import FictionetProtoHttp1.Groups.http1_numeral_Amount
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseBytewise_run
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseParseChunkSizeChunkLineError_next
 public import FictionetProtoHttp1.Groups.http1_class_at
@@ -12,11 +13,11 @@ public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_decoder_State
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
-public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_new
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck_NEW
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_give_up
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

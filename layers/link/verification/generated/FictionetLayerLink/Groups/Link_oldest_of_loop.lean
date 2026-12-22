@@ -6,9 +6,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.same_origin
 public import FictionetLayerLink.Groups.spaced
-public import FictionetLayerLink.Groups.Link_neighbours_len
-public import FictionetLayerLink.Groups.Link_first_empty_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -75,34 +73,5 @@ def Link.oldest_of
   let count := Slice.len neighbours
   Link.oldest_of_loop now origin neighbours count count core.num.U64.MAX
     0#usize
-
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::place_for]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.place_for
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (now : Std.U64) (origin : Origin) :
-  Result Std.Usize
-  := do
-  let count ← Link.neighbours_len memoryMemoryInst self
-  let free ← Link.free_place memoryMemoryInst self now
-  if free < count
-  then ok free
-  else
-    let peer ← Link.oldest_of memoryMemoryInst self now Origin.Peer
-    let b ←
-      match origin with
-      | Origin.Ours => ok false
-      | Origin.Peer => ok true
-    if (peer < count) || b
-    then ok peer
-    else Link.oldest_of memoryMemoryInst self now Origin.Ours
 
 end fictionet_layer_link

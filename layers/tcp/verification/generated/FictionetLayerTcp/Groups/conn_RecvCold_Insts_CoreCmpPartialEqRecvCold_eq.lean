@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_RecvCold
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -51,7 +51,7 @@ def conn.RecvCold.Insts.CoreCmpPartialEqRecvCold.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::RecvCold> for fictionet_layer_tcp::conn::RecvCold}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.RecvCold.Insts.CoreCmpPartialEqRecvCold : core.cmp.PartialEq
   conn.RecvCold conn.RecvCold := {
   eq := conn.RecvCold.Insts.CoreCmpPartialEqRecvCold.eq

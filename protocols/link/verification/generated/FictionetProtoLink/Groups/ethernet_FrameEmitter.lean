@@ -3,9 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.emit_PutArray
+public import FictionetCodec.Groups.emit_PutArray_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetCodec.Groups.emit_PutBytes_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetCodec.Groups.parse_Seq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -68,7 +70,7 @@ def ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ethernet::FrameEmitter<'_0>}]
     Source: 'protocols/link/src/ethernet.rs' -/
-@[reducible]
+@[expose, reducible]
 def ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit ethernet.FrameEmitter := {
   emit := ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit.emit

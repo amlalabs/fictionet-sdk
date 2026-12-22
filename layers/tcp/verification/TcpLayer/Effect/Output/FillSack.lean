@@ -2,6 +2,7 @@ import CoreProofs.Lemmas.Loop.For
 import FictionetLayerTcp.Groups.output_used_contains
 import Library
 import TcpLayer.Effect.Output.UsedContains
+import FictionetLayerTcp.Groups.output_Conn_fill_sack_loop0
 
 /-! # `Conn::fill_sack`, the one place proofs read it
 

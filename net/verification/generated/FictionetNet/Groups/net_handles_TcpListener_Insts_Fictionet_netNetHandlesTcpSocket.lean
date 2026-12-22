@@ -5,7 +5,7 @@ public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_handles_TcpListener
 public import FictionetNet.Groups.net_handles_TcpListener_Insts_Fictionet_netNetHandlesPrivateReset_reset
 public import FictionetNet.Groups.net_handles_TcpListener_Insts_Fictionet_netNetHandlesSocket
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::TcpSocket for fictionet_net::net::handles::TcpListener}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.TcpListener.Insts.Fictionet_netNetHandlesTcpSocket :
   net.handles.TcpSocket net.handles.TcpListener := {
   SocketInst := net.handles.TcpListener.Insts.Fictionet_netNetHandlesSocket

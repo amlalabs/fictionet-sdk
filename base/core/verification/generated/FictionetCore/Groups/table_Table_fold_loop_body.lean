@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.table_Fold
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -59,7 +59,7 @@ def table.Table.fold_loop
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]:
     Source: 'base/core/src/table.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def table.Table.fold
   {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
   : table.Fold F K V A) (self : table.Table K V N) (step : F) (start : A) :

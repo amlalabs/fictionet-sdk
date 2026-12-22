@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpListenEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def wire.IpListenEndpoint.Insts.CoreDefaultDefault.default
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::default::Default for fictionet_net::wire::IpListenEndpoint}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpListenEndpoint.Insts.CoreDefaultDefault : core.default.Default
   wire.IpListenEndpoint := {
   default := wire.IpListenEndpoint.Insts.CoreDefaultDefault.default

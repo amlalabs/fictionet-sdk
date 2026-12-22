@@ -2,6 +2,10 @@ module
 
 public import HttpsigProofs.Lemmas.Interface
 public import FictionetProtoHttpsig.Groups.signature_write_base_loop
+public import FictionetProtoHttpsig.Groups.signature_SignatureInput_write_base
+import all FictionetProtoHttpsig.Groups.signature_SignatureInput_write_base
+import all FictionetProtoHttpsig.Groups.signature_value_write_request
+import all FictionetProtoHttpsig.Groups.signature_write_base_loop
 
 @[expose] public section
 

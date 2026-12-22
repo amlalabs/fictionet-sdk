@@ -1,6 +1,8 @@
 import FictionetLayerIpCounted.reasm_Reassembly_recount_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.Ip_end_slot
+import FictionetLayerIpCounted.Ip_expire_loop
 
 /-! # Work of storage recount and expiry scans
 

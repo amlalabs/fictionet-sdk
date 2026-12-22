@@ -1,6 +1,7 @@
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import StackProofs.Top.Glue.PollEgressRound
+import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 
 /-! A finite run of scheduler rounds up to the first stop. -/
 

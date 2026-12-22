@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_Extension
 public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,53 +35,23 @@ def tls.Extensions.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Extensions}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Extensions.Insts.CoreCloneClone : core.clone.Clone tls.Extensions := {
   clone := tls.Extensions.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::Extensions}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Extensions.Insts.CoreMarkerCopy : core.marker.Copy tls.Extensions := {
   cloneInst := tls.Extensions.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Extensions}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Extensions.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.Extensions := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Extensions> for fictionet_proto_tls::tls::Extensions}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Extensions.Insts.CoreCmpPartialEqExtensions.eq
-  (self : tls.Extensions) (other : tls.Extensions) : Result Bool := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.entries other.entries
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Extensions> for fictionet_proto_tls::tls::Extensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Extensions.Insts.CoreCmpPartialEqExtensions : core.cmp.PartialEq
-  tls.Extensions tls.Extensions := {
-  eq := tls.Extensions.Insts.CoreCmpPartialEqExtensions.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Extensions}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Extensions.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.Extensions) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Extensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Extensions.Insts.CoreCmpEq : core.cmp.Eq tls.Extensions := {
-  partialEqInst := tls.Extensions.Insts.CoreCmpPartialEqExtensions
-  assert_fields_are_eq := tls.Extensions.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_tls

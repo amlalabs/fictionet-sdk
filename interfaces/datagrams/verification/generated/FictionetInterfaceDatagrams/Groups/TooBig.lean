@@ -6,7 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints_addresses
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_ipv6
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage_too_big
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -57,21 +57,5 @@ def ErroredSharedASliceU8.too_big
     let (_, a) ← DatagramEndpoints.addresses self.quoted_endpoints
     ok (some { destination := a, mtu, quoted := (i, i1) })
   else ok none
-
-/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Errored<&'a [u8]>}::transport_limit]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def ErroredSharedASliceU8.transport_limit
-  (self : Errored (Slice Std.U8)) : Result (Option Std.U32) := do
-  let o ← ErroredSharedASliceU8.too_big self
-  match o with
-  | none => ok none
-  | some report =>
-    if report.mtu != 0#u32
-    then
-      let i ← lift (UScalar.cast .U32 self.quoted_header_len)
-      let i1 ← lift (core.num.U32.saturating_sub report.mtu i)
-      ok (some i1)
-    else ok none
 
 end fictionet_interface_datagrams

@@ -4,6 +4,9 @@ import StackProofs.Top.Glue.PollNetTraceReceiveLimitTimersReads
 import FictionetLayerLink.Groups.nd_needs_dad
 import FictionetLayerLink.Groups.discovery_Link_withdraw_own_loop
 import Library
+import FictionetLayerLink.Groups.discovery_Link_new_own
+import FictionetLayerLink.Groups.discovery_Link_request
+import FictionetLayerLink.Groups.discovery_Link_withdraw
 
 /-! # The parts of an IPv6 address request: no read of the receive limit
 

@@ -2,6 +2,9 @@ module
 
 public import HttpsigProofs.Lemmas.SignatureDerived
 public import HttpsigProofs.Lemmas.Lexical
+import all FictionetProtoHttpsig.Groups.signature_value_lower
+import all FictionetProtoHttpsig.Groups.signature_value_write_lowercase_loop
+import all FictionetProtoHttpsig.Groups.signature_value_write_request
 
 @[expose] public section
 

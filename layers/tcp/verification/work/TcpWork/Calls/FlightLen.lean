@@ -2,6 +2,7 @@ import FictionetLayerTcpCounted.flight_Flight_initialize_capacity
 import FictionetLayerTcpCounted.flight_Flight_clear_groups
 import FictionetLayerTcpCounted.flight_Flight_cancel_retry
 import TcpWork.RunSplit
+import FictionetLayerTcpCounted.flight_Flight_record_fin
 
 /-! # The group count of the flight's fixed-work calls
 

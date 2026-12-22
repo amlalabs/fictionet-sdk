@@ -2,6 +2,7 @@ import FictionetLayerTcpCounted.output_Conn_ts_byte_room
 import TcpLayer.Effect.Output.Hold
 import TcpWork.Explore.Shrinks
 import TcpWork.Keeps.OutputConnArmPersist
+import FictionetLayerTcpCounted.output_Conn_hold
 
 /-! # What `output.Conn.hold` keeps of the row
 

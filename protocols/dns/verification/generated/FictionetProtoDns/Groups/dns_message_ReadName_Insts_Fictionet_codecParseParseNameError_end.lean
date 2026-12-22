@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoDns.Groups.dns_message_SenderFault
 public import FictionetProtoDns.Groups.dns_message_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoDns.Groups.dns_message_Compressed
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

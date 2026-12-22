@@ -3,6 +3,7 @@ import FictionetLayerIp.Groups.v4_report
 import FictionetLayerIp.Groups.v4_taken
 import FictionetLayerIp.Groups.v6_refused
 import Library
+import FictionetLayerIp.Groups.v4_refused
 
 /-! # A refusal's answer reads no path MTU and keeps them
 

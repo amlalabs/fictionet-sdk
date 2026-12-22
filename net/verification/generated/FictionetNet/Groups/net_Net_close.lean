@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
-public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_SocketError
 public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_Net
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

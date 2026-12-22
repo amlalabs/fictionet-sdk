@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_decoder_State
-public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
-public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
-@[expose] public section
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_new
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -41,25 +40,5 @@ def http1.decoder.Decoder.begin
         origin := 0#usize,
         fields := 0#usize
     }
-
-/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::request]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
-    Visibility: public -/
-def http1.decoder.Decoder.impl.request
-  {HEAD : Std.Usize} {LINES : Std.Usize}
-  (self : http1.decoder.Decoder HEAD LINES) :
-  Result (http1.decoder.Decoder HEAD LINES)
-  := do
-  http1.decoder.Decoder.begin self
-
-/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::response]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
-    Visibility: public -/
-def http1.decoder.Decoder.impl.response
-  {HEAD : Std.Usize} {LINES : Std.Usize}
-  (self : http1.decoder.Decoder HEAD LINES) (asked : http1.head.Asked) :
-  Result (http1.decoder.Decoder HEAD LINES)
-  := do
-  http1.decoder.Decoder.begin { self with asked }
 
 end fictionet_proto_http1

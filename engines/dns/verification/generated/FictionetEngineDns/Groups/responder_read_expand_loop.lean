@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_NAME_MAX
 public import FictionetEngineDns.Groups.responder_names_octet
 public import FictionetEngineDns.Groups.responder_names_copy_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -74,7 +74,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::read::expand]:
     Source: 'engines/dns/src/responder/read.rs' -/
-@[reducible]
+@[expose, reducible]
 def responder.read.expand
   (m : Slice Std.U8) («at» : Std.Usize) (out : Slice Std.U8)
   («to» : Std.Usize) :

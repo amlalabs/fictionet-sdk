@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
+import all FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 
 /-! # `IcmpReport::NONE`, the one place proofs read it
 

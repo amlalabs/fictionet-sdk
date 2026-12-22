@@ -7,7 +7,7 @@ public import FictionetStack.Groups.time_Duration
 public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.iface_InterfaceOf_poll_delay
 public import FictionetNet.Groups.net_Net
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

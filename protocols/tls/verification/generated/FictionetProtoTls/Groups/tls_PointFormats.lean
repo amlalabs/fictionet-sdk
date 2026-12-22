@@ -2,15 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTls.Groups.tls_wire_List
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.U8_Insts_Fictionet_proto_tlsTlsWireWire_read_from
-public import FictionetProtoTls.Groups.tls_wire_List_Insts_CoreCmpPartialEqList_eq
-public import FictionetProtoTls.Groups.tls_read_list
-public import FictionetProtoTls.Groups.tls_write_list
-public import FictionetProtoTls.Groups.tls_vector_size
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +34,7 @@ def tls.PointFormats.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PointFormats}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.PointFormats.Insts.CoreCloneClone : core.clone.Clone tls.PointFormats
   := {
   clone := tls.PointFormats.Insts.CoreCloneClone.clone
@@ -50,7 +42,7 @@ def tls.PointFormats.Insts.CoreCloneClone : core.clone.Clone tls.PointFormats
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::PointFormats}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.PointFormats.Insts.CoreMarkerCopy : core.marker.Copy tls.PointFormats
   := {
   cloneInst := tls.PointFormats.Insts.CoreCloneClone
@@ -58,91 +50,9 @@ def tls.PointFormats.Insts.CoreMarkerCopy : core.marker.Copy tls.PointFormats
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PointFormats}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.PointFormats.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.PointFormats := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PointFormats> for fictionet_proto_tls::tls::PointFormats}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PointFormats.Insts.CoreCmpPartialEqPointFormats.eq
-  (self : tls.PointFormats) (other : tls.PointFormats) : Result Bool := do
-  tls.wire.List.Insts.CoreCmpPartialEqList.eq self.formats other.formats
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PointFormats> for fictionet_proto_tls::tls::PointFormats}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PointFormats.Insts.CoreCmpPartialEqPointFormats : core.cmp.PartialEq
-  tls.PointFormats tls.PointFormats := {
-  eq := tls.PointFormats.Insts.CoreCmpPartialEqPointFormats.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::PointFormats}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PointFormats.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.PointFormats) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::PointFormats}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PointFormats.Insts.CoreCmpEq : core.cmp.Eq tls.PointFormats := {
-  partialEqInst := tls.PointFormats.Insts.CoreCmpPartialEqPointFormats
-  assert_fields_are_eq := tls.PointFormats.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PointFormats}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PointFormats.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.PointFormats) : Result Std.Usize := do
-  tls.vector_size self.formats.span 1#usize
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PointFormats}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PointFormats.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.PointFormats) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, write_list_back) ←
-    tls.write_list U8.Insts.Fictionet_proto_tlsTlsWireWire writer bytes
-      self.formats 1#usize 1#usize 255#usize
-  let back :=
-    fun writer2 => { writer with out := (write_list_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PointFormats}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PointFormats.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.PointFormats tls.Error) × tls.wire.Reader)
-  := do
-  let (r, reader1) ←
-    tls.read_list U8.Insts.Fictionet_proto_tlsTlsWireWire reader 1#usize
-      1#usize 255#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { formats := val }, reader1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        tls.PointFormats (core.convert.FromSame tls.Error) residual
-    ok (r1, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PointFormats}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PointFormats.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.PointFormats := {
-  read_from := tls.PointFormats.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.PointFormats.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.PointFormats.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

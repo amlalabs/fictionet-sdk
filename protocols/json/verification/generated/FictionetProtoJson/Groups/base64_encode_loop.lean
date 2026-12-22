@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.base64_ALPHABET
-public import FictionetProtoJson.Groups.base64_repeated_word
+public import FictionetProtoJson.Groups.base64_encode_start
 public import FictionetProtoJson.Groups.base64_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

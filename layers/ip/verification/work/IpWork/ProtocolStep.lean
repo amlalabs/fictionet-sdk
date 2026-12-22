@@ -1,5 +1,6 @@
 import IpWork.ProtocolHelpers
 import FictionetProtoIpCounted.ipv6_extension
+import FictionetProtoIpCounted.ipv6_step
 
 /-! # Work of one composed byte-list step -/
 

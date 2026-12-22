@@ -3,6 +3,8 @@ module
 public import JsonProofs.Record.Base64.SimdStore
 public import FictionetProtoJson.Groups.base64_repeated_word
 public import FictionetProtoJson.Groups.base64_sextet
+public import FictionetProtoJson.Groups.base64_decode_block
+public import FictionetProtoJson.Groups.base64_encode_block
 
 @[expose] public section
 

@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.host_address
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.sound
 
 /-! # `sound`, the one place proofs read it
 

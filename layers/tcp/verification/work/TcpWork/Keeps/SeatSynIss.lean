@@ -2,6 +2,8 @@ import FictionetLayerTcpCounted.seat_syn_iss
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.Shrinks
 import TcpWork.Keeps.UserConnSeatIss
+import FictionetLayerTcpCounted.arrive_row_with
+import FictionetLayerTcpCounted.arrive_row_with_mtu
 
 /-! # What `seat_syn_iss` keeps of the row
 

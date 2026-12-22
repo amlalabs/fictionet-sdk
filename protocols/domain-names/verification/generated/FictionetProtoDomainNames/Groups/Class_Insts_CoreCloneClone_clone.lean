@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.Class
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -27,14 +27,14 @@ def Class.Insts.CoreCloneClone.clone (self : Class) : Result Class := do
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::Class}]
     Source: 'protocols/domain-names/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Class.Insts.CoreCloneClone : core.clone.Clone Class := {
   clone := Class.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::Copy for fictionet_proto_domain_names::Class}]
     Source: 'protocols/domain-names/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Class.Insts.CoreMarkerCopy : core.marker.Copy Class := {
   cloneInst := Class.Insts.CoreCloneClone
 }

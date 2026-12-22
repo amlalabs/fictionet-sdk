@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Frame
 public import FictionetProtoKeys.Groups.keys_oid_step
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -55,7 +55,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid]:
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Frame.is_oid
   (self : keys.Frame) (expected : Slice Std.U8) : Result Bool := do
   keys.Frame.is_oid_loop self expected (some 0#u128) 0#usize

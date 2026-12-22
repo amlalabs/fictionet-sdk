@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Acquiring
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -36,75 +34,5 @@ def v4.broadcast_of (cidr : Cidr4) : Result (Option Std.U32) := do
     let i1 ← lift (~~~ mask)
     let i2 ← lift (i ||| i1)
     ok (some i2)
-
-/-- [fictionet_layer_ip::v4::broadcast_hop4]: loop 0:
-    Source: 'layers/ip/src/v4.rs'
-    Visibility: public -/
-@[rust_loop]
-def v4.broadcast_hop4_loop
-  (i : Std.Usize) (address : Std.U32) (addresses : Slice Cidr4)
-  («at» : Std.Usize) (hit : Bool) :
-  Result Bool
-  := do
-  if («at» < i) && (¬ hit)
-  then
-    let c ← Slice.index_usize addresses «at»
-    let o ← v4.broadcast_of c
-    let hit1 ←
-      match o with
-      | none => ok hit
-      | some b => if b = address
-                  then ok true
-                  else ok hit
-    let at1 ← «at» + 1#usize
-    v4.broadcast_hop4_loop i address addresses at1 hit1
-  else ok hit
-partial_fixpoint
-
-/-- [fictionet_layer_ip::v4::broadcast_hop4]:
-    Source: 'layers/ip/src/v4.rs'
-    Visibility: public -/
-def v4.broadcast_hop4
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (address : Std.U32) :
-  Result Bool
-  := do
-  if address = core.num.U32.MAX
-  then ok true
-  else
-    let addresses ←
-      memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
-        host.v4
-    v4.broadcast_hop4_loop host.v4_len address addresses 0#usize false
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::gateway4_hop]:
-    Source: 'layers/ip/src/lib.rs' -/
-def Host.gateway4_hop
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (gateway : Std.U32) :
-  Result (Option Std.U32)
-  := do
-  let b ← v4.broadcast_hop4 memoryMemoryInst self gateway
-  if b
-  then ok none
-  else ok (some gateway)
 
 end fictionet_layer_ip

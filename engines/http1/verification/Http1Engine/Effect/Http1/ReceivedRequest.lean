@@ -1,6 +1,9 @@
 module
 public import CoreProofs.Lemmas.Loop.For
 public import Http1Engine.Effect.Proto.DecoderHead
+import all FictionetEngineHttp1.Groups.rules_Http1_received_request
+import all FictionetEngineHttp1.Groups.rules_append_offer_loop
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_request_head
 @[expose] public section
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1

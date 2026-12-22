@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -37,19 +37,5 @@ def stream.Tcp.row_unread
   match o with
   | none => ok 0#usize
   | some row => ok row.recv_buffer.len
-
-/-- [fictionet_layer_tcp::stream::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::row_ready]:
-    Source: 'layers/tcp/src/stream.rs'
-    Visibility: public -/
-def stream.Tcp.row_ready
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) :
-  Result Bool
-  := do
-  let i ← stream.Tcp.row_unread memoryMemoryInst self «at»
-  ok (i > 0#usize)
 
 end fictionet_layer_tcp

@@ -1,6 +1,13 @@
 module
 
 public import HttpsigProofs.Lemmas.Lexical
+import all FictionetProtoHttpsig.Groups.sf_Reader_bare
+import all FictionetProtoHttpsig.Groups.sf_Reader_date
+import all FictionetProtoHttpsig.Groups.sf_Reader_digits_loop
+import all FictionetProtoHttpsig.Groups.sf_Reader_number
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+import all FictionetProtoHttpsig.Groups.sf_digit
+import all FictionetProtoHttpsig.Groups.sf_finish_digits
 
 @[expose] public section
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_Refusal
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::marker::StructuralPartialEq for fictionet_proto_huffman::huffman::Refusal}]
     Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
+@[expose, reducible]
 def huffman.Refusal.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq huffman.Refusal := {
 }

@@ -1,5 +1,6 @@
 import FictionetLayerIpCounted.icmp_Icmp_next
 import CoreProofs.Lemmas.CountedBound
+import FictionetLayerIpCounted.icmp_Icmp_slot
 
 /-! # Size of a successful storage slot view -/
 

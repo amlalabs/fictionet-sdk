@@ -10,7 +10,7 @@ public import FictionetLayerLink.Groups.ndwire_HOP_BY_HOP
 public import FictionetLayerLink.Groups.ndwire_DESTINATION
 public import FictionetLayerLink.Groups.ndwire_be128_loop
 public import FictionetLayerLink.Groups.ndwire_ICMP6
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

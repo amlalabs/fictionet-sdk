@@ -4,6 +4,7 @@ import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.SetLoopback
 import StackProofs.Top.Glue.PollConfigGenCount
+import FictionetStack.Groups.iface_InterfaceOf_routes_due
 
 /-! # The configuration generation of the stack
 

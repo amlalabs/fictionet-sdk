@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
-public import FictionetEngineDns.Groups.message_octet
+public import FictionetEngineDns.Groups.message_Message_rcode
 public import FictionetEngineDns.Groups.message_Message_opt_ttl_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

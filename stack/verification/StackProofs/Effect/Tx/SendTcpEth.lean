@@ -2,7 +2,9 @@ module
 
 public import FictionetStack.Groups.tx_EthPlan
 public import Library
+public import FictionetStack.Groups.iface_egress_InterfaceOf_send_tcp_eth
 import all FictionetStack.Groups.tx_EthPlan
+import all FictionetStack.Groups.iface_egress_InterfaceOf_send_tcp_eth
 
 @[expose] public section
 

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_configure_loop0
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

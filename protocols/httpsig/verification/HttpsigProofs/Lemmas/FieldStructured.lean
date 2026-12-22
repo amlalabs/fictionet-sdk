@@ -2,6 +2,7 @@ module
 
 public import HttpsigProofs.Lemmas.FieldCombination
 public import HttpsigProofs.Lemmas.FieldPrefix
+import all FictionetProtoHttpsig.Groups.signature_value_write_field
 
 @[expose] public section
 

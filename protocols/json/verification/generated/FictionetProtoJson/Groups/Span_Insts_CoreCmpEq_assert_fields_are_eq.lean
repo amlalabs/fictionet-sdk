@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoJson.Groups.Span
 public import FictionetProtoJson.Groups.Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def Span.Insts.CoreCmpEq.assert_fields_are_eq (self : Span) : Result Unit := do
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::Eq for fictionet_proto_json::Span}]
     Source: 'protocols/json/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Span.Insts.CoreCmpEq : core.cmp.Eq Span := {
   partialEqInst := Span.Insts.CoreCmpPartialEqSpan
   assert_fields_are_eq := Span.Insts.CoreCmpEq.assert_fields_are_eq

@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Binding
+public import FictionetCore.Groups.endpoints_Binding_same
+public import FictionetCore.Groups.endpoints_Exact
 public import FictionetCore.Groups.table_Matches
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +31,7 @@ def endpoints.Exact.Insts.Fictionet_coreTableMatchesBinding.matches
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl fictionet_core::table::Matches<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Exact}]
     Source: 'base/core/src/endpoints.rs' -/
-@[reducible]
+@[expose, reducible]
 def endpoints.Exact.Insts.Fictionet_coreTableMatchesBinding : table.Matches
   endpoints.Exact endpoints.Binding := {
   «matches» :=

@@ -1,5 +1,6 @@
 module
 public import FictionetEngineHttp1
+import all FictionetEngineHttp1.Groups.connection_Rules_close
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.close` -/
@@ -12,6 +13,6 @@ set_option autoImplicit false
 
 theorem rules_close_eq {P : Usize} (r : connection.Rules P) :
     connection.Rules.close r =
-      ok { r with stop_requests := true, stop_processing := true } := rfl
+      ok { r with stop_requests := true, stop_processing := true } := by rfl
 
 end Http1EngineRules

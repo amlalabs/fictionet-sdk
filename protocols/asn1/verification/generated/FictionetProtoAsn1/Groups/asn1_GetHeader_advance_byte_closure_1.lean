@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ber_LengthError
 public import FictionetProtoAsn1.Groups.asn1_Error
-public import FictionetProtoAsn1.Groups.asn1_Class
-@[expose] public section
+public import FictionetProtoAsn1.Groups.asn1_GetHeader
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#1}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.GetHeader.advance_byte.closure_1 := Unit
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::LengthError,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#1}}::call_once]:
@@ -43,7 +43,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::LengthError,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#1}}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   asn1.GetHeader.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleLengthErrorError
   : core.ops.function.FnOnce asn1.GetHeader.advance_byte.closure_1

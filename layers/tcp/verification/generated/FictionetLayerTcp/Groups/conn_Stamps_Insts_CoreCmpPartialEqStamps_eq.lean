@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def conn.Stamps.Insts.CoreCmpPartialEqStamps.eq
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Stamps> for fictionet_layer_tcp::conn::Stamps}]
     Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
+@[expose, reducible]
 def conn.Stamps.Insts.CoreCmpPartialEqStamps : core.cmp.PartialEq conn.Stamps
   conn.Stamps := {
   eq := conn.Stamps.Insts.CoreCmpPartialEqStamps.eq

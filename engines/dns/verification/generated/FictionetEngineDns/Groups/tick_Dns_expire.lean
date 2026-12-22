@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.Pending
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.slots_Slots_slot
-@[expose] public section
+public import FictionetEngineDns.Groups.tick_Dns_finish
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

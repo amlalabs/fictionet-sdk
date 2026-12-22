@@ -2,6 +2,7 @@ module
 
 public import HttpsigProofs.Lemmas.Interface
 public import FictionetProtoHttpsig.Groups.signature_query_next_pair_loop
+import all FictionetProtoHttpsig.Groups.signature_query_next_pair_loop
 
 @[expose] public section
 

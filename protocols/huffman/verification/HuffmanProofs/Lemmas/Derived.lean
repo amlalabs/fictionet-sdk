@@ -1,6 +1,10 @@
 module
 
 public import HuffmanProofs.Lemmas.Driver
+import all FictionetProtoHuffman.Groups.huffman_Body_Insts_CoreCloneClone_clone
+import all FictionetProtoHuffman.Groups.huffman_Decode_Insts_CoreCloneClone_clone
+import all FictionetProtoHuffman.Groups.huffman_Encode_Insts_CoreCloneClone_clone
+import all FictionetProtoHuffman.Groups.huffman_Error_Insts_CoreCloneClone_clone
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_huffman
@@ -11,13 +15,13 @@ open HuffmanProofs.Effect
 namespace HuffmanRefines
 
 theorem decode_clone (d : huffman.Decode) :
-    huffman.Decode.Insts.CoreCloneClone.clone d = ok d := rfl
+    huffman.Decode.Insts.CoreCloneClone.clone d = ok d := by rfl
 
 theorem encode_clone (e : huffman.Encode) :
-    huffman.Encode.Insts.CoreCloneClone.clone e = ok e := rfl
+    huffman.Encode.Insts.CoreCloneClone.clone e = ok e := by rfl
 
 theorem body_clone (e : huffman.Body) :
-    huffman.Body.Insts.CoreCloneClone.clone e = ok e := rfl
+    huffman.Body.Insts.CoreCloneClone.clone e = ok e := by rfl
 
 theorem decode_default :
     ∃ d, huffman.Decode.Insts.CoreDefaultDefault.default = ok d ∧ Streaming d := by

@@ -9,6 +9,10 @@ public import Http1Engine.Effect.Http1.Readable
 public import Http1Engine.Effect.Http1.ReadMessage
 public import Http1Engine.Effect.Http1.Receive
 public import Http1DecoderBody
+import all FictionetEngineHttp1.Groups.Http1_request
+import all FictionetEngineHttp1.Groups.Http1_response
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_request_head
+import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_response_head
 @[expose] public section
 
 /-! # Reading assembly part 1: `decoded`, `gave_up`, and `end_of_stream` (`Go` preservation)
@@ -69,10 +73,10 @@ theorem readable_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Http1EngineRuns.readable_room aR aM cB hH kK cC s (hb ▸ h)
 
 theorem http1_request_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    Http1.request aR aM cB hH kK cC s = ok s.decoder.request := rfl
+    Http1.request aR aM cB hH kK cC s = ok s.decoder.request := by rfl
 
 theorem http1_response_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    Http1.response aR aM cB hH kK cC s = ok s.decoder.response := rfl
+    Http1.response aR aM cB hH kK cC s = ok s.decoder.response := by rfl
 
 theorem release_segment_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (w : Bool) :
     Ok (rules.Http1.release_segment aR aM cB hH kK cC s w) fun r =>

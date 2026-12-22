@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoQpack.Groups.qpack_Error
-public import FictionetProtoQpack.Groups.qpack_Encoding
-@[expose] public section
+public import FictionetProtoQpack.Groups.qpack_EncoderStream
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

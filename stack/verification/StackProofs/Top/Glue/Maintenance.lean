@@ -1,5 +1,8 @@
 import StackProofs.Top.Glue.NoticePull
 import FictionetStack.Groups.next_config_gen
+import FictionetStack.Groups.Stack_copied
+import FictionetStack.Groups.Stack_poll_maintenance_now
+import FictionetStack.Groups.Stack_sync6
 
 /-! # What native maintenance reads and in which order -/
 

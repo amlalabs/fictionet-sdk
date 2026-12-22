@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
+import all FictionetLayerTcp.Groups.conn_EcnState_OFF
 
 /-! # `EcnState::OFF`, the one place proofs read it
 

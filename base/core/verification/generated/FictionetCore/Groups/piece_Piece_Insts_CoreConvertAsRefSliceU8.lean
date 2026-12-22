@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-@[expose] public section
+public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_core
 /-- Trait implementation: [fictionet_core::piece::{impl core::convert::AsRef<[u8]> for fictionet_core::piece::Piece<B>}]
     Source: 'base/core/src/piece.rs' -/
-@[reducible]
+@[expose, reducible]
 def piece.Piece.Insts.CoreConvertAsRefSliceU8 {B : Type _}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
   core.convert.AsRef (piece.Piece B) (Slice Std.U8) := {

@@ -24,6 +24,8 @@ import StackProofs.Effect.Stack.DrainPull
 import IpLayer.Top.Rfc.IpRelCore
 import StackProofs.Lemmas.LinkNotices
 import StackProofs.Effect.Stack.DrainNoticeKinds
+import FictionetStack.Groups.Stack_drain_link_up_loop
+import FictionetStack.Groups.Stack_pull
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack

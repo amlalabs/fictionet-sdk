@@ -9,6 +9,8 @@ import TcpLayer.Effect.Tcp.EarliestLoop
 import TcpLayer.Effect.Tcp.EarliestNearMax
 import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 import TcpLayer.Effect.Tcp.LayerWake
+import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
+import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
 
 /-! Cache-write preservation (`single_row_idle_wake`, `egress_done`, `mark_input`,
 `pull_transports`) and closing-sweep idle wake invariants (`settle_pending`,

@@ -2,6 +2,7 @@ import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.flight_Flight_has_retry
 import TcpWork.Keeps.ArriveConnUpdateWindowScaled
 import TcpWork.Keeps.AliveConnZwpAcked
+import FictionetLayerTcpCounted.arrive_Conn_take_window
 
 /-! # What `arrive.Conn.take_window` keeps of the row's tables -/
 

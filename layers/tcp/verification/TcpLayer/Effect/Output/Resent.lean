@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.output_Conn_resent
 public import Library
+import all FictionetLayerTcp.Groups.output_Conn_resent
 
 @[expose] public section
 

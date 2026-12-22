@@ -1,5 +1,6 @@
 import FictionetLayerIpCounted.icmp_Icmp_pop
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
+import FictionetLayerIpCounted.icmp_Icmp_pop_into
 
 /-! # Work of copying from the queue to a caller buffer -/
 

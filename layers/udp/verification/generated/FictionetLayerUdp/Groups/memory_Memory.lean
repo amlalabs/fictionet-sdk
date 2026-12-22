@@ -7,7 +7,7 @@ public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.BootstrapMode
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -56,26 +56,5 @@ def BootstrapMode.configured
   := do
   let b ← memoryMemoryInst.BOOTSTRAP
   ok { mode := b, memory := () }
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::BootstrapMode<M>}::acquiring]:
-    Source: 'layers/udp/src/lib.rs' -/
-def BootstrapMode.acquiring
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (self : BootstrapMode M) :
-  Result Bool
-  := do
-  let b ← memoryMemoryInst.BOOTSTRAP
-  let b1 ←
-    match b with
-    | Bootstrap.Off => ok false
-    | Bootstrap.Acquiring => ok true
-  if b1
-  then
-    match self.mode with
-    | Bootstrap.Off => ok false
-    | Bootstrap.Acquiring => ok true
-  else ok false
 
 end fictionet_layer_udp

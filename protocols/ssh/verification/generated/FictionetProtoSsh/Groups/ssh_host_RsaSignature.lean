@@ -2,16 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_part
-public import FictionetProtoSsh.Groups.ssh_fits
-public import FictionetProtoSsh.Groups.ssh_put
-public import FictionetProtoSsh.Groups.ssh_whole
-public import FictionetProtoSsh.Groups.ssh_host_SSH_RSA
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,7 +34,7 @@ def ssh_host.RsaSignature.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::clone::Clone for fictionet_proto_ssh::ssh_host::RsaSignature}]
     Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_host.RsaSignature.Insts.CoreCloneClone : core.clone.Clone
   ssh_host.RsaSignature := {
   clone := ssh_host.RsaSignature.Insts.CoreCloneClone.clone
@@ -51,7 +42,7 @@ def ssh_host.RsaSignature.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::marker::Copy for fictionet_proto_ssh::ssh_host::RsaSignature}]
     Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_host.RsaSignature.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_host.RsaSignature := {
   cloneInst := ssh_host.RsaSignature.Insts.CoreCloneClone
@@ -59,127 +50,9 @@ def ssh_host.RsaSignature.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_host::RsaSignature}]
     Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh_host.RsaSignature.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_host.RsaSignature := {
 }
-
-/-- [fictionet_proto_ssh::ssh_host::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_host::RsaSignature> for fictionet_proto_ssh::ssh_host::RsaSignature}::eq]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
-    Visibility: public -/
-def ssh_host.RsaSignature.Insts.CoreCmpPartialEqRsaSignature.eq
-  (self : ssh_host.RsaSignature) (other : ssh_host.RsaSignature) :
-  Result Bool
-  := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.signature
-    other.signature
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_host::RsaSignature> for fictionet_proto_ssh::ssh_host::RsaSignature}]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
-@[reducible]
-impl_def ssh_host.RsaSignature.Insts.CoreCmpPartialEqRsaSignature :
-  core.cmp.PartialEq ssh_host.RsaSignature ssh_host.RsaSignature := {
-  eq := ssh_host.RsaSignature.Insts.CoreCmpPartialEqRsaSignature.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh_host.RsaSignature.Insts.CoreCmpPartialEqRsaSignature
-}
-
-/-- [fictionet_proto_ssh::ssh_host::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_host::RsaSignature}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
-    Visibility: public -/
-def ssh_host.RsaSignature.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh_host.RsaSignature) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_host::RsaSignature}]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
-@[reducible]
-def ssh_host.RsaSignature.Insts.CoreCmpEq : core.cmp.Eq ssh_host.RsaSignature
-  := {
-  partialEqInst := ssh_host.RsaSignature.Insts.CoreCmpPartialEqRsaSignature
-  assert_fields_are_eq :=
-    ssh_host.RsaSignature.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::fits]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
-def ssh_host.RsaSignature.fits
-  (self : ssh_host.RsaSignature) :
-  Result (core.result.Result Unit ssh.Error)
-  := do
-  let i ← fictionet_codec.parse.Span.len self.signature
-  let i1 ← lift (core.num.Usize.saturating_add i 15#usize)
-  ssh.fits i1
-
-/-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::parse]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
-    Visibility: public -/
-def ssh_host.RsaSignature.parse
-  (source : Slice Std.U8) :
-  Result (core.result.Result (ssh_host.RsaSignature × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh_host.algorithm source 0#usize
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ← ssh.field source val ssh.Content.Binary
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (signature, «at») := val1
-      let r2 ← ssh_host.RsaSignature.fits { signature }
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let r3 ← ssh.whole source «at»
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          ok (core.result.Result.Ok ({ signature }, val2))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (ssh_host.RsaSignature × Std.Usize) (core.convert.FromSame
-            ssh.Error) residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (ssh_host.RsaSignature × Std.Usize) (core.convert.FromSame
-          ssh.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ssh_host.RsaSignature × Std.Usize) (core.convert.FromSame ssh.Error)
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh_host.RsaSignature × Std.Usize) (core.convert.FromSame ssh.Error)
-      residual
-
-/-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::write]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
-    Visibility: public -/
-def ssh_host.RsaSignature.write
-  (self : ssh_host.RsaSignature) (input : Slice Std.U8) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  let r ← ssh_host.RsaSignature.fits self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, out1) ←
-      ssh.put_string out «at» ssh_host.SSH_RSA ssh.Content.Binary
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      ssh.put_field input self.signature out1 val ssh.Content.Binary
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame ssh.Error) residual
-      ok (r2, out1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out)
 
 end fictionet_proto_ssh

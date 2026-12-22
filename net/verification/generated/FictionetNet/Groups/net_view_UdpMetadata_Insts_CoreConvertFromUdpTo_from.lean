@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetNet.Groups.net_view_UdpMetadata
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,7 +31,7 @@ def net.view.UdpMetadata.Insts.CoreConvertFromUdpTo.from
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::convert::From<fictionet_stack::sockets::udp::UdpTo> for fictionet_net::net::view::UdpMetadata}]
     Source: 'net/src/net/view.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreConvertFromUdpTo : core.convert.From
   net.view.UdpMetadata fictionet_stack.sockets.udp.UdpTo := {
   «from» := net.view.UdpMetadata.Insts.CoreConvertFromUdpTo.from

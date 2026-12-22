@@ -7,7 +7,7 @@ public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLearnsTooBig
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLearnsTooBig_learned
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.upper_Transports
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

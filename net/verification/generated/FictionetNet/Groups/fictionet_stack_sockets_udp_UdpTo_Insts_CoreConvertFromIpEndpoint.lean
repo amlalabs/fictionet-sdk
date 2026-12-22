@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetNet.Groups.wire_IpEndpoint
 public import FictionetNet.Groups.fictionet_stack_sockets_udp_UdpTo_Insts_CoreConvertFromIpEndpoint_from
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::socket::{impl core::convert::From<fictionet_net::wire::IpEndpoint> for fictionet_stack::sockets::udp::UdpTo}]
     Source: 'net/src/socket.rs' -/
-@[reducible]
+@[expose, reducible]
 def fictionet_stack.sockets.udp.UdpTo.Insts.CoreConvertFromIpEndpoint :
   core.convert.From fictionet_stack.sockets.udp.UdpTo wire.IpEndpoint := {
   «from» :=

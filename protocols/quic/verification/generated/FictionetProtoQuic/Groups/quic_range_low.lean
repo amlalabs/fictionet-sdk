@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_Error
-public import FictionetProtoQuic.Groups.quic_wire_Reader
 public import FictionetProtoQuic.Groups.quic_AckRange
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,45 +38,5 @@ def quic.range_low
       match o2 with
       | none => ok (core.result.Result.Err quic.Error.Range)
       | some low1 => ok (core.result.Result.Ok low1)
-
-/-- [fictionet_proto_quic::quic::read_ranges]: loop 0:
-    Source: 'protocols/quic/src/quic.rs' -/
-@[rust_loop]
-def quic.read_ranges_loop
-  (reader : quic.wire.Reader) (low : Std.U64) (left : Std.U64)
-  (failed : Option quic.Error) :
-  Result ((Slice Std.U8) × Std.Usize × Std.Usize × (Option quic.Error))
-  := do
-  if left != 0#u64
-  then
-    let (r, reader1) ←
-      quic.AckRange.Insts.Fictionet_proto_quicQuicWireWire.read_from reader
-    match r with
-    | core.result.Result.Ok range =>
-      let r1 ← quic.range_low low range
-      match r1 with
-      | core.result.Result.Ok next =>
-        let left1 ← left - 1#u64
-        quic.read_ranges_loop reader1 next left1 failed
-      | core.result.Result.Err error =>
-        quic.read_ranges_loop reader1 low 0#u64 (some error)
-    | core.result.Result.Err error =>
-      quic.read_ranges_loop reader1 low 0#u64 (some error)
-  else ok (reader.bytes, reader.at, reader.end, failed)
-partial_fixpoint
-
-/-- [fictionet_proto_quic::quic::read_ranges]:
-    Source: 'protocols/quic/src/quic.rs' -/
-def quic.read_ranges
-  (reader : quic.wire.Reader) (count : Std.U64) (low : Std.U64) :
-  Result ((core.result.Result Unit quic.Error) × quic.wire.Reader)
-  := do
-  let (s, i, i1, failed) ← quic.read_ranges_loop reader low count none
-  match failed with
-  | none =>
-    ok (core.result.Result.Ok (), { bytes := s, «at» := i, «end» := i1 })
-  | some error =>
-    ok (core.result.Result.Err error,
-      { bytes := s, «at» := i, «end» := i1 })
 
 end fictionet_proto_quic

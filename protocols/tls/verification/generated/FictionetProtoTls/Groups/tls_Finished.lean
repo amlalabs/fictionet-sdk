@@ -2,13 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoTls.Groups.tls_wire_Reader
-public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_wire_Reader_rest
-public import FictionetProtoTls.Groups.tls_wire_Writer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -40,94 +34,23 @@ def tls.Finished.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Finished}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Finished.Insts.CoreCloneClone : core.clone.Clone tls.Finished := {
   clone := tls.Finished.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::Finished}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Finished.Insts.CoreMarkerCopy : core.marker.Copy tls.Finished := {
   cloneInst := tls.Finished.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Finished}]
     Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
+@[expose, reducible]
 def tls.Finished.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.Finished := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Finished> for fictionet_proto_tls::tls::Finished}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Finished.Insts.CoreCmpPartialEqFinished.eq
-  (self : tls.Finished) (other : tls.Finished) : Result Bool := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.verify_data
-    other.verify_data
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Finished> for fictionet_proto_tls::tls::Finished}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Finished.Insts.CoreCmpPartialEqFinished : core.cmp.PartialEq
-  tls.Finished tls.Finished := {
-  eq := tls.Finished.Insts.CoreCmpPartialEqFinished.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Finished}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Finished.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.Finished) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Finished}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Finished.Insts.CoreCmpEq : core.cmp.Eq tls.Finished := {
-  partialEqInst := tls.Finished.Insts.CoreCmpPartialEqFinished
-  assert_fields_are_eq := tls.Finished.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Finished}::size]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.size
-  (self : tls.Finished) : Result Std.Usize := do
-  fictionet_codec.parse.Span.len self.verify_data
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Finished}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  (self : tls.Finished) (bytes : Slice Std.U8) (writer : tls.wire.Writer) :
-  Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×
-    (tls.wire.Writer → tls.wire.Writer))
-  := do
-  let (r, writer1, span_back) ←
-    tls.wire.Writer.span writer bytes self.verify_data
-  let back := fun writer2 => { writer with out := (span_back writer2).out }
-  ok (r, writer1, back)
-
-/-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Finished}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  (reader : tls.wire.Reader) :
-  Result ((core.result.Result tls.Finished tls.Error) × tls.wire.Reader)
-  := do
-  let (s, reader1) ← tls.wire.Reader.rest reader
-  ok (core.result.Result.Ok { verify_data := s }, reader1)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Finished}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
-  tls.Finished := {
-  read_from := tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-  write_to := tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.write_to
-  size := tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.size
 }
 
 end fictionet_proto_tls

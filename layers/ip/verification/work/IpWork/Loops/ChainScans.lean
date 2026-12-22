@@ -3,6 +3,12 @@ import FictionetProtoIpCounted.ipv6_fragment_offset
 import Ipv6Walk
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetProtoIpCounted.ipv6_chain_complete_loop
+import FictionetProtoIpCounted.ipv6_fragment
+import FictionetProtoIpCounted.ipv6_upper_size
+import FictionetProtoIpCounted.ipv6_upper
+import FictionetProtoIpCounted.ipv6_upper_skipping_ah
+import FictionetProtoIpCounted.ipv6_walk_to_upper_loop
 
 /-! # Work of chained list scans
 

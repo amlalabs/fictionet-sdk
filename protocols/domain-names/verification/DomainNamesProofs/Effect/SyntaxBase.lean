@@ -1,6 +1,21 @@
 module
 
 public import DomainNamesProofs.Effect.Base
+import all FictionetProtoDomainNames.Groups.absolute_host_name
+import all FictionetProtoDomainNames.Groups.alnum
+import all FictionetProtoDomainNames.Groups.boundary_loop_body
+import all FictionetProtoDomainNames.Groups.dec_octet
+import all FictionetProtoDomainNames.Groups.decimal_label_loop_body
+import all FictionetProtoDomainNames.Groups.digit
+import all FictionetProtoDomainNames.Groups.host_label
+import all FictionetProtoDomainNames.Groups.host_name
+import all FictionetProtoDomainNames.Groups.label_characters_loop_body
+import all FictionetProtoDomainNames.Groups.letter
+import all FictionetProtoDomainNames.Groups.preferred_label
+import all FictionetProtoDomainNames.Groups.preferred_name
+import all FictionetProtoDomainNames.Groups.root_dot_start
+import all FictionetProtoDomainNames.Groups.text_label
+import all FictionetProtoDomainNames.Groups.text_name_loop_body
 
 @[expose] public section
 

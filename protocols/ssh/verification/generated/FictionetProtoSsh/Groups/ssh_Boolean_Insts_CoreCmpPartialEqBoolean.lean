@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Boolean
-@[expose] public section
+public import FictionetProtoSsh.Groups.ssh_Boolean_Insts_CoreCmpPartialEqBoolean_eq
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

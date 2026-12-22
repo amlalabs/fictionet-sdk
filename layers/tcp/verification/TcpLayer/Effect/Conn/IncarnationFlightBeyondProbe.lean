@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_Incarnation_flight_beyond_probe
+import all FictionetLayerTcp.Groups.conn_Incarnation_flight_beyond_probe
 
 /-! # `Incarnation::flight_beyond_probe`, the one place proofs read it
 

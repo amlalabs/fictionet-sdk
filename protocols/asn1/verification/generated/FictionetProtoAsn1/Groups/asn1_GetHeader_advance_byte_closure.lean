@@ -2,16 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Base128Error
-public import FictionetCodec.Groups.ber_Extent
-public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseBytewise_full
-public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseParseExtentLengthError_next
-public import FictionetCodec.Groups.parse_Fed_found
-public import FictionetProtoAsn1.Groups.asn1_Rules
 public import FictionetProtoAsn1.Groups.asn1_Error
-public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoAsn1.Groups.asn1_GetHeader_finish_header
-public import FictionetProtoAsn1.Groups.asn1_GetHeader_advance_byte_closure_1
-@[expose] public section
+public import FictionetProtoAsn1.Groups.asn1_GetHeader
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.GetHeader.advance_byte.closure := Unit
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::Base128Error,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure}}::call_once]:
@@ -45,7 +38,7 @@ def
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::Base128Error,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure}}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def
   asn1.GetHeader.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleBase128ErrorError
   : core.ops.function.FnOnce asn1.GetHeader.advance_byte.closure
@@ -53,155 +46,5 @@ def
   call_once :=
     asn1.GetHeader.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleBase128ErrorError.call_once
 }
-
-/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
-def asn1.GetHeader.advance_byte
-  (self : asn1.GetHeader) (byte : Std.U8) :
-  Result ((core.result.Result (Option asn1.Header) asn1.Error) ×
-    asn1.GetHeader)
-  := do
-  let o ← lift (Usize.checked_add self.octets 1#usize)
-  let r ← core.option.Option.ok_or o asn1.Error.TooLong
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    match self.phase with
-    | 0#uscalar =>
-      let i ← byte >>> 6#i32
-      let c ←
-        match i with
-        | 0#uscalar => ok asn1.Class.Universal
-        | 1#uscalar => ok asn1.Class.Application
-        | 2#uscalar => ok asn1.Class.ContextSpecific
-        | _ => ok asn1.Class.Private
-      let i1 ← lift (byte &&& 32#u8)
-      let i2 ← lift (byte &&& 31#u8)
-      let i3 ← lift (core.convert.num.FromU32U8.from i2)
-      if i3 = 31#u32
-      then
-        ok (core.result.Result.Ok none,
-          {
-            self
-              with
-              phase := 1#u8,
-              tag :=
-                { «class» := c, constructed := (i1 != 0#u8), number := i3 },
-              octets := val
-          })
-      else
-        ok (core.result.Result.Ok none,
-          {
-            self
-              with
-              phase := 2#u8,
-              tag :=
-                { «class» := c, constructed := (i1 != 0#u8), number := i3 },
-              octets := val
-          })
-    | 1#uscalar =>
-      let b ←
-        fictionet_codec.ber.Base128.Insts.Fictionet_codecParseBytewise.byte
-          self.number byte
-      let (o1, b1) ←
-        fictionet_codec.ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.next
-          b
-      match o1 with
-      | none =>
-        ok (core.result.Result.Ok none,
-          { self with number := b1, octets := val })
-      | some value =>
-        let r1 ←
-          core.result.Result.map_err
-            asn1.GetHeader.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleBase128ErrorError
-            value ()
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let n ← fictionet_codec.parse.Fed.found val1
-          if n < 31#u128
-          then
-            ok (core.result.Result.Err asn1.Error.Tag,
-              { self with number := b1, octets := val })
-          else
-            let i ← lift (core.convert.num.FromU128U32.from core.num.U32.MAX)
-            if n > i
-            then
-              ok (core.result.Result.Err asn1.Error.Tag,
-                { self with number := b1, octets := val })
-            else
-              let i1 ← lift (UScalar.cast .U32 n)
-              ok (core.result.Result.Ok none,
-                {
-                  self
-                    with
-                    phase := 2#u8,
-                    tag := { self.tag with number := i1 },
-                    number := b1,
-                    octets := val
-                })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option asn1.Header) (core.convert.FromSame asn1.Error) residual
-          ok (r2, { self with number := b1, octets := val })
-    | 2#uscalar =>
-      let l ←
-        fictionet_codec.ber.Length.Insts.Fictionet_codecParseBytewise.byte
-          self.length byte
-      let (o1, l1) ←
-        fictionet_codec.ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.next
-          l
-      match o1 with
-      | none =>
-        ok (core.result.Result.Ok none,
-          { self with length := l1, octets := val })
-      | some value =>
-        let r1 ←
-          core.result.Result.map_err
-            asn1.GetHeader.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleLengthErrorError
-            value ()
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let length ← fictionet_codec.parse.Fed.found val1
-          let b ←
-            fictionet_codec.ber.Extent.Insts.CoreCmpPartialEqExtent.eq length
-              fictionet_codec.ber.Extent.Indefinite
-          if b
-          then
-            let b1 ←
-              asn1.Rules.Insts.CoreCmpPartialEqRules.eq self.rules
-                asn1.Rules.Der
-            if b1
-            then
-              ok (core.result.Result.Err asn1.Error.Indefinite,
-                { self with length := l1, octets := val })
-            else
-              if self.tag.constructed
-              then
-                let (h, self1) ←
-                  asn1.GetHeader.finish_header
-                    { self with length := l1, octets := val } length
-                ok (core.result.Result.Ok (some h), self1)
-              else
-                ok (core.result.Result.Err asn1.Error.Indefinite,
-                  { self with length := l1, octets := val })
-          else
-            let (h, self1) ←
-              asn1.GetHeader.finish_header
-                { self with length := l1, octets := val } length
-            ok (core.result.Result.Ok (some h), self1)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option asn1.Header) (core.convert.FromSame asn1.Error) residual
-          ok (r2, { self with length := l1, octets := val })
-    | _ => ok (core.result.Result.Ok none, { self with octets := val })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Option asn1.Header) (core.convert.FromSame asn1.Error) residual
-    ok (r1, self)
 
 end fictionet_proto_asn1

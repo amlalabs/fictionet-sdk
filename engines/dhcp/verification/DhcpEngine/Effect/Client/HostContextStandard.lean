@@ -1,6 +1,7 @@
 import FictionetEngineDhcp.Groups.HostContext
 import DhcpEngine.Effect.Result
 import DhcpEngine.Record.Build
+import FictionetEngineDhcp.Groups.HostContext_STANDARD
 
 /-! # `HostContext::STANDARD`, the one place proofs read it
 

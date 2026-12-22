@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapOrdinals
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddCompatibility
+import FictionetStack.Groups.sockets_SocketSet_add_udp
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpQueue UdpEffect Machines.Storage StackEffect.StorageSliceVec

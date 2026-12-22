@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Turn
-public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetLayerLink.Groups.HEADER
@@ -12,14 +12,13 @@ public import FictionetLayerLink.Groups.SendTo
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.tx_EthPlan
 public import FictionetStack.Groups.tx_transport_refusal
 public import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -124,29 +123,5 @@ def tx.Stack.prepare_udp_eth_unit
         fictionet_layer_udpmemoryMemoryInst udp now why
     ok (tx.UdpEthStep.Retry,
       { self with ip := i, turn := fictionet_core.layer.Turn.First }, udp1)
-
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_udp_eth]:
-    Source: 'stack/src/tx.rs'
-    Visibility: public -/
-def tx.Stack.prepare_udp_eth
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (self : Stack R MB)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) :
-  Result (tx.UdpEthStep × (Stack R MB) × (fictionet_layer_udp.Udp M
-    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  let (o, udp1) ←
-    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      fictionet_layer_udpmemoryMemoryInst udp self.last_now
-  match o with
-  | none => ok (tx.UdpEthStep.None, self, udp1)
-  | some unit =>
-    tx.Stack.prepare_udp_eth_unit fictionet_layer_udpmemoryMemoryInst
-      { self with turn := fictionet_core.layer.Turn.Second } udp1 self.last_now
-      unit
 
 end fictionet_stack

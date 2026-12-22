@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Shared
+import all FictionetEngineHttp1.Groups.rules_Http1_clear_pending_loop
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.clear_pending` and `clear_pending_loop` -/

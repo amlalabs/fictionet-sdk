@@ -2,16 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoX509.Groups.x509_Error
-public import FictionetProtoX509.Groups.x509_Kind
-public import FictionetProtoX509.Groups.x509_Field
-public import FictionetProtoX509.Groups.x509_PendingChecks
-public import FictionetProtoX509.Groups.x509_Put
-public import FictionetProtoX509.Groups.x509_check_ids_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,195 +36,23 @@ def x509.Extension.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Extension}]
     Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Extension.Insts.CoreCloneClone : core.clone.Clone x509.Extension := {
   clone := x509.Extension.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Extension}]
     Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Extension.Insts.CoreMarkerCopy : core.marker.Copy x509.Extension := {
   cloneInst := x509.Extension.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Extension}]
     Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
+@[expose, reducible]
 def x509.Extension.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Extension := {
 }
-
-/-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Extension> for fictionet_proto_x509::x509::Extension}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Extension.Insts.CoreCmpPartialEqExtension.eq
-  (self : x509.Extension) (other : x509.Extension) : Result Bool := do
-  let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.oid other.oid
-  if b
-  then
-    let b1 ←
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.critical
-        other.critical
-    if b1
-    then
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.value
-        other.value
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Extension> for fictionet_proto_x509::x509::Extension}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-impl_def x509.Extension.Insts.CoreCmpPartialEqExtension : core.cmp.PartialEq
-  x509.Extension x509.Extension := {
-  eq := x509.Extension.Insts.CoreCmpPartialEqExtension.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    x509.Extension.Insts.CoreCmpPartialEqExtension
-}
-
-/-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Extension}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Extension.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : x509.Extension) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Extension}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-def x509.Extension.Insts.CoreCmpEq : core.cmp.Eq x509.Extension := {
-  partialEqInst := x509.Extension.Insts.CoreCmpPartialEqExtension
-  assert_fields_are_eq := x509.Extension.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Extension}::parser]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Extension.parser : Result x509.Get := do
-  x509.Get.new x509.Kind.Extension
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Extension}::found]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Extension.found
-  (event : x509.Event) : Result (Option x509.Extension) := do
-  match event with
-  | x509.Event.Open _ _ _ _ => ok none
-  | x509.Event.Contents _ _ => ok none
-  | x509.Event.Close k _ _ fields =>
-    match k with
-    | x509.Kind.Certificate => ok none
-    | x509.Kind.TbsCertificate => ok none
-    | x509.Kind.Crl => ok none
-    | x509.Kind.TbsCertList => ok none
-    | x509.Kind.RevokedCertificate => ok none
-    | x509.Kind.AlgorithmIdentifier => ok none
-    | x509.Kind.PublicKeyInfo => ok none
-    | x509.Kind.Name => ok none
-    | x509.Kind.Rdn => ok none
-    | x509.Kind.Attribute => ok none
-    | x509.Kind.Value => ok none
-    | x509.Kind.Time => ok none
-    | x509.Kind.Validity => ok none
-    | x509.Kind.Extension =>
-      let s ← Array.index_usize fields 0#usize
-      let s1 ← Array.index_usize fields 1#usize
-      let s2 ← Array.index_usize fields 2#usize
-      ok (some { oid := s, critical := s1, value := s2 })
-    | x509.Kind.Extensions => ok none
-    | x509.Kind.BasicConstraints => ok none
-    | x509.Kind.KeyUsage => ok none
-    | x509.Kind.ReasonFlags => ok none
-    | x509.Kind.ExtendedKeyUsage => ok none
-    | x509.Kind.GeneralName => ok none
-    | x509.Kind.SubjectAltName => ok none
-    | x509.Kind.IssuerAltName => ok none
-    | x509.Kind.SubjectKeyIdentifier => ok none
-    | x509.Kind.AuthorityKeyIdentifier => ok none
-    | x509.Kind.DistributionPoint => ok none
-    | x509.Kind.DistributionPointName => ok none
-    | x509.Kind.CrlDistributionPoints => ok none
-    | x509.Kind.AccessDescription => ok none
-    | x509.Kind.AuthorityInfoAccess => ok none
-    | x509.Kind.CrlNumber => ok none
-    | x509.Kind.CrlReason => ok none
-    | x509.Kind.Oid => ok none
-    | x509.Kind.Integer => ok none
-    | x509.Kind.Bits => ok none
-    | x509.Kind.Boolean => ok none
-    | x509.Kind.Octets => ok none
-    | x509.Kind.Version => ok none
-    | x509.Kind.ExplicitVersion => ok none
-    | x509.Kind.CertificateExtensions => ok none
-    | x509.Kind.CrlExtensions => ok none
-    | x509.Kind.Revoked => ok none
-    | x509.Kind.GeneralNames => ok none
-    | x509.Kind.RelativeName => ok none
-    | x509.Kind.OtherValue => ok none
-    | x509.Kind.Raw => ok none
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Extension}::emitter]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Extension.emitter
-  (self : x509.Extension) (source : Slice Std.U8) :
-  Result (core.result.Result x509.Put x509.Error)
-  := do
-  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s 0#usize
-  match o with
-  | none => ok (core.result.Result.Err x509.Error.Limit)
-  | some _ =>
-    let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-    let r ← core.option.Option.ok_or o1 x509.Error.Limit
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let s1 := get_mut_back (some self.oid)
-      let parts1 := to_slice_mut_back s1
-      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
-      let (o2, get_mut_back1) ←
-        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s2 val
-      match o2 with
-      | none => ok (core.result.Result.Err x509.Error.Limit)
-      | some _ =>
-        let o3 ← lift (Usize.checked_add val 1#usize)
-        let r1 ← core.option.Option.ok_or o3 x509.Error.Limit
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s3 := get_mut_back1 (some self.critical)
-          let parts2 := to_slice_mut_back1 s3
-          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
-          let (o4, get_mut_back2) ←
-            core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s4 val1
-          match o4 with
-          | none => ok (core.result.Result.Err x509.Error.Limit)
-          | some _ =>
-            let o5 ← lift (Usize.checked_add val1 1#usize)
-            let r2 ← core.option.Option.ok_or o5 x509.Error.Limit
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s5 := get_mut_back2 (some self.value)
-              let parts3 := to_slice_mut_back2 s5
-              let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
-              x509.Put.new x509.Kind.Extension t source parts3 val2
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                x509.Put (core.convert.FromSame x509.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            x509.Put (core.convert.FromSame x509.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        x509.Put (core.convert.FromSame x509.Error) residual
 
 end fictionet_proto_x509

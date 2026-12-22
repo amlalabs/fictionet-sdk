@@ -5,9 +5,9 @@ public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.iface_Went
-public import FictionetStack.Groups.tx_LowerStep_frame_len
+public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 public import FictionetStack.Groups.iface_InterfaceOf
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

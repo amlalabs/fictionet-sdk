@@ -7,8 +7,8 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetProtoAsn1.Groups.asn1_Event
-public import FictionetProtoAsn1.Groups.asn1_Open
-@[expose] public section
+public import FictionetProtoAsn1.Groups.asn1_Value
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

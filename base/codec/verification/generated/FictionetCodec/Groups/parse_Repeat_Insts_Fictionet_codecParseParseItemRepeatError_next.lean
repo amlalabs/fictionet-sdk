@@ -9,8 +9,11 @@ public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Item
 public import FictionetCodec.Groups.parse_RepeatError
 public import FictionetCodec.Groups.parse_Repeat
-public import FictionetCodec.Groups.parse_ParseRepeatItemRepeatError_end_closure
-@[expose] public section
+public import FictionetCodec.Groups.parse_Repeat_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetCodec.Groups.parse_Repeat_Insts_Fictionet_codecParseParseItemRepeatError_show
+public import FictionetCodec.Groups.parse_Repeat_Insts_Fictionet_codecParseParseItemRepeatError_reset
+public import FictionetCodec.Groups.parse_Repeat_Insts_Fictionet_codecParseParseItemRepeatError_end
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -69,7 +72,7 @@ def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.next
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError {P : Type _}
   {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst : parse.Parse P
   Clause0_Out Clause0_Error) (BytewiseInst1 : parse.Bytewise P) : parse.Parse

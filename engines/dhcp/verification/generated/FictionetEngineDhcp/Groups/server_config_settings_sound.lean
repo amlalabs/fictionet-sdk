@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.LIMIT
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.dur_le
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_config_lease_sound
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

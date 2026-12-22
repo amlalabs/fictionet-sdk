@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetNet.Groups.wire_IpAddress
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def wire.IpAddress.Insts.CoreConvertFromIpv6Addr.from
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<core::net::ip_addr::Ipv6Addr> for fictionet_net::wire::IpAddress}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpAddress.Insts.CoreConvertFromIpv6Addr : core.convert.From
   wire.IpAddress core.net.ip_addr.Ipv6Addr := {
   «from» := wire.IpAddress.Insts.CoreConvertFromIpv6Addr.from

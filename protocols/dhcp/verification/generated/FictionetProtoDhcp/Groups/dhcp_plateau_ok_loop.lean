@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_be16
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +39,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::plateau_ok]:
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.plateau_ok (value : Slice Std.U8) : Result Bool := do
   dhcp.plateau_ok_loop value true 0#u16 0#usize
 

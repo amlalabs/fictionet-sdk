@@ -3,6 +3,8 @@ module
 public import HttpsigProofs.Lemmas.Item
 public import HttpsigProofs.Lemmas.Framing
 public import StructuredFields.Ascii
+import all FictionetProtoHttpsig.Groups.sf_parse
+import all FictionetProtoHttpsig.Groups.sf_parse_field
 
 @[expose] public section
 

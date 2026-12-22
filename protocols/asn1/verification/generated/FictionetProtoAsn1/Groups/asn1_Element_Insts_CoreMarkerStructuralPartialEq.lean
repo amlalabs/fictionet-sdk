@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Element
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_asn1
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Element<'a>}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Element.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Element := {
 }

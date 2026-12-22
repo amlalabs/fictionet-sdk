@@ -5,6 +5,10 @@ public import ProtoUdp.Effect.Begin
 public import ProtoUdp.Effect.Seal
 import Library
 import ProtoUdp.Effect.HeaderNew
+public import FictionetProtoUdp.Groups.datagram_write
+import all FictionetProtoUdp.Groups.datagram_LENGTH_MAX
+import all FictionetProtoUdp.Groups.datagram_write
+import all FictionetProtoUdp.Groups.datagram_write_header
 
 /-! # `datagram::write`, the one place proofs read it
 

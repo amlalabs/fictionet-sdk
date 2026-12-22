@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.lex_Magnitude
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,14 +28,14 @@ def lex.Magnitude.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_json::lex::{impl core::clone::Clone for fictionet_proto_json::lex::Magnitude}]
     Source: 'protocols/json/src/lex.rs' -/
-@[reducible]
+@[expose, reducible]
 def lex.Magnitude.Insts.CoreCloneClone : core.clone.Clone lex.Magnitude := {
   clone := lex.Magnitude.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::lex::{impl core::marker::Copy for fictionet_proto_json::lex::Magnitude}]
     Source: 'protocols/json/src/lex.rs' -/
-@[reducible]
+@[expose, reducible]
 def lex.Magnitude.Insts.CoreMarkerCopy : core.marker.Copy lex.Magnitude := {
   cloneInst := lex.Magnitude.Insts.CoreCloneClone
 }

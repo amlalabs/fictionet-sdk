@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoSsh.Groups.ssh_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def ssh.Error.Insts.CoreConvertFromFlaw.from
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Error}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Error.Insts.CoreConvertFromFlaw : core.convert.From ssh.Error
   fictionet_codec.error.Flaw := {
   «from» := ssh.Error.Insts.CoreConvertFromFlaw.from

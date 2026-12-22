@@ -1,6 +1,7 @@
 module
 public import StreamsProofs.Top.Over
 public import StreamsProofs.Top.Pipe
+import all FictionetInterfaceStreams.Groups.pipe_Status_Insts_Fictionet_interface_streamsOverEnding_ended
 @[expose] public section
 
 /-! # Effect lemma for `pipe.Status.ended` -/

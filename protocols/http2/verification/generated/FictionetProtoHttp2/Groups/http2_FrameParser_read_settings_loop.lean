@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_rest
 public import FictionetProtoHttp2.Groups.http2_setting_fault
-public import FictionetProtoHttp2.Groups.http2_State
-public import FictionetProtoHttp2.Groups.http2_dependency
+public import FictionetProtoHttp2.Groups.http2_FrameParser
+public import FictionetProtoHttp2.Groups.http2_FrameParser_advance
 public import FictionetProtoHttp2.Groups.http2_FrameParser_settle
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -96,7 +96,7 @@ partial_fixpoint
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::read_settings]:
     Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
+@[expose, reducible]
 def http2.FrameParser.read_settings
   (self : http2.FrameParser) (bytes : Slice Std.U8) :
   Result (Std.Usize × http2.FrameParser)

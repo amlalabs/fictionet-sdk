@@ -1,6 +1,9 @@
 module
 
 public import Entropy.Ops
+import all FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
+import all FictionetCore.Groups.entropy_double_round
+import all FictionetCore.Groups.entropy_quarter_round
 
 @[expose] public section
 

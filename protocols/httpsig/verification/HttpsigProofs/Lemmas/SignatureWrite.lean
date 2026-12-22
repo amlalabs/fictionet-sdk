@@ -3,6 +3,8 @@ module
 public import HttpsigProofs.Lemmas.SignatureBuffer
 public import HttpsigProofs.Lemmas.SignatureChain
 public import SignatureBase
+import all FictionetProtoHttpsig.Groups.signature_SignatureInput_write_base
+import all FictionetProtoHttpsig.Groups.signature_write_base_loop
 
 @[expose] public section
 

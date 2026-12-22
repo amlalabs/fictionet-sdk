@@ -2,6 +2,14 @@ module
 
 public import HttpsigProofs.Lemmas.Lexical
 public import FictionetProtoHttpsig.Groups.sf_printable
+public import FictionetProtoHttpsig.Groups.sf_payload_Reader_string_loop
+public import FictionetProtoHttpsig.Groups.sf_payload_string_byte
+import all FictionetProtoHttpsig.Groups.sf_Reader
+import all FictionetProtoHttpsig.Groups.sf_Reader_bare
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+import all FictionetProtoHttpsig.Groups.sf_payload_Reader_string_loop
+import all FictionetProtoHttpsig.Groups.sf_payload_string_byte
+import all FictionetProtoHttpsig.Groups.sf_printable
 
 @[expose] public section
 

@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
-@[expose] public section
+public import FictionetProtoQuic.Groups.quic_varint_PutInteger_Insts_Fictionet_codecEmitEmit_emit
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -55,7 +56,7 @@ def http3.PutStreamHeader.Insts.Fictionet_codecEmitEmit.emit
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::emit::Emit for fictionet_proto_http3::http3::PutStreamHeader}]
     Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
+@[expose, reducible]
 def http3.PutStreamHeader.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit http3.PutStreamHeader := {
   emit := http3.PutStreamHeader.Insts.Fictionet_codecEmitEmit.emit

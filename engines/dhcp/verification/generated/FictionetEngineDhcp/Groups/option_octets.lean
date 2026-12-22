@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
-public import FictionetEngineDhcp.Groups.server_config_Span
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -34,13 +33,5 @@ def option_octets (length : Std.Usize) : Result Std.Usize := do
       let i2 ← i1 + 1#usize
       let i3 ← 2#usize * i2
       length + i3
-
-/-- [fictionet_engine_dhcp::span_option_octets]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def span_option_octets
-  (span : Option server.config.Span) : Result Std.Usize := do
-  match span with
-  | none => ok 0#usize
-  | some s => option_octets s.length
 
 end fictionet_engine_dhcp

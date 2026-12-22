@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.DEFERRED_ROWS
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -79,19 +79,5 @@ def Tcp.clear_deferred
     let t ← Tcp.clear_deferred_loop memoryMemoryInst self.rows count 0#usize
     ok { self with rows := t, deferred_mask := 0#u8, deferred_at := seq.FAR }
   else ok { self with deferred_mask := 0#u8, deferred_at := seq.FAR }
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::maybe_clear_deferred]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.maybe_clear_deferred
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  := do
-  if self.deferred_at != now
-  then Tcp.clear_deferred memoryMemoryInst self
-  else ok self
 
 end fictionet_layer_tcp

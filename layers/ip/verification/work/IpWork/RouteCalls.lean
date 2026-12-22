@@ -3,6 +3,11 @@ import IpWork.AddressCalls
 import FictionetLayerIpCounted.Host_next_hop6
 import FictionetLayerIpCounted.Host_next_hop6
 import FictionetLayerIpCounted.routes_is_unicast6
+import FictionetLayerIpCounted.Host_hop6_for
+import FictionetLayerIpCounted.Host_next_hop6_v6
+import FictionetLayerIpCounted.Host_route6_for
+import FictionetLayerIpCounted.v6_Host_any_ip_ours6
+import FictionetLayerIpCounted.Host_next_hop4_for
 
 /-! # Work of routing helper calls -/
 

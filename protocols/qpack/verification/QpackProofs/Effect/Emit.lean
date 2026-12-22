@@ -4,6 +4,11 @@ public import QpackProofs.Effect.Read
 public import CodecMeaning.Emit
 public import HuffmanProofs.Top.Top
 public import PrefixIntProofs.Lemmas.Writer
+import all FictionetCodec.Groups.emit_PutBytes_new
+import all FictionetCodec.Groups.parse_Seq
+import all FictionetCodec.Groups.parse_Seq_new
+import all FictionetProtoHuffman.Groups.huffman_Body_Insts_Fictionet_codecEmitEmit_emit
+import all FictionetProtoQpack.Groups.qpack_Put_Insts_Fictionet_codecEmitEmit_emit
 
 @[expose] public section
 
@@ -166,7 +171,7 @@ theorem encode_whole (plain : Slice U8) :
     rfl
 
 theorem seq_new_eq {A B : Type} (a : A) (b : B) :
-    parse.Seq.new a b = ok (parse.Seq.mk a b false false false) := rfl
+    parse.Seq.new a b = ok (parse.Seq.mk a b false false false) := by rfl
 
 /-- A `Seq` writes its first part's octets, then its second's. -/
 theorem seq_whole {A B : Type} {IA : emit.Emit A} {IB : emit.Emit B} {a : A} {b : B}

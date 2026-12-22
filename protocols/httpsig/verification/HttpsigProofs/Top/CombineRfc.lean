@@ -4,6 +4,11 @@ public import HttpsigProofs.Lemmas.FieldCombination
 public import HttpsigProofs.Top.FieldRfc
 import all HttpsigProofs.Lemmas.FieldCombination
 import all HttpsigProofs.Lemmas.FieldNormalization
+import all FictionetProtoHttpsig.Groups.sf_Span_of
+import all FictionetProtoHttpsig.Groups.signature_value_Combined
+import all FictionetProtoHttpsig.Groups.signature_value_FieldOccurrences
+import all FictionetProtoHttpsig.Groups.signature_value_combine_signature_lines
+public import FictionetProtoHttpsig.Groups.signature_value_combine_signature_lines
 
 /-! # Combining field lines against RFC 9110 §5.2, RFC 9651 §4.2 and RFC 9421 §2.1
 

@@ -1,5 +1,7 @@
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import FictionetLayerIp.Groups.v4_broadcast_of
+import FictionetLayerIp.Groups.Host_gateway4_hop
+import FictionetLayerIp.Groups.v4_broadcast_hop4_loop
 
 /-! # The IPv4 broadcast hop check (RFC 1122 3.3.6)
 

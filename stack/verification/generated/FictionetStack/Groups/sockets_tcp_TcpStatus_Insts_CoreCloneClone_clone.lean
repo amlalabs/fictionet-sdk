@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_Endpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def sockets.tcp.TcpStatus.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::TcpStatus}]
     Source: 'stack/src/sockets/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.tcp.TcpStatus.Insts.CoreCloneClone : core.clone.Clone
   sockets.tcp.TcpStatus := {
   clone := sockets.tcp.TcpStatus.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def sockets.tcp.TcpStatus.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::Copy for fictionet_stack::sockets::tcp::TcpStatus}]
     Source: 'stack/src/sockets/tcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def sockets.tcp.TcpStatus.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.tcp.TcpStatus := {
   cloneInst := sockets.tcp.TcpStatus.Insts.CoreCloneClone

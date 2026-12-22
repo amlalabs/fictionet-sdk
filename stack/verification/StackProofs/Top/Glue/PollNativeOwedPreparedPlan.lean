@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
 import FictionetStack.Groups.tx_Stack_needs_link_drain
+import FictionetStack.Groups.tx_Stack_prepare_lower
 
 /-! The exact native plan for sending the head of the prepared IP queue. -/
 

@@ -1,5 +1,7 @@
 import FictionetEngineDhcp.Groups.Client_drain
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_drain_step
+import FictionetEngineDhcp.Groups.Client_step
 
 /-! # `Client::step`, the one place proofs read it
 

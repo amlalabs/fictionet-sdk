@@ -1,5 +1,8 @@
 import FictionetEngineDhcp.Groups.values_Kind
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_parameter
+import FictionetEngineDhcp.Groups.parameter_in
+import FictionetEngineDhcp.Groups.values_valid
 
 /-! # `Client::parameter`, the one place proofs read it
 

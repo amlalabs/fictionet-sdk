@@ -1,5 +1,7 @@
 import IpWork.AddrsValid
 import CoreProofs.Lemmas.CountedBound
+import FictionetLayerIpCounted.Host_add4
+import FictionetLayerIpCounted.Host_add6
 
 /-! Bounds for adding one address. The storage callback supplies the table's
 capacity; the validation walk is over the resulting bounded prefix. -/

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.iface_Addressing
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::Addressing}]
     Source: 'stack/src/iface.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.Addressing.Insts.CoreCloneClone : core.clone.Clone iface.Addressing
   := {
   clone := iface.Addressing.Insts.CoreCloneClone.clone
@@ -29,7 +29,7 @@ def iface.Addressing.Insts.CoreCloneClone : core.clone.Clone iface.Addressing
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::marker::Copy for fictionet_stack::iface::Addressing}]
     Source: 'stack/src/iface.rs' -/
-@[reducible]
+@[expose, reducible]
 def iface.Addressing.Insts.CoreMarkerCopy : core.marker.Copy iface.Addressing
   := {
   cloneInst := iface.Addressing.Insts.CoreCloneClone

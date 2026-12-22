@@ -1,5 +1,7 @@
 import FictionetStack.Groups.sockets_tcp_TcpSockets_leaving
 import Library
+import FictionetStack.Groups.sockets_tcp_TcpSockets_any_leaving_loop
+import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 
 /-! `TcpSockets.leaving` and `any_leaving`, the one place proofs read them: whether an entry names a
 removed socket whose row still owes something, and whether one of the first `rows` entries does. -/

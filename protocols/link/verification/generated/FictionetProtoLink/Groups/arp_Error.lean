@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.arp_Header
-@[expose] public section
+public import FictionetProtoLink.Groups.arp_Header_Insts_Fictionet_pzFromBytes_read_from_prefix
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,40 +39,5 @@ def arp.header
     let (found, _) := p
     ok (core.result.Result.Ok found)
   | core.result.Result.Err _ => ok (core.result.Result.Err arp.Error.Truncated)
-
-/-- [fictionet_proto_link::arp::decode]:
-    Source: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-def arp.decode
-  (bytes : Slice Std.U8) :
-  Result (core.result.Result arp.Decoded arp.Error)
-  := do
-  let r ← arp.header bytes
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let hardware ← lift (UScalar.cast .Usize val.hardware_len)
-    let protocol ← lift (UScalar.cast .Usize val.protocol_len)
-    let sender_protocol ← 8#usize + hardware
-    let target_hardware ← sender_protocol + protocol
-    let target_protocol ← target_hardware + hardware
-    let «end» ← target_protocol + protocol
-    let i := Slice.len bytes
-    if i < «end»
-    then ok (core.result.Result.Err arp.Error.Truncated)
-    else
-      ok (core.result.Result.Ok
-        {
-          header := val,
-          sender_hardware := { start := 8#usize, «end» := sender_protocol },
-          sender_protocol :=
-            { start := sender_protocol, «end» := target_hardware },
-          target_hardware :=
-            { start := target_hardware, «end» := target_protocol },
-          target_protocol := { start := target_protocol, «end» }
-        })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      arp.Decoded (core.convert.FromSame arp.Error) residual
 
 end fictionet_proto_link

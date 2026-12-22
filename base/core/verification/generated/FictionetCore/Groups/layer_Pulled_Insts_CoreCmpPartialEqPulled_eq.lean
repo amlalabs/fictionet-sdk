@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,7 +45,7 @@ def layer.Pulled.Insts.CoreCmpPartialEqPulled.eq
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Pulled<A>> for fictionet_core::layer::Pulled<A>}]
     Source: 'base/core/src/layer.rs' -/
-@[reducible]
+@[expose, reducible]
 def layer.Pulled.Insts.CoreCmpPartialEqPulled {A : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq A A) : core.cmp.PartialEq
   (layer.Pulled A) (layer.Pulled A) := {

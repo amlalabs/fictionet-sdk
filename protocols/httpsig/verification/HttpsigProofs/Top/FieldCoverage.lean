@@ -4,6 +4,11 @@ public import HttpsigProofs.Lemmas.Coverage
 public import FictionetProtoHttpsig.Groups.signature_value_Combined
 public import FictionetProtoHttpsig.Groups.signature_value_ByteMode
 public import FictionetProtoHttpsig.Groups.signature_value_Combined
+import all FictionetProtoHttpsig.Groups.signature_value_Combined
+import all FictionetProtoHttpsig.Groups.signature_value_FieldOccurrences
+import all FictionetProtoHttpsig.Groups.signature_value_write_binary_field_loop
+import all FictionetProtoHttpsig.Groups.signature_value_write_field
+import all FictionetProtoHttpsig.Groups.signature_value_write_request
 
 @[expose] public section
 

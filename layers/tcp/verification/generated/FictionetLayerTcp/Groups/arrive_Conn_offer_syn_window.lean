@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.ring_Ring_room
-@[expose] public section
+public import FictionetLayerTcp.Groups.conn_Conn_room
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

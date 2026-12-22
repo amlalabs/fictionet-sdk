@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.conn_COLD_DEFERRED
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.Shrinks
+import FictionetLayerTcpCounted.alive_Conn_zwp_acked
 
 /-! # What `conn.Conn.refresh_cold_mask` keeps of the row
 

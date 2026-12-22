@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -48,45 +47,5 @@ def sockets.tcp.TcpSockets.leaving
     | sockets.Use.Free => ok false
     | sockets.Use.Named => ok false
     | sockets.Use.Leaving => ok true
-
-/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::any_leaving]: loop 0:
-    Source: 'stack/src/sockets/tcp.rs' -/
-@[rust_loop]
-def sockets.tcp.TcpSockets.any_leaving_loop
-  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (rows : Std.Usize) («at» : Std.Usize) :
-  Result Bool
-  := do
-  if «at» < rows
-  then
-    let b ← sockets.tcp.TcpSockets.leaving TcpMemoryInst self «at»
-    if b
-    then ok true
-    else
-      let at1 ← «at» + 1#usize
-      sockets.tcp.TcpSockets.any_leaving_loop TcpMemoryInst self rows at1
-  else ok false
-partial_fixpoint
-
-/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::any_leaving]:
-    Source: 'stack/src/sockets/tcp.rs' -/
-def sockets.tcp.TcpSockets.any_leaving
-  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed) :
-  Result Bool
-  := do
-  let rows ← sockets.tcp.TcpSockets.rows TcpMemoryInst self
-  sockets.tcp.TcpSockets.any_leaving_loop TcpMemoryInst self rows 0#usize
 
 end fictionet_stack

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Matches
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::Is]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Is := Std.U64
 
 /-- [fictionet_engine_http1::{impl fictionet_core::table::Matches<u64> for fictionet_engine_http1::Is}::matches]:
@@ -33,7 +33,7 @@ def Is.Insts.Fictionet_coreTableMatchesU64.matches
 
 /-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::table::Matches<u64> for fictionet_engine_http1::Is}]
     Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Is.Insts.Fictionet_coreTableMatchesU64 : fictionet_core.table.Matches Is
   Std.U64 := {
   «matches» := Is.Insts.Fictionet_coreTableMatchesU64.matches

@@ -4,11 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.congestion_initial_window_segments
-public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -53,29 +50,5 @@ def output.Conn.initial_segments_sent
     | congestion.Recovery.Timeout => ok false
   ok (((self.incarnation.send.una = i) && (¬ b1)) &&
     (self.incarnation.send_cold.iw_sent >= segments))
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sendable_counted]:
-    Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.sendable_counted
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) (mss : Std.U64) :
-  Result Std.U64
-  := do
-  let text ←
-    output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self unsent mss
-  let b ←
-    output.Conn.initial_segments_sent coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  if b
-  then
-    let i ← seq.sub0 self.incarnation.send.max self.incarnation.send.next
-    seq.min64 text i
-  else ok text
 
 end fictionet_layer_tcp

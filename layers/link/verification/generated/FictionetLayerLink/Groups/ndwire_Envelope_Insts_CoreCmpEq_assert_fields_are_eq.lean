@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.ndwire_Envelope_Insts_CoreCmpPartialEqEnvelope_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -29,7 +29,7 @@ def ndwire.Envelope.Insts.CoreCmpEq.assert_fields_are_eq
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::cmp::Eq for fictionet_layer_link::ndwire::Envelope}]
     Source: 'layers/link/src/ndwire.rs' -/
-@[reducible]
+@[expose, reducible]
 def ndwire.Envelope.Insts.CoreCmpEq : core.cmp.Eq ndwire.Envelope := {
   partialEqInst := ndwire.Envelope.Insts.CoreCmpPartialEqEnvelope
   assert_fields_are_eq := ndwire.Envelope.Insts.CoreCmpEq.assert_fields_are_eq

@@ -4,6 +4,8 @@ public import JsonProofs.Lemmas.GrammarNames
 public import JsonProtoSpec.Grammar
 public import FictionetProtoJson.Groups.Kind
 public import FictionetProtoJson.Groups.parse_Phase
+public import FictionetProtoJson.Groups.parse_Index_child
+public import FictionetProtoJson.Groups.parse_Index_close
 
 @[expose] public section
 

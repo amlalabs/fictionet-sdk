@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_short_len_loop
 public import FictionetProtoHuffman.Groups.huffman_long_len_loop
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

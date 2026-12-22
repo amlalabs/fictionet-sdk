@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-public import FictionetCodec.Groups.ascii_wide_loop
+public import FictionetCodec.Groups.ascii_leading_loop0
 public import FictionetProtoDhcp.Groups.dhcp_Phase
 public import FictionetProtoDhcp.Groups.dhcp_Area
 public import FictionetProtoDhcp.Groups.dhcp_Pad_Insts_Fictionet_codecAsciiClass_has
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -25,12 +25,12 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Pad]
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.Pad := Unit
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::ascii::Class for fictionet_proto_dhcp::dhcp::Pad}]
     Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
+@[expose, reducible]
 def dhcp.Pad.Insts.Fictionet_codecAsciiClass : fictionet_codec.ascii.Class
   dhcp.Pad := {
   has := dhcp.Pad.Insts.Fictionet_codecAsciiClass.has
@@ -47,52 +47,5 @@ def dhcp.Area.pads
   | dhcp.Phase.Length => ok 0#usize
   | dhcp.Phase.Value => ok 0#usize
   | dhcp.Phase.Ended => ok 0#usize
-
-/-- [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::Area}::run]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.Area.Insts.Fictionet_codecParseBytewise.run
-  (self : dhcp.Area) (bytes : Slice Std.U8) :
-  Result (Std.Usize × dhcp.Area)
-  := do
-  let after_pads ← dhcp.Area.pads self bytes
-  let (i, self1) ← dhcp.Area.one self bytes after_pads
-  let after_first ← after_pads + i
-  if after_first = after_pads
-  then ok (after_first, self1)
-  else
-    let (i1, self2) ← dhcp.Area.one self1 bytes after_first
-    let after_second ← after_first + i1
-    if after_second = after_first
-    then ok (after_second, self2)
-    else
-      let (i2, self3) ← dhcp.Area.one self2 bytes after_second
-      let after_third ← after_second + i2
-      if after_third = after_second
-      then ok (after_third, self3)
-      else
-        let (i3, self4) ← dhcp.Area.one self3 bytes after_third
-        let after_fourth ← after_third + i3
-        if after_fourth = after_third
-        then ok (after_fourth, self4)
-        else
-          let (i4, self5) ← dhcp.Area.one self4 bytes after_fourth
-          let after_fifth ← after_fourth + i4
-          if after_fifth = after_fourth
-          then ok (after_fifth, self5)
-          else
-            let (i5, self6) ← dhcp.Area.one self5 bytes after_fifth
-            let after_sixth ← after_fifth + i5
-            if after_sixth = after_fifth
-            then ok (after_sixth, self6)
-            else
-              let (i6, self7) ← dhcp.Area.one self6 bytes after_sixth
-              let after_seventh ← after_sixth + i6
-              if after_seventh = after_sixth
-              then ok (after_seventh, self7)
-              else
-                let (i7, self8) ← dhcp.Area.one self7 bytes after_seventh
-                let after_first1 ← after_seventh + i7
-                ok (after_first1, self8)
 
 end fictionet_proto_dhcp

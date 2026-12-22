@@ -4,12 +4,12 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_FIXED_LEN
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_DecodeError
-public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetProtoTcp.Groups.segment_Decoded
 public import FictionetProtoTcp.Groups.segment_max_segment_len
-public import FictionetProtoTcp.Groups.segment_be32
-public import FictionetProtoTcp.Groups.segment_quads
-public import FictionetProtoTcp.Groups.segment_options_received_general_loop
-@[expose] public section
+public import FictionetProtoTcp.Groups.segment_fields
+public import FictionetProtoTcp.Groups.segment_checksum_ok
+public import FictionetProtoTcp.Groups.segment_options_received
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

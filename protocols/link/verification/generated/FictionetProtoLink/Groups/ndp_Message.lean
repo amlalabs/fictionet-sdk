@@ -10,10 +10,10 @@ public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_Envelope
-public import FictionetProtoLink.Groups.ndp_Role
+public import FictionetProtoLink.Groups.ndp_ReceiverView
 public import FictionetProtoLink.Groups.ndp_Event
 public import FictionetProtoLink.Groups.ndp_checksum
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -82,15 +82,5 @@ def ndp.Message.with_receiver
         ended := false,
         sending := false
       })
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::receiving]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Message.receiving
-  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R)
-  (envelope : ndp.Envelope) (receiver : R) :
-  Result (core.result.Result (ndp.Message R) ndp.Error)
-  := do
-  ndp.Message.with_receiver ReceiverViewInst envelope (some receiver)
 
 end fictionet_proto_link

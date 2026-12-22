@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 import DhcpEngine.Effect.Client.Draw
+import FictionetEngineDhcp.Groups.Client_restart
 
 /-! # `Client::restart`, the one place proofs read it
 

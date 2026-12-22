@@ -1,6 +1,7 @@
 import FictionetLayerUdpCounted.Udp_refuse
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerUdpCounted.Udp_drop_unfit_loop
 
 /-! # Rounds of `Udp.drop_unfit_loop`
 

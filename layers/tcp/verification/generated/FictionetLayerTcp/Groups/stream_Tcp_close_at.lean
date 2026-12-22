@@ -5,10 +5,10 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.seq_clock_at
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.tcp_error_of
-public import FictionetLayerTcp.Groups.user_Conn_close_refusal
-@[expose] public section
+public import FictionetLayerTcp.Groups.user_Conn_close
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -1,4 +1,5 @@
 import FictionetInterfaceDatagrams.Groups.DfMode
+import FictionetInterfaceDatagrams.Groups.IpSend
 
 /-! # The builder of `fictionet_interface_datagrams.IpSend`
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
 public import FictionetCodec.Groups.ber_LengthError
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -49,172 +49,16 @@ def ber.Length.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Length}]
     Source: 'base/codec/src/ber.rs' -/
-@[reducible]
+@[expose, reducible]
 def ber.Length.Insts.CoreCloneClone : core.clone.Clone ber.Length := {
   clone := ber.Length.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::Length}]
     Source: 'base/codec/src/ber.rs' -/
-@[reducible]
+@[expose, reducible]
 def ber.Length.Insts.CoreMarkerCopy : core.marker.Copy ber.Length := {
   cloneInst := ber.Length.Insts.CoreCloneClone
 }
-
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::new]:
-    Source: 'base/codec/src/ber.rs'
-    Visibility: public -/
-def ber.Length.new
-  (most_octets : Std.U8) (shortest : Bool) : Result ber.Length := do
-  ok
-    {
-      most_octets,
-      shortest,
-      left := 0#u8,
-      first := false,
-      value := 0#usize,
-      given := false,
-      out := none
-    }
-
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte]:
-    Source: 'base/codec/src/ber.rs' -/
-def ber.Length.advance_byte
-  (self : ber.Length) (byte : Std.U8) :
-  Result ((core.result.Result (Option ber.Extent) ber.LengthError) ×
-    ber.Length)
-  := do
-  if self.left = 0#u8
-  then
-    if 0#u8 <= byte
-    then
-      if byte <= 127#u8
-      then
-        let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        ok (core.result.Result.Ok (some (ber.Extent.Definite i)), self)
-      else
-        match byte with
-        | 128#uscalar =>
-          ok (core.result.Result.Ok (some ber.Extent.Indefinite), self)
-        | 255#uscalar =>
-          ok (core.result.Result.Err ber.LengthError.Reserved, self)
-        | _ =>
-          let octets ← lift (byte &&& 127#u8)
-          if octets > self.most_octets
-          then ok (core.result.Result.Err ber.LengthError.Octets, self)
-          else
-            ok (core.result.Result.Ok none,
-              { self with left := octets, first := true })
-    else
-      match byte with
-      | 128#uscalar =>
-        ok (core.result.Result.Ok (some ber.Extent.Indefinite), self)
-      | 255#uscalar =>
-        ok (core.result.Result.Err ber.LengthError.Reserved, self)
-      | _ =>
-        let octets ← lift (byte &&& 127#u8)
-        if octets > self.most_octets
-        then ok (core.result.Result.Err ber.LengthError.Octets, self)
-        else
-          ok (core.result.Result.Ok none,
-            { self with left := octets, first := true })
-  else
-    if self.shortest
-    then
-      if self.first
-      then
-        if byte = 0#u8
-        then ok (core.result.Result.Err ber.LengthError.Padded, self)
-        else
-          let o ← lift (Usize.checked_mul self.value 256#usize)
-          match o with
-          | none =>
-            ok (core.result.Result.Err ber.LengthError.Large,
-              { self with first := false })
-          | some shifted =>
-            let i ← lift (core.convert.num.FromUsizeU8.from byte)
-            let o1 ← lift (Usize.checked_add shifted i)
-            match o1 with
-            | none =>
-              ok (core.result.Result.Err ber.LengthError.Large,
-                { self with first := false })
-            | some value =>
-              let i1 ← lift (core.num.U8.saturating_sub self.left 1#u8)
-              if i1 != 0#u8
-              then
-                ok (core.result.Result.Ok none,
-                  { self with left := i1, first := false, value })
-              else
-                if self.shortest
-                then
-                  if value < 128#usize
-                  then
-                    ok (core.result.Result.Err ber.LengthError.Padded,
-                      { self with left := i1, first := false, value })
-                  else
-                    ok (core.result.Result.Ok (some (ber.Extent.Definite
-                      value)), { self with left := i1, first := false, value })
-                else
-                  ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
-                    { self with left := i1, first := false, value })
-      else
-        let o ← lift (Usize.checked_mul self.value 256#usize)
-        match o with
-        | none => ok (core.result.Result.Err ber.LengthError.Large, self)
-        | some shifted =>
-          let i ← lift (core.convert.num.FromUsizeU8.from byte)
-          let o1 ← lift (Usize.checked_add shifted i)
-          match o1 with
-          | none => ok (core.result.Result.Err ber.LengthError.Large, self)
-          | some value =>
-            let i1 ← lift (core.num.U8.saturating_sub self.left 1#u8)
-            if i1 != 0#u8
-            then
-              ok (core.result.Result.Ok none, { self with left := i1, value })
-            else
-              if self.shortest
-              then
-                if value < 128#usize
-                then
-                  ok (core.result.Result.Err ber.LengthError.Padded,
-                    { self with left := i1, value })
-                else
-                  ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
-                    { self with left := i1, value })
-              else
-                ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
-                  { self with left := i1, value })
-    else
-      let o ← lift (Usize.checked_mul self.value 256#usize)
-      match o with
-      | none =>
-        ok (core.result.Result.Err ber.LengthError.Large,
-          { self with first := false })
-      | some shifted =>
-        let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o1 ← lift (Usize.checked_add shifted i)
-        match o1 with
-        | none =>
-          ok (core.result.Result.Err ber.LengthError.Large,
-            { self with first := false })
-        | some value =>
-          let i1 ← lift (core.num.U8.saturating_sub self.left 1#u8)
-          if i1 != 0#u8
-          then
-            ok (core.result.Result.Ok none,
-              { self with left := i1, first := false, value })
-          else
-            if self.shortest
-            then
-              if value < 128#usize
-              then
-                ok (core.result.Result.Err ber.LengthError.Padded,
-                  { self with left := i1, first := false, value })
-              else
-                ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
-                  { self with left := i1, first := false, value })
-            else
-              ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
-                { self with left := i1, first := false, value })
 
 end fictionet_codec

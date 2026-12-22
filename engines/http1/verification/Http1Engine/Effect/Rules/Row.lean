@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Rules.Slot
+import all FictionetEngineHttp1.Groups.connection_Rules_row
 @[expose] public section
 
 /-! # Effect lemma for `connection.Rules.row` -/

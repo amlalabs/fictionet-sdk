@@ -9,6 +9,7 @@ public import CodecMeaning.Effect.InternetValue
 public import CodecMeaning.Effect.LeWord
 public import CodecMeaning.Effect.SpanAt
 public import CodecMeaning.Effect.Swapped
+import all FictionetCodec.Groups.checksum_Internet_new
 
 @[expose] public section
 
@@ -479,7 +480,7 @@ theorem le_word_spec (word : Slice U8) (h : word.val.length = 8) :
 /-! ## The functions -/
 
 /-- `new` starts with no words and no pending byte. -/
-theorem new_spec : checksum.Internet.new = ok { sum := 0#u16, odd := none } := rfl
+theorem new_spec : checksum.Internet.new = ok { sum := 0#u16, odd := none } := by rfl
 
 /-- What a state's `value` complements: the sum, with a pending high byte
 added as a word whose low byte is zero. -/

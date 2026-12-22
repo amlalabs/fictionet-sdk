@@ -3,10 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.table_PortTaken
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -26,7 +24,7 @@ namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::FromPort]
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-@[reducible]
+@[expose, reducible]
 def table.FromPort := Std.U16
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::table::FromPort}::test]:
@@ -40,29 +38,10 @@ def table.FromPort.Insts.Fictionet_engine_dnsTableTestAttempt.test
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::table::FromPort}]
     Source: 'engines/dns/src/table.rs' -/
-@[reducible]
+@[expose, reducible]
 def table.FromPort.Insts.Fictionet_engine_dnsTableTestAttempt : table.Test
   table.FromPort Attempt := {
   test := table.FromPort.Insts.Fictionet_engine_dnsTableTestAttempt.test
-}
-
-/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::table::PortTaken}::test]:
-    Source: 'engines/dns/src/table.rs'
-    Visibility: public -/
-def table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending.test
-  {S : Std.Usize} {A : Std.Usize} (self : table.PortTaken) (row : Pending S A)
-  :
-  Result Bool
-  := do
-  table.any table.FromPort.Insts.Fictionet_engine_dnsTableTestAttempt
-    row.attempts row.attempt_count self.port
-
-/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::table::PortTaken}]
-    Source: 'engines/dns/src/table.rs' -/
-@[reducible]
-def table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending (S : Std.Usize)
-  (A : Std.Usize) : table.Test table.PortTaken (Pending S A) := {
-  test := table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending.test
 }
 
 end fictionet_engine_dns

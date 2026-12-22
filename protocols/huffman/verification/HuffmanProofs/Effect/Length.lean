@@ -1,6 +1,10 @@
 module
 
 public import HuffmanProofs.Effect.Table
+import all FictionetProtoHuffman.Groups.huffman_LENGTHS
+import all FictionetProtoHuffman.Groups.huffman_encoded_len
+import all FictionetProtoHuffman.Groups.huffman_long_len_loop
+import all FictionetProtoHuffman.Groups.huffman_short_len_loop
 
 @[expose] public section
 

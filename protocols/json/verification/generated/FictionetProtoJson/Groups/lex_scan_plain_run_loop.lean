@@ -2,12 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Error
-public import FictionetProtoJson.Groups.Spelling
-public import FictionetProtoJson.Groups.lex_byte
-public import FictionetProtoJson.Groups.lex_utf8_width
 public import FictionetProtoJson.Groups.lex_plain_string_byte
-public import FictionetProtoJson.Groups.lex_special_mask
-@[expose] public section
+public import FictionetProtoJson.Groups.lex_vector_plain_prefix
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -59,80 +56,5 @@ def lex.scan_plain_run
   let («end», count) ←
     lex.vector_plain_prefix bytes «at» string_bytes_max decoded_bytes
   lex.scan_plain_run_loop bytes «end» string_bytes_max count
-
-/-- [fictionet_proto_json::lex::scan_string]: loop 0:
-    Source: 'protocols/json/src/lex.rs'
-    Visibility: public -/
-@[rust_loop]
-def lex.scan_string_loop
-  (bytes : Slice Std.U8) (string_bytes_max : Std.Usize) («at» : Std.Usize)
-  (decoded_bytes : Std.Usize) (spelling : Spelling) :
-  Result (core.result.Result (Std.Usize × Spelling) Error)
-  := do
-  let r ← lex.scan_plain_run bytes «at» string_bytes_max decoded_bytes
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let («end», count) := val
-    let r1 ← lex.byte bytes «end»
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      if val1 = 34#u8
-      then let i ← «end» + 1#usize
-           ok (core.result.Result.Ok (i, spelling))
-      else
-        let r2 ← lex.scalar_at bytes «end»
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          let (end1, scalar, scalar_spelling) := val2
-          let i ← lex.utf8_width scalar
-          let decoded_bytes1 ← count + i
-          if decoded_bytes1 > string_bytes_max
-          then ok (core.result.Result.Err Error.StringLimit)
-          else
-            let b ←
-              match scalar_spelling with
-              | Spelling.Canonical => ok false
-              | Spelling.Alternate => ok true
-            if b
-            then
-              lex.scan_string_loop bytes string_bytes_max end1 decoded_bytes1
-                Spelling.Alternate
-            else
-              lex.scan_string_loop bytes string_bytes_max end1 decoded_bytes1
-                spelling
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Std.Usize × Spelling) (core.convert.FromSame Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Std.Usize × Spelling) (core.convert.FromSame Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (Std.Usize × Spelling) (core.convert.FromSame Error) residual
-partial_fixpoint
-
-/-- [fictionet_proto_json::lex::scan_string]:
-    Source: 'protocols/json/src/lex.rs'
-    Visibility: public -/
-def lex.scan_string
-  (bytes : Slice Std.U8) (start : Std.Usize) (string_bytes_max : Std.Usize) :
-  Result (core.result.Result (Std.Usize × Spelling) Error)
-  := do
-  let r ← lex.byte bytes start
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    if val != 34#u8
-    then ok (core.result.Result.Err Error.Syntax)
-    else
-      let «at» ← start + 1#usize
-      lex.scan_string_loop bytes string_bytes_max «at» 0#usize
-        Spelling.Canonical
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (Std.Usize × Spelling) (core.convert.FromSame Error) residual
 
 end fictionet_proto_json

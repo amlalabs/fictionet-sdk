@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_request_Address
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,7 +43,7 @@ def server.request.Address.Insts.CoreCmpPartialEqAddress.eq
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::request::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::request::Address> for fictionet_engine_dhcp::server::request::Address}]
     Source: 'engines/dhcp/src/server/request.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.request.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
   server.request.Address server.request.Address := {
   eq := server.request.Address.Insts.CoreCmpPartialEqAddress.eq

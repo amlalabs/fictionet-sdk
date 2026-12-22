@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_places_Found
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -68,7 +68,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::places::link_all]:
     Source: 'engines/dhcp/src/server/places.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.places.link_all
   (places : Slice server.places.Place) (pools : Slice server.config.Pool)
   (heads : Std.Usize) :

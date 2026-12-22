@@ -1,6 +1,7 @@
 module
 
 public import HttpsigProofs.Lemmas.Item
+import all FictionetProtoHttpsig.Groups.sf_NONE
 
 @[expose] public section
 

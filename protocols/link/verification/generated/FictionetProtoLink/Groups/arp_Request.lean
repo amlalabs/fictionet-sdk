@@ -2,12 +2,14 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutArray
+public import FictionetCodec.Groups.emit_PutArray_new
 public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetCodec.Groups.emit_PutBytes_new
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetPz.Groups.byteorder_U16_new
-public import FictionetProtoLink.Groups.arp_Header
-@[expose] public section
+public import FictionetProtoLink.Groups.arp_Header_pz_write
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

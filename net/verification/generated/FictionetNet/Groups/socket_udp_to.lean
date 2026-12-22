@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.iface_address_of
+public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleIpAddressAddress_call_once
 public import FictionetNet.Groups.wire_IpEndpoint
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -5,7 +5,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,20 +45,5 @@ def Udp.first
       memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
       memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
       memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::first_copy]:
-    Source: 'layers/udp/src/lib.rs' -/
-def Udp.first_copy
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  («at» : Std.Usize) :
-  Result (Option Meta)
-  := do
-  let o ← Udp.first memoryMemoryInst self «at»
-  match o with
-  | none => ok none
-  | some _ => ok o
 
 end fictionet_layer_udp

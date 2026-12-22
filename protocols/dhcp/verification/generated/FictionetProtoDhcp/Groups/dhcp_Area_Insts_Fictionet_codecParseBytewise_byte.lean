@@ -3,7 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Phase
 public import FictionetProtoDhcp.Groups.dhcp_Area
-@[expose] public section
+public import FictionetProtoDhcp.Groups.dhcp_Area_impl_code
+public import FictionetProtoDhcp.Groups.dhcp_Area_length
+public import FictionetProtoDhcp.Groups.dhcp_Area_value
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

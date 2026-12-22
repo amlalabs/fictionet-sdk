@@ -6,7 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.DatagramSource
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

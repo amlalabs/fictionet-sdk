@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_exchange_public_key
-public import FictionetProtoSsh.Groups.ssh_exchange_put_public_key
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -38,7 +34,7 @@ def ssh.exchange.Init.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::clone::Clone for fictionet_proto_ssh::ssh::exchange::Init}]
     Source: 'protocols/ssh/src/ssh/exchange.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.exchange.Init.Insts.CoreCloneClone : core.clone.Clone ssh.exchange.Init
   := {
   clone := ssh.exchange.Init.Insts.CoreCloneClone.clone
@@ -46,7 +42,7 @@ def ssh.exchange.Init.Insts.CoreCloneClone : core.clone.Clone ssh.exchange.Init
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::marker::Copy for fictionet_proto_ssh::ssh::exchange::Init}]
     Source: 'protocols/ssh/src/ssh/exchange.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.exchange.Init.Insts.CoreMarkerCopy : core.marker.Copy ssh.exchange.Init
   := {
   cloneInst := ssh.exchange.Init.Insts.CoreCloneClone
@@ -54,71 +50,9 @@ def ssh.exchange.Init.Insts.CoreMarkerCopy : core.marker.Copy ssh.exchange.Init
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::exchange::Init}]
     Source: 'protocols/ssh/src/ssh/exchange.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.exchange.Init.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.exchange.Init := {
 }
-
-/-- [fictionet_proto_ssh::ssh::exchange::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::exchange::Init> for fictionet_proto_ssh::ssh::exchange::Init}::eq]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
-    Visibility: public -/
-def ssh.exchange.Init.Insts.CoreCmpPartialEqInit.eq
-  (self : ssh.exchange.Init) (other : ssh.exchange.Init) : Result Bool := do
-  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.public
-    other.public
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::exchange::Init> for fictionet_proto_ssh::ssh::exchange::Init}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
-@[reducible]
-impl_def ssh.exchange.Init.Insts.CoreCmpPartialEqInit : core.cmp.PartialEq
-  ssh.exchange.Init ssh.exchange.Init := {
-  eq := ssh.exchange.Init.Insts.CoreCmpPartialEqInit.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.exchange.Init.Insts.CoreCmpPartialEqInit
-}
-
-/-- [fictionet_proto_ssh::ssh::exchange::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::exchange::Init}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
-    Visibility: public -/
-def ssh.exchange.Init.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.exchange.Init) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::exchange::Init}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
-@[reducible]
-def ssh.exchange.Init.Insts.CoreCmpEq : core.cmp.Eq ssh.exchange.Init := {
-  partialEqInst := ssh.exchange.Init.Insts.CoreCmpPartialEqInit
-  assert_fields_are_eq :=
-    ssh.exchange.Init.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Init}::parse]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
-    Visibility: public -/
-def ssh.exchange.Init.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result (ssh.exchange.Init × Std.Usize) ssh.Error)
-  := do
-  let r ← ssh.exchange.public_key source «at»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let («public», at1) := val
-    ok (core.result.Result.Ok ({ «public» }, at1))
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (ssh.exchange.Init × Std.Usize) (core.convert.FromSame ssh.Error)
-      residual
-
-/-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Init}::write]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
-    Visibility: public -/
-def ssh.exchange.Init.write
-  (self : ssh.exchange.Init) (input : Slice Std.U8) (out : Slice Std.U8)
-  («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
-  := do
-  ssh.exchange.put_public_key input self.public out «at»
 
 end fictionet_proto_ssh

@@ -2,10 +2,12 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Class
+public import FictionetProtoAsn1.Groups.asn1_Class_Insts_CoreCmpPartialEqClass_eq
+public import FictionetProtoAsn1.Groups.asn1_Tag
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

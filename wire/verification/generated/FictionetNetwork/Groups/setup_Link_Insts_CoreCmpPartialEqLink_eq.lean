@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.setup_Link
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def setup.Link.Insts.CoreCmpPartialEqLink.eq
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::cmp::PartialEq<fictionet_network::setup::Link> for fictionet_network::setup::Link}]
     Source: 'wire/src/setup.rs' -/
-@[reducible]
+@[expose, reducible]
 def setup.Link.Insts.CoreCmpPartialEqLink : core.cmp.PartialEq setup.Link
   setup.Link := {
   eq := setup.Link.Insts.CoreCmpPartialEqLink.eq

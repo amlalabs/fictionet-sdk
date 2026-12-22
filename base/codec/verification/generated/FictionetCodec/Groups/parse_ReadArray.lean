@@ -2,12 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Bytewise
-public import FictionetCodec.Groups.view_Value
-public import FictionetCodec.Groups.view_Name
-public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.error_Cut
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -42,7 +38,7 @@ def parse.ReadArray.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::ReadArray<N>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.ReadArray.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
   (parse.ReadArray N) := {
   clone := parse.ReadArray.Insts.CoreCloneClone.clone
@@ -50,221 +46,10 @@ def parse.ReadArray.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::ReadArray<N>}]
     Source: 'base/codec/src/parse.rs' -/
-@[reducible]
+@[expose, reducible]
 def parse.ReadArray.Insts.CoreMarkerCopy (N : Std.Usize) : core.marker.Copy
   (parse.ReadArray N) := {
   cloneInst := parse.ReadArray.Insts.CoreCloneClone N
-}
-
-/-- [fictionet_codec::parse::{fictionet_codec::parse::ReadArray<N>}::new]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.new (N : Std.Usize) : Result (parse.ReadArray N) := do
-  let a := Array.repeat N 0#u8
-  ok { held := a, «have» := 0#usize, given := false, out := none }
-
-/-- [fictionet_codec::parse::{fictionet_codec::parse::ReadArray<N>}::read]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.read
-  (N : Std.Usize) (bytes : Slice Std.U8) :
-  Result (Option ((Array Std.U8 N) × Std.Usize))
-  := do
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-      bytes { «end» := N }
-  match o with
-  | none => ok none
-  | some field =>
-    let r ←
-      core.array.TryFromArrayCopySlice.try_from N core.marker.CopyU8 field
-    match r with
-    | core.result.Result.Ok held => ok (some (held, N))
-    | core.result.Result.Err _ => ok none
-
-/-- [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::ReadArray<N>}::default]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.Insts.CoreDefaultDefault.default
-  (N : Std.Usize) : Result (parse.ReadArray N) := do
-  parse.ReadArray.new N
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::ReadArray<N>}]
-    Source: 'base/codec/src/parse.rs' -/
-@[reducible]
-def parse.ReadArray.Insts.CoreDefaultDefault (N : Std.Usize) :
-  core.default.Default (parse.ReadArray N) := {
-  default := parse.ReadArray.Insts.CoreDefaultDefault.default N
-}
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}::full]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.Insts.Fictionet_codecParseBytewise.full
-  {N : Std.Usize} (self : parse.ReadArray N) : Result Bool := do
-  if self.given
-  then ok true
-  else ok (self.have >= N)
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}::byte]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte
-  {N : Std.Usize} (self : parse.ReadArray N) (byte : Std.U8) :
-  Result (parse.ReadArray N)
-  := do
-  let b ← parse.ReadArray.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok self
-  else
-    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.held)
-    let (o, get_mut_back) ←
-      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.have
-    match o with
-    | none =>
-      let s1 := get_mut_back none
-      let a := to_slice_mut_back s1
-      ok
-        {
-          self
-            with
-            held := a, given := true, out := (some (core.result.Result.Err ()))
-        }
-    | some _ =>
-      let i ← lift (core.num.Usize.saturating_add self.have 1#usize)
-      if i >= N
-      then
-        let s1 := get_mut_back (some byte)
-        let a := to_slice_mut_back s1
-        ok
-          {
-            held := a,
-            «have» := i,
-            given := true,
-            out := (some (core.result.Result.Ok (parse.Fed.Last a)))
-          }
-      else
-        let s1 := get_mut_back (some byte)
-        let a := to_slice_mut_back s1
-        ok { self with held := a, «have» := i }
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}::run]: loop 0:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-@[rust_loop]
-def parse.ReadArray.Insts.Fictionet_codecParseBytewise.run_loop
-  {N : Std.Usize} (self : parse.ReadArray N) (bytes : Slice Std.U8)
-  (taken : Std.Usize) (going : Bool) :
-  Result (Std.Usize × (parse.ReadArray N))
-  := do
-  if going
-  then
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-        taken
-    match o with
-    | none =>
-      parse.ReadArray.Insts.Fictionet_codecParseBytewise.run_loop self bytes
-        taken false
-    | some byte =>
-      let self1 ←
-        parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte self byte
-      let taken1 ← taken + 1#usize
-      let b ← parse.ReadArray.Insts.Fictionet_codecParseBytewise.full self1
-      parse.ReadArray.Insts.Fictionet_codecParseBytewise.run_loop self1 bytes
-        taken1 (¬ b)
-  else ok (taken, self)
-partial_fixpoint
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}::run]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
-  {N : Std.Usize} (self : parse.ReadArray N) (bytes : Slice Std.U8) :
-  Result (Std.Usize × (parse.ReadArray N))
-  := do
-  let b ← parse.ReadArray.Insts.Fictionet_codecParseBytewise.full self
-  parse.ReadArray.Insts.Fictionet_codecParseBytewise.run_loop self bytes
-    0#usize (¬ b)
-
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}]
-    Source: 'base/codec/src/parse.rs' -/
-@[reducible]
-def parse.ReadArray.Insts.Fictionet_codecParseBytewise (N : Std.Usize) :
-  parse.Bytewise (parse.ReadArray N) := {
-  full := parse.ReadArray.Insts.Fictionet_codecParseBytewise.full
-  byte := parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte
-  run := parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
-}
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}::show]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.show
-  {V : Type _} {N : Std.Usize} (viewViewInst : view.View V)
-  (self : parse.ReadArray N) (found : Array Std.U8 N) (place : view.Place)
-  (output : V) :
-  Result V
-  := do
-  let s ← lift (Array.to_slice found)
-  viewViewInst.field output (view.Name.Is (toStr "bytes")) place.at
-    (view.Value.Bytes s)
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}::reset]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
-  {N : Std.Usize} (self : parse.ReadArray N) : Result (parse.ReadArray N) := do
-  parse.ReadArray.new N
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}::end]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.end
-  {N : Std.Usize} (self : parse.ReadArray N) :
-  Result ((core.result.Result Unit error.Cut) × (parse.ReadArray N))
-  := do
-  if self.given
-  then ok (core.result.Result.Ok (), self)
-  else
-    if self.have = 0#usize
-    then ok (core.result.Result.Ok (), self)
-    else ok (core.result.Result.Err (), self)
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}::next]:
-    Source: 'base/codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.next
-  {N : Std.Usize} (self : parse.ReadArray N) :
-  Result ((Option (core.result.Result (parse.Fed (Array Std.U8 N)) error.Cut))
-    × (parse.ReadArray N))
-  := do
-  if self.given
-  then
-    let (o, o1) := core.option.Option.take self.out
-    ok (o, { self with out := o1 })
-  else
-    if N = 0#usize
-    then
-      ok (some (core.result.Result.Ok (parse.Fed.Last self.held)),
-        { self with given := true })
-    else
-      let (o, o1) := core.option.Option.take self.out
-      ok (o, { self with out := o1 })
-
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}]
-    Source: 'base/codec/src/parse.rs' -/
-@[reducible]
-def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut (N : Std.Usize)
-  : parse.Parse (parse.ReadArray N) (Array Std.U8 N) error.Cut := {
-  BytewiseInst := parse.ReadArray.Insts.Fictionet_codecParseBytewise N
-  next := parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.next
-  «end» := parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.end
-  reset := parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
-  «show» := fun {V : Type} (viewViewInst : view.View V) =>
-    parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.show
-    viewViewInst
 }
 
 end fictionet_codec

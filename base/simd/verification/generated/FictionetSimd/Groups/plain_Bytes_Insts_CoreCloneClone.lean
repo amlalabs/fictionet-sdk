@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetSimd.Groups.plain_Bytes
 public import FictionetSimd.Groups.plain_Bytes_Insts_CoreCloneClone_clone
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_simd
 /-- Trait implementation: [fictionet_simd::plain::{impl core::clone::Clone for fictionet_simd::plain::Bytes<N>}]
     Source: 'base/simd/src/plain.rs' -/
-@[reducible]
+@[expose, reducible]
 def plain.Bytes.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
   (plain.Bytes N) := {
   clone := plain.Bytes.Insts.CoreCloneClone.clone

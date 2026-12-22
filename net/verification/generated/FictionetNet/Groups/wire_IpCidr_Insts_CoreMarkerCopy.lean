@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.wire_IpAddress
-@[expose] public section
+public import FictionetNet.Groups.wire_IpCidr_Insts_CoreCloneClone_clone
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::Copy for fictionet_net::wire::IpCidr}]
     Source: 'net/src/wire.rs' -/
-@[reducible]
+@[expose, reducible]
 def wire.IpCidr.Insts.CoreMarkerCopy : core.marker.Copy wire.IpCidr := {
   cloneInst := wire.IpCidr.Insts.CoreCloneClone
 }

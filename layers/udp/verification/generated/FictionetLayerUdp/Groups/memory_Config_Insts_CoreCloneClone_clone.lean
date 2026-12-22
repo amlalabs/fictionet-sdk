@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.memory_Config
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -31,14 +31,14 @@ def memory.Config.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::clone::Clone for fictionet_layer_udp::memory::Config}]
     Source: 'layers/udp/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Config.Insts.CoreCloneClone : core.clone.Clone memory.Config := {
   clone := memory.Config.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::marker::Copy for fictionet_layer_udp::memory::Config}]
     Source: 'layers/udp/src/memory.rs' -/
-@[reducible]
+@[expose, reducible]
 def memory.Config.Insts.CoreMarkerCopy : core.marker.Copy memory.Config := {
   cloneInst := memory.Config.Insts.CoreCloneClone
 }

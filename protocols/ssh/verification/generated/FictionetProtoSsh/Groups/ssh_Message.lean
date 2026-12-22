@@ -8,7 +8,7 @@ public import FictionetProtoSsh.Groups.ssh_Unimplemented
 public import FictionetProtoSsh.Groups.ssh_Debug
 public import FictionetProtoSsh.Groups.ssh_Service
 public import FictionetProtoSsh.Groups.ssh_KexInit
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -49,161 +49,23 @@ def ssh.Message.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Message}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Message.Insts.CoreCloneClone : core.clone.Clone ssh.Message := {
   clone := ssh.Message.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Message}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Message.Insts.CoreMarkerCopy : core.marker.Copy ssh.Message := {
   cloneInst := ssh.Message.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Message}]
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.Message.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Message := {
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Message> for fictionet_proto_ssh::ssh::Message}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Message.Insts.CoreCmpPartialEqMessage.eq
-  (self : ssh.Message) (other : ssh.Message) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | ssh.Message.Disconnect __self_0 =>
-      match other with
-      | ssh.Message.Disconnect __arg1_0 =>
-        ssh.Disconnect.Insts.CoreCmpPartialEqDisconnect.eq __self_0 __arg1_0
-      | ssh.Message.Ignore _ => ok true
-      | ssh.Message.Unimplemented _ => ok true
-      | ssh.Message.Debug _ => ok true
-      | ssh.Message.ServiceRequest _ => ok true
-      | ssh.Message.ServiceAccept _ => ok true
-      | ssh.Message.KexInit _ => ok true
-      | ssh.Message.NewKeys => ok true
-      | ssh.Message.Other _ _ => ok true
-    | ssh.Message.Ignore __self_0 =>
-      match other with
-      | ssh.Message.Disconnect _ => ok true
-      | ssh.Message.Ignore __arg1_0 =>
-        ssh.Ignore.Insts.CoreCmpPartialEqIgnore.eq __self_0 __arg1_0
-      | ssh.Message.Unimplemented _ => ok true
-      | ssh.Message.Debug _ => ok true
-      | ssh.Message.ServiceRequest _ => ok true
-      | ssh.Message.ServiceAccept _ => ok true
-      | ssh.Message.KexInit _ => ok true
-      | ssh.Message.NewKeys => ok true
-      | ssh.Message.Other _ _ => ok true
-    | ssh.Message.Unimplemented __self_0 =>
-      match other with
-      | ssh.Message.Disconnect _ => ok true
-      | ssh.Message.Ignore _ => ok true
-      | ssh.Message.Unimplemented __arg1_0 =>
-        ssh.Unimplemented.Insts.CoreCmpPartialEqUnimplemented.eq __self_0
-          __arg1_0
-      | ssh.Message.Debug _ => ok true
-      | ssh.Message.ServiceRequest _ => ok true
-      | ssh.Message.ServiceAccept _ => ok true
-      | ssh.Message.KexInit _ => ok true
-      | ssh.Message.NewKeys => ok true
-      | ssh.Message.Other _ _ => ok true
-    | ssh.Message.Debug __self_0 =>
-      match other with
-      | ssh.Message.Disconnect _ => ok true
-      | ssh.Message.Ignore _ => ok true
-      | ssh.Message.Unimplemented _ => ok true
-      | ssh.Message.Debug __arg1_0 =>
-        ssh.Debug.Insts.CoreCmpPartialEqDebug.eq __self_0 __arg1_0
-      | ssh.Message.ServiceRequest _ => ok true
-      | ssh.Message.ServiceAccept _ => ok true
-      | ssh.Message.KexInit _ => ok true
-      | ssh.Message.NewKeys => ok true
-      | ssh.Message.Other _ _ => ok true
-    | ssh.Message.ServiceRequest __self_0 =>
-      match other with
-      | ssh.Message.Disconnect _ => ok true
-      | ssh.Message.Ignore _ => ok true
-      | ssh.Message.Unimplemented _ => ok true
-      | ssh.Message.Debug _ => ok true
-      | ssh.Message.ServiceRequest __arg1_0 =>
-        ssh.Service.Insts.CoreCmpPartialEqService.eq __self_0 __arg1_0
-      | ssh.Message.ServiceAccept _ => ok true
-      | ssh.Message.KexInit _ => ok true
-      | ssh.Message.NewKeys => ok true
-      | ssh.Message.Other _ _ => ok true
-    | ssh.Message.ServiceAccept __self_0 =>
-      match other with
-      | ssh.Message.Disconnect _ => ok true
-      | ssh.Message.Ignore _ => ok true
-      | ssh.Message.Unimplemented _ => ok true
-      | ssh.Message.Debug _ => ok true
-      | ssh.Message.ServiceRequest _ => ok true
-      | ssh.Message.ServiceAccept __arg1_0 =>
-        ssh.Service.Insts.CoreCmpPartialEqService.eq __self_0 __arg1_0
-      | ssh.Message.KexInit _ => ok true
-      | ssh.Message.NewKeys => ok true
-      | ssh.Message.Other _ _ => ok true
-    | ssh.Message.KexInit __self_0 =>
-      match other with
-      | ssh.Message.Disconnect _ => ok true
-      | ssh.Message.Ignore _ => ok true
-      | ssh.Message.Unimplemented _ => ok true
-      | ssh.Message.Debug _ => ok true
-      | ssh.Message.ServiceRequest _ => ok true
-      | ssh.Message.ServiceAccept _ => ok true
-      | ssh.Message.KexInit __arg1_0 =>
-        ssh.KexInit.Insts.CoreCmpPartialEqKexInit.eq __self_0 __arg1_0
-      | ssh.Message.NewKeys => ok true
-      | ssh.Message.Other _ _ => ok true
-    | ssh.Message.NewKeys => ok true
-    | ssh.Message.Other __self_0 __self_1 =>
-      match other with
-      | ssh.Message.Disconnect _ => ok true
-      | ssh.Message.Ignore _ => ok true
-      | ssh.Message.Unimplemented _ => ok true
-      | ssh.Message.Debug _ => ok true
-      | ssh.Message.ServiceRequest _ => ok true
-      | ssh.Message.ServiceAccept _ => ok true
-      | ssh.Message.KexInit _ => ok true
-      | ssh.Message.NewKeys => ok true
-      | ssh.Message.Other __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
-        if b
-        then ssh.Unknown.Insts.CoreCmpPartialEqUnknown.eq __self_1 __arg1_1
-        else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Message> for fictionet_proto_ssh::ssh::Message}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-impl_def ssh.Message.Insts.CoreCmpPartialEqMessage : core.cmp.PartialEq
-  ssh.Message ssh.Message := {
-  eq := ssh.Message.Insts.CoreCmpPartialEqMessage.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.Message.Insts.CoreCmpPartialEqMessage
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Message}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Message.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.Message) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Message}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Message.Insts.CoreCmpEq : core.cmp.Eq ssh.Message := {
-  partialEqInst := ssh.Message.Insts.CoreCmpPartialEqMessage
-  assert_fields_are_eq := ssh.Message.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_ssh

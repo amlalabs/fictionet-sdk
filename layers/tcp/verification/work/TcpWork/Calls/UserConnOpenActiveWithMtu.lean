@@ -1,5 +1,6 @@
 import FictionetLayerTcpCounted.user_invalid_remote
 import TcpWork.Calls.UserConnStartSending
+import FictionetLayerTcpCounted.user_Conn_open_active_with_mtu
 
 /-! # The work of `user.Conn.open_active_with_mtu`
 

@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenCidr
+public import FictionetLayerIp.Groups.given_NO_GIVEN_CIDR
 public import FictionetStack.Groups.iface_InterfaceOf_set_ip_addrs
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.iface_AddressRefused
 public import FictionetNet.Groups.iface_InterfaceOf
-public import FictionetNet.Groups.wire_IpCidr_impl_address
-@[expose] public section
+public import FictionetNet.Groups.iface_given_of
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

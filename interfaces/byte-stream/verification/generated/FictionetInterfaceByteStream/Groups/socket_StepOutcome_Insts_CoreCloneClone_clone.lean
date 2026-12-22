@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.socket_StepOutcome
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def socket.StepOutcome.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::clone::Clone for fictionet_interface_byte_stream::socket::StepOutcome}]
     Source: 'interfaces/byte-stream/src/socket.rs' -/
-@[reducible]
+@[expose, reducible]
 def socket.StepOutcome.Insts.CoreCloneClone : core.clone.Clone
   socket.StepOutcome := {
   clone := socket.StepOutcome.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def socket.StepOutcome.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::marker::Copy for fictionet_interface_byte_stream::socket::StepOutcome}]
     Source: 'interfaces/byte-stream/src/socket.rs' -/
-@[reducible]
+@[expose, reducible]
 def socket.StepOutcome.Insts.CoreMarkerCopy : core.marker.Copy
   socket.StepOutcome := {
   cloneInst := socket.StepOutcome.Insts.CoreCloneClone

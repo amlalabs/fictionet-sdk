@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.signature_Error
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def signature.Error.Insts.CoreCmpPartialEqError.eq
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::cmp::PartialEq<fictionet_proto_httpsig::signature::Error> for fictionet_proto_httpsig::signature::Error}]
     Source: 'protocols/httpsig/src/signature.rs' -/
-@[reducible]
+@[expose, reducible]
 def signature.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   signature.Error signature.Error := {
   eq := signature.Error.Insts.CoreCmpPartialEqError.eq

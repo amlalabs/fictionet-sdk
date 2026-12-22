@@ -2,6 +2,9 @@ module
 
 public import FictionetLayerTcp.Groups.assemble_hole_pipe
 import Library
+public import FictionetLayerTcp.Groups.assemble_Runs_pipe
+public import FictionetLayerTcp.Groups.assemble_pipe_loop
+import all FictionetLayerTcp.Groups.assemble_Runs_pipe
 
 @[expose] public section
 

@@ -1,6 +1,10 @@
 module
 
 public import WireProofs.Lemmas.Ranked
+import all FictionetNetwork.Groups.heap_Ranked_down_loop_body
+import all FictionetNetwork.Groups.heap_Ranked_earlier
+import all FictionetNetwork.Groups.heap_Ranked_exchange
+import all FictionetNetwork.Groups.heap_Ranked_up_loop_body
 
 @[expose] public section
 

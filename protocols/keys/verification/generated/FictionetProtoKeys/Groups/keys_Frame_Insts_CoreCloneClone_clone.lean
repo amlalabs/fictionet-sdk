@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Frame
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def keys.Frame.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Frame}]
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
+@[expose, reducible]
 def keys.Frame.Insts.CoreCloneClone : core.clone.Clone keys.Frame := {
   clone := keys.Frame.Insts.CoreCloneClone.clone
 }

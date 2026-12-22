@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.cookie_CookieCodec_encode
 import TcpLayer.Effect.Cookie.MssTable
+import FictionetLayerTcp.Groups.cookie_CookieCodec_issue
 
 /-! # `CookieCodec::issue`, the one place proofs read it
 

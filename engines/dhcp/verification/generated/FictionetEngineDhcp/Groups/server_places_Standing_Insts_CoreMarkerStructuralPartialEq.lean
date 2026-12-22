@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_places_Standing
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_dhcp
 /-- Trait implementation: [fictionet_engine_dhcp::server::places::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::places::Standing}]
     Source: 'engines/dhcp/src/server/places.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.places.Standing.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq server.places.Standing := {
 }

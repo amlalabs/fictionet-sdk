@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpSplitSendCommit
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 
 /-! # `send_written` and `send_slice`
 

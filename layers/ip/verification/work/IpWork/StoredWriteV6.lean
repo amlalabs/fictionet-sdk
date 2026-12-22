@@ -2,7 +2,7 @@ import IpWork.FixedMessageFrame
 import IpWork.RouteCalls
 import IpWork.QueueSlotLength
 import FictionetLayerIpCounted.v4_ICMP
-import FictionetLayerIpCounted.v6_ICMP6
+import FictionetLayerIpCounted.v6_send
 
 /-! # Work of storage-backed fixed writes
 

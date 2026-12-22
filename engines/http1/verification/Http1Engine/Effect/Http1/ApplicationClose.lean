@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.MayCloseLocally
+import all FictionetEngineHttp1.Groups.rules_Http1_application_close
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.application_close` -/

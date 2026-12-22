@@ -5,7 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerUdp.Groups.BootstrapMode
 public import FictionetLayerUdp.Groups.memory_Memory
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -65,7 +65,7 @@ def Udp.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}]
     Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Udp.Insts.CoreCloneClone {M : Type _} {Clause0_Meta : Type _}
   {Clause0_Payload : Type _} {Clause0_Rows : Type _} {Clause0_Addresses :
   Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload

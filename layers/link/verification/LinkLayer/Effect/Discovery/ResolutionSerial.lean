@@ -3,6 +3,7 @@ import LinkLayer.Effect.Discovery.GiveUpPlace
 import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 import LinkLayer.Lemmas.U64
 import LinkLayer.Lemmas.Nd.HostRfc
+import FictionetLayerLink.Groups.discovery_Link_resolve6_now
 
 /-! IPv6 resolution tokens increase for the lifetime of the link. -/
 

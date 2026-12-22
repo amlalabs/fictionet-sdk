@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.wrap_slot
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,23 +43,5 @@ def Queue.pop_front
     let i1 ← self.start + 1#usize
     let i2 ← wrap_slot i1 entries
     ok { self with start := i2, len := i }
-
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::pop]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-def Queue.pop
-  {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) :
-  Result (Queue M P)
-  := do
-  if self.len != 0#usize
-  then
-    Queue.pop_front coreconvertAsRefMSliceMetaInst
-      coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-      coreconvertAsMutPSliceU8Inst self
-  else ok self
 
 end fictionet_layer_udp

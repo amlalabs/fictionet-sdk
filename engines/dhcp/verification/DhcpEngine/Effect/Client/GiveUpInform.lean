@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_inform_or_zero
 import DhcpEngine.Effect.Result
+import FictionetEngineDhcp.Groups.Client_give_up_inform
 
 /-! # `Client::give_up_inform`, the one place proofs read it
 

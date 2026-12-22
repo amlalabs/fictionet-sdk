@@ -1,4 +1,6 @@
 import TcpWork.Loops.AssembleFirstHoleLoop
+import FictionetLayerTcp.Groups.assemble_Runs_first_hole
+import FictionetLayerTcpCounted.assemble_Runs_first_hole
 
 /-! # Work of `assemble.first_hole` and `assemble.Runs.first_hole`
 

@@ -10,6 +10,9 @@ import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFr
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_lower_progress
 import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
+import FictionetLayerIp.Groups.wrap6
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred_for
 
 /-! Pure native IP-layer clock preservation leaves (`ip.host.now ≤ bound` and
 `ip.host.now = old`) for egress operations (`prepare`, `emit`, `wrap`,

@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,7 +44,7 @@ def ssh.authentication.Password.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Password}]
     Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.authentication.Password.Insts.CoreCloneClone : core.clone.Clone
   ssh.authentication.Password := {
   clone := ssh.authentication.Password.Insts.CoreCloneClone.clone
@@ -53,7 +52,7 @@ def ssh.authentication.Password.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::Copy for fictionet_proto_ssh::ssh::authentication::Password}]
     Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.authentication.Password.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.authentication.Password := {
   cloneInst := ssh.authentication.Password.Insts.CoreCloneClone
@@ -61,65 +60,9 @@ def ssh.authentication.Password.Insts.CoreMarkerCopy : core.marker.Copy
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Password}]
     Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
+@[expose, reducible]
 def ssh.authentication.Password.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.authentication.Password := {
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Boolean> for fictionet_proto_ssh::ssh::Boolean}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq
-  (self : ssh.Boolean) (other : ssh.Boolean) : Result Bool := do
-  ok (self.value = other.value)
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Password> for fictionet_proto_ssh::ssh::authentication::Password}::eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Password.Insts.CoreCmpPartialEqPassword.eq
-  (self : ssh.authentication.Password) (other : ssh.authentication.Password) :
-  Result Bool
-  := do
-  let b ←
-    ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq self.change other.change
-  if b
-  then
-    let b1 ←
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.password
-        other.password
-    if b1
-    then
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.extra
-        other.extra
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Password> for fictionet_proto_ssh::ssh::authentication::Password}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-impl_def ssh.authentication.Password.Insts.CoreCmpPartialEqPassword :
-  core.cmp.PartialEq ssh.authentication.Password ssh.authentication.Password
-  := {
-  eq := ssh.authentication.Password.Insts.CoreCmpPartialEqPassword.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ssh.authentication.Password.Insts.CoreCmpPartialEqPassword
-}
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Password}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Password.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ssh.authentication.Password) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Password}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Password.Insts.CoreCmpEq : core.cmp.Eq
-  ssh.authentication.Password := {
-  partialEqInst := ssh.authentication.Password.Insts.CoreCmpPartialEqPassword
-  assert_fields_are_eq :=
-    ssh.authentication.Password.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_ssh

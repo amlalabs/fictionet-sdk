@@ -2,6 +2,15 @@ module
 
 public import HttpsigProofs.Lemmas.ReaderScans
 public import HttpsigProofs.Lemmas.Arena
+import all FictionetProtoHttpsig.Groups.sf_Node_new
+import all FictionetProtoHttpsig.Groups.sf_Reader_key_loop
+import all FictionetProtoHttpsig.Groups.sf_Reader_parameter
+import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+import all FictionetProtoHttpsig.Groups.sf_key_start
+import all FictionetProtoHttpsig.Groups.sf_lower
+public import FictionetProtoHttpsig.Groups.sf_NONE
+public import FictionetProtoHttpsig.Groups.sf_Node_new
+public import FictionetProtoHttpsig.Groups.sf_Reader_parameter
 
 @[expose] public section
 

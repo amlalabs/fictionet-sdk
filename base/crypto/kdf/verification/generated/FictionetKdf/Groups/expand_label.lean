@@ -6,7 +6,7 @@ public import FictionetKdf.Groups.Refused
 public import FictionetKdf.Groups.put_loop_body
 public import FictionetKdf.Groups.hkdf_expand_loop_body
 public import FictionetKdf.Groups.TLS13_PREFIX
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

@@ -2,13 +2,14 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_SocketSet_release_tcp
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromInvalidHandle_from
 public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_handles_TcpStream
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -67,7 +68,7 @@ def net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateSealed.give_up
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::private::Sealed for fictionet_net::net::handles::TcpStream}]
     Source: 'net/src/net/handles.rs' -/
-@[reducible]
+@[expose, reducible]
 def net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateSealed :
   net.handles.private.Sealed net.handles.TcpStream := {
   give_up := fun {TM : Type} {UM : Type} {Clause0_Entries : Type}

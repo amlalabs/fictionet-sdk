@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span_shifted
-public import FictionetProtoHttp3.Groups.http3_SettingList
-@[expose] public section
+public import FictionetProtoHttp3.Groups.http3_SettingList_new
+public import FictionetProtoHttp3.Groups.http3_Settings
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

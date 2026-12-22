@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.signature_value_FieldOccurrences
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -30,7 +30,7 @@ def signature.value.FieldOccurrences.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::value::{impl core::clone::Clone for fictionet_proto_httpsig::signature::value::FieldOccurrences}]
     Source: 'protocols/httpsig/src/signature/value.rs' -/
-@[reducible]
+@[expose, reducible]
 def signature.value.FieldOccurrences.Insts.CoreCloneClone : core.clone.Clone
   signature.value.FieldOccurrences := {
   clone := signature.value.FieldOccurrences.Insts.CoreCloneClone.clone
@@ -38,7 +38,7 @@ def signature.value.FieldOccurrences.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::value::{impl core::marker::Copy for fictionet_proto_httpsig::signature::value::FieldOccurrences}]
     Source: 'protocols/httpsig/src/signature/value.rs' -/
-@[reducible]
+@[expose, reducible]
 def signature.value.FieldOccurrences.Insts.CoreMarkerCopy : core.marker.Copy
   signature.value.FieldOccurrences := {
   cloneInst := signature.value.FieldOccurrences.Insts.CoreCloneClone

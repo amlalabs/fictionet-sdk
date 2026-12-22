@@ -2,6 +2,7 @@ import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.conn_Conn_owe_challenge_ack
 import TcpWork.Keeps.ArriveConnReset
 import TcpWork.Keeps.ConnConnOweChallengeAck
+import FictionetLayerTcpCounted.arrive_Conn_arrive_reset
 
 /-! # What `arrive.Conn.arrive_reset` keeps of the row's tables -/
 

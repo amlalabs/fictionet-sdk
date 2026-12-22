@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Upper
-public import FictionetStack.Groups.next_config_gen
-public import FictionetStack.Groups.Stack_clamped_now
-@[expose] public section
+public import FictionetStack.Groups.Stack_poll_maintenance_now
+public import FictionetStack.Groups.Stack_advance_clock
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

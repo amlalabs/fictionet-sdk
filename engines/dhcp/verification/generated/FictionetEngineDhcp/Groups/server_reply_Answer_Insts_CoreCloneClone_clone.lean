@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_reply_Answer
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -28,7 +28,7 @@ def server.reply.Answer.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::reply::{impl core::clone::Clone for fictionet_engine_dhcp::server::reply::Answer}]
     Source: 'engines/dhcp/src/server/reply.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.reply.Answer.Insts.CoreCloneClone : core.clone.Clone
   server.reply.Answer := {
   clone := server.reply.Answer.Insts.CoreCloneClone.clone
@@ -36,7 +36,7 @@ def server.reply.Answer.Insts.CoreCloneClone : core.clone.Clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::reply::{impl core::marker::Copy for fictionet_engine_dhcp::server::reply::Answer}]
     Source: 'engines/dhcp/src/server/reply.rs' -/
-@[reducible]
+@[expose, reducible]
 def server.reply.Answer.Insts.CoreMarkerCopy : core.marker.Copy
   server.reply.Answer := {
   cloneInst := server.reply.Answer.Insts.CoreCloneClone

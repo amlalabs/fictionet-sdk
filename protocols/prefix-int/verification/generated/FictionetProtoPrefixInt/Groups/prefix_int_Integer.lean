@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoPrefixInt.Groups.prefix_int_Error
 public import FictionetProtoPrefixInt.Groups.prefix_int_Phase
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

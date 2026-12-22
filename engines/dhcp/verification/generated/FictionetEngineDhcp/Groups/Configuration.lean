@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Codes
 public import FictionetEngineDhcp.Groups.Received
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -46,7 +46,7 @@ def Configuration.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Configuration<B>}]
     Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
+@[expose, reducible]
 def Configuration.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (Configuration B) := {
   clone := Configuration.Insts.CoreCloneClone.clone corecloneCloneInst
@@ -62,25 +62,5 @@ structure Lease (B : Type _) where
   t1 : Option Std.U64
   t2 : Option Std.U64
   expires : Option Std.U64
-
-/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Lease<B>}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
-    Visibility: public -/
-def Lease.Insts.CoreCloneClone.clone
-  {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : Lease B) :
-  Result (Lease B)
-  := do
-  let c ←
-    Configuration.Insts.CoreCloneClone.clone corecloneCloneInst
-      self.configuration
-  ok { self with configuration := c }
-
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Lease<B>}]
-    Source: 'engines/dhcp/src/lib.rs' -/
-@[reducible]
-def Lease.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (Lease B) := {
-  clone := Lease.Insts.CoreCloneClone.clone corecloneCloneInst
-}
 
 end fictionet_engine_dhcp

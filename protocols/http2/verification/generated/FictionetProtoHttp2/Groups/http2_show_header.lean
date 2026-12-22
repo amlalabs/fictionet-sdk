@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHttp2.Groups.http2_show_number
 public import FictionetProtoHttp2.Groups.http2_FrameHeader
-public import FictionetProtoHttp2.Groups.http2_HeaderParser
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -45,16 +44,5 @@ def http2.show_header
   let i4 ← lift (core.num.Usize.saturating_add base 5#usize)
   http2.show_number fictionet_codecviewViewInst (toStr "stream") header.stream
     i4 4#usize view3
-
-/-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::FrameHeader, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::HeaderParser}::show]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : http2.HeaderParser) (found : http2.FrameHeader)
-  (place : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  http2.show_header fictionet_codecviewViewInst found place.fed view
 
 end fictionet_proto_http2

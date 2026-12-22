@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoUdp.Groups.datagram_reject
+import all FictionetProtoUdp.Groups.datagram_reject
 
 /-! # `datagram::reject`, the one place proofs read it
 

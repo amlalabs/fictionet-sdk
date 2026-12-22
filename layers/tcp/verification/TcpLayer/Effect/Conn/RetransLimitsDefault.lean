@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
+import all FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 
 /-! # `RetransLimits::DEFAULT`, the one place proofs read it
 

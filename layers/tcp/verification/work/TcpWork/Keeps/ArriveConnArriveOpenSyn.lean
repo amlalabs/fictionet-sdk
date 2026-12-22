@@ -3,6 +3,7 @@ import FictionetLayerTcpCounted.arrive_Conn_crossing_syn_ack_arrived
 import TcpWork.Keeps.ArriveConnPassiveBackToListen
 import TcpWork.Keeps.ConnConnOweChallengeAck
 import TcpWork.Keeps.ArriveConnCrossingSynAckArrived
+import FictionetLayerTcpCounted.arrive_Conn_arrive_open_syn
 
 /-! # What `arrive.Conn.arrive_open_syn` keeps of the row's tables -/
 

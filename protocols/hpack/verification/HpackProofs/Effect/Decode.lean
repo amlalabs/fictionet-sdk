@@ -1,6 +1,8 @@
 module
 
 public import HpackProofs.Effect.Rep
+import all FictionetProtoHpack.Groups.decoder_Decoder_decode_loop
+import all FictionetProtoHpack.Groups.decoder_unconstrained
 
 @[expose] public section
 

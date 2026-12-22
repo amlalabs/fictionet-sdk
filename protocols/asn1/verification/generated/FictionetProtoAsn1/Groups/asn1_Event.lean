@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoAsn1.Groups.asn1_Class
-@[expose] public section
+public import FictionetProtoAsn1.Groups.asn1_Tag
+public import FictionetProtoAsn1.Groups.asn1_Header
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -43,97 +43,23 @@ def asn1.Event.Insts.CoreCloneClone.clone
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Event}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Event.Insts.CoreCloneClone : core.clone.Clone asn1.Event := {
   clone := asn1.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Event}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Event.Insts.CoreMarkerCopy : core.marker.Copy asn1.Event := {
   cloneInst := asn1.Event.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Event}]
     Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
+@[expose, reducible]
 def asn1.Event.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Event := {
-}
-
-/-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Event> for fictionet_proto_asn1::asn1::Event}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Event.Insts.CoreCmpPartialEqEvent.eq
-  (self : asn1.Event) (other : asn1.Event) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | asn1.Event.Header __self_0 __self_1 __self_2 =>
-      match other with
-      | asn1.Event.Header __arg1_0 __arg1_1 __arg1_2 =>
-        let b ← asn1.Header.Insts.CoreCmpPartialEqHeader.eq __self_0 __arg1_0
-        if b
-        then
-          let b1 ←
-            fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq __self_1
-              __arg1_1
-          if b1
-          then lift (core.cmp.impls.PartialEqUsize.eq __self_2 __arg1_2)
-          else ok false
-        else ok false
-      | asn1.Event.Contents _ => fail panic
-      | asn1.Event.End _ _ _ => fail panic
-    | asn1.Event.Contents __self_0 =>
-      match other with
-      | asn1.Event.Header _ _ _ => fail panic
-      | asn1.Event.Contents __arg1_0 =>
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq __self_0
-          __arg1_0
-      | asn1.Event.End _ _ _ => fail panic
-    | asn1.Event.End __self_0 __self_1 __self_2 =>
-      match other with
-      | asn1.Event.Header _ _ _ => fail panic
-      | asn1.Event.Contents _ => fail panic
-      | asn1.Event.End __arg1_0 __arg1_1 __arg1_2 =>
-        let b ← asn1.Tag.Insts.CoreCmpPartialEqTag.eq __self_0 __arg1_0
-        if b
-        then
-          let b1 ←
-            fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq __self_1
-              __arg1_1
-          if b1
-          then lift (core.cmp.impls.PartialEqUsize.eq __self_2 __arg1_2)
-          else ok false
-        else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Event> for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-impl_def asn1.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq asn1.Event
-  asn1.Event := {
-  eq := asn1.Event.Insts.CoreCmpPartialEqEvent.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    asn1.Event.Insts.CoreCmpPartialEqEvent
-}
-
-/-- [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Event}::assert_fields_are_eq]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Event.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : asn1.Event) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Event.Insts.CoreCmpEq : core.cmp.Eq asn1.Event := {
-  partialEqInst := asn1.Event.Insts.CoreCmpPartialEqEvent
-  assert_fields_are_eq := asn1.Event.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_asn1

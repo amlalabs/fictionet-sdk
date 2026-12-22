@@ -1,5 +1,6 @@
 import TcpWork.Calls.TcpTake
 import TcpWork.Calls.TcpTakeGeneral
+import FictionetLayerTcpCounted.Tcp_take_with_ce
 
 /-! # The work of `Tcp.take_with_ce`
 

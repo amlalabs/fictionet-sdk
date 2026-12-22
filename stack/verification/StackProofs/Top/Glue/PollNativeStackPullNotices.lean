@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNativeOwedUnreachableNotice
 import FictionetStack.Groups.Upper_unblocked_default
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Effect.Stack.SyncLinkDue
+import FictionetStack.Groups.iface_InterfaceOf_poll_maintenance
 
 /-! Ordered native Link-to-IP notices of a literal stack pull. -/
 

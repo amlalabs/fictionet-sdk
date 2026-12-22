@@ -6,10 +6,11 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHpack.Groups.hpack_Literal
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_Words
-public import FictionetProtoQpack.Groups.qpack_show_octets
+public import FictionetProtoQpack.Groups.qpack_Words_Insts_Fictionet_codecParseBytewise_run
+public import FictionetProtoQpack.Groups.qpack_Words_Insts_Fictionet_codecParseParseLiteralError_show
 public import FictionetProtoQpack.Groups.qpack_Words_Insts_Fictionet_codecParseParseLiteralError_reset
 public import FictionetProtoQpack.Groups.qpack_Words_Insts_Fictionet_codecParseParseLiteralError_end
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -39,7 +40,7 @@ def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.next
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Words}]
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
+@[expose, reducible]
 def qpack.Words.Insts.Fictionet_codecParseParseLiteralError :
   fictionet_codec.parse.Parse qpack.Words fictionet_proto_hpack.hpack.Literal
   qpack.Error := {

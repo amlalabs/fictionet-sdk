@@ -2,6 +2,7 @@ module
 
 public import ByteStreamProofs.Lemmas.PipeKept
 public import Machine
+import all FictionetInterfaceByteStream.Groups.pipe_Pipe_give
 
 @[expose] public section
 

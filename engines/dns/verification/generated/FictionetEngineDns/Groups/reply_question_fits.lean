@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
-public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.Pending
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
-public import FictionetEngineDns.Groups.message_octet
-public import FictionetEngineDns.Groups.message_Case
-@[expose] public section
+public import FictionetEngineDns.Groups.message_Message_question_count
+public import FictionetEngineDns.Groups.message_Message_question_is
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false

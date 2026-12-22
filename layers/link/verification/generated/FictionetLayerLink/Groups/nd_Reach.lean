@@ -7,7 +7,7 @@ public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_IsRouter
-@[expose] public section
+public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -73,38 +73,5 @@ structure ndwire.View where
 def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu
   (self : ndwire.View) : Result (Option Std.U32) := do
   ok (some self.max_mtu)
-
-/-- [fictionet_layer_link::nd::cache_is_router_in]: loop 0:
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-@[rust_loop]
-def nd.cache_is_router_in_loop
-  (cache : Slice nd.Neighbour6) (address : Std.U128) («at» : Std.Usize) :
-  Result Bool
-  := do
-  let i := Slice.len cache
-  if «at» < i
-  then
-    let entry ← Slice.index_usize cache «at»
-    let b ←
-      match entry.entry.router with
-      | nd.IsRouter.No => ok false
-      | nd.IsRouter.Yes => ok true
-    if ((entry.address = address) && (¬ entry.failed)) && b
-    then ok true
-    else
-      let at1 ← «at» + 1#usize
-      nd.cache_is_router_in_loop cache address at1
-  else ok false
-partial_fixpoint
-
-/-- [fictionet_layer_link::nd::cache_is_router_in]:
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-def nd.cache_is_router_in
-  (cache : Slice nd.Neighbour6) (address : Std.U128) : Result Bool := do
-  if address = 0#u128
-  then ok false
-  else nd.cache_is_router_in_loop cache address 0#usize
 
 end fictionet_layer_link
