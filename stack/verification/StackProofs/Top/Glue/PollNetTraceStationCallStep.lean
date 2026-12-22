@@ -127,7 +127,7 @@ theorem station_valid {after : p.State} {address : Std.Array U8 6#usize}
 
 /-- Every return of the stack's setter: its answer, the state it leaves, and the reached state
 after it. The link's match picks the arm: Ethernet with an address `station_allowed` takes is the
-first, every other case the second. -/
+first, every other case the second, so on Ethernet the second has no address or one it does not take. -/
 theorem stack_set_hardware_addr_moves (reached : PublicReached p before model)
     {address : Option (Std.Array U8 6#usize)} {answer : Bool} {next : Stack p.R p.MB}
     (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
@@ -136,6 +136,8 @@ theorem stack_set_hardware_addr_moves (reached : PublicReached p before model)
       before.withStack next = EgressState.withStation before station ∧
       PublicReached p (before.withStack next) (model.withStation station (station_individual valid))) ∨
     ((answer = true ↔ before.ifaceState.stack.link.medium = .Ip ∧ address = none) ∧
+      (before.ifaceState.stack.link.medium = .Ethernet →
+        ∀ station, address = some station → LinkEffect.isInvalidEthAddress .Ethernet station = true) ∧
       before.withStack next = before ∧ PublicReached p (before.withStack next) model) := by
   unfold Stack.set_hardware_addr at ran
   cases medium : before.ifaceState.stack.link.medium
@@ -143,7 +145,7 @@ theorem stack_set_hardware_addr_moves (reached : PublicReached p before model)
     | none =>
       rw [LinkHardware.set_hardware_addr_ethernet_none _ _ medium, Std.bind_ok] at ran
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-      exact .inr ⟨by simp, rfl, reached⟩
+      exact .inr ⟨by simp, by simp, rfl, reached⟩
     | some station =>
       cases valid : LinkEffect.isInvalidEthAddress .Ethernet station
       · rw [LinkHardware.set_hardware_addr_ethernet_valid _ _ _ medium valid, Std.bind_ok] at ran
@@ -152,16 +154,16 @@ theorem stack_set_hardware_addr_moves (reached : PublicReached p before model)
           reached.withStation medium station (station_individual valid)⟩
       · rw [LinkHardware.set_hardware_addr_ethernet_invalid _ _ _ medium valid, Std.bind_ok] at ran
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-        exact .inr ⟨by simp, rfl, reached⟩
+        exact .inr ⟨by simp, fun _ _ same => Option.some.inj same ▸ valid, rfl, reached⟩
   · cases address with
     | none =>
       rw [LinkHardware.set_hardware_addr_ip_none _ _ medium, Std.bind_ok] at ran
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-      exact .inr ⟨by simp, rfl, reached⟩
+      exact .inr ⟨by simp, by simp, rfl, reached⟩
     | some station =>
       rw [LinkHardware.set_hardware_addr_ip_some _ _ _ medium, Std.bind_ok] at ran
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-      exact .inr ⟨by simp, rfl, reached⟩
+      exact .inr ⟨by simp, by simp, rfl, reached⟩
 
 #print axioms PublicReached.withStation
 #print axioms station_valid

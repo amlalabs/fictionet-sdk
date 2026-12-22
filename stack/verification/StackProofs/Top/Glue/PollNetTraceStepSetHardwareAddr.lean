@@ -6,17 +6,27 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `setHardwareAddr` moves a reached state to a reached state: the station change on Ethernet
-with an address that is neither zero nor a group, and nothing in every other case. -/
-theorem PublicCall.setHardwareAddr_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- `setHardwareAddr` on Ethernet, given an address that is neither zero nor a group, answers yes and shows
+one event of Link, the new station address. In every other case it shows nothing and changes nothing, and
+answers yes only on bare IP given no address. -/
+theorem PublicCall.setHardwareAddr_shows {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {address : Option (Std.Array U8 6#usize)} {answer : Bool}
     {next : Stack p.R p.MB} (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
-    (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran :
-      PublicCall p before (before.withStack next)).Steps model := by
-  rcases stack_set_hardware_addr_moves reached ran with ⟨_, valid, rfl, _, _, _, after⟩ | ⟨_, _, after⟩
-  · exact ⟨_, _, station_valid (station_individual valid) _ rfl rfl, after⟩
-  · exact .quiet rfl after
+    let call : PublicCall p before (before.withStack next) := .setHardwareAddr address answer next ran
+    (∃ (station : Std.Array U8 6#usize) (valid : LinkEffect.isInvalidEthAddress .Ethernet station = false),
+      address = some station ∧ before.ifaceState.stack.link.medium = .Ethernet ∧ answer = true ∧
+      ∃ after, call.Valid p model after [.linkStep (setAddressEv station (station_individual valid))] ∧
+        PublicReached p (before.withStack next) after) ∨
+    ((answer = true ↔ before.ifaceState.stack.link.medium = .Ip ∧ address = none) ∧
+      (before.ifaceState.stack.link.medium = .Ethernet →
+        ∀ station, address = some station → LinkEffect.isInvalidEthAddress .Ethernet station = true) ∧
+      before.withStack next = before ∧ call.Valid p model model [] ∧
+      PublicReached p (before.withStack next) model) := by
+  rcases stack_set_hardware_addr_moves reached ran with
+    ⟨station, valid, given, medium, yes, _, after⟩ | ⟨answered, refused, same, after⟩
+  · exact .inl ⟨station, valid, given, medium, yes, _, station_valid (station_individual valid) _ rfl rfl, after⟩
+  · exact .inr ⟨answered, refused, same, .quiet _ rfl rfl, after⟩
 
-#print axioms PublicCall.setHardwareAddr_steps
+#print axioms PublicCall.setHardwareAddr_shows
 
 end StackGlue.Poll

@@ -40,16 +40,18 @@ theorem ipNativeUnifiedRel_any_ip {R MB : Usize} {c₀ : fictionet_layer_ip.Conf
   exact ⟨⟨_, _, _, _, _, _, at_.any_ip_step run⟩,
     stack_set_any_ip_kept whole.nativeBounds.toLiveBounds whole.owed run⟩
 
+/-- The layers below, with the one event of IP. -/
 theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
     {out : Stack p.R p.MB} {on : Bool} (run : Stack.set_any_ip before.stack on = ok out) :
-    ∃ ip owed, IpOwedCalls [⟨.setAnyIp on, before.stack.last_now, before.stack.ip, out.ip⟩]
+    ∃ owed, IpOwedCalls [⟨.setAnyIp on, before.stack.last_now, before.stack.ip, out.ip⟩]
         m.owed.ip m.owed.book owed.ip owed.book ∧
-      PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget [] ip owed) := by
+      PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget []
+        [.evolved (.setting (.anyIp on (anyIpReadingOf before.stack)))] owed) := by
   have live := at_.lower.ip
   obtain ⟨next, kept⟩ := ipNativeUnifiedRel_any_ip (before := before.stack) live run
   obtain ⟨owed, calls, book⟩ := at_.owed.called
     (more := [.evolved (.setting (.anyIp on (anyIpReadingOf before.stack)))]) (.setAnyIp run) (.set_any_ip run) rfl
-  refine ⟨[.evolved (.setting (.anyIp on (anyIpReadingOf before.stack)))], owed, calls, ?_⟩
+  refine ⟨owed, calls, ?_⟩
   obtain ⟨last, copy⟩ := set_any_ip_copies run
   obtain ⟨link, sameIp, _, clock, due, _⟩ := copied_preserves_layers copy
   have sources : StackUdpSourcesValid out :=
@@ -87,15 +89,21 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
     simp only [PublicModel.configured] at installed ⊢
     rw [ip]; exact installed
 
+/-- The call shows one event of IP, the setting with what the stack read, and nothing else. -/
 theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {out : Stack p.R p.MB} {on : Bool} (run : Stack.set_any_ip before.ifaceState.stack on = ok out)
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
-    (one : made.IpSteps [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) : made.Steps m := by
-  obtain ⟨ip, owed, calls, lower⟩ := reached.lower.any_ip_set run
+    (one : made.IpSteps [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) :
+    ∃ next, made.Valid p m next
+        (configurationSeen [] [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]) ∧
+      PublicReached p (before.withStack out) next := by
+  obtain ⟨owed, calls, lower⟩ := reached.lower.any_ip_set run
+  generalize ([.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))] :
+    List IpNativeRoutedEv) = ip at lower ⊢
   have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
   have joined := lower.joined linked
   obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
-  exact ⟨_, configurationSeen [] ip, {
+  exact ⟨_, {
     follows := m.configured_follows _ _ [] ip ⟨_, calls⟩
     device := quiet ▸ device, frames := frames
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,

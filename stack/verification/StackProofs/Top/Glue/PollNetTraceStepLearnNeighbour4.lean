@@ -3,8 +3,8 @@ import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 
 /-! # The public neighbour call on a reached state
 
-The model moves by Link events alone: time passes to the stack's clock, and `directLearn4` there. On bare IP
-there is none. No side of the Link is crossed, so IP, TCP and UDP stay. -/
+The model moves by Link events alone, the ones `LearnShown` names. On bare IP there is none. No side of the
+Link is crossed, so IP, TCP and UDP stay. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -37,13 +37,15 @@ private theorem follows_link (model : PublicModel p) (target : U64) (events : Li
     | rw [all]
     | (symm; refine (congrArg _ (only_steps _ (fun _ => rfl) events)).trans (List.append_nil _))
 
-/-- `learnNeighbour4` moves a reached state to a reached state. -/
-theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel p}
+/-- `learnNeighbour4` shows Link events alone, the ones `LearnShown` names. -/
+theorem PublicCall.learnNeighbour4_shows {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {address : U32} {link : Std.Array U8 6#usize} {next : Stack p.R p.MB}
       (ran : Stack.learn_neighbour4 before.ifaceState.stack address link = ok next) :
-    (PublicCall.learnNeighbour4 (p := p) (before := before) address link next ran : PublicCall p before
-    (before.withStack next)).Steps model := by
+    ∃ after events, LearnShown before.ifaceState.stack.link.medium before.ifaceState.stack next address link events ∧
+      (PublicCall.learnNeighbour4 (p := p) (before := before) address link next ran : PublicCall p before
+        (before.withStack next)).Valid p model after (events.map .linkStep) ∧
+      PublicReached p (before.withStack next) after := by
   have lower := reached.lower.lower
   have ready := reached.lower.ready
   have whole := callNow_eq_of_le_max_instant_ms reached.lower.maxTime
@@ -58,10 +60,22 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
     · exact ⟨_, by rw [whole.2] at early; exact early, stage, ip, clock⟩
     · exact ⟨_, ready.linkClock, model.base.linkClock.of_rel rel, ip, clock⟩
   rw [linkClock_stage] at stage
-  obtain ⟨later, events, inTime, after⟩ := stack_learn_neighbour4_stage stage early whole.1 wide
+  obtain ⟨later, events, inTime, shown, after⟩ := stack_learn_neighbour4_stage stage early whole.1 wide
   rw [← linkClock_stage] at after
-  refine ⟨{ model with linkTarget := later, linkLog := model.linkLog ++ events }, events.map .linkStep,
-    ?_, ?_⟩
+  refine ⟨{ model with linkTarget := later, linkLog := model.linkLog ++ events }, events, ?_, ?_, ?_⟩
+  · rw [reached.lower.medium]
+    cases medium : model.base.medium with
+    | Ip => rw [medium] at shown; exact shown
+    | Ethernet =>
+      rw [medium] at shown
+      have same : unboundedReceive next.link = unboundedReceive before.ifaceState.stack.link ↔
+          next.link = before.ifaceState.stack.link := by
+        refine ⟨fun same => ?_, fun same => by rw [same]⟩
+        have rows := congrArg
+          (fun l : StackHeadlineJoin.ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint)) same
+        simp only [unboundedReceive, Prod.mk.injEq] at rows
+        rw [frame, rows.1, rows.2.1, rows.2.2]
+      exact shown.imp fun _ => Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr))
   · have none_ : ∀ {β : Type} (f : PublicObservation p → Option β), (∀ e, f (.linkStep e) = none) →
         (events.map (PublicObservation.linkStep (p := p))).filterMap f = [] := fun f no => only_steps f no events
     constructor
@@ -94,6 +108,6 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
         lower := { reached.crossed.lower with
           lower := model.base.link.m₁.kept (model.base.linkClock.at_target after) } } }
 
-#print axioms PublicCall.learnNeighbour4_steps
+#print axioms PublicCall.learnNeighbour4_shows
 
 end StackGlue.Poll

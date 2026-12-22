@@ -93,15 +93,19 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | pollDelay _ _ _ ran => exact PublicCall.pollDelay_steps reached ran
   | setIpAddrs _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
   | setRoutes _ _ _ ran => exact PublicCall.setRoutes_steps reached ran
-  | setAnyIp _ _ ran => exact PublicCall.setAnyIp_steps reached ran
-  | joinGroup4 _ _ _ ran => exact PublicCall.joinGroup4_steps reached ran
-  | joinGroup6 _ _ _ ran => exact PublicCall.joinGroup6_steps reached ran
-  | leaveGroup4 _ _ _ ran => exact PublicCall.leaveGroup4_steps reached ran
-  | leaveGroup6 _ _ _ ran => exact PublicCall.leaveGroup6_steps reached ran
+  | setAnyIp _ _ ran => exact ⟨_, _, (PublicCall.setAnyIp_shows reached ran).choose_spec⟩
+  | joinGroup4 _ _ _ ran => exact ⟨_, _, (PublicCall.joinGroup4_shows reached ran).choose_spec⟩
+  | joinGroup6 _ _ _ ran => exact ⟨_, _, (PublicCall.joinGroup6_shows reached ran).choose_spec⟩
+  | leaveGroup4 _ _ _ ran => exact ⟨_, _, (PublicCall.leaveGroup4_shows reached ran).choose_spec⟩
+  | leaveGroup6 _ _ _ ran => exact ⟨_, _, (PublicCall.leaveGroup6_shows reached ran).choose_spec⟩
   | setReceiveLimit _ _ ran => exact PublicCall.setReceiveLimit_steps reached ran
-  | setReassemblyTimeout _ _ _ ran => exact PublicCall.setReassemblyTimeout_steps reached ran
-  | setHardwareAddr _ _ _ ran => exact PublicCall.setHardwareAddr_steps reached ran
-  | learnNeighbour4 _ _ _ ran => exact PublicCall.learnNeighbour4_steps reached ran
+  | setReassemblyTimeout _ _ _ ran => exact ⟨_, _, (PublicCall.setReassemblyTimeout_shows reached ran).choose_spec⟩
+  | setHardwareAddr _ _ _ ran =>
+    rcases PublicCall.setHardwareAddr_shows reached ran with ⟨_, _, _, _, _, _, shown⟩ | ⟨_, _, _, shown⟩ <;>
+      exact ⟨_, _, shown⟩
+  | learnNeighbour4 _ _ _ ran =>
+    obtain ⟨_, _, _, shown⟩ := PublicCall.learnNeighbour4_shows reached ran
+    exact ⟨_, _, shown⟩
   | drawPort _ _ ran => exact PublicCall.drawPort_steps reached ran
   | sourceFor _ _ ran => exact PublicCall.sourceFor_steps reached ran
   | directedBroadcast _ _ ran => exact PublicCall.directedBroadcast_steps reached ran

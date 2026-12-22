@@ -51,13 +51,17 @@ theorem PublicLowerReached.timeout_set {before : p.Iface} {m : PublicModel p} (a
 theorem timeoutCalls_alone (ms : U64) (answer : Bool) : LowerAlone [] (timeoutCalls ms answer) := by
   cases answer <;> exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
 
+/-- The call shows one setting of IP, the call from above, and IP's refusal when it refuses. -/
 theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {out : Stack p.R p.MB} {timeout : time.Duration} {answer : Bool}
     (run : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, out))
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps
       [⟨.own, [stackCall (.setReassembly (StackEffect.millis timeout) answer) before.ifaceState.stack out]⟩]) :
-    made.Steps m := by
+    ∃ next, made.Valid p m next
+        (lowerSeen p [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
+          (timeoutCalls (StackEffect.millis timeout) answer)) ∧
+      PublicReached p (before.withStack out) next := by
   obtain ⟨owed, calls, lower⟩ := reached.lower.timeout_set run
   have alone := timeoutCalls_alone (StackEffect.millis timeout) answer
   have seen := m.lowerWent_follows m.applied m.linkTarget [] []
@@ -67,7 +71,7 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
       [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
       (timeoutCalls (StackEffect.millis timeout) answer)) = [] := by
     simp [lowerSeen, PublicObservation.device, List.filterMap_map]
-  exact ⟨_, _, {
+  exact ⟨_, {
     follows := seen
     device := by rw [shown]; exact device
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,

@@ -41,18 +41,20 @@ theorem PublicOwedAt.called {ip after : StackDriven.IpState p.R p.MB} {l more : 
   rw [List.flatMap_append, show more.flatMap ipOwedOutputsOf = [] from silent, List.append_nil, none_]
   exact sent
 
+/-- The layers below, with the one event of IP. -/
 theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
     {out : Stack p.R p.MB} {call : MulticastCall} {answer : Bool} {op : IpOp} (ran : call.run before.stack = ok (answer, out))
     (native : IpNativeCall op before.stack.last_now before.stack.ip out.ip)
     (keeps : IpCallKeeps op before.stack.last_now before.stack.ip out.ip) :
-    ∃ ip owed, IpOwedCalls [⟨op, before.stack.last_now, before.stack.ip, out.ip⟩] m.owed.ip m.owed.book owed.ip owed.book ∧
-      PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget [] ip owed) := by
+    ∃ owed, IpOwedCalls [⟨op, before.stack.last_now, before.stack.ip, out.ip⟩] m.owed.ip m.owed.book owed.ip owed.book ∧
+      PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget []
+        [.evolved (.setting (.group (groupCallOf call before.stack out answer)))] owed) := by
   have live := at_.lower.ip
   have kept := ipNativeUnified_group_kept (before := before.stack) live ran
   have next := ipNativeUnifiedRel_group (before := before.stack) live ran
   obtain ⟨owed, calls, book⟩ := at_.owed.called
     (more := [.evolved (.setting (.group (groupCallOf call before.stack out answer)))]) native keeps rfl
-  refine ⟨[.evolved (.setting (.group (groupCallOf call before.stack out answer)))], owed, calls, ?_⟩
+  refine ⟨owed, calls, ?_⟩
   unfold MulticastKept at kept
   generalize out.ip.host.groups4 = a4, out.ip.host.groups4_len = n4, out.ip.host.groups6 = a6,
     out.ip.host.groups6_len = n6, out.ip.host.icmp = ring at kept
@@ -68,6 +70,7 @@ theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ :
   · exact .inl ⟨staged.link, staged.targetTime, next, staged.clock⟩
   · exact .inr ⟨aligned.link, next, aligned.clock⟩
 
+/-- The call shows one event of IP, the group call with its answer, and nothing else. -/
 theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {out : Stack p.R p.MB} {call : MulticastCall} {answer : Bool} {op : IpOp}
     (ran : call.run before.ifaceState.stack = ok (answer, out))
@@ -76,12 +79,17 @@ theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : 
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps [⟨.own, [stackCall op before.ifaceState.stack out]⟩])
     (quiet_ : ∀ room written, op ≠ .emit room written)
-    (given : ipCallUnit (stackCall op before.ifaceState.stack out) = none) : made.Steps m := by
-  obtain ⟨ip, owed, calls, lower⟩ := reached.lower.grouped ran native keeps
+    (given : ipCallUnit (stackCall op before.ifaceState.stack out) = none) :
+    ∃ next, made.Valid p m next
+        (configurationSeen [] [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))]) ∧
+      PublicReached p (before.withStack out) next := by
+  obtain ⟨owed, calls, lower⟩ := reached.lower.grouped ran native keeps
+  generalize ([.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))] :
+    List IpNativeRoutedEv) = ip at lower ⊢
   have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
   have joined := lower.joined linked
   obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
-  exact ⟨_, configurationSeen [] ip, {
+  exact ⟨_, {
     follows := m.configured_follows _ _ [] ip ⟨_, calls⟩
     device := quiet ▸ device, frames := frames
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one, .own (m.configured_follows _ _ [] ip ⟨_, calls⟩) calls quiet_ given rfl rfl List.prefix_rfl⟩

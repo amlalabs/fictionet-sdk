@@ -30,18 +30,21 @@ private theorem kept_learn {reading} {cs next : LinkConfigState} {clock : U64}
   up := by simpa [Machines.Rfc.madeUp, List.flatMap_append, linkConfigRfc, Machines.Rfc.ofSteps] using kept.up
   down := by simpa [Machines.Rfc.madeDown, List.flatMap_append, linkConfigRfc, Machines.Rfc.ofSteps] using kept.down
 
-/-- Ethernet with IPv6. -/
+/-- Ethernet with IPv6: the pair taught when the call changed Link, nothing when it did not. -/
 theorem stack_learn_neighbour4_linkClockRel (rel : LinkClockRel c₀ before.link before.last_now l h)
     (ran : Stack.learn_neighbour4 before address mac = ok after) :
-    ∃ events, (events = [] ∨ events = [.directLearn4 address mac before.last_now]) ∧
+    ∃ events, (after.link = before.link ∧ events = [] ∨
+        after.link ≠ before.link ∧ events = [.directLearn4 address mac before.last_now]) ∧
       LinkClockRel c₀ after.link before.last_now (l ++ events) h := by
   obtain ⟨cs, body⟩ := rel
+  by_cases same : after.link = before.link
+  · exact ⟨[], .inl ⟨same, rfl⟩, cs, by rw [List.append_nil, same]; exact body⟩
   rcases stack_learn_neighbour4_link body ran with rfl | ⟨clock, facts⟩
-  · exact ⟨[], .inl rfl, cs, by rw [List.append_nil]; exact body⟩
+  · exact absurd rfl same
   · have step : LinkConfigStep c₀ cs (.directLearn4 address mac before.last_now)
         { cs with state := taughtState cs.state address mac before.last_now } :=
       ⟨body.at_target.inv.clock_eq.symm, rfl⟩
-    exact ⟨_, .inr rfl, _, by rw [clock]; exact body.clock_le, {
+    exact ⟨_, .inr ⟨same, rfl⟩, _, by rw [clock]; exact body.clock_le, {
       runs := .snoc body.at_target.runs step
       kept := kept_learn body.at_target.runs body.at_target.kept step
       inv := facts.inv
@@ -51,18 +54,21 @@ theorem stack_learn_neighbour4_linkClockRel (rel : LinkClockRel c₀ before.link
       ns_late := facts.ns_late
       quiet_next := facts.quiet_next }⟩
 
-/-- Ethernet without IPv6. -/
+/-- Ethernet without IPv6: the pair taught when the call changed Link, nothing when it did not. -/
 theorem stack_learn_neighbour4_disabledV6ClockRel (rel : DisabledV6EthClockRel c₀ before.link before.last_now l h)
     (ran : Stack.learn_neighbour4 before address mac = ok after) :
-    ∃ events, (events = [] ∨ events = [.directLearn4 address mac before.last_now]) ∧
+    ∃ events, (after.link = before.link ∧ events = [] ∨
+        after.link ≠ before.link ∧ events = [.directLearn4 address mac before.last_now]) ∧
       DisabledV6EthClockRel c₀ after.link before.last_now (l ++ events) h := by
   obtain ⟨early, cs, body⟩ := rel
+  by_cases same : after.link = before.link
+  · exact ⟨[], .inl ⟨same, rfl⟩, by rw [same]; exact early, cs, by rw [List.append_nil, same]; exact body⟩
   rcases stack_learn_neighbour4_disabledV6 body.inv ran with rfl | ⟨clock, inv⟩
-  · exact ⟨[], .inl rfl, early, cs, by rw [List.append_nil]; exact body⟩
+  · exact absurd rfl same
   · have step : LinkConfigStep c₀ cs (.directLearn4 address mac before.last_now)
         { cs with state := taughtState cs.state address mac before.last_now } :=
       ⟨body.inv.shadow.clock_eq.symm, rfl⟩
-    exact ⟨_, .inr rfl, by rw [clock]; exact early, _, {
+    exact ⟨_, .inr ⟨same, rfl⟩, by rw [clock]; exact early, _, {
       runs := .snoc body.runs step
       kept := kept_learn body.runs body.kept step
       inv := inv }⟩
