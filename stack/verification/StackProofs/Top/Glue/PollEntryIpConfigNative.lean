@@ -253,7 +253,7 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
         ⟨hb.memLaws, by show i1.val ≤ 4; omega, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
           hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        fun _ => ⟨htake, by rw [htake, ← hheldVal]; exact (hvalidSpec rfl).1⟩,
+        fun _ => ⟨htake, by rw [htake, ← hheldVal]; exact (hvalidSpec.mp rfl).1⟩,
         fun hc => Bool.noConfusion hc, fun _ _ _ => rfl⟩
 
 /-- 3. `.setRouter4 gw4` updates only `config.gateway4` and frames every other field. -/

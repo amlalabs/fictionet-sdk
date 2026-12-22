@@ -133,10 +133,9 @@ private theorem holds_loop_ok (address : fictionet_core.addresses.Address)
       simp [hlt, heq]
 
 /-- `holds` says whether one of the addresses held is `address`. -/
-theorem holds_ok (own : given.GivenAddrs) (h : own.len.val ≤ 8)
-    (address : fictionet_core.addresses.Address) :
+theorem holds_ok (own : given.GivenAddrs) (address : fictionet_core.addresses.Address) :
     given.GivenAddrs.holds own address = ok (own.list.any fun c => sameAddr c.address address) := by
-  obtain ⟨s, hs, hv⟩ := given_addrs_as_slice own h
+  obtain ⟨s, hs, hv⟩ := given_addrs_as_slice own
   unfold given.GivenAddrs.holds
   rw [hs, bind_ok, holds_loop_ok address s s.length 0#usize (by simp) (by simp)]
   simp [hv]
@@ -170,8 +169,7 @@ theorem succ_ok (a : Usize) (h : a.val < 8) :
   generalize 2 ^ System.Platform.numBits = N at hN ⊢
   rw [Nat.mod_eq_of_lt (by omega : 1 < N), Nat.mod_eq_of_lt (by omega)]
 
-private theorem routing_loop_ok (own : given.GivenAddrs) (h₂ : own.len.val ≤ 8)
-    (list : Slice given.GivenRoute) :
+private theorem routing_loop_ok (own : given.GivenAddrs) (list : Slice given.GivenRoute) :
     ∀ (n : Nat) (acc : given.Routing) (i : Usize), list.length - i.val ≤ n →
       i.val ≤ list.length →
       given.GivenRoutes.routing_loop own acc list i =
@@ -195,7 +193,7 @@ private theorem routing_loop_ok (own : given.GivenAddrs) (h₂ : own.len.val ≤
         rw [hx, hi2]; exact List.drop_eq_getElem_cons (by simpa [Slice.length] using hil)
       rw [hdrop, List.foldl_cons, ← ih (routeStep own.list acc x) i2 (by simp at hi2; omega)
         (by simp at hi2; scalar_tac)]
-      simp only [hlt, ↓reduceIte, hxr, bind_ok, holds_ok own h₂, hi2r]
+      simp only [hlt, ↓reduceIte, hxr, bind_ok, holds_ok own, hi2r]
       clear ih
       rcases x with ⟨⟨addr, pl⟩, via, pu, ea⟩
       cases ea <;> cases addr <;> cases via <;>
@@ -207,13 +205,12 @@ private theorem routing_loop_ok (own : given.GivenAddrs) (h₂ : own.len.val ≤
 
 /-- I6. `routing` is the routes given, read in order, each doing what
 `routeStep` says, from no gateway and no static route. -/
-theorem given_routes_routing_spec (r : given.GivenRoutes) (own : given.GivenAddrs)
-    (h₁ : r.len.val ≤ 8) (h₂ : own.len.val ≤ 8) :
+theorem given_routes_routing_spec (r : given.GivenRoutes) (own : given.GivenAddrs) :
     given.GivenRoutes.routing r own =
       ok (r.list.foldl (routeStep own.list) given.Routing.NONE) := by
-  obtain ⟨s, hs, hv⟩ := given_routes_as_slice r h₁
+  obtain ⟨s, hs, hv⟩ := given_routes_as_slice r
   unfold given.GivenRoutes.routing
-  rw [hs, bind_ok, routing_loop_ok own h₂ s s.length _ 0#usize (by simp) (by simp)]
+  rw [hs, bind_ok, routing_loop_ok own s s.length _ 0#usize (by simp) (by simp)]
   simp [hv]
 
 end IpGiven

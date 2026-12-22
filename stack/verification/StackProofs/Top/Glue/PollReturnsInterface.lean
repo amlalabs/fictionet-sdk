@@ -2,7 +2,8 @@ import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
-import IpLayer.Top.Given.Total
+import IpLayer.Top.Given.Routing
+import IpLayer.Top.Given.Split
 
 /-! # The interface's setters and reads return -/
 
@@ -41,22 +42,22 @@ theorem PublicAsk.readNow_returns : (PublicAsk.readNow : PublicAsk p).Returns be
 
 theorem PublicAsk.readAddressing_returns : (PublicAsk.readAddressing : PublicAsk p).Returns before := ⟨_, rfl⟩
 
-/-- The lists kept read back on every list (IP's I7). -/
+/-- The lists kept read back on every list (IP's I3). -/
 theorem PublicAsk.readIpAddrs_returns : (PublicAsk.readIpAddrs : PublicAsk p).Returns before := by
   change ∃ answer, iface.InterfaceOf.ip_addrs before.ifaceState = ok answer
   unfold iface.InterfaceOf.ip_addrs
-  exact IpGiven.given_addrs_as_slice_ok _
+  exact (IpGiven.given_addrs_as_slice _).imp fun _ read => read.1
 
 theorem PublicAsk.readRoutes_returns : (PublicAsk.readRoutes : PublicAsk p).Returns before := by
   change ∃ answer, iface.InterfaceOf.routes before.ifaceState = ok answer
   unfold iface.InterfaceOf.routes
-  exact IpGiven.given_routes_as_slice_ok _
+  exact (IpGiven.given_routes_as_slice _).imp fun _ read => read.1
 
 theorem PublicAsk.readHardwareAddr_returns : (PublicAsk.readHardwareAddr : PublicAsk p).Returns before :=
   stack_hardware_addr_returns before.ifaceState.stack
 
 /-- `set_routes` returns at any state, for any list: `of`, `split` and `routing` return on every
-list (IP's I2, I8, I9). -/
+list (IP's I2, I5, I6). -/
 theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.GivenRoute) :
     (PublicAsk.setRoutes routes : PublicAsk p).Returns before := by
   change ∃ answer next, iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)
@@ -70,8 +71,8 @@ theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.Giv
   cases given with
   | none => exact ⟨_, _, rfl⟩
   | some list =>
-    obtain ⟨⟨v4, n4, v6, n6⟩, split⟩ := IpGiven.given_addrs_split_ok before.ifaceState.cx.given_addrs
-    obtain ⟨routing, routed⟩ := IpGiven.given_routes_routing_ok list before.ifaceState.cx.given_addrs
+    obtain ⟨v4, n4, v6, n6, split, -⟩ := IpGiven.given_addrs_split_spec before.ifaceState.cx.given_addrs
+    have routed := IpGiven.given_routes_routing_spec list before.ifaceState.cx.given_addrs
     simp only [split, routed, Std.bind_ok]
     exact ⟨_, _, rfl⟩
 

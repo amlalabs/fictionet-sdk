@@ -1,7 +1,6 @@
 import IpLayer.Top.Rfc.Reasm6Delivers
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
-import IpLayer.Top.Given.Total
 
 /-! # The IP layer's proofs
 

@@ -41,49 +41,12 @@ theorem addrs_valid_one (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c
       c.address.val ≠ 1) :
     Ip.addrs_valid mem (Array.to_slice (Std.Array.empty Cidr4))
       (Array.to_slice (Array.make 1#usize [c])) = ok true := by
-  obtain ⟨hp, hf, h0, h1⟩ := hc
-  unfold Ip.addrs_valid
-  rw [Ip.addrs_valid_loop0]
-  have e0 : ¬ ((0#usize : Usize) < Slice.len (Array.to_slice (Std.Array.empty Cidr4))) := by
-    simp [Array.to_slice, Std.Array.empty, Slice.len]
-  simp only [e0, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
-  set sl := Array.to_slice (Array.make 1#usize [c] (by simp))
-  have hsl : sl.val = [c] := rfl
-  have hl : sl.length = 1 := by simp only [Slice.length, hsl, List.length_singleton]
-  clear_value sl
-  have spec : Ip.addrs_valid_loop1 sl true 0#usize ⦃ b => b = true ⦄ := by
-    rw [Ip.addrs_valid_loop1]
-    have l1 : (0#usize < Slice.len sl) := by scalar_tac
-    simp only [l1, decide_true, Bool.and_true, ↓reduceIte]
-    step as ⟨e, he⟩
-    have hec : e = c := he.trans ((List.getElem_of_eq hsl _).trans rfl)
-    subst hec
-    step as ⟨sh, hsh⟩
-    have hshv : sh.val = e.address.val / 2 ^ 120 := by rw [hsh, Nat.shiftRight_eq_div_pow]
-    have cond : (decide (e.«prefix» > 128#u8) || decide (sh = 255#u128) || decide (e.address = 0#u128) ||
-        decide (e.address = 1#u128)) = false := by
-      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
-      refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
-      · intro hgt
-        have : e.«prefix».val > (128#u8 : U8).val := hgt
-        have h128 : (128#u8 : U8).val = 128 := rfl
-        omega
-      · intro e2; apply hf; rw [← hshv, e2]; rfl
-      · intro e2; apply h0; rw [e2]; rfl
-      · intro e2; apply h1; rw [e2]; rfl
-    simp only [cond, Bool.false_eq_true, ↓reduceIte]
-    step as ⟨k1, hk1⟩
-    rw [Ip.addrs_valid_loop1]
-    have l2 : ¬ (k1 < Slice.len sl) := by
-      intro hlt
-      have h2 : k1.val < (Slice.len sl).val := hlt
-      have h3 : (Slice.len sl).val = sl.length := rfl
-      have h4 : (0#usize : Usize).val = 0 := rfl
-      have h5 : (1#usize : Usize).val = 1 := rfl
-      omega
-    simp only [l2, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-  obtain ⟨b, hb, hbt⟩ := ok_of_spec spec
-  rw [hb, hbt]
+  obtain ⟨b, run, reads⟩ := ok_of_spec (addrs_valid_spec mem (Array.to_slice (Std.Array.empty Cidr4))
+    (Array.to_slice (Array.make 1#usize [c])))
+  have good : ∀ e ∈ (Array.to_slice (Array.make 1#usize [c])).val, Addr6Ok e := fun e inside => by
+    obtain rfl : e = c := by simpa [Array.to_slice, Array.make] using inside
+    exact hc
+  rw [run, reads.mpr ⟨by simp [Array.to_slice, Std.Array.empty], good⟩]
 
 /-- `Host::add6` adds a valid address when the table has room: the arena reads back with it
 after the first `v6_len`. -/

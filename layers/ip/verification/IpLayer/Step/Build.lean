@@ -159,7 +159,7 @@ theorem ip_build_spec
   -- The addresses are valid
   obtain ⟨b1, hb1_ok, hb1_spec⟩ := ok_of_spec (addrs_valid_spec mem addrs4 addrs6)
   rw [addrsValid, Result.ok.injEq] at hb1_ok
-  obtain ⟨hv4_ok, hv6_ok⟩ := hb1_spec hb1_ok.symm
+  obtain ⟨hv4_ok, hv6_ok⟩ := hb1_spec.mp hb1_ok.symm
   -- `Ip.new` made the ring, the host and the reassembly table
   have newRun := (IpEffect.ip_new_effect mem config limits arenas (some ip0)).mp new
   generalize hmade : (some ip0 : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) = made at newRun

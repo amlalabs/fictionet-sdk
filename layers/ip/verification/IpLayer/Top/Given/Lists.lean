@@ -178,28 +178,32 @@ theorem index_to {T : Type} (a : Std.Array T 8#usize) (len : Usize) (h : len.val
     exists_eq_left']
   simp [Array.to_slice, List.slice]
 
-/-- I3. `as_slice` gives back the addresses held. -/
-theorem given_addrs_as_slice (a : given.GivenAddrs) (h : a.len.val ≤ 8) :
+/-- I3. `as_slice` gives back the addresses held, whatever the length says: a list has 8 places. -/
+theorem given_addrs_as_slice (a : given.GivenAddrs) :
     ∃ s, given.GivenAddrs.as_slice a = ok s ∧ s.val = a.list := by
   unfold given.GivenAddrs.as_slice
   simp only [addr_count, bind_ok]
   by_cases hlt : a.len < 8#usize
   · simp only [hlt, ↓reduceIte, bind_ok]
-    exact index_to a.view a.len h
-  · have h8 : a.len.val = 8 := by scalar_tac
-    simp only [hlt, ↓reduceIte, bind_ok, given.GivenAddrs.list, h8]
+    exact index_to a.view a.len (by scalar_tac)
+  · have all : a.list = a.view.val.take (8#usize : Usize).val := by
+      have size : a.view.val.length = 8 := a.view.property
+      rw [given.GivenAddrs.list, List.take_of_length_le (by scalar_tac), List.take_of_length_le (by simp)]
+    simp only [hlt, ↓reduceIte, bind_ok, all]
     exact index_to a.view 8#usize (by simp)
 
-/-- I4. `as_slice` gives back the routes held. -/
-theorem given_routes_as_slice (r : given.GivenRoutes) (h : r.len.val ≤ 8) :
+/-- I4. `as_slice` gives back the routes held, whatever the length says: a list has 8 places. -/
+theorem given_routes_as_slice (r : given.GivenRoutes) :
     ∃ s, given.GivenRoutes.as_slice r = ok s ∧ s.val = r.list := by
   unfold given.GivenRoutes.as_slice
   simp only [route_count]
   by_cases hlt : r.len < 8#usize
   · simp only [hlt, ↓reduceIte, bind_ok]
-    exact index_to r.view r.len h
-  · have h8 : r.len.val = 8 := by scalar_tac
-    simp only [hlt, ↓reduceIte, bind_ok, given.GivenRoutes.list, h8]
+    exact index_to r.view r.len (by scalar_tac)
+  · have all : r.list = r.view.val.take (8#usize : Usize).val := by
+      have size : r.view.val.length = 8 := r.view.property
+      rw [given.GivenRoutes.list, List.take_of_length_le (by scalar_tac), List.take_of_length_le (by simp)]
+    simp only [hlt, ↓reduceIte, bind_ok, all]
     exact index_to r.view 8#usize (by simp)
 
 end IpGiven

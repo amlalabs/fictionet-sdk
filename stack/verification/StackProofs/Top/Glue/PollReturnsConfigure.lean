@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollReturnsConfigureLink
 import StackProofs.Top.Glue.PollReturnsConfigureIp
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
-import IpLayer.Top.Given.Total
+import IpLayer.Top.Given.Routing
+import IpLayer.Top.Given.Split
 
 /-! # `configure` returns from every reached state
 
@@ -100,7 +101,7 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
   obtain ⟨len6, counts6, fits6⟩ := address_count_returns n6
   obtain ⟨asked4, reads4⟩ := prefix_returns v4 (limit := len4) fits4
   obtain ⟨asked6, reads6⟩ := prefix_returns v6 (limit := len6) fits6
-  obtain ⟨valid, validates, _⟩ := Library.ok_of_spec (IpLayerHost.addrs_valid_spec (StackEffect.Tx.ipMem R MB) asked4 asked6)
+  obtain ⟨valid, validates, -⟩ := Library.ok_of_spec (IpLayerHost.addrs_valid_spec (StackEffect.Tx.ipMem R MB) asked4 asked6)
   unfold Stack.configure
   simp only [counts4, counts6, reads4, reads6, Std.bind_ok]
   rw [show fictionet_layer_ip.Ip.addrs_valid (StackEffect.Tx.ipMem R MB) asked4 asked6 = ok valid from validates, Std.bind_ok]
@@ -205,8 +206,9 @@ theorem PublicReached.setIpAddrs_returns (reached : PublicReached p before m)
   cases given with
   | none => exact ⟨_, _, rfl⟩
   | some addrs =>
-    obtain ⟨⟨v4, n4, v6, n6⟩, split⟩ := IpGiven.given_addrs_split_ok addrs
-    obtain ⟨routing, routed⟩ := IpGiven.given_routes_routing_ok before.ifaceState.cx.given_routes addrs
+    obtain ⟨v4, n4, v6, n6, split, -⟩ := IpGiven.given_addrs_split_spec addrs
+    obtain ⟨routing, routed⟩ : ∃ routing, fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs =
+        ok routing := ⟨_, IpGiven.given_routes_routing_spec _ _⟩
     obtain ⟨⟨accepted, stack⟩, run⟩ := reached.stack_configure_returns v4 n4 v6 n6 routing
     have configured : ∃ b mid, iface.InterfaceOf.configure before.ifaceState { v4, n4, v6, n6, routing } =
         ok (b, mid) := by

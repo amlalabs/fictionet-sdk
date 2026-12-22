@@ -281,7 +281,7 @@ private theorem stack_configure_post_commit_native_with_events
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1 := by
     obtain ⟨b, hbV, hSpec⟩ := Library.ok_of_spec
       (addrs_valid_spec (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6)
-    exact (hSpec (Result.ok_injective (hbV.symm.trans stages.valid))).2
+    exact (hSpec.mp (Result.ok_injective (hbV.symm.trans stages.valid))).2
   -- the Redirect is taken out
   let ipT : StackDriven.IpState R MB := { before.ip with host := stages.hostTaken }
   have took := native_configure_take_redirect4_readback

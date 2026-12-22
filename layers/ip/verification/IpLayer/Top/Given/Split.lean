@@ -122,15 +122,16 @@ private theorem split_loop_spec (own : Slice given.GivenCidr) (h : own.length �
 
 /-- I5. `split` gives each family's addresses in the order given, in the
 first places of its array, with the count, and empty places after them. -/
-theorem given_addrs_split_spec (a : given.GivenAddrs) (h : a.len.val ≤ 8) :
+theorem given_addrs_split_spec (a : given.GivenAddrs) :
     ∃ v4 n4 v6 n6, given.GivenAddrs.split a = ok (v4, n4, v6, n6) ∧
       v4.val.take n4.val = fours a.list ∧ (∀ c ∈ v4.val.drop n4.val, c = NO_CIDR4) ∧
       n4.val = (fours a.list).length ∧
       v6.val.take n6.val = sixes a.list ∧ (∀ c ∈ v6.val.drop n6.val, c = NO_CIDR6) ∧
       n6.val = (sixes a.list).length := by
-  obtain ⟨own, hown, hval⟩ := given_addrs_as_slice a h
+  obtain ⟨own, hown, hval⟩ := given_addrs_as_slice a
   have hlen : own.length ≤ 8 := by
     show own.val.length ≤ 8
+    have size : a.view.val.length = 8 := a.view.property
     rw [hval, given.GivenAddrs.list, List.length_take]; omega
   have h4 : Filled (Array.repeat 8#usize NO_CIDR4) 0#usize (fours (own.val.take (0#usize).val))
       NO_CIDR4 := by

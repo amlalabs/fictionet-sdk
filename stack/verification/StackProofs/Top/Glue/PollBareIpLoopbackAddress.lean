@@ -96,13 +96,12 @@ private theorem cidrs_list_length : bareIpLoopbackCidrs.length = 1 := by
 /-- `GivenAddrs.of` keeps the one address and `split` makes exactly the IPv4 and IPv6 places of
 `bareIpLoopbackAddressing`. -/
 theorem bare_ip_loopback_cidrs_split :
-    ∃ a, fictionet_layer_ip.given.GivenAddrs.of bareIpLoopbackCidrs = ok (some a) ∧ a.len.val ≤ 8 ∧
+    ∃ a, fictionet_layer_ip.given.GivenAddrs.of bareIpLoopbackCidrs = ok (some a) ∧
       fictionet_layer_ip.given.GivenAddrs.split a =
         ok (bareIpLoopbackAddressing.v4, 1#usize, bareIpLoopbackAddressing.v6, 0#usize) := by
-  obtain ⟨a, of, len, list⟩ := (IpGiven.given_addrs_of_spec bareIpLoopbackCidrs).2 (by rw [cidrs_list_length]; decide)
-  have small : a.len.val ≤ 8 := by rw [len, cidrs_list_length]; decide
+  obtain ⟨a, of, -, list⟩ := (IpGiven.given_addrs_of_spec bareIpLoopbackCidrs).2 (by rw [cidrs_list_length]; decide)
   obtain ⟨v4, n4, v6, n6, split, take4, drop4, count4, take6, drop6, count6⟩ :=
-    IpGiven.given_addrs_split_spec a small
+    IpGiven.given_addrs_split_spec a
   have address : core.num.U32.from_be_bytes (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)) =
       bareIpLoopbackCidr.address := by
     apply UScalar.eq_of_val_eq
@@ -136,7 +135,7 @@ theorem bare_ip_loopback_cidrs_split :
     rw [all]
     simp [bareIpLoopbackAddressing, iface.Addressing.NONE]
   rw [eq4, eq6] at split
-  exact ⟨a, of, small, split⟩
+  exact ⟨a, of, split⟩
 
 /-- An interface that has no routes given and accepts `bareIpLoopbackAddressing` accepts
 `bareIpLoopbackCidrs` from `set_ip_addrs`, as that `configure` with the list kept beside it. -/
@@ -145,10 +144,10 @@ theorem bare_ip_loopback_set_ip_addrs {R MB : Usize} {s mid : iface.InterfaceOf 
     (configured : iface.InterfaceOf.configure s bareIpLoopbackAddressing = ok (true, mid)) :
     ∃ a, iface.InterfaceOf.set_ip_addrs s bareIpLoopbackCidrs =
       ok (true, { mid with cx := { mid.cx with given_addrs := a } }) := by
-  obtain ⟨a, of, small, split⟩ := bare_ip_loopback_cidrs_split
+  obtain ⟨a, of, split⟩ := bare_ip_loopback_cidrs_split
   have routing : fictionet_layer_ip.given.GivenRoutes.routing s.cx.given_routes a =
       ok fictionet_layer_ip.given.Routing.NONE := by
-    rw [IpGiven.given_routes_routing_spec _ a (by rw [given]; simp [fictionet_layer_ip.given.GivenRoutes.NONE]) small, given]
+    rw [IpGiven.given_routes_routing_spec _ a, given]
     simp [fictionet_layer_ip.given.GivenRoutes.list, fictionet_layer_ip.given.GivenRoutes.NONE]
   refine ⟨a, ?_⟩
   unfold iface.InterfaceOf.set_ip_addrs

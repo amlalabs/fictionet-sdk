@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollPublicClockContextObservationsAddrsValid
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
@@ -114,9 +113,10 @@ private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 : 
         have count : ip.host.v4_len.val = i.val := by rw [held, live, List.length_take]; omega
         have fits4 : i.val < 4 ∧ i.val < ip.host.address_limits.1.val := by unfold room4 at space; omega
         have taken := room (by omega) (by omega) fun sl value => by
-          apply addrs_valid_of_good
-          rw [value, live, ← front]
-          exact good_front good _
+          obtain ⟨b, run, reads⟩ := Library.ok_of_spec
+            (addrs_valid_spec (StackEffect.Tx.ipMem R MB) sl (Array.to_slice (Std.Array.empty Cidr6)))
+          rw [run, reads.mpr ⟨by rw [value, live, ← front]; exact good_front good _,
+            by simp [Array.to_slice, Std.Array.empty]⟩]
         rw [(yes taken).1, live, front]
       · have refused := add4_full (by rw [held, live, List.length_take]; omega) add
         rw [no refused, live, Nat.min_eq_right (by omega), Nat.min_eq_right (by omega)]
@@ -209,7 +209,7 @@ theorem native_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cid
   have valid := Library.ok_of_spec (addrs_valid_spec (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6)
   obtain ⟨answer, validRun, good⟩ := valid
   obtain rfl := Library.ok_inj (validRun.symm.trans stages.valid)
-  have good := (good rfl).1
+  have good := (good.mp rfl).1
   rw [slice] at good
   have taken := configure_taken_bounds bounds stages.takeRedirect
   obtain ⟨_, _, _, _, _, _, _, _, _, clearedBounds⟩ := apply_clearAddrs4_exact taken.1
