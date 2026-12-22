@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRoom
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRows
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -11,8 +12,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `tcpSendRoom` moves a reached state to a reached state. -/
-theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- `tcpSendRoom` moves a reached state to a reached state. It shows no step of Link, none of IP, and of UDP
+none that copies the configuration. -/
+theorem PublicCall.tcpSendRoom_socket_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result
     (Slice U8) sockets.tcp.SendError} {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable}
@@ -20,7 +22,7 @@ theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
       (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length : PublicCall
-      p before (before.withTcp (back (loanReturned answer written)))).Steps model := by
+      p before (before.withTcp (back (loanReturned answer written)))).SocketSteps model := by
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
     fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
   cases answer with
@@ -41,6 +43,6 @@ theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     exact .tcpRan rfl reached (calls := []) (.room ⟨held.1, held.2, held.3⟩ (same ▸ .nil _)) (.inl (congrArg
       (·.device_mtu) filled.host))
 
-#print axioms PublicCall.tcpSendRoom_steps
+#print axioms PublicCall.tcpSendRoom_socket_steps
 
 end StackGlue.Poll

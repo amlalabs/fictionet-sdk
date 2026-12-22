@@ -20,7 +20,7 @@ theorem PublicCall.tcpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_send_slice_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
     p.storage.tcpBuffers (fun _ _ place => ⟨(open_resolution_rows_ringWf reached.tcp place).1,
       reached.tcp.owned_of_send place⟩) ran
-  exact .tcpRan rfl reached done mtu
+  exact (PublicCall.SocketSteps.tcpRan rfl reached done mtu).steps
 
 #print axioms PublicCall.tcpSendSlice_steps
 

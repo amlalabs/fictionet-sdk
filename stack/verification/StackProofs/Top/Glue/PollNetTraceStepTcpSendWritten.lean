@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendWritten
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReplay
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRows
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -12,14 +13,15 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `tcpSendWritten` moves a reached state to a reached state. -/
-theorem PublicCall.tcpSendWritten_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- `tcpSendWritten` moves a reached state to a reached state. It shows no step of Link, none of IP, and of UDP
+none that copies the configuration. -/
+theorem PublicCall.tcpSendWritten_socket_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {count : Usize}
     {answer : core.result.Result Unit sockets.tcp.SendError} {next : p.TcpTable}
       (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     (PublicCall.tcpSendWritten (p := p) (before := before) handle minted count answer next ran : PublicCall p
-      before (before.withTcp next)).Steps model := by
+      before (before.withTcp next)).SocketSteps model := by
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
     fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
   have idle : next.host = before.sockets.tcp.host → _ := fun host =>
@@ -44,6 +46,6 @@ theorem PublicCall.tcpSendWritten_steps {p : PublicProfile} {before : p.State} {
     rw [replay]
     simp only [Std.bind_ok, uncurry_apply_pair]
 
-#print axioms PublicCall.tcpSendWritten_steps
+#print axioms PublicCall.tcpSendWritten_socket_steps
 
 end StackGlue.Poll

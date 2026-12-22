@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceFrame
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -21,18 +22,19 @@ private theorem add_tcp_keeps_host {p : PublicProfile} {sockets_ next : p.Socket
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj added
   exact ⟨rfl, rfl⟩
 
-/-- `addTcp` moves a reached state to a reached state. -/
-theorem PublicCall.addTcp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- `addTcp` moves a reached state to a reached state. It shows no step of Link, none of IP, and of UDP
+none that copies the configuration. -/
+theorem PublicCall.addTcp_socket_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {answer : core.result.Result sockets.TcpHandle sockets.Full} {next : p.Sockets}
       (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :
     (PublicCall.addTcp (p := p) (before := before) answer next ran : PublicCall p before
-    (before.withSockets next)).Steps model := by
+    (before.withSockets next)).SocketSteps model := by
   obtain ⟨same, host⟩ := add_tcp_keeps_host ran
   refine .quiet rfl ?_
   rw [show before.withSockets next = before.withTcp next.tcp from congrArg before.withSockets same]
   exact reached.tcpFacade host
 
-#print axioms PublicCall.addTcp_steps
+#print axioms PublicCall.addTcp_socket_steps
 
 end StackGlue.Poll
