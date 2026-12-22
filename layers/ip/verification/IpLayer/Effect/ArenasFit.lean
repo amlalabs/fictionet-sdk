@@ -4,7 +4,7 @@ import CodecMeaning
 /-! # `memory::Arenas::fit`, the one place proofs read it
 
 `fit` checks that each arena a layer is given is at least as long as the
-layout asks for, in order: the IPv4 and IPv6 address arenas, the IPv4 and
+layout asks for, and that neither octet count is `usize::MAX`, in order: the IPv4 and IPv6 address arenas, the IPv4 and
 IPv6 route arenas, the reassembly slots and octets, and the ICMP messages and
 their octets. It answers `false` at the first arena that is too short and
 `true` when every arena is long enough.
@@ -70,7 +70,7 @@ inductive ArenasFitRun
       (slots : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref arenas.slots = ok sl)
       (belowSlots : Slice.len sl < layout.slots) :
       ArenasFitRun mem arenas layout false
-  /-- The reassembly octet arena is too small. -/
+  /-- The reassembly octet arena is too small, or its octets do not fit a `usize`. -/
   | shortReassembly {s4 : Slice Cidr4} {s6 : Slice Cidr6} {r4 : Slice routes.Route4} {r6 : Slice routes.Route6} {sl : Slice reasm.Slot} {re : Slice U8}
       (addresses4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref arenas.addresses4 = ok s4)
       (roomAddresses4 : ¬ Slice.len s4 < layout.addresses4)
@@ -83,7 +83,7 @@ inductive ArenasFitRun
       (slots : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref arenas.slots = ok sl)
       (roomSlots : ¬ Slice.len sl < layout.slots)
       (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
-      (belowReassembly : Slice.len re < layout.reassembly_bytes) :
+      (belowReassembly : layout.reassembly_bytes = core.num.Usize.MAX ∨ Slice.len re < layout.reassembly_bytes) :
       ArenasFitRun mem arenas layout false
   /-- The ICMP message arena is too small. -/
   | shortMessages {s4 : Slice Cidr4} {s6 : Slice Cidr6} {r4 : Slice routes.Route4} {r6 : Slice routes.Route6} {sl : Slice reasm.Slot} {re : Slice U8} {ms : Slice icmp.Message}
@@ -98,11 +98,11 @@ inductive ArenasFitRun
       (slots : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref arenas.slots = ok sl)
       (roomSlots : ¬ Slice.len sl < layout.slots)
       (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
-      (roomReassembly : ¬ Slice.len re < layout.reassembly_bytes)
+      (roomReassembly : ¬ (layout.reassembly_bytes = core.num.Usize.MAX ∨ Slice.len re < layout.reassembly_bytes))
       (messages : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref arenas.messages = ok ms)
       (belowMessages : Slice.len ms < layout.messages) :
       ArenasFitRun mem arenas layout false
-  /-- The ICMP message octet arena is too small. -/
+  /-- The ICMP message octet arena is too small, or its octets do not fit a `usize`. -/
   | shortMessageBytes {s4 : Slice Cidr4} {s6 : Slice Cidr6} {r4 : Slice routes.Route4} {r6 : Slice routes.Route6} {sl : Slice reasm.Slot} {re : Slice U8} {ms : Slice icmp.Message} {mb : Slice U8}
       (addresses4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref arenas.addresses4 = ok s4)
       (roomAddresses4 : ¬ Slice.len s4 < layout.addresses4)
@@ -115,11 +115,11 @@ inductive ArenasFitRun
       (slots : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref arenas.slots = ok sl)
       (roomSlots : ¬ Slice.len sl < layout.slots)
       (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
-      (roomReassembly : ¬ Slice.len re < layout.reassembly_bytes)
+      (roomReassembly : ¬ (layout.reassembly_bytes = core.num.Usize.MAX ∨ Slice.len re < layout.reassembly_bytes))
       (messages : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref arenas.messages = ok ms)
       (roomMessages : ¬ Slice.len ms < layout.messages)
       (messageBytes : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb)
-      (belowMessageBytes : Slice.len mb < layout.messages_bytes) :
+      (belowMessageBytes : layout.messages_bytes = core.num.Usize.MAX ∨ Slice.len mb < layout.messages_bytes) :
       ArenasFitRun mem arenas layout false
   /-- The IPv4 path MTU cache arena is too small. -/
   | shortPathMtu4 {s4 : Slice Cidr4} {s6 : Slice Cidr6} {r4 : Slice routes.Route4} {r6 : Slice routes.Route6} {sl : Slice reasm.Slot} {re : Slice U8} {ms : Slice icmp.Message} {mb : Slice U8} {p4 : Slice PathMtu4}
@@ -134,11 +134,11 @@ inductive ArenasFitRun
       (slots : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref arenas.slots = ok sl)
       (roomSlots : ¬ Slice.len sl < layout.slots)
       (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
-      (roomReassembly : ¬ Slice.len re < layout.reassembly_bytes)
+      (roomReassembly : ¬ (layout.reassembly_bytes = core.num.Usize.MAX ∨ Slice.len re < layout.reassembly_bytes))
       (messages : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref arenas.messages = ok ms)
       (roomMessages : ¬ Slice.len ms < layout.messages)
       (messageBytes : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb)
-      (roomMessageBytes : ¬ Slice.len mb < layout.messages_bytes)
+      (roomMessageBytes : ¬ (layout.messages_bytes = core.num.Usize.MAX ∨ Slice.len mb < layout.messages_bytes))
       (pathMtu4 : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref arenas.path_mtu4 = ok p4)
       (belowPathMtu4 : Slice.len p4 < layout.path_mtu_entries.1) :
       ArenasFitRun mem arenas layout false
@@ -155,11 +155,11 @@ inductive ArenasFitRun
       (slots : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref arenas.slots = ok sl)
       (roomSlots : ¬ Slice.len sl < layout.slots)
       (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
-      (roomReassembly : ¬ Slice.len re < layout.reassembly_bytes)
+      (roomReassembly : ¬ (layout.reassembly_bytes = core.num.Usize.MAX ∨ Slice.len re < layout.reassembly_bytes))
       (messages : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref arenas.messages = ok ms)
       (roomMessages : ¬ Slice.len ms < layout.messages)
       (messageBytes : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb)
-      (roomMessageBytes : ¬ Slice.len mb < layout.messages_bytes)
+      (roomMessageBytes : ¬ (layout.messages_bytes = core.num.Usize.MAX ∨ Slice.len mb < layout.messages_bytes))
       (pathMtu4 : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref arenas.path_mtu4 = ok p4)
       (roomPathMtu4 : ¬ Slice.len p4 < layout.path_mtu_entries.1)
       (pathMtu6 : mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref arenas.path_mtu6 = ok p6)
@@ -178,11 +178,11 @@ inductive ArenasFitRun
       (slots : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref arenas.slots = ok sl)
       (roomSlots : ¬ Slice.len sl < layout.slots)
       (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
-      (roomReassembly : ¬ Slice.len re < layout.reassembly_bytes)
+      (roomReassembly : ¬ (layout.reassembly_bytes = core.num.Usize.MAX ∨ Slice.len re < layout.reassembly_bytes))
       (messages : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref arenas.messages = ok ms)
       (roomMessages : ¬ Slice.len ms < layout.messages)
       (messageBytes : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb)
-      (roomMessageBytes : ¬ Slice.len mb < layout.messages_bytes)
+      (roomMessageBytes : ¬ (layout.messages_bytes = core.num.Usize.MAX ∨ Slice.len mb < layout.messages_bytes))
       (pathMtu4 : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref arenas.path_mtu4 = ok p4)
       (roomPathMtu4 : ¬ Slice.len p4 < layout.path_mtu_entries.1)
       (pathMtu6 : mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref arenas.path_mtu6 = ok p6)
@@ -217,15 +217,15 @@ theorem arenas_fit_to_run
   · simp only [csl, ↓reduceIte, ok.injEq] at h; subst h; exact .shortSlots hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl
   simp only [csl, ↓reduceIte] at h
   obtain ⟨re, hre, h⟩ := CodecMeaning.bind_eq_ok h
-  by_cases cre : Slice.len re < layout.reassembly_bytes
-  · simp only [cre, ↓reduceIte, ok.injEq] at h; subst h; exact .shortReassembly hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre
-  simp only [cre, ↓reduceIte] at h
+  by_cases cre : layout.reassembly_bytes = core.num.Usize.MAX ∨ Slice.len re < layout.reassembly_bytes
+  · simp only [Bool.or_eq_true, decide_eq_true_eq, cre, ↓reduceIte, ok.injEq] at h; subst h; exact .shortReassembly hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre
+  simp only [Bool.or_eq_true, decide_eq_true_eq, cre, ↓reduceIte] at h
   obtain ⟨ms, hms, h⟩ := CodecMeaning.bind_eq_ok h
   by_cases cms : Slice.len ms < layout.messages
   · simp only [cms, ↓reduceIte, ok.injEq] at h; subst h; exact .shortMessages hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms
   simp only [cms, ↓reduceIte] at h
   obtain ⟨mb, hmb, h⟩ := CodecMeaning.bind_eq_ok h
-  by_cases cmb : Slice.len mb < layout.messages_bytes
+  by_cases cmb : layout.messages_bytes = core.num.Usize.MAX ∨ Slice.len mb < layout.messages_bytes
   · simp only [cmb, ↓reduceIte, ok.injEq] at h
     subst h
     exact .shortMessageBytes hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb
@@ -274,18 +274,18 @@ theorem arenas_fit_of_run
     simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, Std.bind_ok, ↓reduceIte]
   | shortReassembly hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre =>
     unfold memory.Arenas.fit
-    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, Std.bind_ok, ↓reduceIte]
+    simp only [Bool.or_eq_true, decide_eq_true_eq, hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, Std.bind_ok, ↓reduceIte]
   | shortMessages hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms =>
     unfold memory.Arenas.fit
-    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, Std.bind_ok, ↓reduceIte]
+    simp only [Bool.or_eq_true, decide_eq_true_eq, hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, Std.bind_ok, ↓reduceIte]
   | shortMessageBytes hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb =>
     unfold memory.Arenas.fit
-    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, Std.bind_ok, ↓reduceIte]
+    simp only [Bool.or_eq_true, decide_eq_true_eq, hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, Std.bind_ok, ↓reduceIte]
   | @shortPathMtu4 _ _ _ _ _ _ _ _ p4 hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb hp4 cp4 =>
     rcases sizes : layout.path_mtu_entries with ⟨n4, n6⟩
     rw [sizes] at cp4
     unfold memory.Arenas.fit
-    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, hp4, sizes, Std.bind_ok, ↓reduceIte]
+    simp only [Bool.or_eq_true, decide_eq_true_eq, hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, hp4, sizes, Std.bind_ok, ↓reduceIte]
     change (if Slice.len p4 < n4 then ok false else do
       let p6 ← mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref arenas.path_mtu6
       ok (decide (Slice.len p6 >= n6))) = ok false
@@ -294,14 +294,14 @@ theorem arenas_fit_of_run
     rcases sizes : layout.path_mtu_entries with ⟨n4, n6⟩
     rw [sizes] at cp4 cp6
     unfold memory.Arenas.fit
-    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, hp4, sizes, hp6, Std.bind_ok, ↓reduceIte]
+    simp only [Bool.or_eq_true, decide_eq_true_eq, hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, hp4, sizes, hp6, Std.bind_ok, ↓reduceIte]
     change (if Slice.len p4 < n4 then ok false else ok (decide (Slice.len p6 >= n6))) = ok false
     simp only [cp4, cp6, ↓reduceIte, decide_false]
   | @fits _ _ _ _ _ _ _ _ p4 p6 hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb hp4 cp4 hp6 cp6 =>
     rcases sizes : layout.path_mtu_entries with ⟨n4, n6⟩
     rw [sizes] at cp4 cp6
     unfold memory.Arenas.fit
-    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, hp4, sizes, hp6, Std.bind_ok, ↓reduceIte]
+    simp only [Bool.or_eq_true, decide_eq_true_eq, hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, hp4, sizes, hp6, Std.bind_ok, ↓reduceIte]
     change (if Slice.len p4 < n4 then ok false else ok (decide (Slice.len p6 >= n6))) = ok true
     simp only [cp4, cp6, ↓reduceIte, decide_true]
 

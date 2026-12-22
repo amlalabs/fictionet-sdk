@@ -67,7 +67,8 @@ def memory.Arenas.fit
               _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref
                 self.reassembly)
             let i5 := Slice.len s5
-            if i5 < layout.reassembly_bytes
+            if (layout.reassembly_bytes = core.num.Usize.MAX) || (i5 <
+              layout.reassembly_bytes)
             then _root_.Counted.C.pure false
             else
               let s6 ←
@@ -81,7 +82,8 @@ def memory.Arenas.fit
                   _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
                     self.message_bytes)
                 let i7 := Slice.len s7
-                if i7 < layout.messages_bytes
+                if (layout.messages_bytes = core.num.Usize.MAX) || (i7 <
+                  layout.messages_bytes)
                 then _root_.Counted.C.pure false
                 else
                   let s8 ←

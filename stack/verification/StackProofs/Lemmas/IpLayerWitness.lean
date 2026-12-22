@@ -1,6 +1,6 @@
 import FictionetStack
-import IpLayer.Effect.MemoryLayout
 import IpLayer.Lemmas.LimitsValid
+import IpLayer.Top.Layout
 import StackProofs.Lemmas.EffectSupport
 
 /-! # A configuration `limits_valid` accepts
@@ -64,63 +64,11 @@ theorem standard_limits_valid :
   have hhdr : fictionet_layer_ip.v4.HEADER = 20#usize := by
     unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   -- the layout of these limits
-  have hcap : IpEffect.cappedDataMax limits = 1480#usize := by
-    unfold IpEffect.cappedDataMax
-    rw [IpEffect.reasm_DATA_MAX_eq]
-    simp only [limits, show ¬ ((1480#usize : Usize) > 65472#usize) by decide, ↓reduceIte]
-  have hdiv : (1480#usize / 8#usize : Result Usize) = ok 185#usize := by
-    obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := 1480#usize) (y := 8#usize) (by decide))
-    rw [hq]; congr 1; scalar_tac
-  have hmul8 : (185#usize * 8#usize : Result Usize) = ok 1480#usize := by
-    obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 185#usize) (y := 8#usize) (by scalar_tac))
-    rw [hm]; congr 1; scalar_tac
-  have hceil : core.num.Usize.div_ceil 1480#usize 8#usize = ok 185#usize := by
-    obtain ⟨dc, hdc, hlo, hhi⟩ := ok_of_spec
-      (core.num.Usize.div_ceil.spec_bounds 1480#usize 8#usize (by scalar_tac))
-    have h1480 : (1480#usize : Usize).val = 1480 := rfl
-    have h8 : (8#usize : Usize).val = 8 := rfl
-    rw [h1480, h8] at hlo hhi
-    have hdc_eq : dc = 185#usize := by scalar_tac
-    rw [← hdc_eq]; exact hdc
-  have hslot : fictionet_layer_ip.reasm.slot_bytes 1480#usize = ok 1793#usize := by
-    unfold fictionet_layer_ip.reasm.slot_bytes fictionet_layer_ip.reasm.HEAD
-    have h1 : (128#usize + 1480#usize : Result Usize) = ok 1608#usize :=
-      usize_add_eq 128#usize 1480#usize 1608#usize rfl
-    have h2 : (1608#usize + 185#usize : Result Usize) = ok 1793#usize :=
-      usize_add_eq 1608#usize 185#usize 1793#usize rfl
-    rw [h1, Std.bind_ok, hceil, Std.bind_ok, h2]
-  have hrb : (limits.slots * 1793#usize : Result Usize) = ok 7172#usize := by
-    simp only [limits, hS]
-    obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 1793#usize) (by scalar_tac))
-    rw [hm]; congr 1; scalar_tac
-  have hmb : (limits.messages * limits.message_bytes : Result Usize) = ok 6000#usize := by
-    simp only [limits, hQ]
-    obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 1500#usize) (by scalar_tac))
-    rw [hm]; congr 1; scalar_tac
-  let layout : fictionet_layer_ip.memory.Layout :=
-    { addresses4 := limits.addresses4, addresses6 := limits.addresses6,
-      routes4 := limits.routes4, routes6 := limits.routes6, slots := limits.slots,
-      data_max := 1480#usize, reassembly_bytes := 7172#usize,
-      messages := limits.messages, message_bytes := limits.message_bytes,
-      messages_bytes := 6000#usize, path_mtu_entries := limits.path_mtu_entries }
-  have hlay : fictionet_layer_ip.memory.layout limits = ok layout := by
-    rw [IpEffect.layout_effect]
-    exact ⟨{ eighths := 185#usize, slotBytes := 1793#usize },
-      { eighthsCall := by rw [hcap]; exact hdiv
-        dataMaxCall := hmul8
-        slotBytesCall := hslot
-        reassemblyBytesCall := hrb
-        messagesBytesCall := hmb
-        addresses4Eq := rfl
-        addresses6Eq := rfl
-        routes4Eq := rfl
-        routes6Eq := rfl
-        slotsEq := rfl
-        messagesEq := rfl
-        messageBytesEq := rfl
-        pathMtuEntriesEq := rfl }⟩
+  obtain ⟨layout, hlay, laid⟩ := IpLayerTop.layout_answers limits
+  have hdata : layout.data_max = 1480#usize := UScalar.eq_of_val_eq (by
+    rw [laid.data_max]; simp [limits])
   have hdp : (layout.data_max + fictionet_layer_ip.v4.HEADER : Result Usize) = ok 1500#usize := by
-    rw [hhdr]; exact usize_add_eq 1480#usize 20#usize 1500#usize rfl
+    rw [hdata, hhdr]; exact usize_add_eq 1480#usize 20#usize 1500#usize rfl
   obtain ⟨e, he, hev⟩ := IpLayerReassembles.emtu_r_val 1500#usize
   have hre : fictionet_layer_ip.memory.reassembles limits 1500#usize = ok true := by
     obtain ⟨d6, hd6, hd6v⟩ := IpLayerReassembles.data6_val 1500#usize
@@ -135,7 +83,7 @@ theorem standard_limits_valid :
       have h1500 : (1500#usize : Usize).val = 1500 := rfl
       rw [h1500] at hd6v
       have : d6.val = 1460 := by rw [hd6v]; decide
-      have : layout.data_max.val = 1480 := rfl
+      have : layout.data_max.val = 1480 := congrArg UScalar.val hdata
       scalar_tac
     simp [hsl, hge, h6]
   obtain ⟨half, hhalf, hhalfv⟩ := ok_of_spec
@@ -162,7 +110,7 @@ theorem standard_limits_valid :
         show max (1500#usize : Usize).val 576 ≤ (1500#usize : Usize).val
         decide
       data6Fits := by
-        have : layout.data_max.val = 1480 := rfl
+        have : layout.data_max.val = 1480 := congrArg UScalar.val hdata
         rw [this]; decide }⟩
 
 end StackDifftest

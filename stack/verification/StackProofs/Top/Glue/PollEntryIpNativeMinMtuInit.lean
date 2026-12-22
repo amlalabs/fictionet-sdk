@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Lemmas.LimitsValid
 import IpLayer.Step.Build
+import IpLayer.Top.Layout
 
 /-! # Unconditional native `Ip.new` and `InterfaceOf.new` constructor readbacks
 
@@ -79,14 +80,8 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   have hneed_sl : layout.slots = limits.slots := lay.slotsEq
   have hneed_msg : layout.messages = limits.messages := lay.messagesEq
   have hneed_mbytes : layout.message_bytes = limits.message_bytes := lay.messageBytesEq
-  have hneed_mb : layout.messages_bytes.val = limits.messages.val * limits.message_bytes.val :=
-    usize_mul_ok_val lay.messagesBytesCall
   have hneed_dm_le : layout.data_max.val ≤ 65472 := lay.data_max_le
   have hneed_dm_mod : layout.data_max.val % 8 = 0 := lay.data_max_aligned
-  have hneed_rb : layout.reassembly_bytes.val = limits.slots.val * slotBytesNat layout.data_max.val := by
-    obtain ⟨sb, hsb, hsbv⟩ := slot_bytes_spec layout.data_max hneed_dm_le
-    rw [lay.slotBytesCall, Result.ok.injEq] at hsb
-    rw [usize_mul_ok_val lay.reassemblyBytesCall, hsb, hsbv]
   let arenas := StackEffect.stackIpArenas R MB
   have newRun := (IpEffect.ip_new_effect (ipMem R MB) cfg limits arenas (some ip0)).mp hNew
   generalize hmade : (some ip0 : Option (StackEffect.StackIp R MB)) = made at newRun
@@ -106,9 +101,8 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   | @fits s4 s6 _ _ sl re ms mb cache4 cache6 ref4 _ ref6 _ _ _ _ _ refSl roomSl refRe roomRe refMs roomMs refMb
       roomMb refCache4 roomCache4 refCache6 roomCache6 =>
   have hssl_len : layout.slots.val ≤ sl.length := by have := roomSl; scalar_tac
-  have hsre_len : layout.reassembly_bytes.val ≤ re.length := by have := roomRe; scalar_tac
+  obtain ⟨hsre_len, hsmb_len⟩ := ip_new_arenas_hold hNew limOk.layoutCall refRe refMb
   have hsms_len : layout.messages.val ≤ ms.length := by have := roomMs; scalar_tac
-  have hsmb_len : layout.messages_bytes.val ≤ mb.length := by have := roomMb; scalar_tac
   obtain ⟨wI, rI⟩ :=
     (IpEffect.icmp_new_effect (ipMem R MB) arenas.messages arenas.message_bytes layout owed).mp icmpNew
   obtain ⟨backMs, hmutMs, hbackMs⟩ := hlaws.mutM arenas.messages ms refMs
@@ -124,7 +118,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       start_lt := by rw [rI.startEq, rI.countEq, hneed_msg]; exact hmsg_pos
       len_le := by rw [rI.lenEq]; simp
       arena_bound := by
-        rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes, ← hneed_mb]; scalar_tac
+        rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes]; scalar_tac
       size_le := by
         rw [rI.sizeEq, hneed_mbytes]
         exact Nat.le_trans hmb_hi (by simp [U32.max, U32.numBits])
@@ -134,7 +128,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
           bytes_ref := by rw [rI.bytesEq]; exact refMb
           message_room := by rw [rI.countEq, hsms1_len]; exact hsms_len
           byte_room := by
-            rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes, ← hneed_mb]; exact hsmb_len
+            rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes]; exact hsmb_len
           slots := fun _ hi => by simp at hi }⟩ }
   obtain ⟨wH, rH⟩ := (IpEffect.host_new_effect (ipMem R MB) cfg arenas.addresses4 arenas.addresses6
     arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) hostState).mp hostNew
@@ -174,7 +168,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   have cache6Eq := rH.pmtu6Fill; rw [slice6, fill6, Result.ok.injEq] at cache6Eq
   obtain ⟨r0, hnew0⟩ := reasm_new_spec (ipMem R MB) ⟨hlaws.lawSl, hlaws.lawRe⟩
     arenas.reassembly arenas.slots layout hneed_dm_le hneed_dm_mod ⟨sl, refSl, hssl_len⟩
-    ⟨re, refRe, by rw [hneed_sl, ← hneed_rb]; exact hsre_len⟩ (hostOf cfg [] [] [] [])
+    ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf cfg [] [] [] [])
   have hr0 : ip0.reasm = r0 := Result.ok_injective (reasmNew.symm.trans hnew0.ok_eq)
   obtain ⟨wC, rC⟩ := (IpEffect.configured_effect (ipMem R MB) ip0 ipCfg).mp hCfg
   have keptArena4 : ip0.host.pmtu4 = backP4 cache4Init := by

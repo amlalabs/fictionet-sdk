@@ -299,8 +299,8 @@ theorem ip_starts_net_default :
         slotBytesCall := by
           show reasm.slot_bytes 1464#usize = ok 1775#usize
           rw [hsb, hsb1775]
-        reassemblyBytesCall := hmul0
-        messagesBytesCall := hmulm
+        reassemblyBytesEq := CoreEffect.satMul_of_ok hmul0
+        messagesBytesEq := CoreEffect.satMul_of_ok hmulm
         addresses4Eq := rfl
         addresses6Eq := rfl
         routes4Eq := rfl
@@ -334,6 +334,9 @@ theorem ip_starts_net_default :
       (ip0.host.v4.length = 4 ∧ ip0.host.v4_len = 0#usize) ∧
       (ip0.host.v6.length = 4 ∧ ip0.host.v6_len = 0#usize) ∧
       ip0.host.link_mtu6 = 0#u32 ∧ ip0.host.address_limits = (4#usize, 4#usize) := by
+    have notMax : ∀ size : Usize, size.val ≤ 2560 → size ≠ core.num.Usize.MAX := by
+      rintro _ small rfl
+      scalar_tac
     have hfit : memory.Arenas.fit testMem hostArenas need = ok true := by
       rw [IpEffect.arenas_fit_effect]
       refine .fits (s4 := hostArenas.addresses4) (s6 := hostArenas.addresses6)
@@ -341,8 +344,10 @@ theorem ip_starts_net_default :
         (re := hostArenas.reassembly) (ms := hostArenas.messages) (mb := hostArenas.message_bytes)
         (p4 := hostArenas.path_mtu4) (p6 := hostArenas.path_mtu6)
         rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
-      all_goals (simp only [hostArenas, need, slOf, Slice.len, Slice.from_val,
-        List.length_replicate]; decide)
+      all_goals simp only [hostArenas, need, slOf, Slice.len, Slice.from_val, List.length_replicate]
+      all_goals first
+        | decide
+        | exact not_or.mpr ⟨notMax _ (by decide), by decide⟩
     have hicmp : ∃ owed, icmp.Icmp.new testMem hostArenas.messages hostArenas.message_bytes need = ok owed := by
       obtain ⟨q1, hq1, _⟩ := fill_exists icmp.Message.Insts.CoreCloneClone hostArenas.messages icmp.NO_MESSAGE (fun _ => rfl)
       have hspec : icmp.Icmp.new testMem hostArenas.messages hostArenas.message_bytes need ⦃ _ => True ⦄ := by

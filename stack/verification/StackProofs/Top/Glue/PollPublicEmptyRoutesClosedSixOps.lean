@@ -108,11 +108,7 @@ theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.D
   have hNewRun := IpEffect.ip_new_to_run (ipMem R MB) _ limits (StackEffect.stackIpArenas R MB) (some ip0) hIpNew
   cases hNewRun with
   | @created layout _ _ _ _ _ hLayout _ _ hHostNew _ hHostEq _ _ _ _ =>
-    have hLay6 : layout.addresses6 = limits.addresses6 := by
-      unfold fictionet_layer_ip.memory.layout at hLayout
-      pop hLayout; pop hLayout; pop hLayout; pop hLayout; pop hLayout; pop hLayout
-      cases Library.ok_inj hLayout
-      rfl
+    have hLay6 : layout.addresses6 = limits.addresses6 := (IpLayerTop.layout_of hLayout).addresses6
     obtain ⟨_, rH⟩ := (IpEffect.host_new_effect _ _ _ _ _ _ _ _ _).mp hHostNew
     have hSixZero : s.stack.ip.host.six.len = 0#usize := by
       rw [hIpEq]; dsimp only

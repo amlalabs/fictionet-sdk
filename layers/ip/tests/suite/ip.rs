@@ -1535,6 +1535,49 @@ fn the_configured_constructor_refuses_no_reassembly_slot() {
     ));
 }
 
+/// Whether `Ip::new` refuses `limits` with arenas for [`fits`].
+fn refused(limits: &Limits) -> bool {
+    Ip::new(Config::new(1500), limits, heap(&fits(1500))).is_none()
+}
+
+/// A reassembly arena past `usize::MAX` octets has a layout of `usize::MAX`
+/// octets, and no layer is made with such limits.
+#[test]
+fn slots_whose_octets_do_not_fit_a_usize_are_refused() {
+    let limits = Limits {
+        slots: usize::MAX / 1000,
+        ..fits(1500)
+    };
+    assert_eq!(layout(&limits).reassembly_bytes, usize::MAX);
+    assert!(refused(&limits));
+}
+
+/// An ICMP message arena past `usize::MAX` octets has a layout of
+/// `usize::MAX` octets, and no layer is made with such limits.
+#[test]
+fn messages_whose_octets_do_not_fit_a_usize_are_refused() {
+    let limits = Limits {
+        messages: usize::MAX / 2,
+        ..fits(1500)
+    };
+    assert_eq!(layout(&limits).messages_bytes, usize::MAX);
+    assert!(refused(&limits));
+}
+
+/// 65,535 divides `usize::MAX`, so these messages take exactly that many
+/// octets.
+#[test]
+fn messages_of_exactly_usize_max_octets_are_refused() {
+    let limits = Limits {
+        messages: usize::MAX / 65_535,
+        message_bytes: 65_535,
+        ..fits(1500)
+    };
+    assert_eq!(limits.messages * limits.message_bytes, usize::MAX);
+    assert_eq!(layout(&limits).messages_bytes, usize::MAX);
+    assert!(refused(&limits));
+}
+
 #[test]
 fn arenas_smaller_than_the_layout_are_refused() {
     let limits = Limits {

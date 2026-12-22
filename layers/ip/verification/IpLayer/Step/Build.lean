@@ -8,6 +8,7 @@ import IpLayer.Effect.IcmpNew
 import IpLayer.Effect.Configured
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.ArenasFit
+import IpLayer.Lemmas.LayoutFits
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Effect.Held6
 import IpLayer.Inv.SixBuild
@@ -148,14 +149,8 @@ theorem ip_build_spec
   have hneed_sl : layout.slots = limits.slots := lay.slotsEq
   have hneed_msg : layout.messages = limits.messages := lay.messagesEq
   have hneed_mbytes : layout.message_bytes = limits.message_bytes := lay.messageBytesEq
-  have hneed_mb : layout.messages_bytes.val = limits.messages.val * limits.message_bytes.val :=
-    usize_mul_ok_val lay.messagesBytesCall
   have hneed_dm_le : layout.data_max.val ≤ 65472 := lay.data_max_le
   have hneed_dm_mod : layout.data_max.val % 8 = 0 := lay.data_max_aligned
-  have hneed_rb : layout.reassembly_bytes.val = limits.slots.val * slotBytesNat layout.data_max.val := by
-    obtain ⟨sb, hsb, hsbv⟩ := slot_bytes_spec layout.data_max hneed_dm_le
-    rw [lay.slotBytesCall, Result.ok.injEq] at hsb
-    rw [usize_mul_ok_val lay.reassemblyBytesCall, hsb, hsbv]
   -- The addresses are valid
   obtain ⟨b1, hb1_ok, hb1_spec⟩ := ok_of_spec (addrs_valid_spec mem addrs4 addrs6)
   rw [addrsValid, Result.ok.injEq] at hb1_ok
@@ -179,9 +174,8 @@ theorem ip_build_spec
   | @fits s4 s6 _ _ sl re ms mb cache4 cache6 ref4 _ ref6 _ _ _ _ _ refSl roomSl refRe roomRe refMs roomMs refMb
       roomMb refCache4 roomCache4 refCache6 roomCache6 =>
   have hssl_len : layout.slots.val ≤ sl.length := by have := roomSl; scalar_tac
-  have hsre_len : layout.reassembly_bytes.val ≤ re.length := by have := roomRe; scalar_tac
+  obtain ⟨hsre_len, hsmb_len⟩ := IpLayerLayoutFits.layout_fits checks.layoutCall fit refRe refMb
   have hsms_len : layout.messages.val ≤ ms.length := by have := roomMs; scalar_tac
-  have hsmb_len : layout.messages_bytes.val ≤ mb.length := by have := roomMb; scalar_tac
   -- The ICMP ring owes nothing
   obtain ⟨wI, rI⟩ :=
     (IpEffect.icmp_new_effect mem arenas.messages arenas.message_bytes layout owed).mp icmpNew
@@ -198,7 +192,7 @@ theorem ip_build_spec
       start_lt := by rw [rI.startEq, rI.countEq, hneed_msg]; exact hmsg_pos
       len_le := by rw [rI.lenEq]; simp
       arena_bound := by
-        rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes, ← hneed_mb]; scalar_tac
+        rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes]; scalar_tac
       size_le := by
         rw [rI.sizeEq, hneed_mbytes]
         have h32 : 65535 ≤ U32.max := by simp [U32.max, U32.numBits]
@@ -209,7 +203,7 @@ theorem ip_build_spec
           bytes_ref := by rw [rI.bytesEq]; exact refMb
           message_room := by rw [rI.countEq, hsms1_len]; exact hsms_len
           byte_room := by
-            rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes, ← hneed_mb]; exact hsmb_len
+            rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes]; exact hsmb_len
           slots := fun _ hi => by simp at hi }⟩ }
   -- The host starts with no address, route or group
   obtain ⟨wH, rH⟩ := (IpEffect.host_new_effect mem config arenas.addresses4 arenas.addresses6
@@ -417,7 +411,7 @@ theorem ip_build_spec
   -- The reassembly table holds nothing
   obtain ⟨r0, hnew0⟩ := reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩ arenas.reassembly arenas.slots
     layout hneed_dm_le hneed_dm_mod ⟨sl, refSl, hssl_len⟩
-    ⟨re, refRe, by rw [hneed_sl, ← hneed_rb]; exact hsre_len⟩ (hostOf config addrs4.val addrs6.val g4' g6')
+    ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf config addrs4.val addrs6.val g4' g6')
   have hr0 : ip0.reasm = r0 := by
     have hcall := reasmNew.symm.trans hnew0.ok_eq
     rw [Result.ok.injEq] at hcall; exact hcall

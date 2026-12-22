@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLifecycleApps
 import StackProofs.Lemmas.IpLayerWitness
 import StackProofs.Lemmas.IpLayerNew
 import StackProofs.Effect.Stack.New
+import IpLayer.Top.Layout
 
 /-! # Standard-arena constructors, handle reuse, negative checks, and README-server TCP lifecycle
 
@@ -180,60 +181,9 @@ theorem small_arena_1024_ip_layer_none :
     obtain ⟨s, hs, hsv⟩ := TcpLayerAcceptable.ok_of_spec
       (UScalar.add_spec (x := 112#usize) (y := 20#usize) (by scalar_tac))
     rw [hs]; congr 1; scalar_tac
-  have hcap : IpEffect.cappedDataMax limits = 112#usize := by
-    unfold IpEffect.cappedDataMax
-    rw [IpEffect.reasm_DATA_MAX_eq]
-    simp only [limits, show ¬ ((112#usize : Usize) > 65472#usize) by decide, ↓reduceIte]
-  have hdiv : (112#usize / 8#usize : Result Usize) = ok 14#usize := by
-    obtain ⟨q, hq, hqv⟩ := TcpLayerAcceptable.ok_of_spec
-      (Usize.div_spec (x := 112#usize) (y := 8#usize) (by decide))
-    rw [hq]; congr 1; scalar_tac
-  have hmul8 : (14#usize * 8#usize : Result Usize) = ok 112#usize := by
-    obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec
-      (Usize.mul_spec (x := 14#usize) (y := 8#usize) (by scalar_tac))
-    rw [hm]; congr 1; scalar_tac
-  have hceil : core.num.Usize.div_ceil 112#usize 8#usize = ok 14#usize := by
-    obtain ⟨dc, hdc, hlo, hhi⟩ := TcpLayerAcceptable.ok_of_spec
-      (core.num.Usize.div_ceil.spec_bounds 112#usize 8#usize (by scalar_tac))
-    have h112 : (112#usize : Usize).val = 112 := rfl
-    have h8 : (8#usize : Usize).val = 8 := rfl
-    rw [h112, h8] at hlo hhi
-    have hdc_eq : dc = 14#usize := by scalar_tac
-    rw [← hdc_eq]; exact hdc
-  have hslot : fictionet_layer_ip.reasm.slot_bytes 112#usize = ok 254#usize := by
-    unfold fictionet_layer_ip.reasm.slot_bytes fictionet_layer_ip.reasm.HEAD
-    have h1 : (128#usize + 112#usize : Result Usize) = ok 240#usize := by
-      obtain ⟨s, hs, hsv⟩ := TcpLayerAcceptable.ok_of_spec
-        (UScalar.add_spec (x := 128#usize) (y := 112#usize) (by scalar_tac))
-      rw [hs]; congr 1; scalar_tac
-    have h2 : (240#usize + 14#usize : Result Usize) = ok 254#usize := by
-      obtain ⟨s, hs, hsv⟩ := TcpLayerAcceptable.ok_of_spec
-        (UScalar.add_spec (x := 240#usize) (y := 14#usize) (by scalar_tac))
-      rw [hs]; congr 1; scalar_tac
-    rw [h1, Std.bind_ok, hceil, Std.bind_ok, h2]
-  have hrb : (limits.slots * 254#usize : Result Usize) = ok 1016#usize := by
-    simp only [limits, hS]
-    obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec
-      (Usize.mul_spec (x := 4#usize) (y := 254#usize) (by scalar_tac))
-    rw [hm]; congr 1; scalar_tac
-  have hmb : (limits.messages * limits.message_bytes : Result Usize) = ok 1024#usize := by
-    simp only [limits, hQ]
-    obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec
-      (Usize.mul_spec (x := 4#usize) (y := 256#usize) (by scalar_tac))
-    rw [hm]; congr 1; scalar_tac
-  let layout : fictionet_layer_ip.memory.Layout :=
-    { addresses4 := limits.addresses4, addresses6 := limits.addresses6,
-      routes4 := limits.routes4, routes6 := limits.routes6, slots := limits.slots,
-      data_max := 112#usize, reassembly_bytes := 1016#usize,
-      messages := limits.messages, message_bytes := limits.message_bytes,
-      messages_bytes := 1024#usize, path_mtu_entries := limits.path_mtu_entries }
-  have hlay : fictionet_layer_ip.memory.layout limits = ok layout := by
-    rw [IpEffect.layout_effect]
-    exact ⟨{ eighths := 14#usize, slotBytes := 254#usize },
-      { eighthsCall := by rw [hcap]; exact hdiv, dataMaxCall := hmul8, slotBytesCall := hslot,
-        reassemblyBytesCall := hrb, messagesBytesCall := hmb, addresses4Eq := rfl,
-        addresses6Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, slotsEq := rfl,
-        messagesEq := rfl, messageBytesEq := rfl, pathMtuEntriesEq := rfl }⟩
+  obtain ⟨layout, hlay, laid⟩ := IpLayerTop.layout_answers limits
+  have hdata : layout.data_max = 112#usize := UScalar.eq_of_val_eq (by
+    rw [laid.data_max]; simp [limits])
   have hInvalid : fictionet_layer_ip.memory.limits_valid limits 132#usize = ok false := by
     unfold fictionet_layer_ip.memory.limits_valid fictionet_layer_ip.memory.reassembles
     obtain ⟨half, hhalf, hhalfv⟩ := TcpLayerAcceptable.ok_of_spec
@@ -263,8 +213,7 @@ theorem small_arena_1024_ip_layer_none :
       · exact (by decide : ¬ (256#usize : Usize) < 132#usize) (of_decide_eq_true h1)
       · exact (by decide : ¬ (256#usize : Usize) > 65535#usize) (of_decide_eq_true h2))]
     rw [hlay, Std.bind_ok]
-    dsimp only [layout]
-    rw [hHdr, hAdd, Std.bind_ok, hEmtu, Std.bind_ok, hLimS]
+    rw [hdata, hHdr, hAdd, Std.bind_ok, hEmtu, Std.bind_ok, hLimS]
     obtain ⟨d6, hd6, -⟩ := IpLayerReassembles.data6_val 132#usize
     rw [hd6, Std.bind_ok]
     simp

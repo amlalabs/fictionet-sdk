@@ -1,5 +1,6 @@
 import FictionetLayerIp
 import CodecMeaning
+import CoreProofs.Effect.Sizes.SatMulUsize
 
 /-! # `memory::layout`, the one place proofs read it
 
@@ -8,7 +9,7 @@ is the configured one, at most `reasm::DATA_MAX` (`cappedDataMax`), rounded
 down to a multiple of 8; the reassembly arena holds that many slots of
 `reasm::slot_bytes` octets each, and the ICMP byte arena that many messages
 of the configured size. The address, route, slot and message counts pass
-through. A product that overflows fails the call.
+through. A product that does not fit is `usize::MAX`.
 
 `layout_effect` states a run as `LayoutRun`, with the values it computes on
 the way in `LayoutWitness`. It is the only proof that unfolds
@@ -49,8 +50,8 @@ structure LayoutRun (limits : memory.Limits) (out : memory.Layout) (w : LayoutWi
   eighthsCall : cappedDataMax limits / 8#usize = ok w.eighths
   dataMaxCall : w.eighths * 8#usize = ok out.data_max
   slotBytesCall : reasm.slot_bytes out.data_max = ok w.slotBytes
-  reassemblyBytesCall : limits.slots * w.slotBytes = ok out.reassembly_bytes
-  messagesBytesCall : limits.messages * limits.message_bytes = ok out.messages_bytes
+  reassemblyBytesEq : out.reassembly_bytes = CoreEffect.satMul limits.slots w.slotBytes
+  messagesBytesEq : out.messages_bytes = CoreEffect.satMul limits.messages limits.message_bytes
   addresses4Eq : out.addresses4 = limits.addresses4
   addresses6Eq : out.addresses6 = limits.addresses6
   routes4Eq : out.routes4 = limits.routes4
@@ -73,15 +74,14 @@ theorem layout_to_run (limits : memory.Limits) (out : memory.Layout)
   obtain ⟨eighths, heighths, h⟩ := CodecMeaning.bind_eq_ok h
   obtain ⟨dataMax, hdataMax, h⟩ := CodecMeaning.bind_eq_ok h
   obtain ⟨slotBytes, hslotBytes, h⟩ := CodecMeaning.bind_eq_ok h
-  obtain ⟨reassemblyBytes, hreassemblyBytes, h⟩ := CodecMeaning.bind_eq_ok h
-  obtain ⟨messagesBytes, hmessagesBytes, h⟩ := CodecMeaning.bind_eq_ok h
+  simp only [CoreEffect.sat_mul_usize_eq, Std.bind_ok] at h
   obtain rfl := Result.ok_injective h
   exact ⟨{ eighths, slotBytes },
     { eighthsCall := heighths
       dataMaxCall := hdataMax
       slotBytesCall := hslotBytes
-      reassemblyBytesCall := hreassemblyBytes
-      messagesBytesCall := hmessagesBytes
+      reassemblyBytesEq := rfl
+      messagesBytesEq := rfl
       addresses4Eq := rfl
       addresses6Eq := rfl
       routes4Eq := rfl
@@ -95,15 +95,15 @@ theorem layout_of_run (limits : memory.Limits) (out : memory.Layout) {w : Layout
     (r : LayoutRun limits out w) : memory.layout limits = ok out := by
   unfold memory.layout
   rw [capped_ok, Std.bind_ok, r.eighthsCall, Std.bind_ok, r.dataMaxCall, Std.bind_ok,
-    r.slotBytesCall, Std.bind_ok, r.reassemblyBytesCall, Std.bind_ok, r.messagesBytesCall,
-    Std.bind_ok]
+    r.slotBytesCall, Std.bind_ok, CoreEffect.sat_mul_usize_eq, Std.bind_ok,
+    CoreEffect.sat_mul_usize_eq, Std.bind_ok]
   cases out
   have h1 := r.addresses4Eq; have h2 := r.addresses6Eq; have h3 := r.routes4Eq
   have h4 := r.routes6Eq; have h5 := r.slotsEq; have h6 := r.messagesEq
-  have h7 := r.messageBytesEq
+  have h7 := r.messageBytesEq; have h8 := r.reassemblyBytesEq; have h9 := r.messagesBytesEq
   have pathMtuEntries := r.pathMtuEntriesEq
-  dsimp only at h1 h2 h3 h4 h5 h6 h7 pathMtuEntries
-  subst h1 h2 h3 h4 h5 h6 h7 pathMtuEntries
+  dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 pathMtuEntries
+  subst h1 h2 h3 h4 h5 h6 h7 h8 h9 pathMtuEntries
   rfl
 
 /-- Characterization of `memory::layout` in terms of `LayoutRun`. -/

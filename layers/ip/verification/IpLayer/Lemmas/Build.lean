@@ -5,7 +5,7 @@ import IpLayer.Effect.Build
 
 /-! # IP layer initialization (`Ip.build`) and initial recoverability
 
-This file: `initialWholeState`, `initialWholeState_initial`, `usize_add_ok_val`, `usize_mul_ok_val`,
+This file: `initialWholeState`, `initialWholeState_initial`, `usize_add_ok_val`,
 `mem_of_any_eq`, and what a run of each of `Ip.build`'s four install loops gives (`build_add4_post`,
 `build_add6_post`, `build_group4_post`, `build_group6_post`), read from its effect relation. -/
 
@@ -49,13 +49,6 @@ theorem initialWholeState_initial {slots ring : Nat} {pmtu4 pmtu6 : Nat} {arenaD
 theorem usize_add_ok_val {x y z : Usize} (h : x + y = ok z) : z.val = x.val + y.val := by
   change UScalar.add x y = ok z at h
   unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at h
-  split_ifs at h
-  · simp [Result.ofOption] at h; rw [← h]; simp
-  · simp [Result.ofOption] at h
-
-theorem usize_mul_ok_val {x y z : Usize} (h : x * y = ok z) : z.val = x.val * y.val := by
-  change UScalar.mul x y = ok z at h
-  unfold UScalar.mul UScalar.tryMk UScalar.tryMkOpt at h
   split_ifs at h
   · simp [Result.ofOption] at h; rw [← h]; simp
   · simp [Result.ofOption] at h

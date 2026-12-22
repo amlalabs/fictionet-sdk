@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 import StackProofs.Top.Glue.PollNativeSixFitOps
 import StackProofs.Lemmas.IpLimits
 import StackProofs.Effect.SetLoopback
+import IpLayer.Top.Layout
 
 /-! # A configuration leaves IP's limits on addresses, and the constructor sets both to 4
 
@@ -210,10 +211,7 @@ theorem iface_new_address_limits {D : Type} {driver : device.Device D} {address 
           pop asked; pop asked
           unfold memory.Limits.new at asked
           cases Library.ok_inj asked
-          unfold memory.layout at laid
-          iterate 6 pop laid
-          cases Library.ok_inj laid
-          rw [held]
+          rw [held, (IpLayerTop.layout_of laid).addresses4, (IpLayerTop.layout_of laid).addresses6]
           unfold ADDRESSES
           rfl
 

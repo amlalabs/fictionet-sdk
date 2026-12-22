@@ -10,6 +10,8 @@
 //! them until the datagram is whole; an ICMP message IP owes is written
 //! once, into its place, because IP keeps it until it is sent.
 
+use fictionet_core::sat_mul_usize;
+
 use crate::icmp::Message;
 use crate::reasm::{DATA_MAX, HEAD, Slot, slot_bytes};
 use crate::routes::{ROUTES, Route4, Route6};
@@ -121,8 +123,11 @@ pub struct Layout {
     pub path_mtu_entries: (usize, usize),
 }
 
-/// What `limits` need. The data of a slot is a whole number of eight-octet
-/// blocks (RFC 791 section 3.2), and no more than [`DATA_MAX`].
+/// What `limits` need.
+///
+/// The data of a slot is a whole number of eight-octet blocks (RFC 791
+/// section 3.2), and no more than [`DATA_MAX`]. The octets of an arena that
+/// do not fit a `usize` are `usize::MAX`, which [`Arenas::fit`] refuses.
 #[must_use]
 pub const fn layout(limits: &Limits) -> Layout {
     let capped = if limits.data_max > DATA_MAX {
@@ -138,10 +143,10 @@ pub const fn layout(limits: &Limits) -> Layout {
         routes6: limits.routes6,
         slots: limits.slots,
         data_max,
-        reassembly_bytes: limits.slots * slot_bytes(data_max),
+        reassembly_bytes: sat_mul_usize(limits.slots, slot_bytes(data_max)),
         messages: limits.messages,
         message_bytes: limits.message_bytes,
-        messages_bytes: limits.messages * limits.message_bytes,
+        messages_bytes: sat_mul_usize(limits.messages, limits.message_bytes),
         path_mtu_entries: limits.path_mtu_entries,
     }
 }
@@ -269,7 +274,8 @@ pub struct Arenas<M: Memory> {
 
 impl<M: Memory> Arenas<M> {
     /// Whether every arena has at least the places and octets `layout`
-    /// says.
+    /// says. Octets of `usize::MAX` are refused: they stand for a product
+    /// that does not fit a `usize`.
     #[must_use]
     pub fn fit(&self, layout: &Layout) -> bool {
         if self.addresses4.as_ref().len() < layout.addresses4 {
@@ -287,13 +293,17 @@ impl<M: Memory> Arenas<M> {
         if self.slots.as_ref().len() < layout.slots {
             return false;
         }
-        if self.reassembly.as_ref().len() < layout.reassembly_bytes {
+        if (layout.reassembly_bytes == usize::MAX)
+            | (self.reassembly.as_ref().len() < layout.reassembly_bytes)
+        {
             return false;
         }
         if self.messages.as_ref().len() < layout.messages {
             return false;
         }
-        if self.message_bytes.as_ref().len() < layout.messages_bytes {
+        if (layout.messages_bytes == usize::MAX)
+            | (self.message_bytes.as_ref().len() < layout.messages_bytes)
+        {
             return false;
         }
         if self.path_mtu4.as_ref().len() < layout.path_mtu_entries.0 {

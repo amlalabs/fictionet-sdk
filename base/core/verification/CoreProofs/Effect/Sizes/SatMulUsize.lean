@@ -33,6 +33,21 @@ def satMul (a b : Usize) : Usize :=
 theorem satMul_val (a b : Usize) : (satMul a b).val = min (a.val * b.val) Usize.max := by
   simp only [satMul, UScalar.ofNatCore_val_eq]
 
+/-- A product that fits is the saturated one. -/
+theorem satMul_of_ok {a b c : Usize} (h : a * b = ok c) : c = satMul a b := by
+  have product := Library.mul_val h
+  have top : c.val ≤ Usize.max := by scalar_tac
+  refine UScalar.eq_of_val_eq ?_
+  rw [satMul_val, ← product, Nat.min_eq_left top]
+
+/-- A saturated product other than `usize::MAX` is the product. -/
+theorem satMul_val_of_ne_max {a b : Usize} (h : satMul a b ≠ core.num.Usize.MAX) :
+    (satMul a b).val = a.val * b.val := by
+  have value := satMul_val a b
+  have top : (core.num.Usize.MAX : Usize).val = Usize.max := by scalar_tac
+  have below : (satMul a b).val ≠ Usize.max := fun e => h (UScalar.eq_of_val_eq (e.trans top.symm))
+  omega
+
 /-- The effect lemma of `sizes::sat_mul_usize`. -/
 theorem sat_mul_usize_eq (a b : Usize) : sizes.sat_mul_usize a b = ok (satMul a b) := by
   unfold sizes.sat_mul_usize
