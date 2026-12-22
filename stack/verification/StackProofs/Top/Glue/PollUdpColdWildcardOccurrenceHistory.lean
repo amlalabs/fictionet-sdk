@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 
-open Aeneas Aeneas.Std fictionet_core fictionet_layer_udp UdpLayerSim
+open Aeneas Aeneas.Std fictionet_core fictionet_layer_udp UdpLayerSim UdpLayerTop
 
 set_option autoImplicit false
 
