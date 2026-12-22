@@ -364,3 +364,44 @@ fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
         "assigned after its test"
     );
 }
+
+/// 127.0.0.1 and ::1 are not addresses of this host, so no socket is bound
+/// to one and no send names one: each call is refused, where Linux refuses
+/// the send to another host (net/ipv4/route.c,
+/// `ip_route_output_key_hash_rcu`: EINVAL). Nothing goes on the link (RFC
+/// 1122 3.2.1.3 (g)).
+#[test]
+fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
+    let own6 = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
+    let peer6 = IpEndpoint::new(IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2), REMOTE_PORT);
+    let lo4 = IpAddress::v4(127, 0, 0, 1);
+    let lo6 = IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 1);
+    for (lo, peer) in [(lo4, to_remote()), (lo6, peer6)] {
+        let (mut wire, _rx, tx) = Wire::new();
+        let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+            .limits(LIMITS)
+            .build(&mut wire, Instant::ZERO)
+            .unwrap();
+        net.set_ip_addrs(&[cidr(LOCAL), IpCidr::new(own6, 64).unwrap()])
+            .unwrap();
+        net.poll(Instant::ZERO, &mut wire);
+        tx.borrow_mut().clear();
+        assert_eq!(
+            net.bind_udp((lo, PORT)).err(),
+            Some(Error::NotLocal),
+            "a bind to {lo}"
+        );
+        let any = net.bind_udp(PORT).unwrap();
+        let from = UdpMetadata::new(peer, Some(lo));
+        assert_eq!(
+            net.udp_mut(&any).send_to(DATA, from),
+            Err(Error::Unaddressable),
+            "a send naming {lo}"
+        );
+        net.poll(Instant::from_millis(1), &mut wire);
+        assert!(tx.borrow().is_empty(), "nothing goes on the link");
+        net.udp_mut(&any).send_to(DATA, peer).unwrap();
+        net.poll(Instant::from_millis(2), &mut wire);
+        assert_eq!(tx.borrow().len(), 1, "control: the peer can be reached");
+    }
+}
