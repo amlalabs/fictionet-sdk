@@ -11,7 +11,6 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseNative
 import StackProofs.Top.Glue.PollNetTraceUdpRooms
 import StackProofs.Top.Glue.PollNetTraceUdpBindOrdinal
 import UdpLayer.Step.BindAt
-import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open fictionet_interface_datagrams_with_ports (BindOutcome BindRequest)
@@ -367,20 +366,19 @@ private theorem selectedBindItems_quiet (slot : Usize) (req : BindRequest) (answ
   intro item member
   rcases List.mem_pair.mp member with rfl | rfl <;> rfl
 
-/-- A host-only UDP bind appends only its call and answer. The returned model may update a source
-check but keeps the same accepted datagram at that index. The run copies no configuration, so the
-call shows no step of Link, none of IP, and of UDP none that copies the configuration. -/
-private theorem public_bind_socket_valid {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- A host-only UDP bind appends only its call and answer. The returned model
+may update a source check but keeps the same accepted datagram at that index. -/
+private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {next : p.UdpTable}
     (call : PublicCall p before (before.withUdp next)) (deviceCall : call.DeviceCalls []) (ipCall : call.IpSteps [])
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem}
-    (host : UdpHostItems items) (copies : UdpCopiesNothing run) {history : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry}
+    (host : UdpHostItems items) {history : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry}
     (runEq : history.ordinary = model.udp.ordinary ++ run)
     (logEq : history.log = model.udp.log ++ items.map (fun item => .model (PublicUdpHistoryItem.layerEvent item)))
     (udp : PublicUdpReached p { before.sockets with udp := next } { model with udp := history, accepted := accepted })
     (terminal : ∀ {past}, UdpEndsRead model.accepted model.ended past →
       UdpEndsRead accepted model.ended (past ++ items.map PublicUdpHistoryItem.layerEvent)) :
-    call.SocketSteps model := by
+    call.Steps model := by
   have grows : model.accepted.map (·.accepted) <+: accepted.map (·.accepted) := by
     obtain ⟨_, _, _, was⟩ := reached.udp.aligned
     obtain ⟨_, _, _, is_⟩ := udp.aligned
@@ -391,7 +389,6 @@ private theorem public_bind_socket_valid {p : PublicProfile} {before : p.State} 
     udpRan_seen_others (p := p) run items
   refine ⟨{ model with udp := history, accepted := accepted }, udpRanSeen run items,
     .stepless ?_ (noDevice ▸ deviceCall) ipCall rfl rfl rfl grows ?_ ?_ ?_ ?_,
-    linkSteps, ipSteps, (by rw [(udpRan_seen_udp (p := p) run items).1]; exact copies),
     ⟨{ reached.lower with }, reached.tcp, udp, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
@@ -428,16 +425,15 @@ private theorem public_bind_rooms {p : PublicProfile} {before after : p.UdpTable
   obtain ⟨row, beforeRow, made, boot⟩ := rooms es i entry readBefore member stands
   exact ⟨row, keep i row beforeRow made.srcPort, made, boot⟩
 
-/-- A public bind moves the exact returned socket table and records an entered bind even when the
-UDP layer refused the request. It shows no step of Link, none of IP, and of UDP none that copies the
-configuration. -/
-theorem PublicCall.bindUdp_socket_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- A public bind moves the exact returned socket table and records an entered
+bind even when the UDP layer refused the request. -/
+theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {endpoint : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.udp.BindError} {next : p.UdpTable}
     (ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok (answer, next)) :
     (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint answer next ran : PublicCall p before
-      (before.withUdp next)).SocketSteps model := by
+      (before.withUdp next)).Steps model := by
   cases udpSockets_checked_bind_of_run ran with
   | invalidHandle | missingRow | occupiedRow => exact .quiet rfl reached
   | checked slot row result final lookup read free layer =>
@@ -504,7 +500,7 @@ theorem PublicCall.bindUdp_socket_steps {p : PublicProfile} {before : p.State} {
       have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
           { before.sockets with udp := next } :=
         ⟨by rw [lookupLog]; exact logged, q', tagged, advanced⟩
-      exact public_bind_socket_valid reached call rfl rfl host (.pull _) (history := history) (accepted := model.accepted) rfl rfl
+      exact public_bind_valid reached call rfl rfl host (history := history) (accepted := model.accepted) rfl rfl
         ⟨rows'.carrier table aligned'.source_positions, ⟨q', tagged, advanced, aligned'⟩,
           ⟨owing, ledger, owed.kept slotReport⟩, rooms⟩
         (fun ended => ended.quiet quietItems)
@@ -519,10 +515,10 @@ theorem PublicCall.bindUdp_socket_steps {p : PublicProfile} {before : p.State} {
       have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
           { before.sockets with udp := next } :=
         ⟨logged', q', tagged, advanced⟩
-      exact public_bind_socket_valid reached call rfl rfl host (.pull _) (history := history) (accepted := accepted) rfl rfl
+      exact public_bind_valid reached call rfl rfl host (history := history) (accepted := accepted) rfl rfl
         ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms⟩
         (fun terminal => (frame terminal).2.2.2.2.2.1)
 
-#print axioms PublicCall.bindUdp_socket_steps
+#print axioms PublicCall.bindUdp_steps
 
 end StackGlue.Poll

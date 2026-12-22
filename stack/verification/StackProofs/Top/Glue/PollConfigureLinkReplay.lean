@@ -14,8 +14,6 @@ open LinkLayerState
 
 set_option autoImplicit false
 
-open LinkLayerForm
-
 namespace StackGlue.Poll
 
 /-- The IPv6 address requests of a Link history, with their times, in order. -/

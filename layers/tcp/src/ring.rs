@@ -5,7 +5,7 @@ use fictionet_codec::checksum::Internet;
 
 /// A ring of octets: `len` octets from `start`, wrapping at the storage's
 /// end. The storage `B` is the caller's (an array, a boxed slice).
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Ring<B> {
     /// The storage, its length the ring's capacity.
     pub(crate) storage: B,

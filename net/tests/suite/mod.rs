@@ -1,6 +1,5 @@
 mod any_ip;
 mod arp_wait_deferred;
-mod clone;
 mod configure;
 mod entropy;
 mod ethernet_jumbo;
@@ -28,7 +27,6 @@ mod udp_send_length;
 mod udp_services;
 mod udp_silent_drops;
 mod udp_smoltcp;
-mod udp_source_withdrawn;
 mod v6;
 mod v6_small_link;
 

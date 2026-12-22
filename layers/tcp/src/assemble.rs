@@ -43,7 +43,7 @@ impl Run {
 /// A table of runs, the first `len` rows, in order and apart. The storage
 /// `E` is the caller's (an array, a boxed slice); its length is the most
 /// runs the table holds.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Runs<E> {
     /// The storage, its length the table's capacity.
     pub(crate) rows: E,

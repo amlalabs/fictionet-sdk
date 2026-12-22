@@ -566,9 +566,6 @@ input_file layerUdpAcceptancePins where
 
 /-! ## `net/` -/
 
-@[default_target] lean_lib FictionetNet where
-  srcDir := "net/verification/generated"
-
 @[default_target] lean_lib net where
   srcDir := "net/verification"
   roots := #[`NetProofs]

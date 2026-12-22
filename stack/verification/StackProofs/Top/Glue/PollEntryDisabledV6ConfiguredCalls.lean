@@ -13,8 +13,6 @@ open LinkLayerState LinkLayerArp LinkLayerTop LinkLayerDisabledV6Eth
 
 set_option autoImplicit false
 
-open LinkLayerForm
-
 namespace StackGlue.Poll
 
 /-- Helper: lift `(_root_.Link.Calls.rfc _).At` across `List.map LinkConfigEv.normal`. -/

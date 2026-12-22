@@ -384,32 +384,6 @@ pub struct TcpSockets<TM: TcpMemory> {
     pub(crate) room_given: bool,
 }
 
-impl<TM: TcpMemory> Clone for TcpSockets<TM>
-where
-    Tcp<TM>: Clone,
-    TM::Entries: Clone,
-{
-    fn clone(&self) -> Self {
-        Self {
-            set: self.set,
-            host: self.host.clone(),
-            entries: self.entries.clone(),
-            count: self.count,
-            receive_bytes: self.receive_bytes,
-            send_bytes: self.send_bytes,
-            now: self.now,
-            due_at: self.due_at,
-            input: self.input,
-            touched: self.touched,
-            called: self.called,
-            reported: self.reported,
-            pending: self.pending,
-            epoch: self.epoch,
-            room_given: self.room_given,
-        }
-    }
-}
-
 impl<TM: TcpMemory> TcpSockets<TM> {
     pub(crate) const fn new(
         set: u32,

@@ -29,8 +29,6 @@ open StackEffect.Tx (linkMem ipMem)
 
 set_option autoImplicit false
 
-open LinkLayerForm
-
 namespace StackGlue.Poll
 
 /-- Evolving IPv6-capable Ethernet Link pack (`LinkConfigRel c₀`) and its

@@ -32,9 +32,8 @@ def socket.State.drive_reset
   then ok (false, self)
   else
     let b ← TcpSocketFacadeInst.is_closed tcp
-    let i ← TcpSocketFacadeInst.recv_ready tcp
-    if ((¬ (self.send.ended && (self.recv.sealed || self.notices.closing))) &&
-      b) && (i = 0#usize)
+    if (¬ (self.send.ended && (self.recv.sealed || self.notices.closing))) &&
+      b
     then
       let self1 ←
         socket.State.fail coreconvertAsRefBSliceU8Inst self { code := 1#u64 }

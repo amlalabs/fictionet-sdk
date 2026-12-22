@@ -322,7 +322,6 @@ pub(crate) const DEFERRED_ROWS: u8 = 0x01;
 pub(crate) const DEFERRED_OWED: u8 = 0x02;
 
 /// The host, its rows, and its queued control replies in the arenas `M` names.
-#[derive(Clone)]
 pub struct Tcp<M: Memory> {
     /// The rows.
     ///

@@ -31,7 +31,7 @@ and global `extract` premises from the public theorem:
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)
 open Machines Machines.Calls Machines.Storage
-open UdpLayerTop (RunWithConfig UdpConfiguredEvent UdpPullHistoryItem cfgWithLive projectUdpHistory)
+open UdpLayerTop (UdpPullHistoryItem projectUdpHistory)
 open UdpLayerSim (Cfg CfgOk sendFactsOf)
 open StackHeadlineJoin (ipUpRouted)
 open StackIpTold (ipLessonCall ipLessonAnswer)

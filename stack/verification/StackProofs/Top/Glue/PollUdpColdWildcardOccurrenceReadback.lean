@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceAlignment
 
-open Aeneas Aeneas.Std fictionet_core UdpLayerSim UdpLayerTop
+open Aeneas Aeneas.Std fictionet_core UdpLayerSim
 open fictionet_interface_datagrams (SendRefusal)
 
 set_option autoImplicit false

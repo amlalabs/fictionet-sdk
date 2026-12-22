@@ -127,7 +127,6 @@ fn install_routes<const R: usize, const MB: usize>(
 /// The IP layer's memory in a [`Stack`]: fixed-size arrays for every table
 /// and byte arena, requiring no heap allocation; `R` octets of reassembly
 /// arena and `MB` of ICMP messages, from the stack's configuration.
-#[derive(Clone)]
 pub struct IpArena<const R: usize, const MB: usize>;
 
 impl<const R: usize, const MB: usize> IpMemory for IpArena<R, MB> {
@@ -263,7 +262,6 @@ const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, addr
 /// The Aeneas-translatable core of a Fictionet network interface: link, IP,
 /// address/route configuration, fused RX/TX operations, and the single
 /// monotonic millisecond clock watermark.
-#[derive(Clone)]
 pub struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = STANDARD_MESSAGES> {
     /// Single monotonic millisecond clock watermark: every time entry clamps
     /// incoming timestamps to `max(raw_now_ms, last_now)`.

@@ -1052,7 +1052,6 @@ pub struct RecoveryExit {
 
 /// One connection, or a row of the host holding none or waiting for one.
 #[repr(C)]
-#[derive(Clone)]
 pub struct Conn<B, E> {
     /// Protocol state of the current incarnation.
     pub(crate) incarnation: Incarnation,

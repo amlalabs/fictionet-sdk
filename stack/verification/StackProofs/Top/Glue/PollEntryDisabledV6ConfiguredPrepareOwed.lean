@@ -12,8 +12,6 @@ open LinkLayerState LinkLayerArp LinkLayerTop LinkLayerDisabledV6Eth
 
 set_option autoImplicit false
 
-open LinkLayerForm
-
 namespace StackGlue.Poll
 
 /-- `MeetsRfc.prepare` postcondition shape for `DisabledV6EthConfigRel c₀`. -/

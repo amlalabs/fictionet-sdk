@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollNetTraceFrame
-import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 /-! # Calls that reach the UDP layer and queue, send and report nothing
 
@@ -72,9 +71,9 @@ theorem udpRan_host_items_below {items : List UdpPullHistoryItem} (host : UdpHos
 def UdpFinishNothing (items : List UdpPullHistoryItem) : Prop :=
   ∀ item ∈ items, (PublicUdpHistoryItem.layerEvent item).finish = none
 
-/-- The reached state after a call that adds `run` to the model and `items` at its boundary, and the
-receipt of any call that gave it and no device event. The list the call shows is named. -/
-theorem PublicReached.udpRanShown {next : p.UdpTable} (reached : PublicReached p before model)
+/-- The reached state after a call that adds `run` to the model and `items` at its
+boundary, and the receipt of any call that gave it and no device event. -/
+theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p before model)
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next)
@@ -88,8 +87,8 @@ theorem PublicReached.udpRanShown {next : p.UdpTable} (reached : PublicReached p
         (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries
         model.udp.lookups model.udp.refusal)
     (passes : UdpFinishNothing items := by intro _ here; cases here) :
-    ∃ after, (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
-        call.Valid p model after (udpRanSeen run items)) ∧ PublicReached p (before.withUdp next) after := by
+    ∃ after seen, (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
+        call.Valid p model after seen) ∧ PublicReached p (before.withUdp next) after := by
   let items' : PublicUdpLog := items.map fun item => .model (PublicUdpHistoryItem.layerEvent item)
   let history : PublicSourceHistory := { model.udp with
     ordinary := model.udp.ordinary ++ run, log := model.udp.log ++ items' }
@@ -112,7 +111,7 @@ theorem PublicReached.udpRanShown {next : p.UdpTable} (reached : PublicReached p
       { before.sockets with udp := next } := ⟨by rw [lookups]; exact logged, _, tagged₀, st₀'⟩
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     udpRan_seen_others (p := p) run items
-  refine ⟨{ model with udp := history }, fun call device ip =>
+  refine ⟨{ model with udp := history }, udpRanSeen run items, fun call device ip =>
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_,
     ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table aligned,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
@@ -136,18 +135,8 @@ theorem PublicReached.udpRanShown {next : p.UdpTable} (reached : PublicReached p
     · rw [linked.1, came_append, (udpRan_host_items_lifted host _ _ _ _ _ _).1, List.append_nil]
     · rw [linked.2, downs_append, (udpRan_host_items_lifted host _ _ _ _ _ _).2, List.append_nil]
 
-/-- A call that showed `udpRanSeen run items`, for a run that copies no configuration. -/
-theorem PublicCall.SocketSteps.ofUdpRan {state : p.State} {call : PublicCall p before state} {after : PublicModel p}
-    {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem}
-    (valid : call.Valid p model after (udpRanSeen run items)) (copies : UdpCopiesNothing run)
-    (there : PublicReached p state after) : call.SocketSteps model :=
-  ⟨after, _, valid, (udpRan_seen_others (p := p) run items).1, (udpRan_seen_others (p := p) run items).2.2.1,
-    by rw [(udpRan_seen_udp (p := p) run items).1]; exact copies, there⟩
-
-/-- A call on the UDP table that adds `run` to the model and `items` at its boundary. The run copies
-no configuration, so the call shows no step of Link, none of IP, and of UDP none that copies the
-configuration. -/
-theorem PublicCall.SocketSteps.udpRan {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
+/-- A call on the UDP table that adds `run` to the model and `items` at its boundary. -/
+theorem PublicCall.Steps.udpRan {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
@@ -162,13 +151,12 @@ theorem PublicCall.SocketSteps.udpRan {next : p.UdpTable} {call : PublicCall p b
         (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries
         model.udp.lookups model.udp.refusal)
     (passes : UdpFinishNothing items := by intro _ here; cases here)
-    (ip : call.IpSteps [] := by exact rfl) (copies : UdpCopiesNothing run := by exact .nil) :
-    call.SocketSteps model := by
-  obtain ⟨after, valid, there⟩ := PublicReached.udpRanShown reached host table rooms slot moved passes
-  exact .ofUdpRan (valid call device ip) copies there
+    (ip : call.IpSteps [] := by exact rfl) :
+    call.Steps model := by
+  obtain ⟨after, seen, valid, there⟩ := PublicReached.udpRan reached host table rooms slot moved passes
+  exact ⟨after, seen, valid call device ip, there⟩
 
-#print axioms PublicReached.udpRanShown
-#print axioms PublicCall.SocketSteps.ofUdpRan
-#print axioms PublicCall.SocketSteps.udpRan
+#print axioms PublicReached.udpRan
+#print axioms PublicCall.Steps.udpRan
 
 end StackGlue.Poll

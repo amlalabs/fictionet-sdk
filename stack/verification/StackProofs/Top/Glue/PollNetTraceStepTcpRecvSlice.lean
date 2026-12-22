@@ -19,7 +19,7 @@ theorem PublicCall.tcpRecvSlice_steps {p : PublicProfile} {before : p.State} {mo
       before (before.withTcp next)).Steps model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_recv_slice_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
     (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).2) ran
-  exact PublicCall.SocketSteps.steps (.tcpRan rfl reached done mtu)
+  exact .tcpRan rfl reached done mtu
 
 #print axioms PublicCall.tcpRecvSlice_steps
 

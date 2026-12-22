@@ -28,8 +28,6 @@ open Machines Machines.Calls Machines.Storage
 
 set_option autoImplicit false
 
-open LinkLayerForm
-
 namespace StackGlue.Poll
 
 section CombinedClockModel

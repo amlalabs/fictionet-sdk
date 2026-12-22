@@ -146,7 +146,7 @@ pub struct Delivery<P> {
 
 /// A packet with its due time, in its destination link's heap. `ordinal`
 /// is its place in the order the network took packets.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Due<P> {
     packet: P,
     source: usize,
@@ -169,7 +169,6 @@ impl<P> Before for Due<P> {
 
 /// Where one link keeps its packets: its rows, the first `scheduled` of
 /// them a heap of its packets.
-#[derive(Clone)]
 pub struct Lane<R> {
     rows: R,
     scheduled: usize,
@@ -207,29 +206,6 @@ pub struct Network<M: Memory> {
     taken: u64,
     delivered: u64,
     drops: Counts,
-}
-
-impl<M: Memory> Clone for Network<M>
-where
-    Config<M>: Clone,
-    M::Lanes: Clone,
-    M::Order: Clone,
-    M::Places: Clone,
-    M::Times: Clone,
-{
-    fn clone(&self) -> Self {
-        Self {
-            config: self.config.clone(),
-            lanes: self.lanes.clone(),
-            firsts: self.firsts.clone(),
-            at: self.at,
-            now: self.now,
-            held: self.held,
-            taken: self.taken,
-            delivered: self.delivered,
-            drops: self.drops,
-        }
-    }
 }
 
 /// The later of a due time and now.

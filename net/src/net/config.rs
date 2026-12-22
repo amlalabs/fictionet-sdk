@@ -3,6 +3,7 @@
 use fictionet_core::{CookieKey, IsnKey, PortSource, UdpPortSource};
 use fictionet_layer_link::Sources;
 
+use crate::iface::Config as InterfaceConfig;
 use crate::wire::HardwareAddress;
 
 /// A net's settings: its hardware address and secret entropy sources.
@@ -91,5 +92,18 @@ impl Config {
     pub const fn receive_limit(mut self, limit: usize) -> Self {
         self.receive_limit = limit;
         self
+    }
+
+    /// The interface's settings, and the UDP port source.
+    pub(crate) const fn interface(self) -> (InterfaceConfig, Option<UdpPortSource>) {
+        let config = InterfaceConfig {
+            hardware_addr: self.hardware,
+            receive_limit: self.receive_limit,
+            isn_key: self.isn_key,
+            cookie_key: self.cookie_key,
+            ports: self.ports,
+            link_sources: self.link,
+        };
+        (config, self.udp_ports)
     }
 }

@@ -36,7 +36,6 @@ pub const NO_MESSAGE: Message = Message {
 };
 
 /// The messages owed, in order, in the arenas `M` names.
-#[derive(Clone)]
 pub struct Icmp<M: Memory> {
     /// The messages, `len` from `start` round, first `count`.
     pub queue: M::Messages,

@@ -318,8 +318,8 @@ mod storage;
 mod view;
 
 use fictionet_stack::sockets::{
-    Endpoint, ListenEndpoint, Listening, SocketSet, TcpHandle, TcpMemory, TcpSockets, UdpHandle,
-    UdpMemory, UdpSockets, UdpTo,
+    Endpoint, ListenEndpoint, Listening, SocketSet, TcpHandle, TcpMemory, TcpSockets, UdpMemory,
+    UdpSockets, UdpTo,
 };
 
 pub use builder::Builder;
@@ -333,8 +333,8 @@ pub use limits::Limits;
 pub use view::{Listener, Tcp, Udp, UdpMetadata, UdpTable};
 
 use crate::iface::{
-    BorrowTcp, BorrowUdp, Config as InterfaceConfig, InterfaceOf, PollIngressSingleResult,
-    PollResult, Route, STANDARD_MESSAGES, STANDARD_REASSEMBLY, SetKeys, UdpPortSource,
+    BorrowTcp, BorrowUdp, InterfaceOf, PollIngressSingleResult, PollResult, Route,
+    STANDARD_MESSAGES, STANDARD_REASSEMBLY, UdpPortSource,
 };
 #[cfg(feature = "alloc")]
 use crate::iface::{OwnedTcp, OwnedUdp};
@@ -356,18 +356,6 @@ pub struct Net<
 > {
     iface: InterfaceOf<R, MB>,
     sockets: SocketSet<TM, UM>,
-}
-
-impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Clone for Net<TM, UM, R, MB>
-where
-    SocketSet<TM, UM>: Clone,
-{
-    fn clone(&self) -> Self {
-        Self {
-            iface: self.iface.clone(),
-            sockets: self.sockets.clone(),
-        }
-    }
 }
 
 /// A network on memory it owns: [`Builder::build`].
@@ -393,32 +381,22 @@ impl BorrowedNet<'_> {
     }
 }
 
-/// The interface of `config` on `device`, and the sockets' secrets,
+/// The interface of `config` on `device`, and the UDP port source,
 /// checked against `limits`.
 fn interface<D: Device + ?Sized, const R: usize, const MB: usize>(
     config: Config,
     limits: &Limits,
     device: &mut D,
     now: Instant,
-) -> Result<(InterfaceOf<R, MB>, SetKeys), Error> {
-    let udp_ports = match config.udp_ports {
+) -> Result<(InterfaceOf<R, MB>, UdpPortSource), Error> {
+    let (config, ports) = config.interface();
+    let ports = match ports {
         Some(p) => p,
         // No UDP socket draws a port.
         None if limits.udp.sockets == 0 => UdpPortSource::new([0; 32]),
         None => return Err(Error::NoUdpPorts),
     };
-    let keys = SetKeys {
-        isn: config.isn_key,
-        cookie: config.cookie_key,
-        udp_ports,
-    };
-    let config = InterfaceConfig {
-        hardware_addr: config.hardware,
-        receive_limit: config.receive_limit,
-        ports: config.ports,
-        link_sources: config.link,
-    };
-    Ok((InterfaceOf::new(config, device, now)?, keys))
+    Ok((InterfaceOf::new(config, device, now)?, ports))
 }
 
 /// The limited broadcast address a bootstrap send goes to, from 0.0.0.0.
@@ -623,9 +601,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// free again then.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn listen(&mut self, local: impl Into<IpListenEndpoint>) -> Result<TcpListener, Error> {
-        let local = local.into().into();
-        let (h, options) = self.new_tcp()?;
-        self.listen_row(h, local, options)
+        self.listen_with(local, |_| {})
     }
 
     /// The same as [`Self::listen`], its settings first changed by
@@ -640,105 +616,40 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         local: impl Into<IpListenEndpoint>,
         change: impl FnOnce(&mut TcpOptions),
     ) -> Result<TcpListener, Error> {
-        let local = local.into().into();
-        let (h, mut options) = self.new_tcp()?;
-        change(&mut options);
-        self.listen_row(h, local, options)
-    }
-
-    /// A free TCP row and the options it starts with.
-    fn new_tcp(&mut self) -> Result<(TcpHandle, TcpOptions), Error> {
+        let local: ListenEndpoint = local.into().into();
         let h = self.sockets.add_tcp()?;
-        match self.sockets.tcp().options(h) {
-            Ok(options) => Ok((h, options)),
+        let opened = match self.sockets.tcp().options(h) {
+            Ok(mut options) => {
+                change(&mut options);
+                self.listen_on(h, local, &options).map(|()| options)
+            }
+            Err(e) => Err(e.into()),
+        };
+        match opened {
+            Ok(options) => Ok(TcpListener {
+                listening: Listening {
+                    row: Some(h),
+                    local,
+                    options,
+                },
+            }),
             Err(e) => {
                 let _ = self.sockets.remove_tcp(h);
-                Err(e.into())
+                Err(e)
             }
         }
     }
 
-    /// Row `h`, just added, listening on `local` with `options`; free again
-    /// when it refuses them.
-    fn listen_row(
+    /// Puts the row `h` in LISTEN on `local` with `options`.
+    fn listen_on(
         &mut self,
         h: TcpHandle,
-        local: ListenEndpoint,
-        options: TcpOptions,
-    ) -> Result<TcpListener, Error> {
-        let tcp = self.sockets.tcp_mut();
-        let refused = match tcp.set_options(h, &options) {
-            Ok(()) => match tcp.listen(h, local) {
-                Ok(()) => {
-                    return Ok(TcpListener {
-                        listening: Listening {
-                            row: Some(h),
-                            local,
-                            options,
-                        },
-                    });
-                }
-                Err(e) => e.into(),
-            },
-            Err(e) => e.into(),
-        };
-        let _ = self.sockets.remove_tcp(h);
-        Err(refused)
-    }
-
-    /// Row `h`, just added, connecting to `remote` from `local` with
-    /// `options`; free again when it refuses them.
-    fn connect_row(
-        &mut self,
-        h: TcpHandle,
-        remote: Endpoint,
         local: ListenEndpoint,
         options: &TcpOptions,
-    ) -> Result<TcpStream, Error> {
+    ) -> Result<(), Error> {
         let tcp = self.sockets.tcp_mut();
-        let refused = match tcp.set_options(h, options) {
-            Ok(()) => match tcp.connect(h, self.iface.context(), remote, local) {
-                Ok(()) => return Ok(TcpStream { h }),
-                Err(e) => e.into(),
-            },
-            Err(e) => e.into(),
-        };
-        let _ = self.sockets.remove_tcp(h);
-        Err(refused)
-    }
-
-    /// A free UDP row and the options it starts with, the sockets first
-    /// told of the interface's addresses.
-    fn new_udp(&mut self) -> Result<(UdpHandle, UdpOptions), Error> {
-        self.iface.core().sync_sockets(&mut self.sockets);
-        let h = self.sockets.add_udp()?;
-        match self.sockets.udp().options(h) {
-            Ok(options) => Ok((h, options)),
-            Err(e) => {
-                let _ = self.sockets.remove_udp(h);
-                Err(e.into())
-            }
-        }
-    }
-
-    /// Row `h`, just added, bound to `local` with `options`; free again
-    /// when it refuses them.
-    fn bind_row(
-        &mut self,
-        h: UdpHandle,
-        local: ListenEndpoint,
-        options: UdpOptions,
-    ) -> Result<UdpSocket, Error> {
-        let udp = self.sockets.udp_mut();
-        let refused = match udp.set_options(h, &options) {
-            Ok(()) => match udp.bind(h, local) {
-                Ok(()) => return Ok(UdpSocket { h }),
-                Err(e) => e.into(),
-            },
-            Err(e) => e.into(),
-        };
-        let _ = self.sockets.remove_udp(h);
-        Err(refused)
+        tcp.set_options(h, options)?;
+        Ok(tcp.listen(h, local)?)
     }
 
     /// A TCP connection to `remote`, from `local` (a port; 0 takes an
@@ -756,10 +667,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         remote: impl Into<IpEndpoint>,
         local: impl Into<IpListenEndpoint>,
     ) -> Result<TcpStream, Error> {
-        let remote = remote.into().into();
-        let local = local.into().into();
-        let (h, options) = self.new_tcp()?;
-        self.connect_row(h, remote, local, &options)
+        self.connect_with(remote, local, |_| {})
     }
 
     /// The same as [`Self::connect`], its settings first changed by
@@ -776,11 +684,29 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         local: impl Into<IpListenEndpoint>,
         change: impl FnOnce(&mut TcpOptions),
     ) -> Result<TcpStream, Error> {
-        let remote = remote.into().into();
-        let local = local.into().into();
-        let (h, mut options) = self.new_tcp()?;
-        change(&mut options);
-        self.connect_row(h, remote, local, &options)
+        let remote: Endpoint = remote.into().into();
+        let local: ListenEndpoint = local.into().into();
+        let h = self.sockets.add_tcp()?;
+        let opened = match self.sockets.tcp().options(h) {
+            Ok(mut options) => {
+                change(&mut options);
+                let tcp = self.sockets.tcp_mut();
+                match tcp.set_options(h, &options) {
+                    Ok(()) => tcp
+                        .connect(h, self.iface.context(), remote, local)
+                        .map_err(Error::from),
+                    Err(e) => Err(e.into()),
+                }
+            }
+            Err(e) => Err(e.into()),
+        };
+        match opened {
+            Ok(()) => Ok(TcpStream { h }),
+            Err(e) => {
+                let _ = self.sockets.remove_tcp(h);
+                Err(e)
+            }
+        }
     }
 
     /// A UDP socket bound to `local`: a port, `(address, port)` or an
@@ -796,9 +722,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// free; the row is free again then.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn bind_udp(&mut self, local: impl Into<IpListenEndpoint>) -> Result<UdpSocket, Error> {
-        let local = local.into().into();
-        let (h, options) = self.new_udp()?;
-        self.bind_row(h, local, options)
+        self.bind_udp_with(local, |_| {})
     }
 
     /// The same as [`Self::bind_udp`], its settings first changed by
@@ -813,10 +737,27 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         local: impl Into<IpListenEndpoint>,
         change: impl FnOnce(&mut UdpOptions),
     ) -> Result<UdpSocket, Error> {
-        let local = local.into().into();
-        let (h, mut options) = self.new_udp()?;
-        change(&mut options);
-        self.bind_row(h, local, options)
+        let local: ListenEndpoint = local.into().into();
+        self.iface.core().sync_sockets(&mut self.sockets);
+        let h = self.sockets.add_udp()?;
+        let udp = self.sockets.udp_mut();
+        let opened = match udp.options(h) {
+            Ok(mut options) => {
+                change(&mut options);
+                match udp.set_options(h, &options) {
+                    Ok(()) => udp.bind(h, local).map_err(Error::from),
+                    Err(e) => Err(e.into()),
+                }
+            }
+            Err(e) => Err(e.into()),
+        };
+        match opened {
+            Ok(()) => Ok(UdpSocket { h }),
+            Err(e) => {
+                let _ = self.sockets.remove_udp(h);
+                Err(e)
+            }
+        }
     }
 
     /// The connection the listener took, once its handshake is done.
@@ -845,20 +786,14 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// `InvalidHandle`.
     #[inline]
     pub const fn tcp(&self, stream: &TcpStream) -> Tcp<&TcpSockets<TM>> {
-        Tcp {
-            table: self.sockets.tcp(),
-            h: stream.h,
-        }
+        Tcp::new(self.sockets.tcp(), stream.h)
     }
 
     /// The connection `stream`, for every call: the reads of
     /// [`Self::tcp`], and sends, receives, settings and shutdown.
     #[inline]
     pub const fn tcp_mut(&mut self, stream: &TcpStream) -> Tcp<&mut TcpSockets<TM>> {
-        Tcp {
-            table: self.sockets.tcp_mut(),
-            h: stream.h,
-        }
+        Tcp::new(self.sockets.tcp_mut(), stream.h)
     }
 
     /// The UDP socket `socket`, a [`UdpSocket`] or a [`BootstrapSocket`],
@@ -866,10 +801,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// refuses a stale handle with `InvalidHandle`.
     #[inline]
     pub fn udp(&self, socket: &impl BoundUdp) -> Udp<&UdpSockets<UM>> {
-        Udp {
-            table: self.sockets.udp(),
-            h: socket.handle(Here(())),
-        }
+        Udp::new(self.sockets.udp(), socket.handle(Here(())))
     }
 
     /// The UDP socket `socket`, for every call: the reads of [`Self::udp`],
@@ -880,10 +812,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
             sockets: self.sockets.udp_mut(),
             stack: self.iface.core().stack(),
         };
-        Udp {
-            table,
-            h: socket.handle(Here(())),
-        }
+        Udp::new(table, socket.handle(Here(())))
     }
 
     /// The listener `listener`, to read: the status of the row it listens
@@ -893,10 +822,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         &'a self,
         listener: &'a TcpListener,
     ) -> Listener<&'a TcpListener, &'a TcpSockets<TM>> {
-        Listener {
-            handle: listener,
-            table: self.sockets.tcp(),
-        }
+        Listener::new(listener, self.sockets.tcp())
     }
 
     /// The listener `listener`, for every call: the reads of
@@ -906,10 +832,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         &'a mut self,
         listener: &'a mut TcpListener,
     ) -> Listener<&'a mut TcpListener, &'a mut TcpSockets<TM>> {
-        Listener {
-            handle: listener,
-            table: self.sockets.tcp_mut(),
-        }
+        Listener::new(listener, self.sockets.tcp_mut())
     }
 
     /// Closes the socket and gives its handle up. A stream closes
@@ -1028,7 +951,15 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         len: usize,
         fill: impl FnOnce(&mut [u8]) -> Option<R2>,
     ) -> Result<Option<R2>, Error> {
-        let (udp, stack) = (self.sockets.udp_mut(), self.iface.core().stack());
-        view::udp_send_with(udp, stack, socket.h, len, &broadcast(port), fill)
+        let udp = self.sockets.udp_mut();
+        let stack = self.iface.core().stack();
+        let room = udp.send_room(stack, socket.h, len, &broadcast(port))?;
+        match fill(room) {
+            Some(r) => {
+                udp.send_written(socket.h)?;
+                Ok(Some(r))
+            }
+            None => Ok(None),
+        }
     }
 }

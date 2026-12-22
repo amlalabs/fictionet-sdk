@@ -14,8 +14,6 @@ open LinkLayerState LinkLayerArp LinkLayerTop LinkLayerDisabledV6Eth
 
 set_option autoImplicit false
 
-open LinkLayerForm
-
 namespace StackGlue.Poll
 
 private theorem destination_slot_v4_withMtu_cfg (mtu : U32) (s : ArrayLink) (a : Std.Array U8 4#usize) :

@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinals
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpLedger
 import StackProofs.Top.Glue.PollNetTraceUdpSendMade
-import StackProofs.Top.Glue.PollUdpCopiesNothing
 
 /-! # One accepted datagram on a reached UDP history
 
@@ -92,10 +91,9 @@ private theorem checks_pushed {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {
     exact checks _ row w.read
   · exact checks i sock ((w.other i here).symm.trans read)
 
-/-- The datagram `m` of the send `s` was queued last on its row. Its check may be out of date: then
-it is queued as a late one, which says nothing of the host. The run it adds copies no configuration.
--/
-theorem PublicSourceState.pushed_copies_nothing {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+/-- The datagram `m` of the send `s` was queued last on its row. Its check may be out
+of date: then it is queued as a late one, which says nothing of the host. -/
+theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {n : Usize} {u u' : Udp UM U P Rows Addr}
     {history : PublicSourceHistory} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (st : PublicSourceState mem c₀ facts₀ n u history.ordinary history.log.model q tagged history.entries history.lookups
@@ -105,7 +103,7 @@ theorem PublicSourceState.pushed_copies_nothing {mem : memory.Memory UM U P Rows
     (w : UdpSendRowWritten mem u u' s.slot row { row with tx := tx' })
     (p : UdpSendPushed mem row.tx tx' es met met' pay pay' m) (is_ : UdpSendMeta s pay'.val m) (shape : UdpSendShape s)
     (checked : UdpSendCheck (cfgWithLive c₀ q.live) s) :
-    ∃ run, UdpCopiesNothing run ∧ ∃ added queue, UdpSendAccepted mem c₀ facts₀ n u' history s es.length tagged run added queue := by
+    ∃ run added queue, UdpSendAccepted mem c₀ facts₀ n u' history s es.length tagged run added queue := by
   have error : u'.send_error = u.send_error := by rw [w.fields]
   have cfg := st.body.config
   -- An entry outside the ordinary run.
@@ -113,9 +111,9 @@ theorem PublicSourceState.pushed_copies_nothing {mem : memory.Memory UM U P Rows
       (∀ {log crossed}, PublicUdpCrossing log crossed → PublicUdpCrossing (log ++ [.source event]) crossed) →
       (PublicUdpOrdinalPosition.source e).Holds s → e.slot = s.slot → e.pos = es.length →
       e.QueuedPhase (cfgWithLive c₀ q.live) u.chosen u.send_error → e.Match pay'.val m →
-      ∃ run, UdpCopiesNothing run ∧ ∃ added queue, UdpSendAccepted mem c₀ facts₀ n u' history s es.length tagged run added queue := by
+      ∃ run added queue, UdpSendAccepted mem c₀ facts₀ n u' history s es.length tagged run added queue := by
     intro e event quiet holds slot pos phase entry
-    refine ⟨[], .nil, [.send s, .source event], .source e, ⟨rfl, rfl, .inl rfl, fun below => ?_⟩, slot, pos, holds, q, ?_⟩
+    refine ⟨[], [.send s, .source event], .source e, ⟨rfl, rfl, .inl rfl, fun below => ?_⟩, slot, pos, holds, q, ?_⟩
     · have through := quiet (below.inside (event := .send s) trivial)
       have none_ : PublicUdpLog.model [.send s, .source event] = [] := rfl
       rw [none_]
@@ -224,7 +222,7 @@ theorem PublicSourceState.pushed_copies_nothing {mem : memory.Memory UM U P Rows
         exact congrArg (fun h => ups (projectUdpHistory h)) (List.append_nil _)
       have model : PublicUdpLog.model (.send s :: (publicUdpReadySendItems s.packet).map .model) =
           publicUdpReadySendItems s.packet := rfl
-      refine ⟨[nativeReadyTake facts₀ c₀ q s.packet], .pull _, .send s :: (publicUdpReadySendItems s.packet).map .model,
+      refine ⟨[nativeReadyTake facts₀ c₀ q s.packet], .send s :: (publicUdpReadySendItems s.packet).map .model,
         .ordinary s.slot es.length s.packet, ⟨rfl, rfl, .inr model, fun below => ?_⟩, rfl, rfl, ⟨rfl, rfl, rfl, check, zero⟩,
         { q with res := udpRunTaken q.res s.packet }, ?_⟩
       · have through := (below.inside (event := .send s) trivial).items (publicUdpReadySendItems s.packet)
@@ -241,6 +239,6 @@ theorem PublicSourceState.pushed_copies_nothing {mem : memory.Memory UM U P Rows
       · exact st.slotSound (error.symm.trans free) none_ x old
       · obtain rfl := List.mem_singleton.mp new; rfl
 
-#print axioms PublicSourceState.pushed_copies_nothing
+#print axioms PublicSourceState.pushed
 
 end StackGlue.Poll

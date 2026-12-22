@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceResolvingSyncOwed
 import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceTrackerIndex
 
-open Aeneas Aeneas.Std fictionet_core fictionet_layer_udp UdpLayerSim UdpLayerTop
+open Aeneas Aeneas.Std fictionet_core fictionet_layer_udp UdpLayerSim
 
 set_option autoImplicit false
 

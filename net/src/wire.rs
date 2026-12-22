@@ -90,12 +90,11 @@ impl IpVersion {
     /// Returns the version of an IP packet stored in `data`, or `None` when
     /// `data` is empty or carries an unknown version nibble.
     #[must_use]
-    #[allow(clippy::indexing_slicing, reason = "`data` has an octet")]
     pub const fn of_packet(data: &[u8]) -> Option<Self> {
-        if data.is_empty() {
+        let Some(&first) = data.first() else {
             return None;
-        }
-        match data[0].wrapping_shr(4) {
+        };
+        match first.wrapping_shr(4) {
             4 => Some(Self::Ipv4),
             6 => Some(Self::Ipv6),
             _ => None,
@@ -256,7 +255,7 @@ impl IpAddress {
     #[inline]
     #[must_use]
     pub const fn v4(a: u8, b: u8, c: u8, d: u8) -> Self {
-        Self::Ipv4(Ipv4Address::from_octets([a, b, c, d]))
+        Self::Ipv4(Ipv4Address::new(a, b, c, d))
     }
 
     /// The IPv6 address of these eight 16-bit groups.
@@ -268,22 +267,7 @@ impl IpAddress {
     #[inline]
     #[must_use]
     pub const fn v6(a: u16, b: u16, c: u16, d: u16, e: u16, f: u16, g: u16, h: u16) -> Self {
-        let [a, b, c, d] = [
-            a.to_be_bytes(),
-            b.to_be_bytes(),
-            c.to_be_bytes(),
-            d.to_be_bytes(),
-        ];
-        let [e, f, g, h] = [
-            e.to_be_bytes(),
-            f.to_be_bytes(),
-            g.to_be_bytes(),
-            h.to_be_bytes(),
-        ];
-        Self::Ipv6(Ipv6Address::from_octets([
-            a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1], e[0], e[1], f[0], f[1], g[0], g[1],
-            h[0], h[1],
-        ]))
+        Self::Ipv6(Ipv6Address::new(a, b, c, d, e, f, g, h))
     }
 
     /// The IP version of this address.
@@ -301,8 +285,8 @@ impl IpAddress {
     #[must_use]
     pub const fn is_unspecified(&self) -> bool {
         match self {
-            Self::Ipv4(a) => a.to_bits() == 0,
-            Self::Ipv6(a) => a.to_bits() == 0,
+            Self::Ipv4(a) => a.is_unspecified(),
+            Self::Ipv6(a) => a.is_unspecified(),
         }
     }
 }
@@ -427,13 +411,13 @@ impl Ipv6Cidr {
     /// The solicited-node multicast prefix (`ff02::1:ff00:0/104`, RFC 4291
     /// section 2.7.1).
     pub const SOLICITED_NODE_PREFIX: Self = Self {
-        address: Ipv6Address::from_bits(0xff02_0000_0000_0000_0000_0001_ff00_0000),
+        address: Ipv6Address::new(0xff02, 0, 0, 0, 0, 1, 0xff00, 0),
         prefix_len: 104,
     };
 
     /// The link-local address prefix (`fe80::/10`, RFC 4291 section 2.5.6).
     pub const LINK_LOCAL_PREFIX: Self = Self {
-        address: Ipv6Address::from_bits(0xfe80_0000_0000_0000_0000_0000_0000_0000),
+        address: Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 0),
         prefix_len: 10,
     };
 
@@ -505,13 +489,13 @@ pub struct IpCidr {
 impl IpCidr {
     /// `0.0.0.0/0`.
     pub(crate) const IPV4_DEFAULT: Self = Self {
-        address: IpAddress::Ipv4(Ipv4Address::from_octets([0; 4])),
+        address: IpAddress::Ipv4(Ipv4Address::UNSPECIFIED),
         prefix_len: 0,
     };
 
     /// `::/0`.
     pub(crate) const IPV6_DEFAULT: Self = Self {
-        address: IpAddress::Ipv6(Ipv6Address::from_octets([0; 16])),
+        address: IpAddress::Ipv6(Ipv6Address::UNSPECIFIED),
         prefix_len: 0,
     };
 
@@ -639,25 +623,12 @@ impl fmt::Display for IpEndpoint {
 }
 
 /// What a socket listens or binds on: a port, and an address or any.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct IpListenEndpoint {
     /// The address, or `None` for every address of the interface.
     pub addr: Option<IpAddress>,
     /// The port.
     pub port: u16,
-}
-
-#[allow(
-    clippy::derivable_impls,
-    reason = "the derived default calls Option's, which Aeneas translates as an axiom"
-)]
-impl Default for IpListenEndpoint {
-    fn default() -> Self {
-        Self {
-            addr: None,
-            port: 0,
-        }
-    }
 }
 
 impl IpListenEndpoint {

@@ -29,8 +29,6 @@
 )]
 
 mod arenas;
-mod build;
-mod fixed;
 #[cfg(feature = "alloc")]
 mod owned;
 mod types;
@@ -38,9 +36,10 @@ mod types;
 use fictionet_core::Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-pub(crate) use arenas::InitError;
-pub use arenas::{Arena, BorrowTcp, BorrowUdp, Buf, Runs, TcpRow, UdpRow};
-pub(crate) use build::SetKeys;
+pub use arenas::{
+    Arena, BorrowTcp, BorrowUdp, Buf, Runs, SocketArenas, TcpRow, UdpRow, tcp_row, udp_row,
+};
+pub(crate) use arenas::{InitError, set_on};
 /// The element types of the TCP run and reset arenas, and the empty reset.
 pub use fictionet_layer_tcp::{NO_RESET, Owed as TcpOwed, Run as TcpRun};
 /// Why a UDP socket could not acquire the interface's IPv4 address.
@@ -59,8 +58,6 @@ pub use fictionet_stack::sockets::{
 pub use fictionet_stack::{
     STANDARD_MESSAGES, STANDARD_REASSEMBLY, arena_mtu, message_arena, reassembly_arena,
 };
-pub(crate) use fixed::set_on;
-pub use fixed::{SocketArenas, tcp_row, udp_row};
 #[cfg(feature = "alloc")]
 pub(crate) use owned::owned_on;
 #[cfg(feature = "alloc")]
@@ -103,9 +100,12 @@ pub(crate) struct AddressRefused;
 /// [`arena_mtu(R, MB)`][arena_mtu]. For a link of `mtu`, `R` is
 /// [`reassembly_arena(mtu)`][reassembly_arena] and `MB` is
 /// [`message_arena(mtu)`][message_arena].
-#[derive(Clone)]
 pub(crate) struct InterfaceOf<const R: usize, const MB: usize> {
     core: fictionet_stack::iface::InterfaceOf<R, MB>,
+    /// The secret key of TCP's ISNs (RFC 6528 section 3), for the sets.
+    pub(crate) tcp_key: [u8; 32],
+    /// The secret key of TCP's SYN cookies, for the sets.
+    pub(crate) cookie_key: Option<[u8; 32]>,
 }
 
 impl<const R: usize, const MB: usize> core::fmt::Debug for InterfaceOf<R, MB> {
@@ -134,8 +134,8 @@ const fn given_of(cidr: IpCidr) -> GivenCidr {
 }
 
 /// An address the stack keeps, on the wire.
-const fn cidr_of(cidr: GivenCidr) -> IpCidr {
-    IpCidr::of_parts(ip_of(cidr.address), cidr.prefix_len)
+const fn cidr_of(given: GivenCidr) -> IpCidr {
+    IpCidr::of_parts(ip_of(given.address), given.prefix_len)
 }
 
 /// The microseconds of an optional instant.
@@ -165,12 +165,12 @@ const fn given_route_of(route: Route) -> GivenRoute {
 }
 
 /// A route the stack keeps, as the caller gave it.
-const fn route_of(route: GivenRoute) -> Route {
+const fn route_of(given: GivenRoute) -> Route {
     Route {
-        cidr: cidr_of(route.cidr),
-        via_router: ip_of(route.via_router),
-        preferred_until: instant_of(route.preferred_until),
-        expires_at: instant_of(route.expires_at),
+        cidr: cidr_of(given.cidr),
+        via_router: ip_of(given.via_router),
+        preferred_until: instant_of(given.preferred_until),
+        expires_at: instant_of(given.expires_at),
     }
 }
 
@@ -199,7 +199,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             HardwareAddress::Ethernet(a) => Some(a.0),
             HardwareAddress::Ip => None,
         };
-        let Some(mut below) = fictionet_stack::iface::InterfaceOf::new(
+        let Some(mut core) = fictionet_stack::iface::InterfaceOf::new(
             address,
             config.link_sources,
             config.ports,
@@ -208,8 +208,15 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         ) else {
             return Err(DeviceRefused);
         };
-        below.stack_mut().set_receive_limit(config.receive_limit);
-        Ok(Self { core: below })
+        core.stack_mut().set_receive_limit(config.receive_limit);
+        Ok(Self {
+            core,
+            tcp_key: config.isn_key.into_key(),
+            cookie_key: match config.cookie_key {
+                Some(k) => Some(k.into_key()),
+                None => None,
+            },
+        })
     }
 
     /// Brings the interface and `sockets` to `timestamp`: runs maintenance,
@@ -348,21 +355,14 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ///
     /// `AddressRefused`, with the addresses as they were, for more than
     /// [`IFACE_MAX_ADDR_COUNT`], or an address a host may not hold.
-    #[allow(
-        clippy::indexing_slicing,
-        clippy::arithmetic_side_effects,
-        reason = "`at` is below both lengths; Aeneas translates no zip"
-    )]
     pub fn set_ip_addrs(&mut self, cidrs: &[IpCidr]) -> Result<(), AddressRefused> {
         // One more place than the stack holds, so a longer list reaches its check.
-        let mut list = [fictionet_stack::NO_GIVEN_CIDR; IFACE_MAX_ADDR_COUNT + 1];
-        let count = cidrs.len().min(list.len());
-        let mut at = 0;
-        while at < count {
-            list[at] = given_of(cidrs[at]);
-            at += 1;
+        let mut given = [fictionet_stack::NO_GIVEN_CIDR; IFACE_MAX_ADDR_COUNT + 1];
+        for (place, &cidr) in given.iter_mut().zip(cidrs) {
+            *place = given_of(cidr);
         }
-        if self.core.set_ip_addrs(list.get(..count).unwrap_or(&[])) {
+        let count = cidrs.len().min(given.len());
+        if self.core.set_ip_addrs(given.get(..count).unwrap_or(&[])) {
             Ok(())
         } else {
             Err(AddressRefused)
@@ -385,21 +385,14 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ///
     /// `RouteTableFull`, with the routes as they were, for more than
     /// [`IFACE_MAX_ROUTE_COUNT`].
-    #[allow(
-        clippy::indexing_slicing,
-        clippy::arithmetic_side_effects,
-        reason = "`at` is below both lengths; Aeneas translates no zip"
-    )]
     pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), RouteTableFull> {
         // One more place than the stack holds, so a longer list reaches its check.
-        let mut list = [fictionet_stack::NO_GIVEN_ROUTE; IFACE_MAX_ROUTE_COUNT + 1];
-        let count = routes.len().min(list.len());
-        let mut at = 0;
-        while at < count {
-            list[at] = given_route_of(routes[at]);
-            at += 1;
+        let mut given = [fictionet_stack::NO_GIVEN_ROUTE; IFACE_MAX_ROUTE_COUNT + 1];
+        for (place, &route) in given.iter_mut().zip(routes) {
+            *place = given_route_of(route);
         }
-        if self.core.set_routes(list.get(..count).unwrap_or(&[])) {
+        let count = routes.len().min(given.len());
+        if self.core.set_routes(given.get(..count).unwrap_or(&[])) {
             Ok(())
         } else {
             Err(RouteTableFull)

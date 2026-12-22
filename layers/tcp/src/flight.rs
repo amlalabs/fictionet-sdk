@@ -69,7 +69,6 @@ impl PacketRun {
     }
 }
 
-#[derive(Clone)]
 pub struct Flight<E> {
     arena: Option<E>,
     capacity: usize,

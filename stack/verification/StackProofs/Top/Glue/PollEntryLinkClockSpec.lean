@@ -33,8 +33,6 @@ open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge 
 
 set_option autoImplicit false
 
-open LinkLayerForm
-
 namespace StackGlue.Poll
 
 /-! ## Section 1: `MAX_INSTANT_MS` bound, `LinkClockRel`, and silent RFC tick -/

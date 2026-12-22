@@ -527,7 +527,7 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
         assert!(u.prepare(0).is_none());
         assert!(matches!(
             u.pull(0),
-            Pulled::Up(FromUdp::Unsent { handle: 0, why, .. }) if why == expected
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(reason))) if reason == expected
         ));
     }
     let h = u.prepare(0).expect("the last one fits");
@@ -564,11 +564,9 @@ fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
     assert!(u.prepare(0).is_none());
     assert!(matches!(
         u.pull(0),
-        Pulled::Up(FromUdp::Unsent {
-            handle: 0,
-            why: UdpSendRefusal::SourceNotLocal,
-            ..
-        })
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
     ));
     let h = u.prepare(0).expect("the second address is the host's");
     assert_eq!(h.requested.source, other);
@@ -851,7 +849,7 @@ fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
         assert!(u.prepare(0).is_none());
         assert!(matches!(
             u.pull(0),
-            Pulled::Up(FromUdp::Unsent { handle, why, .. }) if (why == expected) & (handle == h)
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(reason))) if reason == expected
         ));
         assert_eq!(u.rows[h].tx.len, remaining);
     }
@@ -1880,9 +1878,10 @@ fn a_time_exceeded_with_an_rfc_4884_extension_reaches_the_socket_that_sent() {
     assert_eq!(&got.quoted[..8], &udp);
 }
 
-/// A datagram that stopped fitting after it was queued is not prepared once
-/// IP's `MMS_S` changes (`set_sizes`): `pull` drops it and reports it once,
-/// with its socket and destination, and the datagrams queued behind it go.
+/// A datagram that stopped fitting after it was queued is dropped when IP's
+/// `MMS_S` changes (`set_sizes`), which leaves its report owed as a SEND
+/// error so a caller that pulls only when one is owed (as `fictionet-net`
+/// does) reports it, and the datagrams queued behind it go.
 #[test]
 fn a_queued_datagram_that_stops_fitting_is_dropped_when_the_sizes_change() {
     let (you, me) = (Address::v4(YOU), Address::v4(ME));
@@ -1901,20 +1900,15 @@ fn a_queued_datagram_that_stops_fitting_is_dropped_when_the_sizes_change() {
             header = Some(h);
             break;
         }
-        match u.pull(0) {
-            Pulled::Up(FromUdp::Unsent {
-                handle,
-                why,
-                destination,
-            }) => {
-                assert_eq!(
-                    (handle, why, destination),
-                    (0, UdpSendRefusal::DoesNotFit, you)
-                );
-                reports += 1;
-            }
-            Pulled::Nothing => {}
-            _ => panic!("only the dropped datagram is reported"),
+        if u.send_error.is_some() {
+            assert!(matches!(u.send_error, Some(SendRefusal::TooLarge(78))));
+            assert!(matches!(
+                u.pull(0),
+                Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+                    UdpSendRefusal::DoesNotFit
+                )))
+            ));
+            reports += 1;
         }
     }
     assert_eq!(reports, 1, "the dropped datagram is reported once");
@@ -2134,11 +2128,9 @@ fn with_an_address_held_nothing_but_the_acquisition_goes_from_zero() {
     assert!(u.prepare(0).is_none());
     assert!(matches!(
         u.pull(0),
-        Pulled::Up(FromUdp::Unsent {
-            handle: 0,
-            why: UdpSendRefusal::SourceNotLocal,
-            ..
-        })
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
     ));
     assert!(u.rows[0].tx.front().is_none());
 }
@@ -2149,11 +2141,9 @@ fn refused_from_zero(u: &mut Udp<Heap>) {
     assert!(u.prepare(0).is_none());
     assert!(matches!(
         u.pull(0),
-        Pulled::Up(FromUdp::Unsent {
-            handle: 0,
-            why: UdpSendRefusal::SourceNotLocal,
-            ..
-        })
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
     ));
     assert!(u.rows[0].tx.front().is_none());
 }
@@ -2476,11 +2466,9 @@ fn a_datagram_goes_from_any_of_six_host_addresses() {
     assert!(u.prepare(0).is_none());
     assert!(matches!(
         u.pull(0),
-        Pulled::Up(FromUdp::Unsent {
-            handle: 0,
-            why: UdpSendRefusal::SourceNotLocal,
-            ..
-        })
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
     ));
     let h = u.prepare(0).expect("the sixth address is the host's");
     assert_eq!(h.requested.source, sixth);

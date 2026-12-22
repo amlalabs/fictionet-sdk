@@ -96,6 +96,11 @@ impl ConnectedUdp {
         })
     }
 
+    /// Applies a new bound supplied by the outer service in UDP datagram bytes.
+    pub const fn apply_outer_limit(&mut self, outer_limit: u32) {
+        self.outer_limit = outer_limit;
+    }
+
     fn path_error(&mut self, error: Errored<&[u8]>) {
         if error.quoted_endpoints.addresses() != (self.local.address, self.remote.address)
             || error.control_endpoints.addresses().1 != self.local.address

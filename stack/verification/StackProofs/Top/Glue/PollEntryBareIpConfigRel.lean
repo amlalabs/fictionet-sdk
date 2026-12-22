@@ -24,8 +24,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgre
 
 set_option autoImplicit false
 
-open LinkLayerForm
-
 namespace StackGlue.Poll
 
 /-! ## Section 1: Evolving bare-IP relation, constructor applicability, and readbacks -/

@@ -82,8 +82,16 @@ impl core::fmt::Display for UdpMetadata {
 /// [`Net::tcp_mut`](super::Net::tcp_mut), with a mutable one, every call
 /// (smoltcp's socket's calls).
 pub struct Tcp<T> {
-    pub(super) table: T,
-    pub(super) h: TcpHandle,
+    table: T,
+    h: TcpHandle,
+}
+
+impl<T> Tcp<T> {
+    /// The socket `h` of `table`.
+    #[inline]
+    pub(super) const fn new(table: T, h: TcpHandle) -> Self {
+        Self { table, h }
+    }
 }
 
 impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
@@ -121,10 +129,7 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     where
         TM: 's,
     {
-        match self.table.peek(self.h, max) {
-            Ok(r) => Ok(r),
-            Err(e) => Err(e.into()),
-        }
+        self.table.peek(self.h, max).map_err(Error::from)
     }
 
     /// Copies ready octets into `out`, leaving them: how many, zero when
@@ -149,10 +154,7 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     where
         TM: 's,
     {
-        match self.table.readable(self.h) {
-            Ok(r) => Ok(r),
-            Err(e) => Err(e.into()),
-        }
+        self.table.readable(self.h).map_err(Error::from)
     }
 }
 
@@ -235,7 +237,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// nothing is sent then.
     #[inline]
     pub fn send_with<R>(&mut self, fill: impl FnOnce(&mut [u8]) -> (usize, R)) -> Result<R, Error> {
-        let room = self.table.send_room(self.h)?;
+        let room = self.table.send_room(self.h).map_err(Error::from)?;
         let (n, r) = fill(room);
         match self.table.send_written(self.h, n) {
             Ok(()) => Ok(r),
@@ -256,7 +258,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// run, else as [`Self::recv`]; nothing is taken then.
     #[inline]
     pub fn recv_with<R>(&mut self, read: impl FnOnce(&[u8]) -> (usize, R)) -> Result<R, Error> {
-        let ready = self.table.readable(self.h)?;
+        let ready = self.table.readable(self.h).map_err(Error::from)?;
         let (n, r) = read(ready);
         self.table.consume(self.h, n).map_err(Error::from)?;
         Ok(r)
@@ -273,10 +275,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     where
         TM: 's,
     {
-        match self.table.send_room(self.h) {
-            Ok(r) => Ok(r),
-            Err(e) => Err(e.into()),
-        }
+        self.table.send_room(self.h).map_err(Error::from)
     }
 
     /// Sends the first `n` octets of the room [`Self::reserve`] gave; zero
@@ -307,35 +306,37 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
 /// that read; from [`Net::udp_mut`](super::Net::udp_mut), every call
 /// (smoltcp's socket's calls).
 pub struct Udp<T> {
-    pub(super) table: T,
-    pub(super) h: UdpHandle,
+    table: T,
+    h: UdpHandle,
 }
 
 /// The table of a net's UDP sockets with the stack that sends for them: what
 /// [`Net::udp_mut`](super::Net::udp_mut) gives [`Udp`].
-pub type UdpTable<'a, UM, const R: usize, const MB: usize> =
-    SocketsOn<&'a mut UdpSockets<UM>, &'a Stack<R, MB>>;
-
-/// The sockets a call works on, and the stack it sends through. Its parts
-/// are type parameters because Aeneas returns no borrow through a field
-/// that is itself a `&mut`.
-pub struct SocketsOn<S, K> {
-    pub(super) sockets: S,
-    pub(super) stack: K,
+pub struct UdpTable<'a, UM: UdpMemory, const R: usize, const MB: usize> {
+    pub(super) sockets: &'a mut UdpSockets<UM>,
+    pub(super) stack: &'a Stack<R, MB>,
 }
 
-impl<S: Deref, K> Deref for SocketsOn<S, K> {
-    type Target = S::Target;
+impl<UM: UdpMemory, const R: usize, const MB: usize> Deref for UdpTable<'_, UM, R, MB> {
+    type Target = UdpSockets<UM>;
     #[inline]
-    fn deref(&self) -> &S::Target {
-        &self.sockets
+    fn deref(&self) -> &UdpSockets<UM> {
+        self.sockets
     }
 }
 
-impl<S: DerefMut, K> DerefMut for SocketsOn<S, K> {
+impl<UM: UdpMemory, const R: usize, const MB: usize> DerefMut for UdpTable<'_, UM, R, MB> {
     #[inline]
-    fn deref_mut(&mut self) -> &mut S::Target {
-        &mut self.sockets
+    fn deref_mut(&mut self) -> &mut UdpSockets<UM> {
+        self.sockets
+    }
+}
+
+impl<T> Udp<T> {
+    /// The socket `h` of `table`.
+    #[inline]
+    pub(super) const fn new(table: T, h: UdpHandle) -> Self {
+        Self { table, h }
     }
 }
 
@@ -453,29 +454,7 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
     }
 }
 
-/// Room for a datagram of `len` octets to `to`, which `fill` fills: sent
-/// when `fill` answers `Some`, else as if it was not made.
-pub(super) fn udp_send_with<UM: UdpMemory, const R: usize, const MB: usize, T>(
-    sockets: &mut UdpSockets<UM>,
-    stack: &Stack<R, MB>,
-    h: UdpHandle,
-    len: usize,
-    to: &UdpTo,
-    fill: impl FnOnce(&mut [u8]) -> Option<T>,
-) -> Result<Option<T>, Error> {
-    let room = sockets.send_room(stack, h, len, to)?;
-    let filled = fill(room);
-    if filled.is_some() {
-        sockets.send_written(h)?;
-    }
-    Ok(filled)
-}
-
-impl<UM, S, const R: usize, const MB: usize> Udp<SocketsOn<S, &Stack<R, MB>>>
-where
-    UM: UdpMemory,
-    S: DerefMut<Target = UdpSockets<UM>>,
-{
+impl<UM: UdpMemory, const R: usize, const MB: usize> Udp<UdpTable<'_, UM, R, MB>> {
     /// Queues `data` as one datagram to `to`: an [`IpEndpoint`], an
     /// `(address, port)` pair or a [`UdpMetadata`].
     ///
@@ -510,14 +489,18 @@ where
         fill: impl FnOnce(&mut [u8]) -> Option<T>,
     ) -> Result<Option<T>, Error> {
         let to = to.into();
-        udp_send_with(
-            &mut *self.table.sockets,
-            self.table.stack,
-            self.h,
-            len,
-            &to.0,
-            fill,
-        )
+        let room = self
+            .table
+            .sockets
+            .send_room(self.table.stack, self.h, len, &to.0)
+            .map_err(Error::from)?;
+        match fill(room) {
+            Some(r) => {
+                self.table.send_written(self.h).map_err(Error::from)?;
+                Ok(Some(r))
+            }
+            None => Ok(None),
+        }
     }
 
     /// The `len` octets of the next datagram to `to`, for [`Self::commit`]:
@@ -538,14 +521,10 @@ where
         UM: 's,
     {
         let to = to.into();
-        match self
-            .table
+        self.table
             .sockets
             .send_room(self.table.stack, self.h, len, &to.0)
-        {
-            Ok(room) => Ok(room),
-            Err(e) => Err(e.into()),
-        }
+            .map_err(Error::from)
     }
 
     /// Queues the datagram [`Self::reserve`] placed.
@@ -564,8 +543,19 @@ where
 /// these and its settings changed. `L` borrows the listener, `T` the
 /// table.
 pub struct Listener<L, T> {
-    pub(super) handle: L,
-    pub(super) table: T,
+    handle: L,
+    table: T,
+}
+
+impl<L, T> Listener<L, T> {
+    /// The listener `listener` of the network whose table is `table`.
+    #[inline]
+    pub(super) const fn new(listener: L, table: T) -> Self {
+        Self {
+            handle: listener,
+            table,
+        }
+    }
 }
 
 impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets<TM>>>

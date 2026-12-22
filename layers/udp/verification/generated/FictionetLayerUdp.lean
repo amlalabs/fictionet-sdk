@@ -11,6 +11,7 @@ public import FictionetLayerUdp.Groups.connected_endpoints
 public import FictionetLayerUdp.Groups.connected_Peer
 public import FictionetLayerUdp.Groups.connected_unicast
 public import FictionetLayerUdp.Groups.udp_addresses
+public import FictionetLayerUdp.Groups.connected_ConnectedUdp_apply_outer_limit
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_path_error
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_receive
 public import FictionetLayerUdp.Groups.connected_inner_capacity

@@ -42,22 +42,22 @@ theorem PublicReached.listenFresh_returns (reached : PublicReached p before m)
   | Err u => cases u; exact ⟨_, _, (ListenFreshRun.full add).run⟩
   | Ok h =>
     have minted := add_tcp_handle_tagged add
-    obtain ⟨m1, _, _, reached1⟩ := (PublicCall.addTcp_socket_steps reached add).steps
+    obtain ⟨m1, _, _, reached1⟩ := PublicCall.addTcp_steps reached add
     obtain ⟨set, ts, setRun⟩ := reached1.setTcpOptions_returns h minted options
     cases set with
     | Ok u =>
       cases u
-      obtain ⟨m2, _, _, reached2⟩ := (PublicCall.setTcpOptions_socket_steps (minted := minted) reached1 setRun).steps
+      obtain ⟨m2, _, _, reached2⟩ := PublicCall.setTcpOptions_steps (minted := minted) reached1 setRun
       obtain ⟨listened, ts1, listenRun⟩ := reached2.listen_returns h minted endpoint
       cases listened with
       | Ok u => cases u; exact ⟨_, _, (ListenFreshRun.listening add setRun listenRun).run⟩
       | Err e =>
-        obtain ⟨_, _, _, reached3⟩ := (PublicCall.listen_socket_steps (minted := minted) reached2 listenRun).steps
+        obtain ⟨_, _, _, reached3⟩ := PublicCall.listen_steps (minted := minted) reached2 listenRun
         obtain ⟨refusal, mapped⟩ := listen_refusal_returns e
         obtain ⟨removed, ss', removeRun⟩ := reached3.removeTcp_returns h minted
         exact ⟨_, _, (ListenFreshRun.listenRefused add setRun listenRun mapped removeRun).run⟩
     | Err e =>
-      obtain ⟨_, _, _, reached2⟩ := (PublicCall.setTcpOptions_socket_steps (minted := minted) reached1 setRun).steps
+      obtain ⟨_, _, _, reached2⟩ := PublicCall.setTcpOptions_steps (minted := minted) reached1 setRun
       obtain ⟨refusal, mapped⟩ := options_refusal_returns e
       obtain ⟨removed, ss', removeRun⟩ := reached2.removeTcp_returns h minted
       exact ⟨_, _, (ListenFreshRun.optionsRefused add setRun mapped removeRun).run⟩

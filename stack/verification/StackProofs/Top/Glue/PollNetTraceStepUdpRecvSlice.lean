@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceUdpRecv
-import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -17,7 +16,6 @@ theorem PublicCall.udpRecvSlice_steps {p : PublicProfile} {before : p.State} {mo
       (answer, next, filled)) :
     (PublicCall.udpRecvSlice (p := p) (before := before) handle minted out answer next filled ran : PublicCall p
       before (before.withUdp next)).Steps model := by
-  refine PublicCall.SocketSteps.steps ?_
   have native := native_udp_recv_slice_of_run p.storage.udpLayer
     (reached.udp.carrier.rows.readable p.storage.udpLayer) ran
   cases answer with

@@ -1,13 +1,11 @@
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollTcpHostRanRelated
-import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 /-! # Calls that reach the TCP layer
 
 A call on the TCP table is, for the layer, a list of host calls with their answers
-(`TcpHostRan`). `PublicCall.SocketSteps.tcpRan` gives the reached state after it:
-the TCP history goes on by exactly those calls, and the other layers stay: the call shows no
-step of Link, of IP or of UDP. -/
+(`TcpHostRan`). `PublicCall.Steps.tcpRan` gives the reached state after it:
+the TCP history goes on by exactly those calls, and the other layers stay. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -62,9 +60,8 @@ private theorem seen_others : linkSteps (tcpRanSeen (p := p) steps calls) = [] �
 end Seen
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
-interface's device MTU. The interface may change where the model does not read it. The call
-shows no step of Link, of IP or of UDP. -/
-theorem PublicCall.SocketSteps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
+interface's device MTU. The interface may change where the model does not read it. -/
+theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
@@ -73,14 +70,13 @@ theorem PublicCall.SocketSteps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
       (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
-    call.SocketSteps model := by
+    call.Steps model := by
   obtain ⟨steps, live⟩ := ran.related reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
   refine ⟨{ model with
       tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls },
-    tcpRanSeen steps calls, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_,
-    linkSteps, ipSteps, (by rw [udpSteps]; exact .nil), ⟨?_, live, ?_, ?_, ?_⟩⟩
+    tcpRanSeen steps calls, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_, ⟨?_, live, ?_, ?_, ?_⟩⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
       IpOwedPoint.GoesOn.refl]
@@ -104,17 +100,17 @@ theorem PublicCall.SocketSteps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
 interface's device MTU. -/
-theorem PublicCall.SocketSteps.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
+theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
       (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
-    call.SocketSteps model :=
+    call.Steps model :=
   .tcpRanOn (iface := before.ifaceState) reached.lower device reached ran mtu ip
 
-#print axioms PublicCall.SocketSteps.tcpRanOn
-#print axioms PublicCall.SocketSteps.tcpRan
+#print axioms PublicCall.Steps.tcpRanOn
+#print axioms PublicCall.Steps.tcpRan
 
 end StackGlue.Poll
