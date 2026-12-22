@@ -205,118 +205,39 @@ theorem frag_x (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (fi
   rw [walkChain] at hcw
   simp (config := { decide := true }) only [nhHopByHop,
     ↓reduceIte, false_and] at hcw
-  unfold ipv6.fragment
-  rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
-  split
-  · rename_i hj
-    have : bd.payload.val > 65535 := by scalar_tac
-    simp only [this, ↓reduceIte] at hcw
-    simp only [WP.spec_ok, StepX]
-  rename_i hj
-  have hj' : ¬ bd.payload.val > 65535 := by scalar_tac
-  simp only [hj', ↓reduceIte] at hcw
-  step as ⟨i, hi⟩
-  split
-  · rename_i h8
-    have : (seg (wire p.val) at'.val bd.end.val).length < 8 := by rw [sl]; scalar_tac
-    simp only [this, ↓reduceDIte] at hcw
-    simp only [WP.spec_ok, StepX]
-  rename_i h8
-  have h8' : ¬ (seg (wire p.val) at'.val bd.end.val).length < 8 := by rw [sl]; scalar_tac
-  simp only [h8', ↓reduceDIte] at hcw
-  have b0 := byteAt_segk (wire p.val) at'.val bd.end.val 0 (by scalar_tac)
-  simp only [Nat.add_zero] at b0
-  have w2 := be16_segk (wire p.val) at'.val bd.end.val 2 (by scalar_tac)
-  rw [b0, w2, seg_drop, sl] at hcw
-  step with idx_spec p at' (by omega) as ⟨nx, hnx⟩
-  step as ⟨i1, hi1⟩
-  step with be16_spec p i1 (by scalar_tac) as ⟨word, hword⟩
-  rw [hi1] at hword
-  step as ⟨i2, hi2⟩
-  step as ⟨offset, hoff⟩
-  step as ⟨i3, hi3⟩
-  have ov : offset.val = be16 (wire p.val) (at'.val + 2) / 8 := by
-    rw [hoff, U16.cast_Usize_val_eq, hi2, hword]
-  have mv : i3.val = be16 (wire p.val) (at'.val + 2) % 2 := by rw [hi3, hword]
-  have eo : (offset = 0#usize) ↔ be16 (wire p.val) (at'.val + 2) / 8 = 0 := by
-    rw [← ov]; constructor
-    · intro h; rw [h]; rfl
-    · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
-  have en : (nx = ipv6.HOP_BY_HOP) ↔ byteAt (wire p.val) at'.val = 0 := by
-    rw [ProtoIp.ipv6_HOP_BY_HOP_eq, ← hnx]; constructor
-    · intro h; rw [h]; rfl
-    · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
-  have em : (i3 = 1#u16) ↔ be16 (wire p.val) (at'.val + 2) % 2 = 1 := by
-    rw [← mv]; constructor
-    · intro h; rw [h]; rfl
-    · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
-  simp only [eo, en, em]
-  by_cases hh : be16 (wire p.val) (at'.val + 2) / 8 = 0 ∧ byteAt (wire p.val) at'.val = 0
-  · obtain ⟨ho, hn⟩ := hh
-    simp only [ho, hn, and_self, ↓reduceIte] at hcw
-    simp only [ho, hn, decide_true, Bool.and_self, ↓reduceIte, WP.spec_ok, StepX]
-  by_cases ha : be16 (wire p.val) (at'.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (at'.val + 2) % 2 = 1
-  · obtain ⟨ho, hm⟩ := ha
-    have hn : ¬ byteAt (wire p.val) at'.val = 0 := fun h => hh ⟨ho, h⟩
-    simp only [ho, hn, hm, and_self, and_false, not_false_eq_true, ↓reduceIte] at hcw
-    simp only [ho, hn, hm, decide_true, decide_false, Bool.and_false, Bool.and_self,
-      Bool.false_eq_true, not_false_eq_true, ↓reduceIte]
-    step as ⟨i4, hi4⟩
-    have hA : at'.val < at'.val + 8 := by omega
-    have hB : at'.val + 8 ≤ bd.end.val := by
-      have := h8'; rw [sl] at this; omega
-    simp only [StepX]
+  apply WP.spec_mono (fragment_shows hrep p bd at' hE h40 hpos hend)
+  intro s shown
+  have chain (fits : at'.val + 8 ≤ bd.end.val) (small : bd.payload.val ≤ 65535) := by
+    have long : ¬ (seg (wire p.val) at'.val bd.end.val).length < 8 := by rw [sl]; omega
+    have b0 := byteAt_segk (wire p.val) at'.val bd.end.val 0 (by omega)
+    simp only [Nat.add_zero] at b0
+    simp only [show ¬ bd.payload.val > 65535 by omega, ↓reduceIte] at hcw
+    simp only [long, ↓reduceDIte] at hcw
+    rw [b0, be16_segk (wire p.val) at'.val bd.end.val 2 (by omega), seg_drop, sl] at hcw
+    exact hcw
+  match s with
+  | .Refused _ => trivial
+  | .End (.Upper _ _) => trivial
+  | .Next n a f =>
+    obtain ⟨rfl, atom⟩ := shown
+    have hcw := chain atom.header_fits atom.payload_le
+    simp only [atom.offset_zero, atom.next_nonzero, atom.more_clear, and_self, and_false, zero_ne_one,
+      not_false_eq_true, ↓reduceIte] at hcw
+    refine ⟨by rw [atom.next_at]; omega, by rw [atom.next_at]; exact atom.header_fits, rfl, ?_⟩
     rw [← hcw]
-    simp only [ConsAt, WC, hnx, hi4, hA, hB, and_true]
-  simp only [hh, ha, ↓reduceIte] at hcw
-  simp only [Bool.and_eq_true, decide_eq_true_eq, hh, ha, ↓reduceIte]
-  step as ⟨length, hlen⟩
-  step as ⟨bm, hbm⟩
-  have lv : length.val = bd.end.val - at'.val - 8 := by rw [hlen, hi]
-  simp only [hbm, lv]
-  have Bl : be16 (wire p.val) (at'.val + 2) < 65536 := by
-    rw [be16_eq]; have := byteAt_lt (wire p.val) (at'.val + 2)
-    have := byteAt_lt (wire p.val) (at'.val + 2 + 1); omega
-  have hpl : bd.payload.val ≤ 65535 := by omega
-  by_cases hmis : be16 (wire p.val) (at'.val + 2) % 2 = 1 ∧ ¬ (bd.end.val - at'.val - 8) % 8 = 0
-  · simp only [hmis, not_false_eq_true, and_self, ↓reduceIte, WP.spec_ok, StepX]
-  simp only [hmis, ↓reduceIte]
-  have hfine : be16 (wire p.val) (at'.val + 2) % 2 = 1 → (bd.end.val - at'.val - 8) % 8 = 0 := by
-    intro h; by_contra h'; exact hmis ⟨h, h'⟩
-  rw [ProtoIp.ipv6_HEADER_eq]
-  step as ⟨before, hbv⟩
-  have bl : before.val ≤ 65575 := by rw [hbv]; omega
-  step as ⟨i4, hi4⟩
-  step as ⟨i5, hi5⟩
-  step as ⟨i6, hi6⟩
-  have i6v : i6.val = (at'.val - 40) +
-      8 * (be16 (wire p.val) (at'.val + 2) / 8) + (bd.end.val - at'.val - 8) := by
-    rw [hi6, hi5, hi4, hbv, ov, lv]
-  split
-  · rename_i hbig
-    simp only [WP.spec_ok, StepX]
-  rename_i hsmall
-  have small : ¬ (at'.val - 40) +
-      8 * (be16 (wire p.val) (at'.val + 2) / 8) + (bd.end.val - at'.val - 8) > 65535 := by
-    rw [← i6v]; scalar_tac
-  simp only [small, ↓reduceIte] at hcw
-  step as ⟨i7, hi7⟩
-  have hlen := len_lt_u64 p
-  step with chain_complete_spec inst cfg hrep p nx i7 bd.end (by scalar_tac) hE
-    (by scalar_tac) as ⟨b1, hb1⟩
-  rw [hi7, hnx] at hb1
-  have hcc : chainComplete cfg (byteAt (wire p.val) at'.val) (seg (wire p.val) (at'.val + 8) bd.end.val) = b1 :=
-    hb1.symm
-  rw [hcc] at hcw
-  split
-  · rename_i hffi
-    simp only [WP.spec_ok, StepX]
-  rename_i hok
-  simp only [WP.spec_ok, StepX]
-  rw [← hcw]
-  have e1 : ¬ (be16 (wire p.val) (at'.val + 2) % 2 = 1 ∧ (bd.end.val - at'.val - 8) % 8 ≠ 0) := by
-    intro ⟨h1, h2⟩; exact h2 (hfine h1)
-  simp [e1, OnlyAt]
+    simp only [ConsAt, WC, atom.next_eq, atom.next_at, and_true]
+  | .End (.Fragment f) =>
+    have hcw := chain shown.header_fits shown.payload_le
+    have named : ¬ (be16 (wire p.val) (at'.val + 2) / 8 = 0 ∧ byteAt (wire p.val) at'.val = 0) :=
+      fun both => (shown.first_chain both.1).1 both.2
+    have small : ¬ (at'.val - 40) + 8 * (be16 (wire p.val) (at'.val + 2) / 8) + (bd.end.val - at'.val - 8) > 65535 := by
+      have := shown.reassembled_le; omega
+    have whole : ¬ (be16 (wire p.val) (at'.val + 2) % 2 = 1 ∧ (bd.end.val - at'.val - 8) % 8 ≠ 0) :=
+      fun both => both.2 (by have := shown.more_aligned both.1; omega)
+    simp only [named, shown.not_atomic, small, ↓reduceIte] at hcw
+    refine ⟨congrArg _ shown.at_eq, ?_⟩
+    rw [← hcw]
+    simp [whole, OnlyAt]
 
 /-- An Authentication Header. -/
 theorem ah_x (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)

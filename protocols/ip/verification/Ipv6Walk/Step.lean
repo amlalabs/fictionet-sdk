@@ -644,6 +644,144 @@ theorem walk_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.lengt
 
 end Ipv6WalkInternal
 
+/-- What a step past an atomic Fragment header at `a` to `a'` shows (RFC 8200 4.5, RFC 6946). -/
+structure FragAtomProps (p : Slice U8) (bd : ipv6.Bounds) (n' : U8) (a a' : Usize) : Prop where
+  payload_le : bd.payload.val ≤ 65535
+  header_fits : a.val + 8 ≤ bd.end.val
+  next_at : a'.val = a.val + 8
+  next_eq : n'.val = byteAt (wire p.val) a.val
+  offset_zero : be16 (wire p.val) (a.val + 2) / 8 = 0
+  more_clear : be16 (wire p.val) (a.val + 2) % 2 = 0
+  next_nonzero : byteAt (wire p.val) a.val ≠ 0
+
+/-- What a walk ending at the Fragment header at `a` shows about that header (RFC 8200 4.5). -/
+structure FragEndProps (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (a at_f : Usize) : Prop where
+  at_eq : at_f = a
+  payload_le : bd.payload.val ≤ 65535
+  header_fits : a.val + 8 ≤ bd.end.val
+  not_atomic : ¬ (be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (a.val + 2) % 2 = 1)
+  more_aligned : (be16 (wire p.val) (a.val + 2) % 2 = 1 → (bd.end.val - (a.val + 8)) % 8 = 0)
+  reassembled_le : (a.val - 40) + 8 * (be16 (wire p.val) (a.val + 2) / 8) + (bd.end.val - (a.val + 8)) ≤ 65535
+  first_chain : (be16 (wire p.val) (a.val + 2) / 8 = 0 →
+      byteAt (wire p.val) a.val ≠ nhHopByHop ∧
+      chainComplete cfg (byteAt (wire p.val) a.val) (seg (wire p.val) (a.val + 8) bd.end.val) = true)
+
+/-- What the answer to the Fragment header at `a` shows: the walk goes on past
+an atomic one, ends at any other, and ends nowhere else. `frag_spec` says which
+error a refusal names. -/
+def FragmentShows (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (a : Usize) : ipv6.Step → Prop
+  | .Next n a' f => f = a ∧ FragAtomProps p bd n a a'
+  | .End (.Fragment f) => FragEndProps cfg p bd a f
+  | .End _ => False
+  | .Refused _ => True
+
+include hrep in
+theorem fragment_shows (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
+    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hpos : a.val ≤ bd.end.val)
+    (hend : bd.end.val = 40 + bd.payload.val) :
+    ipv6.fragment inst p bd a ⦃ s => FragmentShows cfg p bd a s ⦄ := by
+  unfold ipv6.fragment
+  rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
+  split
+  · rename_i hj
+    simp only [WP.spec_ok, FragmentShows]
+  rename_i hj
+  have hj' : ¬ bd.payload.val > 65535 := by scalar_tac
+  step as ⟨i, hi⟩
+  split
+  · rename_i h8
+    simp only [WP.spec_ok, FragmentShows]
+  rename_i h8
+  have fits : a.val + 8 ≤ bd.end.val := by scalar_tac
+  step with idx_spec p a (by omega) as ⟨nx, hnx⟩
+  step as ⟨i1, hi1⟩
+  step with be16_spec p i1 (by scalar_tac) as ⟨word, hword⟩
+  rw [hi1] at hword
+  step as ⟨i2, hi2⟩
+  step as ⟨offset, hoff⟩
+  step as ⟨i3, hi3⟩
+  have ov : offset.val = be16 (wire p.val) (a.val + 2) / 8 := by
+    rw [hoff, U16.cast_Usize_val_eq, hi2, hword]
+  have mv : i3.val = be16 (wire p.val) (a.val + 2) % 2 := by rw [hi3, hword]
+  have eo : (offset = 0#usize) ↔ be16 (wire p.val) (a.val + 2) / 8 = 0 := by
+    rw [← ov]; constructor
+    · intro h; rw [h]; rfl
+    · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
+  have en : (nx = ipv6.HOP_BY_HOP) ↔ byteAt (wire p.val) a.val = 0 := by
+    rw [ProtoIp.ipv6_HOP_BY_HOP_eq, ← hnx]; constructor
+    · intro h; rw [h]; rfl
+    · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
+  have em : (i3 = 1#u16) ↔ be16 (wire p.val) (a.val + 2) % 2 = 1 := by
+    rw [← mv]; constructor
+    · intro h; rw [h]; rfl
+    · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
+  simp only [eo, en, em]
+  by_cases hh : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ byteAt (wire p.val) a.val = 0
+  · obtain ⟨ho, hn⟩ := hh
+    simp only [ho, hn, decide_true, Bool.and_self, ↓reduceIte, WP.spec_ok, FragmentShows]
+  by_cases ha : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (a.val + 2) % 2 = 1
+  · obtain ⟨ho, hm⟩ := ha
+    have hn : ¬ byteAt (wire p.val) a.val = 0 := fun h => hh ⟨ho, h⟩
+    simp only [ho, hn, hm, decide_true, decide_false, Bool.and_false, Bool.and_self,
+      Bool.false_eq_true, not_false_eq_true, ↓reduceIte]
+    step as ⟨i4, hi4⟩
+    simp only [FragmentShows]
+    exact ⟨trivial,
+      { payload_le := by omega
+        header_fits := fits
+        next_at := hi4
+        next_eq := hnx
+        offset_zero := ho
+        more_clear := by omega
+        next_nonzero := hn }⟩
+  simp only [Bool.and_eq_true, decide_eq_true_eq, hh, ha, ↓reduceIte]
+  step as ⟨length, hlen⟩
+  step as ⟨bm, hbm⟩
+  have lv : length.val = bd.end.val - a.val - 8 := by rw [hlen, hi]
+  simp only [hbm, lv]
+  have Bl : be16 (wire p.val) (a.val + 2) < 65536 := by
+    rw [be16_eq]; have := byteAt_lt (wire p.val) (a.val + 2)
+    have := byteAt_lt (wire p.val) (a.val + 2 + 1); omega
+  have hpl : bd.payload.val ≤ 65535 := by omega
+  by_cases hmis : be16 (wire p.val) (a.val + 2) % 2 = 1 ∧ ¬ (bd.end.val - a.val - 8) % 8 = 0
+  · simp only [hmis, not_false_eq_true, and_self, ↓reduceIte, WP.spec_ok, FragmentShows]
+  simp only [hmis, ↓reduceIte]
+  have hfine : be16 (wire p.val) (a.val + 2) % 2 = 1 → (bd.end.val - a.val - 8) % 8 = 0 := by
+    intro h; by_contra h'; exact hmis ⟨h, h'⟩
+  rw [ProtoIp.ipv6_HEADER_eq]
+  step as ⟨before, hbv⟩
+  have bl : before.val ≤ 65575 := by rw [hbv]; omega
+  step as ⟨i4, hi4⟩
+  step as ⟨i5, hi5⟩
+  step as ⟨i6, hi6⟩
+  have i6v : i6.val = (a.val - 40) +
+      8 * (be16 (wire p.val) (a.val + 2) / 8) + (bd.end.val - a.val - 8) := by
+    rw [hi6, hi5, hi4, hbv, ov, lv]
+  split
+  · rename_i hbig
+    simp only [WP.spec_ok, FragmentShows]
+  rename_i hsmall
+  have small : ¬ (a.val - 40) +
+      8 * (be16 (wire p.val) (a.val + 2) / 8) + (bd.end.val - a.val - 8) > 65535 := by
+    rw [← i6v]; scalar_tac
+  step as ⟨i7, hi7⟩
+  have hlen := len_lt_u64 p
+  step with chain_complete_spec inst cfg hrep p nx i7 bd.end (by scalar_tac) hE
+    (by scalar_tac) as ⟨b1, hb1⟩
+  rw [hi7, hnx] at hb1
+  have hcc : chainComplete cfg (byteAt (wire p.val) a.val) (seg (wire p.val) (a.val + 8) bd.end.val) = b1 :=
+    hb1.symm
+  split
+  · rename_i hffi
+    simp only [WP.spec_ok, FragmentShows]
+  rename_i hok
+  simp only [WP.spec_ok, FragmentShows]
+  exact { at_eq := rfl, payload_le := hpl, header_fits := fits, not_atomic := ha
+          more_aligned := fun more => by have := hfine more; omega
+          reassembled_le := by omega
+          first_chain := fun first => ⟨fun zero => hh ⟨first, zero⟩, by
+            rw [hcc]; by_contra no; exact hok (by simp [first, no])⟩ }
+
 theorem be128_loop_spec (p : Slice U8) (at' : Usize) (h : at'.val + 16 ≤ p.length) :
     ∀ k (i : Usize) (value : U128), i.val + k = 16 → value.val < 2 ^ (8 * i.val) →
       ipv6.be128_loop p at' value i ⦃ v => v.val =

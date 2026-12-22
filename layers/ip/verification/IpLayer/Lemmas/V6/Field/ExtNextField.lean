@@ -419,7 +419,8 @@ theorem ext_next_field (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize)
       rw [hb1_seg, hb0_seg, ← hi7v, hdrop_eq, ← hszv', ← hi6v]
 
 theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : Bool)
-    (hE : bd.end.val ≤ p.length) (hle : a.val ≤ bd.end.val) (cfg' : Ipv6Config)
+    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hle : a.val ≤ bd.end.val)
+    (hend : bd.end.val = 40 + bd.payload.val) (cfg' : Ipv6Config)
     (n' : U8) (a' f' : Usize) (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a = ok (.Next n' a' f')) :
     f'.val = a.val ∧
       (walkChain cfg' bd.payload.val nhFragment f.val fst a.val
@@ -428,199 +429,24 @@ theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : B
         (Ipv6Walk.seg (wire p.val) a'.val bd.end.val) bd.base.val).result := by
   have hE' : bd.end.val ≤ (wire p.val).length := by simpa [Slice.length] using hE
   have hseglen := Ipv6Walk.seg_length (wire p.val) a.val bd.end.val hE'
-  unfold ipv6.fragment at hg
-  by_cases hpl : bd.payload > ipv6.PAYLOAD_MAX
-  · rw [v6_if_t hpl] at hg; simp at hg
-  rw [v6_if_f hpl] at hg
-  have hnpl : ¬ bd.payload.val > 65535 := by
-    rw [ProtoIp.ipv6_PAYLOAD_MAX_eq] at hpl; scalar_tac
-  obtain ⟨i, hi, hiv, _⟩ := ok_of_spec (Usize.sub_spec (x := bd.end) (y := a) (by scalar_tac))
-  rw [hi, bind_ok] at hg
-  by_cases hi8 : i < 8#usize
-  · rw [v6_if_t hi8] at hg; simp at hg
-  rw [v6_if_f hi8] at hg
-  have hge8 : 8 ≤ bd.end.val - a.val := by
-    have h8i : ¬ i.val < 8 := by scalar_tac
-    omega
-  obtain ⟨next, hnx, hnxv⟩ := ok_of_spec (Ipv6Walk.idx_spec p a (by omega))
-  change next.val = byteAt (wire p.val) a.val at hnxv
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := a) (y := 2#usize) (by scalar_tac))
-  have hi1v' : i1.val = a.val + 2 := by simpa [show (2#usize : Usize).val = 2 from rfl] using hi1v
-  have hi1_fit : i1.val + 2 ≤ p.length := by omega
-  obtain ⟨word, hword, hwordv⟩ := ok_of_spec (Ipv6Walk.be16_spec p i1 (by scalar_tac))
-  change word.val = be16 (wire p.val) i1.val at hwordv
-  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (U16.div_spec (x := word) (y := 8#u16) (by decide))
-  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (U16.rem_spec (x := word) (y := 2#u16) (by decide))
-  rw [hnx, bind_ok, hi1, bind_ok, hword, bind_ok, hi2, bind_ok, lift, bind_ok, hi3, bind_ok] at hg
-  set offset : Usize := UScalar.cast .Usize i2
-  have hoff_v : offset.val = be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 := by
-    rw [U16.cast_Usize_val_eq, hi2v, show (8#u16 : U16).val = 8 from rfl, hwordv, hi1v',
-      Ipv6Walk.be16_segk (wire p.val) a.val bd.end.val 2 (by omega)]
-  have hi3_v : i3.val = be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 % 2 := by
-    rw [hi3v, show (2#u16 : U16).val = 2 from rfl, hwordv, hi1v',
-      Ipv6Walk.be16_segk (wire p.val) a.val bd.end.val 2 (by omega)]
-  by_cases h00 : ((offset = 0#usize) && (next = ipv6.HOP_BY_HOP)) = true
-  · rw [v6_if_t h00] at hg; simp at hg
-  rw [v6_if_f h00] at hg
-  have hn00 : ¬ (be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 = 0 ∧
-      byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 0 = nhHopByHop) := by
-    intro ⟨h1, h2⟩; apply h00
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 (by omega), Nat.add_zero] at h2
-    refine ⟨UScalar.eq_of_val_eq (by rw [hoff_v, h1]; rfl),
-      by rw [ProtoIp.ipv6_HOP_BY_HOP_eq]; exact UScalar.eq_of_val_eq (by rw [hnxv, h2]; rfl)⟩
-  by_cases hatom : ((offset = 0#usize) && decide (¬ i3 = 1#u16)) = true
-  · rw [v6_if_t hatom] at hg
-    obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (Usize.add_spec (x := a) (y := 8#usize) (by scalar_tac))
-    have hi4v' : i4.val = a.val + 8 := by simpa [show (8#usize : Usize).val = 8 from rfl] using hi4v
-    rw [hi4, bind_ok, ok.injEq, ipv6.Step.Next.injEq] at hg
-    obtain ⟨rfl, rfl, rfl⟩ := hg
-    refine ⟨rfl, ?_⟩
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hatom
-    have hatom' : be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 = 0 ∧
-        ¬ be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 % 2 = 1 :=
-      ⟨by rw [← hoff_v, hatom.1]; rfl,
-       fun h => hatom.2 (UScalar.eq_of_val_eq (by rw [hi3_v, h]; rfl))⟩
-    rw [walkChain.eq_def]
-    have h44_1 : nhFragment ≠ nhNoNext := by decide
-    have h44_2 : ¬ (nhFragment = nhHopByHop ∧ ¬ fst = true) := by intro h; cases h.1
-    have h44_3 : ¬ (nhFragment = nhHopByHop ∨ nhFragment = nhDestination ∨ nhFragment = nhRouting) := by decide
-    have hnl8 : ¬ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length < 8 := by rw [hseglen]; omega
-    rw [v6_if_f h44_1, v6_if_f h44_2, v6_if_f h44_3, v6_if_t rfl, v6_if_f hnpl, v6_dif_f hnl8, v6_if_f hn00, v6_if_t hatom']
-    dsimp only
-    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 (by omega), Nat.add_zero, ← hnxv,
-      Ipv6Walk.seg_drop, ← hi4v']
-  · exfalso
-    rw [v6_if_f hatom] at hg
-    obtain ⟨len, hlen, _⟩ := ok_of_spec (Usize.sub_spec (x := i) (y := 8#usize) (by scalar_tac))
-    rw [hlen, bind_ok] at hg
-    cases hb : core.num.Usize.is_multiple_of len 8#usize with
-    | div => rw [hb] at hg; simp at hg
-    | vis _ _ => rw [hb] at hg; simp at hg
-    | ret b =>
-      rw [hb, bind_ok] at hg
-      split at hg
-      · simp at hg
-      · cases hbef : a - ipv6.HEADER with
-        | div => rw [hbef] at hg; simp at hg
-        | vis _ _ => rw [hbef] at hg; simp at hg
-        | ret bef =>
-          rw [hbef, bind_ok] at hg
-          cases hi4 : 8#usize * offset with
-          | div => rw [hi4] at hg; simp at hg
-          | vis _ _ => rw [hi4] at hg; simp at hg
-          | ret i4 =>
-            rw [hi4, bind_ok] at hg
-            cases hi5 : bef + i4 with
-            | div => rw [hi5] at hg; simp at hg
-            | vis _ _ => rw [hi5] at hg; simp at hg
-            | ret i5 =>
-              rw [hi5, bind_ok] at hg
-              cases hi6 : i5 + len with
-              | div => rw [hi6] at hg; simp at hg
-              | vis _ _ => rw [hi6] at hg; simp at hg
-              | ret i6 =>
-                rw [hi6, bind_ok] at hg
-                split at hg
-                · simp at hg
-                · cases hi7 : a + 8#usize with
-                  | div => rw [hi7] at hg; simp at hg
-                  | vis _ _ => rw [hi7] at hg; simp at hg
-                  | ret i7 =>
-                    rw [hi7, bind_ok] at hg
-                    cases hcc : ipv6.chain_complete fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p next i7 bd.end with
-                    | div => rw [hcc] at hg; simp at hg
-                    | vis _ _ => rw [hcc] at hg; simp at hg
-                    | ret b1 => rw [hcc, bind_ok] at hg; split at hg <;> simp at hg
-
-private theorem frag_never_end_upper (p : Slice U8) (bd : ipv6.Bounds) (a : Usize) (pr : U8) (at_ : Usize) :
-    ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a ≠ ok (.End (.Upper pr at_)) := by
-  intro hg
-  unfold ipv6.fragment at hg
-  split at hg
-  · simp at hg
-  · cases hi : bd.end - a with
-    | div => rw [hi] at hg; simp at hg
-    | vis _ _ => rw [hi] at hg; simp at hg
-    | ret i =>
-      rw [hi, bind_ok] at hg
-      split at hg
-      · simp at hg
-      · cases hnx : Slice.index_usize p a with
-        | div => rw [hnx] at hg; simp at hg
-        | vis _ _ => rw [hnx] at hg; simp at hg
-        | ret nx =>
-          rw [hnx, bind_ok] at hg
-          cases hi1 : a + 2#usize with
-          | div => rw [hi1] at hg; simp at hg
-          | vis _ _ => rw [hi1] at hg; simp at hg
-          | ret i1 =>
-            rw [hi1, bind_ok] at hg
-            cases hw : ipv6.be16 p i1 with
-            | div => rw [hw] at hg; simp at hg
-            | vis _ _ => rw [hw] at hg; simp at hg
-            | ret w =>
-              rw [hw, bind_ok] at hg
-              cases hi2 : w / 8#u16 with
-              | div => rw [hi2] at hg; simp at hg
-              | vis _ _ => rw [hi2] at hg; simp at hg
-              | ret i2 =>
-                rw [hi2, bind_ok, lift, bind_ok] at hg
-                cases hi3 : w % 2#u16 with
-                | div => rw [hi3] at hg; simp at hg
-                | vis _ _ => rw [hi3] at hg; simp at hg
-                | ret i3 =>
-                  rw [hi3, bind_ok] at hg
-                  split at hg
-                  · simp at hg
-                  · split at hg
-                    · cases hi4 : a + 8#usize with
-                      | div => rw [hi4] at hg; simp at hg
-                      | vis _ _ => rw [hi4] at hg; simp at hg
-                      | ret i4 => rw [hi4, bind_ok] at hg; simp at hg
-                    · cases hlen : i - 8#usize with
-                      | div => rw [hlen] at hg; simp at hg
-                      | vis _ _ => rw [hlen] at hg; simp at hg
-                      | ret len =>
-                        rw [hlen, bind_ok] at hg
-                        cases hb : core.num.Usize.is_multiple_of len 8#usize with
-                        | div => rw [hb] at hg; simp at hg
-                        | vis _ _ => rw [hb] at hg; simp at hg
-                        | ret b =>
-                          rw [hb, bind_ok] at hg
-                          split at hg
-                          · simp at hg
-                          · cases hbef : a - ipv6.HEADER with
-                            | div => rw [hbef] at hg; simp at hg
-                            | vis _ _ => rw [hbef] at hg; simp at hg
-                            | ret bef =>
-                              rw [hbef, bind_ok] at hg
-                              cases hi4 : 8#usize * UScalar.cast .Usize i2 with
-                              | div => rw [hi4] at hg; simp at hg
-                              | vis _ _ => rw [hi4] at hg; simp at hg
-                              | ret i4 =>
-                                rw [hi4, bind_ok] at hg
-                                cases hi5 : bef + i4 with
-                                | div => rw [hi5] at hg; simp at hg
-                                | vis _ _ => rw [hi5] at hg; simp at hg
-                                | ret i5 =>
-                                  rw [hi5, bind_ok] at hg
-                                  cases hi6 : i5 + len with
-                                  | div => rw [hi6] at hg; simp at hg
-                                  | vis _ _ => rw [hi6] at hg; simp at hg
-                                  | ret i6 =>
-                                    rw [hi6, bind_ok] at hg
-                                    split at hg
-                                    · simp at hg
-                                    · cases hi7 : a + 8#usize with
-                                      | div => rw [hi7] at hg; simp at hg
-                                      | vis _ _ => rw [hi7] at hg; simp at hg
-                                      | ret i7 =>
-                                        rw [hi7, bind_ok] at hg
-                                        cases hcc : ipv6.chain_complete fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p nx i7 bd.end with
-                                        | div => rw [hcc] at hg; simp at hg
-                                        | vis _ _ => rw [hcc] at hg; simp at hg
-                                        | ret b1 => rw [hcc, bind_ok] at hg; split at hg <;> simp at hg
+  have shown := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE h40 hle hend
+  rw [hg, WP.spec_ok] at shown
+  obtain ⟨rfl, atom⟩ := shown
+  have fits := atom.header_fits
+  have word := Ipv6Walk.be16_segk (wire p.val) f'.val bd.end.val 2 (by omega)
+  have first := Ipv6Walk.byteAt_segk (wire p.val) f'.val bd.end.val 0 (by omega)
+  rw [Nat.add_zero] at first
+  have clear : be16 (wire p.val) (f'.val + 2) % 2 = 0 := atom.more_clear
+  have next : n'.val = byteAt (wire p.val) f'.val := atom.next_eq
+  refine ⟨rfl, ?_⟩
+  rw [walkChain.eq_def]
+  rw [v6_if_f (by decide : ¬ nhFragment = nhNoNext), v6_if_f (fun h => absurd h.1 (by decide)),
+    v6_if_f (by decide : ¬ (nhFragment = nhHopByHop ∨ nhFragment = nhDestination ∨ nhFragment = nhRouting)),
+    v6_if_t rfl, v6_if_f (by have := atom.payload_le; omega), v6_dif_f (by rw [hseglen]; omega),
+    v6_if_f (by rw [first]; exact fun h => atom.next_nonzero h.2),
+    v6_if_t (by rw [word]; exact ⟨atom.offset_zero, by rw [clear]; decide⟩)]
+  dsimp only
+  rw [first, ← next, Ipv6Walk.seg_drop, ← atom.next_at]
 
 /-- Direct recursive proof for `ipv6.step` + `ipv6.walk_loop` tracking `field`:
 when `ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd` returns `.Ok (.Upper pr at_, fld)` with `pr.val ≠ 58`,
@@ -666,7 +492,7 @@ theorem step_field_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize
     · rename_i h44
       have h44v : nx.val = nhFragment := by rw [h44]; rfl
       rw [h44v]
-      exact frag_next_field p bd a f fst hE hle cfg' n' a' f' hg
+      exact frag_next_field p bd a f fst hE h40 hle hend cfg' n' a' f' hg
     split at hg
     · exfalso
       unfold ipv6.ah at hg
@@ -729,7 +555,10 @@ theorem step_field_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize
     split at hg; · simp at hg
     split at hg; · simp at hg
     split at hg; · exact absurd hg (ext_never_end p bd nx a f _)
-    split at hg; · exact absurd hg (frag_never_end_upper p bd a pr at_)
+    split at hg
+    · have shown := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE h40 hle hend
+      rw [hg, WP.spec_ok] at shown
+      exact shown.elim
     split at hg
     · exfalso
       have hah := Ipv6Walk.ah_spec (cfg := Ipv6Walk.C) p bd a f.val fst hE hle
