@@ -132,3 +132,58 @@ fn a_link_of_1280_octets_refuses_by_the_datagram_size() {
         on_each_memory(1280, len, Error::TooLarge);
     }
 }
+
+/// A datagram the link never sends is refused at the call also before the
+/// first poll: the sizes are the interface's from the moment the network
+/// is built. The longest one that fits is taken and goes.
+#[test]
+fn a_datagram_too_long_for_the_link_is_refused_before_the_first_poll() {
+    for mtu in [576, 1500] {
+        for longer in [0, 1] {
+            let mut port = Port {
+                mtu,
+                frame: Vec::new(),
+                sent: Vec::new(),
+            };
+            let config = super::net_config_of(HardwareAddress::Ip, 1, 1);
+            let mut net = Net::builder(config)
+                .limits(LIMITS)
+                .build(&mut port, Instant::ZERO)
+                .unwrap();
+            net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+                .unwrap();
+            let u = net.bind_udp(7000).unwrap();
+            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+            let data = vec![7; mtu - 28 + longer];
+            let answer = net.udp_mut(&u).send_to(&data, to);
+            net.poll(Instant::ZERO, &mut port);
+            let sent: Vec<usize> = port.sent.iter().map(Vec::len).collect();
+            if longer == 0 {
+                assert_eq!((answer, sent), (Ok(()), vec![mtu]), "mtu {mtu}");
+            } else {
+                assert_eq!((answer, sent), (Err(Error::TooLarge), vec![]), "mtu {mtu}");
+            }
+        }
+    }
+}
+
+/// The same for the broadcast a host sends before it has an address.
+#[test]
+fn a_bootstrap_broadcast_too_long_for_the_link_is_refused_before_the_first_poll() {
+    let mut port = Port {
+        mtu: 1500,
+        frame: Vec::new(),
+        sent: Vec::new(),
+    };
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(LIMITS)
+        .acquiring()
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
+    let s = net.bind_udp(68).unwrap();
+    let s = net.start_bootstrap(s).unwrap();
+    assert_eq!(
+        net.send_broadcast(&s, 67, &[0; 1473]).err(),
+        Some(Error::TooLarge)
+    );
+}
