@@ -1,5 +1,5 @@
 import UdpLayer.Effect.SendOf
-import UdpLayer.Lemmas.Rfc.Copy
+import UdpLayer.Effect.Emit
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Effect.MetaOptions
 import UdpLayer.Effect.First
@@ -423,55 +423,28 @@ theorem send_rfc_core
       rw [← hmeq] at hdv
       have hdl : d.length = m.len.val := by
         show d.val.length = _; rw [hdv]; exact hdatalen
-      have hAc : SameIp src m.remote ({ addrs := AA } : Udp.SendCtx).checksumAddrs := by
-        rw [checksumAddrs_eq]; exact hA
-      obtain ⟨x, hx, hsame⟩ := udp_addresses_spec src m.remote _ hAc
-      rw [checksumAddrs_eq] at hsame
-      obtain ⟨bcs, hbcs⟩ := begin_copy_seal_rfc x AA hsame sp m.port i d out (by omega) hout
-          (by simp only [Udp.maxLength] at hsmall; omega)
-      have hbegin := hbcs.begin_ok
-      have hs2 := hbcs.tail_ok
-      have hcopy := hbcs.copy_ok
-      have hseal := hbcs.seal_ok
-      have hout_lay := hbcs.octets
-      have henc := hbcs.encodes
-      rw [hdv] at hout_lay henc
       obtain ⟨q', hq'⟩ := pop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met hmet hne hst'
-      obtain ⟨t1, ht1', -⟩ := ok_of_spec (Usize.add_spec (x := self1.chosen) (y := 1#usize) (by
-        rw [hch]; have := n.hBounds; scalar_tac))
-      let wait := match src, m.remote with
-        | .V6 _, .V6 _ => WaitV6.None
-        | _, _ => s.wait_v6
-      have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit { mem with BOOTSTRAP := ok b } self1 now out =
-          ok ({ self1 with rows := back (some { s with tx := q', wait_v6 := wait }), turn := t1, chosen := core.num.Usize.MAX }, bcs.out2) := by
-        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-        have hlenout : Slice.len out = i := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
-        rw [hch] at ht1' ⊢
-        have hm' : ({ m with entry := Entry.Outbound sp sc tos hl df } : Meta) = m := by
-          rw [← hent]
-        have hfb : ∀ bb, Udp.boots ({ mem with BOOTSTRAP := ok b } :
-              memory.Memory X M P R AD) { self1 with chosen := core.num.Usize.MAX } m = ok bb →
-            Udp.first_boots ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
-              { self1 with chosen := core.num.Usize.MAX } at' = ok bb := by
-          intro bb hbb
-          have hfirst : Udp.first ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
-              { self1 with chosen := core.num.Usize.MAX } at' = ok (some m) :=
-            (UdpLayerSim.first_effect _ _ _ _).mpr (.socket hs hfront)
-          exact UdpLayerSim.first_boots_of _ hfirst hbb
-        obtain ⟨boot, firstBoots, localAddress⟩ : ∃ boot,
-            Udp.first_boots ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
-              { self1 with chosen := core.num.Usize.MAX } at' = ok boot ∧
-            (if boot then ok m.local else resolved m.local self1.source4 self1.source6) = ok src := by
-          rcases hemitLocal with ⟨normal, localAddress⟩ | ⟨bootstrap, localAddress⟩
-          · exact ⟨false, hfb false normal, localAddress⟩
-          · exact ⟨true, hfb true bootstrap, congrArg ok localAddress.symm⟩
-        cases remote : m.remote <;> cases localAddr : src <;>
-          simp only [remote, localAddr, UdpEffect.udp_addresses_v4, UdpEffect.udp_addresses_v6,
-        UdpEffect.udp_addresses_v4_v6, UdpEffect.udp_addresses_v6_v4, Result.ok.injEq, Option.some.injEq]
-            at hx <;> try contradiction
-        all_goals simp [lift, firstBoots, localAddress, hrm, hfront, hi, hlenout, hent, hx, hbegin,
-          hd, hs2, hcopy, hseal, UdpQueue.pop_front_eq_pop _ _ _ _ _ hne, hq', ht1', remote, localAddr, wait]
-      exact ⟨_, bcs.out2, hemit, hout_lay, henc⟩
+      obtain ⟨t1, ht1, -⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by
+        have := n.hBounds; scalar_tac))
+      have hfb : ∀ bb, Udp.boots ({ mem with BOOTSTRAP := ok b } :
+            memory.Memory X M P R AD) { self1 with chosen := core.num.Usize.MAX } m = ok bb →
+          Udp.first_boots ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
+            { self1 with chosen := core.num.Usize.MAX } at' = ok bb := by
+        intro bb hbb
+        have hfirst : Udp.first ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
+            { self1 with chosen := core.num.Usize.MAX } at' = ok (some m) :=
+          (UdpLayerSim.first_effect _ _ _ _).mpr (.socket hs hfront)
+        exact UdpLayerSim.first_boots_of _ hfirst hbb
+      obtain ⟨out2, hemit, hout_lay, henc⟩ := UdpLayerSim.emit_spec { mem with BOOTSTRAP := ok b } (A := AA)
+        { chosen := hch, slot := hrm, nonempty := hne, front := hfront, entry := ⟨_, _, _, _, hent⟩
+          sourced := by
+            rcases hemitLocal with ⟨normal, localAddress⟩ | ⟨bootstrap, localAddress⟩
+            · exact ⟨false, hfb false normal, localAddress⟩
+            · exact ⟨true, hfb true bootstrap, congrArg ok localAddress.symm⟩
+          addresses := hA, octets := hd, sized := hdl, total := hi, length_eq := ihv
+          fits := by omega, popped := hq', next := ht1 } now hout
+      rw [hdv] at hout_lay henc
+      exact ⟨_, out2, hemit, hout_lay, henc⟩
 
 /-- The values `send_rfc`'s datagram arm names: the row `row`, its socket
 `sock`, the entries `metas` and octets `octets` of its send queue, its front

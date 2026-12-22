@@ -2,7 +2,7 @@ import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Sim.HeldRefusal
-import UdpLayer.Lemmas.Rfc.Copy
+import UdpLayer.Effect.Emit
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Effect.MetaOptions
 import UdpLayer.Effect.First
@@ -138,31 +138,9 @@ theorem emit_sim_from_rows
     hne hst' (by rw [hmeq]; exact hfit) (by rw [hmeq]; simp [UdpQueue.options_eq, UdpQueue.optionsOf, hent])
   rw [hmeq] at hdv
   have hdl : d.length = m.len.val := by show d.val.length = _; rw [hdv]; exact hdatalen
-  have hAc : SameIp addrR m.remote ({ addrs := A } : Udp.SendCtx).checksumAddrs := by
-    rw [checksumAddrs_eq]; exact hA
-  obtain ⟨x, hx, hsame⟩ := udp_addresses_spec addrR m.remote _ hAc
-  rw [checksumAddrs_eq] at hsame
   have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
     obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
     rw [hfam, Result.ok.injEq] at hb2; exact hb2v hb2.symm
-  obtain ⟨bcs, hbcs⟩ := begin_copy_seal_rfc x A hsame ob.srcPort m.port hd.len d out (by omega) hout
-      (by simp only [Udp.maxLength] at hsmall; omega)
-  have hbegin := hbcs.begin_ok
-  have hs2' := hbcs.tail_ok
-  have hcopy := hbcs.copy_ok
-  have hseal := hbcs.seal_ok
-  have hout2_lay := hbcs.octets
-  rw [hdv] at hout2_lay
-  have hout2_eq : octs bcs.out2.val = Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
-      (Udp.transmittedChecksum (Udp.computedChecksum A
-        (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) := by
-    have hdgram : (⟨ob.srcPort.val, m.port.val, octs ((pay.val.drop m.offset.val).take m.len.val)⟩ :
-        Udp.Datagram) = ⟨req.srcPort, req.dstPort, req.data⟩ := by
-      rw [hsp', hdp]; exact congrArg (Udp.Datagram.mk _ _) hdata
-    rw [hout2_lay, hdgram]
-  obtain ⟨ipO, hallow, -, hdown⟩ := hmk (octs bcs.out2.val) hout2_eq
-  set s2 : Udp X M P R AD :=
-    { s1 with rows := back (some { sock with tx := q', wait_v6 := wait }), turn := t1, chosen := core.num.Usize.MAX }
   have hfirst : Udp.first mem
       ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' = ok (some m) := by
     exact (first_effect mem _ _ _).mpr (.socket hsock hfr)
@@ -181,26 +159,36 @@ theorem emit_sim_from_rows
       obtain ⟨cb, hcb, hcbv⟩ := boots_spec mem .Acquiring
         ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) (hs.bootstrapMode.trans capable) m n hs.count hrow1
       rw [← UdpLayerMemory.with_boot mem h4, hcb, hcbv.2 ⟨by simp [h3, acquiringOf], h5⟩]
-  have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-      mem s1 now out = ok (s2, bcs.out2) := by
-    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-    have hlenout : Slice.len out = hd.len := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
-    rw [hch]
-    cases hremote : m.remote <;> cases haddr : addrR <;>
-      simp only [hremote, haddr, UdpEffect.udp_addresses_v4, UdpEffect.udp_addresses_v6,
-        UdpEffect.udp_addresses_v4_v6, UdpEffect.udp_addresses_v6_v4, bind_ok, Result.ok.injEq, Option.some.injEq] at hx <;>
-      try contradiction
-    all_goals simp [s2, lift, hfb, hloc, hrm, hfr, hadd, hlenout, hent, hx, hbegin, hd_ok, hs2', hcopy, hseal,
-      UdpQueue.pop_front_eq_pop _ _ _ _ _ hne, hpop, ht1, hremote, haddr, wait]
-  have hout2_len : bcs.out2.length = hd.len.val := by
-    show bcs.out2.val.length = _
+  obtain ⟨out2, hemit, hout2_lay, -⟩ := emit_spec mem (A := A)
+    { chosen := hch, slot := hrm, nonempty := hne, front := hfr, entry := ⟨_, _, _, _, hent⟩
+      sourced := ⟨bt, hfb, hloc⟩, addresses := hA, octets := hd_ok, sized := hdl, total := hadd
+      length_eq := hdlen_m, fits := by omega, popped := hpop, next := ht1 } now hout
+  have waits : waitAfter addrR m.remote sock.wait_v6 = wait := by
+    have same_ : SameIp addrR m.remote A := hA
+    dsimp only [wait]
+    generalize m.remote = peer at same_ ⊢
+    cases addrR <;> cases peer <;> first | rfl | (cases A <;> exact False.elim same_)
+  rw [waits] at hemit
+  rw [hdv] at hout2_lay
+  have hout2_eq : octs out2.val = Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
+      (Udp.transmittedChecksum (Udp.computedChecksum A
+        (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) := by
+    have hdgram : (⟨ob.srcPort.val, m.port.val, octs ((pay.val.drop m.offset.val).take m.len.val)⟩ :
+        Udp.Datagram) = ⟨req.srcPort, req.dstPort, req.data⟩ := by
+      rw [hsp', hdp]; exact congrArg (Udp.Datagram.mk _ _) hdata
+    rw [hout2_lay, hdgram]
+  obtain ⟨ipO, hallow, -, hdown⟩ := hmk (octs out2.val) hout2_eq
+  set s2 : Udp X M P R AD :=
+    { s1 with rows := back (some { sock with tx := q', wait_v6 := wait }), turn := t1, chosen := core.num.Usize.MAX }
+  have hout2_len : out2.length = hd.len.val := by
+    show out2.val.length = _
     rw [← octs_length, hout2_eq, Udp.layout_eq, List.length_append, Udp.length_headerBytes, hdlen_eq]
     rfl
   have waitFrame : wait = if req.destination.isV4 then sock.wait_v6 else .None := by
     rw [← hsendOf.destination]
     dsimp only [wait]
     cases m.remote <;> rfl
-  exact ⟨_, bcs.out2,
+  exact ⟨_, out2,
       { returns := hemit,
         after := ⟨req, rep, ipO,
           { q with host := { q.host with sent := q.host.sent + 1 }, sending := pre ++ post },
@@ -210,7 +198,7 @@ theorem emit_sim_from_rows
                   below := rfl,
                   above := rfl,
                   up := rfl,
-                  down := .cons (hdown bcs.out2.val rfl) .nil,
+                  down := .cons (hdown out2.val rfl) .nil,
                   sim := hsim2,
                   shrinks := by rw [hsplit]; simp },
           ⟨at', sock, { sock with tx := q', wait_v6 := wait }, remaining, pre, post,
