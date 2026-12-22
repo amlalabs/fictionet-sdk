@@ -535,59 +535,7 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
   have hs9_len : s9.length = 8 + pay.length := by simp [s9, Slice.length]; omega
   have hs9_drop8 : s9.val.drop 8 = pay.val := by simp [s9, Slice.from_val]
   -- Write & seal the ICMPv6 Echo Reply body (works for ANY `s9.length ≤ Usize.max`!):
-  have hs10_spec : ∃ s10, fictionet_proto_ip.icmp.write { checksum := 0#u16, message := .V6EchoReply req } s9 =
-      ok (.Ok 8#usize, s10) ∧ s10.length = s9.length := by
-    obtain ⟨⟨r, s10⟩, hw_tail, hpost⟩ := ok_of_spec
-      (IcmpWrite.write_tail s9 129#u8 0#u8 0#u16 (.V6EchoReply req) 8#usize (by simp [IcmpWrite.fieldsOf, Wire.beBytes]))
-    have hok_r : r = .Ok 8#usize ∧ s10.length = s9.length := by
-      cases r with
-      | Err _ => exfalso; exact absurd hpost.2.1 (by show ¬ s9.length < 8; omega)
-      | Ok n => exact ⟨congrArg _ hpost.1, hpost.2.2.1⟩
-    refine ⟨s10, ?_, hok_r.2⟩
-    unfold fictionet_proto_ip.icmp.write
-    have hsc : fictionet_proto_ip.icmp.check_sent_code .V6 129#u8 0#u8 = ok (.Ok ()) := by
-      unfold fictionet_proto_ip.icmp.check_sent_code
-      exact v6_step_bind (show ok 0#u8 = ok 0#u8 from rfl) (v6_if_t (by scalar_tac))
-    rw [show fictionet_proto_ip.icmp.kind_and_code (.V6EchoReply req) = ok (.V6, 129#u8, 0#u8) from rfl, bind_ok]
-    change (do
-      let r ← fictionet_proto_ip.icmp.check_sent_code .V6 129#u8 0#u8
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | .Continue _ =>
-        let r1 ← fictionet_proto_ip.icmp.check_next_hop_mtu (.V6EchoReply req)
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | .Continue _ =>
-          let r2 ← fictionet_proto_ip.icmp.sent_length (.V6EchoReply req)
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | .Continue val =>
-            if s9.len < val then ok (core.result.Result.Err fictionet_proto_ip.icmp.Error.Length, s9)
-            else do
-              let out1 ← s9.update 0#usize 129#u8
-              let out2 ← out1.update 1#usize 0#u8
-              let out3 ← fictionet_proto_ip.icmp.put16 out2 2#usize 0#u16
-              let out4 ← fictionet_proto_ip.icmp.put_fields (.V6EchoReply req) out3
-              ok (core.result.Result.Ok val, out4)
-          | .Break residual => do
-            let r3 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Usize
-              (core.convert.FromSame fictionet_proto_ip.icmp.Error) residual
-            ok (r3, s9)
-        | .Break residual => do
-          let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Usize
-            (core.convert.FromSame fictionet_proto_ip.icmp.Error) residual
-          ok (r2, s9)
-      | .Break residual => do
-        let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Usize
-          (core.convert.FromSame fictionet_proto_ip.icmp.Error) residual
-        ok (r1, s9)) = ok (.Ok 8#usize, s10)
-    rw [hsc, bind_ok]; simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    rw [show fictionet_proto_ip.icmp.check_next_hop_mtu (.V6EchoReply req) = ok (.Ok ()) from rfl, bind_ok]
-    simp only [bind_ok]
-    rw [show fictionet_proto_ip.icmp.sent_length (.V6EchoReply req) = ok (.Ok 8#usize) from rfl, bind_ok]
-    simp only [bind_ok]
-    rw [hw_tail, hok_r.1]
-  obtain ⟨s10, hs10_ok, _⟩ := hs10_spec
+  obtain ⟨s10, hs10_ok, _⟩ := IcmpWrite.write_sends (.v6EchoReply req) 0#u16 s9 (by omega)
   have hws := IcmpWrite.icmp6_write_seal from_ to_ { checksum := 0#u16, message := .V6EchoReply req } s9
   rw [hs10_ok, bind_ok] at hws
   obtain ⟨⟨ok_s, s12⟩, hseal_ok, _⟩ := ok_of_spec (IcmpChecksum.icmp6_seal from_ to_ s10)

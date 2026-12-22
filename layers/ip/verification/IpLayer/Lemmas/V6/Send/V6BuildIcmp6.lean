@@ -29,72 +29,16 @@ theorem v6_icmp_write_ok_clean (msg : fictionet_proto_ip.icmp.Message) (s9 : Sli
       (∃ code : U8, ∃ ptr : U32, code.val ≤ 3 ∧ msg = .V6ParameterProblem code ptr)) :
     ∃ s10, fictionet_proto_ip.icmp.write { checksum := 0#u16, message := msg } s9 = ok (.Ok 8#usize, s10) ∧
       s10.length = s9.length := by
-  have hwt : ∀ (k c : U8), (8#usize : Usize).val = 4 + (IcmpWrite.fieldsOf msg).length →
-      fictionet_proto_ip.icmp.kind_and_code msg = ok (.V6, k, c) →
-      fictionet_proto_ip.icmp.check_sent_code .V6 k c = ok (.Ok ()) →
-      fictionet_proto_ip.icmp.check_next_hop_mtu msg = ok (.Ok ()) →
-      fictionet_proto_ip.icmp.sent_length msg = ok (.Ok 8#usize) →
-      ∃ s10, fictionet_proto_ip.icmp.write { checksum := 0#u16, message := msg } s9 = ok (.Ok 8#usize, s10) ∧
-        s10.length = s9.length := by
-    intro k c hn hkc hsc hmtu hsl
-    obtain ⟨⟨r, s10⟩, hw_tail, hpost⟩ := ok_of_spec (IcmpWrite.write_tail s9 k c 0#u16 msg 8#usize hn)
-    have h8v : (8#usize : Usize).val = 8 := rfl
-    have hok_r : r = .Ok 8#usize ∧ s10.length = s9.length := by
-      cases r with
-      | Err _ => exfalso; exact absurd hpost.2.1 (by omega)
-      | Ok n => exact ⟨congrArg _ hpost.1, hpost.2.2.1⟩
-    refine ⟨s10, ?_, hok_r.2⟩
-    unfold fictionet_proto_ip.icmp.write
-    rw [hkc, bind_ok]
-    change (do
-      let r ← fictionet_proto_ip.icmp.check_sent_code .V6 k c
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | .Continue _ =>
-        let r1 ← fictionet_proto_ip.icmp.check_next_hop_mtu msg
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | .Continue _ =>
-          let r2 ← fictionet_proto_ip.icmp.sent_length msg
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | .Continue val =>
-            if s9.len < val then ok (core.result.Result.Err fictionet_proto_ip.icmp.Error.Length, s9)
-            else do
-              let out1 ← s9.update 0#usize k
-              let out2 ← out1.update 1#usize c
-              let out3 ← fictionet_proto_ip.icmp.put16 out2 2#usize 0#u16
-              let out4 ← fictionet_proto_ip.icmp.put_fields msg out3
-              ok (core.result.Result.Ok val, out4)
-          | .Break residual => do
-            let r3 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Usize
-              (core.convert.FromSame fictionet_proto_ip.icmp.Error) residual
-            ok (r3, s9)
-        | .Break residual => do
-          let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Usize
-            (core.convert.FromSame fictionet_proto_ip.icmp.Error) residual
-          ok (r2, s9)
-      | .Break residual => do
-        let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Usize
-          (core.convert.FromSame fictionet_proto_ip.icmp.Error) residual
-        ok (r1, s9)) = ok (.Ok 8#usize, s10)
-    rw [hsc, bind_ok]; simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    rw [hmtu, bind_ok]; simp only [bind_ok]
-    rw [hsl, bind_ok]; simp only [bind_ok]
-    rw [hw_tail, hok_r.1]
+  have written {k c : U8} (sends : IcmpWrite.Sends msg k c) :
+      ∃ o, fictionet_proto_ip.icmp.write { checksum := 0#u16, message := msg } s9 = ok (.Ok 8#usize, o) ∧
+        o.length = s9.length :=
+    let ⟨o, run, len, _⟩ := IcmpWrite.write_sends sends 0#u16 s9 h8
+    ⟨o, run, len⟩
   rcases hmsg with ⟨e, rfl⟩ | ⟨code, hc, rfl⟩ | ⟨code, hc, rfl⟩ | ⟨code, ptr, hc, rfl⟩
-  · refine hwt 129#u8 0#u8 (by simp [IcmpWrite.fieldsOf, Wire.beBytes]) rfl ?_ rfl rfl
-    unfold fictionet_proto_ip.icmp.check_sent_code
-    exact v6_step_bind (show ok 0#u8 = ok 0#u8 from rfl) (v6_if_t (by scalar_tac))
-  · refine hwt 1#u8 code (by simp [IcmpWrite.fieldsOf, Wire.beBytes]) rfl ?_ rfl rfl
-    unfold fictionet_proto_ip.icmp.check_sent_code
-    exact v6_step_bind (show ok 6#u8 = ok 6#u8 from rfl) (v6_if_t (by scalar_tac))
-  · refine hwt 3#u8 code (by simp [IcmpWrite.fieldsOf, Wire.beBytes]) rfl ?_ rfl rfl
-    unfold fictionet_proto_ip.icmp.check_sent_code
-    exact v6_step_bind (show ok 1#u8 = ok 1#u8 from rfl) (v6_if_t (by scalar_tac))
-  · refine hwt 4#u8 code (by simp [IcmpWrite.fieldsOf, Wire.beBytes]) rfl ?_ rfl rfl
-    unfold fictionet_proto_ip.icmp.check_sent_code
-    exact v6_step_bind (show ok 3#u8 = ok 3#u8 from rfl) (v6_if_t (by scalar_tac))
+  · exact written (.v6EchoReply e)
+  · exact written (.v6Unreachable code hc)
+  · exact written (.v6TimeExceeded code hc)
+  · exact written (.v6ParameterProblem code ptr hc)
 
 theorem trafficClass6_of_v6TrafficClass_zero (b : Bytes) (htc : v6TrafficClass b = 0) :
     trafficClass6 b = 0 := by

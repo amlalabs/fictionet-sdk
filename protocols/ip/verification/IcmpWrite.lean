@@ -242,6 +242,66 @@ theorem write_ok_cases (hd : icmp.Header) (out : Slice U8) :
     exact ⟨fam, k, c, hk, hr, hr1, hr2, hn, hle, hl, hv⟩
 
 
+private theorem run_bind {α β : Type} {first : Result α} {v : α} {rest : α → Result β} {r : Result β}
+    (run : first = ok v) (next : rest v = r) : (do let x ← first; rest x) = r := by
+  rw [run, bind_ok, next]
+
+/-- The eight-octet messages a host answers with, with the Type and Code each
+is sent under: IPv4 Echo Reply, Destination Unreachable without an MTU and Time
+Exceeded (RFC 792; codes to 15, RFC 1122 3.2.2.1 and RFC 1812 5.2.7.1), IPv6
+Echo Reply, Destination Unreachable, Time Exceeded and Parameter Problem
+(RFC 4443 3 and 4; Destination Unreachable codes to 6, Parameter Problem codes
+to 3, RFC 7112). -/
+inductive Sends : icmp.Message → U8 → U8 → Prop
+  | v4EchoReply (e : icmp.Echo) : Sends (.V4EchoReply e) 0#u8 0#u8
+  | v4Unreachable (code : U8) (le : code.val ≤ 15) (noMtu : code.val ≠ 4) :
+      Sends (.V4DestinationUnreachable code .Unused) 3#u8 code
+  | v4TimeExceeded (code : U8) (le : code.val ≤ 1) : Sends (.V4TimeExceeded code) 11#u8 code
+  | v6EchoReply (e : icmp.Echo) : Sends (.V6EchoReply e) 129#u8 0#u8
+  | v6Unreachable (code : U8) (le : code.val ≤ 6) : Sends (.V6DestinationUnreachable code) 1#u8 code
+  | v6TimeExceeded (code : U8) (le : code.val ≤ 1) : Sends (.V6TimeExceeded code) 3#u8 code
+  | v6ParameterProblem (code : U8) (pointer : U32) (le : code.val ≤ 3) :
+      Sends (.V6ParameterProblem code pointer) 4#u8 code
+
+/-- `icmp::write` writes every message of `Sends` that has room: Type, Code,
+checksum and fields in the first eight octets, the rest unchanged. -/
+theorem write_sends {m : icmp.Message} {k c : U8} (sends : Sends m k c) (cs : U16)
+    (out : Slice U8) (room : 8 ≤ out.length) :
+    ∃ o, icmp.write { checksum := cs, message := m } out = ok (.Ok 8#usize, o) ∧
+      o.length = out.length ∧
+      o.val = [k, c] ++ Wire.beBytes 2 cs.val ++ fieldsOf m ++ out.val.drop 8 := by
+  obtain ⟨fam, hk, hcode, hmtu, hlen⟩ : ∃ fam, icmp.kind_and_code m = ok (fam, k, c) ∧
+      icmp.check_sent_code fam k c = ok (.Ok ()) ∧ icmp.check_next_hop_mtu m = ok (.Ok ()) ∧
+      icmp.sent_length m = ok (.Ok 8#usize) := by
+    cases sends with
+    | v4EchoReply e => exact ⟨.V4, rfl, by unfold icmp.check_sent_code; exact ite_eq_left (le_refl 0#u8), rfl, rfl⟩
+    | v4Unreachable _ le noMtu =>
+      have h15 : c ≤ 15#u8 := by scalar_tac
+      have h4 : c ≠ 4#u8 := by scalar_tac
+      exact ⟨.V4, rfl, by unfold icmp.check_sent_code; exact ite_eq_left h15, by simp [icmp.check_next_hop_mtu, h4], rfl⟩
+    | v4TimeExceeded _ le =>
+      have h1 : c ≤ 1#u8 := by scalar_tac
+      exact ⟨.V4, rfl, by unfold icmp.check_sent_code; exact ite_eq_left h1, rfl, rfl⟩
+    | v6EchoReply e => exact ⟨.V6, rfl, by unfold icmp.check_sent_code; exact run_bind rfl (ite_eq_left (le_refl 0#u8)), rfl, rfl⟩
+    | v6Unreachable _ le =>
+      have h6 : c ≤ 6#u8 := by scalar_tac
+      exact ⟨.V6, rfl, by unfold icmp.check_sent_code; exact run_bind rfl (ite_eq_left h6), rfl, rfl⟩
+    | v6TimeExceeded _ le =>
+      have h1 : c ≤ 1#u8 := by scalar_tac
+      exact ⟨.V6, rfl, by unfold icmp.check_sent_code; exact run_bind rfl (ite_eq_left h1), rfl, rfl⟩
+    | v6ParameterProblem _ pointer le =>
+      have h3 : c ≤ 3#u8 := by scalar_tac
+      exact ⟨.V6, rfl, by unfold icmp.check_sent_code; exact run_bind rfl (ite_eq_left h3), rfl, rfl⟩
+  obtain ⟨⟨r, o⟩, run, post⟩ := Ipv4Write.ok_of_spec (write_tail out k c cs m 8#usize (sent_fields m _ hlen))
+  have h8 : (8#usize : Usize).val = 8 := rfl
+  cases r with
+  | Err e => exact absurd post.2.1 (by omega)
+  | Ok n =>
+    obtain ⟨rfl, -, len, val⟩ := post
+    refine ⟨o, ?_, len, val⟩
+    unfold icmp.write
+    simp only [hk, bind_ok, uncurry_apply_pair, hcode, core.result.Result.Insts.CoreOpsTry.branch, hmtu, hlen]
+    exact run
 
 /-! ## The top theorems: `write` followed by `seal4` and `seal6` -/
 
