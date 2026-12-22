@@ -62,11 +62,14 @@ pub trait BoundUdp: Socket + private::Udp {}
 /// A handle is a place in its own network's table: using it on another
 /// network is the program's mistake, and nothing checks for it.
 ///
-/// A handle names a socket the network owns. It is move-only, carries no
-/// lifetime, and dropping it does not close the socket: give it to
-/// `net.close(..)`.
+/// A handle names a socket the network owns. It carries no lifetime, and
+/// dropping it does not close the socket: give it to `net.close(..)`.
+///
+/// A `clone` names the same socket. It is there so that each copy of a
+/// network has its own handle. Two clones of one listener used on the same
+/// network can both accept the same connection.
 #[must_use = "a socket stays open until net.close(it)"]
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TcpListener {
     /// Its row, where it listens, and the settings each row takes.
     pub(super) listening: Listening,
@@ -78,10 +81,10 @@ pub struct TcpListener {
 /// A handle is a place in its own network's table: using it on another
 /// network is the program's mistake, and nothing checks for it.
 ///
-/// Move-only; dropping it does not close the connection: give it to
+/// Dropping it does not close the connection: give it to
 /// `net.close(..)` or `net.abort(..)`.
 #[must_use = "a socket stays open until net.close(it)"]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TcpStream {
     pub(super) h: TcpHandle,
 }
@@ -92,10 +95,9 @@ pub struct TcpStream {
 /// A handle is a place in its own network's table: using it on another
 /// network is the program's mistake, and nothing checks for it.
 ///
-/// Move-only; dropping it does not close the socket: give it to
-/// `net.close(..)`.
+/// Dropping it does not close the socket: give it to `net.close(..)`.
 #[must_use = "a socket stays open until net.close(it)"]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UdpSocket {
     pub(super) h: UdpHandle,
 }
@@ -110,10 +112,9 @@ pub struct UdpSocket {
 /// A handle is a place in its own network's table: using it on another
 /// network is the program's mistake, and nothing checks for it.
 ///
-/// Move-only; dropping it does not close the socket: give it to
-/// `net.close(..)`.
+/// Dropping it does not close the socket: give it to `net.close(..)`.
 #[must_use = "a socket stays open until net.close(it)"]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BootstrapSocket {
     pub(super) h: UdpHandle,
 }

@@ -60,7 +60,7 @@ smoltcp and lwIP. The network owns the sockets; you hold handles.
   `.build_in(rows.storage(&mut buffers), &mut device, now)` takes memory
   that `net_storage!(ram, MAX)` declares.
 - `net.listen(port)`, `net.connect(remote, local)` and
-  `net.bind_udp(port)` give typed, move-only handles (`TcpListener`,
+  `net.bind_udp(port)` give typed handles (`TcpListener`,
   `TcpStream`, `UdpSocket`); a refused open frees its row again.
   `net.accept(&mut listener)` hands over each connection once its
   handshake is done and keeps the listener listening.

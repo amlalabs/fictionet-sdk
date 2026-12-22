@@ -96,7 +96,7 @@ raw API calls to `fictionet-net` and ports one echo server from each.
 - Reno congestion control, and CUBIC behind the default feature
   `socket-tcp-cubic`.
 - SYN cookies (RFC 4987), when you set a key with `Config::cookie_key`.
-- Sockets through typed, move-only handles (`TcpListener`, `TcpStream`,
+- Sockets through typed handles (`TcpListener`, `TcpStream`,
   `UdpSocket`). A handle of a closed socket is refused with an error and
   never reaches the row's next socket.
 - Fixed memory. `Net::builder` sets the number of sockets and their

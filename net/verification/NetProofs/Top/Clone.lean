@@ -1,12 +1,12 @@
 import StackProofs.Top.Clone
 import FictionetNet
 
-/-! # `clone` of a network
+/-! # `clone` of a network and of its handles
 
 `net.clone()` on a network that owns its memory (`OwnedNet`) returns, and
 gives a network equal to the original: the same connections and datagrams,
 the same timers, the same random streams. So the same calls give the same
-results on both.
+results on both. `clone` of a handle returns, and gives an equal handle.
 
 Not proved: anything about the clone of a device. `Loopback` is not
 translated, and `FixedLoopback` has no theorem.
@@ -42,5 +42,32 @@ theorem owned_net_copies {TM UM : Type} (R MB : Usize) (tcpMemory) (udpMemory) :
     Copies (fictionet_net.net.Net.Insts.CoreCloneClone R MB tcpMemory udpMemory
       (StackClone.ownedSet (TM := TM) (UM := UM) tcpMemory udpMemory)) :=
   net_copies R MB tcpMemory udpMemory (StackClone.owned_copies tcpMemory udpMemory)
+
+theorem tcp_listener_copies :
+    Copies fictionet_net.net.handles.TcpListener.Insts.CoreCloneClone := by
+  intro x
+  have h : fictionet_stack.sockets.listener.Listening.Insts.CoreCloneClone.clone x.listening =
+      ok x.listening :=
+    StackClone.listening_copies x.listening
+  simp [fictionet_net.net.handles.TcpListener.Insts.CoreCloneClone.clone, h]
+
+theorem tcp_stream_copies : Copies fictionet_net.net.handles.TcpStream.Insts.CoreCloneClone := by
+  intro x
+  have h : fictionet_stack.sockets.TcpHandle.Insts.CoreCloneClone.clone x.h = ok x.h :=
+    StackClone.tcp_handle_copies x.h
+  simp [fictionet_net.net.handles.TcpStream.Insts.CoreCloneClone.clone, h]
+
+theorem udp_socket_copies : Copies fictionet_net.net.handles.UdpSocket.Insts.CoreCloneClone := by
+  intro x
+  have h : fictionet_stack.sockets.UdpHandle.Insts.CoreCloneClone.clone x.h = ok x.h :=
+    StackClone.udp_handle_copies x.h
+  simp [fictionet_net.net.handles.UdpSocket.Insts.CoreCloneClone.clone, h]
+
+theorem bootstrap_socket_copies :
+    Copies fictionet_net.net.handles.BootstrapSocket.Insts.CoreCloneClone := by
+  intro x
+  have h : fictionet_stack.sockets.UdpHandle.Insts.CoreCloneClone.clone x.h = ok x.h :=
+    StackClone.udp_handle_copies x.h
+  simp [fictionet_net.net.handles.BootstrapSocket.Insts.CoreCloneClone.clone, h]
 
 end NetClone

@@ -26,12 +26,12 @@
 //! # Handles
 //!
 //! [`TcpListener`], [`TcpStream`], [`UdpSocket`] and [`BootstrapSocket`]
-//! each name one socket the network owns. They are move-only and carry no
-//! lifetime. Each is a place in its own network's table with the row's
-//! generation: a handle whose socket was closed is refused with
-//! [`Error::InvalidHandle`] and never reaches the row's next socket. Using a
-//! handle on another network is the program's mistake, as in smoltcp: it
-//! names whatever socket has that place there.
+//! each name one socket the network owns. They carry no lifetime. Each is a
+//! place in its own network's table with the row's generation: a handle
+//! whose socket was closed is refused with [`Error::InvalidHandle`] and never
+//! reaches the row's next socket. Using a handle on another network is the
+//! program's mistake, as in smoltcp: it names whatever socket has that place
+//! there.
 //!
 //! **A socket stays open until `net.close(handle)`.** Dropping a handle
 //! does not close its socket; the compiler warns on a handle left unused.
@@ -55,6 +55,10 @@
 //! A handle made before the copy names the same socket in each. The clone
 //! allocates memory of its own.
 //!
+//! - **Handles.** A handle has `clone` as well, so that each copy of the
+//!   network has its own handle: the clone names the same socket. Two clones
+//!   of one listener used on the same network can both accept the same
+//!   connection.
 //! - **Randomness.** The keys and random streams are copied too, so both
 //!   draw the same values next: sequence numbers, ephemeral ports, neighbour
 //!   discovery's delays. Put both on one real network and an outsider who

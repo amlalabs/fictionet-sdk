@@ -41,6 +41,12 @@ theorem addressing_copies : Copies iface.Addressing.Insts.CoreCloneClone := fun 
 
 theorem instant_copies : Copies time.Instant.Insts.CoreCloneClone := fun _ => rfl
 
+theorem tcp_handle_copies : Copies sockets.TcpHandle.Insts.CoreCloneClone := fun _ => rfl
+
+theorem udp_handle_copies : Copies sockets.UdpHandle.Insts.CoreCloneClone := fun _ => rfl
+
+theorem listening_copies : Copies sockets.listener.Listening.Insts.CoreCloneClone := fun _ => rfl
+
 theorem context_copies : Copies iface.context.Context.Insts.CoreCloneClone := by
   intro x
   have ha := IpClone.given_addrs_copies x.given_addrs

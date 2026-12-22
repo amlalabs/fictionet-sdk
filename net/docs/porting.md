@@ -22,7 +22,7 @@ what prints with `{}`, and what dropping the network does.
 
 - **Typed handles.** `TcpListener`,
   `TcpStream`, `UdpSocket` and
-  `BootstrapSocket` are distinct, move-only
+  `BootstrapSocket` are distinct
   types. A listener hands each connection over as a stream
   (`net.accept`), as `tcp_accept` does, and keeps listening. A handle of a
   closed socket is refused with `InvalidHandle`; it never reaches the row's

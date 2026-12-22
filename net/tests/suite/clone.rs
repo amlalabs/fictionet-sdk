@@ -5,9 +5,10 @@
 use std::collections::VecDeque;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
+use fictionet_net::{Error, Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::memory::net_sized;
 
@@ -85,6 +86,7 @@ struct World {
 }
 
 /// The program's handles, from before any copy.
+#[derive(Clone)]
 struct Handles {
     client: TcpStream,
     server: TcpStream,
@@ -347,4 +349,141 @@ fn both_copies_draw_the_same_random_values() {
         seen
     };
     assert_eq!(run(world.clone()), run(world));
+}
+
+/// A copied handle names the same socket. Once that socket is closed, the
+/// copy is refused, and again when new sockets hold every row: it never
+/// reaches the next socket of its row.
+#[test]
+fn a_copied_udp_handle_is_refused_once_its_socket_is_closed() {
+    let (mut world, h) = midway(Medium::Ip);
+    let copy = h.ub.clone();
+    assert!(world.b.udp(&copy).peek().is_ok());
+    world.b.close(h.ub).unwrap();
+    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 5000);
+    let refused = |world: &mut World| {
+        let gone = Error::InvalidHandle;
+        assert_eq!(world.b.udp(&copy).status().err(), Some(gone));
+        assert_eq!(world.b.udp_mut(&copy).send_to(b"x", to), Err(gone));
+        assert_eq!(world.b.close(copy.clone()).unwrap_err().error(), gone);
+    };
+    refused(&mut world);
+
+    // Both of the network's UDP rows, so the closed socket's too.
+    let next = [5001, 5002].map(|port| world.b.bind_udp(port).unwrap());
+    refused(&mut world);
+    for (socket, port) in next.iter().zip([5001, 5002]) {
+        let status = world.b.udp(socket).status().unwrap();
+        assert_eq!((status.endpoint.port, status.can_recv), (port, false));
+    }
+}
+
+#[test]
+fn a_copied_tcp_handle_is_refused_once_its_connection_is_closed() {
+    let (mut world, h) = midway(Medium::Ip);
+    let copy = h.client.clone();
+    assert_eq!(
+        world.a.tcp(&copy).status().unwrap().state,
+        State::Established
+    );
+    world.a.close(h.client).unwrap();
+    world.b.close(h.server).unwrap();
+    let refused = |world: &mut World| {
+        let gone = Error::InvalidHandle;
+        assert_eq!(world.a.tcp(&copy).status().err(), Some(gone));
+        assert_eq!(world.a.tcp_mut(&copy).send(b"x"), Err(gone));
+        assert_eq!(world.a.close(copy.clone()).unwrap_err().error(), gone);
+        assert_eq!(world.a.abort(copy.clone()).unwrap_err().error(), gone);
+    };
+    refused(&mut world);
+
+    // Five minutes, for the connection to close and its row to be free.
+    let mut seen = Seen::default();
+    for _ in 0..300 {
+        world.turn(&mut seen, &mut |_, _| false);
+        world.now += 1000;
+    }
+    // All three of the network's TCP rows, so the closed connection's too.
+    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 81);
+    let next = [(); 3].map(|()| world.a.connect(to, 0).unwrap());
+    refused(&mut world);
+    for stream in &next {
+        let status = world.a.tcp(stream).status().unwrap();
+        assert_eq!((status.state, status.send_queue), (State::SynSent, 0));
+    }
+}
+
+#[test]
+fn a_copied_listener_is_refused_once_it_is_closed() {
+    let (mut world, _) = midway(Medium::Ip);
+    // `a` has two rows free.
+    let mut listener = world.a.listen(90).unwrap();
+    let mut copy = listener.clone();
+    assert!(world.a.accept(&mut listener).unwrap().is_none());
+    world.a.close(listener).unwrap();
+    assert_eq!(world.a.accept(&mut copy).unwrap_err(), Error::InvalidHandle);
+
+    let mut next = [91, 92].map(|port| world.a.listen(port).unwrap());
+    assert_eq!(world.a.accept(&mut copy).unwrap_err(), Error::InvalidHandle);
+    assert_eq!(
+        world.a.close(copy).unwrap_err().error(),
+        Error::InvalidHandle
+    );
+    for listener in &mut next {
+        assert!(world.a.accept(listener).unwrap().is_none());
+    }
+}
+
+/// Pins down what the docs of `TcpListener` and of a network's copy warn of:
+/// two clones of one listener used on the same network both accept the same
+/// connection.
+#[test]
+fn two_clones_of_a_listener_accept_the_same_connection() {
+    let (mut world, _) = midway(Medium::Ip);
+    let mut listener = world.b.listen(90).unwrap();
+    let mut copy = listener.clone();
+    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 90);
+    let _client = world.a.connect(to, 0).unwrap();
+    for _ in 0..200 {
+        world.turn(&mut Seen::default(), &mut |_, _| false);
+        world.now += 10;
+    }
+    let first = world.b.accept(&mut listener).unwrap().unwrap();
+    let second = world.b.accept(&mut copy).unwrap().unwrap();
+    assert_eq!(first, second);
+    // One connection: closed through one handle, it is gone for the other.
+    world.b.close(first).unwrap();
+    assert_eq!(
+        world.b.tcp(&second).status().err(),
+        Some(Error::InvalidHandle)
+    );
+}
+
+/// Each of two copies of a network closes the same connection with its own
+/// handle: the first close leaves the other copy's connection open, and both
+/// connections end the same way.
+#[test]
+fn each_copy_closes_the_connection_with_its_own_handle() {
+    let (mut world, h) = midway(Medium::Ip);
+    let (mut copy, others) = (world.clone(), h.clone());
+    let close = |world: &mut World, h: &Handles| {
+        world.a.close(h.client.clone()).unwrap();
+        assert_eq!(
+            world.a.tcp(&h.client).status().err(),
+            Some(Error::InvalidHandle)
+        );
+        let seen = world.finish(h, &tail(Medium::Ip), b"");
+        assert_eq!(seen.at_server, stream());
+        assert_eq!(
+            world.b.tcp_mut(&h.server).recv(&mut [0; 1]),
+            Err(Error::Finished)
+        );
+        seen
+    };
+    let first = close(&mut world, &h);
+    assert_eq!(
+        copy.a.tcp(&others.client).status().unwrap().state,
+        State::Established
+    );
+    assert_eq!(close(&mut copy, &others), first);
 }

@@ -354,8 +354,9 @@
 //! use fictionet_net::socket::udp::UdpSockets;
 //! ```
 //!
-//! A handle comes from a network and from nowhere else. Each of these would
-//! make, copy or change one. None ever compiled.
+//! A handle comes from a network, or from a handle's `clone`, and from
+//! nowhere else. Each of these would make, copy or change one. None ever
+//! compiled.
 //!
 //! A `TcpStream` from a raw handle:
 //!
@@ -413,10 +414,10 @@
 //! }
 //! ```
 //!
-//! A second `TcpListener` from a first:
+//! A second `TcpListener` from a first, without `clone`:
 //!
 //! ```compile_fail,E0277
-//! fn copies<T: Clone>() {}
+//! fn copies<T: Copy>() {}
 //! copies::<fictionet_net::TcpListener>();
 //! ```
 //!
@@ -427,10 +428,10 @@
 //! empty::<fictionet_net::TcpListener>();
 //! ```
 //!
-//! A second `TcpStream` from a first:
+//! A second `TcpStream` from a first, without `clone`:
 //!
 //! ```compile_fail,E0277
-//! fn copies<T: Clone>() {}
+//! fn copies<T: Copy>() {}
 //! copies::<fictionet_net::TcpStream>();
 //! ```
 //!
@@ -441,10 +442,10 @@
 //! empty::<fictionet_net::TcpStream>();
 //! ```
 //!
-//! A second `UdpSocket` from a first:
+//! A second `UdpSocket` from a first, without `clone`:
 //!
 //! ```compile_fail,E0277
-//! fn copies<T: Clone>() {}
+//! fn copies<T: Copy>() {}
 //! copies::<fictionet_net::UdpSocket>();
 //! ```
 //!
@@ -455,10 +456,10 @@
 //! empty::<fictionet_net::UdpSocket>();
 //! ```
 //!
-//! A second `BootstrapSocket` from a first:
+//! A second `BootstrapSocket` from a first, without `clone`:
 //!
 //! ```compile_fail,E0277
-//! fn copies<T: Clone>() {}
+//! fn copies<T: Copy>() {}
 //! copies::<fictionet_net::BootstrapSocket>();
 //! ```
 //!

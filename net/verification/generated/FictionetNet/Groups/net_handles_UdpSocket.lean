@@ -25,6 +25,23 @@ namespace fictionet_net
 structure net.handles.UdpSocket where
   h : fictionet_stack.sockets.UdpHandle
 
+/-- [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::UdpSocket}::clone]:
+    Source: 'net/src/net/handles.rs'
+    Visibility: public -/
+def net.handles.UdpSocket.Insts.CoreCloneClone.clone
+  (self : net.handles.UdpSocket) : Result net.handles.UdpSocket := do
+  let uh ←
+    fictionet_stack.sockets.UdpHandle.Insts.CoreCloneClone.clone self.h
+  ok { h := uh }
+
+/-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::UdpSocket}]
+    Source: 'net/src/net/handles.rs' -/
+@[reducible]
+def net.handles.UdpSocket.Insts.CoreCloneClone : core.clone.Clone
+  net.handles.UdpSocket := {
+  clone := net.handles.UdpSocket.Insts.CoreCloneClone.clone
+}
+
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::marker::StructuralPartialEq for fictionet_net::net::handles::UdpSocket}]
     Source: 'net/src/net/handles.rs' -/
 @[reducible]

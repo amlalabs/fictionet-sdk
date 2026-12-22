@@ -25,4 +25,22 @@ namespace fictionet_net
 structure net.handles.TcpListener where
   listening : fictionet_stack.sockets.listener.Listening
 
+/-- [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpListener}::clone]:
+    Source: 'net/src/net/handles.rs'
+    Visibility: public -/
+def net.handles.TcpListener.Insts.CoreCloneClone.clone
+  (self : net.handles.TcpListener) : Result net.handles.TcpListener := do
+  let l ←
+    fictionet_stack.sockets.listener.Listening.Insts.CoreCloneClone.clone
+      self.listening
+  ok { listening := l }
+
+/-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpListener}]
+    Source: 'net/src/net/handles.rs' -/
+@[reducible]
+def net.handles.TcpListener.Insts.CoreCloneClone : core.clone.Clone
+  net.handles.TcpListener := {
+  clone := net.handles.TcpListener.Insts.CoreCloneClone.clone
+}
+
 end fictionet_net

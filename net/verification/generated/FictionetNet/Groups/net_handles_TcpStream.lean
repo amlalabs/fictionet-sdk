@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_TcpHandle_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.sockets_TcpHandle_Insts_CoreCmpPartialEqTcpHandle_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,6 +26,23 @@ namespace fictionet_net
     Visibility: public -/
 structure net.handles.TcpStream where
   h : fictionet_stack.sockets.TcpHandle
+
+/-- [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpStream}::clone]:
+    Source: 'net/src/net/handles.rs'
+    Visibility: public -/
+def net.handles.TcpStream.Insts.CoreCloneClone.clone
+  (self : net.handles.TcpStream) : Result net.handles.TcpStream := do
+  let th ←
+    fictionet_stack.sockets.TcpHandle.Insts.CoreCloneClone.clone self.h
+  ok { h := th }
+
+/-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpStream}]
+    Source: 'net/src/net/handles.rs' -/
+@[reducible]
+def net.handles.TcpStream.Insts.CoreCloneClone : core.clone.Clone
+  net.handles.TcpStream := {
+  clone := net.handles.TcpStream.Insts.CoreCloneClone.clone
+}
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::marker::StructuralPartialEq for fictionet_net::net::handles::TcpStream}]
     Source: 'net/src/net/handles.rs' -/

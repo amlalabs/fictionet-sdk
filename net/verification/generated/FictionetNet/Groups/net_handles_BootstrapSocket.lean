@@ -25,6 +25,25 @@ namespace fictionet_net
 structure net.handles.BootstrapSocket where
   h : fictionet_stack.sockets.UdpHandle
 
+/-- [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::BootstrapSocket}::clone]:
+    Source: 'net/src/net/handles.rs'
+    Visibility: public -/
+def net.handles.BootstrapSocket.Insts.CoreCloneClone.clone
+  (self : net.handles.BootstrapSocket) :
+  Result net.handles.BootstrapSocket
+  := do
+  let uh ←
+    fictionet_stack.sockets.UdpHandle.Insts.CoreCloneClone.clone self.h
+  ok { h := uh }
+
+/-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::BootstrapSocket}]
+    Source: 'net/src/net/handles.rs' -/
+@[reducible]
+def net.handles.BootstrapSocket.Insts.CoreCloneClone : core.clone.Clone
+  net.handles.BootstrapSocket := {
+  clone := net.handles.BootstrapSocket.Insts.CoreCloneClone.clone
+}
+
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::marker::StructuralPartialEq for fictionet_net::net::handles::BootstrapSocket}]
     Source: 'net/src/net/handles.rs' -/
 @[reducible]
