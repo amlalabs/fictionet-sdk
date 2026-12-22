@@ -4,6 +4,7 @@ import FictionetStack.Groups.Stack_join_group4
 import FictionetStack.Groups.Stack_leave_group4
 import FictionetStack.Groups.Stack_join_group6
 import FictionetStack.Groups.Stack_leave_group6
+import IpLayer.Top.Form.Groups
 
 /-! What the public `Stack.join_group4`, `leave_group4`, `join_group6` and `leave_group6` do:
 the group table they return, and the one IGMPv2 or MLDv2 message they leave in IP's control
@@ -13,6 +14,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open FictionetSpec.Ip
 open StackEffect.Tx (ipMem)
 open IpLayerWire (addrOf)
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -34,88 +36,31 @@ def multicastSource4 (ip : StackDriven.IpState R MB) : U32 :=
   | [] => 0#u32
   | held :: _ => held.address
 
-/-- The first link-local address of `held`, or `::` when there is none. -/
-def linkLocalSource6 : List Cidr6 → U128
-  | [] => 0#u128
-  | held :: rest =>
-    if MulticastWire.v6IsLinkLocal held.address.bv.toNat = true then held.address
-    else linkLocalSource6 rest
-
 /-- The source of an MLDv2 Report: the first link-local address held, or `::`. -/
 def multicastSource6 (ip : StackDriven.IpState R MB) : U128 := linkLocalSource6 (liveAddrs6 ip)
 
-/-- The 28 octets of an IGMPv2 message in IPv4: no options, Identification 0, Don't Fragment,
-Time to Live 1, protocol 2. -/
-def igmpPacket (kind : Igmp2Kind) (src dst group : U32) : List UInt8 :=
-  withChecksum ([0x45, 0, 0, 28, 0, 0, 0x40, 0, 1, 2, 0, 0] ++ natBytes 4 src.val ++
-    natBytes 4 dst.val) 10 ++
-  withChecksum ([UInt8.ofNat kind.wireType, 0, 0, 0] ++ natBytes 4 group.val) 2
-
-/-- The 68 octets of an MLDv2 Report with one record in IPv6: no extension header, Hop Limit 1,
-Next Header 58, to ff02::16. -/
-def mldPacket (kind : Mld2RecordType) (src group : U128) : List UInt8 :=
-  [0x60, 0, 0, 0, 0, 28, 58, 1] ++ natBytes 16 src.val ++ natBytes 16 mldAllMldv2Routers.toNat ++
-  (withChecksum (pseudoHeader6 src.bv mldAllMldv2Routers 28 58 ++
-    [143, 0, 0, 0, 0, 0, 0, 1, UInt8.ofNat kind.wireType, 0, 0, 0] ++ natBytes 16 group.val)
-    42).drop 40
-
-/-- One of the four public group calls. -/
-inductive MulticastCall where
-  | join4 (group : U32)
-  | leave4 (group : U32)
-  | join6 (group : U128)
-  | leave6 (group : U128)
-
 /-- The native call. -/
-def MulticastCall.run (s : Stack R MB) : MulticastCall → Result (Bool × Stack R MB)
+def _root_.IpLayerTop.MulticastCall.run (s : Stack R MB) : MulticastCall → Result (Bool × Stack R MB)
   | .join4 group => Stack.join_group4 s group
   | .leave4 group => Stack.leave_group4 s group
   | .join6 group => Stack.join_group6 s group
   | .leave6 group => Stack.leave_group6 s group
 
-/-- The next hop the native call stores with its message. -/
-def MulticastCall.hop : MulticastCall → addresses.Address
-  | .join4 group => .V4 (core.num.U32.to_be_bytes group)
-  | .leave4 _ => .V4 (core.num.U32.to_be_bytes igmp.ALL_ROUTERS)
-  | .join6 _ | .leave6 _ => .V6 (core.num.U128.to_be_bytes mld.ALL_MLDV2_ROUTERS)
-
 /-- The octets of the call's message. Its source is read from the addresses IP holds. -/
-def MulticastCall.octets (ip : StackDriven.IpState R MB) : MulticastCall → List UInt8
+def _root_.IpLayerTop.MulticastCall.octets (ip : StackDriven.IpState R MB) : MulticastCall → List UInt8
   | .join4 group => igmpPacket .v2Report (multicastSource4 ip) group group
   | .leave4 group => igmpPacket .leave (multicastSource4 ip) igmp.ALL_ROUTERS group
   | .join6 group => mldPacket .changeToExclude (multicastSource6 ip) group
   | .leave6 group => mldPacket .changeToInclude (multicastSource6 ip) group
 
 /-- The frame IP owes for the call. -/
-def MulticastCall.frame (ip : StackDriven.IpState R MB) (call : MulticastCall) :
+def _root_.IpLayerTop.MulticastCall.frame (ip : StackDriven.IpState R MB) (call : MulticastCall) :
     StackBoundary.Frame :=
   ⟨addrOf call.hop, call.octets ip, 0⟩
 
-/-- A join of `group` at the table `old` of at most `room` groups: the answer and the table after.
-A group already joined answers `true` and the table stays. -/
-inductive GroupJoin {α : Type} (reportable : Prop) (group : α) (room : Nat) (old : List α) :
-    Bool → List α → Prop where
-  | notReportable (no : ¬ reportable) : GroupJoin reportable group room old false old
-  | tableFull (yes : reportable) (absent : group ∉ old) (full : old.length = room) :
-      GroupJoin reportable group room old false old
-  | already (yes : reportable) (held : group ∈ old) : GroupJoin reportable group room old true old
-  | added (yes : reportable) (absent : group ∉ old) (space : old.length < room) :
-      GroupJoin reportable group room old true (old ++ [group])
-
-/-- A leave of `group` at the table `old`: the last entry moves into the place of the first entry
-that is `group`. -/
-inductive GroupLeave {α : Type} (reportable : Prop) (group : α) (old : List α) :
-    Bool → List α → Prop where
-  | notReportable (no : ¬ reportable) : GroupLeave reportable group old false old
-  | absent (yes : reportable) (absent : group ∉ old) : GroupLeave reportable group old false old
-  | removed (yes : reportable) (before after : List α) (last : α)
-      (first : group ∉ before) (split : old = before ++ group :: after)
-      (lastEq : old.getLast? = some last) :
-      GroupLeave reportable group old true ((old.set before.length last).dropLast)
-
 /-- What the call does to the two group tables. The other family's table is the same array with
 the same length. -/
-def MulticastCall.Groups (ip ip' : StackDriven.IpState R MB) (joined : Bool) :
+def _root_.IpLayerTop.MulticastCall.Groups (ip ip' : StackDriven.IpState R MB) (joined : Bool) :
     MulticastCall → Prop
   | .join4 group =>
     GroupJoin (igmpReportableGroup group.bv) group 8 (liveGroups4 ip) joined (liveGroups4 ip') ∧

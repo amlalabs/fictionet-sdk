@@ -7,6 +7,7 @@ keeps the book, and the slots of a reached IP layer are named by their keys. -/
 open Aeneas Aeneas.Std
 open fictionet_layer_ip
 open FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 

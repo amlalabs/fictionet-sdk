@@ -7,6 +7,7 @@ next hop is the one the host's routes give then. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue
+open IpLayerTop
 
 set_option autoImplicit false
 

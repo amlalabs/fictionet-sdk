@@ -8,6 +8,7 @@ host that counts the source as its own when it takes it in. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -15,7 +16,7 @@ namespace StackGlue.Poll
 
 /-- The source as an address taken in: none when the host holds it or does not take it in.
 It reaches itself and every address on a network of the host without a router. -/
-def IpAdmissionView.takenFrom4 (view : IpAdmissionView) (source destination : U32) : TakenAddress :=
+def _root_.IpLayerTop.IpAdmissionView.takenFrom4 (view : IpAdmissionView) (source destination : U32) : TakenAddress :=
   if view.takes4 source && !view.holds4 source then
     { v4 := some source, connected := takenDirect4 view.addresses4 source destination }
   else {}

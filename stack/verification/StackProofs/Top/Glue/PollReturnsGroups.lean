@@ -6,6 +6,7 @@ import IpLayer.Lemmas.Host.IsDirect4Loop
 /-! # The multicast group calls return -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerTop
 
 set_option autoImplicit false
 

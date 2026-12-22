@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicMulticastApplicationGroups6
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open FictionetSpec.Ip
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -14,11 +15,11 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-theorem GroupJoin.reportable {α : Type} {reportable : Prop} {group : α} {room : Nat}
+theorem _root_.IpLayerTop.GroupJoin.reportable {α : Type} {reportable : Prop} {group : α} {room : Nat}
     {old new : List α} (change : GroupJoin reportable group room old true new) : reportable := by
   cases change <;> assumption
 
-theorem GroupLeave.reportable {α : Type} {reportable : Prop} {group : α} {old new : List α}
+theorem _root_.IpLayerTop.GroupLeave.reportable {α : Type} {reportable : Prop} {group : α} {old new : List α}
     (change : GroupLeave reportable group old true new) : reportable := by
   cases change; assumption
 

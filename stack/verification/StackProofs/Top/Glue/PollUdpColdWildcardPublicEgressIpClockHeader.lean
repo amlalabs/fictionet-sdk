@@ -8,6 +8,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams
 open Machines IpLayerHost
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 

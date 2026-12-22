@@ -13,6 +13,7 @@ post-drain `RetainedCheckSourcesReceipt`s and `NativeUdpSyncSurvivorsCompatible`
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
+open IpLayerTop
 
 set_option autoImplicit false
 

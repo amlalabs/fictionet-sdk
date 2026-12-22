@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
+import IpLayer.Top.Form.SelectRoute
 
 /-! The IPv4 static route the native table scan selects, as a function of the
 ordered route list, the destination and the clock. -/
@@ -6,34 +7,11 @@ ordered route list, the destination and the clock. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- Native match predicate for an IPv4 static route entry at time `now`
-(`expires_at > now`, `prefix_len ≤ 32`, nonzero gateway, masked prefix match). -/
-def route4MatchesAt (now : U64) (dst : U32) (r : routes.Route4) : Bool :=
-  decide (now.val < r.expires_at.val) && decide (r.prefix_len.val ≤ 32) &&
-  decide (r.gateway ≠ 0#u32) &&
-  decide ((r.«prefix».bv &&& maskOf r.prefix_len.val) = (dst.bv &&& maskOf r.prefix_len.val))
-
-/-- Single left-to-right scan step of `routes.lookup4_loop`: replaces the best
-match only on a strictly longer prefix, so earlier routes win ties. -/
-def selectRoute4Step (now : U64) (dst : U32)
-    (acc : Option (U8 × U32)) (r : routes.Route4) : Option (U8 × U32) :=
-  if route4MatchesAt now dst r then
-    match acc with
-    | none => some (r.prefix_len, r.gateway)
-    | some (bestLen, bestGw) =>
-      if bestLen.val < r.prefix_len.val then some (r.prefix_len, r.gateway)
-      else some (bestLen, bestGw)
-  else acc
-
-/-- Deterministic IPv4 static-route gateway selected by native `routes.lookup4`
-over the ordered route list `rs` at time `now`. -/
-def selectRoute4 (rs : List routes.Route4) (dst : U32) (now : U64) : Option U32 :=
-  (rs.foldl (selectRoute4Step now dst) none).map Prod.snd
 
 theorem selectRoute4_nil (dst : U32) (now : U64) : selectRoute4 [] dst now = none := rfl
 

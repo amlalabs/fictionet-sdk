@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusals
 import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
+import IpLayer.Top.Form.EndOwes4
 
 /-! Deterministic ordered IPv4 static-route lookup matching native `routes.lookup4`,
 selected-row first-hop and expiry rules without universal broadcast-tie disjointness,
@@ -24,31 +25,7 @@ section OrderedIpv4RouteLookup
 
 variable {R MB : Usize}
 
-/-- Winning table entry for deterministic first-longest-prefix IPv4 route
-selection at exact clock `now`: `idx` is the earliest index in `r4` among active
-matching rows achieving the maximum prefix length, retaining the exact index,
-row prefix, prefix length, expiry timestamp, and next-hop router. -/
-structure OrderedRoute4Winner (r4 : List routes.Route4) (dst : BitVec 32)
-    (now : Nat) (idx : Nat) (row : routes.Route4) : Prop where
-  idx_lt : idx < r4.length
-  row_eq : r4[idx]'idx_lt = row
-  matches_at : routeMatches4 now dst (toSpecRoute4 row)
-  longest : ∀ j (hj : j < r4.length),
-    routeMatches4 now dst (toSpecRoute4 (r4[j]'hj)) →
-    (r4[j]'hj).prefix_len.val ≤ row.prefix_len.val
-  earliest : ∀ j (hj : j < idx),
-    routeMatches4 now dst (toSpecRoute4 (r4[j]'(Nat.lt_trans hj idx_lt))) →
-    (r4[j]'(Nat.lt_trans hj idx_lt)).prefix_len.val < row.prefix_len.val
-
-/-- Deterministic ordered IPv4 static-route selection matching native
-`routes.lookup4` at exact clock `now`. -/
-def OrderedRoute4Match (r4 : List routes.Route4) (dst : BitVec 32) (now : Nat)
-    (selected : Option U32) : Prop :=
-  match selected with
-  | none => ∀ r ∈ r4, ¬ routeMatches4 now dst (toSpecRoute4 r)
-  | some nh => ∃ idx row, OrderedRoute4Winner r4 dst now idx row ∧ row.gateway = nh
-
-theorem OrderedRoute4Winner.unique {r4 : List routes.Route4} {dst : BitVec 32} {now : Nat}
+theorem _root_.IpLayerTop.OrderedRoute4Winner.unique {r4 : List routes.Route4} {dst : BitVec 32} {now : Nat}
     {i₁ i₂ : Nat} {row₁ row₂ : routes.Route4}
     (w₁ : OrderedRoute4Winner r4 dst now i₁ row₁)
     (w₂ : OrderedRoute4Winner r4 dst now i₂ row₂) :
@@ -69,7 +46,7 @@ theorem OrderedRoute4Winner.unique {r4 : List routes.Route4} {dst : BitVec 32} {
   subst hi
   exact ⟨rfl, w₁.row_eq.symm.trans w₂.row_eq⟩
 
-theorem OrderedRoute4Match.unique {r4 : List routes.Route4} {dst : BitVec 32} {now : Nat}
+theorem _root_.IpLayerTop.OrderedRoute4Match.unique {r4 : List routes.Route4} {dst : BitVec 32} {now : Nat}
     {s₁ s₂ : Option U32}
     (h₁ : OrderedRoute4Match r4 dst now s₁) (h₂ : OrderedRoute4Match r4 dst now s₂) :
     s₁ = s₂ := by
@@ -94,7 +71,7 @@ theorem OrderedRoute4Match.unique {r4 : List routes.Route4} {dst : BitVec 32} {n
       rw [hrow]
 
 /-- Every ordered IPv4 static-route selection satisfies unordered `LongestPrefixRoute4`. -/
-theorem OrderedRoute4Match.toLongestPrefixRoute4 {r4 : List routes.Route4}
+theorem _root_.IpLayerTop.OrderedRoute4Match.toLongestPrefixRoute4 {r4 : List routes.Route4}
     {dst : BitVec 32} {now : Nat} {selected : Option U32}
     (h : OrderedRoute4Match r4 dst now selected) :
     LongestPrefixRoute4 (r4.map toSpecRoute4) dst now (selected.map UScalar.bv) := by
@@ -357,55 +334,8 @@ theorem ipNative_next_hop4_at_ordered_lookup
   rw [inv.cfgEq, entries] at hopEq
   exact ⟨selected, tableRun, hord, by rw [hopRun, hopEq]⟩
 
-/-- Selected-row first-hop rule at exact clock `now`: identical to
-`FirstHopWithStatic`, except IPv4 static routing uses deterministic
-`OrderedRoute4Match` (earliest qualifying longest-prefix row) instead of
-unordered `LongestPrefixRoute4`. -/
-inductive OrderedFirstHopWithStatic (cfg : HostConfig) (r4 : List routes.Route4)
-    (r6 : List routes.Route6) (st : HostPaths) (now : Nat) (k : PathKey) : List UInt8 → Prop where
-  | onLink (here : direct cfg k.ipv6 k.source k.destination = true) :
-      OrderedFirstHopWithStatic cfg r4 r6 st now k k.destination
-  | cached (e : RouteEntry) (remote : direct cfg k.ipv6 k.source k.destination = false)
-      (found : st.route k = some e) (usable : ¬ Replaceable cfg st k.ipv6 e.gateway)
-      (legal : LinkBroadcastLegal cfg k e.gateway) :
-      OrderedFirstHopWithStatic cfg r4 r6 st now k e.gateway
-  | static4 (nh : U32) (v4 : k.ipv6 = false)
-      (remote : direct cfg false k.source k.destination = false)
-      (noEntry : ∀ e, st.route k = some e → Replaceable cfg st false e.gateway)
-      (matched : OrderedRoute4Match r4 (addr4 k.destination) now (some nh))
-      (legal : LinkBroadcastLegal cfg k (natBytes 4 nh.val)) :
-      OrderedFirstHopWithStatic cfg r4 r6 st now k (natBytes 4 nh.val)
-  | static6 (nh : BitVec 128) (v6 : k.ipv6 = true)
-      (remote : direct cfg true k.source k.destination = false)
-      (noEntry : ∀ e, st.route k = some e → Replaceable cfg st true e.gateway)
-      (matched : LongestPrefixRoute6 (r6.map toSpecRoute6) (addr6 k.destination) now (some nh))
-      (legal : LinkBroadcastLegal cfg k (natBytes 16 nh.toNat)) :
-      OrderedFirstHopWithStatic cfg r4 r6 st now k (natBytes 16 nh.toNat)
-  | byDefault (g : List UInt8) (remote : direct cfg k.ipv6 k.source k.destination = false)
-      (noEntry : ∀ e, st.route k = some e → Replaceable cfg st k.ipv6 e.gateway)
-      (noStatic : if k.ipv6 then
-          LongestPrefixRoute6 (r6.map toSpecRoute6) (addr6 k.destination) now none
-        else OrderedRoute4Match r4 (addr4 k.destination) now none)
-      (listed : g ∈ defaultGateways cfg k.ipv6) (usable : ¬ Replaceable cfg st k.ipv6 g)
-      (legal : LinkBroadcastLegal cfg k g) :
-      OrderedFirstHopWithStatic cfg r4 r6 st now k g
-
-/-- Ordered ICMPv4 Time Exceeded reply validity under deterministic
-`OrderedFirstHopWithStatic` at exact clock `now`. -/
-def OrderedExpire4ReplyOk (c₀ : Config) (cfg : HostConfig) (r4 : List routes.Route4)
-    (r6 : List routes.Route6) (paths : HostPaths) (now : Nat) (z : Zero)
-    (owe : List StackBoundary.Frame) : Prop :=
-  owe ≠ [] ∧ ¬ Whole.zeroNoErrorAbout4 z ∧ ∃ out x,
-    Icmp4ErrorResponse (Whole.errorContext4 cfg cfg.upper4)
-      ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-        broadcastTo4 cfg (destination4 z.header)⟩
-      .reassemblyTimeout out x ∧
-    Whole.Carries4Reply (min cfg.mtu4 (paths.sendLimit cfg (Whole.key4Datagram out))) out owe ∧
-    ∀ f ∈ owe, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧
-      OrderedFirstHopWithStatic cfg r4 r6 paths now (Whole.key4 f.bytes) f.nextHop
-
 /-- Forward soundness: every ordered first hop is a `FirstHopWithStatic`. -/
-theorem OrderedFirstHopWithStatic.toFirstHopWithStatic {cfg : HostConfig}
+theorem _root_.IpLayerTop.OrderedFirstHopWithStatic.toFirstHopWithStatic {cfg : HostConfig}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {st : HostPaths}
     {now : Nat} {k : PathKey} {hop : List UInt8}
     (h : OrderedFirstHopWithStatic cfg r4 r6 st now k hop) :
@@ -427,7 +357,7 @@ theorem OrderedFirstHopWithStatic.toFirstHopWithStatic {cfg : HostConfig}
       exact noStatic.toLongestPrefixRoute4
 
 /-- Forward soundness: every `OrderedExpire4ReplyOk` satisfies `Expire4ReplyOk`. -/
-theorem OrderedExpire4ReplyOk.toExpire4ReplyOk {c₀ : Config} {cfg : HostConfig}
+theorem _root_.IpLayerTop.OrderedExpire4ReplyOk.toExpire4ReplyOk {c₀ : Config} {cfg : HostConfig}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {paths : HostPaths}
     {now : Nat} {z : Zero} {owe : List StackBoundary.Frame}
     (h : OrderedExpire4ReplyOk c₀ cfg r4 r6 paths now z owe) :

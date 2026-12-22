@@ -19,6 +19,7 @@ the default gateway both times. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.StorageSliceVec
+open IpLayerTop
 
 set_option autoImplicit false
 

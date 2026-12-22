@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceReplay
 /-! # A `configure` a public call makes, accepted or refused -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerTop
 
 set_option autoImplicit false
 

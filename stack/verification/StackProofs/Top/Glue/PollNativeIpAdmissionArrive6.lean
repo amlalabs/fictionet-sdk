@@ -10,6 +10,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue
 open StackEffect.Tx (ipMem)
 open StackDriven (ipMem_laws)
+open IpLayerTop
 
 set_option autoImplicit false
 

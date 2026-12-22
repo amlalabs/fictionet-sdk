@@ -9,11 +9,13 @@ import StackProofs.Top.Glue.PollIpv6StaticCacheObligations
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
 import StackProofs.Top.Glue.PollEntryIpTimeoutRuns
 import StackProofs.Top.Glue.PollEntryIpEndOwes4
+import IpLayer.Top.Form.Rfc
 
 /-! Base routed-Redirect invariant lift on `IpNativeRoutedInv`:
 1. `ConfiguredPaths` counterparts for static-route path isolation, Redirect
    eviction, off-link send-cache preservation, and first-hop/refusal equivalences.
-2. Exact operative `IpNativeRoutedEv` / `IpNativeRoutedStep` / `ipNativeRoutedRfc`
+2. Facts of IP's `IpNativeRoutedEv` / `IpNativeRoutedStep` / `ipNativeRoutedRfc`
+   (`IpLayer.Top.Form.Rfc`),
    reusing `IpNativeEvolvedStep` wherever it admits the native event while adding
    exact operative transitions for ordered IPv4 reassembly expiry (admitting
    broadcast-tie silence) and routed IPv4 Redirect delivery/reassembly (admitting
@@ -151,44 +153,6 @@ theorem routed_no_firstHop4_of_configuredHop4_none_provisional
 
 /-! ## Section 2: Operative `IpNativeRoutedEv` / `IpNativeRoutedStep` / `IpNativeRoutedRel` -/
 
-/-- Exact operative event alphabet extending `IpEvolvedEv` only at the two sites
-where legacy `IpNativeEvolvedStep` cannot admit the native behavior:
-* `.orderedExpire4`: ordered IPv4 reassembly expiry (`OrderedExpire4ReplyOk`),
-  admitting broadcast-tie silence when a broadcast row precedes a unicast row. A silent end has a
-  reason (`IpEvolvedState.QuietEnd4`), also about a destination the host only takes in;
-* `.routedRedirect4`: whole-datagram (`k = none`) or reassembled (`k = some k0`)
-  IPv4 Redirect delivery over `hostConfigWithStatic`, admitting zero/broadcast
-  default routers and nonempty owed-frame eviction rerouting across distinct static
-  routes. `taken` names the addresses it counts though the host only takes them in. -/
-inductive IpNativeRoutedEv : Type where
-  | evolved (ev : IpEvolvedEv)
-  | orderedExpire4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
-  | routedRedirect4 (now : Nat) (k : Option Key) (p : List UInt8)
-      (link : StackBoundary.LinkCast) (act : Icmp4Action) (sg : Option U32) (taken : RedirectTaking := {})
-
-def ipNativeRoutedBelow (c₀ : Config) : IpNativeRoutedEv → List Whole.Below
-  | .evolved ev => ipEvolvedBelow c₀ ev
-  | .orderedExpire4 .. => []
-  | .routedRedirect4 _ none p link _ _ _ => [.input (.ipv4 p link)]
-  | .routedRedirect4 _ (some _) _ _ _ _ _ => []
-
-def ipNativeRoutedAbove (c₀ : Config) : IpNativeRoutedEv → List Whole.FromTransport
-  | .evolved ev => ipEvolvedAbove c₀ ev
-  | .orderedExpire4 .. | .routedRedirect4 .. => []
-
-def ipNativeRoutedUp (c₀ : Config) : IpNativeRoutedEv → List Whole.Up
-  | .evolved ev => ipEvolvedUp c₀ ev
-  | .orderedExpire4 .. | .routedRedirect4 .. => []
-
-def ipNativeRoutedDown (c₀ : Config) : IpNativeRoutedEv → List Whole.Down
-  | .evolved ev => ipEvolvedDown c₀ ev
-  | .orderedExpire4 .. | .routedRedirect4 .. => []
-
-def ipNativeRoutedTime (c₀ : Config) : IpNativeRoutedEv → Option Nat
-  | .evolved ev => ipEvolvedTime c₀ ev
-  | .orderedExpire4 now _ _ => some now
-  | .routedRedirect4 now .. => some now
-
 /-- An event that is no setter call keeps the loopback setting and the reassembly timeout. -/
 theorem takenStep_keeps_host {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
     (step : TakenStep wide cfg ipChoices q ev q') (quiet : ¬ ev.SetsHost) :
@@ -199,41 +163,22 @@ theorem takenStep_keeps_host {wide cfg : HostConfig} {q q' : Whole.State} {ev : 
 
 /-- The host's configuration reads the IPv6 settings, the loopback setting, the reassembly
 timeout and the IPv4 default gateway of the RFC state, and nothing else of it. -/
-theorem IpEvolvedState.hostConfig_of_now {c₀ : Config} {st : IpEvolvedState} {q q' : Whole.State}
+theorem _root_.IpLayerTop.IpEvolvedState.hostConfig_of_now {c₀ : Config} {st : IpEvolvedState} {q q' : Whole.State}
     (six : q'.six = q.six) (loopback : q'.loopback = q.loopback) (timeout : q'.timeout4 = q.timeout4)
     (gateway : q'.gateway4 = q.gateway4) :
     ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = ({ st with q := q } : IpEvolvedState).hostConfig c₀ := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts Whole.Hosts.now
   rw [six, loopback, timeout, gateway]
 
-/-- The end of an IPv4 reassembly at its deadline. A fragment event that finds the reassembly
-past its deadline is none: it reads the deadline itself. -/
-def endsReasm4 : Whole.Ev → Bool
-  | .expireReasm4 .. => true
-  | _ => false
-
-/-- The end of an IPv4 reassembly by the evolved rule, about no address taken in. The routed rule
-ends one by `.orderedExpire4` instead. -/
-def IpEvolvedEv.byTimeout4 : IpEvolvedEv → Bool
-  | .configuredExpire4 .. => true
-  | .normal ev | .routed ev .. | .routedWrap4 ev .. | .routedWrap6 ev .. | .configuredReconfig6 ev .. => endsReasm4 ev
-  | _ => false
-
-/-- The end of an IPv4 reassembly about an address the host takes in names that address, its
-router and an error the host may send. -/
-def IpEvolvedEv.EndNamed (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → Prop
-  | .taken ev lookup address sg4 _ => st.NamesEnd4 c₀ ev lookup address sg4
-  | _ => True
-
 /-- The end of an IPv4 reassembly, about an address taken in or not. -/
-def IpEvolvedEv.endsReasm4 : IpEvolvedEv → Bool
+def _root_.IpLayerTop.IpEvolvedEv.endsReasm4 : IpEvolvedEv → Bool
   | .configuredExpire4 .. => true
   | .normal ev | .routed ev .. | .routedWrap4 ev .. | .routedWrap6 ev .. | .configuredReconfig6 ev ..
-  | .taken ev .. => Poll.endsReasm4 ev
+  | .taken ev .. => IpLayerTop.endsReasm4 ev
   | _ => false
 
 /-- Both conditions of the routed rule hold for an event that ends no IPv4 reassembly. -/
-theorem IpEvolvedEv.noEnd4 {c₀ : Config} {st : IpEvolvedState} {ev : IpEvolvedEv} (other : ev.endsReasm4 = false) :
+theorem _root_.IpLayerTop.IpEvolvedEv.noEnd4 {c₀ : Config} {st : IpEvolvedState} {ev : IpEvolvedEv} (other : ev.endsReasm4 = false) :
     ev.byTimeout4 = false ∧ ev.EndNamed c₀ st := by
   cases ev with
   | configuredExpire4 => cases other
@@ -244,7 +189,7 @@ theorem IpEvolvedEv.noEnd4 {c₀ : Config} {st : IpEvolvedState} {ev : IpEvolved
   | commit | setting | configuredOut | configuredOutUnsent => exact ⟨rfl, trivial⟩
 
 /-- An event that shows something above is no end of an IPv4 reassembly. -/
-theorem IpEvolvedEv.endsReasm4_of_above {c₀ : Config} {ev : IpEvolvedEv} {shown : Whole.FromTransport}
+theorem _root_.IpLayerTop.IpEvolvedEv.endsReasm4_of_above {c₀ : Config} {ev : IpEvolvedEv} {shown : Whole.FromTransport}
     {rest : List Whole.FromTransport} (above : ipEvolvedAbove c₀ ev = shown :: rest) : ev.endsReasm4 = false := by
   cases ev with
   | configuredExpire4 => cases above
@@ -261,83 +206,6 @@ theorem endsReasm4_of_up {H : Whole.Hosts} {ch : Whole.Choices} {ev : Whole.Ev} 
   cases ev with
   | expireReasm4 => cases up
   | _ => rfl
-
-/-- Exact operative transition relation for routed native IP states.
-Reuses `IpNativeEvolvedStep` verbatim on every `.evolved` event but the evolved rule's end of an
-IPv4 reassembly, and an end about an address taken in only as `EndNamed` says. -/
-def IpNativeRoutedStep (c₀ : Config)
-    (st : IpEvolvedState) : IpNativeRoutedEv → IpEvolvedState → Prop
-  | .evolved ev, st' => IpNativeEvolvedStep c₀ st ev st' ∧ ev.byTimeout4 = false ∧ ev.EndNamed c₀ st
-  | .orderedExpire4 now k owe, st' =>
-      let cfg := st.hostConfig c₀
-      ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
-            ∃ z, r.zero = some z ∧ st.QuietEnd4 c₀ now z)) ∨
-         (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.owed.length < st.q.ring ∧
-            cfg.local4 (destination4 z.header) = true ∧
-            OrderedExpire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z owe)) ∧
-        st' = { st with q := { st.q with
-          owed := st.q.owed ++ owe
-          reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
-          held := if st.q.held = some k then none else st.q.held } }
-  | .routedRedirect4 now none p link act sg taken, st' =>
-      let cfg := st.hostConfig c₀
-      let cfgAsked := hostConfigTaking (hostConfigWithStatic cfg sg none) taken.asked
-      FictionetSpec.Ip.v4Protocol p = 1 ∧
-      Accepted4 cfgAsked p link ipChoices.timestampOption ∧ SourceRouteAllowed4 ipChoices p ∧
-      RecvIcmp4 cfgAsked p link .none ipChoices.timestampOption ∧
-      (∀ gw, sg = some gw → ∃ dst, LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst now (some gw.bv)) ∧
-      ∃ paths' owed',
-        RedirectAnswer4 c₀ st now p link act sg taken paths' ∧
-        RedirectRerouted4 c₀ st now paths' st.q.owed owed' ∧
-        (∀ e ∈ paths'.routes, e.key.ipv6 = true → e ∈ st.q.paths.routes) ∧
-        st' = { st with q := { st.q with paths := paths', owed := owed' } }
-  | .routedRedirect4 now (some k) p link act sg taken, st' =>
-      let cfg := st.hostConfig c₀
-      let cfgAsked := hostConfigTaking (hostConfigWithStatic cfg sg none) taken.asked
-      ∃ r n z body code paths' owed',
-        (k, r) ∈ st.q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧ Finished r n z ∧
-        FitsReassembly4 cfg st.q.reassembly_data4 z.header.length n ∧
-        Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
-        p = reassembledEcn4 z.header n code ++ body ∧ (link != .unicast) = z.linkGroup ∧
-        FictionetSpec.Ip.v4Protocol p = 1 ∧
-        Accepted4 cfgAsked p link ipChoices.timestampOption ∧
-        RecvIcmp4 cfgAsked p link .none ipChoices.timestampOption ∧
-        (∀ gw, sg = some gw → ∃ dst, LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst now (some gw.bv)) ∧
-        RedirectAnswer4 c₀ st now p link act sg taken paths' ∧
-        RedirectRerouted4 c₀ st now paths' st.q.owed owed' ∧
-        (∀ e ∈ paths'.routes, e.key.ipv6 = true → e ∈ st.q.paths.routes) ∧
-        st' = { st with q := { st.q with
-          paths := paths', owed := owed'
-          reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
-          held := if st.q.held = some k then none else st.q.held } }
-
-abbrev IpNativeRoutedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (l : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop :=
-  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpNativeRoutedStep c₀) l st
-
-def RoutedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (log : List IpNativeRoutedEv) : Prop :=
-  ∀ pre e post st t, log = pre ++ e :: post →
-    IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ pre st →
-    ipNativeRoutedTime c₀ e = some t → ¬ st.q.Overdue t
-
-/-- Routed native IP RFC over the exact same `Whole` boundary types and
-`RfcFormIpReading.ipReading` as `ipNativeEvolvedRfc`. -/
-def ipNativeRoutedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) :
-    Machines.Rfc IpNativeRoutedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
-  let base := Machines.Rfc.ofSteps
-    (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True))
-    (IpNativeRoutedStep c₀)
-    (fun st => st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
-    (ipNativeRoutedBelow c₀) (ipNativeRoutedAbove c₀) (ipNativeRoutedUp c₀)
-    (ipNativeRoutedDown c₀) (ipNativeRoutedTime c₀)
-  { base with
-    Finished := fun log => base.Finished log ∧ RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ log
-    controlOnly := fun log b => ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
-      st.ControlOnlyAt c₀ (base.latest log) b }
 
 /-- What may be left waiting, at the last time of the log as the rule itself reads it. -/
 theorem ipNativeRoutedRfc_controlOnly {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

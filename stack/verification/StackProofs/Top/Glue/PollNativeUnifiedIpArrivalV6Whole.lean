@@ -8,6 +8,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
+open IpLayerTop
 
 set_option autoImplicit false
 

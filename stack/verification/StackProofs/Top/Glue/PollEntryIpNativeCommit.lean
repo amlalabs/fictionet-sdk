@@ -23,7 +23,7 @@ abbrev IpNativePostCommit (before : Stack R MB) (addrs6 : Array Cidr6 8#usize) (
 
 /-- A configuration installs an address as unique only where the state before held one
 reported unique. -/
-theorem IpCommit.Fits.assigned_before {change : IpCommit} {gateway4 : U32} {q : Whole.State}
+theorem _root_.IpLayerTop.IpCommit.Fits.assigned_before {change : IpCommit} {gateway4 : U32} {q : Whole.State}
     (fits : change.Fits gateway4 q) (none : q.six.assigned = []) : change.six.assigned = [] := by
   by_contra some'
   obtain ⟨address, inside⟩ := List.exists_mem_of_ne_nil _ some'

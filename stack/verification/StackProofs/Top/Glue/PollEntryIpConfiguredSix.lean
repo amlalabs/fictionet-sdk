@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpCommit
+import StackProofs.Top.Glue.PollEntryIpConfiguredState
+import StackProofs.Top.Glue.PollNativeIpAdmissionView
+import IpLayer.Top.Form.Commit
 import IpLayer.Lemmas.Reconfig.Inv
 
 /-! The IPv6 addresses of a configured host: how the clause follows from `SixRel`, the
@@ -7,6 +9,7 @@ router it gives, and that a configuration installs an address only on a host tha
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -45,7 +48,7 @@ theorem six_assigned_mem {v : Whole.Six} {address : List UInt8 × Nat} :
 
 /-- A configuration installs an IPv6 address only on a host that held one: what it installs
 was reported unique before. -/
-theorem IpCommit.Fits.held_before {change : IpCommit} {gateway4 : U32} {q : Whole.State}
+theorem _root_.IpLayerTop.IpCommit.Fits.held_before {change : IpCommit} {gateway4 : U32} {q : Whole.State}
     (fits : change.Fits gateway4 q) (before : q.six.held = q.six.assigned.take change.room)
     (installed : change.addrs6 ≠ []) : q.six.held ≠ [] := by
   intro none

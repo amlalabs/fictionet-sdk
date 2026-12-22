@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeHeaderRedirectEvict
 open Aeneas Aeneas.Std fictionet_layer_ip
 open IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 

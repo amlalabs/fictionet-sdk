@@ -100,11 +100,11 @@ theorem groups6_withTaken6 {c' : Config} {taken : TakenAddress} {a : List UInt8}
   · exact .inr reported
 
 /-- What a host may take in: an address for one interface, by a router it holds. -/
-structure TakenAddress.Fits6 (taken : TakenAddress) (e6 : List Cidr6) : Prop where
+structure _root_.IpLayerTop.TakenAddress.Fits6 (taken : TakenAddress) (e6 : List Cidr6) : Prop where
   unicast : ∀ d, taken.v6 = some d → unicastSource6 d = true
   router : taken.v6.isSome = true → e6 ≠ []
 
-theorem TakenAddress.fits6_none (e6 : List Cidr6) : ({} : TakenAddress).Fits6 e6 :=
+theorem _root_.IpLayerTop.TakenAddress.fits6_none (e6 : List Cidr6) : ({} : TakenAddress).Fits6 e6 :=
   ⟨fun _ named => (by cases named), fun named => (by cases named)⟩
 
 theorem addrs6_withTaken6 {taken : TakenAddress}

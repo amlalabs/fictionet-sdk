@@ -16,6 +16,7 @@ open IpLayerWire IpLayerHost IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
 open scoped Classical
+open IpLayerTop
 
 set_option autoImplicit false
 

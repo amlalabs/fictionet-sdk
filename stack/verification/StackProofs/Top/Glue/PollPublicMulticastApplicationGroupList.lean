@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicMulticastApplicationState
 /-! The two changes of a group table, as lists. -/
 
 open Aeneas Aeneas.Std Result
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -52,7 +53,7 @@ theorem take_move_last {α : Type} (l : List α) (n i : Nat) (last empty : α) (
   · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
 
 /-- The `GroupLeave` of a table whose place `i` is the first one holding `group`. -/
-theorem GroupLeave.of_place {α : Type} {reportable : Prop} {group : α} (l : List α) (n i : Nat)
+theorem _root_.IpLayerTop.GroupLeave.of_place {α : Type} {reportable : Prop} {group : α} (l : List α) (n i : Nat)
     (last empty : α) (yes : reportable) (h : n < l.length) (hi : i ≤ n)
     (place : l[i]? = some group) (first : group ∉ l.take i) (at' : l[n]? = some last) :
     GroupLeave reportable group (l.take (n + 1)) true (((l.set i last).set n empty).take n) := by

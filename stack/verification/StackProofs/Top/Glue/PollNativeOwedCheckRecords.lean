@@ -11,6 +11,7 @@ open IpLayerWire IpLayerQueue IpLayerReroute
 open FictionetSpec.Ip (natBytes)
 open FictionetSpec.Ip.Host (PathKey)
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 

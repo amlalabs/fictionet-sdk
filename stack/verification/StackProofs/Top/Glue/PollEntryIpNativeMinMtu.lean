@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInit
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
+import IpLayer.Top.Form.EvolvedStep
 
 /-! # Native 68-byte IP evolved RFC, `v4.send` `68..95` quote silence, and `InterfaceOf.new` startup
 
@@ -8,8 +9,8 @@ and the evolved IP RFC model:
 1. Binds the exact `68..95` atomic ICMPv4 reassembly-timeout quote silence disjunct
    (`Expire4NativeSilence`) directly to translated `fictionet_layer_ip.v4.send`
    (`layers/ip/src/v4.rs:746`) and existing permitted RFC 792/1122 behavior;
-2. Defines `IpNativeEvolvedStep` and `ipNativeEvolvedRfc` over the existing
-   `IpEvolvedState` and `IpEvolvedEv` (zero new event alphabet or state type);
+2. Defines `ipNativeEvolvedRfc` over IP's `IpNativeEvolvedStep`
+   (`IpLayer.Top.Form.EvolvedStep`);
 3. Proves independent high-MTU equivalence (`96 ≤ c₀.mtu.val → IpNativeEvolvedStep ↔ IpEvolvedStep`,
    lifted to runs and full RFC equality `ipNativeEvolvedRfc = ipEvolvedRfc`);
 4. Establishes `ipNativeEvolvedRel_start_of_iface_new` directly from `InterfaceOf.new`
@@ -61,13 +62,6 @@ theorem v4_send_drops_oversize_quote {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (fun length => if length > host.config.mtu then ok host else _)) = ok host
   rw [h28, bind_ok, hlen, bind_ok]
   simp only [hgt, ↓reduceIte]
-
-/-- Exact `68..95` atomic ICMPv4 reassembly-timeout quote silence condition:
-the RFC 792 quote (`v4HeaderLen z.invoking + 8` octets, 28..68 octets depending
-on IPv4 options) plus the outer 20-byte IPv4 header and 8-byte ICMPv4 header
-exceeds `c₀.mtu.val`. -/
-def Expire4NativeSilence (c₀ : Config) (z : Zero) : Prop :=
-  c₀.mtu.val < 28 + (z.invoking.take (v4HeaderLen z.invoking + 8)).length
 
 /-- Every IPv4 header length read from the 4-bit IHL nibble is at most 60 octets,
 so the ICMPv4 timeout quote (`IHL * 4 + 8`) is unconditionally at most 68 octets. -/
@@ -128,29 +122,6 @@ end NativeV4TimeoutSilence
 /-! ## Section 2: `IpNativeEvolvedStep`, `ipNativeEvolvedRfc`, and independent `96+` equivalence -/
 
 section NativeEvolvedRfc
-
-/-- Native-MTU transition relation matching `IpEvolvedStep` constructor-for-constructor
-over the existing `IpEvolvedState` and `IpEvolvedEv`, differing only in the single
-`Expire4NativeSilence c₀ z` disjunct inside `.configuredExpire4` (vacuous for all
-`96 ≤ c₀.mtu.val`). -/
-def IpNativeEvolvedStep (c₀ : Config)
-    (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
-  | .configuredExpire4 now k owe, st' =>
-      let cfg := st.hostConfig c₀
-      ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
-            ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
-              Expire4NativeSilence c₀ z ∨
-              ¬ ∃ fs, Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))) ∨
-         (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.owed.length < st.q.ring ∧
-            cfg.local4 (destination4 z.header) = true ∧
-            Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z owe)) ∧
-        st' = { st with q := { st.q with
-          owed := st.q.owed ++ owe
-          reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
-          held := if st.q.held = some k then none else st.q.held } }
-  | ev, st' => IpEvolvedStep c₀ st ev st'
 
 abbrev IpNativeEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=

@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNativeOwedHeadCallbacks
 open Aeneas Aeneas.Std fictionet_core fictionet_interface_datagrams fictionet_interface_packets
 open fictionet_layer_ip IpLayerQueue IpLayerWire
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 

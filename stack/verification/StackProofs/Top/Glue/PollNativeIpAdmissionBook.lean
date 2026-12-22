@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReroute
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -19,28 +20,28 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- The source of an owed message is one the host sends from. Its family is that of its next hop. -/
-def IpAdmissionView.admits (view : IpAdmissionView) (frame : StackBoundary.Frame) : Prop :=
+def _root_.IpLayerTop.IpAdmissionView.admits (view : IpAdmissionView) (frame : StackBoundary.Frame) : Prop :=
   if frame.nextHop.length = 4 then view.admits4 frame.bytes else view.admits6 frame.bytes
 
 /-- The next hop, in octets, that the reading gives an owed message at `clock`. -/
-def IpAdmissionView.hop (view : IpAdmissionView) (clock : U64) (frame : StackBoundary.Frame) :
+def _root_.IpLayerTop.IpAdmissionView.hop (view : IpAdmissionView) (clock : U64) (frame : StackBoundary.Frame) :
     Option (List UInt8) :=
   if frame.nextHop.length = 4 then (view.hop4 clock frame.bytes).map fun hop => natBytes 4 hop.val
   else (view.hop6 clock frame.bytes).map fun hop => natBytes 16 hop.val
 
 /-- Two readings have the same settings for one family: `any_ip`, the addresses, the static
 routes and the default router. The clock and the learned Redirect are no settings. -/
-def IpAdmissionView.SameSettings (family : reasm.Version) (a b : IpAdmissionView) : Prop :=
+def _root_.IpLayerTop.IpAdmissionView.SameSettings (family : reasm.Version) (a b : IpAdmissionView) : Prop :=
   a.config.any_ip = b.config.any_ip ∧
   match family with
   | .V4 => a.addresses4 = b.addresses4 ∧ a.routes4 = b.routes4 ∧ a.config.gateway4 = b.config.gateway4
   | .V6 => a.addresses6 = b.addresses6 ∧ a.routes6 = b.routes6 ∧ a.config.gateway6 = b.config.gateway6
 
-theorem IpAdmissionView.SameSettings.refl (family : reasm.Version) (view : IpAdmissionView) :
+theorem _root_.IpLayerTop.IpAdmissionView.SameSettings.refl (family : reasm.Version) (view : IpAdmissionView) :
     view.SameSettings family view := by
   cases family <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
-theorem IpAdmissionView.SameSettings.trans {family : reasm.Version} {a b c : IpAdmissionView}
+theorem _root_.IpLayerTop.IpAdmissionView.SameSettings.trans {family : reasm.Version} {a b c : IpAdmissionView}
     (first : a.SameSettings family b) (second : b.SameSettings family c) : a.SameSettings family c := by
   cases family <;> exact ⟨first.1.trans second.1, first.2.1.trans second.2.1,
     first.2.2.1.trans second.2.2.1, first.2.2.2.trans second.2.2.2⟩

@@ -11,6 +11,7 @@ owes notices alone, so no datagram arrives there. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect
 open StackDriven.Prepare (ipTakes)
+open IpLayerTop
 
 set_option autoImplicit false
 

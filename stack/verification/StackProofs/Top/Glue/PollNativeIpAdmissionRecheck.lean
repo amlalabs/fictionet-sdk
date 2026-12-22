@@ -8,6 +8,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_core.addresses (Address)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReroute IpLayerDropTo IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 

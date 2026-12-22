@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredState
-import StackProofs.Top.Glue.PollNativeIpAdmissionView
+import IpLayer.Inv.Six
+import IpLayer.Top.Form.AdmissionView
 
 /-! One configuration of the IP host, as the RFC model sees it: what was asked for, what
 became of the IPv6 addresses, and the Redirect in force before it. Whether the Redirect
@@ -11,7 +11,14 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace IpLayerTop
+
+/-- The route entry of the Redirect in force, and no other: a configuration forgets the
+paths cached by the old default router. -/
+def redirectRoutes (redirect : Option (U32 × U32 × U8 × U32)) : List RouteEntry :=
+  (redirect.map fun (source, destination, tos, gateway) =>
+    (⟨⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩,
+      natBytes 4 gateway.val⟩ : RouteEntry)).toList
 
 /-- A configuration the host accepted at the call's clock `now`, its own clock being
 `stored`: the new routers, addresses and routes, the IPv6 table with the places IP has for
@@ -127,4 +134,4 @@ def IpCommit.state (change : IpCommit) (base : Config) (before : IpRouting4) (q 
     six := change.six
     gateway4 := RfcFormIpReading.ipGateway4 change.gateway4 }
 
-end StackGlue.Poll
+end IpLayerTop

@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 /-! The law the composition asks of IP, at the model's fields. -/
 
 open Aeneas Aeneas.Std fictionet_stack
+open IpLayerTop
 
 set_option autoImplicit false
 

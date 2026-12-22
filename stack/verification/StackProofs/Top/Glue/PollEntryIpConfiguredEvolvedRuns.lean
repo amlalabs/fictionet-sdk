@@ -134,22 +134,22 @@ theorem ipEvolvedRuns_specInv {l : List IpEvolvedEv} {st : IpEvolvedState}
   | snoc _ hs ih => exact ipEvolvedStep_specInv ih hs
 
 /-- `any_ip` after an event. -/
-def IpEvolvedEv.anyIpAfter (old : Bool) : IpEvolvedEv → Bool
+def _root_.IpLayerTop.IpEvolvedEv.anyIpAfter (old : Bool) : IpEvolvedEv → Bool
   | .setting (.anyIp on _) => on
   | _ => old
 
 /-- The IPv4 groups joined after an event. -/
-def IpEvolvedEv.groups4After (old : List U32) : IpEvolvedEv → List U32
+def _root_.IpLayerTop.IpEvolvedEv.groups4After (old : List U32) : IpEvolvedEv → List U32
   | .setting (.group change) => change.groups4
   | _ => old
 
 /-- The IPv6 groups joined after an event. -/
-def IpEvolvedEv.groups6After (old : List U128) : IpEvolvedEv → List U128
+def _root_.IpLayerTop.IpEvolvedEv.groups6After (old : List U128) : IpEvolvedEv → List U128
   | .setting (.group change) => change.groups6
   | _ => old
 
 /-- The IPv4 reassembly timeout after an event: the one a timeout call sets when IP takes it. -/
-def IpEvolvedEv.timeout4After (old : U64) : IpEvolvedEv → U64
+def _root_.IpLayerTop.IpEvolvedEv.timeout4After (old : U64) : IpEvolvedEv → U64
   | .setting (.timeout ms ok) => if ok then ms else old
   | _ => old
 

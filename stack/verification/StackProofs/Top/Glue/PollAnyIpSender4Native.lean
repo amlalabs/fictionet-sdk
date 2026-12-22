@@ -10,6 +10,7 @@ open fictionet_core fictionet_stack fictionet_layer_ip fictionet_interface_datag
 open IpLayerWire IpLayerHost IpLayerV4 IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 

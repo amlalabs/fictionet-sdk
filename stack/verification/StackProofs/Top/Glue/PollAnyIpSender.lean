@@ -7,6 +7,7 @@ its own addresses the source of the request when the host only takes that in. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip fictionet_interface_datagrams IpLayerWire IpLayerHost IpLayerV4 IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 

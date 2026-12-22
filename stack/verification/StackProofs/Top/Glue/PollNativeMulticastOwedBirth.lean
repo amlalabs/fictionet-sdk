@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollPublicMulticastApplication
 open Aeneas.Std Result fictionet_stack
 open FictionetSpec.Ip IpLayerQueue
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 

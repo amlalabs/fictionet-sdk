@@ -21,6 +21,7 @@ open StackIpTold (ipLessonCall ipLessonAnswer)
 open StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
 open TcpLayerTopJoin (tcpHostApiWithSettleOn)
+open IpLayerTop
 
 set_option autoImplicit false
 

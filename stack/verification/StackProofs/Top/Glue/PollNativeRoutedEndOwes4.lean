@@ -7,6 +7,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
 open IpLayerWire IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open IpLayerTop
 
 set_option autoImplicit false
 

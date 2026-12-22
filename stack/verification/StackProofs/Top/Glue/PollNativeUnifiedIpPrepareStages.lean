@@ -60,7 +60,7 @@ structure UnifiedPrepareStagesPost
       (callNow now = s3.host.now ∨ active.length = 0)
 
 
-theorem IpNativeRoutedEv.preservesSix_of_time_some
+theorem _root_.IpLayerTop.IpNativeRoutedEv.preservesSix_of_time_some
     {c₀ : Config} {ev : IpNativeRoutedEv} {t : Nat}
     (timed : ipNativeRoutedTime c₀ ev = some t) : ev.PreservesSix := by
   cases ev with

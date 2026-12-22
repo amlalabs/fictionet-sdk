@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpCommit
+import StackProofs.Top.Glue.PollEntryIpConfiguredState
+import StackProofs.Top.Glue.PollNativeIpAdmissionView
+import IpLayer.Top.Form.Commit
 import StackProofs.Top.Glue.PollNativeConfigureRedirect
 import StackProofs.Top.Glue.PollNativeIpAdmissionConfigure
 import IpLayer.Lemmas.Reconfig.Inv
@@ -13,6 +15,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend IpLayerQueue IpLayerSix
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 

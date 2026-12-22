@@ -20,14 +20,16 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- What the host takes in for a packet to `destination`: that address, if its routes give it and it
 does not hold it. -/
-def IpAdmissionView.taken (view : IpAdmissionView) (destination : U128) : TakenAddress :=
+def _root_.IpLayerTop.IpAdmissionView.taken (view : IpAdmissionView) (destination : U128) : TakenAddress :=
   { v6 := if view.takes6 destination && !view.holds6 destination then some destination else none }
 
-theorem IpAdmissionView.taken_off {view : IpAdmissionView} (off : view.config.any_ip = false)
+open IpLayerTop.IpAdmissionView in
+theorem _root_.IpLayerTop.IpAdmissionView.taken_off {view : IpAdmissionView} (off : view.config.any_ip = false)
     (destination : U128) : view.taken destination = {} := by
   simp [taken, takes6_off off]
 
-theorem IpAdmissionView.taken_v6 {view : IpAdmissionView} {destination d : U128}
+open IpLayerTop.IpAdmissionView in
+theorem _root_.IpLayerTop.IpAdmissionView.taken_v6 {view : IpAdmissionView} {destination d : U128}
     (named : (view.taken destination).v6 = some d) :
     d = destination ∧ view.takes6 destination = true ∧ view.holds6 destination = false := by
   unfold taken at named

@@ -7,6 +7,7 @@ takes in what the datagram needs (`arrivesFor4`), with `any_ip` on or off. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV4 IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -17,7 +18,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- What a datagram from `source` to `destination` needs the host to take in: the destination,
 as the source of an answer, if the host does not hold it, it is no broadcast address of the
 host's networks, and the host accepts the datagram's source. -/
-def IpAdmissionView.arrivesFor4 (view : IpAdmissionView) (source destination : U32) : TakenAddress :=
+def _root_.IpLayerTop.IpAdmissionView.arrivesFor4 (view : IpAdmissionView) (source destination : U32) : TakenAddress :=
   if !bcastHop4 view.addresses4 destination && (view.config.loopback || !view.holds4 source) then
     view.takenFrom4 destination source
   else {}

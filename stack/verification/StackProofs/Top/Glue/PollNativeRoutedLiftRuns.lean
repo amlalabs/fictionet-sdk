@@ -78,22 +78,22 @@ theorem ipNativeRoutedRuns_specInv {l : List IpNativeRoutedEv} {st : IpEvolvedSt
   | snoc _ hs ih => exact ipNativeRoutedStep_specInv ih hs
 
 /-- `any_ip` after an event. -/
-def IpNativeRoutedEv.anyIpAfter (old : Bool) : IpNativeRoutedEv → Bool
+def _root_.IpLayerTop.IpNativeRoutedEv.anyIpAfter (old : Bool) : IpNativeRoutedEv → Bool
   | .evolved ev => ev.anyIpAfter old
   | _ => old
 
 /-- The IPv4 groups joined after an event. -/
-def IpNativeRoutedEv.groups4After (old : List U32) : IpNativeRoutedEv → List U32
+def _root_.IpLayerTop.IpNativeRoutedEv.groups4After (old : List U32) : IpNativeRoutedEv → List U32
   | .evolved ev => ev.groups4After old
   | _ => old
 
 /-- The IPv6 groups joined after an event. -/
-def IpNativeRoutedEv.groups6After (old : List U128) : IpNativeRoutedEv → List U128
+def _root_.IpLayerTop.IpNativeRoutedEv.groups6After (old : List U128) : IpNativeRoutedEv → List U128
   | .evolved ev => ev.groups6After old
   | _ => old
 
 /-- The reassembly timeout set after an event. -/
-def IpNativeRoutedEv.timeout4After (old : U64) : IpNativeRoutedEv → U64
+def _root_.IpLayerTop.IpNativeRoutedEv.timeout4After (old : U64) : IpNativeRoutedEv → U64
   | .evolved ev => ev.timeout4After old
   | _ => old
 

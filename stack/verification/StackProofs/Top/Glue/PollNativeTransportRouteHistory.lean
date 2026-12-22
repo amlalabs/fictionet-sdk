@@ -50,7 +50,7 @@ def NativeTransportRouteAt (st : IpEvolvedState) : IpNativeRoutedEv → Prop
       NativeTransportRoute6 st lookup req selected
   | _ => True
 
-theorem IpNativeRoutedStep.transport_route
+theorem _root_.IpLayerTop.IpNativeRoutedStep.transport_route
     {c₀ : Config} {st next : IpEvolvedState}
     {event : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st event next) :
     NativeTransportRouteAt st event := by

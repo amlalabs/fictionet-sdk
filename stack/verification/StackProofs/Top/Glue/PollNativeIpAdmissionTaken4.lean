@@ -6,6 +6,7 @@ the address `source_for_error4` picks is that one or one the host holds. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -70,7 +71,7 @@ theorem IpAdmissionReads.holds4_of_place (reads : IpAdmissionReads mem host view
   exact List.any_eq_true.mpr ⟨cidr, member, decide_eq_true rfl⟩
 
 /-- An address held is one sent from. -/
-theorem IpAdmissionView.sends4_of_held {address : U32} (held : view.holds4 address = true) :
+theorem _root_.IpLayerTop.IpAdmissionView.sends4_of_held {address : U32} (held : view.holds4 address = true) :
     view.sends4 address = true := by
   rw [IpAdmissionView.sends4, held, Bool.true_or]
 

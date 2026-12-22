@@ -2,6 +2,7 @@ import IpLayer.Lemmas.Revalidate
 import IpLayer.Lemmas.NativeOwedCheck
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.AnyIpOff
+import IpLayer.Top.Form.SelectRoute
 
 /-! Exact deterministic native characterization of `routes.lookup6`,
 `Host.next_hop6_at`, `Host.revalidated_owed_hop`, and the IPv6 pass of
@@ -14,36 +15,13 @@ cache/state preservation (`updated = { host with icmp := updated.icmp }`). -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReroute IpLayerDropTo
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
 section RouteSelection
-
-/-- Native match predicate for an IPv6 static route entry at time `now`
-(`expires_at > now`, `prefix_len ≤ 128`, nonzero gateway, masked prefix match). -/
-def route6MatchesAt (now : U64) (dst : U128) (r : routes.Route6) : Bool :=
-  decide (now.val < r.expires_at.val) && decide (r.prefix_len.val ≤ 128) &&
-  decide (r.gateway ≠ 0#u128) &&
-  decide ((r.«prefix».bv &&& mask6Of r.prefix_len.val) = (dst.bv &&& mask6Of r.prefix_len.val))
-
-/-- Single left-to-right scan step of `routes.lookup6_loop`: replaces the best
-match only on a strictly longer prefix, so earlier routes win ties. -/
-def selectRoute6Step (now : U64) (dst : U128)
-    (acc : Option (U8 × U128)) (r : routes.Route6) : Option (U8 × U128) :=
-  if route6MatchesAt now dst r then
-    match acc with
-    | none => some (r.prefix_len, r.gateway)
-    | some (bestLen, bestGw) =>
-      if bestLen.val < r.prefix_len.val then some (r.prefix_len, r.gateway)
-      else some (bestLen, bestGw)
-  else acc
-
-/-- Deterministic IPv6 static-route gateway selected by native `routes.lookup6`
-over the ordered route list `rs` at time `now`. -/
-def selectRoute6 (rs : List routes.Route6) (dst : U128) (now : U64) : Option U128 :=
-  (rs.foldl (selectRoute6Step now dst) none).map Prod.snd
 
 theorem selectRoute6_nil (dst : U128) (now : U64) : selectRoute6 [] dst now = none := rfl
 

@@ -12,6 +12,7 @@ outside both rows, the default gateway. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.StorageSliceVec
 open StackEffect.Tx (ipMem linkMem ipPrepare prepare_ip_empty)
+open IpLayerTop
 
 set_option autoImplicit false
 

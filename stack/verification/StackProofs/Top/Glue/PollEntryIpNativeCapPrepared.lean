@@ -36,7 +36,7 @@ private theorem cap_prep_forall₂_snoc {α β : Type} {P : α → β → Prop}
 
 /-- Replacing `st.q.six` with any `realSix` that shares `held` and `defaultRouter`
 preserves `st.hostConfig c₀`. -/
-theorem IpEvolvedState.hostConfig_withSix
+theorem _root_.IpLayerTop.IpEvolvedState.hostConfig_withSix
     (c₀ : Config) (st : IpEvolvedState) (realSix : Whole.Six)
     (hHeld : realSix.held = st.q.six.held)
     (hDef : realSix.defaultRouter = st.q.six.defaultRouter) :
@@ -48,7 +48,7 @@ theorem IpEvolvedState.hostConfig_withSix
 
 /-- The events that keep `q.six` and that a run on another `six` repeats. The commits and the
 settings calls are not among them. -/
-def IpEvolvedEv.PreservesSix : IpEvolvedEv → Prop
+def _root_.IpLayerTop.IpEvolvedEv.PreservesSix : IpEvolvedEv → Prop
   | .normal ev => ¬ ev.Reconfig
   | .routed .. => True
   | .taken .. => True
@@ -62,7 +62,7 @@ def IpEvolvedEv.PreservesSix : IpEvolvedEv → Prop
   | .configuredReconfig6 .. => False
 
 /-- Any timed `IpEvolvedEv` automatically preserves `q.six`. -/
-theorem IpEvolvedEv.preservesSix_of_time_some {c₀ : Config} {e : IpEvolvedEv} {t : Nat}
+theorem _root_.IpLayerTop.IpEvolvedEv.preservesSix_of_time_some {c₀ : Config} {e : IpEvolvedEv} {t : Nat}
     (ht : ipEvolvedTime c₀ e = some t) : e.PreservesSix := by
   cases e with
   | normal ev =>

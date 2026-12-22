@@ -7,6 +7,7 @@ import StackProofs.Effect.Stack.DrainNotice
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
+open IpLayerTop
 
 set_option autoImplicit false
 

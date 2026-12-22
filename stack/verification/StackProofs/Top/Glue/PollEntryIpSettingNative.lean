@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -70,7 +71,7 @@ theorem stack_set_any_ip_kept {before out : Stack R MB} {on : Bool} {floor : Nat
   · rw [kept.1]; exact size6.trans size4
 
 /-- The check of an owed message does not read the reassembly timeout. -/
-theorem IpAdmissionView.recheckBoth_timeout (view : IpAdmissionView) (timeout : U64) :
+theorem _root_.IpLayerTop.IpAdmissionView.recheckBoth_timeout (view : IpAdmissionView) (timeout : U64) :
     IpAdmissionView.recheckBoth { view with config := { view.config with reassembly_timeout_ms := timeout } } =
       view.recheckBoth := rfl
 
@@ -121,7 +122,8 @@ theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : 
         (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now)))
     simpa [Function.comp_def] using left
 
-theorem MulticastCall.frameFrom_live (call : MulticastCall) (ip : StackDriven.IpState R MB) :
+open IpLayerTop.MulticastCall in
+theorem _root_.IpLayerTop.MulticastCall.frameFrom_live (call : MulticastCall) (ip : StackDriven.IpState R MB) :
     call.frameFrom (liveAddrs4 ip) (liveAddrs6 ip) = call.frame ip := by
   have source : ((liveAddrs4 ip).head?.map (·.address)).getD 0#u32 = multicastSource4 ip := by
     unfold multicastSource4

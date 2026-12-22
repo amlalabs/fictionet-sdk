@@ -1,10 +1,13 @@
-import StackProofs.Top.Glue.PollEntryIpCommit
+import StackProofs.Top.Glue.PollEntryIpConfiguredState
+import StackProofs.Top.Glue.PollNativeIpAdmissionView
+import IpLayer.Top.Form.Commit
 
 /-! The route entries a configuration leaves: those of the Redirect in force, and no other. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 

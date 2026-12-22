@@ -8,6 +8,7 @@ open IpLayerWire IpLayerHost IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipLayer)
+open IpLayerTop
 
 set_option autoImplicit false
 

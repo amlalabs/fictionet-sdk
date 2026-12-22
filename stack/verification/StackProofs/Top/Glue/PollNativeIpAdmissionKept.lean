@@ -13,6 +13,7 @@ open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerDropTo
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
 open StackDriven (ipMem_laws)
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -183,7 +184,7 @@ theorem IpOwedKept.lastIp {α : Type} {start : StackDifftest.StackHost R MB} {fi
 
 /-- What a message that passed the check is: whole, with a source the reading allows and the
 next hop the reading gives. The check leaves its octets, its TOS and its family. -/
-theorem IpAdmissionView.recheckBoth_decided {view : IpAdmissionView} {clock : U64}
+theorem _root_.IpLayerTop.IpAdmissionView.recheckBoth_decided {view : IpAdmissionView} {clock : U64}
     {frame kept : StackBoundary.Frame} (passes : view.recheckBoth clock frame = some kept) :
     WholeOwed kept ∧ view.admits kept ∧ view.hop clock kept = some kept.nextHop ∧
       kept.bytes = frame.bytes ∧ kept.tos = frame.tos ∧ owedFamily kept = owedFamily frame := by

@@ -37,7 +37,7 @@ theorem reroutedTaking_refl (cfg : HostConfig) (r4 : List routes.Route4) (view :
 
 /-- The addresses that the event of the Redirect `w` counts, read from the host: `asked` for the
 datagram itself, and the quoted source and the gateway when it only takes them in. -/
-def IpAdmissionView.redirectTaking (view : IpAdmissionView) (arrived : U64) (asked : TakenAddress) (w : List UInt8) :
+def _root_.IpLayerTop.IpAdmissionView.redirectTaking (view : IpAdmissionView) (arrived : U64) (asked : TakenAddress) (w : List UInt8) :
     RedirectTaking :=
   let quote := (payload4 w).drop 8
   { arrived, asked

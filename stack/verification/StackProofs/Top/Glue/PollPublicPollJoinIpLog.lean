@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 /-! The owed messages that IP's log sends, in order, each with the clock of its event. -/
 
 open FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 

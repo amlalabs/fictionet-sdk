@@ -6,6 +6,7 @@ open IpLayerFrontFitting IpLayerHost IpLayerPmtu
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 

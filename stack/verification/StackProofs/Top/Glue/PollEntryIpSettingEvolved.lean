@@ -85,7 +85,7 @@ theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 :
   rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
 
 /-- Every group in the table after a call was there before or is one a host may report. -/
-theorem MulticastCall.Tables.mem {call : MulticastCall} {old4 new4 : List U32}
+theorem _root_.IpLayerTop.MulticastCall.Tables.mem {call : MulticastCall} {old4 new4 : List U32}
     {old6 new6 : List U128} {answer : Bool} (change : call.Tables old4 old6 answer new4 new6) :
     (∀ g ∈ new4, g ∈ old4 ∨ igmpReportableGroup g.bv) ∧
     (∀ g ∈ new6, g ∈ old6 ∨ mldReportableGroup g.bv) := by
@@ -112,7 +112,8 @@ theorem MulticastCall.Tables.mem {call : MulticastCall} {old4 new4 : List U32}
     exact ⟨fun g h => .inl (change.2 ▸ h), joined (P := fun g : U128 => mldReportableGroup g.bv) change.1⟩
   | leave6 => exact ⟨fun g h => .inl (change.2 ▸ h), fun g h => .inl (left change.1 g h)⟩
 
-theorem MulticastCall.octetsFrom_length (call : MulticastCall) (addrs4 : List Cidr4)
+open IpLayerTop.MulticastCall in
+theorem _root_.IpLayerTop.MulticastCall.octetsFrom_length (call : MulticastCall) (addrs4 : List Cidr4)
     (addrs6 : List Cidr6) : (call.octetsFrom addrs4 addrs6).length ≤ 68 := by
   cases call <;> simp only [octetsFrom, igmpPacket_length, mldPacket_length] <;> decide
 

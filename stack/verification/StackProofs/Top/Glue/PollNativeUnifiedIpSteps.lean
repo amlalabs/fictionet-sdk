@@ -3,13 +3,14 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpBase
 open Aeneas Aeneas.Std fictionet_layer_ip
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines
+open IpLayerTop
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
 /-- Predicate characterizing `IpNativeRoutedEv` events that do not rewrite `q.six`. -/
-def IpNativeRoutedEv.PreservesSix : IpNativeRoutedEv → Prop
+def _root_.IpLayerTop.IpNativeRoutedEv.PreservesSix : IpNativeRoutedEv → Prop
   | .evolved ev => ev.PreservesSix
   | .orderedExpire4 .. => True
   | .routedRedirect4 .. => True

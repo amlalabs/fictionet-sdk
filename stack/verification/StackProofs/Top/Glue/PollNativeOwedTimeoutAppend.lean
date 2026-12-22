@@ -10,6 +10,7 @@ open StackEffect (StackIp)
 open StackDifftest (StackHost)
 open StackEffect.Tx (ipMem)
 open IpLayerHost IpLayerQueue IpLayerWire
+open IpLayerTop
 
 set_option autoImplicit false
 

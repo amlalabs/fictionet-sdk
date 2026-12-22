@@ -12,6 +12,7 @@ nothing else changes. On that polled host the native route lookup and
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem linkMem ipPrepare prepare_ip_empty)
+open IpLayerTop
 
 set_option autoImplicit false
 

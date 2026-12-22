@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect.Tx (ipMem)
 open StackHeadlineJoin (ipTakes)
+open IpLayerTop
 
 set_option autoImplicit false
 

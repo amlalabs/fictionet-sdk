@@ -12,6 +12,7 @@ The constructor and `InterfaceOf.configure` supply the starting facts. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines
+open IpLayerTop
 
 set_option autoImplicit false
 

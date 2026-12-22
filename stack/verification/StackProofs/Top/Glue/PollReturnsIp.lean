@@ -11,6 +11,7 @@ then copies IP's addresses and sizes for the sockets. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip (Cidr4 Cidr6)
+open IpLayerTop
 
 set_option autoImplicit false
 

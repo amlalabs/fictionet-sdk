@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredFields
+import IpLayer.Top.Form.Commit
 
 /-! The state of the IP host's RFC model after a configuration, and the clauses its
 invariants keep there: the learned path MTUs stay, a Redirect stays while it stands, and
@@ -7,17 +8,11 @@ IP holds the IPv6 addresses reported unique, as many as it has places for. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- The route entry of the Redirect in force, and no other: a configuration forgets the
-paths cached by the old default router. -/
-def redirectRoutes (redirect : Option (U32 × U32 × U8 × U32)) : List RouteEntry :=
-  (redirect.map fun (source, destination, tos, gateway) =>
-    (⟨⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩,
-      natBytes 4 gateway.val⟩ : RouteEntry)).toList
 
 /-- The paths of a host that may have been configured with a Redirect in force. It is
 `PathsInv` without the default router a Redirect had there: after a configuration the path

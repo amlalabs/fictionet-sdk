@@ -5,6 +5,7 @@ owed message: what stays is what the host's reading keeps, in its order. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerDropTo
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -15,7 +16,8 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 local notation "HostState" => Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 
-theorem IpAdmissionView.survivors_frames {Id : Type}
+open IpLayerTop.IpAdmissionView in
+theorem _root_.IpLayerTop.IpAdmissionView.survivors_frames {Id : Type}
     (check : StackBoundary.Frame → Option StackBoundary.Frame)
     (pending : List (Id × StackBoundary.Frame)) :
     (survivors check pending).map Prod.snd = (pending.map Prod.snd).filterMap check := by
@@ -24,8 +26,9 @@ theorem IpAdmissionView.survivors_frames {Id : Type}
   change ((check entry.2).map fun frame => (entry.1, frame)).map Prod.snd = check entry.2
   cases check entry.2 <;> rfl
 
+open IpLayerTop.IpAdmissionView in
 /-- What stays keeps its names, and their order, from before. -/
-theorem IpAdmissionView.survivors_names {Id : Type}
+theorem _root_.IpLayerTop.IpAdmissionView.survivors_names {Id : Type}
     (check : StackBoundary.Frame → Option StackBoundary.Frame)
     (pending : List (Id × StackBoundary.Frame)) :
     ((survivors check pending).map Prod.fst).Sublist (pending.map Prod.fst) := by
@@ -37,8 +40,9 @@ theorem IpAdmissionView.survivors_names {Id : Type}
     | none => exact ih.cons _
     | some kept => exact ih.cons_cons _
 
+open IpLayerTop.IpAdmissionView in
 /-- Two checks one after the other leave what their composition leaves. -/
-theorem IpAdmissionView.survivors_then {Id : Type}
+theorem _root_.IpLayerTop.IpAdmissionView.survivors_then {Id : Type}
     (first second : StackBoundary.Frame → Option StackBoundary.Frame)
     (pending : List (Id × StackBoundary.Frame)) :
     survivors second (survivors first pending) =
@@ -68,8 +72,9 @@ theorem IpAdmissionReads.recheck_run {Id : Type} {mem : Mem} (laws : MemLaws mem
   · rw [IpAdmissionView.survivors_frames]; exact owes
   · rw [frame]; exact reads.ring after.icmp
 
+open IpLayerTop.IpAdmissionView in
 /-- The IPv4 check leaves a message an IPv4 message. -/
-theorem IpAdmissionView.recheck4_family {view : IpAdmissionView} {clock : U64}
+theorem _root_.IpLayerTop.IpAdmissionView.recheck4_family {view : IpAdmissionView} {clock : U64}
     {frame kept : StackBoundary.Frame} (run : view.recheck4 clock frame = some kept) :
     kept.nextHop.length = 4 := by
   unfold recheck4 at run
@@ -78,8 +83,9 @@ theorem IpAdmissionView.recheck4_family {view : IpAdmissionView} {clock : U64}
     exact length_natBytes _ _
   · cases run
 
+open IpLayerTop.IpAdmissionView in
 /-- The IPv4 pass and then the IPv6 pass, on one reading, are `recheckBoth`. -/
-theorem IpAdmissionView.recheck_both (view : IpAdmissionView) (clock : U64)
+theorem _root_.IpLayerTop.IpAdmissionView.recheck_both (view : IpAdmissionView) (clock : U64)
     (frame : StackBoundary.Frame) :
     (view.recheck .V4 clock frame).bind (view.recheck .V6 clock) = view.recheckBoth clock frame := by
   unfold recheckBoth
@@ -96,7 +102,7 @@ theorem IpAdmissionView.recheck_both (view : IpAdmissionView) (clock : U64)
     exact ite_eq_right four
 
 /-- The IPv4 check reads neither the IPv6 addresses, the IPv6 routes nor the IPv6 router. -/
-theorem IpAdmissionView.recheck_v4_ignores6 (view : IpAdmissionView) (addresses6 : List Cidr6)
+theorem _root_.IpLayerTop.IpAdmissionView.recheck_v4_ignores6 (view : IpAdmissionView) (addresses6 : List Cidr6)
     (routes6 : List routes.Route6) (gateway6 : U128) (clock : U64) :
     IpAdmissionView.recheck { view with
       config := { view.config with gateway6 := gateway6 }, addresses6 := addresses6,

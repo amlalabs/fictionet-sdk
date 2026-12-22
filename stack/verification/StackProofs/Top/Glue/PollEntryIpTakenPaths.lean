@@ -23,7 +23,7 @@ theorem firstHop6_taking {cfg : HostConfig} {taken : TakenAddress} {st : HostPat
     exact .byDefault _ remote noEntry listed usable legal
 
 /-- An address taken in is taken in by a router the host holds. -/
-theorem IpEvolvedState.Taking.holds6 {c₀ : Config} {st : IpEvolvedState} {at_ : U64}
+theorem _root_.IpLayerTop.IpEvolvedState.Taking.holds6 {c₀ : Config} {st : IpEvolvedState} {at_ : U64}
     {taken : TakenAddress} {datagram : Option (List UInt8)}
     (taking : st.Taking c₀ at_ taken datagram) (some_ : taken.v6.isSome = true) :
     st.q.six.held ≠ [] := by

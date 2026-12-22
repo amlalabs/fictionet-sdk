@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollAnyIpSend6Event
 /-! The unified relation's state as the sending host reads it. -/
 
 open Aeneas Aeneas.Std fictionet_layer_ip IpLayerHost
+open IpLayerTop
 
 set_option autoImplicit false
 

@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollConfiguredIpCommit
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
 open FictionetSpec.Ip.Host UdpLayerTop
+open IpLayerTop
 
 set_option autoImplicit false
 

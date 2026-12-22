@@ -7,6 +7,7 @@ Each call makes at most one message, which the host's own check keeps. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue
+open IpLayerTop
 
 set_option autoImplicit false
 

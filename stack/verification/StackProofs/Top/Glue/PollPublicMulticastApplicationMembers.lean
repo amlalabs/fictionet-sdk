@@ -3,13 +3,14 @@ import StackProofs.Top.Glue.PollPublicMulticastApplicationGroupList
 /-! Which groups a changed table holds. -/
 
 open Aeneas Aeneas.Std Result
+open IpLayerTop
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
 /-- The table after a leave is the other entries, in some order. -/
-theorem GroupLeave.perm {α : Type} {reportable : Prop} {group : α} {old new : List α}
+theorem _root_.IpLayerTop.GroupLeave.perm {α : Type} {reportable : Prop} {group : α} {old new : List α}
     (change : GroupLeave reportable group old true new) : old.Perm (group :: new) := by
   cases change with
   | removed _ before after last _ split lastEq =>
@@ -30,14 +31,14 @@ theorem GroupLeave.perm {α : Type} {reportable : Prop} {group : α} {old new : 
       rw [← List.append_assoc]
       exact (List.perm_append_singleton _ _).trans List.perm_middle.symm
 
-theorem GroupLeave.nodup {α : Type} {reportable : Prop} {group : α} {old new : List α}
+theorem _root_.IpLayerTop.GroupLeave.nodup {α : Type} {reportable : Prop} {group : α} {old new : List α}
     {joined : Bool} (change : GroupLeave reportable group old joined new) (distinct : old.Nodup) :
     new.Nodup := by
   cases joined with
   | true => exact (List.nodup_cons.mp (change.perm.nodup_iff.mp distinct)).2
   | false => cases change <;> exact distinct
 
-theorem GroupJoin.nodup {α : Type} {reportable : Prop} {group : α} {room : Nat} {old new : List α}
+theorem _root_.IpLayerTop.GroupJoin.nodup {α : Type} {reportable : Prop} {group : α} {room : Nat} {old new : List α}
     {joined : Bool} (change : GroupJoin reportable group room old joined new)
     (distinct : old.Nodup) : new.Nodup := by
   cases change with
@@ -45,7 +46,7 @@ theorem GroupJoin.nodup {α : Type} {reportable : Prop} {group : α} {room : Nat
     exact (List.perm_append_singleton _ _).nodup_iff.mpr (List.nodup_cons.mpr ⟨absent, distinct⟩)
   | _ => exact distinct
 
-theorem GroupJoin.members {ty : UScalarTy} {reportable : Prop} {group : UScalar ty} {room : Nat}
+theorem _root_.IpLayerTop.GroupJoin.members {ty : UScalarTy} {reportable : Prop} {group : UScalar ty} {room : Nat}
     {old new : List (UScalar ty)} (change : GroupJoin reportable group room old true new)
     (a : BitVec ty.numBits) :
     a ∈ new.map UScalar.bv ↔ a ∈ old.map UScalar.bv ∨ a = group.bv := by
@@ -54,7 +55,7 @@ theorem GroupJoin.members {ty : UScalarTy} {reportable : Prop} {group : UScalar 
     exact ⟨.inl, fun h => h.elim id fun e => e ▸ (mem_bv old group).mpr held⟩
   | added => simp
 
-theorem GroupLeave.members {ty : UScalarTy} {reportable : Prop} {group : UScalar ty}
+theorem _root_.IpLayerTop.GroupLeave.members {ty : UScalarTy} {reportable : Prop} {group : UScalar ty}
     {old new : List (UScalar ty)} (change : GroupLeave reportable group old true new)
     (distinct : old.Nodup) (a : BitVec ty.numBits) :
     a ∈ new.map UScalar.bv ↔ a ∈ old.map UScalar.bv ∧ a ≠ group.bv := by

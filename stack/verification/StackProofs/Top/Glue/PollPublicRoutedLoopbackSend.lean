@@ -21,6 +21,7 @@ open StackEffect.StorageSliceVec
 open StackEffect.Tx (ipMem)
 open FictionetSpec.Ip
 open scoped UdpLayerRfc
+open IpLayerTop
 
 set_option autoImplicit false
 

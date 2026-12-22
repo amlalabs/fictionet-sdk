@@ -7,6 +7,7 @@ an address the host holds. The native test is the function of the host's reading
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerDropTo
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerTop
 
 set_option autoImplicit false
 
@@ -15,18 +16,20 @@ namespace StackGlue.Poll
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The host takes in the IPv6 address `address` under `any_ip`. -/
-def IpAdmissionView.takes6 (view : IpAdmissionView) (address : U128) : Bool :=
+def _root_.IpLayerTop.IpAdmissionView.takes6 (view : IpAdmissionView) (address : U128) : Bool :=
   view.config.any_ip && unicastSource6 address &&
     (selectRoute6 view.routes6 address view.stored).any view.holds6
 
 /-- The host sends from what it holds and from what it takes in. -/
-theorem IpAdmissionView.sends6_eq (view : IpAdmissionView) (address : U128) :
+theorem _root_.IpLayerTop.IpAdmissionView.sends6_eq (view : IpAdmissionView) (address : U128) :
     view.sends6 address = (view.holds6 address || view.takes6 address) := rfl
 
-theorem IpAdmissionView.takes4_off {view : IpAdmissionView} (off : view.config.any_ip = false)
+open IpLayerTop.IpAdmissionView in
+theorem _root_.IpLayerTop.IpAdmissionView.takes4_off {view : IpAdmissionView} (off : view.config.any_ip = false)
     (address : U32) : view.takes4 address = false := by simp [takes4, off]
 
-theorem IpAdmissionView.takes6_off {view : IpAdmissionView} (off : view.config.any_ip = false)
+open IpLayerTop.IpAdmissionView in
+theorem _root_.IpLayerTop.IpAdmissionView.takes6_off {view : IpAdmissionView} (off : view.config.any_ip = false)
     (address : U128) : view.takes6 address = false := by simp [takes6, off]
 
 /-- `Host::holds6` answers what the reading says. -/

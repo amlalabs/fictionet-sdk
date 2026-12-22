@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeOwedOutputCallbackLedgerStep
 open Aeneas.Std
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open fictionet_layer_ip
+open IpLayerTop
 
 set_option autoImplicit false
 

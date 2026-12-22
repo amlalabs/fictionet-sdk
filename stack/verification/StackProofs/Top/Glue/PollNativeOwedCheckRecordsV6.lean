@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeOwedCheckRecords
 open Aeneas Aeneas.Std Result fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerDropTo
 open StackEffect.Tx (ipMem)
+open IpLayerTop
 
 set_option autoImplicit false
 
