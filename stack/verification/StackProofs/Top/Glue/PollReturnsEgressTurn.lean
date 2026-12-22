@@ -1,3 +1,4 @@
+import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollPublicPollJoinSent
 import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollReturnsEgressDrain
@@ -165,10 +166,7 @@ theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
     · obtain ⟨_, stands, _⟩ := live
       obtain ⟨wake, quiet⟩ := stands.reached.pollTables.tcp.wake_returns
       obtain ⟨n, count⟩ := stands.reached.pollTables.tcp.count
-      have rows : sockets.tcp.TcpSockets.rows p.tcp next.sockets.tcp = ok n := by
-        unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory; rw [Std.bind_ok]; exact count
-      unfold sockets.tcp.TcpSockets.quiet_wake
-      rw [rows, Std.bind_ok, quiet]
+      rw [StackEffect.tcp_quiet_wake_eq, count, Std.bind_ok, quiet]
       split <;> (rw [Std.bind_ok]; exact ⟨_, rfl⟩)
   have host := public_egress_done_host done
   refine ⟨went, next.withTcp table, _, tcp_turn_of_run run done, live.facade host, ?_⟩

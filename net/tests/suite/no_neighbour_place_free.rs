@@ -40,11 +40,11 @@ fn host_on(v6: bool, host: u8, port: &mut FixedPipe) -> OwnedNet {
 }
 
 /// The frames waiting at `end`.
-fn frames(end: &mut FixedPipe) -> Vec<Vec<u8>> {
+pub fn frames(end: &mut FixedPipe) -> Vec<Vec<u8>> {
     core::iter::from_fn(|| end.receive(Instant::ZERO).map(<[u8]>::to_vec)).collect()
 }
 
-fn put(end: &mut FixedPipe, frame: &[u8]) {
+pub fn put(end: &mut FixedPipe, frame: &[u8]) {
     end.transmit(Instant::ZERO, frame.len())
         .unwrap()
         .copy_from_slice(frame);

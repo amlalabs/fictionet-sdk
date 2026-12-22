@@ -397,7 +397,7 @@ fn idle_ethernet_tcp_slot_wakes_after_connect() {
 
 /// An ICMP Destination Unreachable with `code` and `mtu` from the server's
 /// address, carrying the supplied quote.
-fn unreachable(code: u8, mtu: u16, quote: &[u8]) -> Vec<u8> {
+pub fn unreachable(code: u8, mtu: u16, quote: &[u8]) -> Vec<u8> {
     let mut icmp = vec![3, code, 0, 0, 0, 0];
     icmp.extend_from_slice(&mtu.to_be_bytes());
     icmp.extend_from_slice(quote);

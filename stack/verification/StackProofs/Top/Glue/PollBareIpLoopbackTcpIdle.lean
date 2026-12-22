@@ -1,3 +1,4 @@
+import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.LayerWake
@@ -41,13 +42,11 @@ theorem OwnedTcpIdle.egress_done {ss : AppVecSockets} (idle : OwnedTcpIdle ss.tc
     (input : ss.tcp.input = false) :
     sockets.tcp.TcpSockets.egress_done vecTcpSocketsMemory ss.tcp false =
       ok { ss.tcp with due_at := seq.FAR, input := false, touched := true } := by
-  have count := (idle_closed_rows idle).1
-  have rows : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss.tcp = ok 1#usize := by
-    exact owned_tcp_rows ss.tcp count
-  simp only [sockets.tcp.TcpSockets.egress_done, input, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
-    sockets.tcp.TcpSockets.quiet_wake, rows, Std.bind_ok, le_refl]
+  have count : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      ss.tcp.host.rows = ok 1#usize := (idle_closed_rows idle).1
   have wake : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host = ok seq.FAR := idle.wake
-  rw [wake, Std.bind_ok]
+  simp only [sockets.tcp.TcpSockets.egress_done, input, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+    StackEffect.tcp_quiet_wake_eq, count, Std.bind_ok, le_refl, idle.deferred, and_self, wake]
 
 end StackGlue.Poll

@@ -1,0 +1,61 @@
+//! A caller that sleeps for `poll_delay` while a neighbour does not answer
+//! sleeps until the link's next try or the connection's own timer, whatever
+//! number of TCP rows the host has.
+
+use fictionet_net::phy::Device as _;
+use fictionet_net::time::{Duration, Instant};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Limits, Net};
+
+use super::support::fixed_pipe::FixedPipe;
+
+/// How often a host of `rows` TCP rows is polled in the 130 s after it
+/// connects to `remote`, which never answers, when the caller follows
+/// `poll_delay`; a delay of zero costs it 50 microseconds.
+fn polls_of_a_connect(remote: IpAddress, rows: usize) -> u32 {
+    let (mut device, mut far_end) = FixedPipe::pair();
+    let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
+    let mut net = Net::builder(super::net_config_of(hardware, 1, 5))
+        .limits(Limits::new().tcp(rows, 4096, 4096))
+        .build(&mut device, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[
+        IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
+        IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),
+    ])
+    .unwrap();
+    let mut now = Instant::ZERO;
+    // Duplicate address detection ends before the connect.
+    let start = Instant::from_secs(5);
+    let end = Instant::from_secs(135);
+    let mut polls = 0;
+    let mut stream = None;
+    while now < end {
+        if now >= start && stream.is_none() {
+            stream = Some(net.connect(IpEndpoint::new(remote, 7), 0).unwrap());
+        }
+        net.poll(now, &mut device);
+        while far_end.receive(now).is_some() {}
+        polls += u32::from(stream.is_some());
+        let delay = net.poll_delay(now).unwrap_or(Duration::from_secs(130));
+        let then = now + delay.max(Duration::from_micros(50));
+        now = if stream.is_none() {
+            then.min(start)
+        } else {
+            then
+        };
+    }
+    polls
+}
+
+#[test]
+fn a_silent_neighbour_does_not_make_the_caller_poll_over_and_over() {
+    for remote in [
+        IpAddress::v4(10, 0, 0, 2),
+        IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2),
+    ] {
+        let one = polls_of_a_connect(remote, 1);
+        assert!(one < 100, "{one} polls in 130 s, to {remote}");
+        assert_eq!(one, polls_of_a_connect(remote, 2), "to {remote}");
+    }
+}

@@ -1,3 +1,4 @@
+import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollCachedGuardsCore
 import StackProofs.Top.Glue.PollReceivePrepPull
 import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
@@ -63,14 +64,12 @@ theorem tcp_due_cache_raw_of_egress_done
     have hAfter : { ts with due_at := tick, input := false, touched := true } = after :=
       Library.ok_inj hRest
     subst hAfter
-    unfold sockets.tcp.TcpSockets.quiet_wake sockets.tcp.TcpSockets.rows
-      fictionet_layer_tcp.Tcp.memory at hQuiet
-    simp only [Std.bind_ok] at hQuiet
+    rw [StackEffect.tcp_quiet_wake_eq] at hQuiet
     obtain ⟨count, hCount, hQuiet⟩ := Library.bind_ok_inv hQuiet
-    by_cases hLe : count ≤ 1#usize
-    · simp only [hLe, ↓reduceIte] at hQuiet
-      exact .inr (.inr (.inl ⟨count, hCount, hLe, hQuiet⟩))
-    · simp only [hLe, ↓reduceIte, ok.injEq] at hQuiet
+    by_cases asked : count ≤ 1#usize ∧ ts.host.deferred_mask = 0#u8
+    · rw [ite_eq_left asked] at hQuiet
+      exact .inr (.inr (.inl ⟨count, hCount, asked.1, hQuiet⟩))
+    · rw [ite_eq_right asked, ok.injEq] at hQuiet
       subst tick
       exact .inl (by scalar_tac)
 
@@ -150,10 +149,8 @@ theorem quiet_wake_single_row_to_idle_wake
     (notOwes : row.owes = false) :
     fictionet_layer_tcp.Tcp.single_row_idle_wake
       tcp.fictionet_layer_tcpmemoryMemoryInst ts.host = ok wake := by
-  unfold sockets.tcp.TcpSockets.quiet_wake sockets.tcp.TcpSockets.rows
-    fictionet_layer_tcp.Tcp.memory at quiet
   have hLe1 : (1#usize : Usize) ≤ 1#usize := le_refl _
-  simp only [Std.bind_ok, countOne, hLe1, ↓reduceIte] at quiet
+  rw [StackEffect.tcp_quiet_wake_eq, countOne, Std.bind_ok, ite_eq_left ⟨hLe1, deferred⟩] at quiet
   rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq] at quiet
   simp only [deferred, lift, Std.bind_ok] at quiet
   have hAnd0 := zero_and_deferred_owed
@@ -239,12 +236,10 @@ theorem tcp_due_cache_ok_of_egress_done
     · have hLt : now < tick := lt_of_not_ge hDue
       have hNz : tick ≠ 0#u64 := by
         intro h0; subst h0; exact (not_lt_of_ge (show (0#u64 : U64) ≤ now by scalar_tac)) hLt
-      unfold sockets.tcp.TcpSockets.quiet_wake sockets.tcp.TcpSockets.rows
-        fictionet_layer_tcp.Tcp.memory at hQuiet
-      simp only [Std.bind_ok] at hQuiet
+      rw [StackEffect.tcp_quiet_wake_eq] at hQuiet
       obtain ⟨count, hCount, hQuiet⟩ := Library.bind_ok_inv hQuiet
       by_cases hLe1 : count ≤ 1#usize
-      · simp only [hLe1, ↓reduceIte] at hQuiet
+      · rw [ite_eq_left ⟨hLe1, hDef⟩] at hQuiet
         rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq] at hQuiet
         simp only [hDef, lift, Std.bind_ok] at hQuiet
         have hAnd0 := zero_and_deferred_owed
@@ -309,7 +304,7 @@ theorem tcp_due_cache_ok_of_egress_done
               rw [hEq]
           have hEarly : now < row.incarnation.timers.wake := lt_of_lt_of_le hLt hTickLe
           exact ⟨hNotOwes, hEarly, lt_of_le_of_lt clockLe hEarly⟩
-      · simp only [hLe1, ↓reduceIte, ok.injEq] at hQuiet
+      · rw [ite_eq_right (fun asked => hLe1 asked.1), ok.injEq] at hQuiet
         exact (hNz hQuiet.symm).elim
 
 end TcpCacheWrites

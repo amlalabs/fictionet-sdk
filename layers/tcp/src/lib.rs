@@ -2119,6 +2119,13 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
+    /// Whether a row or the first owed reset waits for the layer below
+    /// (`Layer::deferred`).
+    #[must_use]
+    pub const fn waits_below(&self) -> bool {
+        self.deferred_mask != 0
+    }
+
     /// Clears deferred rows and resets if time has moved past `deferred_at`.
     #[cold]
     #[inline(never)]

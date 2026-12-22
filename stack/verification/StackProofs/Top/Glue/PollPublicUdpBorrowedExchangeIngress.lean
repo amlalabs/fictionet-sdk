@@ -1,3 +1,4 @@
+import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressIp
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressUdp
 import StackProofs.Top.Glue.BareIngress
@@ -114,9 +115,8 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
       exact thenOk hTcpStep rfl
     have hQW : sockets.tcp.TcpSockets.quiet_wake borrowTcpSocketsMemory sReady.tcp =
         ok core.num.U64.MAX := by
-      have hRows0 : sockets.tcp.TcpSockets.rows borrowTcpSocketsMemory sReady.tcp = ok 0#usize := by
-        unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory
-        apply thenOk (a := sReady.tcp.host.rows) rfl
+      have hRows0 : borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sReady.tcp.host.rows =
+          ok 0#usize := by
         change borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sPull.tcp.host.rows = ok 0#usize
         rw [hTcpRows]
         simp only [borrowTcpMemory, layer.Places.Blanket, layer.Rows.Blanket, layer.Rows.Blanket.count,
@@ -124,9 +124,9 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
           Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
           Std.bind_ok]
         exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Slice.new]; rfl))
-      unfold sockets.tcp.TcpSockets.quiet_wake
+      rw [StackEffect.tcp_quiet_wake_eq]
       apply thenOk hRows0
-      rw [ite_eq_left (by decide : (0#usize : Usize) ≤ 1#usize)]
+      rw [ite_eq_left ⟨(by decide : (0#usize : Usize) ≤ 1#usize), hTcpDef⟩]
       exact borrow_tcp_wake_empty sReady.tcp.host hTcpRows hTcpOwed hTcpDef
     have hDone : sockets.tcp.TcpSockets.egress_done borrowTcpSocketsMemory sReady.tcp false =
         ok { sReady.tcp with due_at := core.num.U64.MAX, touched := true } := by

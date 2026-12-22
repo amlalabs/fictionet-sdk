@@ -1,14 +1,12 @@
+import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollTcpTurnLiveOutcome
 import StackProofs.Top.Glue.PollEgressSocketReplay
 import StackProofs.Top.Glue.PollLowerPrepare
 import StackProofs.Top.Glue.PollCachedGuardsCache
-import TcpLayer.Effect.Tcp.EarliestDeferred
-import TcpLayer.Effect.Tcp.EarliestDeferredLoop
 
 /-! Exact lower-quiet discharge (`LowerQuietSettled`) and concrete
 `PrefixSockets` / `TcpDueCacheOk` / `LiveEgressPoint` preservation across
-`single_row_idle_wake`, `egress_done` (including fixed-clock deferred-mask
-analysis), and quiet-pair writebacks. -/
+`single_row_idle_wake`, `egress_done`, and quiet-pair writebacks. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open fictionet_interface_packets (Frame)
@@ -261,137 +259,29 @@ theorem prefixSockets_of_egress_done_active
   simp only [Bool.true_or, ↓reduceIte, ok.injEq] at done; subst tcpDone
   exact ⟨live.cache, live.ready⟩
 
-private theorem u64_le_far_concrete (x : U64) : x ≤ fictionet_layer_tcp.seq.FAR := by
-  have := fictionet_layer_tcp.seq.FAR_val; scalar_tac
-
-/-- Deferred-mask `egress_done` analysis at the fixed egress clock `now`:
-preserves `TcpDueCacheOk` at `now` via branch 4 of `TcpQuietReason` when
-`deferred_mask ≠ 0` at `clock = deferred_at`, `clockAt now ≤ clock`,
-`(deferred_mask &&& DEFERRED_ROWS) = 0`, any owed packet is marked in
-`DEFERRED_OWED` below `FAR - 1`, and row `0` (if present) does not owe a
-packet. (For future ticks `tick > now`, `earliest_deferred` can return
-`FAR - 1` when `owed_len > 0`, so cache validity at `tick > now` genuinely
-fails when `deferred_mask ≠ 0` and `owed_len > 0`.) -/
+/-- While TCP holds something the layers below put off, `egress_done` leaves it
+due at every poll. -/
 theorem tcp_due_cache_ok_of_egress_done_deferred_at_now
     {ts after : sockets.tcp.TcpSockets TM TE B G C O} {now : U64} {active : Bool}
     (prior : TcpDueCacheOk tcp ts now)
     (done : sockets.tcp.TcpSockets.egress_done tcp ts active = ok after)
-    (noReservation : (active || ts.input) = false → ts.host.prepared = .Nothing)
-    (clockLe : (active || ts.input) = false → ts.host.clock ≤ now)
-    (deferred : (active || ts.input) = false → ts.host.deferred_mask ≠ 0#u8)
-    (clockAtDef : (active || ts.input) = false → ts.host.clock = ts.host.deferred_at)
-    (clockReached : (active || ts.input) = false → TcpLayerStepClock.clockAt now ≤ ts.host.clock)
-    (noDeferredRows : (active || ts.input) = false →
-      (ts.host.deferred_mask &&& fictionet_layer_tcp.DEFERRED_ROWS) = 0#u8)
-    (owedDeferred : (active || ts.input) = false → ts.host.owed_len > 0#usize →
-      (ts.host.deferred_mask &&& fictionet_layer_tcp.DEFERRED_OWED) ≠ 0#u8 ∧
-      ts.host.clock.val < fictionet_layer_tcp.seq.FAR.val - 1)
-    (rowQuiet : (active || ts.input) = false → ∀ row,
-      (TcpRows).row ts.host.rows 0#usize = ok (some row) → row.owes = false) :
+    (deferred : (active || ts.input) = false → ts.host.deferred_mask ≠ 0#u8) :
     TcpDueCacheOk tcp after now := by
   unfold sockets.tcp.TcpSockets.egress_done at done
   by_cases hKeep : (active || ts.input) = true
   · simp only [hKeep, ↓reduceIte, ok.injEq] at done; subst after; exact prior
-  · have hF : (active || ts.input) = false := by simpa using hKeep
-    have hRes := noReservation hF; have hClkLe := clockLe hF
-    have hDef := deferred hF; have hClkDef := clockAtDef hF
-    have hClkReach := clockReached hF; have hNoDefRows := noDeferredRows hF
-    have hOwedDef := owedDeferred hF; have hRowQ := rowQuiet hF
+  · have hDef := deferred (by simpa using hKeep)
     simp only [hKeep, Bool.false_eq_true, ↓reduceIte] at done
     obtain ⟨tick, hQuiet, hRest⟩ := Library.bind_ok_inv done
-    have hAfter : { ts with due_at := tick, input := false, touched := true } = after :=
-      Library.ok_inj hRest
-    subst hAfter
-    by_cases hDue : tick ≤ now
-    · exact .inl hDue
-    · have hLt : now < tick := lt_of_not_ge hDue
-      have hNz : tick ≠ 0#u64 := by
-        intro h0; subst h0; exact (not_lt_of_ge (show (0#u64 : U64) ≤ now by scalar_tac)) hLt
-      unfold sockets.tcp.TcpSockets.quiet_wake sockets.tcp.TcpSockets.rows
-        fictionet_layer_tcp.Tcp.memory at hQuiet
-      simp only [Std.bind_ok] at hQuiet
-      obtain ⟨count, hCount, hQuiet⟩ := Library.bind_ok_inv hQuiet
-      by_cases hLe1 : count ≤ 1#usize
-      · simp only [hLe1, ↓reduceIte] at hQuiet
-        rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq] at hQuiet
-        have hNotOwedUnmarked :
-            ((ts.host.owed_len > 0#usize) &&
-              ((ts.host.deferred_mask &&& fictionet_layer_tcp.DEFERRED_OWED) = 0#u8)) = false := by
-          cases hO : decide (ts.host.owed_len > 0#usize) with
-          | false => simp
-          | true => have hNe0 := (hOwedDef (by simpa using hO)).1; simp [hNe0]
-        have hDefBne : (ts.host.deferred_mask != 0#u8) = true := by simpa using hDef
-        simp only [lift, Std.bind_ok, hNotOwedUnmarked, Bool.false_eq_true, ↓reduceIte,
-          hDefBne] at hQuiet
-        rw [TcpEffect.Tcp.earliest_deferred_eq] at hQuiet
-        have hClkEqBne : (ts.host.clock != ts.host.deferred_at) = false := by simp [hClkDef]
-        obtain ⟨_, hSubFar, _⟩ := Library.ok_of_spec
-          (U64.sub_spec (x := fictionet_layer_tcp.seq.FAR) (y := 1#u64)
-            (by rw [fictionet_layer_tcp.seq.FAR_val]; decide))
-        simp only [hClkEqBne, Bool.false_and, Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok,
-          hNoDefRows, bne_self_eq_false, hSubFar] at hQuiet
-        obtain ⟨_, _, hQuiet⟩ := Library.bind_ok_inv hQuiet
-        obtain ⟨_, _, hQuiet⟩ := Library.bind_ok_inv hQuiet
-        rw [hCount, Std.bind_ok] at hQuiet
-        by_cases hZero : count = 0#usize
-        · subst hZero
-          refine .inr ⟨hLt, hRes, hClkLe,
-            .inr (.inr (.inr ⟨hDef, hClkDef, hClkReach, hOwedDef, 0#usize, hCount, ?_⟩))⟩
-          intro i _ hi _; exact (Nat.not_lt_zero i.val hi).elim
-        · have hCountOne : count = 1#usize := by scalar_tac
-          subst hCountOne
-          rw [TcpEffect.Tcp.earliest_deferred_loop_eq] at hQuiet
-          have hLt01 : (0#usize : Usize) < 1#usize := by decide
-          simp only [hLt01, ↓reduceIte] at hQuiet
-          obtain ⟨o, hRead0, hQuiet⟩ := Library.bind_ok_inv hQuiet
-          refine .inr ⟨hLt, hRes, hClkLe,
-            .inr (.inr (.inr ⟨hDef, hClkDef, hClkReach, hOwedDef, 1#usize, hCount, ?_⟩))⟩
-          intro i row hi hRead
-          have hi0 : i = 0#usize := by scalar_tac
-          subst hi0
-          have hSome : o = some row := Library.ok_inj (hRead0.symm.trans hRead); subst hSome
-          have hNotOwes : row.owes = false := hRowQ row hRead
-          obtain ⟨oneV, hAdd01, _⟩ := Library.ok_of_spec
-            (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-          have hOneEq : oneV = 1#usize := UScalar.eq_of_val_eq (by scalar_tac); subst hOneEq
-          simp only [hNotOwes, Bool.false_eq_true, ↓reduceIte] at hQuiet
-          have hRowWake : (if row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
-              then ok row.incarnation.timers.wake
-              else ok fictionet_layer_tcp.seq.FAR : Result U64) =
-              ok row.incarnation.timers.wake := by
-            by_cases hLtF : row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
-            · simp only [hLtF, ↓reduceIte]
-            · simp only [hLtF, ↓reduceIte]
-              have hLe := u64_le_far_concrete row.incarnation.timers.wake
-              have hEq : row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR :=
-                UScalar.eq_of_val_eq (by
-                  have : ¬ (row.incarnation.timers.wake.val < fictionet_layer_tcp.seq.FAR.val) := hLtF
-                  change row.incarnation.timers.wake.val ≤ fictionet_layer_tcp.seq.FAR.val at hLe
-                  omega)
-              rw [hEq]
-          rw [hRowWake, Std.bind_ok, hAdd01, Std.bind_ok,
-            TcpEffect.Tcp.earliest_deferred_loop_eq] at hQuiet
-          have hNotLt11 : ¬ ((1#usize : Usize) < 1#usize) := lt_irrefl _
-          simp only [hNotLt11, ↓reduceIte] at hQuiet
-          have hTickLe : tick ≤ row.incarnation.timers.wake := by
-            split at hQuiet
-            · rename_i hCond
-              rw [(Bool.and_eq_true _ _ |>.mp hCond |>.2 |> of_decide_eq_true)]
-              exact u64_le_far_concrete tick
-            · obtain ⟨_, hDiv, _⟩ := Library.ok_of_spec
-                (U64.div_spec (x := fictionet_layer_tcp.seq.FAR) (y := 2#u64) (by decide))
-              simp only [hDiv, Std.bind_ok] at hQuiet
-              split at hQuiet
-              · rename_i hCond2
-                rw [(Bool.and_eq_true _ _ |>.mp hCond2 |>.1 |> of_decide_eq_true)]
-                exact u64_le_far_concrete tick
-              · rw [Library.ok_inj hQuiet]
-          exact ⟨hNotOwes, lt_of_le_of_lt hClkLe (lt_of_lt_of_le hLt hTickLe)⟩
-      · simp only [hLe1, ↓reduceIte, ok.injEq] at hQuiet; exact (hNz hQuiet.symm).elim
+    rw [StackEffect.tcp_quiet_wake_eq] at hQuiet
+    obtain ⟨_, _, hQuiet⟩ := Library.bind_ok_inv hQuiet
+    rw [ite_eq_right (fun asked => hDef asked.2), ok.injEq] at hQuiet
+    subst tick
+    rw [← Library.ok_inj hRest]
+    exact .inl (by scalar_tac)
 
 /-- Unified fixed-clock `TcpDueCacheOk` preservation for `TcpSockets.egress_done`,
-covering both `deferred_mask = 0` and the `DEFERRED_OWED` / non-`DEFERRED_ROWS`
-deferred branch at `now`. -/
+whether or not TCP holds something the layers below put off. -/
 theorem tcp_due_cache_ok_of_egress_done_at_now
     {ts after : sockets.tcp.TcpSockets TM TE B G C O} {now : U64} {active : Bool}
     (prior : TcpDueCacheOk tcp ts now)
@@ -399,14 +289,7 @@ theorem tcp_due_cache_ok_of_egress_done_at_now
     (noReservation : (active || ts.input) = false → ts.host.prepared = .Nothing)
     (clockLe : (active || ts.input) = false → ts.host.clock ≤ now)
     (rowQuiet : (active || ts.input) = false → ∀ row,
-      (TcpRows).row ts.host.rows 0#usize = ok (some row) → row.owes = false)
-    (deferredOk : (active || ts.input) = false → ts.host.deferred_mask ≠ 0#u8 →
-      ts.host.clock = ts.host.deferred_at ∧
-      TcpLayerStepClock.clockAt now ≤ ts.host.clock ∧
-      (ts.host.deferred_mask &&& fictionet_layer_tcp.DEFERRED_ROWS) = 0#u8 ∧
-      (ts.host.owed_len > 0#usize →
-        (ts.host.deferred_mask &&& fictionet_layer_tcp.DEFERRED_OWED) ≠ 0#u8 ∧
-        ts.host.clock.val < fictionet_layer_tcp.seq.FAR.val - 1)) :
+      (TcpRows).row ts.host.rows 0#usize = ok (some row) → row.owes = false) :
     TcpDueCacheOk tcp after now := by
   by_cases hKeep : (active || ts.input) = true
   · unfold sockets.tcp.TcpSockets.egress_done at done
@@ -415,9 +298,7 @@ theorem tcp_due_cache_ok_of_egress_done_at_now
     by_cases hDef : ts.host.deferred_mask = 0#u8
     · exact tcp_due_cache_ok_of_egress_done tcp prior done
         (noReservation hF) (clockLe hF) (fun h => ⟨hDef, rowQuiet h⟩)
-    · exact tcp_due_cache_ok_of_egress_done_deferred_at_now prior done noReservation clockLe
-        (fun _ => hDef) (fun h => (deferredOk h hDef).1) (fun h => (deferredOk h hDef).2.1)
-        (fun h => (deferredOk h hDef).2.2.1) (fun h => (deferredOk h hDef).2.2.2) rowQuiet
+    · exact tcp_due_cache_ok_of_egress_done_deferred_at_now prior done (fun _ => hDef)
 
 /-- `PrefixSockets` preservation across `TcpSockets.egress_done` for all `tick ≥ lastNow`. -/
 theorem prefixSockets_of_egress_done

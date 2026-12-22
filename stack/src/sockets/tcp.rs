@@ -496,11 +496,12 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// A layer of more than one row skips the wake scan here, so an idle
-    /// poll pays no pass over every row.
+    /// poll pays no pass over every row. What the layers below put off is
+    /// asked again at every poll, since only they know when it can go.
     #[cold]
     #[inline(never)]
     fn quiet_wake(&self) -> u64 {
-        if self.rows() <= 1 {
+        if (self.rows() <= 1) & !self.host.waits_below() {
             Layer::wake(&self.host)
         } else {
             0

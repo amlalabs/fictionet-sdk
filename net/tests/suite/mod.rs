@@ -19,6 +19,8 @@ mod open_stack_init;
 mod owned_build_past_memory;
 mod pair;
 mod polling_and_wakers;
+mod put_off_segments;
+mod silent_neighbour;
 mod smoltcp_api;
 mod stack_stress;
 mod support;

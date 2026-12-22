@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 public import FictionetLayerTcp.Groups.Tcp_memory
+public import FictionetLayerTcp.Groups.Tcp_waits_below
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 @[expose] public section
@@ -53,7 +54,10 @@ def sockets.tcp.TcpSockets.quiet_wake
   Result Std.U64
   := do
   let i ← sockets.tcp.TcpSockets.rows TcpMemoryInst self
-  if i <= 1#usize
+  let b ←
+    fictionet_layer_tcp.Tcp.waits_below
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host
+  if (i <= 1#usize) && (¬ b)
   then
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host
