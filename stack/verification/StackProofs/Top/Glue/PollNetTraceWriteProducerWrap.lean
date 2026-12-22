@@ -5,6 +5,8 @@ import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerEthernetFrame
 import StackProofs.Top.Glue.BareNetwork
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.PrepareUdpEth
 
 /-! # What a transport prepared, wrote and gave to IP's `wrap`
 
@@ -82,82 +84,20 @@ theorem tcp_eth_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s read
     (run : tx.Stack.prepare_tcp_eth mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head link, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       EthernetPlan s plan unit head link ∧ ready = { s with link, turn := .First } := by
-  unfold tx.Stack.prepare_tcp_eth at run
-  obtain ⟨⟨found, next⟩, prepared, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | none => cases (Prod.mk.inj (Library.ok_inj run)).1
-  | some unit =>
-    obtain ⟨answer, header, run⟩ := Library.bind_ok_inv run
-    cases answer with
-    | Later =>
-      iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Never _ =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Now head =>
-      obtain ⟨⟨sendTo, link⟩, sentTo, run⟩ := Library.bind_ok_inv run
-      cases sendTo with
-      | Later =>
-        obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-        cases (Prod.mk.inj (Library.ok_inj run)).1
-      | Never _ =>
-        iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        cases (Prod.mk.inj (Library.ok_inj run)).1
-      | Now mac =>
-        obtain ⟨offset, first, run⟩ := Library.bind_ok_inv run
-        obtain ⟨total, second, run⟩ := Library.bind_ok_inv run
-        have matched : (tx.TcpEthStep.Emit plan, ready, host') = (tx.TcpEthStep.Emit ⟨offset, total,
-            if total < MIN_FRAME then MIN_FRAME else total, mac, unit.requested, head.requested⟩,
-            { s with link, turn := .First }, next) := by
-          split at run <;> (rename_i short; rw [← Library.ok_inj run]; simp [short])
-        simp only [Prod.mk.injEq] at matched
-        obtain ⟨planEq, rfl, rfl⟩ := matched
-        cases planEq
-        exact ⟨unit, head, link, prepared, ⟨(StackGlue.tx_ip_header_now_inv header).2, sentTo, added first,
-          added second, frame_max, rfl, rfl⟩, rfl⟩
+  cases StackEffect.Tx.PrepareTcpEth.of_run run with
+  | @emit _ unit head _ link _ _ prepared header sentTo first second =>
+    exact ⟨unit, head, link, prepared, ⟨(StackGlue.tx_ip_header_now_inv header).2, sentTo, added first,
+      added second, frame_max, rfl, rfl⟩, rfl⟩
 
 theorem udp_eth_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s ready : Stack R MB}
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.EthPlan}
     (run : tx.Stack.prepare_udp_eth mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head link, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       EthernetPlan s plan unit head link ∧ ready = { s with link, turn := .Second } := by
-  unfold tx.Stack.prepare_udp_eth at run
-  obtain ⟨⟨found, next⟩, prepared, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | none => cases (Prod.mk.inj (Library.ok_inj run)).1
-  | some unit =>
-    simp only [uncurry_apply_pair] at run
-    unfold tx.Stack.prepare_udp_eth_unit at run
-    obtain ⟨⟨answer, ip⟩, header, run⟩ := Library.bind_ok_inv run
+  cases StackEffect.Tx.PrepareUdpEth.of_run run with
+  | @emit _ unit head _ _ link _ _ prepared header sentTo first second =>
     obtain rfl := ip_header_keeps_ip header
-    cases answer with
-    | Later =>
-      iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Never _ =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Now head =>
-      obtain ⟨⟨sendTo, link⟩, sentTo, run⟩ := Library.bind_ok_inv run
-      cases sendTo with
-      | Later =>
-        obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-        cases (Prod.mk.inj (Library.ok_inj run)).1
-      | Never _ =>
-        iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        cases (Prod.mk.inj (Library.ok_inj run)).1
-      | Now mac =>
-        obtain ⟨offset, first, run⟩ := Library.bind_ok_inv run
-        obtain ⟨total, second, run⟩ := Library.bind_ok_inv run
-        have matched : (tx.UdpEthStep.Emit plan, ready, host') = (tx.UdpEthStep.Emit ⟨offset, total,
-            if total < MIN_FRAME then MIN_FRAME else total, mac, unit.requested, head.requested⟩,
-            { s with link, turn := .Second }, next) := by
-          split at run <;> (rename_i short; rw [← Library.ok_inj run]; simp [short])
-        simp only [Prod.mk.injEq] at matched
-        obtain ⟨planEq, rfl, rfl⟩ := matched
-        cases planEq
-        exact ⟨unit, head, link, prepared, ⟨header, sentTo, added first, added second, frame_max, rfl, rfl⟩, rfl⟩
+    exact ⟨unit, head, link, prepared, ⟨header, sentTo, added first, added second, frame_max, rfl, rfl⟩, rfl⟩
 
 /-! ## The call that `wrapCalls` lists -/
 

@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.TcpPrepare
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Stack.SyncLinkDue
 
 /-! # TCP preparation when the network cannot send
 
@@ -176,7 +178,7 @@ theorem prepare_tcp_ip_wait_after_lower (s : Stack R MB)
     (ipMem R MB) s.ip s.last_now offer.requested = _ at want
   unfold ipMem at want
   exact ⟨(StackEffect.Tx.PrepareTcpIp.later tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fastHeader) want deferred).run,
-    by simp only [tx.Stack.prepare_tcp_eth, tcpReady, fastHeader, want, deferred, bind_ok, uncurry_apply_pair], joined⟩
+    (StackEffect.Tx.PrepareTcpEth.later tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fastHeader) want deferred).run, joined⟩
 
 theorem prepare_tcp_ip_wait_eq (s : Stack R MB)
     (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
@@ -285,11 +287,9 @@ theorem prepare_tcp_eth_link_wait_after_lower (s : Stack R MB)
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
     linkMem waiting header.requested = _ at resolving
   unfold linkMem at resolving
-  unfold tx.Stack.prepare_tcp_eth tx.Stack.defer_tcp_eth
-  simp only [tcpReady, fastHeader, fastLink, want, resolving, bind_ok, uncurry_apply_pair]
-  cases token <;> dsimp only at recorded ⊢ <;> rw [recorded, bind_ok] <;>
-    (by_cases due : waiting.due < waiting.arp_due <;>
-      simp only [deferred, Stack.sync_link_due, due, ↓reduceIte, bind_ok, uncurry_apply_pair])
+  exact (StackEffect.Tx.PrepareTcpEth.unresolved tcpReady
+    ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fastHeader) fastLink
+    (.waits want resolving recorded (StackEffect.sync_link_due_run _) deferred)).run
 
 theorem prepare_tcp_eth_link_wait_eq (s : Stack R MB)
     (t offered marked next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
@@ -377,7 +377,7 @@ theorem prepare_tcp_eth_link_refused_after_lower (s : Stack R MB)
     tcp t s.last_now = _ at tcpReady
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     tcp offered s.last_now reported = _ at unsent
-  simp only [tx.Stack.prepare_tcp_eth, tcpReady, fastHeader, fastLink, refusal, unsent, bind_ok, uncurry_apply_pair]
+  exact (StackEffect.Tx.PrepareTcpEth.refused tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fastHeader) fastLink refusal unsent).run
 
 theorem prepare_tcp_eth_link_refused_eq (s : Stack R MB)
     (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)

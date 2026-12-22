@@ -7,6 +7,10 @@ import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.SendUdpEth
+import StackProofs.Effect.Tx.SendTcpEth
 
 /-! # A transport turn reads neither the receive limit nor the generation
 
@@ -116,22 +120,16 @@ theorem defer_tcp_eth_free (s : Stack R MB) (d : Usize × U64) (tcp : fictionet_
     (request : fictionet_interface_packets.Frame U32) :
     tx.Stack.defer_tcp_eth mem (limited d s) tcp now request =
       (tx.Stack.defer_tcp_eth mem s tcp now request >>= fun r => ok (putFst d r)) := by
-  unfold tx.Stack.defer_tcp_eth
-  turn_free [sync_link_due_free (c := s.config_gen)]
-
-private theorem defer_tcp_eth_fields (a b c e : U64) (f : U32 × U128)
-    (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lim : Usize) (gen : U64)
-    (tcp : fictionet_layer_tcp.Tcp M B G C O) (now : U64) (request : fictionet_interface_packets.Frame U32) :
-    tx.Stack.defer_tcp_eth mem (Stack.mk a b gen e f g h (withLimit lim link) ip turn) tcp now request =
-      (tx.Stack.defer_tcp_eth mem (Stack.mk a b c e f g h link ip turn) tcp now request >>= fun r => ok (putFst (lim, gen) r)) :=
-  defer_tcp_eth_free mem (Stack.mk a b c e f g h link ip turn) (lim, gen) tcp now request
+  exact StackEffect.Tx.defer_tcp_eth_link (withLimit d.1) d.2 (want_free ..) (fun _ => resolving_free ..)
+    fun _ => sync_link_due_free (c := s.config_gen) ..
 
 theorem prepare_tcp_eth_free (s : Stack R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
     tx.Stack.prepare_tcp_eth mem (limited d s) tcp =
       (tx.Stack.prepare_tcp_eth mem s tcp >>= fun r => ok (putSnd d r)) := by
-  unfold tx.Stack.prepare_tcp_eth
-  turn_free [defer_tcp_eth_fields (c := s.config_gen), tx.Stack.tx_ip_header, fictionet_layer_link.Link.supports_family]
+  refine StackEffect.Tx.prepare_tcp_eth_link (withLimit d.1) d.2 (fun request => ?_) (fun _ => send_to_free ..)
+    fun link host request => defer_tcp_eth_free mem { s with link := link, turn := .First } d host s.last_now request
+  unfold tx.Stack.tx_ip_header
+  turn_free [fictionet_layer_link.Link.supports_family]
 
 theorem prepare_tcp_ip_free (s : Stack R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
     tx.Stack.prepare_tcp_ip mem (limited d s) tcp =
@@ -162,38 +160,15 @@ theorem prepare_udp_unresolved_eth_free (s : Stack R MB) (d : Usize × U64) (udp
     (request : fictionet_interface_packets.Frame U32) :
     tx.Stack.prepare_udp_unresolved_eth mem (limited d s) udp now request =
       (tx.Stack.prepare_udp_unresolved_eth mem s udp now request >>= fun r => ok (putFst d r)) := by
-  unfold tx.Stack.prepare_udp_unresolved_eth
-  turn_free [sync_link_due_free (c := s.config_gen)]
-
-private theorem prepare_udp_unresolved_eth_fields (a b c e : U64) (f : U32 × U128)
-    (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lim : Usize) (gen : U64)
-    (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (now : U64) (request : fictionet_interface_packets.Frame U32) :
-    tx.Stack.prepare_udp_unresolved_eth mem (Stack.mk a b gen e f g h (withLimit lim link) ip turn) udp now request =
-      (tx.Stack.prepare_udp_unresolved_eth mem (Stack.mk a b c e f g h link ip turn) udp now request >>= fun r => ok (putFst (lim, gen) r)) :=
-  prepare_udp_unresolved_eth_free mem (Stack.mk a b c e f g h link ip turn) (lim, gen) udp now request
-
-theorem prepare_udp_eth_unit_free (s : Stack R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (now : U64)
-    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
-    tx.Stack.prepare_udp_eth_unit mem (limited d s) udp now unit =
-      (tx.Stack.prepare_udp_eth_unit mem s udp now unit >>= fun r => ok (putSnd d r)) := by
-  unfold tx.Stack.prepare_udp_eth_unit
-  turn_free [prepare_udp_unresolved_eth_fields (c := s.config_gen)]
-
-private theorem prepare_udp_eth_unit_fields (a b c e : U64) (f : U32 × U128)
-    (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lim : Usize) (gen : U64)
-    (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (now : U64)
-    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
-    tx.Stack.prepare_udp_eth_unit mem (Stack.mk a b gen e f g h (withLimit lim link) ip turn) udp now unit =
-      (tx.Stack.prepare_udp_eth_unit mem (Stack.mk a b c e f g h link ip turn) udp now unit >>= fun r => ok (putSnd (lim, gen) r)) :=
-  prepare_udp_eth_unit_free mem (Stack.mk a b c e f g h link ip turn) (lim, gen) udp now unit
+  exact StackEffect.Tx.prepare_udp_unresolved_eth_link (withLimit d.1) d.2 (want_free ..) (fun _ => resolving_free ..)
+    fun _ => sync_link_due_free (c := s.config_gen) ..
 
 theorem prepare_udp_eth_free (s : Stack R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
     tx.Stack.prepare_udp_eth mem (limited d s) udp =
       (tx.Stack.prepare_udp_eth mem s udp >>= fun r => ok (putSnd d r)) := by
-  unfold tx.Stack.prepare_udp_eth
-  turn_free [prepare_udp_eth_unit_fields (c := s.config_gen)]
+  exact StackEffect.Tx.prepare_udp_eth_link (withLimit d.1) d.2 (fun _ => send_to_free ..)
+    fun link ip host request =>
+      prepare_udp_unresolved_eth_free mem { s with link := link, ip := ip, turn := .Second } d host s.last_now request
 
 theorem prepare_udp_ip_free (s : Stack R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
     tx.Stack.prepare_udp_ip mem (limited d s) udp =
@@ -236,8 +211,7 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 theorem send_tcp_eth_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : time.Instant) (dev : D) :
     iface.egress.InterfaceOf.send_tcp_eth driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_tcp_eth driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
-  unfold iface.egress.InterfaceOf.send_tcp_eth
-  turn_passes [emit_tcp_eth_free]
+  exact StackEffect.Tx.send_tcp_eth_change (limited d) fun _ => emit_tcp_eth_free ..
 
 theorem send_tcp_ip_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
     iface.egress.InterfaceOf.send_tcp_ip driver tcp udp (limited d s) set plan now dev =
@@ -247,8 +221,7 @@ theorem send_tcp_ip_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (pl
 theorem send_udp_eth_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : time.Instant) (dev : D) :
     iface.egress.InterfaceOf.send_udp_eth driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_udp_eth driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
-  unfold iface.egress.InterfaceOf.send_udp_eth
-  turn_passes [emit_udp_eth_free]
+  exact StackEffect.Tx.send_udp_eth_change (limited d) fun _ => emit_udp_eth_free ..
 
 theorem send_udp_ip_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
     iface.egress.InterfaceOf.send_udp_ip driver tcp udp (limited d s) set plan now dev =

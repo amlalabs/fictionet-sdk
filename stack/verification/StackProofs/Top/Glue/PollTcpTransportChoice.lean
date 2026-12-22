@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTransportChoice
 import StackProofs.Top.Glue.PollTcpEgressConcreteSteps
 import StackProofs.Top.Glue.PollTcpEgressSpec
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
 
 /-! A prepared TCP segment fixes its turn before any network action. -/
 
@@ -46,10 +47,8 @@ theorem tcp_step_with_preferred_turn (isIp : Bool) (driver : device.Device D)
       tx.Stack.prepare_tcp_ip Tcp s.stack set.tcp.host :=
     StackEffect.Tx.prepare_tcp_ip_turn .First read
   have eth : tx.Stack.prepare_tcp_eth Tcp { s.stack with turn := .First } set.tcp.host =
-      tx.Stack.prepare_tcp_eth Tcp s.stack set.tcp.host := by
-    unfold tx.Stack.prepare_tcp_eth
-    dsimp only
-    simp only [read, bind_ok, uncurry_apply_pair]
+      tx.Stack.prepare_tcp_eth Tcp s.stack set.tcp.host :=
+    StackEffect.Tx.prepare_tcp_eth_turn .First read
   cases s
   cases isIp <;> simp only [iface.egress.InterfaceOf.tcp_step, Bool.false_eq_true, ↓reduceIte, ip, eth]
 

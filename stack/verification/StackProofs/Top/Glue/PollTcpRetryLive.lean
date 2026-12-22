@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.TcpRetry
 import LinkLayer.Effect.Discovery.Resolving
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Stack.SyncLinkDue
 
 
 /-! Match a returned TCP retry using the live transport and lower receipts. -/
@@ -311,41 +313,50 @@ theorem tcp_ethernet_link_refused_live
 
 /-- Read the actual resolution token and both TCP writes from the
 native Ethernet deferral. The resolution query itself is read-only. -/
-private theorem tcp_unresolved_ethernet_receipt
+theorem tcp_defer_eth_operations
+    {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {stack next : Stack R MB} {offered after : fictionet_layer_tcp.Tcp TM B G C O}
     {tick : U64} {frame : Frame U32}
-    (returned : tx.Stack.defer_tcp_eth Tcp stack offered tick frame = ok (next, after)) :
+    (returned : tx.Stack.defer_tcp_eth mem stack offered tick frame = ok (next, after)) :
     ∃ waiting token marked,
       linkTakes.LayerInst.want stack.link tick frame = ok waiting ∧
       linkTakes.LayerInst.resolving_v6 waiting frame = ok (token, waiting) ∧
       (match (generalizing := false) token with
         | none => ok offered
-        | some resolution => (tcpLayer Tcp).waiting_for_v6 offered resolution) = ok marked ∧
-      (tcpLayer Tcp).deferred marked tick = ok after ∧
+        | some resolution => (tcpLayer mem).waiting_for_v6 offered resolution) = ok marked ∧
+      (tcpLayer mem).deferred marked tick = ok after ∧
       next = { stack with
         link := waiting
         turn := .Second
         link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due } := by
-  unfold tx.Stack.defer_tcp_eth at returned
-  obtain ⟨waiting, want, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨⟨token, resolved⟩, read, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨answer, resolving, _⟩ := LinkEffect.resolving_v6_read waiting frame
-  obtain ⟨sameToken, sameLink⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
-  subst answer
-  subst resolved
-  obtain ⟨marked, recorded, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨cached, synced, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨deferred, wrote, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨stackEq, resultEq⟩ := Prod.mk.inj (Library.ok_inj returned)
-  subst deferred
-  have cache : cached = { stack with
-      link := waiting
-      link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due } := by
-    unfold Stack.sync_link_due at synced
-    by_cases earlier : waiting.due < waiting.arp_due <;>
-      simp only [earlier, ↓reduceIte] at synced ⊢ <;> exact (Library.ok_inj synced).symm
-  refine ⟨waiting, token, marked, want, read, recorded, wrote, ?_⟩
-  exact stackEq.symm.trans (congrArg (fun state : Stack R MB => { state with turn := .Second }) cache)
+  cases StackEffect.Tx.DeferTcpEth.of_run returned with
+  | @waits _ _ token marked _ _ want read recorded synced wrote =>
+    obtain ⟨_, resolving, _⟩ := LinkEffect.resolving_v6_read _ frame
+    cases Library.ok_inj (read.symm.trans resolving)
+    cases Library.ok_inj ((StackEffect.sync_link_due_run _).symm.trans synced)
+    exact ⟨_, token, marked, want, read, recorded, wrote, rfl⟩
+
+/-- A next hop that is not ready leaves the link as it was. -/
+theorem link_send_to_later {link after : StackDriven.LinkState} {request : Frame U32}
+    (ran : Link.send_to linkMem link request = ok (.Later, after)) :
+    after = link ∧ Link.prepare_header linkMem link request = ok (.Later, link) := by
+  unfold Link.send_to at ran
+  obtain ⟨⟨answer, written⟩, read, ran⟩ := Library.bind_ok_inv ran
+  cases answer <;> cases (Library.ok_pair_inj ran).1
+  obtain rfl := (Library.ok_pair_inj ran).2
+  obtain rfl := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) read
+  exact ⟨rfl, read⟩
+
+/-- A next hop the link can never reach leaves the link as it was. -/
+theorem link_send_to_never {link after : StackDriven.LinkState} {request : Frame U32} {why : SendRefusal}
+    (ran : Link.send_to linkMem link request = ok (.Never why, after)) :
+    after = link ∧ Link.prepare_header linkMem link request = ok (.Never why, link) := by
+  unfold Link.send_to at ran
+  obtain ⟨⟨answer, written⟩, read, ran⟩ := Library.bind_ok_inv ran
+  cases answer <;> cases (Library.ok_pair_inj ran).1
+  obtain rfl := (Library.ok_pair_inj ran).2
+  obtain rfl := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) read
+  exact ⟨rfl, read⟩
 
 private theorem tcp_prepare_ip_retry_network_write
     {before after : Stack R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
@@ -359,57 +370,17 @@ private theorem tcp_prepare_eth_retry_network_write
     {before after : Stack R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
     (run : tx.Stack.prepare_tcp_eth Tcp before host = ok (.Retry, after, updated)) :
     TransportRetryNetworkWrite before after := by
-  unfold tx.Stack.prepare_tcp_eth at run
-  obtain ⟨⟨offer, _⟩, _, run⟩ := Library.bind_ok_inv run
-  cases offer with
-  | none => cases (Library.ok_pair_inj run).1
-  | some offer =>
-    obtain ⟨decision, _, run⟩ := Library.bind_ok_inv run
-    cases decision with
-    | Later =>
-      obtain ⟨waiting, want, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, afterEq, _⟩ := by
-        simpa only [Prod.mk.injEq] using Library.ok_inj run
-      subst after
-      exact .ipWant offer.requested rfl (show _ = ok waiting from want)
-    | Never why =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, afterEq, _⟩ := by
-        simpa only [Prod.mk.injEq] using Library.ok_inj run
-      subst after
-      exact .unchanged rfl rfl
-    | Now header =>
-      obtain ⟨⟨sending, link⟩, sent, run⟩ := Library.bind_ok_inv run
-      unfold Link.send_to at sent
-      obtain ⟨⟨linkAnswer, written⟩, linkRead, sent⟩ := Library.bind_ok_inv sent
-      cases linkAnswer with
-      | Now header =>
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj sent
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        split at run <;> cases (Library.ok_pair_inj run).1
-      | Later =>
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj sent
-        have sameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) linkRead
-        subst written
-        obtain ⟨⟨written, next⟩, deferred, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, afterEq, _⟩ := by
-          simpa only [Prod.mk.injEq] using Library.ok_inj run
-        subst after
-        obtain ⟨_, _, _, want, _, _, _, stack⟩ := tcp_unresolved_ethernet_receipt deferred
-        rw [stack]
-        exact .linkWant header.requested rfl want
-      | Never why =>
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj sent
-        have sameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) linkRead
-        subst written
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, afterEq, _⟩ := by
-          simpa only [Prod.mk.injEq] using Library.ok_inj run
-        subst after
-        exact .unchanged rfl rfl
+  cases StackEffect.Tx.PrepareTcpEth.of_run run with
+  | later _ _ asked _ => exact .ipWant _ rfl asked
+  | never _ _ _ => exact .unchanged rfl rfl
+  | unresolved _ _ hop waits =>
+    obtain ⟨rfl, _⟩ := link_send_to_later hop
+    obtain ⟨_, _, _, want, _, _, _, stack⟩ := tcp_defer_eth_operations waits.run
+    rw [stack]
+    exact .linkWant _ rfl want
+  | refused _ _ hop _ _ =>
+    obtain ⟨rfl, _⟩ := link_send_to_never hop
+    exact .unchanged rfl rfl
 
 /-- Classify the Link and IP writes in an actual TCP retry, before the
 following native lower step executes its prepare. -/
@@ -488,7 +459,7 @@ theorem tcp_ethernet_link_wait_live
   have actual := returned
   unfold iface.egress.InterfaceOf.tcp_step at actual
   simp only [Bool.false_eq_true, ↓reduceIte] at actual
-  obtain ⟨⟨action, final, host⟩, nativePrep, actual⟩ := Library.bind_ok_inv actual
+  obtain ⟨⟨action, final, next⟩, nativePrep, actual⟩ := Library.bind_ok_inv actual
   have tcpRead : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       Tcp nativeStart.sockets.tcp.host nativeStart.ifaceState.stack.last_now = _ := tcpReady
   have fastHeader : tx.Stack.tx_ip_header { nativeStart.ifaceState.stack with turn := .First } offer.requested =
@@ -496,26 +467,12 @@ theorem tcp_ethernet_link_wait_live
   have linkRead :=
     (LinkEffect.send_to_header linkMem nativeStart.ifaceState.stack.link header.requested .Later link unresolved).1
   unfold linkMem at linkRead
-  have shape : tx.Stack.prepare_tcp_eth Tcp s nativeStart.sockets.tcp.host =
-      (do
-        let (stack, host) ← tx.Stack.defer_tcp_eth Tcp
-          { s with link, turn := .First } offered s.last_now header.requested
-        ok (.Retry, stack, host)) := by
-    unfold s tx.Stack.prepare_tcp_eth
-    simp only [tcpRead, fastHeader, linkRead, Std.bind_ok, uncurry_apply_pair]
-    rfl
-  rw [shape] at nativePrep
-  obtain ⟨⟨stackOut, next⟩, deferredNative, inspect⟩ := Library.bind_ok_inv nativePrep
-  have same := Library.ok_inj inspect
-  simp only [Prod.mk.injEq] at same
-  obtain ⟨actionEq, finalEq, hostEq⟩ := same
-  subst action
-  subst final
-  subst host
-  have exactStack : out.ifaceState.stack = stackOut :=
+  obtain ⟨rfl, waits⟩ := StackEffect.Tx.PrepareTcpEth.unresolved_of_run nativePrep tcpRead
+    ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fastHeader) linkRead
+  have exactStack : out.ifaceState.stack = final :=
     congrArg (fun result => result.2.1.stack) (Library.ok_inj actual).symm
   obtain ⟨waiting, token, marked, want, resolving, recorded, deferred, stackEq⟩ :=
-    tcp_unresolved_ethernet_receipt deferredNative
+    tcp_defer_eth_operations waits.run
   have downstream : (networkTakes R MB).LayerInst.prepare ⟨waiting, s.ip, networkPending⟩ s.last_now =
       ok (lowerOffer, finalNetwork) := by
     rwa [exactStack, stackEq] at lower

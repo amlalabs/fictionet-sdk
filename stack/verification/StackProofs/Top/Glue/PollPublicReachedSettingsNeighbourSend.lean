@@ -4,6 +4,10 @@ import StackProofs.Top.Glue.PollEgressFrameLower
 import FictionetStack
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.DeferTcpEth
+import StackProofs.Effect.Tx.DeferUdpEth
 
 /-! # Sending keeps the ARP table ready
 
@@ -184,40 +188,22 @@ theorem prepare_tcp_ip_neighbour {a b : Stack R MB} {host host' step}
 theorem prepare_tcp_eth_neighbour {a b : Stack R MB} {host host' step}
     (ran : tx.Stack.prepare_tcp_eth mem a host = ok (step, b, host')) (ready : StackNeighbourReady a) :
     StackNeighbourReady b := by
-  unfold tx.Stack.prepare_tcp_eth at ran
-  obtain ⟨⟨unit, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  cases unit with
-  | none => cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-  | some _ =>
-    simp only [Std.uncurry_apply_pair] at ran
-    obtain ⟨s, _, ran⟩ := Library.bind_ok_inv ran
-    cases s with
-    | Now _ =>
-      obtain ⟨⟨st, l⟩, sent, ran⟩ := Library.bind_ok_inv ran
-      have first : NeighbourTableReady l := NeighbourTableReady.send_to ready sent
-      simp only [Std.uncurry_apply_pair] at ran
-      cases st with
-      | Now _ =>
-        pop ran; pop ran
-        split at ran <;> (cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact first)
-      | Later =>
-        obtain ⟨⟨_, _⟩, waits, ran⟩ := Library.bind_ok_inv ran
-        cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1
-        unfold tx.Stack.defer_tcp_eth at waits
-        obtain ⟨_, want, waits⟩ := Library.bind_ok_inv waits
-        have second := want_preserves neighbourReadyKeeper first want
-        obtain ⟨⟨_, _⟩, asked, waits⟩ := Library.bind_ok_inv waits
-        rw [← resolving asked] at second
-        simp only [Std.uncurry_apply_pair] at waits
-        pop waits
-        obtain ⟨_, due, waits⟩ := Library.bind_ok_inv waits
-        pop waits
-        cases (Library.ok_pair_inj waits).1
-        have last := sync due second
-        exact last
-      | Never _ => pop ran; pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact first
-    | Later => pop ran; pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-    | Never _ => pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
+  cases StackEffect.Tx.PrepareTcpEth.of_run ran with
+  | idle _ | later _ _ _ _ | never _ _ _ => exact ready
+  | @emit _ _ _ _ l _ _ _ _ sent _ _ =>
+    have first : NeighbourTableReady l := NeighbourTableReady.send_to ready sent
+    exact first
+  | @unresolved _ _ _ _ l _ _ _ sent waits =>
+    have first : NeighbourTableReady l := NeighbourTableReady.send_to ready sent
+    cases waits with
+    | waits want asked _ due _ =>
+      have second := want_preserves neighbourReadyKeeper first want
+      rw [← resolving asked] at second
+      have kept := sync due
+      exact kept second
+  | @refused _ _ _ _ l _ _ _ _ sent _ _ =>
+    have first : NeighbourTableReady l := NeighbourTableReady.send_to ready sent
+    exact first
 
 theorem emit_tcp_ip_neighbour {a b : Stack R MB} {host host' plan out out'}
     (ran : tx.Stack.emit_tcp_ip mem a host plan out = ok (b, host', out')) (ready : StackNeighbourReady a) :
@@ -270,42 +256,22 @@ theorem prepare_udp_ip_neighbour {a b : Stack R MB} {layer layer' step}
 theorem prepare_udp_eth_neighbour {a b : Stack R MB} {layer layer' step}
     (ran : tx.Stack.prepare_udp_eth mem a layer = ok (step, b, layer')) (ready : StackNeighbourReady a) :
     StackNeighbourReady b := by
-  unfold tx.Stack.prepare_udp_eth at ran
-  obtain ⟨⟨unit, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  cases unit with
-  | none => cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-  | some _ =>
-    simp only [Std.uncurry_apply_pair] at ran
-    unfold tx.Stack.prepare_udp_eth_unit at ran
-    obtain ⟨⟨s, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    cases s with
-    | Now _ =>
-      obtain ⟨⟨st, l⟩, sent, ran⟩ := Library.bind_ok_inv ran
-      have first : NeighbourTableReady l := NeighbourTableReady.send_to ready sent
-      simp only [Std.uncurry_apply_pair] at ran
-      cases st with
-      | Now _ =>
-        pop ran; pop ran
-        split at ran <;> (cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact first)
-      | Later =>
-        obtain ⟨⟨_, _⟩, waits, ran⟩ := Library.bind_ok_inv ran
-        cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1
-        unfold tx.Stack.prepare_udp_unresolved_eth at waits
-        obtain ⟨_, want, waits⟩ := Library.bind_ok_inv waits
-        have second := want_preserves neighbourReadyKeeper first want
-        obtain ⟨⟨_, _⟩, asked, waits⟩ := Library.bind_ok_inv waits
-        rw [← resolving asked] at second
-        simp only [Std.uncurry_apply_pair] at waits
-        pop waits
-        obtain ⟨_, due, waits⟩ := Library.bind_ok_inv waits
-        pop waits
-        cases (Library.ok_pair_inj waits).1
-        have last := sync due second
-        exact last
-      | Never _ => pop ran; pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact first
-    | Later => pop ran; pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-    | Never _ => pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
+  cases StackEffect.Tx.PrepareUdpEth.of_run ran with
+  | idle _ | later _ _ _ _ | never _ _ _ => exact ready
+  | @emit _ _ _ _ _ l _ _ _ _ sent _ _ =>
+    have first : NeighbourTableReady l := NeighbourTableReady.send_to ready sent
+    exact first
+  | @unresolved _ _ _ _ _ l _ _ _ sent waits =>
+    have first : NeighbourTableReady l := NeighbourTableReady.send_to ready sent
+    cases waits with
+    | waits want asked _ due _ =>
+      have second := want_preserves neighbourReadyKeeper first want
+      rw [← resolving asked] at second
+      have kept := sync due
+      exact kept second
+  | @refused _ _ _ _ _ l _ _ _ _ sent _ _ =>
+    have first : NeighbourTableReady l := NeighbourTableReady.send_to ready sent
+    exact first
 
 theorem emit_udp_ip_neighbour {a b : Stack R MB} {layer layer' plan out out'}
     (ran : tx.Stack.emit_udp_ip mem a layer plan out = ok (b, layer', out')) (ready : StackNeighbourReady a) :

@@ -18,4 +18,10 @@ theorem sync_link_due_eq (self : Stack R MB) :
     else ok { self with link_due := self.link.arp_due }) := by
   rfl
 
+/-- The stack notes when the link is next due: the earlier of its two deadlines. -/
+theorem sync_link_due_run (s : Stack R MB) :
+    Stack.sync_link_due s =
+      ok { s with link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due } := by
+  rw [sync_link_due_eq]; split <;> rfl
+
 end StackEffect

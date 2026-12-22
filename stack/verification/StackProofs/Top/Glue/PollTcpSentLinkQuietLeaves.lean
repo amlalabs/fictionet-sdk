@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollTcpSentLinkSending6Fields
 import StackProofs.Top.Glue.PollTcpSentLinkPrepareTransfer
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.SendTcpEth
 
 /-! Native TCP `.Sent` Link quietness and fixed-point transfer leaves on
 both BareIp and Ethernet, plus the sharp clock-ceiling counterexample witness
@@ -107,47 +109,24 @@ private theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
   | Emit plan =>
     have hst1 : st1.last_now = s.stack.last_now ∧ st1.link_due = s.stack.link_due ∧
         st1.link = { s.stack.link with neighbour_hint := st1.link.neighbour_hint } := by
-      unfold tx.Stack.prepare_tcp_eth at hprep
-      obtain ⟨⟨o, _⟩, _, hprep⟩ := Library.bind_ok_inv hprep; simp only [Std.uncurry_apply_pair] at hprep
-      cases o with
-      | none => simp only [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-      | some _ =>
-        obtain ⟨sending, _, hprep⟩ := Library.bind_ok_inv hprep
-        cases sending with
-        | Later => pop hprep; pop hprep; simp only [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-        | Never _ => pop hprep; simp only [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-        | Now _ =>
-          obtain ⟨⟨st_to, l1⟩, hto, hprep⟩ := Library.bind_ok_inv hprep
-          simp only [Std.uncurry_apply_pair] at hprep
-          cases st_to with
-          | Later => pop2 hprep; simp only [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-          | Never _ => pop hprep; pop hprep; simp only [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-          | Now _ =>
-            pop hprep; pop hprep
-            split at hprep <;>
-              (simp only [ok.injEq, Prod.mk.injEq] at hprep; obtain ⟨-, rfl, -⟩ := hprep
-               exact ⟨rfl, rfl, link_send_to_only_neighbour_hint hto⟩)
+      cases StackEffect.Tx.PrepareTcpEth.of_run hprep with
+      | emit _ _ hto _ _ => exact ⟨rfl, rfl, link_send_to_only_neighbour_hint hto⟩
     obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
     simp only [Std.uncurry_apply_pair] at step
     have hsent : sent = true ∧ s'.stack = st2 := by
       cases sent with
       | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step; cases step.1
       | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨rfl, rfl⟩
-    unfold iface.egress.InterfaceOf.send_tcp_eth at hsend
-    obtain ⟨⟨obuf, _⟩, _, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-    cases obuf with
-    | none => simp only [ok.injEq, Prod.mk.injEq] at hsend; rw [hsent.1] at hsend; cases hsend.1
-    | some _ =>
-      obtain ⟨⟨st3, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-      simp only [Std.uncurry_apply_pair] at hsend; pop hsend
-      simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -⟩ := hsend
+    cases StackEffect.Tx.SendTcpEth.of_run hsend with
+    | refused _ => cases hsent.1
+    | sent _ hemit _ =>
       rw [hsent.2]
       unfold tx.Stack.emit_tcp_eth at hemit; dsimp +zetaHave only at hemit
       split at hemit
       · pop2 hemit; pop2 hemit; pop2 hemit; pop2 hemit; pop2 hemit
         obtain ⟨⟨mid, _⟩, haddr, hemit⟩ := Library.bind_ok_inv hemit
         simp only [Std.uncurry_apply_pair] at hemit
-        have hend : st3.link = mid.link ∧ st3.link_due = mid.link_due ∧ st3.last_now = mid.last_now := by
+        have hend : st2.link = mid.link ∧ st2.link_due = mid.link_due ∧ st2.last_now = mid.last_now := by
           split at hemit
           · pop2 hemit; pop hemit; cases (Library.ok_pair_inj hemit).1; exact ⟨rfl, rfl, rfl⟩
           · cases (Library.ok_pair_inj hemit).1; exact ⟨rfl, rfl, rfl⟩
@@ -170,7 +149,7 @@ private theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
             split at hsync <;> (cases Library.ok_inj hsync; exact ⟨rfl, rfl⟩)
           cases (Library.ok_pair_inj haddr).1
           refine ⟨hend.2.2.trans (hs2Fields.2.trans hst1.1), st1.link, hst1.2.2, Or.inr ?_⟩
-          have hwrap' : Link.wrap_resolved linkMem st1.link s.stack.last_now plan.link_request plan.mac s4 = ok (st3.link, out2) := by
+          have hwrap' : Link.wrap_resolved linkMem st1.link s.stack.last_now plan.link_request plan.mac s4 = ok (st2.link, out2) := by
             rw [hend.1, hs2Fields.1, ← hst1.1]; exact hwrap
           exact ⟨plan, a, s4, out2, hnh, hwrap', by rw [hend.2.1, hend.1]; exact hdue⟩
       · cases (Library.ok_pair_inj hemit).1

@@ -3,6 +3,10 @@ import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.DeferUdpEth
+import StackProofs.Effect.Tx.SendUdpEth
+import StackProofs.Effect.Tx.PaddedLen
+import StackProofs.Effect.Tx.PrepareUdpEth
 
 /-! # A step of UDP leaves it less to do, over any table that reads back
 
@@ -199,27 +203,20 @@ private theorem prepare_udp_unresolved_eth_work_le
     UdpTableReads mem n u₂ ∧
     udpEgressWork mem n st.last_now u₂ < udpEgressWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
-  unfold tx.Stack.prepare_udp_unresolved_eth at hunres
-  obtain ⟨l, _, rest1⟩ := Library.bind_ok_inv hunres
-  obtain ⟨⟨o, l1⟩, _, rest2⟩ := Library.bind_ok_inv rest1
-  simp only [Std.uncurry_apply_pair] at rest2
-  obtain ⟨u1w, hwait, rest3⟩ := Library.bind_ok_inv rest2
-  obtain ⟨st1, hsync, rest4⟩ := Library.bind_ok_inv rest3
-  obtain ⟨u2', hdef, rest5⟩ := Library.bind_ok_inv rest4
-  simp only [Result.ok.injEq, Prod.mk.injEq] at rest5
-  obtain ⟨rfl, rfl⟩ := rest5
-  have hstNow : st1.last_now = st.last_now := by
-    have hnow1 := sync_link_due_last_now hsync
-    exact hnow1
-  cases o with
-  | none =>
-    obtain rfl := Library.ok_inj hwait
-    obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt hRows live hnow hprep hdef
-    exact ⟨live₂, workLt, hstNow⟩
-  | some hop =>
-    obtain ⟨live₂, workLt⟩ :=
-      udp_waiting_v6_deferred_work_lt hRows live hnow hprep hwait hdef
-    exact ⟨live₂, workLt, hstNow⟩
+  cases StackEffect.Tx.DeferUdpEth.of_run hunres with
+  | @waits _ _ o _ st1 _ _ _ hwait hsync hdef =>
+    have hstNow : st1.last_now = st.last_now := by
+      have hnow1 := sync_link_due_last_now hsync
+      exact hnow1
+    cases o with
+    | none =>
+      obtain rfl := Library.ok_inj hwait
+      obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt hRows live hnow hprep hdef
+      exact ⟨live₂, workLt, hstNow⟩
+    | some hop =>
+      obtain ⟨live₂, workLt⟩ :=
+        udp_waiting_v6_deferred_work_lt hRows live hnow hprep hwait hdef
+      exact ⟨live₂, workLt, hstNow⟩
 
 end Helpers
 
@@ -297,115 +294,54 @@ theorem udp_step_work_le
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨ues, st1, u1⟩, hprepEth, rest⟩ := Library.bind_ok_inv step
     simp only [Std.uncurry_apply_pair] at rest
-    unfold tx.Stack.prepare_udp_eth at hprepEth
-    obtain ⟨⟨o, u_p⟩, hprep, hprepRest⟩ := Library.bind_ok_inv hprepEth
-    simp only [Std.uncurry_apply_pair] at hprepRest
-    cases o with
-    | none =>
-      simp only [Result.ok.injEq, Prod.mk.injEq] at hprepRest
-      obtain ⟨rfl, rfl, rfl⟩ := hprepRest
+    cases StackEffect.Tx.PrepareUdpEth.of_run hprepEth with
+    | idle hprep =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
       exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
-    | some unit =>
-      unfold tx.Stack.prepare_udp_eth_unit at hprepRest
-      obtain ⟨⟨sending, ip1⟩, _, hunitRest⟩ := Library.bind_ok_inv hprepRest
-      simp only [Std.uncurry_apply_pair] at hunitRest
-      cases sending with
-      | Now hdr =>
-        obtain ⟨⟨st_to, link1⟩, _, hlinkRest⟩ := Library.bind_ok_inv hunitRest
-        simp only [Std.uncurry_apply_pair] at hlinkRest
-        cases st_to with
-        | Now mac =>
-          obtain ⟨hdr_len, hadd1, hmac1⟩ := Library.bind_ok_inv hlinkRest
-          obtain ⟨total, hadd2, hmac2⟩ := Library.bind_ok_inv hmac1
-          have hval1 : hdr_len.val = fictionet_layer_link.HEADER.val + hdr.len.val :=
-            usize_add_val hadd1
-          have hval2 : total.val = hdr_len.val + unit.len.val := usize_add_val hadd2
-          have hlink : fictionet_layer_link.HEADER ≤ hdr_len := by
-            change fictionet_layer_link.HEADER.val ≤ hdr_len.val; omega
-          have hord : hdr_len ≤ total := by
-            change hdr_len.val ≤ total.val; omega
-          have hlen : total.val - hdr_len.val = unit.len.val := by omega
-          have hplan : ∃ plan : tx.EthPlan,
-              ues = .Emit plan ∧
-              st1 = { s.stack with link := link1, ip := ip1, turn := .Second } ∧
-              u1 = u_p ∧
-              plan.hdr_len = hdr_len ∧
-              plan.total = total ∧
-              total ≤ plan.frame_len := by
-            by_cases hmin : total < fictionet_layer_link.MIN_FRAME
-            · simp only [hmin, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hmac2
-              obtain ⟨rfl, rfl, rfl⟩ := hmac2
-              exact ⟨_, rfl, rfl, rfl, rfl, rfl, le_of_lt hmin⟩
-            · simp only [hmin, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hmac2
-              obtain ⟨rfl, rfl, rfl⟩ := hmac2
-              exact ⟨_, rfl, rfl, rfl, rfl, rfl, le_refl _⟩
-          obtain ⟨plan, rfl, rfl, rfl, hph, hpt, hframe⟩ := hplan
-          obtain ⟨⟨sent, st2, set2, dev2⟩, hsend, hret⟩ := Library.bind_ok_inv rest
-          simp only [Std.uncurry_apply_pair] at hret
-          unfold iface.egress.InterfaceOf.send_udp_eth at hsend
-          obtain ⟨⟨ol, back⟩, hlent, hsendBody⟩ := Library.bind_ok_inv hsend
-          simp only [Std.uncurry_apply_pair] at hsendBody
-          cases ol with
-          | none =>
-            simp only [Result.ok.injEq, Prod.mk.injEq] at hsendBody
-            obtain ⟨rfl, rfl, rfl, rfl⟩ := hsendBody
-            simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
-            obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
-            obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
-            exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
-          | some buf =>
-            obtain ⟨⟨st3, u3, buf3⟩, hemit, hsendTail⟩ := Library.bind_ok_inv hsendBody
-            simp only [Std.uncurry_apply_pair] at hsendTail
-            obtain ⟨dev3, _, hsendOk⟩ := Library.bind_ok_inv hsendTail
-            simp only [Result.ok.injEq, Prod.mk.injEq] at hsendOk
-            obtain ⟨rfl, rfl, rfl, rfl⟩ := hsendOk
-            simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
-            obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
-            have hbuf : plan.frame_len ≤ Slice.len buf := lent_some_ge hlent
-            obtain ⟨live₃, workLt, hstNow⟩ :=
-              emit_udp_eth_work_lt mem hRows
-                (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hnow hprep
-                (hph ▸ hlink) (hph ▸ hpt ▸ hord) (hpt ▸ hframe) (hph ▸ hpt ▸ hlen) hbuf hemit
-            exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
-        | Later =>
-          obtain ⟨⟨st_u, u_u⟩, hunres, hok⟩ := Library.bind_ok_inv hlinkRest
-          simp only [Std.uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at hok
-          obtain ⟨rfl, rfl, rfl⟩ := hok
-          simp only [Result.ok.injEq, Prod.mk.injEq] at rest
-          obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-          obtain ⟨live₂, workLt, hstNow⟩ :=
-            prepare_udp_unresolved_eth_work_le mem hRows
-              (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hnow hprep hunres
-          exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
-        | Never why =>
-          obtain ⟨sr, _, hnev1⟩ := Library.bind_ok_inv hlinkRest
-          obtain ⟨u2, huns, hok⟩ := Library.bind_ok_inv hnev1
-          simp only [Result.ok.injEq, Prod.mk.injEq] at hok
-          obtain ⟨rfl, rfl, rfl⟩ := hok
-          simp only [Result.ok.injEq, Prod.mk.injEq] at rest
-          obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-          obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hnow hprep huns
-          exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
-      | Later =>
-        obtain ⟨i1, _, hlat1⟩ := Library.bind_ok_inv hunitRest
-        obtain ⟨u2, hdef, hok⟩ := Library.bind_ok_inv hlat1
-        simp only [Result.ok.injEq, Prod.mk.injEq] at hok
-        obtain ⟨rfl, rfl, rfl⟩ := hok
-        simp only [Result.ok.injEq, Prod.mk.injEq] at rest
-        obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-        obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt hRows live hnow hprep hdef
-        exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
-      | Never why =>
-        obtain ⟨u2, huns, hok⟩ := Library.bind_ok_inv hunitRest
-        simp only [Result.ok.injEq, Prod.mk.injEq] at hok
-        obtain ⟨rfl, rfl, rfl⟩ := hok
-        simp only [Result.ok.injEq, Prod.mk.injEq] at rest
-        obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-        obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hnow hprep huns
-        exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
+    | @emit _ unit hdr ip1 _ link1 hdr_len total hprep _ _ hadd1 hadd2 =>
+      have hval1 : hdr_len.val = fictionet_layer_link.HEADER.val + hdr.len.val :=
+        usize_add_val hadd1
+      have hval2 : total.val = hdr_len.val + unit.len.val := usize_add_val hadd2
+      have hlink : fictionet_layer_link.HEADER ≤ hdr_len := by
+        change fictionet_layer_link.HEADER.val ≤ hdr_len.val; omega
+      have hord : hdr_len ≤ total := by
+        change hdr_len.val ≤ total.val; omega
+      have hlen : total.val - hdr_len.val = unit.len.val := by omega
+      obtain ⟨⟨sent, st2, set2, dev2⟩, hsend, hret⟩ := Library.bind_ok_inv rest
+      simp only [Std.uncurry_apply_pair] at hret
+      cases StackEffect.Tx.SendUdpEth.of_run hsend with
+      | refused _ =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
+        obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
+        exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+      | @sent _ buf _ _ _ _ hlent hemit _ =>
+        simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
+        obtain ⟨live₃, workLt, hstNow⟩ :=
+          emit_udp_eth_work_lt mem hRows
+            (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hnow hprep
+            hlink hord (StackEffect.Tx.le_padded ..) hlen (lent_some_ge hlent) hemit
+        exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
+    | @unresolved _ _ _ _ ip1 link1 _ hprep _ _ hunres =>
+      simp only [Result.ok.injEq, Prod.mk.injEq] at rest
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
+      obtain ⟨live₂, workLt, hstNow⟩ :=
+        prepare_udp_unresolved_eth_work_le mem hRows
+          (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hnow hprep hunres.run
+      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
+    | refused hprep _ _ _ huns | never hprep _ huns =>
+      simp only [Result.ok.injEq, Prod.mk.injEq] at rest
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
+      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hnow hprep huns
+      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
+    | later hprep _ _ hdef =>
+      simp only [Result.ok.injEq, Prod.mk.injEq] at rest
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
+      obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt hRows live hnow hprep hdef
+      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
 
 /-- A step of UDP leaves it no more to do at the clock of the stack, and less when the egress goes on after it. -/
 theorem udp_step_work_falls (p : PublicProfile) : UdpStepWorkFalls p := fun early table run =>

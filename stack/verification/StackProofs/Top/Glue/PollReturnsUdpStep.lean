@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollReturnsStepParts
 import StackProofs.Top.Glue.PollPublicPollJoinTurnLimit
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.SendUdpEth
 
 /-! # One UDP step returns
 
@@ -109,81 +111,46 @@ private theorem unresolved_returns {s : Stack p.R p.MB} {u : UdpState} {now : U6
     (wants : StackDriven.Prepare.linkTakes.LayerInst.want s.link now rq = ok asked)
     (resolving : StackDriven.Prepare.linkTakes.LayerInst.resolving_v6 asked rq = ok (token, asked))
     (named : ∀ hop, token = some hop → hop ≠ 0#u64 ∧ ∃ a, unit.requested.destination = .V6 a) :
-    ∃ after u', tx.Stack.prepare_udp_unresolved_eth UdpMem s u now rq = ok (after, u') := by
-  unfold tx.Stack.prepare_udp_unresolved_eth
-  rw [show fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want _ s.link now rq = _
-      from wants, Std.bind_ok,
-    show fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 _ asked rq = _
-      from resolving, Std.bind_ok, uncurry_apply_pair]
+    ∃ after u', StackEffect.Tx.DeferUdpEth UdpMem s u now rq after u' := by
   obtain ⟨due, dues⟩ := link_due_returns { s with link := asked }
   cases token with
   | none =>
     obtain ⟨u', defers⟩ := sends.deferred
-    dsimp only
-    rw [Std.bind_ok, dues, Std.bind_ok,
-      show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred UdpMem u now = _
-        from defers, Std.bind_ok]
-    exact ⟨_, _, rfl⟩
+    exact ⟨_, _, .waits wants resolving rfl dues defers⟩
   | some hop =>
     obtain ⟨some_, six⟩ := named hop rfl
     obtain ⟨marked, u', marks, defers⟩ := sends.waiting hop some_ six
-    dsimp only
-    rw [show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 UdpMem u
-        hop = _ from marks, Std.bind_ok, dues, Std.bind_ok,
-      show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred UdpMem marked
-        now = _ from defers, Std.bind_ok]
-    exact ⟨_, _, rfl⟩
+    exact ⟨_, _, .waits wants resolving marks dues defers⟩
 
 private theorem prepare_udp_eth_returns {s : Stack p.R p.MB} (at_ : LowerAt m s) (medium : s.link.medium = .Ethernet)
     {u : UdpState} (prepares : UdpPrepares u s.last_now) :
     ∃ step s' u', tx.Stack.prepare_udp_eth UdpMem s u = ok (step, s', u') ∧
       ∀ plan, step = .Emit plan → EthPlanned m s s' u' plan := by
   obtain ⟨unit, next, run, some_⟩ := prepares
-  unfold tx.Stack.prepare_udp_eth
-  rw [show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare UdpMem u
-    s.last_now = _ from run, Std.bind_ok, uncurry_apply_pair]
   cases unit with
-  | none => exact ⟨_, _, _, rfl, nofun⟩
+  | none => exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpEth.idle run).run, nofun⟩
   | some unit =>
     have sends := some_ unit rfl
     obtain ⟨answer, carries⟩ := at_.ip_carries unit.requested
-    dsimp only
-    unfold tx.Stack.prepare_udp_eth_unit
-    rw [show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header _ s.ip
-      unit.requested = _ from carries.header, Std.bind_ok, uncurry_apply_pair]
     cases answer with
     | Later =>
       obtain ⟨ip, wants⟩ := carries.wants
       obtain ⟨u', defers⟩ := sends.deferred
-      dsimp only
-      rw [show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want _ s.ip
-        s.last_now unit.requested = _ from wants, Std.bind_ok,
-        show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred UdpMem next
-          s.last_now = _ from defers, Std.bind_ok]
-      exact ⟨_, _, _, rfl, nofun⟩
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpEth.later run carries.header wants defers).run, nofun⟩
     | Never why =>
       obtain ⟨u', refuses⟩ := sends.unsent why
-      dsimp only
-      rw [show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent UdpMem next
-          s.last_now why = _ from refuses, Std.bind_ok]
-      exact ⟨_, _, _, rfl, nofun⟩
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpEth.never run carries.header refuses).run, nofun⟩
     | Now hd =>
       obtain ⟨short, bytes, fits⟩ := carries.short hd rfl
       have size := sends.size
       obtain ⟨said, link, link_⟩ := at_.link_carries medium s.last_now hd.requested
-      dsimp only
       have whole := link_
       cases link_ with
       | never sendTo =>
         rename_i why
         obtain ⟨said, answers⟩ := transport_refusal_returns why hd.len
         obtain ⟨u', refuses⟩ := sends.unsent said
-        rw [sendTo, Std.bind_ok, uncurry_apply_pair]
-        dsimp only
-        rw [answers, Std.bind_ok,
-          show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent UdpMem next
-            s.last_now said = _ from refuses, Std.bind_ok]
-        exact ⟨_, _, _, rfl, nofun⟩
+        exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpEth.refused run carries.header sendTo answers refuses).run, nofun⟩
       | later sendTo wants resolving named =>
         obtain ⟨after, u', defers⟩ := unresolved_returns (s := { s with link := link, turn := .Second }) sends wants
           resolving fun hop is => by
@@ -195,25 +162,17 @@ private theorem prepare_udp_eth_returns {s : Stack p.R p.MB} (at_ : LowerAt m s)
               obtain ⟨_, hop4⟩ := IpLayerPads.ipv4_header_hop (ipMem p.R p.MB) s.ip s.ip unit.requested hd family carries.header
               rw [hop4] at six
               cases six
-        rw [sendTo, Std.bind_ok, uncurry_apply_pair]
-        dsimp only
-        rw [defers, Std.bind_ok, uncurry_apply_pair]
-        exact ⟨_, _, _, rfl, nofun⟩
+        exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpEth.unresolved run carries.header sendTo defers).run, nofun⟩
       | now sendTo _ =>
         obtain ⟨first, total, adds, sums, low, high⟩ :=
           eth_lengths m.base at_.mtu_small (header := hd.len) (unit := unit.len) short (by omega)
-        rw [sendTo, Std.bind_ok, uncurry_apply_pair]
+        refine ⟨_, _, _, (StackEffect.Tx.PrepareUdpEth.emit run carries.header sendTo adds sums).run, fun plan is => ?_⟩
+        obtain rfl := tx.UdpEthStep.Emit.inj is
+        refine ⟨rfl, rfl, unit, hd, sends, carries, rfl, rfl, whole, ?_⟩
         dsimp only
-        rw [adds, Std.bind_ok, sums, Std.bind_ok]
         split
-        · rename_i less
-          exact ⟨_, _, _, rfl, fun plan is => by
-            obtain rfl := tx.UdpEthStep.Emit.inj is
-            exact ⟨rfl, rfl, unit, hd, sends, carries, rfl, rfl, whole, low less⟩⟩
-        · rename_i more
-          exact ⟨_, _, _, rfl, fun plan is => by
-            obtain rfl := tx.UdpEthStep.Emit.inj is
-            exact ⟨rfl, rfl, unit, hd, sends, carries, rfl, rfl, whole, high more⟩⟩
+        · rename_i less; exact low less
+        · rename_i more; exact high more
 
 private theorem emit_udp_eth_returns {s s' : Stack p.R p.MB} {u : UdpState} {plan : tx.EthPlan}
     (planned : EthPlanned m s s' u plan) (out : Slice U8) (room : plan.frame_len.val ≤ out.length) :
@@ -287,19 +246,13 @@ private theorem send_udp_eth_returns (device : DeviceSends p.driver Holds most) 
     ∃ sent after ss' dev', iface.egress.InterfaceOf.send_udp_eth p.driver p.tcp p.udp s' ss plan now dev =
       ok (sent, after, ss', dev') ∧ Holds dev' := by
   obtain ⟨room, back, lends, none_, some_⟩ := device.lends holds now fits
-  unfold iface.egress.InterfaceOf.send_udp_eth
-  rw [lends, Std.bind_ok, uncurry_apply_pair]
   cases room with
-  | none => exact ⟨_, _, _, _, rfl, none_ rfl⟩
+  | none => exact ⟨_, _, _, _, (StackEffect.Tx.SendUdpEth.refused lends).run, none_ rfl⟩
   | some buf =>
     obtain ⟨enough, gives⟩ := some_ buf rfl
     obtain ⟨after, u', out, emits, long⟩ := emit_udp_eth_returns planned buf enough
     obtain ⟨dev', sends, holds'⟩ := gives out long
-    dsimp only
-    rw [emits, Std.bind_ok, uncurry_apply_pair]
-    simp only [uncurry_apply_pair]
-    rw [sends, Std.bind_ok]
-    exact ⟨_, _, _, _, rfl, holds'⟩
+    exact ⟨_, _, _, _, (StackEffect.Tx.SendUdpEth.sent lends emits sends).run, holds'⟩
 
 /-- The step on a Link without the receive limit, which it does not read. -/
 private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.base.frameMost) {i : p.Iface} {ss : p.Sockets}

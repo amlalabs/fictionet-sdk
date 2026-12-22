@@ -3,6 +3,8 @@ import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 import FictionetStack.Groups.tx_UdpEthStep
 import LinkLayer.Effect.Header
 import FictionetStack.Groups.tx_UdpEthStep_Insts_CoreCloneClone_clone
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Stack.SyncLinkDue
 
 /-! # UDP waiting for an Ethernet next hop -/
 
@@ -46,49 +48,6 @@ private theorem pair_wait_udp
     have markedRun : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
         udp u token = ok marked := recorded
     simp only [markedRun, bind_ok]
-
-/-- When IP has a header and its Ethernet next hop needs resolution, both
-paths ask Link to resolve the same hop, defer the same UDP send, and pass
-the turn to TCP. The interface reads back the resulting Link deadline. -/
-theorem prepare_udp_unresolved_eth_eq
-    (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
-    (udp : fictionet_layer_udp.memory.Memory X U P D A)
-    (s : Stack R MB) (t : fictionet_layer_tcp.Tcp T B G C O)
-    (u : fictionet_layer_udp.Udp X U P D A) (holder : layer.Turn)
-    (inner : layer.Pending (fictionet_interface_packets.Frame U32))
-    (request : fictionet_interface_datagrams.IpSend U32 Unit) (header : _)
-    (headerNow : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip)) :
-    tx.Stack.prepare_udp_unresolved_eth udp s u s.last_now header.requested =
-      (do
-        let lower ← (networkTakes R MB).LayerInst.want ⟨s.link, s.ip, inner⟩ s.last_now request
-        let (token, link) ← linkTakes.LayerInst.resolving_v6 lower.lower header.requested
-        let marked ← match token with
-          | none => ok u
-          | some resolution =>
-            fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
-              udp u resolution
-        let stack ← Stack.sync_link_due { s with link, ip := lower.upper }
-        let pair ← (transportsTakes tcp udp).LayerInst.deferred
-          ⟨t, fictionet_layer_tcp.PROTOCOL, marked, fictionet_layer_udp.PROTOCOL, .Second, holder⟩ s.last_now
-        ok ({ stack with turn := pair.turn }, pair.second)) := by
-  have want :
-      (networkTakes R MB).LayerInst.want ⟨s.link, s.ip, inner⟩ s.last_now request =
-        (do
-          let link ← linkTakes.LayerInst.want s.link s.last_now header.requested
-          ok ⟨link, s.ip, inner⟩) := by
-    change layer.Chain.Insts.Fictionet_coreLayerLayer.want (ipTakes R MB) (ipLayer R MB)
-      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, inner⟩ s.last_now request = _
-    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
-    rw [headerNow, bind_ok]
-    rfl
-  unfold tx.Stack.prepare_udp_unresolved_eth
-  conv_rhs =>
-    arg 1
-    exact want
-  simp only [Std.bind_assoc, bind_ok,
-    layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
-    Bool.false_eq_true, ↓reduceIte]
-  rfl
 
 /-- The public Ethernet preparation and the join request resolution and defer
 the same UDP offer. The join then runs the lower prepare, which may produce
@@ -183,12 +142,8 @@ theorem prepare_udp_eth_link_wait_eq
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
       linkMem waiting header.requested = _ at resolving
     unfold linkMem at fastHeader want resolving
-    unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit tx.Stack.prepare_udp_unresolved_eth
-    simp only [prepared, ready, fastHeader, want, resolving, bind_ok, uncurry_apply_pair]
-    cases token <;> dsimp only at recorded ⊢ <;>
-      rw [recorded, bind_ok] <;>
-      (by_cases due : waiting.due < waiting.arp_due <;>
-        simp only [Stack.sync_link_due, due, ↓reduceIte, deferred, bind_ok, uncurry_apply_pair])
+    exact (StackEffect.Tx.PrepareUdpEth.unresolved prepared ready fastHeader
+      (.waits want resolving recorded (StackEffect.sync_link_due_run _) deferred)).run
   · unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
     rw [quiet, bind_ok]
     dsimp only [uncurry_apply_pair]
@@ -209,7 +164,6 @@ theorem prepare_udp_eth_link_wait_eq
     · rw [recordedPair, bind_ok]
       cases next <;> simp only [deferred, bind_ok, Bool.false_eq_true, ↓reduceIte, Option.elim, uncurry_apply_pair]
 
-#print axioms prepare_udp_unresolved_eth_eq
 #print axioms prepare_udp_eth_link_wait_eq
 
 end StackGlue

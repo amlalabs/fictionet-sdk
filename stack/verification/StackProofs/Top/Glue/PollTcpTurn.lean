@@ -9,6 +9,8 @@ import FictionetStack.Groups.sockets_ListenEndpoint
 import FictionetStack.Groups.tx_EthPlan
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.SendTcpEth
 
 /-! # Typed TCP turn steps against the four-layer join
 
@@ -71,8 +73,7 @@ theorem send_tcp_eth_denied_eq
       ok (false, s.stack, set, back none) ∧
     Related s set control joined := by
   refine ⟨?_, related⟩
-  unfold iface.egress.InterfaceOf.send_tcp_eth
-  simp only [denied, bind_ok, uncurry_apply_pair]
+  exact (StackEffect.Tx.SendTcpEth.refused denied).run
 
 /-- Bare-IP `send_tcp_ip` on a granted exact-length buffer matches `ifaceEmit`,
 writes the exact frame through `lent`'s writeback and `device.send`, and clears
@@ -193,9 +194,7 @@ theorem send_tcp_eth_granted_eq
     frameLen pad
   dsimp only [] at eqEmit
   refine ⟨?_, ?_, rfl⟩
-  · unfold iface.egress.InterfaceOf.send_tcp_eth
-    simp only [granted, eqEmit.1, sentDev, bind_ok, uncurry_apply_pair]
-    rfl
+  · exact (StackEffect.Tx.SendTcpEth.sent granted eqEmit.1 sentDev).run
   · rw [related, joinedView, pending]
     exact eqEmit.2
 
@@ -213,9 +212,9 @@ theorem tcp_step_nothing_eq (IS_IP : Bool)
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host s.stack.last_now = _ at tcpIdle
   have ip := (StackEffect.Tx.PrepareTcpIp.idle tcpIdle).run
+  have eth := (StackEffect.Tx.PrepareTcpEth.idle tcpIdle).run
   cases IS_IP <;>
-    simp only [iface.egress.InterfaceOf.tcp_step, ip, tx.Stack.prepare_tcp_eth,
-      tcpIdle, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
+    simp only [iface.egress.InterfaceOf.tcp_step, ip, eth, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
 
 /-- When lower, TCP, and UDP prepares are all idle, `tcp_step` returns `Nothing`
 matching `ifacePrepare = ok (none, ...)` through `Related.frame`. -/

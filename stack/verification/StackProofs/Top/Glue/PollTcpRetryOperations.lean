@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollAddressedTransportReplay
 import StackProofs.Top.Glue.PollTcpEgressConcreteAux
 import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
 
 /-! # Native TCP `.Retry` branch receipts on Bare IP and Ethernet
 
@@ -36,46 +37,7 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 
-/-! ## Section 1: Public Ethernet deferral unpacking and `tx_ip_header` inversion -/
-
-/-- Unpack `tx.Stack.defer_tcp_eth` into its exact Link `want`, read-only
-`resolving_v6` query, conditional TCP `waiting_for_v6` write, TCP `deferred`
-write, and cached `link_due` + `turn := .Second` update. -/
-theorem tcp_defer_eth_operations
-    {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {stack next : Stack R MB} {offered after : fictionet_layer_tcp.Tcp TM B G C O}
-    {tick : U64} {frame : Frame U32}
-    (returned : tx.Stack.defer_tcp_eth tcp stack offered tick frame = ok (next, after)) :
-    ∃ waiting token marked,
-      linkTakes.LayerInst.want stack.link tick frame = ok waiting ∧
-      linkTakes.LayerInst.resolving_v6 waiting frame = ok (token, waiting) ∧
-      (match (generalizing := false) token with
-        | none => ok offered
-        | some hop => (tcpLayer tcp).waiting_for_v6 offered hop) = ok marked ∧
-      (tcpLayer tcp).deferred marked tick = ok after ∧
-      next = { stack with
-        link := waiting
-        turn := .Second
-        link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due } := by
-  unfold tx.Stack.defer_tcp_eth at returned
-  obtain ⟨waiting, hWant, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨⟨token, resolved⟩, hRead, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨answer, hResolving, _⟩ := LinkEffect.resolving_v6_read waiting frame
-  obtain ⟨hTok, hLink⟩ := Prod.mk.inj (Library.ok_inj (hRead.symm.trans hResolving))
-  subst answer; subst resolved
-  obtain ⟨marked, hRec, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨cached, hSync, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨deferred, hWrote, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨hStackEq, hTcpEq⟩ := Prod.mk.inj (Library.ok_inj returned)
-  subst deferred
-  have hCache : cached = { stack with
-      link := waiting
-      link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due } := by
-    unfold Stack.sync_link_due at hSync
-    by_cases hEarlier : waiting.due < waiting.arp_due <;>
-      simp only [hEarlier, ↓reduceIte] at hSync ⊢ <;> exact (Library.ok_inj hSync).symm
-  refine ⟨waiting, token, marked, hWant, hRead, hRec, hWrote, ?_⟩
-  exact hStackEq.symm.trans (congrArg (fun st : Stack R MB => { st with turn := .Second }) hCache)
+/-! ## Section 1: `tx_ip_header` inversion -/
 
 private theorem tx_ip_header_inv {stack : Stack R MB} {req : IpSend U32 Unit}
     {decision : layer.Sending (Frame U32) SendRefusal}
@@ -270,69 +232,34 @@ theorem tcp_eth_step_retry_operations
     obtain ⟨-, hIface, hDev, hSet⟩ := hOut
     have hDev' : dev' = dev := hDev.symm
     have hTx : TxDeviceTrace driver ts dev [] dev' := hDev'.symm ▸ .nil dev
-    unfold tx.Stack.prepare_tcp_eth at hPrep
-    obtain ⟨⟨offer, offered⟩, hTcpPrep, hPrep⟩ := Library.bind_ok_inv hPrep
-    cases offer with
-    | none => cases (Library.ok_pair_inj hPrep).1
-    | some unit =>
-      obtain ⟨decision, hTxHdr, hPrep⟩ := Library.bind_ok_inv hPrep
-      have hInv := tx_ip_header_inv hTxHdr
-      cases decision with
-      | Later =>
-        obtain ⟨ipWaiting, hWant, hPrep⟩ := Library.bind_ok_inv hPrep
-        obtain ⟨afterTcp, hDefer, hPrep⟩ := Library.bind_ok_inv hPrep
-        have hRes := Library.ok_inj hPrep; simp only [Prod.mk.injEq] at hRes
-        obtain ⟨-, rfl, rfl⟩ := hRes
-        exact .ipWait hTcpPrep hInv hWant hDefer hIface.symm hDev' hTx hSet.symm hNet
-      | Never why =>
-        obtain ⟨afterTcp, hUnsent, hPrep⟩ := Library.bind_ok_inv hPrep
-        have hRes := Library.ok_inj hPrep; simp only [Prod.mk.injEq] at hRes
-        obtain ⟨-, rfl, rfl⟩ := hRes
-        rcases hInv with hIpRef | ⟨rfl, hNotFam, ipHdr, hIpReady, hDestDis, hHopDis⟩
-        · exact .ipRefused hTcpPrep hIpRef hUnsent hIface.symm hDev' hTx hSet.symm hNet
-        · exact .familyDisabled hTcpPrep hNotFam hDestDis hHopDis hIpReady hTxHdr hUnsent
-            hIface.symm hDev' hTx hSet.symm hNet
-      | Now ipHdr =>
-        obtain ⟨hCarried, hIpReady⟩ := hInv
-        obtain ⟨⟨st, linkAfter⟩, hSendTo, hPrep⟩ := Library.bind_ok_inv hPrep
-        have hSendTo' : Link.send_to linkMem s.stack.link ipHdr.requested = ok (st, linkAfter) := hSendTo
-        unfold Link.send_to at hSendTo
-        obtain ⟨⟨linkAns, linkWritten⟩, hLinkPrep, hSendTail⟩ := Library.bind_ok_inv hSendTo
-        cases linkAns with
-        | Now _ =>
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hSendTail
-          obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-          obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-          split at hPrep <;> cases (Library.ok_pair_inj hPrep).1
-        | Later =>
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hSendTail
-          have hSameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) hLinkPrep
-          subst linkWritten
-          have hLinkHdr :=
-            (LinkEffect.send_to_header linkMem s.stack.link ipHdr.requested .Later s.stack.link hLinkPrep).2
-          obtain ⟨⟨stOut, tcpOut⟩, hDeferEth, hPrep⟩ := Library.bind_ok_inv hPrep
-          have hRes := Library.ok_inj hPrep; simp only [Prod.mk.injEq] at hRes
-          obtain ⟨-, rfl, rfl⟩ := hRes
-          obtain ⟨linkWaiting, token, marked, hLinkWant, hResolving, hRec, hTcpDefer, hStEq⟩ :=
-            tcp_defer_eth_operations hDeferEth
-          have hIfaceEq : s' = { s with stack := { s.stack with
-              link := linkWaiting, turn := .Second,
-              link_due := if linkWaiting.due < linkWaiting.arp_due then linkWaiting.due else linkWaiting.arp_due } } := by
-            rw [← hIface, hStEq]
-          exact .ethLinkWait hTcpPrep hCarried hIpReady hSendTo' hLinkPrep hLinkHdr
-            hLinkWant hResolving hRec hTcpDefer hIfaceEq hDev' hTx hSet.symm hNet
-        | Never why =>
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hSendTail
-          have hSameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) hLinkPrep
-          subst linkWritten
-          have hLinkHdr :=
-            (LinkEffect.send_to_header linkMem s.stack.link ipHdr.requested (.Never why) s.stack.link hLinkPrep).2
-          obtain ⟨sr, hMap, hPrep⟩ := Library.bind_ok_inv hPrep
-          obtain ⟨afterTcp, hUnsent, hPrep⟩ := Library.bind_ok_inv hPrep
-          have hRes := Library.ok_inj hPrep; simp only [Prod.mk.injEq] at hRes
-          obtain ⟨-, rfl, rfl⟩ := hRes
-          exact .ethLinkRefused hTcpPrep hCarried hIpReady hSendTo' hLinkPrep hLinkHdr
-            hMap hUnsent hIface.symm hDev' hTx hSet.symm hNet
+    cases StackEffect.Tx.PrepareTcpEth.of_run hPrep with
+    | later hTcpPrep hTxHdr hWant hDefer =>
+      have hInv := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
+      exact .ipWait hTcpPrep hInv hWant hDefer hIface.symm hDev' hTx hSet.symm hNet
+    | never hTcpPrep hTxHdr hUnsent =>
+      replace hTxHdr := (StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr
+      rcases tx_ip_header_inv hTxHdr with hIpRef | ⟨rfl, hNotFam, ipHdr, hIpReady, hDestDis, hHopDis⟩
+      · exact .ipRefused hTcpPrep hIpRef hUnsent hIface.symm hDev' hTx hSet.symm hNet
+      · exact .familyDisabled hTcpPrep hNotFam hDestDis hHopDis hIpReady hTxHdr hUnsent
+          hIface.symm hDev' hTx hSet.symm hNet
+    | unresolved hTcpPrep hTxHdr hSendTo hDeferEth =>
+      obtain ⟨hCarried, hIpReady⟩ := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
+      obtain ⟨rfl, hLinkPrep⟩ := link_send_to_later hSendTo
+      have hLinkHdr := (LinkEffect.send_to_header linkMem s.stack.link _ .Later s.stack.link hLinkPrep).2
+      obtain ⟨linkWaiting, token, marked, hLinkWant, hResolving, hRec, hTcpDefer, hStEq⟩ :=
+        tcp_defer_eth_operations hDeferEth.run
+      have hIfaceEq : s' = { s with stack := { s.stack with
+          link := linkWaiting, turn := .Second,
+          link_due := if linkWaiting.due < linkWaiting.arp_due then linkWaiting.due else linkWaiting.arp_due } } := by
+        rw [← hIface, hStEq]
+      exact .ethLinkWait hTcpPrep hCarried hIpReady hSendTo hLinkPrep hLinkHdr
+        hLinkWant hResolving hRec hTcpDefer hIfaceEq hDev' hTx hSet.symm hNet
+    | refused hTcpPrep hTxHdr hSendTo hMap hUnsent =>
+      obtain ⟨hCarried, hIpReady⟩ := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
+      obtain ⟨rfl, hLinkPrep⟩ := link_send_to_never hSendTo
+      have hLinkHdr := (LinkEffect.send_to_header linkMem s.stack.link _ (.Never _) s.stack.link hLinkPrep).2
+      exact .ethLinkRefused hTcpPrep hCarried hIpReady hSendTo hLinkPrep hLinkHdr
+        hMap hUnsent hIface.symm hDev' hTx hSet.symm hNet
 
 /-- Unified native TCP `.Retry` extraction across Bare IP (`isIp = true`) and
 Ethernet (`isIp = false`), with no extra lower prepare or global quiet premise. -/

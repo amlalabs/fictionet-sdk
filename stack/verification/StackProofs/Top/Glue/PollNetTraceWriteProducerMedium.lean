@@ -6,6 +6,12 @@ import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.DeferTcpEth
+import StackProofs.Effect.Tx.DeferUdpEth
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.SendUdpEth
 
 /-! # Each step of the egress loop keeps Link's medium -/
 
@@ -208,13 +214,9 @@ theorem tcp_step_keeps_medium (isIp : Bool) (driver : device.Device D)
       tx.Stack.defer_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t n req = ok (b, t') →
       b.link.medium = a.link.medium := by
     intro a b t t' n req hd
-    unfold tx.Stack.defer_tcp_eth at hd
-    obtain ⟨_, want, hd⟩ := Library.bind_ok_inv hd
-    obtain ⟨⟨_, _⟩, asked, hd⟩ := Library.bind_ok_inv hd; simp only [Std.uncurry_apply_pair] at hd
-    pop hd
-    obtain ⟨_, hsync, hd⟩ := Library.bind_ok_inv hd
-    pop hd; cases (Library.ok_pair_inj hd).1
-    exact (sync_keeps_medium hsync).trans ((link_resolving_keeps_medium asked).trans (link_want_keeps_medium want))
+    cases StackEffect.Tx.DeferTcpEth.of_run hd with
+    | waits want asked _ hsync _ =>
+      exact (sync_keeps_medium hsync).trans ((link_resolving_keeps_medium asked).trans (link_want_keeps_medium want))
   have hPrepIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
       tx.Stack.prepare_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       b.link.medium = a.link.medium := by
@@ -224,30 +226,10 @@ theorem tcp_step_keeps_medium (isIp : Bool) (driver : device.Device D)
       tx.Stack.prepare_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       b.link.medium = a.link.medium := by
     intro a b t t' st hp
-    unfold tx.Stack.prepare_tcp_eth at hp
-    obtain ⟨⟨o, _⟩, -, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-    cases o with
-    | none => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); rfl
-    | some _ =>
-      obtain ⟨sending, -, hp⟩ := Library.bind_ok_inv hp
-      cases sending with
-      | Now _ =>
-        obtain ⟨⟨st_to, _⟩, asked, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-        cases st_to with
-        | Now _ =>
-          pop hp; pop hp
-          split at hp <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact link_send_to_keeps_medium asked)
-        | Later =>
-          obtain ⟨⟨_, _⟩, hdef, hp⟩ := Library.bind_ok_inv hp
-          simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hp
-          obtain ⟨-, rfl, -⟩ := hp
-          exact (hDefer hdef).trans (link_send_to_keeps_medium asked)
-        | Never _ =>
-          pop hp; pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact link_send_to_keeps_medium asked
-      | Later =>
-        pop hp; pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); rfl
-      | Never _ =>
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); rfl
+    cases StackEffect.Tx.PrepareTcpEth.of_run hp with
+    | idle _ | later _ _ _ _ | never _ _ _ => rfl
+    | emit _ _ asked _ _ | refused _ _ asked _ _ => exact link_send_to_keeps_medium asked
+    | unresolved _ _ asked hdef => exact (hDefer hdef.run).trans (link_send_to_keeps_medium asked)
   have hEmitIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {plan buf out'},
       tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t plan buf = ok (b, t', out') →
       b.link.medium = a.link.medium := by
@@ -311,16 +293,10 @@ theorem tcp_step_keeps_medium (isIp : Bool) (driver : device.Device D)
     | None | Retry => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact hr1
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_tcp_eth at hsend
-      obtain ⟨⟨obuf, _⟩, -, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      cases StackEffect.Tx.SendTcpEth.of_run hsend with
+      | refused _ =>
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact hr1)
-      | some _ =>
-        obtain ⟨⟨_, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend; pop hsend
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      | sent _ hemit _ =>
         have hr2 := (hEmitEth hemit).trans hr1
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact hr2)
 
@@ -335,13 +311,9 @@ theorem udp_step_keeps_medium (isIp : Bool) (driver : device.Device D)
       tx.Stack.prepare_udp_unresolved_eth udp.fictionet_layer_udpmemoryMemoryInst a u n req = ok (b, u') →
       b.link.medium = a.link.medium := by
     intro a b u u' n req hd
-    unfold tx.Stack.prepare_udp_unresolved_eth at hd
-    obtain ⟨_, want, hd⟩ := Library.bind_ok_inv hd
-    obtain ⟨⟨_, _⟩, asked, hd⟩ := Library.bind_ok_inv hd; simp only [Std.uncurry_apply_pair] at hd
-    pop hd
-    obtain ⟨_, hsync, hd⟩ := Library.bind_ok_inv hd
-    pop hd; cases (Library.ok_pair_inj hd).1
-    exact (sync_keeps_medium hsync).trans ((link_resolving_keeps_medium asked).trans (link_want_keeps_medium want))
+    cases StackEffect.Tx.DeferUdpEth.of_run hd with
+    | waits want asked _ hsync _ =>
+      exact (sync_keeps_medium hsync).trans ((link_resolving_keeps_medium asked).trans (link_want_keeps_medium want))
   have hPrepIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {st},
       tx.Stack.prepare_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       b.link.medium = a.link.medium := by
@@ -351,31 +323,10 @@ theorem udp_step_keeps_medium (isIp : Bool) (driver : device.Device D)
       tx.Stack.prepare_udp_eth udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       b.link.medium = a.link.medium := by
     intro a b u u' st hp
-    unfold tx.Stack.prepare_udp_eth at hp
-    obtain ⟨⟨o, _⟩, -, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-    cases o with
-    | none => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); rfl
-    | some _ =>
-      unfold tx.Stack.prepare_udp_eth_unit at hp
-      obtain ⟨⟨sending, _⟩, -, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-      cases sending with
-      | Now _ =>
-        obtain ⟨⟨st_to, _⟩, asked, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-        cases st_to with
-        | Now _ =>
-          pop hp; pop hp
-          split at hp <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact link_send_to_keeps_medium asked)
-        | Later =>
-          obtain ⟨⟨_, _⟩, hdef, hp⟩ := Library.bind_ok_inv hp
-          simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hp
-          obtain ⟨-, rfl, -⟩ := hp
-          exact (hUnres hdef).trans (link_send_to_keeps_medium asked)
-        | Never _ =>
-          pop hp; pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact link_send_to_keeps_medium asked
-      | Later =>
-        pop hp; pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); rfl
-      | Never _ =>
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); rfl
+    cases StackEffect.Tx.PrepareUdpEth.of_run hp with
+    | idle _ | later _ _ _ _ | never _ _ _ => rfl
+    | emit _ _ asked _ _ | refused _ _ asked _ _ => exact link_send_to_keeps_medium asked
+    | unresolved _ _ asked hdef => exact (hUnres hdef.run).trans (link_send_to_keeps_medium asked)
   have hEmitIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {plan buf out'},
       tx.Stack.emit_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u plan buf = ok (b, u', out') →
       b.link.medium = a.link.medium := by
@@ -437,16 +388,10 @@ theorem udp_step_keeps_medium (isIp : Bool) (driver : device.Device D)
     | None | Retry => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact hr1
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_udp_eth at hsend
-      obtain ⟨⟨obuf, _⟩, -, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      cases StackEffect.Tx.SendUdpEth.of_run hsend with
+      | refused _ =>
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact hr1)
-      | some _ =>
-        obtain ⟨⟨_, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend; pop hsend
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      | sent _ hemit _ =>
         have hr2 := (hEmitEth hemit).trans hr1
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact hr2)
 

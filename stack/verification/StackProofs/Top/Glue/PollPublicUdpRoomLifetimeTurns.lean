@@ -4,6 +4,9 @@ import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollEgressPathNoticeSpec
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.DeferUdpEth
+import StackProofs.Effect.Tx.SendUdpEth
 
 /-! # The turns of a poll's egress keep every UDP reservation -/
 
@@ -72,47 +75,24 @@ private theorem prepare_udp_eth_aged {mem : memory.Memory UM U P Rows Addr} (sto
   have unresolved : ∀ {st0 st1 : Stack R MB} {u0 u1 : Udp} {now : U64} {req : fictionet_interface_packets.Frame U32},
       tx.Stack.prepare_udp_unresolved_eth mem st0 u0 now req = ok (st1, u1) → UdpRowsAged mem u0.rows u1.rows := by
     intro st0 st1 u0 u1 now req hu
-    unfold tx.Stack.prepare_udp_unresolved_eth at hu
-    pop hu; obtain ⟨⟨o, _⟩, _, hu⟩ := Library.bind_ok_inv hu; simp only [Std.uncurry_apply_pair] at hu
-    obtain ⟨ua, waits, hu⟩ := Library.bind_ok_inv hu
-    have first : UdpRowsAged mem u0.rows ua.rows := by
-      cases o with
-      | none => cases Library.ok_inj waits; exact .refl _
-      | some _ => exact udpWaitingForV6_aged storage waits
-    pop hu; obtain ⟨ub, deferred, hu⟩ := Library.bind_ok_inv hu
-    simp only [ok.injEq, Prod.mk.injEq] at hu; obtain ⟨-, rfl⟩ := hu
-    exact first.trans (udpDeferred_aged storage deferred)
-  unfold tx.Stack.prepare_udp_eth at h
-  obtain ⟨⟨o, u1⟩, prepared, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  have first := udpPrepare_aged storage prepared
-  cases o with
-  | none => simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h; exact first
-  | some _ =>
-    unfold tx.Stack.prepare_udp_eth_unit at h
-    obtain ⟨⟨sending, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-    cases sending with
-    | Now _ =>
-      obtain ⟨⟨to_, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-      cases to_ with
-      | Now _ =>
-        pop h; pop h
-        split at h <;> (simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h; exact first)
-      | Later =>
-        obtain ⟨⟨_, u2⟩, deferred, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨-, -, rfl⟩ := h; exact first.trans (unresolved deferred)
-      | Never _ =>
-        pop h; obtain ⟨u2, unsent, h⟩ := Library.bind_ok_inv h
-        simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
-        exact first.trans (udpUnsent_aged storage unsent)
-    | Later =>
-      pop h; obtain ⟨u2, deferred, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
+    cases StackEffect.Tx.DeferUdpEth.of_run hu with
+    | @waits _ _ o ua _ _ _ _ waits _ deferred =>
+      have first : UdpRowsAged mem u0.rows ua.rows := by
+        cases o with
+        | none => cases Library.ok_inj waits; exact .refl _
+        | some _ => exact udpWaitingForV6_aged storage waits
       exact first.trans (udpDeferred_aged storage deferred)
-    | Never _ =>
-      obtain ⟨u2, unsent, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
-      exact first.trans (udpUnsent_aged storage unsent)
+  cases StackEffect.Tx.PrepareUdpEth.of_run h with
+  | idle prepared | emit prepared _ _ _ _ => exact udpPrepare_aged storage prepared
+  | unresolved prepared _ _ deferred =>
+    have first := udpPrepare_aged storage prepared
+    exact first.trans (unresolved deferred.run)
+  | refused prepared _ _ _ unsent | never prepared _ unsent =>
+    have first := udpPrepare_aged storage prepared
+    exact first.trans (udpUnsent_aged storage unsent)
+  | later prepared _ _ deferred =>
+    have first := udpPrepare_aged storage prepared
+    exact first.trans (udpDeferred_aged storage deferred)
 
 theorem udpStep_aged {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
@@ -157,15 +137,9 @@ theorem udpStep_aged {isIp : Bool}
       iface.egress.InterfaceOf.send_udp_eth driver tcp udp st b plan ts d =
         ok (sent, st', b', d') → UdpTableAged udp b.udp b'.udp := by
     intro st st' b b' plan d d' sent hs
-    unfold iface.egress.InterfaceOf.send_udp_eth at hs
-    obtain ⟨⟨ob, _⟩, -, hs⟩ := Library.bind_ok_inv hs; simp only [Std.uncurry_apply_pair] at hs
-    cases ob with
-    | none => simp only [ok.injEq, Prod.mk.injEq] at hs; obtain ⟨-, -, rfl, -⟩ := hs; exact .refl _
-    | some _ =>
-      obtain ⟨⟨_, u', _⟩, hemit, hs⟩ := Library.bind_ok_inv hs
-      simp only [Std.uncurry_apply_pair] at hs; pop hs
-      simp only [ok.injEq, Prod.mk.injEq] at hs; obtain ⟨-, -, rfl, -⟩ := hs
-      exact .of_rows rfl rfl rfl (hEmitEth hemit)
+    cases StackEffect.Tx.SendUdpEth.of_run hs with
+    | refused _ => exact .refl _
+    | sent _ hemit _ => exact .of_rows rfl rfl rfl (hEmitEth hemit)
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp with
   | true =>

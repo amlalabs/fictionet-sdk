@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollNetTraceIpTransportAsk
 import StackProofs.Top.Glue.PollNetTraceIpTransportWrite
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.SendUdpEth
 
 /-! # A step of TCP or UDP that returned made the calls listed for it -/
 
@@ -71,23 +73,18 @@ theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : iface.Int
       simp only [uncurry_apply_pair] at run
       have last : after.stack = stack := by cases sent <;> (cases Library.ok_inj run; rfl)
       rw [last]
-      unfold iface.egress.InterfaceOf.send_tcp_eth at send
-      obtain ⟨⟨room, _⟩, lent, send⟩ := Library.bind_ok_inv send
-      simp only [uncurry_apply_pair] at send
-      dsimp only
-      follow lent
-      cases room with
-      | none =>
-        cases Library.ok_inj send
+      cases StackEffect.Tx.SendTcpEth.of_run send with
+      | refused lent =>
+        dsimp only
+        follow lent
         have none_ : prefixRoom plan.frame_len none = ok none := rfl
         follow none_
         have none_ : etherEmitCalls ready (tcpWriter tcp unit ready.last_now) plan none = ok [] := rfl
         follow none_
         exact ⟨ask ++ [], rfl, by rw [List.append_nil]; exact ran⟩
-      | some out =>
-        obtain ⟨⟨_, _, _⟩, emitted, send⟩ := Library.bind_ok_inv send
-        obtain ⟨_, _, send⟩ := Library.bind_ok_inv send
-        cases Library.ok_inj send
+      | sent lent emitted _ =>
+        dsimp only
+        follow lent
         obtain ⟨part, more, opened, listed, wraps⟩ := emit_tcp_eth_wrote emitted
         follow opened
         follow listed
@@ -146,21 +143,16 @@ theorem udpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : iface.Int
       simp only [uncurry_apply_pair] at run
       have last : after.stack = stack := by cases sent <;> (cases Library.ok_inj run; rfl)
       rw [last]
-      unfold iface.egress.InterfaceOf.send_udp_eth at send
-      obtain ⟨⟨room, _⟩, lent, send⟩ := Library.bind_ok_inv send
-      simp only [uncurry_apply_pair] at send
-      dsimp only
-      follow lent
-      cases room with
-      | none =>
-        cases Library.ok_inj send
+      cases StackEffect.Tx.SendUdpEth.of_run send with
+      | refused lent =>
+        dsimp only
+        follow lent
         have none_ : etherEmitCalls ready (udpWriter udp unit ready.last_now) plan none = ok [] := rfl
         follow none_
         exact ⟨ask ++ [], rfl, by rw [List.append_nil]; exact ran⟩
-      | some out =>
-        obtain ⟨⟨_, _, _⟩, emitted, send⟩ := Library.bind_ok_inv send
-        obtain ⟨_, _, send⟩ := Library.bind_ok_inv send
-        cases Library.ok_inj send
+      | sent lent emitted _ =>
+        dsimp only
+        follow lent
         obtain ⟨more, listed, wraps⟩ := emit_udp_eth_wrote emitted
         follow listed
         exact ⟨ask ++ more, rfl, ran.trans wraps⟩

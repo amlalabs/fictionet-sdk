@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollTcpTurnLiveOutcome
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollLiveEgress
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
 
 /-! Core sub-bundle definitions (`TcpEgressTurnSpec`, `UdpActiveTurnHooks`,
 `TcpFirstNothingFallback`), idle `tcp_step` inversion (`tcp_step_nothing_inv`),
@@ -46,29 +47,8 @@ private theorem prepare_tcp_eth_none_inv
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     (h : tx.Stack.prepare_tcp_eth Tcp st t = ok (.None, st', t')) :
     st' = st ∧ (tcpLayer Tcp).prepare t st.last_now = ok (none, t') := by
-  unfold tx.Stack.prepare_tcp_eth at h
-  obtain ⟨⟨o, _⟩, hPrep, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  cases o with
-  | none => obtain ⟨-, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h); exact ⟨rfl, hPrep⟩
-  | some _ =>
-    obtain ⟨sending, -, h⟩ := Library.bind_ok_inv h
-    cases sending with
-    | Now _ =>
-      obtain ⟨⟨stTo, _⟩, -, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-      cases stTo with
-      | Now _ =>
-        obtain ⟨_, -, h⟩ := Library.bind_ok_inv h; obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        split at h <;> cases (Prod.mk.inj (Library.ok_inj h)).1
-      | Later =>
-        obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-        cases (Prod.mk.inj (Library.ok_inj h)).1
-      | Never _ =>
-        obtain ⟨_, -, h⟩ := Library.bind_ok_inv h; obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        cases (Prod.mk.inj (Library.ok_inj h)).1
-    | Later =>
-      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h; obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      cases (Prod.mk.inj (Library.ok_inj h)).1
-    | Never _ => obtain ⟨_, -, h⟩ := Library.bind_ok_inv h; cases (Prod.mk.inj (Library.ok_inj h)).1
+  cases StackEffect.Tx.PrepareTcpEth.of_run h with
+  | idle hPrep => exact ⟨rfl, hPrep⟩
 
 /-- Whenever `InterfaceOf.tcp_step` returns `Went.Nothing` (bare IP or
 Ethernet), the interface state and device are unchanged and the socket set

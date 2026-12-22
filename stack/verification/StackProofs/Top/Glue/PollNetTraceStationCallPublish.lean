@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedWrites
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerEthernetFrame
 import Batteries.Tactic.OpenPrivate
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.SendTcpEth
 
 /-! # The native branch that writes a frame, and its source
 
@@ -125,58 +127,28 @@ theorem prepare_tcp_eth_plan {M B G C O : Type} {memory : fictionet_layer_tcp.me
     {stack after : Stack R MB} {tcp tcp' : fictionet_layer_tcp.Tcp M B G C O} {plan : tx.EthPlan}
     (ran : tx.Stack.prepare_tcp_eth memory stack tcp = ok (.Emit plan, after, tcp')) :
     EthPlanFits plan ∧ after.link.address = stack.link.address ∧ after.link.medium = stack.link.medium := by
-  unfold tx.Stack.prepare_tcp_eth at ran
-  obtain ⟨⟨unit, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  cases unit with
-  | none => simp at ran
-  | some asks =>
-    obtain ⟨sending, _, ran⟩ := Library.bind_ok_inv ran
-    cases sending with
-    | Later =>
-      iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      simp at ran
-    | Never _ =>
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      simp at ran
-    | Now hdr =>
-      obtain ⟨⟨went, link⟩, asked, ran⟩ := Library.bind_ok_inv ran
-      simp only [Std.uncurry_apply_pair] at ran
-      cases went with
-      | Later =>
-        obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-        simp at ran
-      | Never _ =>
-        iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-        simp at ran
-      | Now _ =>
-        obtain ⟨hdrLen, first, ran⟩ := Library.bind_ok_inv ran
-        obtain ⟨total, second, ran⟩ := Library.bind_ok_inv ran
-        have one := (UScalar.add_equiv HEADER hdr.len)
-        rw [first] at one
-        have two := UScalar.add_equiv hdrLen asks.len
-        rw [second] at two
-        have head : HEADER.val = 14 := by simp [HEADER]
-        have keeps : link.address = stack.link.address ∧ link.medium = stack.link.medium := by
-          have again := asked
-          unfold Link.send_to at again
-          obtain ⟨⟨planned, next⟩, prepared, _⟩ := Library.bind_ok_inv again
-          cases (Library.ok_pair_inj ((send_to_header Mem _ _ planned next prepared).1.symm.trans asked)).2
-          rcases prepare_header_frame Mem _ _ _ planned prepared with rfl | ⟨slot, remember⟩
-          · exact ⟨rfl, rfl⟩
-          · rw [remember.frame]; exact ⟨rfl, rfl⟩
-        have h1 := one.2.1
-        have h2 := two.2.1
-        split at ran
-        · rename_i short
-          obtain ⟨same, rfl, _⟩ := (by simpa using ran :
-            _ = plan ∧ _ = after ∧ _ = tcp')
-          subst same
-          refine ⟨⟨by dsimp only; omega, by dsimp only; omega, Nat.le_of_lt short⟩, keeps⟩
-        · obtain ⟨same, rfl, _⟩ := (by simpa using ran :
-            _ = plan ∧ _ = after ∧ _ = tcp')
-          subst same
-          exact ⟨⟨by dsimp only; omega, by dsimp only; omega, Nat.le_refl _⟩, keeps⟩
+  cases StackEffect.Tx.PrepareTcpEth.of_run ran with
+  | @emit _ asks hdr _ link hdrLen total _ _ asked first second =>
+    have one := UScalar.add_equiv HEADER hdr.len
+    rw [first] at one
+    have two := UScalar.add_equiv hdrLen asks.len
+    rw [second] at two
+    have head : HEADER.val = 14 := by simp [HEADER]
+    have keeps : link.address = stack.link.address ∧ link.medium = stack.link.medium := by
+      have again := asked
+      unfold Link.send_to at again
+      obtain ⟨⟨planned, next⟩, prepared, _⟩ := Library.bind_ok_inv again
+      cases (Library.ok_pair_inj ((send_to_header Mem _ _ planned next prepared).1.symm.trans asked)).2
+      rcases prepare_header_frame Mem _ _ _ planned prepared with rfl | ⟨slot, remember⟩
+      · exact ⟨rfl, rfl⟩
+      · rw [remember.frame]; exact ⟨rfl, rfl⟩
+    have h1 := one.2.1
+    have h2 := two.2.1
+    refine ⟨⟨by dsimp only; omega, by dsimp only; omega, ?_⟩, keeps⟩
+    dsimp only
+    split
+    · rename_i short; exact Nat.le_of_lt short
+    · exact Nat.le_refl _
 
 /-- The stack's own writer of a TCP frame, with such a plan and the room it asks for, writes it. -/
 theorem emit_tcp_eth_source {M B G C O : Type} {memory : fictionet_layer_tcp.memory.Memory M B G C O}
@@ -206,16 +178,8 @@ theorem send_tcp_eth_source {D TM UM TE UE B G C O U P Rows Addr : Type} {driver
       tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst stack set.tcp.host plan buffer =
         ok (after, next.tcp.host, octets) ∧
       driver.send (back (some octets)) = ok dev' ∧ frameSource octets = stack.link.address.val := by
-  unfold iface.egress.InterfaceOf.send_tcp_eth at ran
-  obtain ⟨⟨given_, back⟩, lent, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  cases given_ with
-  | none => simp at ran
-  | some buffer =>
-    obtain ⟨⟨stack1, host, octets⟩, wrote, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    obtain ⟨sent, gave, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨rfl, rfl, rfl⟩ := (by simpa using ran : stack1 = after ∧ _ = next ∧ sent = dev')
+  cases StackEffect.Tx.SendTcpEth.of_run ran with
+  | @sent back buffer _ _ octets _ lent wrote gave =>
     have room : plan.frame_len.val ≤ buffer.length := by
       have asked := lent
       unfold iface.egress.lent at asked

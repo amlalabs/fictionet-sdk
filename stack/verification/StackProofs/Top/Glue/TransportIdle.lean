@@ -8,6 +8,8 @@ import FictionetStack.Groups.tx_transport_refusal
 import FictionetStack.Groups.tx_UdpEthStep_Insts_CoreCloneClone_clone
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.PrepareUdpEth
 
 /-! # Egress with no offer from either transport -/
 
@@ -53,8 +55,8 @@ theorem prepare_idle_transports_eq
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · exact (StackEffect.Tx.PrepareTcpIp.idle tcpIdle).run
   · exact (StackEffect.Tx.PrepareUdpIp.idle udpIdle).run
-  · simp only [tx.Stack.prepare_tcp_eth, tcpIdle, bind_ok, uncurry_apply_pair]
-  · simp only [tx.Stack.prepare_udp_eth, udpIdle, bind_ok, uncurry_apply_pair]
+  · exact (StackEffect.Tx.PrepareTcpEth.idle tcpIdle).run
+  · exact (StackEffect.Tx.PrepareUdpEth.idle udpIdle).run
   · unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
     rw [lowerIdle, bind_ok]
     dsimp only [uncurry_apply_pair]

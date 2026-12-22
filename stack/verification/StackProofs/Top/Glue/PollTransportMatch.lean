@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.BareNetwork
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
 
 /-! Match a prepared transport offer's native device call and its joined emit. -/
 
@@ -154,57 +155,19 @@ theorem tcp_eth_step_sent_operations (driver : device.Device D)
     | true =>
       simp only [uncurry_apply_pair, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
       obtain ⟨_, rfl, rfl, rfl⟩ := step
-      unfold tx.Stack.prepare_tcp_eth at ranPrepare
-      obtain ⟨⟨found, next⟩, tcpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-      cases found with
-      | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-      | some unit =>
-        simp only [uncurry_apply_pair] at ranPrepare
-        obtain ⟨answer, ipHeader, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        cases answer with
-        | Later =>
-          iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Never _ =>
-          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Now header =>
-          obtain ⟨⟨sendTo, link⟩, sentTo, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases sendTo with
-          | Later =>
-            obtain ⟨⟨_, _⟩, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-          | Never _ =>
-            iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-          | Now mac =>
-            obtain ⟨offset, headerSize, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            obtain ⟨total, packetSize, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            have matched : (plan, staged, prepared) =
-                (⟨offset, total, if total < MIN_FRAME
-                    then MIN_FRAME else total, mac, unit.requested, header.requested⟩,
-                  { s.stack with turn := .First, link }, next) := by
-              by_cases padded : total < MIN_FRAME
-              · simp only [padded, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ranPrepare ⊢
-                exact ⟨tx.TcpEthStep.Emit.inj ranPrepare.1.symm, ranPrepare.2.1.symm, ranPrepare.2.2.symm⟩
-              · simp only [padded, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ranPrepare ⊢
-                exact ⟨tx.TcpEthStep.Emit.inj ranPrepare.1.symm, ranPrepare.2.1.symm, ranPrepare.2.2.symm⟩
-            simp only [Prod.mk.injEq] at matched
-            obtain ⟨planEq, stackEq, hostEq⟩ := matched
-            subst plan
-            subst staged
-            subst prepared
-            let staged : State := ⟨{ s with stack := { s.stack with turn := .First, link } }, dev,
-              { set with tcp := { set.tcp with host := next } }⟩
-            let plan : tx.EthPlan := ⟨offset, total, if total < MIN_FRAME then MIN_FRAME else total,
-              mac, unit.requested, header.requested⟩
-            obtain ⟨grant, frame, back, host, lent, emitted, wire, written⟩ :=
-              transport_send_sent_inv (staged := staged) (len := plan.frame_len)
-                (emit := tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst
-                  staged.ifaceState.stack next plan)
-                (write := fun host => { set with tcp := { set.tcp with host } }) sentRun
-            exact ⟨unit, header, link, mac, offset, total, next, grant, frame, back, tcpOffer, ipHeader,
-              sentTo, headerSize, packetSize, lent, by rw [written]; exact emitted, wire, rfl, by rw [written]⟩
+      cases StackEffect.Tx.PrepareTcpEth.of_run ranPrepare with
+      | @emit _ unit header mac link offset total tcpOffer ipHeader sentTo headerSize packetSize =>
+        let staged : State := ⟨{ s with stack := { s.stack with turn := .First, link } }, dev,
+          { set with tcp := { set.tcp with host := prepared } }⟩
+        let plan : tx.EthPlan := ⟨offset, total, if total < MIN_FRAME then MIN_FRAME else total,
+          mac, unit.requested, header.requested⟩
+        obtain ⟨grant, frame, back, host, lent, emitted, wire, written⟩ :=
+          transport_send_sent_inv (staged := staged) (len := plan.frame_len)
+            (emit := tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst
+              staged.ifaceState.stack prepared plan)
+            (write := fun host => { set with tcp := { set.tcp with host } }) sentRun
+        exact ⟨unit, header, link, mac, offset, total, prepared, grant, frame, back, tcpOffer, ipHeader,
+          sentTo, headerSize, packetSize, lent, by rw [written]; exact emitted, wire, rfl, by rw [written]⟩
 
 #print axioms tcp_ip_step_sent_operations
 #print axioms tcp_eth_step_sent_operations

@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollDeviceGrantTrace
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.SendUdpEth
 
 /-! # Exact native simulation through the proof-level `trimmedDriver`
 
@@ -264,59 +266,21 @@ theorem lower_step_trimmed_of_native {driver : device.Device D} {now : time.Inst
       change Std.bind (driver.send (back (some (grantWriteback buf emitted)))) _ = _
       rw [← hWb, hSend, Std.bind_ok]
 
-private theorem transport_send_trimmed_of_native {A : Type}
-    {driver : device.Device D} {now : time.Instant}
-    {dev dev' : D} {len : Usize} {s s' : Stack R MB}
-    {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {sent : Bool}
-    (emit : Slice U8 → Result (Stack R MB × A × Slice U8))
-    (write : A → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
-    (prefixLocal : ∀ {buf : Slice U8} {s1 : Stack R MB} {a : A} {bytes : Slice U8}
-      (h : len ≤ buf.len), emit buf = ok (s1, a, bytes) →
-      ∃ emitted, emitted.len = len ∧
-        emit (grantUsedPrefix buf len h) = ok (s1, a, emitted) ∧
-        bytes = grantWriteback buf emitted)
-    (returned : (do
-      let (loan, back) ← iface.egress.lent driver dev now len
-      match loan with
-      | none => ok (false, s, ss, back none)
-      | some buf =>
-        let (next, host, bytes) ← emit buf
-        let transmitted ← driver.send (back (some bytes))
-        ok (true, next, write host, transmitted)) = ok (sent, s', ss', dev')) :
-    (do
-      let (loan, back) ← iface.egress.lent (trimmedDriver driver) dev now len
-      match loan with
-      | none => ok (false, s, ss, back none)
-      | some buf =>
-        let (next, host, bytes) ← emit buf
-        let transmitted ← (trimmedDriver driver).send (back (some bytes))
-        ok (true, next, write host, transmitted)) = ok (sent, s', ss', dev') := by
-  obtain ⟨⟨_, _⟩, hLent, returned⟩ := Library.bind_ok_inv returned
-  cases transmit_receipt_of_lent hLent with
-  | denied hTx hUnavail =>
-    rw [lent_trimmed_denied hTx hUnavail, Std.bind_ok, uncurry_apply_pair]
-    exact returned
-  | @granted buf back hTx hEnough =>
-    obtain ⟨⟨next, host, bytes⟩, hEmit, returned⟩ := Library.bind_ok_inv returned
-    obtain ⟨transmitted, hSend, returned⟩ := Library.bind_ok_inv returned
-    cases Library.ok_inj returned
-    obtain ⟨emitted, _, hEmitPre, hWb⟩ := prefixLocal hEnough hEmit
-    rw [lent_trimmed_granted hTx hEnough, Std.bind_ok, uncurry_apply_pair]
-    dsimp only
-    rw [hEmitPre, Std.bind_ok]
-    simp only [uncurry_apply_pair]
-    change Std.bind (driver.send (back (some (grantWriteback buf emitted)))) _ = _
-    rw [← hWb, hSend, Std.bind_ok]
-
 private theorem send_tcp_eth_trimmed {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s s' : Stack R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.EthPlan} {dev dev' : D} {sent : Bool}
     (h : iface.egress.InterfaceOf.send_tcp_eth driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
     iface.egress.InterfaceOf.send_tcp_eth (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
-  unfold iface.egress.InterfaceOf.send_tcp_eth at h ⊢
-  exact transport_send_trimmed_of_native (tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst s ss.tcp.host plan)
-    (fun host' => { ss with tcp := { ss.tcp with host := host' } }) (fun hLe e => emit_tcp_eth_prefix_local hLe e) h
+  cases StackEffect.Tx.SendTcpEth.of_run h with
+  | refused lent =>
+    cases transmit_receipt_of_lent lent with
+    | denied hTx hUnavail => exact (StackEffect.Tx.SendTcpEth.refused (lent_trimmed_denied hTx hUnavail)).run
+  | sent lent emitted sends =>
+    cases transmit_receipt_of_lent lent with
+    | granted hTx hEnough =>
+      obtain ⟨_, _, hEmitPre, hWb⟩ := emit_tcp_eth_prefix_local hEnough emitted
+      exact (StackEffect.Tx.SendTcpEth.sent (lent_trimmed_granted hTx hEnough) hEmitPre (by rw [hWb] at sends; exact sends)).run
 
 private theorem send_tcp_ip_trimmed {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -340,9 +304,15 @@ private theorem send_udp_eth_trimmed {driver : device.Device D} {now : time.Inst
     {plan : tx.EthPlan} {dev dev' : D} {sent : Bool}
     (h : iface.egress.InterfaceOf.send_udp_eth driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
     iface.egress.InterfaceOf.send_udp_eth (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
-  unfold iface.egress.InterfaceOf.send_udp_eth at h ⊢
-  exact transport_send_trimmed_of_native (tx.Stack.emit_udp_eth udp.fictionet_layer_udpmemoryMemoryInst s ss.udp.udp plan)
-    (fun host' => { ss with udp := { ss.udp with udp := host' } }) (fun hLe e => emit_udp_eth_prefix_local hLe e) h
+  cases StackEffect.Tx.SendUdpEth.of_run h with
+  | refused lent =>
+    cases transmit_receipt_of_lent lent with
+    | denied hTx hUnavail => exact (StackEffect.Tx.SendUdpEth.refused (lent_trimmed_denied hTx hUnavail)).run
+  | sent lent emitted sends =>
+    cases transmit_receipt_of_lent lent with
+    | granted hTx hEnough =>
+      obtain ⟨_, _, hEmitPre, hWb⟩ := emit_udp_eth_prefix_local hEnough emitted
+      exact (StackEffect.Tx.SendUdpEth.sent (lent_trimmed_granted hTx hEnough) hEmitPre (by rw [hWb] at sends; exact sends)).run
 
 private theorem send_udp_ip_trimmed {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}

@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.BareNetwork
 import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 import FictionetStack.Groups.tx_UdpEthStep
 import FictionetStack.Groups.tx_UdpEthStep_Insts_CoreCloneClone_clone
+import StackProofs.Effect.Tx.PrepareUdpEth
 
 /-! # A lower refusal while preparing UDP on Ethernet -/
 
@@ -89,8 +90,7 @@ theorem prepare_udp_eth_ip_refused_eq
   · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
       (ipMem R MB) s.ip offer.requested = _ at refused
     unfold ipMem at refused
-    unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
-    simp only [prepared, refused, unsent, bind_ok, uncurry_apply_pair]
+    exact (StackEffect.Tx.PrepareUdpEth.never prepared refused unsent).run
   · exact joined_udp_refusal tcp udp s t u offered next holder outer offer why turn quiet prepared networkRefused unsent
 
 /-- Both paths pass UDP the same Link refusal after converting its packet
@@ -141,8 +141,7 @@ theorem prepare_udp_eth_link_refused_eq
       (ipMem R MB) s.ip offer.requested = _ at ready
     unfold ipMem at ready
     unfold linkMem at fast
-    unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
-    simp only [prepared, ready, fast, refusal, unsent, bind_ok, uncurry_apply_pair]
+    exact (StackEffect.Tx.PrepareUdpEth.refused prepared ready fast refusal unsent).run
   · exact joined_udp_refusal tcp udp s t u offered next holder outer offer reported turn quiet prepared networkRefused unsent
 
 #print axioms prepare_udp_eth_ip_refused_eq

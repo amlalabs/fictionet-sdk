@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollUdpTcpFrame
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.SendTcpEth
 
 /-! # What the frames of a poll do to the marks of a room
 
@@ -324,18 +325,8 @@ theorem tcp_step_marks {isIp : Bool} {s s' : iface.InterfaceOf R MB} {ts : time.
       obtain ⟨⟨sent, _, set1, _⟩, send, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step
       have first : TcpRoomMarksSame set.tcp set1.tcp := by
-        unfold iface.egress.InterfaceOf.send_tcp_eth at send
-        obtain ⟨⟨held, _⟩, _, send⟩ := Library.bind_ok_inv send
-        simp only [Std.uncurry_apply_pair] at send
-        cases held with
-        | none => simp only [ok.injEq, Prod.mk.injEq] at send; obtain ⟨_, _, rfl, _⟩ := send; exact ⟨rfl, rfl, rfl, id⟩
-        | some _ =>
-          obtain ⟨⟨_, _, _⟩, _, send⟩ := Library.bind_ok_inv send
-          simp only [Std.uncurry_apply_pair] at send
-          obtain ⟨_, _, send⟩ := Library.bind_ok_inv send
-          simp only [ok.injEq, Prod.mk.injEq] at send
-          obtain ⟨_, _, rfl, _⟩ := send
-          exact ⟨rfl, rfl, rfl, id⟩
+        cases StackEffect.Tx.SendTcpEth.of_run send with
+        | refused _ | sent _ _ _ => exact ⟨rfl, rfl, rfl, id⟩
       split at step <;>
         (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨_, _, _, rfl⟩ := step; exact first)
 

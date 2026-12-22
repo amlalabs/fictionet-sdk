@@ -4,6 +4,12 @@ import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.DeferTcpEth
+import StackProofs.Effect.Tx.DeferUdpEth
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.SendUdpEth
 
 /-! # Every send step keeps what every IP call keeps -/
 
@@ -45,11 +51,8 @@ theorem tcp_step_keeps_ip_property (keep : IpKeeper P) (isIp : Bool) (driver : d
       tx.Stack.defer_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t n req = ok (b, t') →
       b.ip = a.ip := by
     intro a b t t' n req hd
-    unfold tx.Stack.defer_tcp_eth at hd
-    pop hd; pop2 hd; pop hd
-    obtain ⟨_, hsync, hd⟩ := Library.bind_ok_inv hd
-    pop hd; cases (Library.ok_pair_inj hd).1
-    have hEq := sync_link_due_keeps_ip_state hsync; exact hEq
+    cases StackEffect.Tx.DeferTcpEth.of_run hd with
+    | waits _ _ _ hsync _ => exact (sync_link_due_keeps_ip_state hsync :)
   have hPrepIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
       tx.Stack.prepare_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       IpKept P a.ip b.ip := by
@@ -61,32 +64,12 @@ theorem tcp_step_keeps_ip_property (keep : IpKeeper P) (isIp : Bool) (driver : d
       tx.Stack.prepare_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       IpKept P a.ip b.ip := by
     intro a b t t' st hp
-    unfold tx.Stack.prepare_tcp_eth at hp
-    obtain ⟨⟨o, _⟩, -, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-    cases o with
-    | none => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact IpKept.refl _
-    | some _ =>
-      obtain ⟨sending, -, hp⟩ := Library.bind_ok_inv hp
-      cases sending with
-      | Now _ =>
-        obtain ⟨⟨st_to, _⟩, -, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-        cases st_to with
-        | Now _ =>
-          pop hp; pop hp
-          split at hp <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact IpKept.refl _)
-        | Later =>
-          obtain ⟨⟨_, _⟩, hdef, hp⟩ := Library.bind_ok_inv hp
-          simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hp
-          obtain ⟨-, rfl, -⟩ := hp
-          rw [hDefer hdef]; exact IpKept.refl _
-        | Never _ =>
-          pop hp; pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact IpKept.refl _
-      | Later =>
-        obtain ⟨_, hw, hp⟩ := Library.bind_ok_inv hp
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp)
-        exact keep.want hw
-      | Never _ =>
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact IpKept.refl _
+    cases StackEffect.Tx.PrepareTcpEth.of_run hp with
+    | idle _ | emit _ _ _ _ _ | refused _ _ _ _ _ | never _ _ _ => exact IpKept.refl _
+    | unresolved _ _ _ hdef =>
+      rw [hDefer hdef.run]
+      exact IpKept.refl _
+    | later _ _ hw _ => exact keep.want hw
   have hEmitIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {plan buf out'},
       tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t plan buf = ok (b, t', out') →
       IpKept P a.ip b.ip := by
@@ -149,16 +132,10 @@ theorem tcp_step_keeps_ip_property (keep : IpKeeper P) (isIp : Bool) (driver : d
     | None | Retry => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr1, rfl, rfl⟩
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_tcp_eth at hsend
-      obtain ⟨⟨obuf, _⟩, -, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      cases StackEffect.Tx.SendTcpEth.of_run hsend with
+      | refused _ =>
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr1, rfl, rfl⟩)
-      | some _ =>
-        obtain ⟨⟨_, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend; pop hsend
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      | sent _ hemit _ =>
         have hr2 := hr1.trans (hEmitEth hemit)
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr2, rfl, rfl⟩)
 
@@ -173,11 +150,8 @@ theorem udp_step_keeps_ip_property (keep : IpKeeper P) (isIp : Bool) (driver : d
       tx.Stack.prepare_udp_unresolved_eth udp.fictionet_layer_udpmemoryMemoryInst a u n req = ok (b, u') →
       b.ip = a.ip := by
     intro a b u u' n req hd
-    unfold tx.Stack.prepare_udp_unresolved_eth at hd
-    pop hd; pop2 hd; pop hd
-    obtain ⟨_, hsync, hd⟩ := Library.bind_ok_inv hd
-    pop hd; cases (Library.ok_pair_inj hd).1
-    have hEq := sync_link_due_keeps_ip_state hsync; exact hEq
+    cases StackEffect.Tx.DeferUdpEth.of_run hd with
+    | waits _ _ _ hsync _ => exact (sync_link_due_keeps_ip_state hsync :)
   have hPrepIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {st},
       tx.Stack.prepare_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       IpKept P a.ip b.ip := by
@@ -189,35 +163,29 @@ theorem udp_step_keeps_ip_property (keep : IpKeeper P) (isIp : Bool) (driver : d
       tx.Stack.prepare_udp_eth udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       IpKept P a.ip b.ip := by
     intro a b u u' st hp
-    unfold tx.Stack.prepare_udp_eth at hp
-    obtain ⟨⟨o, _⟩, -, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-    cases o with
-    | none => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact IpKept.refl _
-    | some _ =>
-      unfold tx.Stack.prepare_udp_eth_unit at hp
-      obtain ⟨⟨sending, ip0⟩, hhdr, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
+    cases StackEffect.Tx.PrepareUdpEth.of_run hp with
+    | idle _ => exact IpKept.refl _
+    | @emit _ _ _ ip0 _ _ _ _ _ hhdr _ _ _ =>
       have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
       subst hip0
-      cases sending with
-      | Now _ =>
-        obtain ⟨⟨st_to, _⟩, -, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-        cases st_to with
-        | Now _ =>
-          pop hp; pop hp
-          split at hp <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact IpKept.refl _)
-        | Later =>
-          obtain ⟨⟨_, _⟩, hdef, hp⟩ := Library.bind_ok_inv hp
-          simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hp
-          obtain ⟨-, rfl, -⟩ := hp
-          rw [hUnres hdef]; exact IpKept.refl _
-        | Never _ =>
-          pop hp; pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact IpKept.refl _
-      | Later =>
-        obtain ⟨_, hw, hp⟩ := Library.bind_ok_inv hp
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp)
-        exact keep.want hw
-      | Never _ =>
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact IpKept.refl _
+      exact IpKept.refl _
+    | @unresolved _ _ _ _ ip0 _ _ _ hhdr _ hdef =>
+      have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
+      subst hip0
+      rw [hUnres hdef.run]
+      exact IpKept.refl _
+    | @refused _ _ _ _ ip0 _ _ _ _ hhdr _ _ _ =>
+      have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
+      subst hip0
+      exact IpKept.refl _
+    | @later _ _ _ ip0 _ _ hhdr hw _ =>
+      have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
+      subst hip0
+      exact keep.want hw
+    | @never _ _ _ ip0 _ _ hhdr _ =>
+      have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
+      subst hip0
+      exact IpKept.refl _
   have hEmitIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {plan buf out'},
       tx.Stack.emit_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u plan buf = ok (b, u', out') →
       IpKept P a.ip b.ip := by
@@ -277,16 +245,10 @@ theorem udp_step_keeps_ip_property (keep : IpKeeper P) (isIp : Bool) (driver : d
     | None | Retry => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr1, rfl, rfl⟩
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_udp_eth at hsend
-      obtain ⟨⟨obuf, _⟩, -, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      cases StackEffect.Tx.SendUdpEth.of_run hsend with
+      | refused _ =>
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr1, rfl, rfl⟩)
-      | some _ =>
-        obtain ⟨⟨_, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend; pop hsend
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      | sent _ hemit _ =>
         have hr2 := hr1.trans (hEmitEth hemit)
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr2, rfl, rfl⟩)
 

@@ -5,6 +5,7 @@ import IpLayer.Effect.Host.Route6For
 import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.PayloadMax4
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
 
 /-! # The bare IP Link decision
 
@@ -211,7 +212,7 @@ theorem prepare_tcp_link_disabled_eq (s : Stack R MB)
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     tcp offered s.last_now .LocalNetwork = _ at unsent
   exact ⟨(StackEffect.Tx.PrepareTcpIp.never tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) unsent).run,
-    by simp only [tx.Stack.prepare_tcp_eth, tcpReady, fast, unsent, bind_ok, uncurry_apply_pair],
+    (StackEffect.Tx.PrepareTcpEth.never tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) unsent).run,
     prepared⟩
 
 /-- If IP admits a packet larger than the Link MTU, the bare IP fast path

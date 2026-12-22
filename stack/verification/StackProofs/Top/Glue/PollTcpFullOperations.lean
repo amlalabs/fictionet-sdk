@@ -10,6 +10,8 @@ import FictionetStack.Groups.sockets_ListenEndpoint
 import FictionetStack.Groups.tx_EthPlan
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.PrepareTcpEth
 
 /-! Native operation extraction for every `.Full` `InterfaceOf.tcp_step` on
 Bare IP and Ethernet, independent of Link medium and without any extra
@@ -214,74 +216,25 @@ theorem tcp_eth_step_full_operations (driver : device.Device D)
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
       obtain ⟨_, rfl, rfl, rfl⟩ := step
       have hPrepOrig := ranPrepare
-      unfold tx.Stack.prepare_tcp_eth at ranPrepare
-      obtain ⟨⟨found, next⟩, tcpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-      simp only [Std.uncurry_apply_pair] at ranPrepare
-      cases found with
-      | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-      | some unit =>
-        obtain ⟨answer, fastHeader, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        cases answer with
-        | Later =>
-          iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Never _ =>
-          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Now header =>
-          obtain ⟨⟨stLink, linkNext⟩, hSendTo, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          simp only [Std.uncurry_apply_pair] at ranPrepare
-          cases stLink with
-          | Later =>
-            obtain ⟨⟨_, _⟩, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            simp only [Std.uncurry_apply_pair] at ranPrepare
-            cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-          | Never _ =>
-            iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-          | Now mac =>
-            obtain ⟨hdrLen, hHdrLen, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            obtain ⟨total, hTotal, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            have hEmitEq :
-                plan = ⟨hdrLen, total, if total < MIN_FRAME then MIN_FRAME else total,
-                  mac, unit.requested, header.requested⟩ ∧
-                staged = { s.stack with link := linkNext, turn := layer.Turn.First } ∧
-                prepared = next := by
-              by_cases hMin : total < MIN_FRAME
-              · simp only [hMin, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ranPrepare ⊢
-                obtain ⟨hP, hS, hT⟩ := ranPrepare
-                exact ⟨(tx.TcpEthStep.Emit.inj hP).symm, hS.symm, hT.symm⟩
-              · simp only [hMin, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ranPrepare ⊢
-                obtain ⟨hP, hS, hT⟩ := ranPrepare
-                exact ⟨(tx.TcpEthStep.Emit.inj hP).symm, hS.symm, hT.symm⟩
-            obtain ⟨rfl, rfl, rfl⟩ := hEmitEq
-            unfold iface.egress.InterfaceOf.send_tcp_eth at sentRun
-            obtain ⟨⟨loan, lentBack⟩, hLent, sentRun⟩ := Library.bind_ok_inv sentRun
-            simp only [Std.uncurry_apply_pair] at sentRun
-            cases loan with
-            | some _ =>
-              obtain ⟨⟨_, _, _⟩, _, sentRun⟩ := Library.bind_ok_inv sentRun
-              simp only [Std.uncurry_apply_pair] at sentRun
-              obtain ⟨_, _, sentRun⟩ := Library.bind_ok_inv sentRun
-              cases (Prod.mk.inj (Library.ok_inj sentRun)).1
-            | none =>
-              simp only [ok.injEq, Prod.mk.injEq] at sentRun
-              obtain ⟨_, rfl, rfl, rfl⟩ := sentRun
-              have hReceipt := transmit_receipt_of_lent hLent
-              cases hReceipt with
-              | @denied raw rawBack hTransmit hUnavailable =>
-                obtain ⟨hFamily, hIpHeader⟩ := StackGlue.tx_ip_header_now_inv fastHeader
-                have hIpLeast := (ip_ready_header_state hIpHeader).2
-                have hEnabled := ip_ready_next_hop_enabled hFamily hIpHeader
-                obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr, hLinkChange, hLinkFrame⟩ :=
-                  link_send_to_now_inv hSendTo
-                exact ⟨unit, header, mac, linkNext, linkLen, linkLeast, hdrLen, total, prepared,
-                  (fun _ => rawBack raw), raw, rawBack,
-                  tcpOffer, fastHeader, hFamily, hIpHeader, hIpLeast, hEnabled,
-                  hSendTo, hPrepHdr, hLinkHdr, hLinkChange, hLinkFrame, hHdrLen, hTotal,
-                  hPrepOrig, hLent, .denied hTransmit hUnavailable, hTransmit, hUnavailable,
-                  rfl, rfl, .denied hTransmit hUnavailable,
-                  .denied hTransmit hUnavailable (.nil _), rfl, rfl⟩
+      cases StackEffect.Tx.PrepareTcpEth.of_run ranPrepare with
+      | @emit _ unit header mac linkNext hdrLen total tcpOffer fastHeader hSendTo hHdrLen hTotal =>
+        cases StackEffect.Tx.SendTcpEth.of_run sentRun with
+        | refused hLent =>
+          have hReceipt := transmit_receipt_of_lent hLent
+          cases hReceipt with
+          | @denied raw rawBack hTransmit hUnavailable =>
+            obtain ⟨hFamily, hIpHeader⟩ := StackGlue.tx_ip_header_now_inv fastHeader
+            have hIpLeast := (ip_ready_header_state hIpHeader).2
+            have hEnabled := ip_ready_next_hop_enabled hFamily hIpHeader
+            obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr, hLinkChange, hLinkFrame⟩ :=
+              link_send_to_now_inv hSendTo
+            exact ⟨unit, header, mac, linkNext, linkLen, linkLeast, hdrLen, total, prepared,
+              (fun _ => rawBack raw), raw, rawBack,
+              tcpOffer, fastHeader, hFamily, hIpHeader, hIpLeast, hEnabled,
+              hSendTo, hPrepHdr, hLinkHdr, hLinkChange, hLinkFrame, hHdrLen, hTotal,
+              hPrepOrig, hLent, .denied hTransmit hUnavailable, hTransmit, hUnavailable,
+              rfl, rfl, .denied hTransmit hUnavailable,
+              .denied hTransmit hUnavailable (.nil _), rfl, rfl⟩
 
 /-- Exact native operation decomposition of a `.Full` `InterfaceOf.tcp_step` on
 Bare IP (`isIp = true`) or Ethernet (`isIp = false`), independent of Link medium

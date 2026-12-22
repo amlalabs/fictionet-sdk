@@ -6,6 +6,8 @@ import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollRankUdpFrame
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.PrepareTcpEth
 
 /-! # The TCP half of the socket set through egress -/
 
@@ -90,39 +92,23 @@ private theorem tcp_step_polled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {d
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨tis, _, host⟩, prepared, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
-    unfold tx.Stack.prepare_tcp_eth at prepared
-    obtain ⟨⟨unit, mid⟩, native, prepared⟩ := Library.bind_ok_inv prepared
-    have idle (start : TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host) :=
-      start.prepare tcpRows low native
-    cases unit with
-    | none =>
-      obtain ⟨rfl, tail⟩ := Library.ok_pair_inj prepared
-      obtain ⟨-, rfl⟩ := Prod.mk.inj tail
+    cases StackEffect.Tx.PrepareTcpEth.of_run prepared with
+    | idle native =>
       simp only [ok.injEq, Prod.mk.injEq] at step
       obtain ⟨-, -, -, rfl⟩ := step
-      exact .of_host rfl rfl rfl fun start => (idle start).2
-    | some unit =>
-      have fields : set'.tcp.count = set.tcp.count ∧ set'.tcp.entries = set.tcp.entries ∧
-          set'.tcp.pending = set.tcp.pending := by
-        cases tis with
-        | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩
-        | Emit _ =>
-          obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
-          simp only [uncurry_apply_pair] at step
-          unfold iface.egress.InterfaceOf.send_tcp_eth at sent
-          obtain ⟨⟨lent, _⟩, -, sent⟩ := Library.bind_ok_inv sent
-          simp only [uncurry_apply_pair] at sent
-          cases lent with
-          | none =>
-            simp only [ok.injEq, Prod.mk.injEq] at sent; obtain ⟨-, -, rfl, -⟩ := sent
-            split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
-          | some _ =>
-            obtain ⟨⟨_, _, _⟩, -, sent⟩ := Library.bind_ok_inv sent
-            simp only [uncurry_apply_pair] at sent
-            obtain ⟨_, -, sent⟩ := Library.bind_ok_inv sent
-            simp only [ok.injEq, Prod.mk.injEq] at sent; obtain ⟨-, -, rfl, -⟩ := sent
-            split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
-      exact .of_host fields.1 fields.2.1 fields.2.2 fun start => by cases (idle start).1
+      exact .of_host rfl rfl rfl fun start => (start.prepare tcpRows low native).2
+    | later native | never native | unresolved native | refused native =>
+      simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step
+      exact .of_host rfl rfl rfl fun start => by cases (start.prepare tcpRows low native).1
+    | emit native =>
+      suffices fields : set'.tcp.count = set.tcp.count ∧ set'.tcp.entries = set.tcp.entries ∧
+          set'.tcp.pending = set.tcp.pending from
+        .of_host fields.1 fields.2.1 fields.2.2 fun start => by cases (start.prepare tcpRows low native).1
+      obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
+      simp only [uncurry_apply_pair] at step
+      cases StackEffect.Tx.SendTcpEth.of_run sent with
+      | refused _ | sent _ _ _ =>
+        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
 
 private theorem tcp_turn_run_polled {isIp udpMay : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}

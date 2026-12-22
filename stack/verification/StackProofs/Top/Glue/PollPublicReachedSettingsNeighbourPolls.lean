@@ -8,6 +8,8 @@ import StackProofs.Effect.Stack.DrainLinkUpLoop
 import LinkLayer.Effect.Refused
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.SendUdpEth
 
 /-! # Every public poll keeps the ARP table ready -/
 
@@ -278,19 +280,9 @@ private theorem tcp_step_neighbour {isIp : Bool} {s s' : iface.InterfaceOf R MB}
       obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step
       have second : StackNeighbourReady s1 := by
-        unfold iface.egress.InterfaceOf.send_tcp_eth at sent
-        obtain ⟨⟨lent, _⟩, _, sent⟩ := Library.bind_ok_inv sent
-        cases lent with
-        | none =>
-          simp only [ok.injEq, Prod.mk.injEq, Std.uncurry_apply_pair] at sent
-          obtain ⟨-, rfl, -⟩ := sent; exact first
-        | some _ =>
-          simp only [Std.uncurry_apply_pair] at sent
-          obtain ⟨⟨_, _, _⟩, emitted, sent⟩ := Library.bind_ok_inv sent
-          simp only [Std.uncurry_apply_pair] at sent
-          pop sent
-          simp only [ok.injEq, Prod.mk.injEq] at sent; obtain ⟨-, rfl, -⟩ := sent
-          exact emit_tcp_eth_neighbour emitted first
+        cases StackEffect.Tx.SendTcpEth.of_run sent with
+        | refused _ => exact first
+        | sent _ emitted _ => exact emit_tcp_eth_neighbour emitted first
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
 
 private theorem udp_step_neighbour {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
@@ -327,19 +319,9 @@ private theorem udp_step_neighbour {isIp : Bool} {s s' : iface.InterfaceOf R MB}
       obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step
       have second : StackNeighbourReady s1 := by
-        unfold iface.egress.InterfaceOf.send_udp_eth at sent
-        obtain ⟨⟨lent, _⟩, _, sent⟩ := Library.bind_ok_inv sent
-        cases lent with
-        | none =>
-          simp only [ok.injEq, Prod.mk.injEq, Std.uncurry_apply_pair] at sent
-          obtain ⟨-, rfl, -⟩ := sent; exact first
-        | some _ =>
-          simp only [Std.uncurry_apply_pair] at sent
-          obtain ⟨⟨_, _, _⟩, emitted, sent⟩ := Library.bind_ok_inv sent
-          simp only [Std.uncurry_apply_pair] at sent
-          pop sent
-          simp only [ok.injEq, Prod.mk.injEq] at sent; obtain ⟨-, rfl, -⟩ := sent
-          exact emit_udp_eth_neighbour emitted first
+        cases StackEffect.Tx.SendUdpEth.of_run sent with
+        | refused _ => exact first
+        | sent _ emitted _ => exact emit_udp_eth_neighbour emitted first
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
 
 private theorem tcp_turn_neighbour {isIp udpMay changed changed' : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}

@@ -3,6 +3,7 @@ import LinkLayer.Effect.Header
 import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 import FictionetStack.Groups.tx_UdpEthStep
 import FictionetStack.Groups.tx_UdpEthStep_Insts_CoreCloneClone_clone
+import StackProofs.Effect.Tx.PrepareUdpEth
 
 /-! # Ready UDP Ethernet preparation on the fast path and the full join -/
 
@@ -69,11 +70,9 @@ theorem prepare_udp_eth_ready_eq
       (ipMem R MB) s.ip offer.requested = _ at ipReady
     unfold ipMem at ipReady
     unfold linkMem at sendTo
-    unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
     cases s
     cases udpTurn
-    simp only [prepared, ipReady, sendTo, totalLength, headerLength, bind_ok, uncurry_apply_pair]
-    split <;> rfl
+    exact (StackEffect.Tx.PrepareUdpEth.emit prepared ipReady sendTo headerLength totalLength).run
   · unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
     rw [quiet, bind_ok]
     dsimp only [uncurry_apply_pair]

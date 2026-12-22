@@ -2,6 +2,7 @@ import StackProofs.Top.Driven.PrepareLower
 import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 import FictionetStack.Groups.tx_UdpEthStep
 import FictionetStack.Groups.tx_UdpEthStep_Insts_CoreCloneClone_clone
+import StackProofs.Effect.Tx.PrepareUdpEth
 
 /-! # UDP preparation waiting on the IP layer -/
 
@@ -69,8 +70,7 @@ theorem prepare_udp_eth_ip_wait_eq
     change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
       (ipMem R MB) s.ip s.last_now offer.requested = _ at want
     unfold ipMem at wait want
-    unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
-    simp only [prepared, wait, want, deferSend, bind_ok, uncurry_apply_pair]
+    exact (StackEffect.Tx.PrepareUdpEth.later prepared wait want deferSend).run
   · unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
     rw [quiet, bind_ok]
     dsimp only [uncurry_apply_pair]

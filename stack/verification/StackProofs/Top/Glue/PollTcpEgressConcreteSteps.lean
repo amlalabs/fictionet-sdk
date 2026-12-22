@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpEgressConcreteAux
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
 
 /-! Concrete active-TCP step dispatcher over native `InterfaceOf.tcp_step` for
 both bare IP and Ethernet media, unifying `stepTcpExact`, `stepTcpFirstAfterIdle`,
@@ -306,22 +307,11 @@ theorem tcp_active_step_by_rows
             unfold iface.egress.InterfaceOf.tcp_step at hEthRun
             simp only [Bool.false_eq_true, ↓reduceIte] at hEthRun
             obtain ⟨⟨tes, st1, t1⟩, hEthPrep, hEthTail⟩ := Library.bind_ok_inv hEthRun
-            unfold tx.Stack.prepare_tcp_eth at hEthPrep
-            simp only [hTcpRead, hFast, hSendTo, bind_ok, uncurry_apply_pair] at hEthPrep
-            obtain ⟨⟨st2, t2⟩, hDefer, hDeferEq⟩ := Library.bind_ok_inv hEthPrep
-            obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hDeferEq)
+            obtain ⟨rfl, waits⟩ := StackEffect.Tx.PrepareTcpEth.unresolved_of_run hEthPrep hTcpRead
+              ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans hFast) hSendTo
             simp only [uncurry_apply_pair, EgressState.toTuple, ok.injEq, Prod.mk.injEq] at hEthTail
             obtain ⟨_, hOutIface, _, _⟩ := hEthTail
-            unfold tx.Stack.defer_tcp_eth at hDefer
-            obtain ⟨wLink, hDeferWant, hDefer⟩ := Library.bind_ok_inv hDefer
-            obtain ⟨⟨_, resLink⟩, hRes, hDefer⟩ := Library.bind_ok_inv hDefer
-            obtain ⟨_, hResRead, _⟩ := LinkEffect.resolving_v6_read wLink header.requested
-            have hResLinkEq : resLink = wLink :=
-              (Prod.mk.inj (Library.ok_inj (hRes.symm.trans hResRead))).2
-            obtain ⟨_, _, hDefer⟩ := Library.bind_ok_inv hDefer
-            obtain ⟨stSync, hSync, hDefer⟩ := Library.bind_ok_inv hDefer
-            obtain ⟨_, _, hDefer⟩ := Library.bind_ok_inv hDefer
-            obtain ⟨hSt1Eq, _⟩ := Prod.mk.inj (Library.ok_inj hDefer)
+            obtain ⟨wLink, _, _, hDeferWant, _, _, _, hSt⟩ := tcp_defer_eth_operations waits.run
             have hOutLinkIp : out.ifaceState.stack.link = waitingLink ∧
                 out.ifaceState.stack.ip = nativeStart.ifaceState.stack.ip := by
               have hWLinkEq : wLink = waitingLink := by
@@ -329,14 +319,9 @@ theorem tcp_active_step_by_rows
                     nativeStart.ifaceState.stack.last_now header.requested = ok wLink := by
                   rw [← hSameLink]; exact hDeferWant
                 exact Library.ok_inj (hWant'.symm.trans hLinkWant)
-              have hSyncFields : stSync.link = resLink ∧ stSync.ip = nativeStart.ifaceState.stack.ip := by
-                unfold Stack.sync_link_due at hSync
-                split at hSync <;>
-                · have hEq := (Library.ok_inj hSync).symm
-                  exact ⟨congrArg (·.link) hEq, congrArg (·.ip) hEq⟩
               have hOutStack : out.ifaceState.stack = st1 := congrArg (·.stack) hOutIface.symm
-              rw [hOutStack, ← hSt1Eq]
-              exact ⟨hSyncFields.1.trans (hResLinkEq.trans hWLinkEq), hSyncFields.2⟩
+              rw [hOutStack, hSt]
+              exact ⟨hWLinkEq, rfl⟩
             obtain ⟨lowerOffer, finalNetwork, hLower⟩ := network_prepare_ok_of_live
               specs.linkSpec specs.ipSpec specs.retryCalls hNetBound waitingLinkLive ipLive
               networkPending nativeStart.ifaceState.stack.last_now
@@ -363,27 +348,29 @@ theorem tcp_active_step_by_rows
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hRun
     obtain ⟨⟨tes, _, _⟩, hPrep, hTail⟩ := Library.bind_ok_inv hRun
-    unfold tx.Stack.prepare_tcp_eth at hPrep
-    obtain ⟨⟨o, offered⟩, hTcpPrep, hPrep⟩ := Library.bind_ok_inv hPrep
-    cases o with
-    | none =>
-      obtain ⟨rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj hPrep)
-      exact (active (Prod.mk.inj (Library.ok_inj hTail)).1.symm).elim
-    | some offer =>
-      obtain ⟨sAns, hTxHdr, hPrep⟩ := Library.bind_ok_inv hPrep
-      have hTxHdrUnf := hTxHdr
-      unfold tx.Stack.tx_ip_header at hTxHdrUnf
-      obtain ⟨carried, hCarried, hTxHdrUnf⟩ := Library.bind_ok_inv hTxHdrUnf
-      obtain ⟨ipAns, hFor, hTxTail⟩ := Library.bind_ok_inv hTxHdrUnf
-      refine hDispatch hTcpPrep hCarried (ip_header_of_host_header_for hFor) ?_
+    cases StackEffect.Tx.PrepareTcpEth.of_run hPrep with
+    | idle _ => exact (active (Prod.mk.inj (Library.ok_inj hTail)).1.symm).elim
+    | emit offered hTxHdr hSendTo | unresolved offered hTxHdr hSendTo | refused offered hTxHdr hSendTo =>
+      unfold tx.Stack.tx_ip_header at hTxHdr
+      obtain ⟨carried, hCarried, hTxHdr⟩ := Library.bind_ok_inv hTxHdr
+      obtain ⟨ipAns, hFor, hTxTail⟩ := Library.bind_ok_inv hTxHdr
+      refine hDispatch offered hCarried (ip_header_of_host_header_for hFor) ?_
       intro _ hCarTrue header hIpNow
       subst hCarTrue hIpNow
       simp only [↓reduceIte, ok.injEq] at hTxTail
-      subst hTxTail
-      obtain ⟨⟨_, _⟩, hSendTo, _⟩ := Library.bind_ok_inv hPrep
+      cases hTxTail
       unfold Link.send_to at hSendTo
       obtain ⟨⟨lh, l⟩, hLinkPrepHdr, _⟩ := Library.bind_ok_inv hSendTo
       exact ⟨lh, l, hLinkPrepHdr⟩
+    | later offered hTxHdr | never offered hTxHdr =>
+      unfold tx.Stack.tx_ip_header at hTxHdr
+      obtain ⟨carried, hCarried, hTxHdr⟩ := Library.bind_ok_inv hTxHdr
+      obtain ⟨ipAns, hFor, hTxTail⟩ := Library.bind_ok_inv hTxHdr
+      refine hDispatch offered hCarried (ip_header_of_host_header_for hFor) ?_
+      intro _ hCarTrue header hIpNow
+      subst hCarTrue hIpNow
+      simp only [↓reduceIte, ok.injEq] at hTxTail
+      cases hTxTail
 
 /-- Concrete builder for `TcpEgressTurnSpec.stepTcpExact` (taking the quiet
 lower prepare receipt explicitly so `PollTcpEgressConcrete` can supply

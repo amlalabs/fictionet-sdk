@@ -5,6 +5,10 @@ import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.iface_egress_lent
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.DeferTcpEth
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.PaddedLen
+import StackProofs.Effect.Tx.PrepareTcpEth
 
 /-! # Same-clock TCP egress rank across native steps and turns
 
@@ -246,107 +250,52 @@ theorem tcp_step_egressWork
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨pstep, stack1, tcp1⟩, hPrep, rest⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at rest
-    unfold tx.Stack.prepare_tcp_eth at hPrep
-    obtain ⟨⟨o, tcpMid⟩, hTcpPrep, hPrep⟩ := Library.bind_ok_inv hPrep
-    simp only [uncurry_apply_pair] at hPrep
-    cases o with
-    | none =>
-      obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hPrep)
+    cases StackEffect.Tx.PrepareTcpEth.of_run hPrep with
+    | idle hTcpPrep =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
       obtain ⟨hle, hlive'⟩ := tcp_prepare_none_egressWork_le live hTcpPrep
       exact ⟨hlive', hle, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
-    | some unit =>
-      obtain ⟨ans, _, hPrep⟩ := Library.bind_ok_inv hPrep
-      cases ans with
-      | Later =>
-        obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-        obtain ⟨tcp2, hDef, hPrep⟩ := Library.bind_ok_inv hPrep
-        obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hPrep)
+    | later hTcpPrep _ _ hDef =>
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
+      obtain ⟨hlt, hlive'⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
+      exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
+    | never hTcpPrep _ hUnsent | refused hTcpPrep _ _ _ hUnsent =>
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
+      obtain ⟨hlt, hlive'⟩ := tcp_unsent_egressWork_lt live hTcpPrep hUnsent
+      exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
+    | unresolved hTcpPrep _ _ hDefer =>
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
+      cases hDefer with
+      | @waits _ _ otok _ stackSync _ _ _ hWait hSync hDef =>
+        have hNow : stackSync.last_now = s.stack.last_now := by
+          simpa using sync_link_due_last_now hSync
+        cases otok with
+        | none =>
+          obtain rfl := Library.ok_inj hWait
+          obtain ⟨hlt, hlive'⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
+          exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
+        | some hop =>
+          obtain ⟨hlt, hlive'⟩ := tcp_waiting_v6_deferred_egressWork_lt live hTcpPrep hWait hDef
+          exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
+    | emit hTcpPrep _ _ hAdd1 hAdd2 =>
+      obtain ⟨hLinkLe, _⟩ := usize_add_le_and_sub hAdd1
+      obtain ⟨hHdrLe, hSub⟩ := usize_add_le_and_sub hAdd2
+      obtain ⟨hleP, hliveP⟩ := tcp_prepare_some_egressWork_le live hTcpPrep
+      obtain ⟨⟨sent, stack2, set2, dev2⟩, hSend, rest⟩ := Library.bind_ok_inv rest
+      simp only [uncurry_apply_pair] at rest
+      cases StackEffect.Tx.SendTcpEth.of_run hSend with
+      | refused _ =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at rest
         obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-        obtain ⟨hlt, hlive'⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
-        exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
-      | Never why =>
-        obtain ⟨tcp2, hUnsent, hPrep⟩ := Library.bind_ok_inv hPrep
-        obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hPrep)
+        exact ⟨hliveP, hleP, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+      | @sent _ buf _ _ _ _ hLent hEmit _ =>
+        simp only [↓reduceIte] at rest
         obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-        obtain ⟨hlt, hlive'⟩ := tcp_unsent_egressWork_lt live hTcpPrep hUnsent
-        exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
-      | Now hdr =>
-        obtain ⟨⟨st, l⟩, _, hPrep⟩ := Library.bind_ok_inv hPrep
-        simp only [uncurry_apply_pair] at hPrep
-        cases st with
-        | Later =>
-          obtain ⟨⟨stack2, tcp2⟩, hDefer, hPrep⟩ := Library.bind_ok_inv hPrep
-          simp only [uncurry_apply_pair] at hPrep
-          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hPrep)
-          obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-          unfold tx.Stack.defer_tcp_eth at hDefer
-          obtain ⟨_, _, hDefer⟩ := Library.bind_ok_inv hDefer
-          obtain ⟨⟨otok, _⟩, _, hDefer⟩ := Library.bind_ok_inv hDefer
-          simp only [uncurry_apply_pair] at hDefer
-          obtain ⟨tcpW, hWait, hDefer⟩ := Library.bind_ok_inv hDefer
-          obtain ⟨stackSync, hSync, hDefer⟩ := Library.bind_ok_inv hDefer
-          obtain ⟨tcpD, hDef, hDefer⟩ := Library.bind_ok_inv hDefer
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hDefer)
-          have hNow : stackSync.last_now = s.stack.last_now := by
-            simpa using sync_link_due_last_now hSync
-          cases otok with
-          | none =>
-            obtain rfl := Library.ok_inj hWait
-            obtain ⟨hlt, hlive'⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
-            exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
-          | some hop =>
-            obtain ⟨hlt, hlive'⟩ := tcp_waiting_v6_deferred_egressWork_lt live hTcpPrep hWait hDef
-            exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
-        | Never why =>
-          obtain ⟨why', _, hPrep⟩ := Library.bind_ok_inv hPrep
-          obtain ⟨tcp2, hUnsent, hPrep⟩ := Library.bind_ok_inv hPrep
-          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hPrep)
-          obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-          obtain ⟨hlt, hlive'⟩ := tcp_unsent_egressWork_lt live hTcpPrep hUnsent
-          exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
-        | Now mac =>
-          obtain ⟨hdrLen, hAdd1, hPrep⟩ := Library.bind_ok_inv hPrep
-          obtain ⟨tot, hAdd2, hPrep⟩ := Library.bind_ok_inv hPrep
-          obtain ⟨hLinkLe, _⟩ := usize_add_le_and_sub hAdd1
-          obtain ⟨hHdrLe, hSub⟩ := usize_add_le_and_sub hAdd2
-          have hPlan : ∃ plan : tx.EthPlan,
-              pstep = .Emit plan ∧ stack1 = { s.stack with link := l, turn := .First } ∧
-              tcp1 = tcpMid ∧ plan.hdr_len = hdrLen ∧ plan.total = tot ∧
-              plan.total ≤ plan.frame_len := by
-            split at hPrep
-            · rename_i hltMin
-              obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hPrep)
-              exact ⟨_, rfl, rfl, rfl, rfl, rfl, le_of_lt hltMin⟩
-            · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hPrep)
-              exact ⟨_, rfl, rfl, rfl, rfl, rfl, le_refl _⟩
-          obtain ⟨plan, rfl, rfl, rfl, hPlanHdr, hPlanTot, hPlanFrame⟩ := hPlan
-          obtain ⟨hleP, hliveP⟩ := tcp_prepare_some_egressWork_le live hTcpPrep
-          obtain ⟨⟨sent, stack2, set2, dev2⟩, hSend, rest⟩ := Library.bind_ok_inv rest
-          simp only [uncurry_apply_pair] at rest
-          unfold iface.egress.InterfaceOf.send_tcp_eth at hSend
-          obtain ⟨⟨obuf, back⟩, hLent, hSend⟩ := Library.bind_ok_inv hSend
-          simp only [uncurry_apply_pair] at hSend
-          cases obuf with
-          | none =>
-            obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-            simp only [Bool.false_eq_true, ↓reduceIte] at rest
-            obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-            exact ⟨hliveP, hleP, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
-          | some buf =>
-            have hFrameLe : plan.frame_len ≤ buf.len := lent_some_le hLent
-            obtain ⟨⟨stack3, tcp3, out3⟩, hEmit, hSend⟩ := Library.bind_ok_inv hSend
-            simp only [uncurry_apply_pair] at hSend
-            obtain ⟨dev3, _, hSend⟩ := Library.bind_ok_inv hSend
-            obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-            simp only [↓reduceIte] at rest
-            obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-            obtain ⟨payload, body, hPayLen, hTcpEmit, hNow⟩ :=
-              emit_tcp_eth_tail_last_now (hPlanHdr ▸ hLinkLe) (hPlanHdr ▸ hPlanTot ▸ hHdrLe)
-                (hPlanTot ▸ hPlanFrame) hFrameLe hEmit
-            rw [hPlanHdr, hPlanTot, hSub] at hPayLen
-            obtain ⟨hlt, hlive'⟩ := tcp_emit_egressWork_lt live hTcpPrep hPayLen hTcpEmit
-            exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
+        obtain ⟨payload, body, hPayLen, hTcpEmit, hNow⟩ :=
+          emit_tcp_eth_tail_last_now hLinkLe hHdrLe (StackEffect.Tx.le_padded ..) (lent_some_le hLent) hEmit
+        replace hPayLen := hPayLen.trans hSub
+        obtain ⟨hlt, hlive'⟩ := tcp_emit_egressWork_lt live hTcpPrep hPayLen hTcpEmit
+        exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
 
 /-- Lifting `tcp_step_egressWork` across any finite `TcpTurnRun`. -/
 theorem tcp_turn_run_egressWork

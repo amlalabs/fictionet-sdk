@@ -6,6 +6,12 @@ import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.DeferTcpEth
+import StackProofs.Effect.Tx.DeferUdpEth
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.SendUdpEth
 
 /-! Pure native `LowerStackReady` leaf preservation lemmas for
 `InterfaceOf.lower_step` (including `.Nothing`), `LowerDrain`,
@@ -294,17 +300,12 @@ theorem defer_tcp_eth_keeps_ready
     (h : tx.Stack.defer_tcp_eth tcpMem st t now req = ok (st', t'))
     (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
-  unfold tx.Stack.defer_tcp_eth at h
-  obtain ⟨l1, hwant, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, l2⟩, hres, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  pop h
-  obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
-  pop h; cases (Library.ok_pair_inj h).1
-  have hl2 : l2.now.val ≤ st.last_now.val := by
-    rw [link_resolving_v6_keeps_now hres]; exact link_want_clock_le hwant hr.linkClock hn
-  obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl2 hr.ipClock
-  exact ⟨⟨hr1.linkDue, hr1.linkClock, hr1.ipClock⟩, hn1⟩
+  cases StackEffect.Tx.DeferTcpEth.of_run h with
+  | @waits _ l2 _ _ _ _ hwant hres _ hsync _ =>
+    have hl2 : l2.now.val ≤ st.last_now.val := by
+      rw [link_resolving_v6_keeps_now hres]; exact link_want_clock_le hwant hr.linkClock hn
+    obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl2 hr.ipClock
+    exact ⟨⟨hr1.linkDue, hr1.linkClock, hr1.ipClock⟩, hn1⟩
 
 /-- `tx.Stack.prepare_tcp_eth` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_tcp_eth_keeps_ready
@@ -312,40 +313,30 @@ theorem prepare_tcp_eth_keeps_ready
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpEthStep}
     (h : tx.Stack.prepare_tcp_eth tcpMem st t = ok (step, st', t')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
-  unfold tx.Stack.prepare_tcp_eth at h
-  obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  cases o with
-  | none => simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨hr, rfl⟩
-  | some _ =>
-    obtain ⟨sending, _, h⟩ := Library.bind_ok_inv h
-    cases sending with
-    | Now _ =>
-      obtain ⟨⟨st_to, l⟩, hto, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨hld, hla⟩ := send_to_keeps_due hto
-      have hrL : LowerStackReady { st with link := l } :=
-        ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
-         by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
-      cases st_to with
-      | Now _ =>
-        pop h; pop h
-        split at h <;> (simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨ready_turn hrL, rfl⟩)
-      | Later =>
-        obtain ⟨⟨st1, _⟩, hdef, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨-, rfl, -⟩ := h
-        obtain ⟨hr1, hn1⟩ := defer_tcp_eth_keeps_ready tcpMem hdef (ready_turn hrL) le_rfl
-        exact ⟨hr1, hn1⟩
-      | Never _ =>
-        pop h; pop h
-        simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨ready_turn hrL, rfl⟩
-    | Later =>
-      obtain ⟨ip1, hw, h⟩ := Library.bind_ok_inv h
-      pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-      exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now hw]; exact hr.ipClock⟩, rfl⟩
-    | Never _ =>
-      pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨ready_turn hr, rfl⟩
+  cases StackEffect.Tx.PrepareTcpEth.of_run h with
+  | idle _ => exact ⟨hr, rfl⟩
+  | @emit _ _ _ _ l _ _ _ _ hto _ _ =>
+    obtain ⟨hld, hla⟩ := send_to_keeps_due hto
+    have hrL : LowerStackReady { st with link := l } :=
+      ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
+       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+    exact ⟨ready_turn hrL, rfl⟩
+  | @unresolved _ _ _ _ l _ _ _ hto hdef =>
+    obtain ⟨hld, hla⟩ := send_to_keeps_due hto
+    have hrL : LowerStackReady { st with link := l } :=
+      ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
+       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+    obtain ⟨hr1, hn1⟩ := defer_tcp_eth_keeps_ready tcpMem hdef.run (ready_turn hrL) le_rfl
+    exact ⟨hr1, hn1⟩
+  | @refused _ _ _ _ l _ _ _ _ hto _ _ =>
+    obtain ⟨hld, hla⟩ := send_to_keeps_due hto
+    have hrL : LowerStackReady { st with link := l } :=
+      ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
+       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+    exact ⟨ready_turn hrL, rfl⟩
+  | later _ _ hw _ =>
+    exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now hw]; exact hr.ipClock⟩, rfl⟩
+  | never _ _ _ => exact ⟨ready_turn hr, rfl⟩
 
 /-- `tx.Stack.emit_tcp_ip` preserves `LowerStackReady` and `last_now`. -/
 theorem emit_tcp_ip_keeps_ready
@@ -423,7 +414,7 @@ theorem tcp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
       cases StackEffect.Tx.SendTcpIp.of_run hsend with
       | refused _ =>
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩)
-      | @sent _ _ st3 _ _ _ _ hemit _ =>
+      | sent _ hemit _ =>
         obtain ⟨hr2, hn2⟩ := emit_tcp_ip_keeps_ready tcp.fictionet_layer_tcpmemoryMemoryInst hemit hr1
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr2, rfl, hn2.trans hn1⟩)
   | false =>
@@ -434,15 +425,10 @@ theorem tcp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩
     | Emit _ =>
       obtain ⟨⟨_, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_tcp_eth at hsend
-      obtain ⟨⟨obuf, _⟩, _, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -⟩ := hsend
+      cases StackEffect.Tx.SendTcpEth.of_run hsend with
+      | refused _ =>
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩)
-      | some _ =>
-        obtain ⟨⟨st3, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend; pop hsend; simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -⟩ := hsend
+      | sent _ hemit _ =>
         obtain ⟨hr2, hn2⟩ := emit_tcp_eth_keeps_ready tcp.fictionet_layer_tcpmemoryMemoryInst hemit hr1
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr2, rfl, hn2.trans hn1⟩)
 
@@ -481,17 +467,12 @@ theorem prepare_udp_unresolved_eth_keeps_ready
     (h : tx.Stack.prepare_udp_unresolved_eth udpMem st u now req = ok (st', u'))
     (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
-  unfold tx.Stack.prepare_udp_unresolved_eth at h
-  obtain ⟨l1, hwant, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, l2⟩, hres, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  pop h
-  obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
-  pop h; cases (Library.ok_pair_inj h).1
-  have hl2 : l2.now.val ≤ st.last_now.val := by
-    rw [link_resolving_v6_keeps_now hres]; exact link_want_clock_le hwant hr.linkClock hn
-  obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl2 hr.ipClock
-  exact ⟨⟨hr1.linkDue, hr1.linkClock, hr1.ipClock⟩, hn1⟩
+  cases StackEffect.Tx.DeferUdpEth.of_run h with
+  | @waits _ l2 _ _ _ _ hwant hres _ hsync _ =>
+    have hl2 : l2.now.val ≤ st.last_now.val := by
+      rw [link_resolving_v6_keeps_now hres]; exact link_want_clock_le hwant hr.linkClock hn
+    obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl2 hr.ipClock
+    exact ⟨⟨hr1.linkDue, hr1.linkClock, hr1.ipClock⟩, hn1⟩
 
 /-- `tx.Stack.prepare_udp_eth` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_udp_eth_keeps_ready
@@ -499,44 +480,41 @@ theorem prepare_udp_eth_keeps_ready
     {st st' : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {step : tx.UdpEthStep}
     (h : tx.Stack.prepare_udp_eth udpMem st u = ok (step, st', u')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
-  unfold tx.Stack.prepare_udp_eth at h
-  obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  cases o with
-  | none => simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨hr, rfl⟩
-  | some _ =>
-    unfold tx.Stack.prepare_udp_eth_unit at h
-    obtain ⟨⟨sending, ip0⟩, hhdr, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
+  cases StackEffect.Tx.PrepareUdpEth.of_run h with
+  | idle _ => exact ⟨hr, rfl⟩
+  | @emit _ _ _ ip0 _ l _ _ _ hhdr hto _ _ =>
     have hip0 : ip0 = st.ip := ip_header_keeps_ip hhdr
     subst hip0
-    cases sending with
-    | Now _ =>
-      obtain ⟨⟨st_to, l⟩, hto, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨hld, hla⟩ := send_to_keeps_due hto
-      have hrL : LowerStackReady { st with link := l } :=
-        ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
-         by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
-      cases st_to with
-      | Now _ =>
-        pop h; pop h
-        split at h <;> (simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨ready_turn hrL, rfl⟩)
-      | Later =>
-        obtain ⟨⟨st1, _⟩, hdef, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨-, rfl, -⟩ := h
-        obtain ⟨hr1, hn1⟩ := prepare_udp_unresolved_eth_keeps_ready udpMem hdef (ready_turn hrL) le_rfl
-        exact ⟨hr1, hn1⟩
-      | Never _ =>
-        pop h; pop h
-        simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨ready_turn hrL, rfl⟩
-    | Later =>
-      obtain ⟨ip1, hw, h⟩ := Library.bind_ok_inv h
-      pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-      exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now hw]; exact hr.ipClock⟩, rfl⟩
-    | Never _ =>
-      pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨ready_turn hr, rfl⟩
+    obtain ⟨hld, hla⟩ := send_to_keeps_due hto
+    have hrL : LowerStackReady { st with link := l } :=
+      ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
+       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+    exact ⟨ready_turn hrL, rfl⟩
+  | @unresolved _ _ _ _ ip0 l _ _ hhdr hto hdef =>
+    have hip0 : ip0 = st.ip := ip_header_keeps_ip hhdr
+    subst hip0
+    obtain ⟨hld, hla⟩ := send_to_keeps_due hto
+    have hrL : LowerStackReady { st with link := l } :=
+      ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
+       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+    obtain ⟨hr1, hn1⟩ := prepare_udp_unresolved_eth_keeps_ready udpMem hdef.run (ready_turn hrL) le_rfl
+    exact ⟨hr1, hn1⟩
+  | @refused _ _ _ _ ip0 l _ _ _ hhdr hto _ _ =>
+    have hip0 : ip0 = st.ip := ip_header_keeps_ip hhdr
+    subst hip0
+    obtain ⟨hld, hla⟩ := send_to_keeps_due hto
+    have hrL : LowerStackReady { st with link := l } :=
+      ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
+       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+    exact ⟨ready_turn hrL, rfl⟩
+  | @later _ _ _ ip0 _ _ hhdr hw _ =>
+    have hip0 : ip0 = st.ip := ip_header_keeps_ip hhdr
+    subst hip0
+    exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now hw]; exact hr.ipClock⟩, rfl⟩
+  | @never _ _ _ ip0 _ _ hhdr _ =>
+    have hip0 : ip0 = st.ip := ip_header_keeps_ip hhdr
+    subst hip0
+    exact ⟨ready_turn hr, rfl⟩
 
 /-- `tx.Stack.emit_udp_ip` preserves `LowerStackReady` and `last_now`. -/
 theorem emit_udp_ip_keeps_ready
@@ -608,7 +586,7 @@ theorem udp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
       cases StackEffect.Tx.SendUdpIp.of_run hsend with
       | refused _ =>
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩)
-      | @sent _ _ st3 _ _ _ _ hemit _ =>
+      | sent _ hemit _ =>
         obtain ⟨hr2, hn2⟩ := emit_udp_ip_keeps_ready udp.fictionet_layer_udpmemoryMemoryInst hemit hr1
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr2, rfl, hn2.trans hn1⟩)
   | false =>
@@ -619,15 +597,10 @@ theorem udp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩
     | Emit _ =>
       obtain ⟨⟨_, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_udp_eth at hsend
-      obtain ⟨⟨obuf, _⟩, _, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -⟩ := hsend
+      cases StackEffect.Tx.SendUdpEth.of_run hsend with
+      | refused _ =>
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩)
-      | some _ =>
-        obtain ⟨⟨st3, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend; pop hsend; simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -⟩ := hsend
+      | sent _ hemit _ =>
         obtain ⟨hr2, hn2⟩ := emit_udp_eth_keeps_ready udp.fictionet_layer_udpmemoryMemoryInst hemit hr1
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr2, rfl, hn2.trans hn1⟩)
 
