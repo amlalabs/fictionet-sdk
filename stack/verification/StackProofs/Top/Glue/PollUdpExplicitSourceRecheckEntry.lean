@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpExplicitSourceUnchecked
+import UdpLayer.Lemmas.Sim.HostAddress
 
 /-! # Rechecking one UDP entry queued from a source its caller named
 
@@ -92,30 +93,8 @@ theorem explicit_host_source {occ : ExplicitUdpOccurrence} {c : Cfg}
     resolved occ.source c.s4 c.s6 = ok occ.source ∧
       (source_ok occ.source occ.remote c.s4 c.s6 = ok true ∨
         OtherAddr c.addrs occ.source occ.remote) := by
-  have hNz := explicit_address_nonzero occ.nonzero
-  have hFam := occ.sameFamily
-  revert hHost hNz hFam
-  cases occ.source with
-  | V4 a =>
-    intro hHost hNz hFam
-    refine ⟨by unfold resolved; simp [lift, hNz], ?_⟩
-    cases hRem : occ.remote with
-    | V6 _ => rw [hRem] at hFam; simp [same_family] at hFam
-    | V4 r =>
-      rcases (mem_hostAddressesOf_v4 c a).mp hHost with ⟨hs, hEq⟩ | hOther
-      · have hGroup := hOk.s4_not_group hs
-        exact Or.inl (by unfold source_ok; simp [lift, hs, hEq, hGroup])
-      · exact Or.inr hOther
-  | V6 a =>
-    intro hHost hNz hFam
-    refine ⟨by unfold resolved; simp [lift, hNz], ?_⟩
-    cases hRem : occ.remote with
-    | V4 _ => rw [hRem] at hFam; simp [same_family] at hFam
-    | V6 r =>
-      rcases (mem_hostAddressesOf_v6 c a).mp hHost with ⟨hs, hEq⟩ | hOther
-      · have hGroup := hOk.s6_not_group hs
-        exact Or.inl (by unfold source_ok; simp [lift, hs, hEq, hGroup])
-      · exact Or.inr hOther
+  obtain ⟨resolves, _, accepted⟩ := hostAddress_source hOk occ.sameFamily hHost
+  exact ⟨resolves, accepted⟩
 
 /-- An entry the native check holds, that fits, stands for its request: the
 request's source is a host address at `c`, where the check was made. -/
@@ -126,7 +105,7 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
     (hFits : fits_family m.remote m.len c.z4 c.z6 = ok true) :
     RetainedSendOf c ports boots pay m ps := by
   obtain ⟨hResolved, hAccepts⟩ := explicit_host_source hHost hOk
-  obtain ⟨A, facts⟩ := src_facts hOk hAccepts hResolved
+  obtain ⟨A, facts⟩ := src_facts hAccepts hResolved
   obtain ⟨hNamed, _⟩ := accepted_named_source_check hOk facts
   have hLen : m.len.val + 8 ≤ Udp.maxLength := by
     obtain ⟨b, hb, hbLen⟩ := fits_family_ok m.remote m.len c.z4 c.z6
@@ -165,7 +144,7 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
     rw [e.localEq]; exact req.reported
   have hAllowed' := hAllowed
   rw [req.reported, ← e.localEq] at hAllowed'
-  refine RetainedSendOf.of_sendOf hOk hSend ⟨hReported, ⟨_, _, ?_, hAllowed', ⟨rfl, rfl, rfl, rfl⟩⟩, ?_⟩
+  refine RetainedSendOf.of_sendOf hSend ⟨hReported, ⟨_, _, ?_, hAllowed', ⟨rfl, rfl, rfl, rfl⟩⟩, ?_⟩
   · exact AcceptedSendWitness.of_sendAllowed hReported hAllowed' req.options (fun _ => req.notEnded)
       (fun _ _ => by rw [e.localEq]; exact req.source)
   · refine Or.inr ⟨⟨occ.srcPort, .Held, 0#u8, occ.hop, occ.df⟩, .Held,

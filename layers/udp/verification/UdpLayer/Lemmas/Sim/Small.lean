@@ -61,17 +61,17 @@ theorem check_held_of_other (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
     (l r : fictionet_core.addresses.Address) (h : OtherAddr a l r) :
     UdpEffect.checkOf s4 s6 a l = SourceCheck.Held ∧ same_family l r = ok true := by
   rcases l with u | u <;> rcases r with y | y <;> simp only [OtherAddr] at h
-  · obtain ⟨h0, hm⟩ := h
+  · obtain ⟨h0, hng, hm⟩ := h
     refine ⟨?_, UdpEffect.same_family_spec _ _⟩
-    rcases hm with hm | ⟨hon, hng⟩
+    rcases hm with hm | hon
     · have hany := (UdpEffect.any_heldTest4_iff a.v4.val (core.num.U32.from_be_bytes u)).2 ⟨h0, hm⟩
-      simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
+      simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hng, hany]
     · simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hon, hng]
-  · obtain ⟨h0, hm⟩ := h
+  · obtain ⟨h0, hng, hm⟩ := h
     refine ⟨?_, UdpEffect.same_family_spec _ _⟩
-    rcases hm with hm | ⟨hon, hng⟩
+    rcases hm with hm | hon
     · have hany := (UdpEffect.any_heldTest6_iff a.v6.val (core.num.U128.from_be_bytes u)).2 ⟨h0, hm⟩
-      simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
+      simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hng, hany]
     · simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hon, hng]
 
 /-- The source check never answers the bootstrap mark. -/

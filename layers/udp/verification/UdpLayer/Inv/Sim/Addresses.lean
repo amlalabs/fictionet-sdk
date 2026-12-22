@@ -67,7 +67,7 @@ theorem Sim.any_ip_on {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : L
     Sim mem (c.withAddresses (anyIpOn c.addrs)) { s with addresses := ad } q ups n := by
   refine h.with_addresses reads h.config.cfg_ok.any_ip_on fun l r other => ?_
   cases l <;> cases r <;> simp only [OtherAddr] at other ⊢
-  all_goals exact ⟨other.1, other.2.imp_right fun ⟨_, unicast⟩ => ⟨trivial, unicast⟩⟩
+  all_goals exact ⟨other.1, other.2.1, .inr (by trivial)⟩
 
 /-- A state with `any_ip` on that stands for `rfc/udp`'s host: a layer the
 native constructor built, with `any_ip` then turned on in its copy. -/

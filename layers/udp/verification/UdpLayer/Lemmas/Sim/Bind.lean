@@ -196,6 +196,55 @@ theorem mem_hostAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
   rw [mem_hostAddressesOf, mem_listedAddressesOf_v6, Unicast]
   tauto
 
+/-- In a valid configuration none of them is a group address, `any_ip` on or
+off. -/
+theorem mem_hostAddressesOf_v4_unicast {c : Cfg} (hcfg : CfgOk c) (o : Std.Array U8 4#usize) :
+    toAddress (.V4 o) ∈ hostAddressesOf c ↔
+      (c.s4 ≠ 0#u32 ∧ core.num.U32.from_be_bytes o = c.s4) ∨
+      (core.num.U32.from_be_bytes o ≠ 0#u32 ∧ UdpEffect.isGroup4 (core.num.U32.from_be_bytes o) = false ∧
+        (core.num.U32.from_be_bytes o ∈ c.addrs.v4.val ∨ c.addrs.any_ip = true)) := by
+  have listed : core.num.U32.from_be_bytes o ∈ c.addrs.v4.val →
+      UdpEffect.isGroup4 (core.num.U32.from_be_bytes o) = false := fun h => by
+    have := (hcfg.addrs4 _ h).1
+    rw [UdpEffect.group4_eq] at this; exact Library.ok_inj this
+  rw [mem_hostAddressesOf_v4]
+  tauto
+
+/-- The same for IPv6. -/
+theorem mem_hostAddressesOf_v6_unicast {c : Cfg} (hcfg : CfgOk c) (o : Std.Array U8 16#usize) :
+    toAddress (.V6 o) ∈ hostAddressesOf c ↔
+      (c.s6 ≠ 0#u128 ∧ core.num.U128.from_be_bytes o = c.s6) ∨
+      (core.num.U128.from_be_bytes o ≠ 0#u128 ∧ UdpEffect.isGroup6 (core.num.U128.from_be_bytes o) = false ∧
+        (core.num.U128.from_be_bytes o ∈ c.addrs.v6.val ∨ c.addrs.any_ip = true)) := by
+  have listed : core.num.U128.from_be_bytes o ∈ c.addrs.v6.val →
+      UdpEffect.isGroup6 (core.num.U128.from_be_bytes o) = false := fun h => by
+    have := hcfg.addrs6_not_group _ h
+    rw [UdpEffect.group6_eq] at this; exact Library.ok_inj this
+  rw [mem_hostAddressesOf_v6]
+  tauto
+
+/-- What `holds` answers is membership in the host's addresses, with `any_ip` on
+or off. -/
+theorem holdsOf_iff_mem_hostAddressesOf {c : Cfg} (hcfg : CfgOk c) (a : fictionet_core.addresses.Address) :
+    UdpEffect.holdsOf c.s4 c.s6 c.addrs a = true ↔ toAddress a ∈ hostAddressesOf c := by
+  cases a with
+  | V4 o =>
+    have hg : c.s4 ≠ 0#u32 → UdpEffect.isGroup4 c.s4 = false := fun h => by
+      have := hcfg.s4_not_group h
+      rw [UdpEffect.group4_eq] at this; exact Library.ok_inj this
+    rw [mem_hostAddressesOf_v4_unicast hcfg]
+    simp only [UdpEffect.holdsOf, Bool.or_eq_true, UdpEffect.any_heldTest4_iff, Bool.and_eq_true,
+      bne_iff_ne, ne_eq, decide_eq_true_eq, Bool.not_eq_true]
+    tauto
+  | V6 o =>
+    have hg : c.s6 ≠ 0#u128 → UdpEffect.isGroup6 c.s6 = false := fun h => by
+      have := hcfg.s6_not_group h
+      rw [UdpEffect.group6_eq] at this; exact Library.ok_inj this
+    rw [mem_hostAddressesOf_v6_unicast hcfg]
+    simp only [UdpEffect.holdsOf, Bool.or_eq_true, UdpEffect.any_heldTest6_iff, Bool.and_eq_true,
+      bne_iff_ne, ne_eq, decide_eq_true_eq, Bool.not_eq_true]
+    tauto
+
 /-- `own` answers whether the address is one of the host's, as UDP's own copy
 of the addresses has them, with `any_ip` on in that copy or off. -/
 theorem own_spec
@@ -205,24 +254,7 @@ theorem own_spec
     ∃ b, Udp.own mem s a = ok b ∧
       (b = true ↔ toAddress a ∈ hostAddressesOf c) := by
   refine ⟨UdpEffect.holdsOf c.s4 c.s6 c.addrs a,
-    by rw [← hs4, ← hs6]; exact UdpEffect.own_eq mem s hA a, ?_⟩
-  cases a with
-  | V4 o =>
-    have hg : c.s4 ≠ 0#u32 → UdpEffect.isGroup4 c.s4 = false := fun h => by
-      have := hcfg.s4_not_group h
-      rw [UdpEffect.group4_eq] at this; exact Library.ok_inj this
-    rw [mem_hostAddressesOf_v4]
-    simp only [UdpEffect.holdsOf, Bool.or_eq_true, UdpEffect.any_heldTest4_iff, Bool.and_eq_true,
-      bne_iff_ne, ne_eq, decide_eq_true_eq, Bool.not_eq_true]
-    tauto
-  | V6 o =>
-    have hg : c.s6 ≠ 0#u128 → UdpEffect.isGroup6 c.s6 = false := fun h => by
-      have := hcfg.s6_not_group h
-      rw [UdpEffect.group6_eq] at this; exact Library.ok_inj this
-    rw [mem_hostAddressesOf_v6]
-    simp only [UdpEffect.holdsOf, Bool.or_eq_true, UdpEffect.any_heldTest6_iff, Bool.and_eq_true,
-      bne_iff_ne, ne_eq, decide_eq_true_eq, Bool.not_eq_true]
-    tauto
+    by rw [← hs4, ← hs6]; exact UdpEffect.own_eq mem s hA a, holdsOf_iff_mem_hostAddressesOf hcfg a⟩
 
 theorem overlaps_refl (p : Udp.Host.ReceivePort) : p.Overlaps p :=
   UdpClause.overlaps_iff.2

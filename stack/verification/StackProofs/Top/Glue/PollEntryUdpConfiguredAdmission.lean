@@ -488,7 +488,7 @@ theorem o7QueueSourcesCompatible_of_same_sources
     obtain ⟨m, _, hsend⟩ := forall₂_mem_right htx.sends p hpInG
     obtain ⟨ob, hob⟩ := hsend.outbound
     rcases hob.source with hcs | hbs | hrv
-    · obtain ⟨_, hsf⟩ := src_facts sim.config.cfg_ok (hcs.held.imp id And.left) hcs.resolved
+    · obtain ⟨_, hsf⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
       exact ⟨toAddress m.local, hsend.reported, Or.inr ⟨hHostsEq ▸ hsf.host, by rw [hSrcEq, hsend.source]⟩⟩
     · obtain ⟨a, hrep, hboot⟩ := boot_or_revoked_send_always_compatible hsend (Or.inl hbs)
       exact ⟨a, hrep, Or.inl hboot⟩

@@ -27,7 +27,7 @@ abbrev permitAfter (host : Udp.Host.State) (p : Udp.Host.ReceivePort) :
 
 /-- An entry revoked on `port` stands for its send after the bootstrap
 permission is given to `p` on that port, which did not hold it. -/
-theorem sendOf_revoke {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta} {t : Udp.Host.Taken}
+theorem sendOf_revoke {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken}
     {host : Udp.Host.State} {p : Udp.Host.ReceivePort} {port : U16}
     (hp : p.port = port.val) (hnot : host.bootstrap.contains p = false)
     (h : SendOf c pay m t) :
@@ -49,7 +49,7 @@ theorem sendOf_revoke {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta} {t :
       generalize o.check = sc at hsu
       cases sc <;> simp_all
     have hzero : (toAddress m.local).zero = false := by
-      obtain ⟨A, hsf⟩ := src_facts hcfg (hcs.held.imp id And.left) hcs.resolved
+      obtain ⟨A, hsf⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
       exact hsf.not_zero
     have hfz : Udp.Host.FromZero p.port t.req = false := by
       unfold Udp.Host.FromZero
@@ -112,14 +112,14 @@ theorem sendOf_revoke {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta} {t :
     rw [hkeep, Udp.Host.Taken.after_of_ended hend]
     exact h
 
-theorem forall₂_sendOf_revoke {c : Cfg} (hcfg : CfgOk c) {pay : List U8}
+theorem forall₂_sendOf_revoke {c : Cfg} {pay : List U8}
     {host : Udp.Host.State} {p : Udp.Host.ReceivePort} {port : U16}
     (hp : p.port = port.val) (hnot : host.bootstrap.contains p = false) :
     ∀ {es : List Meta} {g : List Udp.Host.Taken}, List.Forall₂ (SendOf c pay) es g →
       List.Forall₂ (SendOf c pay) (es.map (revokeMeta port)) (g.map (permitAfter host p))
   | [], [], .nil => .nil
   | _ :: _, _ :: _, .cons h1 h2 =>
-    .cons (sendOf_revoke hcfg hp hnot h1) (forall₂_sendOf_revoke hcfg hp hnot h2)
+    .cons (sendOf_revoke hp hnot h1) (forall₂_sendOf_revoke hp hnot h2)
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
@@ -192,7 +192,7 @@ after the permission. -/
 theorem rows_revoke
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim mem c s q ups n) {port : U16} {p : Udp.Host.ReceivePort}
+    {port : U16} {p : Udp.Host.ReceivePort}
     (hp : p.port = port.val) (hnot : q.host.bootstrap.contains p = false)
     {t' : R} (hout : UdpEffect.RevokeRowsOut mem port n 0#usize s.rows t')
     {g : Nat → List Udp.Host.Taken} (rows : RowsWithSends mem c s q ups n g) :
@@ -217,7 +217,7 @@ theorem rows_revoke
         rx := RxQueue.socket r0.rx rfl rfl rfl rfl
         tx := ⟨_, met', pay, { htq with
           view := hro.view
-          sends := forall₂_sendOf_revoke hs.config.cfg_ok hp hnot htq.sends }⟩ }
+          sends := forall₂_sendOf_revoke hp hnot htq.sends }⟩ }
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok none at hsk
     cases hout.revoked i (Nat.zero_le _) hi with
     | empty before _ =>
@@ -267,7 +267,7 @@ theorem sim_revoke
     rw [ei.portOfSock, ej.portOfSock]
     exact hs.apart i j si0 sj0 hi hj hsi0 hsj0 (by rw [← ei.port]; exact hpi)
       (by rw [← ej.port]; exact hpj) hij
-  case rows => exact ⟨fun i => (g i).map (permitAfter q.host p), rows_revoke hM hs hp hnot hout rows⟩
+  case rows => exact ⟨fun i => (g i).map (permitAfter q.host p), rows_revoke hM hp hnot hout rows⟩
   case boot => exact boot_congr hs.boot rfl hout.fw hout.bw
 
 end UdpLayerSim

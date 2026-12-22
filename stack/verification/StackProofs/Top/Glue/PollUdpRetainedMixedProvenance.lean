@@ -588,7 +588,7 @@ theorem retainedTableAccepted_of_checkSourcesReceipt
     intro hNz
     obtain ⟨oOld, hoOld⟩ := ent.histSend.outbound
     rcases hoOld.source with hcs | hbs | hrv
-    · obtain ⟨_, hSF⟩ := src_facts hOkOld (hcs.held.imp id And.left) hcs.resolved
+    · obtain ⟨_, hSF⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
       rw [ent.localEq]
       exact (accepted_named_source_check hOkOld hSF).1
     · rw [ent.localEq, hbs.zero] at hNz; cases hNz

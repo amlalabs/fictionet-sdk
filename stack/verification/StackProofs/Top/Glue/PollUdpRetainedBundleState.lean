@@ -542,7 +542,7 @@ theorem RetainedUdpBundleState.of_configuredStable {mem : memory.Memory UM U P R
         have hSendK : SendOf (cfgWithLive c₀ q.live) pay.val (es[k]'hk1) ((pendingAtRow i tagged)[k]'hk2).taken := by
           have := (List.forall₂_iff_get.mp hTx.sends).2 k hk1 (by simpa [List.length_map] using hk2)
           simpa using this
-        exact RetainedSendOf.of_sendOf hSim.config.cfg_ok hSendK (hAcc2 k hk1 hk2)
+        exact RetainedSendOf.of_sendOf hSendK (hAcc2 k hk1 hk2)
       tailsReady := st.body.tailsReady, tagPresent := st.body.tagPresent, emptyReady := st.body.emptyReady }
 
 /-- Constructor witness from actual `Udp.new`: establishes

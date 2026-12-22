@@ -16,28 +16,6 @@ set_option autoImplicit false
 
 namespace UdpLayerSim
 
-/-- What `holds` answers is membership in the host's addresses, with `any_ip` on
-or off. -/
-theorem holdsOf_iff_mem_hostAddressesOf {c : Cfg} (hcfg : CfgOk c) (a : fictionet_core.addresses.Address) :
-    UdpEffect.holdsOf c.s4 c.s6 c.addrs a = true ↔ toAddress a ∈ hostAddressesOf c := by
-  cases a with
-  | V4 o =>
-    have hg : c.s4 ≠ 0#u32 → UdpEffect.isGroup4 c.s4 = false := fun h => by
-      have := hcfg.s4_not_group h
-      rw [UdpEffect.group4_eq] at this; exact Library.ok_inj this
-    rw [mem_hostAddressesOf_v4]
-    simp only [UdpEffect.holdsOf, Bool.or_eq_true, UdpEffect.any_heldTest4_iff, Bool.and_eq_true,
-      bne_iff_ne, ne_eq, decide_eq_true_eq, Bool.not_eq_true]
-    tauto
-  | V6 o =>
-    have hg : c.s6 ≠ 0#u128 → UdpEffect.isGroup6 c.s6 = false := fun h => by
-      have := hcfg.s6_not_group h
-      rw [UdpEffect.group6_eq] at this; exact Library.ok_inj this
-    rw [mem_hostAddressesOf_v6]
-    simp only [UdpEffect.holdsOf, Bool.or_eq_true, UdpEffect.any_heldTest6_iff, Bool.and_eq_true,
-      bne_iff_ne, ne_eq, decide_eq_true_eq, Bool.not_eq_true]
-    tauto
-
 /-- The host's addresses depend on the two sources and the address lists only. -/
 theorem hostAddressesOf_congr {c c' : Cfg} (s4 : c'.s4 = c.s4) (s6 : c'.s6 = c.s6) (addrs : c'.addrs = c.addrs) :
     hostAddressesOf c' = hostAddressesOf c := by
@@ -86,7 +64,7 @@ theorem hostAddress_source {c : Cfg} (ok_ : CfgOk c) {l r : fictionet_core.addre
         · exact h
       refine ⟨UdpEffect.resolved_specified4 _ _ nonzero,
         by simp only [UdpEffect.checkOf, UdpEffect.checkHeld, nonzero, ↓reduceIte, holds],
-        (mem_hostAddressesOf_v4 c u).mp held |>.imp_left fun ⟨h, e⟩ => ?_⟩
+        (mem_hostAddressesOf_v4_unicast ok_ u).mp held |>.imp_left fun ⟨h, e⟩ => ?_⟩
       obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v4 u v c.s4 c.s6
       rw [run, passes.2 ⟨h, ok_.s4_not_group h, Or.inr e⟩]
   | V6 u =>
@@ -100,7 +78,7 @@ theorem hostAddress_source {c : Cfg} (ok_ : CfgOk c) {l r : fictionet_core.addre
         · exact h
       refine ⟨UdpEffect.resolved_specified6 _ _ nonzero,
         by simp only [UdpEffect.checkOf, UdpEffect.checkHeld, nonzero, ↓reduceIte, holds],
-        (mem_hostAddressesOf_v6 c u).mp held |>.imp_left fun ⟨h, e⟩ => ?_⟩
+        (mem_hostAddressesOf_v6_unicast ok_ u).mp held |>.imp_left fun ⟨h, e⟩ => ?_⟩
       obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v6 u v c.s4 c.s6
       rw [run, passes.2 ⟨h, ok_.s6_not_group h, Or.inr e⟩]
 

@@ -375,7 +375,7 @@ theorem permit_sim
         · rw [hAeq]; exact sim_revoke hM hs hpp hnot hout
         · intro g' rows'
           rw [hAeq]
-          exact rows_revoke hM hs hpp hnot hout rows'
+          exact rows_revoke hM hpp hnot hout rows'
   have hsame := prep.same_socket
   have hs1 := prep.sim
   set qm : Udp.Host.Run := { q with sending := q.sending.map A } with hqm

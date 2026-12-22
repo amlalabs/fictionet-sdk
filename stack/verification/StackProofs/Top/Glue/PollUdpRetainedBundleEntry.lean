@@ -103,7 +103,6 @@ structure RetainedSendOf (c : Cfg) (ports boots : List Udp.Host.ReceivePort)
 `RetainedSendOf` at the same configuration. -/
 theorem RetainedSendOf.of_sendOf {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend}
-    (hOk : CfgOk c)
     (hSend : SendOf c pay m ps.taken)
     (hAcc : RetainedAcceptedEntry c ports boots m ps) :
     RetainedSendOf c ports boots pay m ps := by
@@ -125,7 +124,7 @@ theorem RetainedSendOf.of_sendOf {c : Cfg} {ports boots : List Udp.Host.ReceiveP
         toAddress m.local ∉ hostAddressesOf c ∧
         UdpEffect.checkOf c.s4 c.s6 c.addrs m.local = .Unchecked) := by
     rcases ho.source with hcs | hbs | hrv
-    · obtain ⟨_, hSF⟩ := src_facts hOk (hcs.held.imp id And.left) hcs.resolved
+    · obtain ⟨_, hSF⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
       rcases hAcc.origin with ⟨_, hUR, _, _, _⟩ | ⟨_, sc0, hTag, hNz, _, _⟩
       · rcases hUR with hU | hR
         · exact absurd (Entry.Outbound.inj (ho.entry.symm.trans hU)).2.1 hcs.specified

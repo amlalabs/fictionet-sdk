@@ -74,7 +74,7 @@ private theorem check_sources_loop_retained_receipt {mem : memory.Memory UM U P 
     (hRowsLaw : RowsLawful (uRowsRet mem)) (hRows : RowsOk (uRowsRet mem))
     {cOld cNew : Cfg} {n : Usize} {q : Udp.Host.RunWithResolution} {ups : List Up'}
     {tagged : List (Usize × Udp.Host.PendingSend)} (base : UdpState)
-    (hOkOld : CfgOk cOld) (hOkNew : CfgOk cNew)
+    (hOkNew : CfgOk cNew)
     (hCap : cNew.cap = cOld.cap) (hEph : cNew.ephemeralKey = cOld.ephemeralKey)
     (hSlots : cNew.slotCount = cOld.slotCount) (hBoot : cNew.boot = cOld.boot)
     (hZ4Eq : cNew.z4 = cOld.z4) (hZ6Eq : cNew.z6 = cOld.z6)
@@ -182,7 +182,7 @@ private theorem check_sources_loop_retained_receipt {mem : memory.Memory UM U P 
         obtain ⟨sock', hck, hupd⟩ := Library.bind_ok_inv hupd; cases Library.ok_inj hupd
         obtain ⟨_, _, hread, hmut⟩ := hRowsLaw.1 t i; cases (Library.ok_pair_inj (hmut.symm.trans hrm)).1
         have hRowI := hTodoSome i sock hlt (le_refl _) hread
-        obtain ⟨sockSim, hckSim, hrc⟩ := socket_check_source_retained_row hM hOkOld hOkNew hCap hBoot hRowI base.addresses hReads
+        obtain ⟨sockSim, hckSim, hrc⟩ := socket_check_source_retained_row hM hOkNew hCap hBoot hRowI base.addresses hReads
         obtain rfl := Library.ok_inj (hck.symm.trans hckSim)
         have hwrit := hRows.law.write t i sock back hrm sock'
         have hpo : portOfSock sock' = portOfSock sock := by simp [portOfSock, hrc.port, hrc.address, hrc.remote]
@@ -319,7 +319,7 @@ theorem udp_check_sources_retained_readback
         rw [← hjv, filterMap_row_eq_pendingAtRow, hCan j])
     rw [hEqList]; exact rowView.2.2
   have hLoopRec := check_sources_loop_retained_receipt hM' hRows rows base
-    body.sim.config.cfg_ok (hCNewEq ▸ p.targetOk)
+    (hCNewEq ▸ p.targetOk)
     (by rw [hCNewEq]) (by rw [hCNewEq]) (by rw [hCNewEq]) (by rw [hCNewEq])
     (by rw [hCNewEq]) (by rw [hCNewEq])
     rfl (by dsimp only [base]; rw [p.src6Eq, hCNewEq])

@@ -89,7 +89,7 @@ theorem send_from_own_copy
     | nil => simp at entry
     | cons first tail => exact ⟨tail, by simpa using entry⟩
   obtain ⟨taken, -, queued, -, -⟩ := List.forall₂_cons_left_iff.1 queue.sends
-  obtain ⟨A, read⟩ := sendOf_source sim.config.cfg_ok
+  obtain ⟨A, read⟩ := sendOf_source
     (sendFactsOf c q.host.ports q.host.bootstrap taken.req) rfl (rep := taken.source) (ended := taken.ended) queued
   obtain ⟨parts, outbound⟩ := queued.outbound
   have asked : hd.requested.source = source ∧ hd.requested.destination = m.remote ∧

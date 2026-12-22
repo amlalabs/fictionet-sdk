@@ -74,7 +74,7 @@ permission (`f.bootstrap`): one of the host's addresses, valid and not an
 initialization send; or 0.0.0.0 under the permission while its port's
 binding holds it, valid as an initialization send; or 0.0.0.0 once its
 port's binding no longer holds it, refused `SourceNotLocal`. -/
-theorem sendOf_source {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta}
+theorem sendOf_source {c : Cfg} {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool} (f : Udp.Host.SendFacts)
     (hhost : f.hostAddresses = hostAddressesOf c) (hsend : SendOf c pay m ⟨req, rep, ended⟩) :
     ∃ A, SourceRead c f m req A := by
@@ -91,7 +91,7 @@ theorem sendOf_source {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta}
     have hsr := hcs.not_revoked
     have hres := hcs.resolved
     have hsok := hcs.held
-    obtain ⟨A, hsf⟩ := src_facts hcfg (hsok.imp id And.left) hres
+    obtain ⟨A, hsf⟩ := src_facts (hsok.imp id And.left) hres
     have hA := hsf.same_ip
     have hmem := hsf.host
     have hgrp := hsf.not_group

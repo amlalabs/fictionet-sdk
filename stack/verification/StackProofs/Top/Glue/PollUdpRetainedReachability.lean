@@ -359,7 +359,6 @@ theorem noDriftOrLost_of_same_sources
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (rec : RetainedCheckSourcesReceipt mem cOld cNew s s' q ups n tagged)
-    (hOkOld : CfgOk cOld)
     (hS4 : cNew.s4 = cOld.s4) (hS6 : cNew.s6 = cOld.s6) (hAddrs : cNew.addrs = cOld.addrs) :
     NoDriftOrLostOnReceipt rec ∧
     QueueSourcesCompatible cNew q.udp ∧
@@ -376,7 +375,7 @@ theorem noDriftOrLost_of_same_sources
     rintro ⟨_, _, hNz, hAbs⟩
     obtain ⟨o, ho⟩ := ent.histSend.outbound
     rcases ho.source with hcs | hbs | hrv
-    · obtain ⟨_, hsf⟩ := src_facts hOkOld (hcs.held.imp id And.left) hcs.resolved
+    · obtain ⟨_, hsf⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
       rw [hHostsEq, ent.localEq] at hAbs
       exact hAbs hsf.host
     · rw [ent.localEq, hbs.zero] at hNz; cases hNz

@@ -110,7 +110,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
         rcases hSO with hHO | hSOk
         · simp [hEnt2, hW, checkedOf] at hHO
         · rw [config.source4, config.source6] at hSOk hRes
-          obtain ⟨_, source⟩ := src_facts config.cfg_ok (Or.inl hSOk)
+          obtain ⟨_, source⟩ := src_facts (Or.inl hSOk)
             (resolved_of_nonzero m.local c.s4 c.s6 hNz)
           exact hAbs source.host
     · rw [hEnt] at hBootT; cases hC : o.check <;> simp [hC, bootOf] at hBootT ⊢
@@ -127,7 +127,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
       refine ⟨portOfSock sj, (boot.ports _).2 ⟨j, sj,
         ⟨hat.below, hat.row, (by rw [hat.port_eq]; exact hat.port_ne), hat.acquiring, hcb⟩, rfl⟩, ?_⟩
       simp [portOfSock, hat.port_eq, ho.entry, portOfEntry, ho.src_port]
-  exact ⟨hEndF, sendable_ipSend config.size4_max config.size6_max config.cfg_ok hfam hadd hrq
+  exact ⟨hEndF, sendable_ipSend config.size4_max config.size6_max hfam hadd hrq
     hSendComm hBounds hCase'⟩
 
 end UdpPreparedSendable

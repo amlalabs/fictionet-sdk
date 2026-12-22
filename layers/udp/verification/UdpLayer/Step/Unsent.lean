@@ -102,7 +102,7 @@ theorem unsent_sim_from_rows
     · exact Or.inr { init := h1, source := h2, unspec := unspecOf_of_bootOf_eq h3,
                      permitted := bootstrap_of_bootsNow hs h4 h5 hsendOf _ }
   obtain ⟨A, sp, hsd⟩ :=
-    sendable_ipSend (st := q.host) hz4 hz6 hs.config.cfg_ok hfam hadd hrq hsendOf hfit hcase'
+    sendable_ipSend (st := q.host) hz4 hz6 hfam hadd hrq hsendOf hfit hcase'
   have hmk := hsd.sends
   set outBytes : Udp.Bytes := Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
     (Udp.transmittedChecksum (Udp.computedChecksum A

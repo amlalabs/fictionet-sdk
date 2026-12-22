@@ -29,21 +29,21 @@ def holds
   | fictionet_core.addresses.Address.V4 o =>
     let n ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes o))
     let b ← group4 source4
+    let b1 ← group4 n
     let s ← _root_.Counted.storage (memoryAddressListInst.ipv4 addresses)
-    let b1 ← held4 s n
-    let b2 ← _root_.Counted.storage (memoryAddressListInst.any_ip addresses)
-    let b3 ← group4 n
-    _root_.Counted.C.pure (((((source4 != 0#u32) && (¬ b)) && (n = source4)) || b1) || ((b2 && (n
-      != 0#u32)) && (¬ b3)))
+    let b2 ← held4 s n
+    let b3 ← _root_.Counted.storage (memoryAddressListInst.any_ip addresses)
+    _root_.Counted.C.pure (((((source4 != 0#u32) && (¬ b)) && (n = source4)) || ((¬ b1) && b2))
+      || ((b3 && (n != 0#u32)) && (¬ b1)))
   | fictionet_core.addresses.Address.V6 o =>
     let n ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes o))
     let b ← group6 source6
+    let b1 ← group6 n
     let s ← _root_.Counted.storage (memoryAddressListInst.ipv6 addresses)
-    let b1 ← held6 s n
-    let b2 ← _root_.Counted.storage (memoryAddressListInst.any_ip addresses)
-    let b3 ← group6 n
-    _root_.Counted.C.pure (((((source6 != 0#u128) && (¬ b)) && (n = source6)) || b1) || ((b2 &&
-      (n != 0#u128)) && (¬ b3)))
+    let b2 ← held6 s n
+    let b3 ← _root_.Counted.storage (memoryAddressListInst.any_ip addresses)
+    _root_.Counted.C.pure (((((source6 != 0#u128) && (¬ b)) && (n = source6)) || ((¬ b1) && b2))
+      || ((b3 && (n != 0#u128)) && (¬ b1)))
 
 theorem holds.up
   {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)

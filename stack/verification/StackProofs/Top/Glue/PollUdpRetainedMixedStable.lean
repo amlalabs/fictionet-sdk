@@ -168,7 +168,7 @@ theorem retainedTableAccepted_of_configuredStable
   obtain ⟨o, ho⟩ := hSendK.outbound
   have hOk := st.body.sim.config.cfg_ok
   rcases ho.source with hcs | hbs | hrv
-  · obtain ⟨_, hSF⟩ := src_facts hOk (hcs.held.imp id And.left) hcs.resolved
+  · obtain ⟨_, hSF⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
     have hNz := hSF.not_zero
     have hScHeld : o.check = .Held := by
       rcases hTags j sock es met pay hj hRow hTx.view m (List.getElem_mem hk1) o ho.entry with hU | hR | hH

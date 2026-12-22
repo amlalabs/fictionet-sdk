@@ -289,7 +289,7 @@ theorem choose_source_spec
             cases hdst : req.destination with
             | V6 _ => simp [toAddress, Udp.Host.Address.sameFamily, Udp.Host.Address.isV4, hdst] at hsfv
             | V4 _ =>
-              rcases (mem_hostAddressesOf_v4 c o).1 hmem with ⟨hc4, hu⟩ | hoth
+              rcases (mem_hostAddressesOf_v4_unicast hcfg o).1 hmem with ⟨hc4, hu⟩ | hoth
               · left
                 have hg0 := hcfg.s4_not_group hc4
                 obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v4 o _ c.s4 c.s6
@@ -299,7 +299,7 @@ theorem choose_source_spec
             cases hdst : req.destination with
             | V4 _ => simp [toAddress, Udp.Host.Address.sameFamily, Udp.Host.Address.isV4, hdst] at hsfv
             | V6 _ =>
-              rcases (mem_hostAddressesOf_v6 c o).1 hmem with ⟨hc6, hu⟩ | hoth
+              rcases (mem_hostAddressesOf_v6_unicast hcfg o).1 hmem with ⟨hc6, hu⟩ | hoth
               · left
                 have hg0 := hcfg.s6_not_group hc6
                 obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v6 o _ c.s4 c.s6
@@ -334,7 +334,7 @@ structure SourceFacts (c : Cfg) (loc dst : fictionet_core.addresses.Address) (A 
 /-- A source `sendable` accepts (the interface's, `source_ok`, or another of
 the host's addresses, `OtherAddr`), as `resolved` leaves it: of the remote's
 family, one of the host's addresses, not a group address, not zero. -/
-theorem src_facts {c : Cfg} (hcfg : CfgOk c)
+theorem src_facts {c : Cfg}
     {loc dst : fictionet_core.addresses.Address}
     (hsrc : source_ok loc dst c.s4 c.s6 = ok true ∨ OtherAddr c.addrs loc dst)
     (hres : resolved loc c.s4 c.s6 = ok loc) :
@@ -349,7 +349,7 @@ theorem src_facts {c : Cfg} (hcfg : CfgOk c)
     | V6 u =>
       rw [hml] at hnum; obtain ⟨hu, hs60⟩ := hnum
       exact (mem_hostAddressesOf_v6 c u).2 (Or.inl ⟨hs60, hu⟩)
-  · have hof := other_facts loc dst c.s4 c.s6 c.addrs hoth hcfg.addrs4 hcfg.addrs6_not_group loc hres
+  · have hof := other_facts loc dst c.s4 c.s6 c.addrs hoth loc hres
     obtain ⟨A, hA⟩ := hof.same_ip
     have hmem := hof.held
     have hgrp := hof.not_group

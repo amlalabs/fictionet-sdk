@@ -21,7 +21,7 @@ private abbrev uRowsCheck (mem : memory.Memory UM U P Rows Addr) := mem.fictione
 abbrev StrictRechecked := UdpQueue.QueueRechecked
 
 private theorem sendOf_of_strictRechecked {cOld cNew : Cfg} {pay : List U8} {m m' : Meta} {p : Udp.Host.Taken}
-    (hOkOld : CfgOk cOld) (hOkNew : CfgOk cNew) (hBoot : cNew.boot = cOld.boot)
+    (hOkNew : CfgOk cNew) (hBoot : cNew.boot = cOld.boot)
     (hRec : StrictRechecked cNew.s4 cNew.s6 cNew.addrs m m') (hSend : SendOf cOld pay m p)
     (hCompat : ∃ a, p.source = some a ∧
       ((p.req.source = some a ∧ a.isV4 = true ∧ a.zero = true) ∨
@@ -46,7 +46,7 @@ private theorem sendOf_of_strictRechecked {cOld cNew : Cfg} {pay : List U8} {m m
       · revert h5; unfold source_ok; rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
       · exact (check_held_of_other cOld.s4 cOld.s6 cOld.addrs m.local m.remote hoth).2
     have hNotZero : (toAddress m.local).zero = false := by
-      obtain ⟨_, hsfOld⟩ := src_facts hOkOld (hcs.held.imp id And.left) hcs.resolved
+      obtain ⟨_, hsfOld⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
       exact hsfOld.not_zero
     obtain ⟨a, hRep, hCase⟩ := hCompat
     have haEq : a = toAddress m.local := Option.some.inj (hRep.symm.trans hSend.reported); subst haEq
@@ -102,7 +102,7 @@ private theorem sendOf_of_strictRechecked {cOld cNew : Cfg} {pay : List U8} {m m
 
 private theorem check_source_row_reconfig {mem : memory.Memory UM U P Rows Addr}
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
-    {cOld cNew : Cfg} (hOkOld : CfgOk cOld) (hOkNew : CfgOk cNew)
+    {cOld cNew : Cfg} (hOkNew : CfgOk cNew)
     (hCap : cNew.cap = cOld.cap) (hBoot : cNew.boot = cOld.boot)
     (s : Socket U P) {g : List Udp.Host.Taken}
     (htx : ∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst cOld s.tx g es met pay)
@@ -169,7 +169,7 @@ private theorem check_source_row_reconfig {mem : memory.Memory UM U P Rows Addr}
         List.Forall₂ (SendOf cNew pay.val) ys ps
       | .nil, .nil, _ => .nil
       | .cons h1 h2, .cons h3 h4, hC =>
-          .cons (sendOf_of_strictRechecked hOkOld hOkNew hBoot h1 h3 (hC _ List.mem_cons_self))
+          .cons (sendOf_of_strictRechecked hOkNew hBoot h1 h3 (hC _ List.mem_cons_self))
             (go h2 h4 (fun x hx => hC x (List.mem_cons_of_mem _ hx)))
     exact go hStrict ht.sends hCompat
   have hTx' : ∃ es' met' pay', TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -305,7 +305,7 @@ theorem check_sources_loop_reconfig_body {mem : memory.Memory UM U P Rows Addr}
           split at heEq
           · cases Option.some.inj heEq; exact List.mem_map.mpr ⟨e, heMem, rfl⟩
           · cases heEq
-        obtain ⟨sockSim, hckSim, hcs⟩ := check_source_row_reconfig hM hOkOld hOkNew hCap hBoot sock hRowI.tx base.addresses hReads hCompatRow
+        obtain ⟨sockSim, hckSim, hcs⟩ := check_source_row_reconfig hM hOkNew hCap hBoot sock hRowI.tx base.addresses hReads hCompatRow
         obtain rfl := Library.ok_inj (hck.symm.trans hckSim)
         have hwrit := hRows.law.write t i sock back hrm sock'
         have hpo : portOfSock sock' = portOfSock sock := by simp [portOfSock, hcs.port, hcs.address, hcs.remote]

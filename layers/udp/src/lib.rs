@@ -1200,13 +1200,13 @@ pub fn holds(source4: u32, source6: u128, addresses: &impl AddressList, a: &Addr
         Address::V4(o) => {
             let n = u32::from_be_bytes(o);
             ((source4 != 0) & !group4(source4) & (n == source4))
-                | held4(addresses.ipv4(), n)
+                | (!group4(n) & held4(addresses.ipv4(), n))
                 | (addresses.any_ip() & (n != 0) & !group4(n))
         }
         Address::V6(o) => {
             let n = u128::from_be_bytes(o);
             ((source6 != 0) & !group6(source6) & (n == source6))
-                | held6(addresses.ipv6(), n)
+                | (!group6(n) & held6(addresses.ipv6(), n))
                 | (addresses.any_ip() & (n != 0) & !group6(n))
         }
     }

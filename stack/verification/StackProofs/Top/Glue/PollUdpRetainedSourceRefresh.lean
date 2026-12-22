@@ -157,12 +157,11 @@ theorem RetainedRefreshPreservation.toConfiguredRel_of_same_sources
     {q : RunWithConfig} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
     (pres : RetainedRefreshPreservation mem c₀ facts₀ cOld lvNew s s'
       (l.map RetainedUdpEvent.configured) h q n tagged)
-    (hOkOld : CfgOk cOld)
     (hS4 : lvNew.s4 = cOld.s4) (hS6 : lvNew.s6 = cOld.s6) (hAddrs : lvNew.addrs = cOld.addrs)
     (hNotUnfit : s'.send_error = none ∨ s'.send_error_at ≠ UNFIT) :
     UdpConfiguredRel mem c₀ facts₀ n s' (l ++ [.configure lvNew]) h { q with live := some lvNew } tagged ∧
     UdpSizeNormalBody mem (cfgWithLive c₀ (some lvNew)) s' q.res (ups (projectUdpHistory h)) n tagged := by
-  have hNo := (noDriftOrLost_of_same_sources pres.receipt hOkOld hS4 hS6 hAddrs).1
+  have hNo := (noDriftOrLost_of_same_sources pres.receipt hS4 hS6 hAddrs).1
   exact pres.toConfiguredRel_of_noDriftOrLost hNo hNotUnfit
 
 /-- Exact readback of `(udpLayer mem).unblocked` on any
@@ -390,12 +389,7 @@ theorem RetainedSyncSlowRefresh.toConfiguredStable_of_same_sources
       (l ++ d.drainEvents ++ [.configure d.lvFinal])
       (h ++ pullHistoryOfReports d.reports) ∧
     ss'.udp.udp.send_error = none := by
-  have hOkOld : CfgOk (cfgWithLive c₀ d.qDrained.live) := by
-    obtain ⟨_, _, _, _, hMode⟩ := ref.pendDrained
-    cases hMode with
-    | normal _ b => exact b.sim.config.cfg_ok
-    | unfit _ _ _ _ _ _ b => exact b.sim.config.cfg_ok
-  have hNo := (noDriftOrLost_of_same_sources ref.pres.receipt hOkOld hS4 hS6 hAddrs).1
+  have hNo := (noDriftOrLost_of_same_sources ref.pres.receipt hS4 hS6 hAddrs).1
   exact ref.toConfiguredStable_of_noDriftOrLost storage hNo
 
 /-- Direct `StagedUdpSyncBatchStepWhenSocket` constructor from the retained

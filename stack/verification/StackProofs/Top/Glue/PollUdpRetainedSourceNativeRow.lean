@@ -227,7 +227,7 @@ structure RetainedRowReceipt (mem : memory.Memory UM U P Rows Addr)
 `SendOf cOld` without assuming `QueueSourcesCompatible` at `cNew`. -/
 theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
     {m m' : Meta} {ps : Udp.Host.PendingSend}
-    (hOkOld : CfgOk cOld) (hOkNew : CfgOk cNew) (hBoot : cNew.boot = cOld.boot)
+    (hOkNew : CfgOk cNew) (hBoot : cNew.boot = cOld.boot)
     (hRec : StrictRechecked cNew.s4 cNew.s6 cNew.addrs m m')
     (hSend : SendOf cOld pay m ps.taken) :
     RetainedSendEntry cOld cNew pay m m' ps := by
@@ -257,7 +257,7 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
       · revert h5; unfold source_ok
         rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
       · exact (check_held_of_other cOld.s4 cOld.s6 cOld.addrs m.local m.remote hoth).2
-    obtain ⟨_, hSF⟩ := src_facts hOkOld (hcs.held.imp id And.left) hcs.resolved
+    obtain ⟨_, hSF⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
     have hNotZero : (toAddress m.local).zero = false := hSF.not_zero
     have hNotEnded : ps.taken.ended = false := by
       rw [hSend.ended]; exact (revokedEntry_false ho.entry hcs.not_revoked).symm
@@ -345,7 +345,7 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
 and pointwise `RetainedSendStatus`) without `QueueSourcesCompatible`. -/
 theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
-    {cOld cNew : Cfg} (hOkOld : CfgOk cOld) (hOkNew : CfgOk cNew)
+    {cOld cNew : Cfg} (hOkNew : CfgOk cNew)
     (hCap : cNew.cap = cOld.cap) (hBoot : cNew.boot = cOld.boot)
     {q : Udp.Host.Run} {ups : List Up'} {j : Usize}
     {sock : Socket U P} {pending : List Udp.Host.PendingSend}
@@ -406,7 +406,7 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
       simpa using hGet
     have hRecK : StrictRechecked cNew.s4 cNew.s6 cNew.addrs es[k] es'[k] := by
       simpa only [es', List.getElem_ofFn] using hgRec k hk1
-    exact retainedSendEntry_of_strictRechecked hOkOld hOkNew hBoot hRecK hSendK
+    exact retainedSendEntry_of_strictRechecked hOkNew hBoot hRecK hSendK
   obtain ⟨esR, metR, payR, hrq⟩ := hRow.rx
   have buildReceipt : ∀ (sOut : Socket U P),
       sOut.port = sock.port → sOut.address = sock.address → sOut.remote = sock.remote →

@@ -326,7 +326,11 @@ theorem send_rfc_core
           rcases hsrcs at' s met m hatn hs0 hne hmet hmm with h1 | h1 | h1
           · rw [hu] at h1; cases h1
           · exact Or.inl h1
-          · exact Or.inr ((otherAddr_any_ip_off rfl _ _).2 (by revert h1; cases m.local <;> cases m.remote <;> exact id))
+          · refine Or.inr ((otherAddr_any_ip_off rfl _ _).2 ?_)
+            revert h1
+            cases m.local <;> cases m.remote <;> first | exact id | rintro ⟨h0, hm⟩
+            · exact ⟨h0, Library.ok_inj ((UdpEffect.group4_eq _).symm.trans (hg4 _ hm).1), hm⟩
+            · exact ⟨h0, Library.ok_inj ((UdpEffect.group6_eq _).symm.trans (hg6 _ hm)), hm⟩
         have hbo : Udp.boots ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
             { self1 with chosen := core.num.Usize.MAX } m = ok false :=
           UdpLayerSim.boots_false_of _ _ m hus
@@ -341,7 +345,7 @@ theorem send_rfc_core
             · rw [hostAddr_eq] at hmem ⊢
               exact Or.inl ⟨hmem, hgrp, hzero⟩
           · have hof := other_facts m.local m.remote self.source4
-              self.source6 ad hoth hg4 hg6 addrR haddrR
+              self.source6 ad hoth addrR haddrR
             obtain ⟨AD, hA⟩ := hof.same_ip
             have hmem := hof.held
             have hgrp := hof.not_group

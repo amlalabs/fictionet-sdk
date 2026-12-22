@@ -295,7 +295,7 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
                 rcases hSrcOr with hHO | hSO
                 · simp [hEnt0, hW, checkedOf] at hHO
                 · rw [hss.body.config.source4, hss.body.config.source6] at hSO
-                  obtain ⟨_, source⟩ := src_facts hss.body.config.cfg_ok (Or.inl hSO)
+                  obtain ⟨_, source⟩ := src_facts (Or.inl hSO)
                     (resolved_of_nonzero m.local c.s4 c.s6 hNz)
                   exact hAbs source.host
             have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
@@ -378,7 +378,7 @@ theorem prepared_sendable_ipSend {mem : memory.Memory UM U P Rows Addr}
         rcases hSO with hHO | hSOk
         · simp [hEnt2, hW, checkedOf] at hHO
         · rw [b.config.source4, b.config.source6] at hSOk hRes
-          obtain ⟨_, source⟩ := src_facts b.config.cfg_ok (Or.inl hSOk)
+          obtain ⟨_, source⟩ := src_facts (Or.inl hSOk)
             (resolved_of_nonzero m.local c.s4 c.s6 hNz)
           exact hAbs source.host
     · rw [hEnt] at hBootT; cases hC : o.check <;> simp [hC, bootOf] at hBootT ⊢
@@ -395,7 +395,7 @@ theorem prepared_sendable_ipSend {mem : memory.Memory UM U P Rows Addr}
       refine ⟨portOfSock sj, (b.boot.ports _).2 ⟨j, sj,
         ⟨hat.below, hat.row, (by rw [hat.port_eq]; exact hat.port_ne), hat.acquiring, hcb⟩, rfl⟩, ?_⟩
       simp [portOfSock, hat.port_eq, ho.entry, portOfEntry, ho.src_port]
-  exact ⟨hEndF, sendable_ipSend b.config.size4_max b.config.size6_max b.config.cfg_ok hfam hadd hrq
+  exact ⟨hEndF, sendable_ipSend b.config.size4_max b.config.size6_max hfam hadd hrq
     hSendComm hBounds hCase'⟩
 
 end RetainedPrepare

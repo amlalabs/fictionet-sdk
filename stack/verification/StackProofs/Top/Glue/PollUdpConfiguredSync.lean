@@ -154,7 +154,7 @@ theorem UdpConfiguredRel.check_sources_step
         refine ⟨toAddress m.local, hSend.reported, ?_⟩
         obtain ⟨o, ho⟩ := hSend.outbound
         rcases ho.source with hcs | hbs | hrv
-        · obtain ⟨_, hsfOld⟩ := src_facts body.sim.config.cfg_ok (hcs.held.imp id And.left) hcs.resolved
+        · obtain ⟨_, hsfOld⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
           exact Or.inr ⟨hsfOld.host, hSend.source⟩
         · exact Or.inl ⟨hbs.asked, hbs.v4, hbs.zero⟩
         · exact Or.inl ⟨hrv.boot.asked, hrv.boot.v4, hrv.boot.zero⟩

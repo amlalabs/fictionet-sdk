@@ -435,7 +435,7 @@ private theorem socket_check_source_recheck_retained_row {mem : memory.Memory UM
               hrv.boot.v4, hrv.boot.zero, hrv.boot.boot_send, hrv.boot.asked⟩⟩),
        hSend0.destination, hSend0.dst_port, hSend0.data, hSend0.no_options,
        hSend0.reported, hSend0.source, hSend0.fits, hSend0.ended⟩
-    exact retainedSendEntry_of_strictRechecked hOkOld' hOk₂ hBoot
+    exact retainedSendEntry_of_strictRechecked hOk₂ hBoot
       ((List.forall₂_iff_get.mp hStrict₀₂).2 k hk0 hk2) hSend'
   obtain ⟨esR, metR, payR, hrq⟩ := hrc₁.rxQueue
   have buildR : ∀ (sOut : Socket U P),

@@ -242,39 +242,31 @@ structure OtherFacts (l r : fictionet_core.addresses.Address) (ad : UdpEffect.Ad
   not_zero : (toAddress x).zero = false
 
 /-- A source among the host's other addresses (`OtherAddr`), as `resolved`
-gives it: itself, of the remote's family, nonzero, not a group address when
-none of the host's addresses is one, and not an initialization send when the
-host holds no IPv4 address of its own while the interface has none. -/
+gives it: itself, of the remote's family, nonzero and not a group address. -/
 theorem other_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128)
     (ad : UdpEffect.AddressLists) (hoth : OtherAddr ad l r)
-    (hg4 : ∀ x ∈ ad.v4.val, group4 x = ok false ∧ (s4 = 0#u32 → x = 0#u32))
-    (hg6 : ∀ x ∈ ad.v6.val, group6 x = ok false)
     (x : fictionet_core.addresses.Address) (hx : resolved l s4 s6 = ok x) :
     OtherFacts l r ad x := by
   rcases l with u | u <;> rcases r with y | y <;> simp only [OtherAddr] at hoth
-  · obtain ⟨hne, hmem⟩ := hoth
+  · obtain ⟨hne, hng, hmem⟩ := hoth
     rw [UdpEffect.resolved_specified4 s4 s6 hne, Result.ok.injEq] at hx
     subst hx
     have hg : group4 (core.num.U32.from_be_bytes u) = ok false := by
-      rcases hmem with hmem | ⟨-, hng⟩
-      · exact (hg4 _ hmem).1
-      · rw [UdpEffect.group4_eq, hng]
+      rw [UdpEffect.group4_eq, hng]
     refine {
       eq := rfl, same_ip := ⟨.v4 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩,
-      held := ⟨hne, hmem⟩, not_group := ?_, not_zero := toAddress_v4_not_zero u hne }
+      held := ⟨hne, hmem.imp_right (⟨·, hng⟩)⟩, not_group := ?_, not_zero := toAddress_v4_not_zero u hne }
     obtain ⟨g2, hg2, hg2v⟩ := group_spec (.V4 u)
     simp only [lift, bind_ok, hg, Result.ok.injEq] at hg2
     rw [← hg2v, ← hg2]
-  · obtain ⟨hne, hmem⟩ := hoth
+  · obtain ⟨hne, hng, hmem⟩ := hoth
     rw [UdpEffect.resolved_specified6 s4 s6 hne, Result.ok.injEq] at hx
     subst hx
     have hg : group6 (core.num.U128.from_be_bytes u) = ok false := by
-      rcases hmem with hmem | ⟨-, hng⟩
-      · exact hg6 _ hmem
-      · rw [UdpEffect.group6_eq, hng]
+      rw [UdpEffect.group6_eq, hng]
     refine {
       eq := rfl, same_ip := ⟨.v6 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩,
-      held := ⟨hne, hmem⟩, not_group := ?_, not_zero := toAddress_v6_not_zero u hne }
+      held := ⟨hne, hmem.imp_right (⟨·, hng⟩)⟩, not_group := ?_, not_zero := toAddress_v6_not_zero u hne }
     obtain ⟨g2, hg2, hg2v⟩ := group_spec (.V6 u)
     simp only [lift, bind_ok, hg, Result.ok.injEq] at hg2
     rw [← hg2v, ← hg2]

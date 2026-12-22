@@ -88,7 +88,6 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
     {addrR : fictionet_core.addresses.Address} {hdLen : Usize} {initializing : Bool} {rq : Rd}
     (hz4 : z4 = c.z4) (hz6 : z6 = c.z6)
-    (hcfg : CfgOk c)
     (hfam : fits_family m.remote m.len z4 z6 = ok true)
     (hadd : HEADER + m.len = ok hdLen)
     (hrq : send_of addrR m.remote m.entry hdLen initializing = ok rq)
@@ -96,7 +95,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
     (hcase : ResolvedSend c m addrR initializing ∨ InitSend c st req m addrR initializing) :
     ∃ (A : Udp.IpAddrs) (sp : U16), SendableOut c st req rep addrR m hdLen rq A sp := by
   set effF := sendFactsOf c st.ports st.bootstrap req with heffF
-  obtain ⟨A, hsr⟩ := sendOf_source hcfg effF rfl hsend
+  obtain ⟨A, hsr⟩ := sendOf_source effF rfl hsend
   have hA := hsr.same_ip
   obtain ⟨ob, hob⟩ := hsend.outbound
   have hent := hob.entry
@@ -225,14 +224,14 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
 /-- Every entry satisfying `SendOf` that fits is allowed by `rfc/udp` an IP
 send, or, from 0.0.0.0 once its port's binding no longer holds the bootstrap
 permission, a `SourceNotLocal` refusal. -/
-theorem sendOf_sendAllowed {c : Cfg} (hcfg : CfgOk c) {st : Udp.Host.State} {pay : List U8} {m : Meta}
+theorem sendOf_sendAllowed {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
     (hsend : SendOf c pay m ⟨req, rep, ended⟩)
     (hsfits : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req) :
     (∃ o : Udp.Host.IpSend,
       Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep)) ∨
     Udp.Host.RefusalAllowed (sendFactsOf c st.ports st.bootstrap req) req .sourceNotLocal := by
-  obtain ⟨A, hsr⟩ := sendOf_source hcfg (sendFactsOf c st.ports st.bootstrap req) rfl hsend
+  obtain ⟨A, hsr⟩ := sendOf_source (sendFactsOf c st.ports st.bootstrap req) rfl hsend
   have hA := hsr.same_ip
   rcases hsr.verdict with hc | hb | hr
   · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hc.source_ok hsfits⟩

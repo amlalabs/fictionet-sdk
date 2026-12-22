@@ -66,7 +66,7 @@ theorem send_allowed_in_sim
     rcases p with ⟨req, rep, ended⟩
     by_cases hsf : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req
     · cases ended
-      · rcases sendOf_sendAllowed hs.config.cfg_ok hsm hsf with h | h
+      · rcases sendOf_sendAllowed hsm hsf with h | h
         · exact Or.inl ⟨rfl, h⟩
         · exact Or.inr ⟨.sourceNotLocal, h⟩
       · exact Or.inr ⟨.sourceNotLocal, hsm.ended_not_local rfl _ rfl⟩

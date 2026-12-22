@@ -187,7 +187,7 @@ theorem send_sim_from_rows
         obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok req.destination (Slice.len req.data) s.size4_max s.size6_max
         rw [hbfit, Result.ok.injEq] at hb2
         exact hb2v hb2.symm
-      obtain ⟨A, hsf⟩ := src_facts hcfg hsok hres
+      obtain ⟨A, hsf⟩ := src_facts hsok hres
       have hA := hsf.same_ip
       have hmemA := hsf.host
       have hgrpA := hsf.not_group

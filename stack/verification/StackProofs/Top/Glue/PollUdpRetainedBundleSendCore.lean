@@ -575,7 +575,7 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
         forall₂_append
           (List.forall₂_iff_get.mpr ⟨List.Forall₂.length_eq hTx0.sends, fun k hk1 hk2 =>
             ((List.forall₂_iff_get.mp hTx0.sends).2 k hk1 hk2).with_pay (hpq.keeps _ (List.getElem_mem hk1))⟩)
-          (.cons (RetainedSendOf.of_sendOf hOk hSendOf hAcc) .nil)
+          (.cons (RetainedSendOf.of_sendOf hSendOf hAcc) .nil)
       exact finishTake j s0 q1 loc o (back (some { s0 with tx := q1 })) hjn hjs0
         (by rw [hwrit.count, st.body.count]) hwrit.rows hSend hAns ⟨ipO, hAl⟩
         ⟨es0 ++ [mNew], met', pay', ⟨hpq.view, by rw [hpq.pay_len]; exact hTx0.cap, hSends'⟩⟩
@@ -599,7 +599,7 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
         st.body.count (fun _ => rfl) hrcm
     | Ok loc =>
       obtain ⟨hssrc, hsok, hres⟩ := hrcm
-      obtain ⟨A, hsf⟩ := src_facts hOk hsok hres
+      obtain ⟨A, hsf⟩ := src_facts hsok hres
       obtain ⟨sc, hscv⟩ : ∃ sc, UdpEffect.checkOf c.s4 c.s6 c.addrs loc = sc := ⟨_, rfl⟩
       have hsc : check mem.AddressListInst s.source4 s.source6 s.addresses loc = ok sc := by
         rw [hs4, hs6, UdpEffect.check_eq hsA, hscv]
@@ -703,7 +703,7 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
           forall₂_append
             (List.forall₂_iff_get.mpr ⟨List.Forall₂.length_eq hTx0.sends, fun k hk1 hk2 =>
               ((List.forall₂_iff_get.mp hTx0.sends).2 k hk1 hk2).with_pay (hpq.keeps _ (List.getElem_mem hk1))⟩)
-            (.cons (RetainedSendOf.of_sendOf hOk hSendOf hAcc) .nil)
+            (.cons (RetainedSendOf.of_sendOf hSendOf hAcc) .nil)
         exact finishTake j s0 q' loc o t' hqat.lt hqat.row hqa.row_count hqat.rows hSend hAns ⟨ipO, hAl⟩
           ⟨es0 ++ [mNew], met', pay', ⟨hpq.view, by rw [hpq.pay_len]; exact hTx0.cap, hSends'⟩⟩
 
