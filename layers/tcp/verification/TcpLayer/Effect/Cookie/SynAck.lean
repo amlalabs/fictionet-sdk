@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.cookie_CookieCodec_encode
 import TcpLayer.Effect.Arrive.Constants
 import Library
+import TcpSegmentRfc.Constants
 
 /-! # `CookieCodec::syn_ack`, the one place proofs read it
 
@@ -62,7 +63,7 @@ inductive SynAckRun (codec : cookie.CookieCodec) (ends : conn.Ends) (peerIsn : U
 
 private theorem absent_eq :
     fictionet_proto_tcp.segment.Summary.absent = ok { cookieOptions 0#u16 with mss := none } := by
-  unfold fictionet_proto_tcp.segment.Summary.absent cookieOptions; rfl
+  unfold cookieOptions; rewrite [fictionet_proto_tcp.segment.Summary.absent_eq]; rfl
 
 /-- The effect lemma of `CookieCodec::syn_ack`. -/
 theorem syn_ack_effect (codec : cookie.CookieCodec) (ends : conn.Ends) (peerIsn : U32)

@@ -9,6 +9,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
+import TcpSegmentRfc.Constants
 
 /-! # The host takes a segment with FIN on a FIN-WAIT-2 row
 
@@ -98,7 +99,7 @@ theorem host_takes_fin (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i : 
     show 20 ≤ (Slice.len bytes).val
     rw [Slice.len_val]; omega
   rw [TcpEffect.Tcp.take_with_mtu_no_cookie mem h net bytes syns false now mtu
-      (by unfold fictionet_proto_tcp.segment.FIXED_LEN; exact le20) octet noSyn noCookie,
+      (by rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; exact le20) octet noSyn noCookie,
     TcpLayerTakeWithCe.take_with_ce_eq, ite_eq_right Bool.false_ne_true,
     TcpLayerFlow.take_by_find_for laws.rows counted net one bytes syns now,
     TcpLayerFlow.takeWith_of_clock _ (TcpLayerStepClock.step_clock_eq mem h now),

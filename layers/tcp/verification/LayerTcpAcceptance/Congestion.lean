@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Sack.Recovery
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpSegmentCheck
 import LayerTcpAcceptance.Segments
+import TcpSegmentRfc.Constants
 
 /-! # Examples: congestion control, SACK and ECN
 
@@ -348,7 +349,7 @@ theorem options_row_ack_wit :
   have h := options_ok asRef asMut asRefRuns asMutRuns row 16#u8 false
     (by simp [row]) (by simp [row]) (by rewrite [arrive.SYN_eq]; decide)
   have hsum : fictionet_proto_tcp.segment.Summary.absent = ok emptySummary := by
-    unfold fictionet_proto_tcp.segment.Summary.absent emptySummary zeroSack
+    unfold emptySummary zeroSack; rewrite [fictionet_proto_tcp.segment.Summary.absent_eq]
     rfl
   exact h.trans hsum
 
@@ -379,7 +380,7 @@ theorem outgoing_row_reports_wit (rep : conn.Reports) :
     have h := options_ok asRef asMut asRefRuns asMutRuns c ackPlan.flags (ackPlan.text > 0#u64)
       (by simp [c, row]) (by simp [c, row]) (by simp only [ackPlan, arrive.SYN_eq]; decide)
     have hsum : fictionet_proto_tcp.segment.Summary.absent = ok emptySummary := by
-      unfold fictionet_proto_tcp.segment.Summary.absent emptySummary zeroSack
+      unfold emptySummary zeroSack; rewrite [fictionet_proto_tcp.segment.Summary.absent_eq]
       rfl
     exact h.trans hsum
   exact ⟨_, (TcpEffect.outgoing_effect asRef asMut asRefRuns asMutRuns c ackPlan 0#u16 _).mpr

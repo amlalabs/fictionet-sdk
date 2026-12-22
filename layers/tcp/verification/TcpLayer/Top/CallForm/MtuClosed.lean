@@ -7,6 +7,7 @@ import TcpLayer.Top.CallForm.ReportClosed
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.DestinationGroup
+import TcpSegmentRfc.Constants
 
 /-! # The device MTU on a host whose rows are all CLOSED
 
@@ -168,7 +169,7 @@ theorem take_with_mtu_closed {mem : memory.Memory M Bf Rn Rw Ow}
     have h20 : 20 ≤ bytes.length := by
       have v : (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val := long
       have fixed : (fictionet_proto_tcp.segment.FIXED_LEN).val = 20 := by
-        simp [fictionet_proto_tcp.segment.FIXED_LEN]
+        simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]
       rw [fixed, Slice.len_val] at v; exact v
     obtain ⟨i, hi, -⟩ := TcpLayerAcceptable.ok_of_spec
       (Slice.index_usize_spec bytes 13#usize (by simp [Slice.length] at h20 ⊢; omega))

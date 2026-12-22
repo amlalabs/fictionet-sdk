@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.Owed_wire_len
 import Library
+import TcpSegmentRfc.Constants
 
 /-! # `Owed::wire_len`, the one place proofs read it
 
@@ -24,7 +25,7 @@ def wireLen (o : Owed) : Usize :=
 
 /-- The effect lemma of `Owed::wire_len`. -/
 theorem owed_wire_len_eq (o : Owed) : Owed.wire_len o = ok (wireLen o) := by
-  unfold Owed.wire_len wireLen fictionet_proto_tcp.segment.FIXED_LEN
+  unfold Owed.wire_len wireLen; rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]
   by_cases ts : o.ts_present
   · simp only [ts, ↓reduceIte]
     exact (Library.add_iff _ _ _).mpr (by simp)
@@ -47,7 +48,7 @@ theorem owed_wire_len_reset_eq {o : Owed} (reset : o.syn_mss = 0#u16) :
       (if o.ts_present then fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
        else ok fictionet_proto_tcp.segment.FIXED_LEN) := by
   rw [owed_wire_len_eq]
-  unfold wireLen fictionet_proto_tcp.segment.FIXED_LEN
+  unfold wireLen; rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]
   by_cases ts : o.ts_present
   · simp only [ts, ↓reduceIte]
     exact ((Library.add_iff _ _ _).mpr (by simp)).symm

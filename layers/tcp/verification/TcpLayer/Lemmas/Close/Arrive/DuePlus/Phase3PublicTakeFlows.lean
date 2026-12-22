@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Stash.Unstash
 import TcpLayer.Lemmas.Close.Arrive.Common.RunMtuFree
 import TcpLayer.Lemmas.Close.Arrive.Common.FlagsOctet
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpSegmentRfc.Constants
 
 /-! # A phase-3 arrival's public take, up to flows (`phase3_public_take_flows`)
 
@@ -165,7 +166,7 @@ theorem phase3_public_take_flows
     exact (Result.ok_injective seg').symm
   have long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes := by
     have fixed : (fictionet_proto_tcp.segment.FIXED_LEN).val = 20 := by
-      simp [fictionet_proto_tcp.segment.FIXED_LEN]
+      simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     show (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val
     rw [fixed, Slice.len_val]; exact h20
   -- The `take_with_ce` route: the general path at MTU 0 on rows that read as `s`'s.

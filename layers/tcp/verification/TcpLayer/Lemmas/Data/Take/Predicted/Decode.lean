@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Handshake.DiscardedHelpers.PredictedOptionsSpec
 import TcpLayer.Effect.Arrive.SegOf
+import TcpSegmentRfc.Constants
 
 /-! # The header words `Tcp::take` reads are the decoder's segment (`TcpLayerTopDataTakePredictedDecode`)
 
@@ -69,7 +70,7 @@ theorem decode_received_ok_parts (net : fictionet_proto_tcp.segment.Network) (by
   simp only [h20, ↓reduceIte] at h
   have hge : 20 ≤ bytes.length := by
     have : ¬ bytes.length < 20 := by
-      simpa [fictionet_proto_tcp.segment.FIXED_LEN, Slice.len_val] using h20
+      simpa [fictionet_proto_tcp.segment.FIXED_LEN_eq, Slice.len_val] using h20
     omega
   obtain ⟨m, hm, h⟩ := bind_ok_inv h
   split at h
@@ -124,7 +125,7 @@ theorem decode_received_ok_parts (net : fictionet_proto_tcp.segment.Network) (by
     core.slice.index.SliceIndexRangeUsizeSlice.index] at h'
   split at h'
   · rw [← ok_inj h']
-    simp only [Slice.slice, Slice.from_val, List.slice, fictionet_proto_tcp.segment.FIXED_LEN]
+    simp only [Slice.slice, Slice.from_val, List.slice, fictionet_proto_tcp.segment.FIXED_LEN_eq]
     show List.take (hl.val - 20) (List.drop 20 bytes.val) = _
     rfl
   · simp at h'

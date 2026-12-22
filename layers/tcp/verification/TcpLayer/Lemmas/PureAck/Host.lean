@@ -9,6 +9,7 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Lemmas.SegmentRead.Words
 import TcpLayer.Lemmas.SegmentRead.Scan
+import TcpSegmentRfc.Constants
 
 /-! # The host answers a predicted pure ACK with the row the steps give -/
 
@@ -106,7 +107,7 @@ private theorem state_ack_takes {t : Tcp M Bf Rn Rw Ow} {i : Usize} {b a : conn.
       ok (some (.Row i), TcpEffect.predictedHost t back a) := by
   have lenEq : Slice.len bytes = 20#usize := UScalar.eq_of_val_eq (by rw [Slice.len_val, size]; rfl)
   have notShort : ¬ Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN := by
-    rw [lenEq]; unfold fictionet_proto_tcp.segment.FIXED_LEN; decide
+    rw [lenEq]; rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; decide
   have twenty : (5#usize : Usize) * 4#usize = ok 20#usize := five_words
   have header : TcpEffect.PredictedHeader bytes seqWire ackWire w3 w4 5#usize
       (UScalar.cast .U8 (i4 &&& 255#u32)) window 20#usize :=
@@ -181,7 +182,7 @@ theorem host_takes_steps (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i 
   have awake : seq.reached b.incarnation.timers.wake (TcpLayerStepClock.effNow h now) = ok false :=
     TcpLayerTier1.reached_false (fun due => Nat.not_le_of_lt ready.timers due.1)
   rw [TcpEffect.Tcp.take_with_mtu_no_cookie mem h net bytes syns false now mtu
-      (by rw [lenEq]; unfold fictionet_proto_tcp.segment.FIXED_LEN; decide) octet noSyn noCookie,
+      (by rw [lenEq]; rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; decide) octet noSyn noCookie,
     TcpLayerTakeWithCe.take_with_ce_eq, ite_eq_right Bool.false_ne_true,
     TcpLayerFlow.take_by_find_for laws.rows counted net one bytes syns now,
     TcpLayerFlow.takeWith_of_clock _ (TcpLayerStepClock.step_clock_eq mem h now)]

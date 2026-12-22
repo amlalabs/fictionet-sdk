@@ -107,7 +107,7 @@ theorem syn_would_owe_reset_listen_room (mem : memory.Memory M Bf Rn Rw Ow)
   have hhas : ∀ f : U8, arrive.has sg.flags f = ok ((sg.flags &&& f) != 0#u8) := fun f =>
     TcpLayerHas.has_eq _ _
   have tsLen : arrive.TIMESTAMPS_LEN.val = 12 := by
-    simp [arrive.TIMESTAMPS_LEN]
+    simp [arrive.TIMESTAMPS_LEN_eq]
   unfold Tcp.syn_would_owe_reset
   simp only [hhas, bind_ok, read, listen, TcpEffect.device_mss_eq]
   cases offer : row.settings.offer_timestamps <;> cases stamps : sg.stamps <;>
@@ -135,7 +135,7 @@ theorem syn_would_owe_reset_listen_no_room (mem : memory.Memory M Bf Rn Rw Ow)
   have hhas : ∀ f : U8, arrive.has sg.flags f = ok ((sg.flags &&& f) != 0#u8) := fun f =>
     TcpLayerHas.has_eq _ _
   have tsLen : arrive.TIMESTAMPS_LEN.val = 12 := by
-    simp [arrive.TIMESTAMPS_LEN]
+    simp [arrive.TIMESTAMPS_LEN_eq]
   unfold Tcp.syn_would_owe_reset
   simp only [hhas, bind_ok, read, listen, TcpEffect.device_mss_eq, syn, noRst, noFin, device,
     bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]

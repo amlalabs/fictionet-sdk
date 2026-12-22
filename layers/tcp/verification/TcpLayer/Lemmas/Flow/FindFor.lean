@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Flow.Sound
 import TcpLayer.Lemmas.Flow.OneConnection
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # The flow table names the row the scan names
 
@@ -39,7 +40,7 @@ theorem find_filed_none_of_answers {s : Tcp M Bf Rn Rw Ow}
       TcpEffect.FlowSkip mem s count net sp dp (TcpEffect.flowOf dp sp) way := by
     intro way below
     have wayBound : way.val < a.length := by
-      rw [FLOW_WAYS] at below
+      rw [FLOW_WAYS_eq] at below
       simpa using below
     obtain ⟨i, hi, _⟩ := Library.ok_of_spec (Array.index_usize_spec a way wayBound)
     refine ⟨UScalar.cast .Usize i, ⟨a, i, ha, hi, rfl⟩, ?_⟩

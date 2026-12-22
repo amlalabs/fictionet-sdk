@@ -30,6 +30,7 @@ import LayerDeferred
 import TcpLayer.Top.CallForm.SendOfOwedFacts
 import TcpLayer.Top.CallForm.HostNoConn
 import TcpLayer.Top.CallForm.TopRel
+import TcpSegmentRfc.Constants
 
 /-! # `prepare` of `tcp_meets_rfc_quiet_of_rows`
 
@@ -301,7 +302,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
       have hhd_len : hd.len.val = (owedLen o).val := rfl
       have hhd_le : hd.len.val ≤ TcpProtoSpec.maxIpPayload := by
         cases hts : o.ts_present <;>
-          simp [hd, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN, TcpProtoSpec.maxIpPayload]
+          simp [hd, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN_eq, TcpProtoSpec.maxIpPayload]
       refine ⟨hhd_le, trivial, (fun _ => recov hncT hoqT hprsT hndT _),
         ?_, ?_, ?_⟩
       · -- emit
@@ -325,7 +326,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
           rw [htake, bind_ok]
           cases hts : o.ts_present <;>
             simp only [hts, hmss, bne_self_eq_false, TcpEffect.owed_wire_len_reset_eq hmss, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
-              fictionet_proto_tcp.segment.Summary.absent, lift, bind_ok, uncurry, uncurry_apply_pair] at hwr ⊢ <;>
+              fictionet_proto_tcp.segment.Summary.absent_eq, lift, bind_ok, uncurry, uncurry_apply_pair] at hwr ⊢ <;>
             (rw [hwr]; simp only [bind_ok, uncurry_apply_pair, ite_self])
         let s3 : Tcp M Bf Rn Rw Ow := { s2 with prepared := .Nothing }
         have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit

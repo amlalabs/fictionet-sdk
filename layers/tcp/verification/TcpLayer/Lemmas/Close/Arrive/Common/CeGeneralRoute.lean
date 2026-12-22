@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.TakeCookieAck
 import TcpLayer.Lemmas.Close.Arrive.Common.RunMtuFree
 import TcpLayer.Lemmas.Close.Arrive.Common.FlagsOctet
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
+import TcpSegmentRfc.Constants
 
 /-! # A CE-marked segment arrives as the general path at the device MTU
 
@@ -49,7 +50,7 @@ theorem take_with_mtu_ce_of_general {s t : Tcp M Bf Rn Rw Ow}
     TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes headerSize
   have long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes := by
     have fixed : (fictionet_proto_tcp.segment.FIXED_LEN).val = 20 := by
-      simp [fictionet_proto_tcp.segment.FIXED_LEN]
+      simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     show (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val
     rw [fixed, Slice.len_val]; exact h20
   by_cases synClear : decoded.fields.flags &&& arrive.SYN = 0#u8

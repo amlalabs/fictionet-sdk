@@ -9,6 +9,7 @@ import TcpLayer.Effect.Flight.Retransmitted
 import TcpLayer.Effect.Flight.RecordPacket
 import TcpLayer.Effect.Flight.Record
 import Library
+import TcpLayer.Effect.Flight.PacketRunEmpty
 
 /-! # Totality and `FlightWf` preservation for flight repair and retransmission
 
@@ -77,7 +78,7 @@ theorem flight_replace_packet_total {E : Type _}
       exact ⟨pt, .some hgt hpt, fun hlt =>
         let ⟨h1, h2, h3⟩ := hpt_pos hlt
         ⟨h1, h2, hgtv, h3⟩⟩
-    · exact ⟨flight.PacketRun.EMPTY, .empty hgt, fun h => by simp [flight.PacketRun.EMPTY] at h⟩
+    · exact ⟨flight.PacketRun.EMPTY, .empty hgt, fun h => by simp [flight.PacketRun.EMPTY_eq] at h⟩
   obtain ⟨prefix_tail, hpt_step, hpt_pos⟩ := hpt_ex
   obtain ⟨packetStart, orderedRepair, packetEnd⟩ := hrep_in
   obtain ⟨sent, hsent, hsent_pos, _⟩ := packet_run_single_total (maxBound := maxBound)

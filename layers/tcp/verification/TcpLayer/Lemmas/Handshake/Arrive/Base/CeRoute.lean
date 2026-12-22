@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.SynWake
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakeStash
 import TcpLayer.Lemmas.Handshake.Cookie.TakeCookieAck
+import TcpSegmentRfc.Constants
 
 /-! # Arrivals the device MTU does not change
 
@@ -94,7 +95,7 @@ theorem ceRoute_of_slot {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLa
   obtain ⟨long, -, -, -, -⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
   have fixed : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes := by
     show (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val
-    simp only [fictionet_proto_tcp.segment.FIXED_LEN, Slice.len_val]
+    simp only [fictionet_proto_tcp.segment.FIXED_LEN_eq, Slice.len_val]
     simpa [Slice.length] using long
   have octet := TcpLayerTimeWaitRoute.flags_octet decode
   by_cases cookie : s.cookie_sent_at = none

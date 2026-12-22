@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Seq.Min64
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -249,7 +250,7 @@ theorem begin_established_spec (net : fictionet_proto_tcp.segment.Network)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hts_step)
       clear hts_step
       have hhead : fictionet_proto_tcp.segment.TIMESTAMPS_HEAD.val = 2058 := by
-        simp [fictionet_proto_tcp.segment.TIMESTAMPS_HEAD]
+        simp [fictionet_proto_tcp.segment.TIMESTAMPS_HEAD_eq]
       have hhdr : header6.val = TcpSegmentRfc.hdrR o [] 32 := by
         have hi33v : i33.val = 2058 * 281474976710656 := by
           have := shl64_ok _ 48#i32 48 rfl (by decide) _ hi33; rw [hhead] at this; omega

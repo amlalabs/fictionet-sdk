@@ -3,6 +3,7 @@ import TcpLayer.Effect.Flight.Clear
 import TcpLayer.Effect.Flight.ClearGroups
 import TcpLayer.Effect.Flight.CancelRetry
 import TcpLayer.Effect.Flight.New
+import TcpLayer.Effect.Flight.PacketRunEmpty
 
 /-! # Flight table well-formedness (`FlightCapWf`, `FlightWf`)
 
@@ -194,7 +195,7 @@ theorem FlightWf.of_new {E : Type _}
     FlightWf lw (TcpEffect.flightNew arena) iss una maxBound textBound where
   cap := FlightCapWf.of_new lw arena
   empty_tail := fun _ => by
-    cases arena <;> simp [TcpEffect.flightNew, flight.PacketRun.EMPTY]
+    cases arena <;> simp [TcpEffect.flightNew, flight.PacketRun.EMPTY_eq]
   groups_wf := fun off hlt => by
     cases arena <;> simp [TcpEffect.flightNew] at hlt
   groups_sorted := fun i j hij hlt => by

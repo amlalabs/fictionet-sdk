@@ -65,7 +65,7 @@ private theorem sum_eq (x y z : Usize) (h : x.val + y.val = z.val) : x + y = ok 
   (Library.add_iff _ _ _).mpr h.symm
 
 private theorem shift_eq (x : U32) : x <<< cookie.MSS_BITS = ok ⟨x.bv.shiftLeft 2⟩ := by
-  unfold cookie.MSS_BITS
+  rewrite [cookie.MSS_BITS_eq]
   simp only [HShiftLeft.hShiftLeft, UScalar.shiftLeft_UScalar, UScalar.shiftLeft]; rfl
 
 private theorem update_eq {N : Usize} (a : Std.Array U8 N) (i : Usize) (x : U8) (h : i.val < N.val) :

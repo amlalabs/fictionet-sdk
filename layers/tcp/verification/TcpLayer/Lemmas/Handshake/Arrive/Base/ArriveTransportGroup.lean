@@ -38,6 +38,7 @@ import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakePredictedStateAckDue
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -790,7 +791,7 @@ theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
               obtain rfl := (ok_inj hrd2).symm
               obtain ⟨hcnt2, hget2⟩ := laws.rows.2.1 (back (some row)) at_ row back2 hmut2 row
               have hge' : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
-                unfold fictionet_proto_tcp.segment.FIXED_LEN; exact not_lt.mpr h20
+                rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; exact not_lt.mpr h20
               refine ⟨back2, ?_, TcpLayerTakePredictedStateAckDeclined.take_predicted_state_ack_due mem _ at_ bytes eff
                 row back2 w1 w2 w3 w4 i4 i5 hlen hge' hw1 hw2 hw3 hi4 hi5 hw4 hhlen hmut2 (hfive_due hfive)⟩
               refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt', fun j => ?_, rfl, rfl, rfl, rfl, rfl⟩

@@ -1,4 +1,5 @@
 import TcpWork.Loops.TcpFindInFlowsLoop
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # The work of `Tcp.find_in_flows`
 
@@ -17,7 +18,7 @@ theorem Tcp.find_in_flows.work {M : Type _} {Clause0_Buffer : Type _} {Clause0_R
     (network : fictionet_proto_tcp.segment.Network) (source_port destination_port : Std.U16) :
     Bounded (Tcp.find_in_flows memoryMemoryInst self count network source_port destination_port)
       (1 + flow_of.cost + 4 * (2 + matches_peer.cost)) := by
-  have hW : (FLOW_WAYS).val = 4 := by simp [FLOW_WAYS]
+  have hW : (FLOW_WAYS).val = 4 := by simp [FLOW_WAYS_eq]
   unfold Tcp.find_in_flows
   bound_done
 

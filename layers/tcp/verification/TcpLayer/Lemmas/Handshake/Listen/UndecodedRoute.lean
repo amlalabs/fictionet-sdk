@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
+import TcpSegmentRfc.Constants
 
 /-! # A segment that does not decode, at the device MTU
 
@@ -64,11 +65,11 @@ theorem take_with_mtu_of_take_with_ce_undecoded (laws : TcpStorageLaws mem)
   · rw [TcpEffect.Tcp.take_with_mtu_general mem s network bytes syns ce now mtu zero (Or.inl long)]
     refine general fun h20 => absurd ?_ long
     show (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val
-    simp only [fictionet_proto_tcp.segment.FIXED_LEN, Slice.len_val]
+    simp only [fictionet_proto_tcp.segment.FIXED_LEN_eq, Slice.len_val]
     simpa [Slice.length] using h20
   have length : 20 ≤ bytes.val.length := by
     have bound : (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val := long
-    simp only [fictionet_proto_tcp.segment.FIXED_LEN, Slice.len_val] at bound
+    simp only [fictionet_proto_tcp.segment.FIXED_LEN_eq, Slice.len_val] at bound
     simpa [Slice.length] using bound
   obtain ⟨b, octet, -⟩ := TcpLayerAcceptable.ok_of_spec
     (Slice.index_usize_spec bytes 13#usize (by simp [Slice.length]; omega))

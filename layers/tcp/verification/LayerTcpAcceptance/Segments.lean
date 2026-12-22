@@ -56,6 +56,7 @@ import RfcAcceptance
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Acceptance.SliceFixtures
 import TcpSegmentCheck
+import TcpSegmentRfc.Constants
 
 /-! # Examples: segments, calls, arrival and output
 
@@ -373,7 +374,7 @@ theorem options_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       exact absurd hgt (Nat.lt_irrefl _)
     · exact .no_sack hnot_syn hbase (Bool.eq_false_iff.mpr htry)
   have habs : ok TcpEffect.optionsAbsent = fictionet_proto_tcp.segment.Summary.absent := by
-    unfold TcpEffect.optionsAbsent fictionet_proto_tcp.segment.Summary.absent
+    unfold TcpEffect.optionsAbsent; rewrite [fictionet_proto_tcp.segment.Summary.absent_eq]
     rfl
   rw [← habs]
   exact (TcpEffect.options_effect iR iM eR eM c f has_text TcpEffect.optionsAbsent).mpr hrun
@@ -547,7 +548,7 @@ theorem witness_out : ∃ (b : output.Built) (out' : Slice U8),
 
 
 theorem pseudo_const_v4_zero : fictionet_proto_tcp.segment.pseudo_const v4 = ok 6#u64 := by
-  unfold fictionet_proto_tcp.segment.pseudo_const v4 fictionet_proto_tcp.segment.PROTOCOL
+  unfold fictionet_proto_tcp.segment.pseudo_const v4; rewrite [fictionet_proto_tcp.segment.PROTOCOL_eq]
   simp only [lift, bind_ok]
   have h1 : UScalar.cast UScalarTy.U64 (0#u32 : U32) = 0#u64 := UScalar.eq_of_val_eq (by simp)
   have h2 : UScalar.cast UScalarTy.U64 (6#u8 : U8) = 6#u64 := UScalar.eq_of_val_eq (by simp)

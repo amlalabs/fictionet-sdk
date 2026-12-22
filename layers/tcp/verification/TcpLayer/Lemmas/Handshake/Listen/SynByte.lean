@@ -2,6 +2,7 @@ import TcpSegment
 import RfcFormTcpReading
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
+import TcpSegmentRfc.Constants
 
 /-! # The flags octet of a received SYN
 
@@ -29,7 +30,7 @@ theorem syn_byte_of_received {net : TcpProtoSpec.Network} {bytes : Slice U8}
     simpa [TcpProtoSpec.HostCalls.tcpOcts, Slice.length, TcpProtoSpec.fixedHeaderLen] using h
   refine ⟨?_, ?_⟩
   · have fixed : (fictionet_proto_tcp.segment.FIXED_LEN).val = 20 := by
-      simp [fictionet_proto_tcp.segment.FIXED_LEN]
+      simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     show (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val
     rw [fixed, Slice.len_val]; exact long
   · obtain ⟨b, read, value⟩ := TcpLayerAcceptable.ok_of_spec

@@ -186,7 +186,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     · rw [hr'_stamps_off] at on; cases on
     · simp only [TcpLayerUser.connSynTimestampOffer, conn.Conn.offer_timestamps, active, hr'_set]
         at offer
-      simp [conn.Settings.DEFAULT] at offer
+      simp [conn.Settings.DEFAULT_eq] at offer
   have hr'_rto_lo : 1000 ≤ row'.rtt.rto.val := by omega
   have hr'_rto_hi : row'.rtt.rto.val ≤ 60000 := by omega
   have hr'_ss_le : row'.agreed.send_shift.val ≤ 14 := by simp [hr'_ss0]

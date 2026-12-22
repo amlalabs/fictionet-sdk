@@ -513,7 +513,7 @@ theorem synSent_of_syn_no_ack (hb1 : s'.built.plan.flags.val.testBit 1 = true)
   cases hst : row.incarnation.state
   all_goals first
     | rfl
-    | (exfalso; rw [hst] at hfl; rw [hfl] at hb4; revert hb4; unfold arrive.SYN arrive.ACK; decide)
+    | (exfalso; rw [hst] at hfl; rw [hfl] at hb4; revert hb4; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
 
 /-- A row that puts a TSval on a segment may use Timestamps: it agreed them, or
 the segment is its `<SYN>` and the SYN offers them. -/

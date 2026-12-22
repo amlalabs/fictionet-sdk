@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.FileLoop
 import TcpLayer.Effect.Tcp.FlowHolds
 import CoreProofs.Lemmas.Loop.For
+import TcpLayer.Effect.Tcp.Constants
 
 /-! The filing operation changes only its table. -/
 
@@ -215,7 +216,7 @@ private theorem file_loop_ok (free way : Usize)
       rw [read, Library.bind_ok_pair]
       simp only [lift, bind_ok]
       obtain ⟨a1, write, _⟩ := Library.ok_of_spec
-        (Array.update_spec a free (UScalar.cast .U32 at_) (by simpa [FLOW_WAYS] using space))
+        (Array.update_spec a free (UScalar.cast .U32 at_) (by simpa [FLOW_WAYS_eq] using space))
       rw [write, bind_ok]
       exact ⟨_, rfl⟩
     · rw [ite_eq_right space]
@@ -226,7 +227,7 @@ private theorem file_loop_ok (free way : Usize)
     obtain ⟨a, read, _⟩ := Library.ok_of_spec
       (Array.index_usize_spec s.flows bucket (by simpa using bucketBound))
     obtain ⟨i, readWay, _⟩ := Library.ok_of_spec
-      (Array.index_usize_spec a way (by simpa [FLOW_WAYS] using below))
+      (Array.index_usize_spec a way (by simpa [FLOW_WAYS_eq] using below))
     rw [read, bind_ok, readWay, bind_ok]
     simp only [lift, bind_ok]
     by_cases same : UScalar.cast .Usize i = at_

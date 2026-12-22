@@ -9,6 +9,7 @@ import TcpLayer.Effect.Flight.Retransmitted
 import TcpLayer.Effect.Flight.RecordPacket
 import TcpLayer.Effect.Flight.Record
 import Library
+import TcpLayer.Effect.Flight.PacketRunEmpty
 
 /-! # `Flight::retransmitted` keeps the table well formed
 
@@ -157,15 +158,15 @@ theorem flight_retransmitted_total {E : Type _}
               exact PartOrigin.front hltv hgv hpkt_ge hpkt_le hpkt_len hpkt_divr (Nat.le_refl _)
                 hpkt_end_gt ptLen
           · exact ⟨flight.PacketRun.EMPTY, flight.PacketRun.EMPTY, .no_split hlt hgrp hgs,
-              fun h => by simp [flight.PacketRun.EMPTY] at h,
-              fun h => by simp [flight.PacketRun.EMPTY] at h,
-              fun h => by simp [flight.PacketRun.EMPTY] at h,
-              fun h => by simp [flight.PacketRun.EMPTY] at h⟩
+              fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+              fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+              fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+              fun h => by simp [flight.PacketRun.EMPTY_eq] at h⟩
         · exact ⟨flight.PacketRun.EMPTY, flight.PacketRun.EMPTY, .past_end hlt,
-            fun h => by simp [flight.PacketRun.EMPTY] at h,
-            fun h => by simp [flight.PacketRun.EMPTY] at h,
-            fun h => by simp [flight.PacketRun.EMPTY] at h,
-            fun h => by simp [flight.PacketRun.EMPTY] at h⟩
+            fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+            fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+            fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+            fun h => by simp [flight.PacketRun.EMPTY_eq] at h⟩
       obtain ⟨pref, pref_tail, hPref, hpref_p, hpt_p, hpref_o, hpt_o⟩ := hpref_ex
       have hsuff_ex : ∃ (after_ : Usize) (suff suff_head : flight.PacketRun),
           RetransSuffix eR eM f2 last end_ end1 (after_, suff, suff_head) ∧
@@ -228,10 +229,10 @@ theorem flight_retransmitted_total {E : Type _}
           · have hge' : end_.val ≤ grp.start.val := by change ¬ grp.start.val < end_.val at hge; omega
             refine ⟨last, flight.PacketRun.EMPTY, flight.PacketRun.EMPTY, .no_split hlt hgrp hge,
               hfirst_le_last, hlast_le, fun j hj hjlt => ?_,
-              fun h => by simp [flight.PacketRun.EMPTY] at h,
-              fun h => by simp [flight.PacketRun.EMPTY] at h,
-              fun h => by simp [flight.PacketRun.EMPTY] at h,
-              fun h => by simp [flight.PacketRun.EMPTY] at h⟩
+              fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+              fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+              fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+              fun h => by simp [flight.PacketRun.EMPTY_eq] at h⟩
             by_cases hjl : j = last.val
             · subst hjl; rw [← hgv]; exact hge'
             · have hs := hwf2.groups_sorted last.val j (by omega) hjlt; rw [← hgv] at hs; dsimp only at hs; omega
@@ -239,10 +240,10 @@ theorem flight_retransmitted_total {E : Type _}
             change ¬ last.val < f2.len.val at hlt; omega
           exact ⟨last, flight.PacketRun.EMPTY, flight.PacketRun.EMPTY, .past_end hlt,
             hfirst_le_last, hlast_le, fun _ hj hjlt => by omega,
-            fun h => by simp [flight.PacketRun.EMPTY] at h,
-            fun h => by simp [flight.PacketRun.EMPTY] at h,
-            fun h => by simp [flight.PacketRun.EMPTY] at h,
-            fun h => by simp [flight.PacketRun.EMPTY] at h⟩
+            fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+            fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+            fun h => by simp [flight.PacketRun.EMPTY_eq] at h,
+            fun h => by simp [flight.PacketRun.EMPTY_eq] at h⟩
       obtain ⟨after_, suff, suff_head, hSuff, hfa, haf, hright_end, hsh_p, hsuff_p, hsh_o, hsuff_o⟩ :=
         hsuff_ex
       let parts : Slice flight.PacketRun :=

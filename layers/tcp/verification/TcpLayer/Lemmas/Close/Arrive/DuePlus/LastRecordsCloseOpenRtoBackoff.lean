@@ -80,6 +80,7 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.PathRetry.RtoBackoff
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -681,7 +682,7 @@ theorem phase3_public_take_general_plus
     exact (Result.ok_injective seg').symm
   have long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes := by
     have fixed : (fictionet_proto_tcp.segment.FIXED_LEN).val = 20 := by
-      simp [fictionet_proto_tcp.segment.FIXED_LEN]
+      simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     show (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val
     rw [fixed, Slice.len_val]; exact h20
   -- The `take_with_ce` route: the general path at MTU 0 on the rows `take` returns.

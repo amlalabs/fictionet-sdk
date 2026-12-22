@@ -9,6 +9,7 @@ import RfcAcceptance
 import TcpLayer.Acceptance.SliceFixtures
 import TcpSegmentCheck
 import LayerTcpAcceptance.Segments
+import TcpSegmentRfc.Constants
 
 /-! # Examples: ingress dispatch and reset egress
 
@@ -58,7 +59,7 @@ theorem top_take_empty_dropped :
   have clock : Tcp.step_clock topMem topHost 0#u64 = ok (0#u64, topHost) :=
     TcpLayerStepClock.step_clock_at_clock topMem rfl
   have decode : fictionet_proto_tcp.segment.decode_received unicastNetwork (sl []) = ok (.Err .TooShort) := by
-    simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN, sl]
+    simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN_eq, sl]
   have general := TcpLayerTakeGeneral.of_run topMem (syns := .Taken) (ce := false) (.dropped clock decode)
   rw [TcpLayerTakeGeneralLooked.take_general_eq_looked topMem topHost 0#u64 unicastNetwork (sl []) .Taken false
     rfl] at general
@@ -71,7 +72,7 @@ theorem take_empty_dropped :
   have clock : Tcp.step_clock testMem testHost 0#u64 = ok (0#u64, testHost) :=
     TcpLayerStepClock.step_clock_at_clock testMem rfl
   have decode : fictionet_proto_tcp.segment.decode_received v4 (sl []) = ok (.Err .TooShort) := by
-    simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN, sl]
+    simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN_eq, sl]
   have general := TcpLayerTakeGeneral.of_run testMem (syns := .Taken) (ce := false) (.dropped clock decode)
   rw [TcpLayerTakeGeneralLooked.take_general_eq_looked testMem testHost 0#u64 v4 (sl []) .Taken false
     rfl] at general

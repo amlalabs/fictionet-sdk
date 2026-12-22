@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.Take.Predicted.AckStateRoute
+import TcpSegmentRfc.Constants
 
 /-! # The proof of `ack_state_route_rev`, as a tactic
 
@@ -155,7 +156,7 @@ macro "ack_state_rev" : tactic => `(tactic| (
   have hrw := ackStateRow_of_slot hRows hslot0 hst
   have hst0 := hst
   have hnl : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
-    unfold fictionet_proto_tcp.segment.FIXED_LEN
+    rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     intro h; have := (uscalar_lt_iff _ _).mp h; have := (uscalar_le_iff _ _).mp hge20; omega
   obtain ⟨v, hM, hkv⟩ := bind_ok_inv (htk.trans hT)
   cases (TcpEffect.Tcp.take_predicted_state_ack_effect mem _ at_ bytes now1 v).mp hM with

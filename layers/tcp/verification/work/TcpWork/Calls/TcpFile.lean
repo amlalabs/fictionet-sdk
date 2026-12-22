@@ -1,4 +1,5 @@
 import TcpWork.Loops.TcpFileLoop
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # The work of `Tcp.file`
 
@@ -15,7 +16,7 @@ theorem Tcp.file.work {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Typ
     (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
     (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) («at» bucket : Std.Usize) :
     Bounded (Tcp.file memoryMemoryInst self «at» bucket) (1 + 4 * (1 + Tcp.flow_holds.cost)) := by
-  have hW : (FLOW_WAYS).val = 4 := by simp [FLOW_WAYS]
+  have hW : (FLOW_WAYS).val = 4 := by simp [FLOW_WAYS_eq]
   unfold Tcp.file
   bound_done
 

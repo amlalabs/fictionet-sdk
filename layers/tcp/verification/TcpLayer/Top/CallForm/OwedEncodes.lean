@@ -35,6 +35,7 @@ import TcpLayer.Effect.Tcp.EarliestDeferred
 import TcpLayer.Effect.Tcp.EarliestDeferredLoop
 import TcpLayer.Effect.Tcp.EarliestLoop
 import TcpLayer.Effect.Tcp.EarliestNearMax
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -390,7 +391,7 @@ def owedBytes (o : Owed) : TcpProtoSpec.Bytes :=
 
 theorem owedBytes_len (o : Owed) : (owedBytes o).length = (owedLen o).val := by
   cases hts : o.ts_present <;>
-    simp [owedBytes, owedBaseSeg, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN,
+    simp [owedBytes, owedBaseSeg, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN_eq,
       TcpProtoSpec.WireRoundTrip.encode, TcpProtoSpec.WireRoundTrip.headerBytes,
       TcpProtoSpec.WireRoundTrip.optionAreaOf, TcpProtoSpec.WireRoundTrip.optionBytes,
       TcpProtoSpec.WireRoundTrip.encodeOption, TcpProtoSpec.WireRoundTrip.be4]
@@ -445,7 +446,7 @@ theorem owed_write_spec (o : Owed) (out : Slice U8) (hout : out.length = (owedLe
   cases hts : o.ts_present <;> cases b with
   | false =>
     exfalso
-    simp only [outgoing, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN,
+    simp only [outgoing, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN_eq,
       List.nil_append, List.append_nil, List.map_nil, List.length_nil, Nat.lt_irrefl, ↓reduceIte] at hm hout ⊢
     apply hm.2
     refine ⟨by omega, by decide, ?_, ?_, ?_⟩
@@ -479,7 +480,7 @@ theorem owed_write_spec (o : Owed) (out : Slice U8) (hout : out.length = (owedLe
 theorem owed_encodes (o : Owed) :
     TcpProtoSpec.Encodes (netOf o.ends.network) (owedSentSeg o) (owedBytes o) := by
   have hle40 : (owedLen o).val ≤ 40 := by
-    cases hts : o.ts_present <;> simp [owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN]
+    cases hts : o.ts_present <;> simp [owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN_eq]
   let buf : Slice U8 := Slice.from (List.replicate (owedLen o).val 0#u8)
     (by rw [List.length_replicate]; have := usize_max_ge_40; omega)
   have hlen : buf.length = (owedLen o).val := by simp [buf, Slice.length]

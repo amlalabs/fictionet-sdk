@@ -38,6 +38,7 @@ import TcpLayer.Effect.Tcp.OfferReset
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Cookie.SentAt
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -180,11 +181,11 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       exact Option.some.inj hget1
   have hadd12 : fictionet_proto_tcp.segment.FIXED_LEN + 12#usize = ok 32#usize := by
     have hspec := UScalar.add_spec (x := fictionet_proto_tcp.segment.FIXED_LEN) (y := 12#usize)
-      (by unfold fictionet_proto_tcp.segment.FIXED_LEN; scalar_tac)
+      (by rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; scalar_tac)
     obtain ⟨v, hv, hvv⟩ := ok_of_spec hspec
     rw [hv]; congr 1; apply UScalar.eq_of_val_eq
     have hfv : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
-      simp [fictionet_proto_tcp.segment.FIXED_LEN]
+      simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     have h12 : (12#usize : Usize).val = 12 := rfl
     have h32 : (32#usize : Usize).val = 32 := rfl
     omega

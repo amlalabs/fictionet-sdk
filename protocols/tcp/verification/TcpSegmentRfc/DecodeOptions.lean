@@ -1,6 +1,7 @@
 import FictionetProtoTcp
 import CodecMeaning.Checksum
 import TcpProtoSpec.WireRoundTrip
+import TcpSegmentRfc.Constants
 
 /-! # The whole-segment codec, in the RFC spec's terms
 
@@ -204,7 +205,7 @@ option with `n` blocks takes `8 n + 2` octets. -/
 def SackInv (s : segment.Summary) (p : Nat) : Prop := s.sack_len.val = 0 ∨ 8 * s.sack_len.val + 2 ≤ p
 
 theorem absent_spec : segment.Summary.absent ⦃ s => Rep s [] ∧ SackInv s 0 ⦄ := by
-  unfold segment.Summary.absent
+  rewrite [segment.Summary.absent_eq]
   simp only [WP.spec_ok]
   refine ⟨?_, Or.inl rfl⟩
   constructor <;> simp [isYes]

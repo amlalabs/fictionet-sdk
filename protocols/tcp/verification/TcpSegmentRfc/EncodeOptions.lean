@@ -1,4 +1,5 @@
 import TcpSegmentRfc.DecodeSegment
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_tcp fictionet_codec CodecMeaning
@@ -242,7 +243,7 @@ theorem put_mss_spec (bytes : Slice U8) (s : segment.Summary) (h : 20 + (mssR s)
         let at1 ← segment.FIXED_LEN + 4#usize
         ok (bytes4, at1)) ⦃ p => p.1.val = wr bytes.val 20 (mssR s) ∧ p.2.val = 20 + (mssR s).length ⦄ := by
   have hav : bytes.val.length = bytes.length := rfl
-  have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN]
+  have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN_eq]
   cases hm : s.mss with
   | none => simp [mssR, hm, wr_nil, hF]
   | some m =>
@@ -550,12 +551,12 @@ theorem header_len_spec (net : segment.Network) (o : segment.Outgoing) (extra pa
           have : (segment.AREA_MAX).val = 40 := by simp [segment.AREA_MAX]
           omega
         step with Usize.mul_spec (x := i3) (y := 4#usize) (by simp; scalar_tac) as ⟨i4, hi4⟩
-        step with Usize.add_spec (x := segment.FIXED_LEN) (y := i4) (by simp [segment.FIXED_LEN]; scalar_tac) as ⟨hl, hhl⟩
+        step with Usize.add_spec (x := segment.FIXED_LEN) (y := i4) (by simp [segment.FIXED_LEN_eq]; scalar_tac) as ⟨hl, hhl⟩
         obtain ⟨m, hm, hmv⟩ : ∃ m, segment.max_segment_len net = ok m ∧
             m.val = TcpProtoSpec.maxSegmentLen (netOf net) := by
           cases net <;> exact ⟨_, rfl, by simp [netOf, TcpProtoSpec.maxSegmentLen]⟩
         rw [hm, bind_ok]
-        have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN]
+        have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN_eq]
         have hA : (segment.AREA_MAX).val = 40 := by simp [segment.AREA_MAX]
         have hmx : 65515 ≤ m.val := by
           rw [hmv]; cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]

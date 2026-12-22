@@ -21,6 +21,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Icmp.PathMtu
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Icmp.PlateauBelow
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -382,7 +383,7 @@ theorem IcmpPathRepairOrigin.fin_cut_of_budget {B E Message : Type}
   origin.fin_cut history pending (by
     have tcpHeader : (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN).val = 20 := by
       rw [UScalar.cast_val_eq]
-      norm_num [fictionet_proto_tcp.segment.FIXED_LEN, UScalarTy.numBits]
+      norm_num [fictionet_proto_tcp.segment.FIXED_LEN_eq, UScalarTy.numBits]
     rw [tcpHeader]
     exact Nat.le_of_eq budget.fin.symm) finBelowMax time error
 

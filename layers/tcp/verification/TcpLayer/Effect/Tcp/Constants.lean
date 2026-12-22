@@ -22,6 +22,10 @@ theorem DEFERRED_OWED_eq : DEFERRED_OWED = 2#u8 := by unfold DEFERRED_OWED; rfl
 
 theorem DEFERRED_OWED_val : DEFERRED_OWED.val = 2 := by rw [DEFERRED_OWED_eq]; rfl
 
+theorem FLOW_WAYS_eq : FLOW_WAYS = 4#usize := by unfold FLOW_WAYS; rfl
+
+theorem FLOW_WAYS_val : FLOW_WAYS.val = 4 := by rw [FLOW_WAYS_eq]; rfl
+
 theorem PLAN_AGAIN_eq : PLAN_AGAIN = 2#u8 := by unfold PLAN_AGAIN; rfl
 
 theorem PLAN_AGAIN_val : PLAN_AGAIN.val = 2 := by rw [PLAN_AGAIN_eq]; rfl

@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.SegmentRead.Scan
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
+import TcpSegmentRfc.Constants
 
 /-! # The host takes a segment with text at RCV.NXT on an ESTABLISHED row
 
@@ -77,7 +78,7 @@ theorem host_takes_fast (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i :
   have awake : seq.reached b.incarnation.timers.wake (TcpLayerStepClock.effNow h now) = ok false :=
     TcpLayerTier1.reached_false (fun due => Nat.not_le_of_lt wake due.1)
   rw [TcpEffect.Tcp.take_with_mtu_no_cookie mem h net bytes syns false now mtu
-      (by unfold fictionet_proto_tcp.segment.FIXED_LEN; exact le20) octet noSyn noCookie,
+      (by rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; exact le20) octet noSyn noCookie,
     TcpLayerTakeWithCe.take_with_ce_eq, ite_eq_right Bool.false_ne_true,
     TcpLayerFlow.take_by_find_for laws.rows counted net one bytes syns now,
     TcpLayerFlow.takeWith_of_clock _ (TcpLayerStepClock.step_clock_eq mem h now)]

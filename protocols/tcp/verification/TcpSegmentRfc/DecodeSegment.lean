@@ -1,4 +1,5 @@
 import TcpSegmentRfc.DecodeOptions
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_tcp fictionet_codec CodecMeaning
@@ -203,7 +204,7 @@ theorem pseudo_sum_spec (net : segment.Network) (len : Usize) (hl : len.val < 65
         6 ≤ (Wire.words16 (pseudoBytes net len.val)).sum ∧ v.val < 68719476736 ⦄ := by
   have hlu : (UScalar.cast UScalarTy.U64 len).val = len.val := by
     rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by have : (2 : Nat) ^ UScalarTy.U64.numBits = 18446744073709551616 := rfl; omega)
-  have hpr : (UScalar.cast UScalarTy.U64 segment.PROTOCOL).val = 6 := by simp [segment.PROTOCOL]
+  have hpr : (UScalar.cast UScalarTy.U64 segment.PROTOCOL).val = 6 := by simp [segment.PROTOCOL_eq]
   unfold segment.pseudo_sum segment.pseudo_const
   cases net with
   | V4 s d =>
@@ -777,10 +778,10 @@ theorem decode_spec (net : segment.Network) (bytes : Slice U8) :
   unfold segment.decode TcpProtoSpec.decode
   simp only [tb_length]
   by_cases h20 : bytes.length < 20
-  · have : Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN]; scalar_tac
+  · have : Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN_eq]; scalar_tac
     simp only [this, ↓reduceIte, WP.spec_ok, TcpProtoSpec.fixedHeaderLen, hav, h20]
     simp [DecOut, errOf]
-  · have : ¬ Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN]; scalar_tac
+  · have : ¬ Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN_eq]; scalar_tac
     simp only [this, ↓reduceIte, TcpProtoSpec.fixedHeaderLen, hav, h20]
     obtain ⟨m, hm, hmv⟩ : ∃ m, segment.max_segment_len net = ok m ∧
         m.val = TcpProtoSpec.maxSegmentLen (netOf net) := by
@@ -837,8 +838,8 @@ theorem decode_spec (net : segment.Network) (bytes : Slice U8) :
               change f.data_offset.val = _ at this
               omega
             step as ⟨sl, hsl⟩
-            · simp [segment.FIXED_LEN]; scalar_tac
-            have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN]
+            · simp [segment.FIXED_LEN_eq]; scalar_tac
+            have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN_eq]
             have hHL : TcpProtoSpec.headerLen (tb bytes.val) = hl.val := by
               unfold TcpProtoSpec.headerLen; rw [← hf.off]; omega
             have hsv : tb sl.val = TcpProtoSpec.optionArea (tb bytes.val) := by

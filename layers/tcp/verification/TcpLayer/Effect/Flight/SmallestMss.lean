@@ -1,5 +1,8 @@
 import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
 import Library
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Icmp.Constants
+import TcpSegmentRfc.Constants
 
 /-! # `flight::SMALLEST_MSS`, the one place proofs read it
 
@@ -17,7 +20,7 @@ namespace TcpEffect
 /-- The effect lemma of `flight::SMALLEST_MSS`, the only proof that unfolds it. -/
 theorem flight_smallest_mss_eq : flight.SMALLEST_MSS = ok 16#u64 := by
   unfold flight.SMALLEST_MSS
-  simp only [icmp.MTU_MIN_V4, fictionet_proto_tcp.segment.FIXED_LEN, arrive.TIMESTAMPS_LEN,
+  simp only [icmp.MTU_MIN_V4_eq, fictionet_proto_tcp.segment.FIXED_LEN_eq, arrive.TIMESTAMPS_LEN_eq,
     lift, bind_ok]
   have h1 : UScalar.cast .U64 68#u32 = 68#u64 := by
     apply UScalar.eq_of_val_eq; rw [UScalar.cast_val_eq]; rfl

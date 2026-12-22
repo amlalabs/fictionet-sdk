@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Stash.TakeAck
 import TcpLayer.Lemmas.Close.Arrive.Common.RunMtuFree
 import TcpLayer.Lemmas.Close.Arrive.Common.FlagsOctet
 import TcpLayer.Effect.Tcp.TakeWithMtu
+import TcpSegmentRfc.Constants
 
 /-! # A unicast arrival on a row that is not ESTABLISHED, read back at the device MTU
 
@@ -117,7 +118,7 @@ theorem arrive_take_unicast_inv_mtu
     rw [segOf decoded' sg' decode' seg', segFlags]; exact synClear
   have long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes := by
     have fixed : (fictionet_proto_tcp.segment.FIXED_LEN).val = 20 := by
-      simp [fictionet_proto_tcp.segment.FIXED_LEN]
+      simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     show (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val
     rw [fixed, Slice.len_val]; exact h20
   -- A `take_with_ce` route for a segment that confirms no cookie: its MTU 0 run is the run at

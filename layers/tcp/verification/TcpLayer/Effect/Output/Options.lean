@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 import Library
+import TcpSegmentRfc.Constants
 
 /-! # `Conn::options`, the one place proofs read it
 
@@ -201,7 +202,7 @@ theorem OptionsRun.det {self : conn.Conn B E} {flags : U8} {has_text : Bool}
 
 private theorem summary_absent_eq :
     fictionet_proto_tcp.segment.Summary.absent = ok optionsAbsent := by
-  unfold fictionet_proto_tcp.segment.Summary.absent optionsAbsent
+  unfold optionsAbsent; rewrite [fictionet_proto_tcp.segment.Summary.absent_eq]
   rfl
 
 private theorem with_stamps_eq (self : conn.Conn B E) {st : conn.Stamps}

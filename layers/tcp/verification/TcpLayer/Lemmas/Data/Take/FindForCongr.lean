@@ -23,6 +23,7 @@ import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.EndsOf
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Conn.TxTos
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -56,7 +57,7 @@ theorem decode_received_ok_bounds (net : fictionet_proto_tcp.segment.Network) (b
       UScalar.cast .U16 (w0 &&& 65535#u32) = decoded.fields.destination_port) := by
   unfold fictionet_proto_tcp.segment.decode_received at hdec
   have hfix : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
-    unfold fictionet_proto_tcp.segment.FIXED_LEN; decide
+    rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; decide
   have hlenv : (Slice.len bytes).val = bytes.length := Slice.len_val _
   by_cases h1 : Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN
   · simp only [h1, ↓reduceIte] at hdec; cases ok_inj hdec

@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Stash.Inv
 import TcpLayer.Lemmas.Handshake.Cookie.TakeCookieAck
 import TcpLayer.Lemmas.Close.Arrive.Common.RunMtuFree
 import TcpLayer.Lemmas.Close.Arrive.Common.FlagsOctet
+import TcpSegmentRfc.Constants
 
 /-! # A segment no ESTABLISHED row takes: the arrival at the device MTU
 
@@ -135,7 +136,7 @@ theorem take_with_mtu_route_due {mem : memory.Memory M Bf Rn Rw Ow}
     exact (Result.ok_injective seg').symm
   have long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes := by
     have fixed : (fictionet_proto_tcp.segment.FIXED_LEN).val = 20 := by
-      simp [fictionet_proto_tcp.segment.FIXED_LEN]
+      simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     show (fictionet_proto_tcp.segment.FIXED_LEN).val ≤ (Slice.len bytes).val
     rw [fixed, Slice.len_val]; exact h20
   by_cases zero : deviceMtu = 0#u32

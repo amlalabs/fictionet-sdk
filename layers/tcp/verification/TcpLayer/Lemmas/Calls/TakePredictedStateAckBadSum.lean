@@ -9,6 +9,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Handshake.DiscardedHelpers.PredictedOptionsSpec
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTail
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpSegmentRfc.Constants
 
 /-! # `Tcp::take_predicted_state_ack` on octets that do not decode
 
@@ -68,7 +69,7 @@ theorem take_predicted_state_ack_bad_sum (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ o, (o = none ∨ o = some Arrived.Dropped) ∧
       Tcp.take_predicted_state_ack mem s at_ bytes now = ok (o, { s with rows := back (some row) }) := by
   have hnl : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
-    unfold fictionet_proto_tcp.segment.FIXED_LEN
+    rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     intro hlt
     have := (TcpLayerArrive.uscalar_lt_iff _ _).mp hlt
     rw [Slice.len_val] at this

@@ -24,6 +24,7 @@ import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -408,8 +409,8 @@ def owedLen (o : Owed) : Usize :=
 theorem fixed_len_add_12 :
     fictionet_proto_tcp.segment.FIXED_LEN + 12#usize = ok 32#usize := by
   obtain ⟨x, hx, hxv⟩ := ok_of_spec (UScalar.add_spec (x := fictionet_proto_tcp.segment.FIXED_LEN) (y := 12#usize)
-    (by rw [usize_max_eq]; have := usize_max_ge_40; simp [fictionet_proto_tcp.segment.FIXED_LEN]; omega))
-  have hx32 : x = 32#usize := UScalar.eq_of_val_eq (by simp [fictionet_proto_tcp.segment.FIXED_LEN] at hxv ⊢; exact hxv)
+    (by rw [usize_max_eq]; have := usize_max_ge_40; simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]; omega))
+  have hx32 : x = 32#usize := UScalar.eq_of_val_eq (by simp [fictionet_proto_tcp.segment.FIXED_LEN_eq] at hxv ⊢; exact hxv)
   rw [hx, hx32]
 
 /-- `Owed::wire_len` of a queued reset (no MSS option) is `owedLen`. -/
@@ -419,7 +420,7 @@ theorem owed_wire_len_owedLen (o : Owed) (reset : o.syn_mss = 0#u16) :
   unfold TcpEffect.wireLen owedLen
   cases hts : o.ts_present <;> simp only [hts, reset, bne_self_eq_false, Bool.false_eq_true,
     ↓reduceIte]
-  exact congrArg ok (UScalar.eq_of_val_eq (by simp [fictionet_proto_tcp.segment.FIXED_LEN]))
+  exact congrArg ok (UScalar.eq_of_val_eq (by simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]))
 
 /-! ### Reset encoding and ring-buffer FIFO simulation -/
 

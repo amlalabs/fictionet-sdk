@@ -52,6 +52,7 @@ import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Arrive.Reset
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -253,7 +254,7 @@ theorem pseudo_const_ok (net : fictionet_proto_tcp.segment.Network) :
     have hb := x.hBounds; change x.val < 2 ^ 32 at hb
     rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]; omega
   have hproto : (UScalar.cast .U64 fictionet_proto_tcp.segment.PROTOCOL).val = 6 := by
-    unfold fictionet_proto_tcp.segment.PROTOCOL
+    rewrite [fictionet_proto_tcp.segment.PROTOCOL_eq]
     rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]
   unfold fictionet_proto_tcp.segment.pseudo_const
   cases net with

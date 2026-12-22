@@ -38,6 +38,7 @@ import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Tcp.TakePredictedStateAckDeclined
 import TcpLayer.Lemmas.Calls.TakePredictedStateAckSome
 import TcpLayer.Effect.Tcp.Take
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -211,12 +212,12 @@ theorem decode_received_rfc_detailed (network : fictionet_proto_tcp.segment.Netw
   · simp only [h20, ↓reduceIte, ok.injEq] at hdec; subst hdec
     have hlt20 : ⟪bytes.val⟫.length < TcpProtoSpec.fixedHeaderLen := by
       simp only [TcpProtoSpec.fixedHeaderLen, hlen_tb]
-      have : bytes.length < 20 := by simpa [fictionet_proto_tcp.segment.FIXED_LEN, Slice.len_val] using h20
+      have : bytes.length < 20 := by simpa [fictionet_proto_tcp.segment.FIXED_LEN_eq, Slice.len_val] using h20
       omega
     exact hlt20
   · simp only [h20, ↓reduceIte] at hdec
     have hge20 : 20 ≤ bytes.length := by
-      have : ¬ bytes.length < 20 := by simpa [fictionet_proto_tcp.segment.FIXED_LEN, Slice.len_val] using h20
+      have : ¬ bytes.length < 20 := by simpa [fictionet_proto_tcp.segment.FIXED_LEN_eq, Slice.len_val] using h20
       omega
     have hge20_tb : TcpProtoSpec.fixedHeaderLen ≤ ⟪bytes.val⟫.length := by
       simp only [TcpProtoSpec.fixedHeaderLen, hlen_tb]; omega
@@ -296,7 +297,7 @@ theorem decode_received_rfc_detailed (network : fictionet_proto_tcp.segment.Netw
             obtain ⟨flds, hflds, hfok⟩ := TcpSegmentRfc.ok_of_spec (TcpSegmentRfc.fields_spec bytes hge20)
             rw [hflds, bind_ok] at hdec
             have fixedLen : fictionet_proto_tcp.segment.FIXED_LEN.val = TcpProtoSpec.fixedHeaderLen := by
-              simp [fictionet_proto_tcp.segment.FIXED_LEN, TcpProtoSpec.fixedHeaderLen]
+              simp [fictionet_proto_tcp.segment.FIXED_LEN_eq, TcpProtoSpec.fixedHeaderLen]
             have headerLen : hl.val = TcpProtoSpec.headerLen ⟪bytes.val⟫ := hhl_v
             have endLe : hl.val ≤ bytes.length := by
               rw [hhl_v, ← hlen_tb]
@@ -389,7 +390,7 @@ theorem decode_received_total_rfc (network : fictionet_proto_tcp.segment.Network
     · simp only [h20, ↓reduceIte]; exact ⟨_, rfl⟩
     · simp only [h20, ↓reduceIte]
       have hge20 : 20 ≤ bytes.length := by
-        have : ¬ bytes.length < 20 := by simpa [fictionet_proto_tcp.segment.FIXED_LEN, Slice.len_val] using h20
+        have : ¬ bytes.length < 20 := by simpa [fictionet_proto_tcp.segment.FIXED_LEN_eq, Slice.len_val] using h20
         omega
       obtain ⟨m, hm, hmv⟩ : ∃ m, fictionet_proto_tcp.segment.max_segment_len network = ok m ∧
           m.val = TcpProtoSpec.maxSegmentLen net⟦network⟧ := by
@@ -440,7 +441,7 @@ theorem decode_received_total_rfc (network : fictionet_proto_tcp.segment.Network
               rw [hflds, bind_ok]
               have hdo_ge5 : 5 ≤ doff.val := by have : ¬ doff.val < 5 := hdo5; omega
               have hfix20 : (fictionet_proto_tcp.segment.FIXED_LEN : Usize).val = 20 := by
-                simp [fictionet_proto_tcp.segment.FIXED_LEN]
+                simp [fictionet_proto_tcp.segment.FIXED_LEN_eq]
               have h20_le_hl : (fictionet_proto_tcp.segment.FIXED_LEN : Usize).val ≤ hl.val := by omega
               obtain ⟨s_opt, hs_opt, -, hs_opt_len⟩ := ok_of_spec
                 (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec

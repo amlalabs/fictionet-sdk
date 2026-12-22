@@ -37,6 +37,7 @@ import TcpLayer.Effect.Conn.UpdateStep
 import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Effect.Arrive.OfferSynWindow
 import TcpLayer.Effect.Arrive.OfferWindow
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -103,7 +104,7 @@ theorem pseudo_const_spec (network : fictionet_proto_tcp.segment.Network) :
     ∃ pc : U64, fictionet_proto_tcp.segment.pseudo_const network = ok pc ∧
       pc.val ≤ 8 * (2 ^ 32 - 1) + 6 := by
   have hproto : (UScalar.cast .U64 fictionet_proto_tcp.segment.PROTOCOL).val = 6 := by
-    simp [fictionet_proto_tcp.segment.PROTOCOL, UScalar.cast_val_eq, UScalarTy.numBits]
+    simp [fictionet_proto_tcp.segment.PROTOCOL_eq, UScalar.cast_val_eq, UScalarTy.numBits]
   cases network with
   | V4 src dst =>
     unfold fictionet_proto_tcp.segment.pseudo_const

@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
+import TcpSegmentRfc.Constants
 
 /-! # `Tcp::take`'s pure-ACK branch outside ESTABLISHED answers what `take_general` answers
 
@@ -157,7 +158,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
   have run := TcpEffect.Tcp.take_predicted_state_ack_effect mem { s1 with rows := back (some row) }
     at_ bytes now1
   have hnl : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
-    unfold fictionet_proto_tcp.segment.FIXED_LEN
+    rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]
     intro h; have := (uscalar_lt_iff _ _).mp h; have := (uscalar_le_iff _ _).mp hge20; omega
   obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.incarnation.recv.next = ok w := ⟨_, TcpEffect.wire_eq _⟩
   obtain ⟨b2, hb2⟩ := TcpLayerTier1.reached_ok row.incarnation.timers.wake now1

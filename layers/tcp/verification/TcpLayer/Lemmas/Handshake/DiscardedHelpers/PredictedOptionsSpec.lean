@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -143,7 +144,7 @@ theorem pseudo_const_flip_net (net : fictionet_proto_tcp.segment.Network)
           (y := UScalar.cast UScalarTy.U64 u) (by scalar_tac))
         have hab : a = b := UScalar.eq_of_val_eq (by omega)
         have hprot : (UScalar.cast UScalarTy.U64 fictionet_proto_tcp.segment.PROTOCOL).val = 6 := by
-          simp [fictionet_proto_tcp.segment.PROTOCOL, UScalar.cast_val_eq]
+          simp [fictionet_proto_tcp.segment.PROTOCOL_eq, UScalar.cast_val_eq]
         obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.add_spec (x := b)
           (y := UScalar.cast UScalarTy.U64 fictionet_proto_tcp.segment.PROTOCOL) (by rw [hprot]; scalar_tac))
         rw [ha, hb, hab, bind_ok, hc]
@@ -166,7 +167,7 @@ theorem pseudo_const_flip_net (net : fictionet_proto_tcp.segment.Network)
         obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.add_spec (x := qp) (y := qu) (by scalar_tac))
         have hab : a = b := UScalar.eq_of_val_eq (by omega)
         have hprot : (UScalar.cast UScalarTy.U64 fictionet_proto_tcp.segment.PROTOCOL).val = 6 := by
-          simp [fictionet_proto_tcp.segment.PROTOCOL, UScalar.cast_val_eq]
+          simp [fictionet_proto_tcp.segment.PROTOCOL_eq, UScalar.cast_val_eq]
         obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.add_spec (x := b)
           (y := UScalar.cast UScalarTy.U64 fictionet_proto_tcp.segment.PROTOCOL) (by rw [hprot]; scalar_tac))
         rw [ha, hb, hab, bind_ok, hc]

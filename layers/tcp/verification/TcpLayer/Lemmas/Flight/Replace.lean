@@ -5,6 +5,7 @@ import TcpLayer.Effect.Flight.ShiftGroups
 import TcpLayer.Effect.Flight.WriteParts
 import TcpLayer.Effect.Flight.ReplaceGroups
 import Library
+import TcpLayer.Effect.Flight.PacketRunEmpty
 
 /-! # Totality and `FlightWf` preservation for flight group replacement
 
@@ -55,7 +56,7 @@ theorem packet_run_single_total (start end_ : U64) {maxBound textBound : Nat}
   by_cases hsm : plen ≤ 16#u64
   · refine ⟨flight.PacketRun.EMPTY,
       (packet_run_single_effect start end_ _).mpr (.small hsub hmin hsm),
-      fun h => by simp [flight.PacketRun.EMPTY] at h, fun _ => rfl⟩
+      fun h => by simp [flight.PacketRun.EMPTY_eq] at h, fun _ => rfl⟩
   · have h16 : (16#u64).val = 16 := rfl
     have hgt : 16 < plen.val := by change ¬ plen.val ≤ (16#u64).val at hsm; omega
     refine ⟨{ start := start, «end» := end_, packet_len := plen },

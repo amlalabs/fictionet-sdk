@@ -29,6 +29,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Top.CallForm.SendOfOwedFacts
 import TcpLayer.Top.CallForm.TopRel
+import TcpSegmentRfc.Constants
 
 /-! # `progress` of `tcp_meets_rfc_quiet_of_rows`
 
@@ -302,7 +303,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
         have hmss : o.syn_mss = 0#u16 := hqm1.head_syn_mss (by simp) (by dsimp only [s1]; exact ho)
         cases hts : o.ts_present <;>
           simp only [s1, htake, hts, hmss, bne_self_eq_false, TcpEffect.owed_wire_len_reset_eq hmss, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
-            fictionet_proto_tcp.segment.Summary.absent, lift, bind_ok, uncurry, uncurry_apply_pair] at hwr ⊢ <;>
+            fictionet_proto_tcp.segment.Summary.absent_eq, lift, bind_ok, uncurry, uncurry_apply_pair] at hwr ⊢ <;>
           (rw [hwr]; simp only [bind_ok, uncurry_apply_pair, ite_self])
       have hemit0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
           mem s1 now out = ok (s'', out') := hemit

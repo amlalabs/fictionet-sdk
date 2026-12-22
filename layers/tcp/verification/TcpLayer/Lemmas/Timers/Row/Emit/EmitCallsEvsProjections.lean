@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Effect.Conn.TxTos
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -237,7 +238,7 @@ theorem pseudo_const_bound (net : fictionet_proto_tcp.segment.Network) (pc : U64
     (h : fictionet_proto_tcp.segment.pseudo_const net = ok pc) :
     pc.val < 137438800000 := by
   have hproto : (UScalar.cast .U64 fictionet_proto_tcp.segment.PROTOCOL).val = 6 := by
-    unfold fictionet_proto_tcp.segment.PROTOCOL; rw [UScalar.cast_val_eq]; decide
+    rewrite [fictionet_proto_tcp.segment.PROTOCOL_eq]; rw [UScalar.cast_val_eq]; decide
   unfold fictionet_proto_tcp.segment.pseudo_const at h
   cases net with
   | V4 src dst =>

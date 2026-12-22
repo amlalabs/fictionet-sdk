@@ -10,6 +10,7 @@ import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.SendOfOwed
 import TcpLayer.Effect.Tcp.SendOfWith
 import LayerDeferred
+import TcpSegmentRfc.Constants
 
 /-! # The send request for an owed reply
 
@@ -35,12 +36,12 @@ theorem send_of_owed_facts (o : Owed) :
       rq.payload.val = (owedLen o).val := by
   let p32 : U32 := if o.ts_present then 32#u32 else 20#u32
   have hp32_val : p32.val = (owedLen o).val := by
-    cases hts : o.ts_present <;> simp [p32, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN]
+    cases hts : o.ts_present <;> simp [p32, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN_eq]
   have hlen : fictionet_interface_datagrams.length (owedLen o) = ok p32 := by
     unfold fictionet_interface_datagrams.length
     have h32 : (core.num.U32.MAX : U32).val = 4294967295 := by decide
     have hle40 : (owedLen o).val ≤ 40 := by
-      cases hts : o.ts_present <;> simp [owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN]
+      cases hts : o.ts_present <;> simp [owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN_eq]
     have hle : ¬ (owedLen o) > UScalar.cast .Usize core.num.U32.MAX := by
       intro hgt
       have h1 : (UScalar.cast .Usize core.num.U32.MAX).val < (owedLen o).val := hgt

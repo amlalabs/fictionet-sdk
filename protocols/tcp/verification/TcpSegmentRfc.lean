@@ -1,4 +1,5 @@
 import TcpSegmentRfc.EncodeOptions
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_tcp fictionet_codec CodecMeaning
@@ -115,7 +116,7 @@ theorem sum_mss_spec (s : segment.Summary) :
         let sum1 ← 0#u64 + i1
         let at1 ← segment.FIXED_LEN + 4#usize
         ok (sum1, at1)) ⦃ p => SumAt (mssR s) p.1 p.2 131072 ⦄ := by
-  have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN]
+  have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN_eq]
   cases hm : s.mss with
   | none => simp [SumAt, mssR, hm, wt, hF]
   | some m =>
@@ -189,7 +190,7 @@ theorem sum_ts_spec (s : segment.Summary) (P : List U8) (sum : U64) (at' : Usize
   cases hm : s.timestamps with
   | none => simp [SumAt, tsR, hm, hs, ha]; omega
   | some t =>
-    simp only [segment.TIMESTAMPS_HEAD]
+    simp only [segment.TIMESTAMPS_HEAD_eq]
     have hv : t.value.val < 4294967296 := by scalar_tac
     have he : t.echo.val < 4294967296 := by scalar_tac
     step as ⟨i, hi⟩

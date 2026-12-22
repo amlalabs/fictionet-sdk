@@ -18,6 +18,7 @@ import TcpLayer.Effect.Ring.RunAt
 import TcpLayer.Effect.Output.SendableCounted
 import TcpLayer.Effect.Output.CopyText
 import TcpLayer.Effect.Output.Outgoing
+import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -573,7 +574,7 @@ theorem begin_established_total
     obtain ⟨value, echo⟩ := values
     have header32 : header.length = 32 := by simpa using headerSize
     have headValue : fictionet_proto_tcp.segment.TIMESTAMPS_HEAD.val = 2058 := by
-      simp [fictionet_proto_tcp.segment.TIMESTAMPS_HEAD]
+      simp [fictionet_proto_tcp.segment.TIMESTAMPS_HEAD_eq]
     obtain ⟨kindPart, kindShift, kindBound⟩ :=
       shift64 fictionet_proto_tcp.segment.TIMESTAMPS_HEAD 48#i32 48 rfl (by decide)
     obtain ⟨valuePart, valueShift, valueBound⟩ :=

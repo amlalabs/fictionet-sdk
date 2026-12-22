@@ -3,6 +3,7 @@ import TcpLayer.Effect.Tcp.FlowOf
 import TcpLayer.Effect.Tcp.FindFor
 import CoreProofs.Lemmas.Loop.For
 import Library
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -121,7 +122,7 @@ theorem find_in_flows_ok
         obtain ⟨next, inc, nextVal⟩ := Loop.loopIndex_next way FLOW_WAYS belowVal
         obtain ⟨a, ha, _⟩ := Library.ok_of_spec (Array.index_usize_spec s.flows bucket bucketBound)
         have wayBound : way.val < a.length := by
-          rw [FLOW_WAYS] at belowVal
+          rw [FLOW_WAYS_eq] at belowVal
           simpa using belowVal
         obtain ⟨i, hi, _⟩ := Library.ok_of_spec (Array.index_usize_spec a way wayBound)
         let at_ : Usize := UScalar.cast .Usize i

@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.SegmentRead.Words
+import TcpSegmentRfc.Constants
 
 /-! # `decode_received` accepts what the RFC decoder accepts
 
@@ -36,7 +37,7 @@ theorem decode_received_spec (net : segment.Network) (bytes : Slice U8) {seg : T
     rw [byteAt_tb _ _ (by omega)]
   rw [offRead] at low high
   have h20 : 20 ≤ bytes.length := by omega
-  have notShort : ¬ Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN]; scalar_tac
+  have notShort : ¬ Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN_eq]; scalar_tac
   simp only [notShort, ↓reduceIte]
   obtain ⟨m, hm, hmv⟩ : ∃ m, segment.max_segment_len net = ok m ∧
       m.val = TcpProtoSpec.maxSegmentLen (netOf net) := by
@@ -67,8 +68,8 @@ theorem decode_received_spec (net : segment.Network) (bytes : Slice U8) {seg : T
   simp only [↓reduceIte]
   step with fields_spec bytes (by omega) as ⟨f, hf⟩
   step as ⟨sl, hsl⟩
-  · simp [segment.FIXED_LEN]; scalar_tac
-  have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN]
+  · simp [segment.FIXED_LEN_eq]; scalar_tac
+  have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN_eq]
   have hHL : TcpProtoSpec.headerLen (tb bytes.val) = hl.val := by
     unfold TcpProtoSpec.headerLen; rw [← hf.off]
     have : f.data_offset.val = data_offset.val := by
