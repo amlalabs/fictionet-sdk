@@ -6,18 +6,21 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
-use fictionet_core::layer::{Layer, Takes};
-use fictionet_interface_datagrams::{DfMode, IpSend};
+use fictionet_core::layer::{Layer, Sending, Takes, Told};
+use fictionet_interface_datagrams::{DfMode, IpSend, TooBig};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, layout,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, SLOTS, Slot, reassembly_bytes,
 };
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const FAR: u64 = u64::MAX;
+const GATEWAY: u32 = 0x0a00_00fe;
+const LAST_GATEWAY: u32 = 0x0a00_00fd;
+const OFF_LINK: u32 = 0x0b00_0001;
 
 /// The layer's arenas in vectors, sized once when it is made.
 struct Heap;
@@ -35,20 +38,22 @@ impl Memory for Heap {
     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
 }
 
-/// Arenas of vectors with what `layout` says `limits` need.
+/// Arenas of vectors with the places and octets `limits` name, as the stack
+/// sizes IP's arenas (`fictionet_stack::ip_layer`): the reassembly octets
+/// for `limits.slots` = `SLOTS` slots of `limits.data_max` data octets.
 fn heap(limits: &Limits) -> Arenas<Heap> {
-    let need = layout(limits);
+    assert_eq!(limits.slots, SLOTS);
     Arenas {
-        addresses4: vec![NO_CIDR4; need.addresses4],
-        addresses6: vec![NO_CIDR6; need.addresses6],
-        routes4: vec![NO_ROUTE4; need.routes4],
-        routes6: vec![NO_ROUTE6; need.routes6],
-        slots: vec![FREE; need.slots],
-        reassembly: vec![0; need.reassembly_bytes],
-        messages: vec![NO_MESSAGE; need.messages],
-        message_bytes: vec![0; need.messages_bytes],
-        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
-        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
+        addresses4: vec![NO_CIDR4; limits.addresses4],
+        addresses6: vec![NO_CIDR6; limits.addresses6],
+        routes4: vec![NO_ROUTE4; limits.routes4],
+        routes6: vec![NO_ROUTE6; limits.routes6],
+        slots: vec![FREE; limits.slots],
+        reassembly: vec![0; reassembly_bytes(limits.data_max)],
+        messages: vec![NO_MESSAGE; limits.messages],
+        message_bytes: vec![0; limits.messages * limits.message_bytes],
+        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; limits.path_mtu_entries.0],
+        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; limits.path_mtu_entries.1],
     }
 }
 
@@ -99,11 +104,61 @@ fn send(from: u32, to: u32) -> IpSend<u32, ()> {
     }
 }
 
+/// A default route through `GATEWAY` that never expires: `expires_at` is
+/// `FAR`, and a route is kept while IP's clock is below it.
+const PERMANENT: Route4 = Route4 {
+    prefix: 0,
+    prefix_len: 0,
+    gateway: GATEWAY,
+    expires_at: FAR,
+};
+
+/// A route to `OFF_LINK`'s /8 through `LAST_GATEWAY`, longer than
+/// `PERMANENT`'s, kept only while IP's clock is below `FAR - 1`.
+const LAST: Route4 = Route4 {
+    prefix: 0x0b00_0000,
+    prefix_len: 8,
+    gateway: LAST_GATEWAY,
+    expires_at: FAR - 1,
+};
+
+/// Adds `PERMANENT` and `LAST`, before the call whose clock is checked.
+fn add_routes(l: &mut Ip<Heap>) {
+    assert!(l.host.add_route4(PERMANENT));
+    assert!(l.host.add_route4(LAST));
+}
+
+/// IP's clock is exactly `FAR - 1`: a send off the link goes through
+/// `PERMANENT`, so the clock is below `FAR` (at `FAR` no route is left), and
+/// not through `LAST`, so the clock reached `FAR - 1` (below it, the longer
+/// `LAST` would be taken).
+fn clock_at_far_minus_one(l: &mut Ip<Heap>) {
+    match l.header(&send(ME, OFF_LINK)) {
+        Sending::Now(h) => assert_eq!(
+            h.requested.next_hop,
+            Address::v4(GATEWAY),
+            "a clock below FAR - 1 keeps LAST"
+        ),
+        Sending::Later => panic!("later"),
+        Sending::Never(why) => panic!("never, the clock is at FAR: {why:?}"),
+    }
+}
+
+/// A transport's Packet Too Big taken at `FAR` (discarded: below the IPv6
+/// minimum MTU) ticks IP's clock to `FAR - 1`.
 #[test]
 fn a_tick_at_far_keeps_the_clock_below_far() {
     let mut l = layer();
-    assert_eq!(l.host.tick(FAR), FAR - 1);
-    assert_eq!(l.host.now, FAR - 1);
+    add_routes(&mut l);
+    l.told(
+        FAR,
+        TooBig {
+            destination: Address::v6(ME6 + 1),
+            mtu: 1000,
+            quoted: (0, 0),
+        },
+    );
+    clock_at_far_minus_one(&mut l);
 }
 
 #[test]
@@ -138,9 +193,10 @@ fn a_fragment_at_far_starts_its_reassembly_at_far_minus_one() {
 #[test]
 fn a_datagram_wrapped_at_far_moves_the_clock_to_far_minus_one() {
     let mut l = layer();
+    add_routes(&mut l);
     let mut out = vec![0u8; 40];
     l.wrap(FAR, &send(ME, YOU), &mut out);
-    assert_eq!(l.host.now, FAR - 1);
+    clock_at_far_minus_one(&mut l);
 }
 
 #[test]
@@ -161,12 +217,7 @@ fn reassembly_expired_at_far_runs_at_far_minus_one() {
 #[test]
 fn a_prepare_at_far_reads_the_clock_at_far_minus_one() {
     let mut l = layer();
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0,
-        prefix_len: 0,
-        gateway: 0x0a00_00fe,
-        expires_at: FAR,
-    }));
+    add_routes(&mut l);
     let _ = l.prepare(FAR);
-    assert_eq!(l.host.now, FAR - 1);
+    clock_at_far_minus_one(&mut l);
 }

@@ -11,7 +11,7 @@ use fictionet_core::layer::{Arrival, Takes};
 use fictionet_interface_packets::{AddressReport, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, layout,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, SLOTS, Slot, reassembly_bytes,
 };
 
 struct Heap;
@@ -29,20 +29,30 @@ impl Memory for Heap {
     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
 }
 
+/// Arenas of vectors with the places and octets `limits` name, as the stack
+/// sizes IP's arenas (`fictionet_stack::ip_layer`): the reassembly octets
+/// for `limits.slots` = `SLOTS` slots of `limits.data_max` data octets.
 fn heap(limits: &Limits) -> Arenas<Heap> {
-    let need = layout(limits);
+    assert_eq!(limits.slots, SLOTS);
     Arenas {
-        addresses4: vec![NO_CIDR4; need.addresses4],
-        addresses6: vec![NO_CIDR6; need.addresses6],
-        routes4: vec![NO_ROUTE4; need.routes4],
-        routes6: vec![NO_ROUTE6; need.routes6],
-        slots: vec![FREE; need.slots],
-        reassembly: vec![0; need.reassembly_bytes],
-        messages: vec![NO_MESSAGE; need.messages],
-        message_bytes: vec![0; need.messages_bytes],
-        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
-        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
+        addresses4: vec![NO_CIDR4; limits.addresses4],
+        addresses6: vec![NO_CIDR6; limits.addresses6],
+        routes4: vec![NO_ROUTE4; limits.routes4],
+        routes6: vec![NO_ROUTE6; limits.routes6],
+        slots: vec![FREE; limits.slots],
+        reassembly: vec![0; reassembly_bytes(limits.data_max)],
+        messages: vec![NO_MESSAGE; limits.messages],
+        message_bytes: vec![0; limits.messages * limits.message_bytes],
+        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; limits.path_mtu_entries.0],
+        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; limits.path_mtu_entries.1],
     }
+}
+
+/// The IPv6 addresses IP holds, in its order, read as the stack reads them
+/// (`fictionet_stack`'s `first_addresses` and `all_addresses`: the first is
+/// the source a transport takes).
+fn held6(l: &Ip<Heap>) -> &[Cidr6] {
+    &l.host.v6[..l.host.v6_len]
 }
 
 /// IP with no addresses yet; the user then configures `addresses` and the
@@ -51,11 +61,11 @@ fn assigned(addresses: &[Cidr6]) -> Ip<Heap> {
     let limits = Limits::new(1500, 1504);
     let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
     l.configure6(0, addresses, 0);
-    assert!(l.host.addresses6().is_empty(), "tentative until reported");
+    assert!(held6(&l).is_empty(), "tentative until reported");
     for a in addresses {
         report(&mut l, AddressReport::Assigned(a.address));
     }
-    assert_eq!(l.host.addresses6().len(), addresses.len());
+    assert_eq!(held6(&l).len(), addresses.len());
     l
 }
 
@@ -116,6 +126,31 @@ fn a_preferred_address_is_chosen_over_a_deprecated_one() {
     assert_eq!(l.host.addresses6(), &[NEAR, OTHER], "the order configured");
 }
 
+/// A deprecated address stays held, behind the preferred ones, so the
+/// first held address, the source a transport takes, is a preferred one;
+/// a Preferred report puts it back in the order configured (RFC 4862
+/// 5.5.4, 5.5.3 e)). The checks of
+/// `a_preferred_address_is_chosen_over_a_deprecated_one` that the stack's
+/// calls on IP reach.
+#[test]
+fn a_deprecated_address_is_held_behind_the_preferred_ones() {
+    let mut l = assigned(&[NEAR, OTHER]);
+    let before = l.host.configured6().changes;
+    report(&mut l, AddressReport::Deprecated(NEAR.address));
+    assert_eq!(
+        held6(&l).first().map(|c| c.address),
+        Some(OTHER.address),
+        "the first held address, the source a transport takes, is a preferred one"
+    );
+    assert!(
+        l.host.holds6(NEAR.address),
+        "RFC 4862 5.5.4: a deprecated address stays assigned"
+    );
+    assert_ne!(l.host.configured6().changes, before, "IP was reconfigured");
+    report(&mut l, AddressReport::Preferred(NEAR.address));
+    assert_eq!(held6(&l), &[NEAR, OTHER], "the order configured");
+}
+
 /// With no preferred address that suits the destination, the deprecated
 /// one is still used (RFC 4862 5.5.4 forbids it only when "an alternate
 /// (non-deprecated) address of sufficient scope can easily be used").
@@ -150,11 +185,11 @@ fn configuring_an_address_again_keeps_what_the_link_reported() {
     };
     l.configure6(0, &[new, NEAR, OTHER], 0);
     assert_eq!(
-        l.host.addresses6(),
+        held6(&l),
         &[OTHER, NEAR],
         "the preferred one first, the deprecated one behind, the new one not yet"
     );
     l.configure6(0, &[new, OTHER], 0);
     l.configure6(0, &[new, NEAR, OTHER], 0);
-    assert_eq!(l.host.addresses6(), &[OTHER], "left out once, tested again");
+    assert_eq!(held6(&l), &[OTHER], "left out once, tested again");
 }
