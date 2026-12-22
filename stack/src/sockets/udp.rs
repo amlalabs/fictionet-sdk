@@ -3,8 +3,8 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
-use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult};
-use fictionet_interface_datagrams_with_ports::FromUdp;
+use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult, length};
+use fictionet_interface_datagrams_with_ports::{FromUdp, SendRefusal as UdpRefusal};
 use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, SourceCheck, Udp};
 
 use super::{
@@ -176,6 +176,9 @@ pub enum UdpError {
     /// IP refused a datagram the socket queued: `TooLarge` when it is longer
     /// than its path takes, with the most octets that go, the UDP header's
     /// eight among them (Linux's `EMSGSIZE`), and the rest of IP's refusals.
+    /// A datagram UDP drops itself reads as IP would answer its SEND:
+    /// `Arguments` for a source the host does not hold, `TooLarge` for one
+    /// that does not fit.
     Refused(SendRefusal),
 }
 
@@ -428,6 +431,27 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// Takes UDP's next report, keeping a refusal of a datagram a socket
     /// queued as that socket's error; whether another pull is needed.
     #[inline]
+    /// The error a socket reads for a datagram to `destination` UDP dropped
+    /// unsent for `why`: what IP answers the same SEND.
+    const fn unsent_error(&self, why: UdpRefusal, destination: &Address) -> UdpError {
+        match why {
+            UdpRefusal::DoesNotFit => {
+                let payload = match destination {
+                    Address::V4(_) => self.payload4_max,
+                    Address::V6(_) => self.payload6_max,
+                };
+                let most = payload.saturating_add(fictionet_layer_udp::HEADER);
+                UdpError::Refused(SendRefusal::TooLarge(length(most)))
+            }
+            UdpRefusal::SourceNotLocal
+            | UdpRefusal::NoSourceAddress
+            | UdpRefusal::FamilyMismatch
+            | UdpRefusal::PortNotSenders
+            | UdpRefusal::BufferFull
+            | UdpRefusal::OptionsUnsupported => UdpError::Refused(SendRefusal::Arguments),
+        }
+    }
+
     pub(crate) fn pull_once(&mut self, now: u64) -> bool {
         match Takes::pull(&mut self.udp, now) {
             Pulled::Nothing => false,
@@ -436,6 +460,15 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 result: SendResult::Refused(why),
             }) => {
                 self.note_error(at, error_of(why));
+                true
+            }
+            Pulled::Up(FromUdp::Unsent {
+                handle,
+                why,
+                destination,
+            }) => {
+                let error = self.unsent_error(why, &destination);
+                self.note_error(handle, error);
                 true
             }
             Pulled::Taken | Pulled::Up(_) => true,
@@ -491,9 +524,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         self.udp.set_sizes(size4_max, size6_max);
         self.payload4_max = payload_max(size4_max, fictionet_layer_udp::LENGTH4_MAX);
         self.payload6_max = payload_max(size6_max, fictionet_layer_udp::LENGTH6_MAX);
-        while self.udp.send_error.is_some() {
-            let _ = self.pull_once(now);
-        }
+        self.pull_all(now);
     }
 
     /// Clears deferred rows once the layers below may have resolved them.

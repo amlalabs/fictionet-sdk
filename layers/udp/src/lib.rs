@@ -90,11 +90,6 @@ pub const EPHEMERAL_COUNT: u32 = 64_512;
 /// `548 = 576 - 20 - 8`, RFC 1122 section 3.3.2).
 pub const MIN_RECEIVE_BUFFER: usize = 1452;
 
-/// `Udp::send_error_at` when the SEND error owed is a datagram UDP dropped
-/// because it no longer fit IP's `MMS_S` ([`Udp::set_sizes`]), which `pull`
-/// reports as `SendRefusal::DoesNotFit`.
-pub const UNFIT: usize = usize::MAX;
-
 /// The draw of RFC 6056 Algorithm 1's ephemeral bind number `step`: the
 /// first four octets of block `step` of the `ChaCha20` keystream under
 /// `key`, the ports' own key.
@@ -934,8 +929,7 @@ pub struct Udp<M: Memory> {
     /// Pending IP SEND refusal from `unsent`, handed up by `pull`
     /// (RFC 1122 3.4, 4.1.4).
     pub send_error: Option<SendRefusal>,
-    /// The socket row whose queued datagram elicited `send_error`, or
-    /// [`UNFIT`] for a datagram dropped because it no longer fit.
+    /// The socket row whose queued datagram elicited `send_error`.
     pub send_error_at: usize,
     /// The key of the ephemeral ports' keystream (RFC 6056 section 3.3.1).
     pub ephemeral_key: [u8; 32],
@@ -1997,45 +1991,15 @@ impl<M: Memory> Udp<M> {
     }
 
     /// IP's `MMS_S` is now `size4_max` and `size6_max` (the link MTU or the
-    /// stack's configuration changed; RFC 1122 section 3.3.3). A datagram
-    /// queued at the front of a socket that no longer fits is dropped, and
-    /// its `DoesNotFit` owed to `pull` as a pending SEND error; as `pull`
-    /// hands that up it drops the next one, so the datagrams behind them go.
-    /// `prepare` is unchanged.
+    /// stack's configuration changed; RFC 1122 section 3.3.3). A queued
+    /// datagram that no longer fits is not prepared: at its socket's turn
+    /// `pull` drops it and hands up its `DoesNotFit` with the socket, so
+    /// the datagrams behind it go.
     #[cold]
     #[inline(never)]
-    pub fn set_sizes(&mut self, size4_max: usize, size6_max: usize) {
+    pub const fn set_sizes(&mut self, size4_max: usize, size6_max: usize) {
         self.size4_max = size4_max;
         self.size6_max = size6_max;
-        if self.send_error.is_none() {
-            self.drop_unfit();
-        }
-    }
-
-    /// Drops the first datagram at the front of a socket's queue that does
-    /// not fit `size4_max` or `size6_max`, owing its `DoesNotFit` to `pull`.
-    #[cold]
-    #[inline(never)]
-    fn drop_unfit(&mut self) {
-        let count = self.rows.count();
-        let mut at = 0;
-        while at < count {
-            if let Some(s) = self.rows.row(at)
-                && !matches!(s.wait_v6, WaitV6::Failed)
-                && let Some(m) = s.tx.front()
-                && !fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
-            {
-                let limit = match m.remote {
-                    Address::V4(_) => self.size4_max,
-                    Address::V6(_) => self.size6_max,
-                };
-                self.refuse(at);
-                self.send_error = Some(SendRefusal::TooLarge(length(limit)));
-                self.send_error_at = UNFIT;
-                return;
-            }
-            at += 1;
-        }
     }
 
     /// Whether the datagram queued with `m`, which UDP may not send as it
@@ -2077,17 +2041,22 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
-        let (held, waits, not_local) = match self.first_copy(at) {
+        let (held, waits, not_local, destination) = match self.first_copy(at) {
             Some(m) => {
                 let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                 if unspecified_source(&m, &self.bootstrap) {
-                    (false, false, fits)
+                    (false, false, fits, m.remote)
                 } else {
                     let named = same_family(&m.local, &m.remote) & !unspecified(&m.local);
-                    (self.held_source(&m), self.awaits_source(&m), fits & named)
+                    (
+                        self.held_source(&m),
+                        self.awaits_source(&m),
+                        fits & named,
+                        m.remote,
+                    )
                 }
             }
-            None => (false, false, false),
+            None => return Pulled::Nothing,
         };
         if waits {
             self.chosen = at;
@@ -2103,13 +2072,17 @@ impl<M: Memory> Udp<M> {
         if held {
             Pulled::Nothing
         } else if not_local {
-            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-                UdpSendRefusal::SourceNotLocal,
-            )))
+            Pulled::Up(FromUdp::Unsent {
+                handle: at,
+                why: UdpSendRefusal::SourceNotLocal,
+                destination,
+            })
         } else {
-            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-                UdpSendRefusal::DoesNotFit,
-            )))
+            Pulled::Up(FromUdp::Unsent {
+                handle: at,
+                why: UdpSendRefusal::DoesNotFit,
+                destination,
+            })
         }
     }
 
@@ -2774,8 +2747,8 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     fn held_refused(&self, _why: RecvError) {}
 
     /// Hands up any pending IP SEND refusal from `unsent` (RFC 1122 3.4,
-    /// 4.1.4) or `DoesNotFit` for a datagram [`Udp::set_sizes`] dropped, or
-    /// refuses a queued datagram UDP may not send (`sendable`) unless its
+    /// 4.1.4), or refuses a queued datagram UDP may not send (`sendable`),
+    /// with its socket and destination (`Unsent`), unless its
     /// source, looked up, is one of the host's or it waits for an interface
     /// address (`unsendable`); otherwise nothing.
     #[allow(
@@ -2786,13 +2759,6 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     fn pull(&mut self, now: u64) -> Pulled<ToUser<'a>> {
         if let Some(why) = self.send_error {
             self.send_error = None;
-            if self.send_error_at == UNFIT {
-                self.drop_unfit();
-                self.queue_failed_v6();
-                return Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-                    UdpSendRefusal::DoesNotFit,
-                )));
-            }
             let at = self.send_error_at;
             self.queue_failed_v6();
             return Pulled::Up(FromUdp::IpResult {
