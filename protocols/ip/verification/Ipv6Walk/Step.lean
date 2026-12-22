@@ -1,7 +1,7 @@
 import Ipv6Walk.Extension
 import Ipv6Walk.Fragment
 
-/-! # One step of the IPv6 walk, and the whole walk, against the spec's walk -/
+/-! # One step of the IPv6 walk against the spec's walk -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
@@ -206,79 +206,6 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
   rw [walkChain]
   simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, n59', n0', n60', n43', n44',
     n51', n50', tailSpec, hup]
-
-include hrep hup in
-/-- The walk's loop: each step after the first is `walkChain`'s next. -/
-theorem loop_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
-    (hend : bd.end.val = 40 + bd.payload.val) :
-    ∀ n (going : ipv6.Step) (nh nhPos : Nat) (first : Bool) (pos : Nat) (nx : U8) (a f : Usize) (fst : Bool),
-      bd.end.val - pos ≤ n → 40 ≤ pos → pos ≤ bd.end.val →
-      StepRel cfg p bd (WC cfg p bd nh nhPos first pos) pos going →
-      ipv6.walk_loop inst going p bd nx a f fst ⦃ r => match r.2 with
-        | .Next _ _ _ => False
-        | .End t => (WC cfg p bd nh nhPos first pos).result = .ok (tailSpec t)
-        | .Refused e => Refuses (WC cfg p bd nh nhPos first pos) (spec6 e) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro going nh nhPos first pos nx a f fst hn h40 hle hrel
-    cases going with
-    | Next n' a' f' =>
-      simp only [StepRel] at hrel; omega
-    | End t =>
-      rw [ipv6.walk_loop]; simpa [StepRel] using hrel
-    | Refused e =>
-      rw [ipv6.walk_loop]; simpa [StepRel] using hrel
-  | succ n ih =>
-    intro going nh nhPos first pos nx a f fst hn h40 hle hrel
-    cases going with
-    | Next n' a' f' =>
-      simp only [StepRel] at hrel
-      obtain ⟨hlt, hle', hres, hsoft⟩ := hrel
-      rw [ipv6.walk_loop]
-      apply WP.spec_bind (step_spec hrep hup p bd n' a' f' false hE (by omega) hle' hend)
-      intro g hg
-      have := ih g n'.val f'.val false a'.val n' a' f' false (by omega) (by omega) hle' hg
-      apply WP.spec_mono this
-      intro r hr
-      split
-      · rename_i heq; rw [heq] at hr; exact hr
-      · rename_i t heq; rw [heq] at hr; simp only at hr; rw [← hres, hr]
-      · rename_i e heq; rw [heq] at hr; simp only at hr
-        obtain ⟨hr, hn⟩ := hr
-        refine ⟨?_, hn⟩
-        rcases hr with h | ⟨es, h1, h2⟩
-        · exact Or.inl (hsoft _ h)
-        · exact Or.inr ⟨es, by rw [← hres, h1], h2⟩
-    | End t =>
-      rw [ipv6.walk_loop]; simpa [StepRel] using hrel
-    | Refused e =>
-      rw [ipv6.walk_loop]; simpa [StepRel] using hrel
-
-include hrep hup in
-/-- The walk over the headers after the fixed header is `walkChain` from the
-IPv6 header's Next Header. -/
-theorem walk_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ bd.end.val)
-    (hend : bd.end.val = 40 + bd.payload.val) :
-    ipv6.walk inst p bd ⦃ r => match r with
-      | .Ok (t, _) => (WC cfg p bd (byteAt (wire p.val) 6) 6 true 40).result = .ok (tailSpec t)
-      | .Err e => Refuses (WC cfg p bd (byteAt (wire p.val) 6) 6 true 40) (spec6 e) ⦄ := by
-  unfold ipv6.walk
-  step with idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega) as ⟨nx, hnx⟩
-  rw [ProtoIp.ipv6_HEADER_eq]
-  apply WP.spec_bind (step_spec hrep hup p bd nx 40#usize 6#usize true hE (by simp) (by simpa using h40) hend)
-  intro g hg
-  have := loop_spec hrep hup p bd hE hend (bd.end.val - 40) g nx.val 6 true 40 nx 40#usize 6#usize true
-    (by omega) (le_refl _) h40 (by simpa using hg)
-  apply WP.spec_bind this
-  intro r hr
-  obtain ⟨fld, g1⟩ := r
-  simp only at hr
-  rw [hnx] at hr
-  cases g1 with
-  | Next _ _ _ => exact hr.elim
-  | End t => simpa using hr
-  | Refused e => simpa using hr
 
 end Ipv6WalkInternal
 

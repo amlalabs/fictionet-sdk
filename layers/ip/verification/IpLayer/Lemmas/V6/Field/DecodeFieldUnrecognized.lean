@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Field.ExtNextField
+import Ipv6Walk
 import Ipv6Walk.Constants
 
 /-! # IP layer proofs: V6 Field
@@ -16,6 +17,33 @@ open scoped Classical
 section
 open fictionet_proto_ip
 
+/-- What a successful `ipv6.decode` of `p` into `h` shows: the fixed header is sound, and
+`Ipv6Walk.WalkShows` says how the walk in its bounds came to the tail and the field of `h`. -/
+structure DecodeWalkOk (p : Slice U8) (h : ipv6.Packet) : Prop where
+  length_ge_40 : (wire p.val).length ≥ 40
+  length_ge_payload : (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val)
+  version : v6Version (wire p.val) = 6
+  no_missing_jumbo : ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
+      v6ValidJumboField (wire p.val) = none)
+  bounds : ∃ bd : ipv6.Bounds, bd.end = h.end ∧ bd.end.val ≤ p.length ∧
+      bd.end.val = 40 + bd.payload.val ∧ bd.payload.val = v6PacketPayloadLength (wire p.val) ∧
+      bd.base.val = v6PayloadLength (wire p.val) ∧
+      Ipv6Walk.WalkShows Ipv6Walk.C p bd h.tail h.field
+
+theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
+    (hdec : ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)) :
+    DecodeWalkOk p h := by
+  have shown := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
+  rw [hdec, WP.spec_ok] at shown
+  obtain ⟨-, len, fits, version, -⟩ := shown
+  have walked := Ipv6Walk.decode_shows Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p hdec
+  exact
+    { length_ge_40 := len
+      length_ge_payload := fits
+      version := version
+      no_missing_jumbo := walked.no_missing_jumbo
+      bounds := walked.bounds }
+
 /-- When `ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)` with `h.tail = .Upper pr at_` and `pr ≠ 58`,
 then `h.field.val < h.end.val` and in the config `cfg'` where `pr` is no longer
 recognized as an upper protocol, `Ipv6HasError cfg' (wire p.val) (.nextHeaderUnrecognized h.field.val)`. -/
@@ -26,456 +54,31 @@ theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : List Cidr
       let cfg' : HostConfig :=
         { hostOf c e4 e6 g4 g6 with upper6 := fun n => decide (n ≠ pr.val) && (hostOf c e4 e6 g4 g6).upper6 n }
       Ipv6HasError (protocolConfig6 cfg') (wire p.val) (.nextHeaderUnrecognized h.field.val) := by
-  let cfg' : HostConfig :=
-    { hostOf c e4 e6 g4 g6 with upper6 := fun n => decide (n ≠ pr.val) && (hostOf c e4 e6 g4 g6).upper6 n }
-  -- Use `ipv6_packet_decode` for the basic header facts:
-  have hspec := Ipv6Walk.ipv6_packet_decode p
-  rw [hdec, WP.spec_ok] at hspec
-  obtain ⟨m, hmean, hmtail, hend_eq, hsrc_eq, hdst_eq⟩ := hspec
-  have hcond : (wire p.val).length ≥ 40 ∧ (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) ∧
-      v6Version (wire p.val) = 6 := by
-    unfold ipv6Meaning at hmean
-    by_contra hc
-    have hneg : ¬ ((List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 ∧
-        (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) ∧
-        v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 6) := hc
-    rw [v6_if_f hneg] at hmean; cases hmean
-  have h40 : 40 ≤ p.length := by simpa [Slice.length] using hcond.1
-  have hfit : 40 + v6PacketPayloadLength (wire p.val) ≤ p.length := by simpa [Slice.length] using hcond.2.1
-  have hno_mj : ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
-      v6ValidJumboField (wire p.val) = none) := by
-    intro hmj
-    have hcond' : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 ∧
-        (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) ∧
-        v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 6 := hcond
-    have hmj' : v6PayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 0 ∧
-        v6NextHeader (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = nhHopByHop ∧
-        v6ValidJumboField (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = none := hmj
-    unfold ipv6Meaning ipv6Walk at hmean
-    rw [v6_if_t hcond', v6_if_t hmj'] at hmean
-    by_cases h42 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length < 42
-    · rw [v6_if_t h42] at hmean; cases hmean
-    · rw [v6_if_f h42] at hmean
-      by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length <
-          48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
-      · rw [v6_if_t h48] at hmean; cases hmean
-      · rw [v6_if_f h48] at hmean; dsimp only at hmean
-        cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
-            true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
-            (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
-          (rw [hws] at hmean; cases hmean)
-  -- Show `h.field` came from `ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd`:
-  have hwalk_ok : ∃ bd : ipv6.Bounds, bd.end = h.end ∧ bd.end.val ≤ p.length ∧
-      bd.end.val = 40 + bd.payload.val ∧ bd.payload.val = v6PacketPayloadLength (wire p.val) ∧
-      bd.base.val = v6PayloadLength (wire p.val) ∧
-      ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd = ok (.Ok (h.tail, h.field)) := by
-    unfold ipv6.decode at hdec
-    rw [ProtoIp.ipv6_HEADER_eq] at hdec
-    have hn40 : ¬ Slice.len p < 40#usize := by scalar_tac
-    simp only [hn40, ↓reduceIte] at hdec
-    obtain ⟨b0, hb0, hb0v⟩ := ok_of_spec (Ipv6Walk.idx_spec p 0#usize (by scalar_tac))
-    obtain ⟨ver, hver, hverv, _⟩ := ok_of_spec (U8.ShiftRight_IScalar_spec b0 4#i32 (by decide) (by decide))
-    have hver6 : ver = 6#u8 := UScalar.eq_of_val_eq (by
-      rw [hverv, Nat.shiftRight_eq_div_pow, hb0v]; exact hcond.2.2)
-    obtain ⟨base16, hbase16, hbase16v⟩ := ok_of_spec (Ipv6Walk.be16_spec p 4#usize (by scalar_tac))
-    obtain ⟨nh, hnh, hnhv⟩ := ok_of_spec (Ipv6Walk.idx_spec p 6#usize (by scalar_tac))
-    have h48 : (40#usize : Usize) + 8#usize = ok 48#usize := by
-      obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := 40#usize) (y := 8#usize) (by scalar_tac))
-      rw [hv, show v = 48#usize from UScalar.eq_of_val_eq hvv]
-    rw [hb0, bind_ok, hver, bind_ok, v6_if_f (by simp [hver6]), hbase16, bind_ok, lift, bind_ok,
-      hnh, bind_ok, h48, bind_ok] at hdec
-    set base : Usize := UScalar.cast .Usize base16
-    have hbasev : base.val = v6PayloadLength (wire p.val) := by
-      rw [U16.cast_Usize_val_eq, hbase16v]; rfl
-    -- Skip past the early HBH check (either branch leads to `payload_length` since `hdec = ok (.Ok h)`):
-    have htail_dec : (do
-        let payload ← ipv6.payload_length p base
-        let i13 := Slice.len p
-        let i14 ← i13 - 40#usize
-        if i14 < payload then ok (core.result.Result.Err ipv6.Error.Truncated)
-        else if ((base = 0#usize) && (nh = ipv6.HOP_BY_HOP)) && (payload <= ipv6.PAYLOAD_MAX)
-          then do let e ← ipv6.missing_jumbo fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p; ok (core.result.Result.Err e)
-          else do
-            let i15 ← 40#usize + payload
-            let r1 ← ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p { «end» := i15, payload, base }
-            match r1 with
-            | core.result.Result.Ok p1 =>
-              let (tail, field) := p1
-              let i16 ← ipv6.be128 p 8#usize
-              let i17 ← ipv6.be128 p 24#usize
-              ok (core.result.Result.Ok ({ «end» := i15, tail, field, source := i16, destination := i17 } : ipv6.Packet))
-            | core.result.Result.Err error => ok (core.result.Result.Err error)) = ok (core.result.Result.Ok h) := by
-      by_cases hcand : ((base = 0#usize) && (nh = ipv6.HOP_BY_HOP)) && (Slice.len p >= 48#usize)
-      · simp only [hcand, ↓reduceIte] at hdec
-        have h41 : (40#usize : Usize) + 1#usize = ok 41#usize := by
-          obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := 40#usize) (y := 1#usize) (by scalar_tac))
-          rw [hv, show v = 41#usize from UScalar.eq_of_val_eq hvv]
-        rw [h41, bind_ok] at hdec
-        have hge48 : 48 ≤ p.length := by simp only [Bool.and_eq_true, decide_eq_true_eq] at hcand; scalar_tac
-        obtain ⟨b41, hb41, _⟩ := ok_of_spec (Ipv6Walk.idx_spec p 41#usize (by scalar_tac))
-        obtain ⟨x1, hx1, hx1v⟩ := ok_of_spec (UScalar.mul_spec (x := 8#usize) (y := UScalar.cast .Usize b41) (by
-          rw [U8.cast_Usize_val_eq]; have := u8_lt b41; scalar_tac))
-        obtain ⟨he, hhe, _⟩ := ok_of_spec (UScalar.add_spec (x := 48#usize) (y := x1) (by
-          rw [hx1v, U8.cast_Usize_val_eq]; have := u8_lt b41; scalar_tac))
-        rw [hb41, bind_ok, lift, bind_ok, hx1, bind_ok, hhe, bind_ok] at hdec
-        by_cases hle_e : Slice.len p >= he
-        · simp only [hle_e, ↓reduceIte] at hdec
-          have h42 : (40#usize : Usize) + 2#usize = ok 42#usize := by
-            obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := 40#usize) (y := 2#usize) (by scalar_tac))
-            rw [hv, show v = 42#usize from UScalar.eq_of_val_eq hvv]
-          rw [h42, bind_ok] at hdec
-          cases ho : ipv6.options fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p 42#usize he ipv6.Carrier.HopByHop 0#usize with
-          | ret res =>
-            rw [ho, bind_ok] at hdec
-            cases res with
-            | Ok _ => exact hdec
-            | Err _ => simp at hdec
-          | vis _ _ => rw [ho] at hdec; simp at hdec
-          | div => rw [ho] at hdec; simp at hdec
-        · simp only [hle_e, ↓reduceIte] at hdec; exact hdec
-      · simp only [hcand] at hdec; exact hdec
-    obtain ⟨pay, hpay, hpayv⟩ := ok_of_spec (Ipv6Walk.payload_length_spec p base h40 hbasev)
-    obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len p) (y := 40#usize) (by scalar_tac))
-    rw [hpay, bind_ok] at htail_dec
-    dsimp only at htail_dec
-    rw [hrem, bind_ok] at htail_dec
-    have hnot_lt : ¬ rem < pay := by
-      intro hlt; rw [v6_if_t hlt] at htail_dec; simp at htail_dec
-    have hnot_mj : ¬ (((base = 0#usize) && (nh = ipv6.HOP_BY_HOP)) && (pay <= ipv6.PAYLOAD_MAX)) = true := by
-      intro hmj; rw [v6_if_f hnot_lt, v6_if_t hmj] at htail_dec
-      cases hmj_e : ipv6.missing_jumbo fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p with
-      | ret _ => rw [hmj_e, bind_ok] at htail_dec; simp at htail_dec
-      | vis _ _ => rw [hmj_e] at htail_dec; simp at htail_dec
-      | div => rw [hmj_e] at htail_dec; simp at htail_dec
-    rw [v6_if_f hnot_lt, v6_if_f hnot_mj] at htail_dec
-    obtain ⟨i15, hi15, hi15v⟩ := ok_of_spec (UScalar.add_spec (x := 40#usize) (y := pay) (by scalar_tac))
-    rw [hi15, bind_ok] at htail_dec
-    cases hw : ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p { «end» := i15, payload := pay, base := base } with
-    | ret res =>
-      rw [hw, bind_ok] at htail_dec
-      cases res with
-      | Err _ => simp at htail_dec
-      | Ok tf =>
-        rcases tf with ⟨t1, f1⟩
-        obtain ⟨s128, hs128, _⟩ := ok_of_spec (Ipv6Walk.be128_spec p 8#usize (by scalar_tac))
-        obtain ⟨d128, hd128, _⟩ := ok_of_spec (Ipv6Walk.be128_spec p 24#usize (by scalar_tac))
-        change (do
-          let i16 ← ipv6.be128 p 8#usize
-          let i17 ← ipv6.be128 p 24#usize
-          ok (core.result.Result.Ok ({ «end» := i15, tail := t1, field := f1, source := i16, destination := i17 } : ipv6.Packet))) =
-          ok (core.result.Result.Ok h) at htail_dec
-        rw [hs128, bind_ok, hd128, bind_ok, ok.injEq, core.result.Result.Ok.injEq] at htail_dec
-        subst htail_dec
-        have h40_v : (40#usize : Usize).val = 40 := rfl
-        have hplen_v : (Slice.len p).val = p.length := rfl
-        rw [h40_v] at hi15v hremv
-        rw [hplen_v] at hremv
-        have hpay_le : pay.val ≤ p.length - 40 := by
-          by_contra hlt
-          exact hnot_lt (by show rem.val < pay.val; omega)
-        exact ⟨{ «end» := i15, payload := pay, base := base }, rfl, by dsimp only; omega, by dsimp only; omega, hpayv, hbasev, hw⟩
-    | vis _ _ => rw [hw] at htail_dec; simp at htail_dec
-    | div => rw [hw] at htail_dec; simp at htail_dec
-  obtain ⟨bd, hbd_end, hbd_le, hbd_40, hbd_pay, hbd_base, hwalk⟩ := hwalk_ok
-  -- Check `walkChain cfg'` matches `cfg'`:
-  have hopt_cfg' : ∀ n, (protocolConfig6 cfg').recognizesOption n = Ipv6Walk.C.recognizesOption n := fun _ => rfl
-  -- Note: `walkChain` only queries `recognizesUpper` when `nh ∉ {59, 0, 60, 43, 44, 51, 50, 58}`,
-  -- where `(protocolConfig6 cfg').recognizesUpper n = decide (n ≠ pr.val)`!
-  let cfg2 : Ipv6Config :=
-    { recognizesOption := fun _ => false
-      recognizesUpper := fun n => decide (n ≠ pr.val)
-      upperHeaderLen := (protocolConfig6 cfg').upperHeaderLen }
-  have hwc_cfg'_eq : ∀ (l : Bytes) (pl nh nhPos pos basePl : Nat) (fromHdr : Bool),
-      (walkChain (protocolConfig6 cfg') pl nh nhPos fromHdr pos l basePl).result =
-        (walkChain cfg2 pl nh nhPos fromHdr pos l basePl).result := by
-    intro l
-    refine v6_bytes_strong_rec (P := fun l => ∀ (pl nh nhPos pos basePl : Nat) (fromHdr : Bool),
-        (walkChain (protocolConfig6 cfg') pl nh nhPos fromHdr pos l basePl).result =
-          (walkChain cfg2 pl nh nhPos fromHdr pos l basePl).result) (fun l ih => ?_) l
-    intro pl nh nhPos pos basePl fromHdr
-    conv_lhs => rw [walkChain.eq_def]
-    conv_rhs => rw [walkChain.eq_def]
-    by_cases c1 : nh = nhNoNext
-    · rw [v6_if_t c1, v6_if_t c1]
-    rw [v6_if_f c1, v6_if_f c1]
-    by_cases c2 : nh = nhHopByHop ∧ ¬ fromHdr
-    · rw [v6_if_t c2, v6_if_t c2]
-    rw [v6_if_f c2, v6_if_f c2]
-    by_cases c3 : nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting
-    · rw [v6_if_t c3, v6_if_t c3]
-      by_cases hl2 : l.length < 2
-      · rw [v6_if_t hl2, v6_if_t hl2]
-      rw [v6_if_f hl2, v6_if_f hl2]
-      by_cases hfit : 8 + 8 * byteAt l 1 ≤ l.length
-      · rw [v6_dif_t hfit, v6_dif_t hfit]
-        by_cases h43 : nh = nhRouting
-        · rw [v6_if_t h43, v6_if_t h43]
-          by_cases hsl : byteAt (slice l 2 (8 + 8 * byteAt l 1 - 2)) 1 ≠ 0
-          · rw [v6_if_t hsl, v6_if_t hsl]
-          · rw [v6_if_f hsl, v6_if_f hsl]
-            exact ih (l.drop (8 + 8 * byteAt l 1)) (by simp [List.length_drop]; omega) _ _ _ _ _ _
-        · rw [v6_if_f h43, v6_if_f h43]; dsimp only
-          rw [walkOptions_congr_opt (protocolConfig6 cfg') cfg2 (fun _ => rfl)]
-          cases (walkOptions cfg2 (decide (nh = nhHopByHop)) pos basePl (pos + 2)
-            (slice l 2 (8 + 8 * byteAt l 1 - 2))).stop
-          · exact ih (l.drop (8 + 8 * byteAt l 1)) (by simp [List.length_drop]; omega) _ _ _ _ _ _
-          · rfl
-      · rw [v6_dif_f hfit, v6_dif_f hfit]
-    rw [v6_if_f c3, v6_if_f c3]
-    by_cases c4 : nh = nhFragment
-    · rw [v6_if_t c4, v6_if_t c4]
-      by_cases hpl : pl > 65535
-      · rw [v6_if_t hpl, v6_if_t hpl]
-      rw [v6_if_f hpl, v6_if_f hpl]
-      by_cases hl8 : l.length < 8
-      · rw [v6_dif_t hl8, v6_dif_t hl8]
-      rw [v6_dif_f hl8, v6_dif_f hl8]
-      by_cases h00 : be16 l 2 / 8 = 0 ∧ byteAt l 0 = nhHopByHop
-      · rw [v6_if_t h00, v6_if_t h00]
-      rw [v6_if_f h00, v6_if_f h00]
-      by_cases hatom : be16 l 2 / 8 = 0 ∧ ¬ be16 l 2 % 2 = 1
-      · rw [v6_if_t hatom, v6_if_t hatom]
-        exact ih (l.drop 8) (by simp [List.length_drop]; omega) _ _ _ _ _ _
-      · rw [v6_if_f hatom, v6_if_f hatom]
-        have hcc : chainComplete (protocolConfig6 cfg') (byteAt l 0) (l.drop 8) =
-            chainComplete cfg2 (byteAt l 0) (l.drop 8) := by
-          have hup_eq : ∀ n, (protocolConfig6 cfg').upperHeaderLen n = cfg2.upperHeaderLen n := fun _ => rfl
-          unfold chainComplete
-          congr 1
-          have hch : ∀ nh_ b_, chainHeaderSize (protocolConfig6 cfg') nh_ b_ = chainHeaderSize cfg2 nh_ b_ := by
-            intro nh_ b_
-            refine v6_bytes_strong_rec (P := fun b_ => ∀ nh_, chainHeaderSize (protocolConfig6 cfg') nh_ b_ = chainHeaderSize cfg2 nh_ b_) (fun b_ ih_ nh_ => ?_) b_ nh_
-            conv_lhs => rw [chainHeaderSize.eq_def]
-            conv_rhs => rw [chainHeaderSize.eq_def]
-            by_cases k0 : nh_ = nhNoNext
-            · rw [v6_if_t k0, v6_if_t k0]
-            rw [v6_if_f k0, v6_if_f k0]
-            by_cases k1 : nh_ = nhHopByHop ∨ nh_ = nhRouting ∨ nh_ = nhDestination ∨ nh_ = nhFragment ∨ nh_ = nhAuth
-            · rw [v6_if_t k1, v6_if_t k1]
-              by_cases hlt : b_.length < 2
-              · rw [v6_if_t hlt, v6_if_t hlt]
-              rw [v6_if_f hlt, v6_if_f hlt]
-              by_cases hfit : extSize nh_ (byteAt b_ 1) ≤ b_.length
-              · rw [v6_dif_t hfit, v6_dif_t hfit]
-                have hpos : 0 < extSize nh_ (byteAt b_ 1) := by unfold extSize; split_ifs <;> omega
-                rw [ih_ (b_.drop (extSize nh_ (byteAt b_ 1))) (by simp [List.length_drop]; omega)]
-              · rw [v6_dif_f hfit, v6_dif_f hfit]
-            · rw [v6_if_f k1, v6_if_f k1]
-              unfold upperHeaderSize; rw [hup_eq]
-          rw [hch]
-        simp only [hcc]
-    rw [v6_if_f c4, v6_if_f c4]
-    by_cases c5 : nh = nhAuth
-    · rw [v6_if_t c5, v6_if_t c5]
-    rw [v6_if_f c5, v6_if_f c5]
-    by_cases c6 : nh = 50
-    · rw [v6_if_t c6, v6_if_t c6]
-    rw [v6_if_f c6, v6_if_f c6]
-    have hru : (nh = nhIcmpv6 ∨ (protocolConfig6 cfg').recognizesUpper nh = true) ↔
-        (nh = nhIcmpv6 ∨ cfg2.recognizesUpper nh = true) := by
-      simp only [protocolConfig6, cfg', cfg2, hostOf, RfcFormIpReading.ipHostOf, Bool.and_eq_true,
-        decide_eq_true_eq, nhIcmpv6, nhAuth] at c5 c6 ⊢
-      omega
-    by_cases hr : nh = nhIcmpv6 ∨ cfg2.recognizesUpper nh = true
-    · rw [v6_if_t (hru.mpr hr), v6_if_t hr]
-    · have hr' : ¬ (nh = nhIcmpv6 ∨ (protocolConfig6 cfg').recognizesUpper nh = true) := fun h => hr (hru.mp h)
-      rw [v6_if_f hr', v6_if_f hr]
-  -- Run `walk_loop_field_unrec` on `hwalk`:
-  unfold ipv6.walk at hwalk
-  obtain ⟨nx0, hnx0, hnx0v⟩ := ok_of_spec (Ipv6Walk.idx_spec p 6#usize (by scalar_tac))
-  change nx0.val = byteAt (wire p.val) 6 at hnx0v
-  rw [hnx0, bind_ok, ProtoIp.ipv6_HEADER_eq] at hwalk
-  have h40_v : (40#usize : Usize).val = 40 := rfl
-  have h6_v : (6#usize : Usize).val = 6 := rfl
-  obtain ⟨g0, hg0, hg0_rel, hg0_next, hg0_end⟩ :=
-    ok_of_spec (step_field_spec p bd nx0 40#usize 6#usize true hbd_le (by omega) (by omega) hbd_40 pr hpr58 cfg2 (fun _ => rfl) (fun _ => rfl))
-  rw [hg0, bind_ok] at hwalk
-  obtain ⟨⟨fld1, g1⟩, hloop, hloop_post⟩ := ok_of_spec (walk_loop_field_unrec p bd hbd_le hbd_40 pr hpr58 cfg2
-    (fun _ => rfl) (fun _ => rfl) (bd.end.val - 40) g0 nx0 40#usize 6#usize true (by omega) (by omega) (by omega)
-    (by omega) hg0_rel hg0_next hg0_end)
-  rw [hloop, bind_ok] at hwalk
-  change (match g1 with
-    | ipv6.Step.Next _ _ _ => ok (core.result.Result.Err ipv6.Error.Truncated)
-    | ipv6.Step.End tail => ok (core.result.Result.Ok (tail, fld1))
-    | ipv6.Step.Refused error => ok (core.result.Result.Err error)) =
-    ok (core.result.Result.Ok (h.tail, h.field)) at hwalk
-  cases g1 with
-  | Next _ _ _ => simp at hwalk
-  | Refused _ => simp at hwalk
-  | End t1 =>
-    simp only [ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at hwalk
-    obtain ⟨ht1, hf1⟩ := hwalk
-    subst hf1
-    have hgt := hloop_post at_ (by rw [ht1, htail])
-    refine ⟨by rw [← hbd_end]; exact hgt.1, ?_⟩
-    have hres_cfg2 : (ipv6Walk cfg2 (wire p.val)).result = .error [.nextHeaderUnrecognized h.field.val] := by
-      unfold ipv6Walk v6Payload
-      rw [v6_if_f hno_mj]
-      unfold v6NextHeader
-      have hseg_eq : slice (wire p.val) 40 (v6PacketPayloadLength (wire p.val)) =
-          Ipv6Walk.seg (wire p.val) 40 bd.end.val := by
-        rw [Ipv6Walk.slice_seg, hbd_40, hbd_pay]
-      rw [hseg_eq, ← hbd_pay, ← hbd_base, ← hnx0v]
-      have hgt2 := hgt.2
-      rw [h40_v, h6_v] at hgt2
-      exact hgt2
-    have hres_cfg' : (ipv6Walk (protocolConfig6 cfg') (wire p.val)).result = .error [.nextHeaderUnrecognized h.field.val] := by
-      unfold ipv6Walk at hres_cfg2 ⊢
-      simp only [hno_mj, ↓reduceIte] at hres_cfg2 ⊢
-      rw [hwc_cfg'_eq]
-      exact hres_cfg2
-    unfold Ipv6HasError
-    refine ⟨hcond.1, hcond.2.2, Or.inr ⟨hcond.2.1, Or.inr ⟨[.nextHeaderUnrecognized h.field.val], hres_cfg', List.mem_singleton_self _⟩⟩⟩
-
-/-- What a successful `ipv6.decode` of `p` into `h` shows: the fixed header is sound and the walk from its bounds gives `h`. -/
-structure DecodeWalkOk (p : Slice U8) (h : ipv6.Packet) : Prop where
-  length_ge_40 : (wire p.val).length ≥ 40
-  length_ge_payload : (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val)
-  version : v6Version (wire p.val) = 6
-  no_missing_jumbo : ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
-      v6ValidJumboField (wire p.val) = none)
-  bounds : ∃ bd : ipv6.Bounds, bd.end = h.end ∧ bd.end.val ≤ p.length ∧
-      bd.end.val = 40 + bd.payload.val ∧ bd.payload.val = v6PacketPayloadLength (wire p.val) ∧
-      bd.base.val = v6PayloadLength (wire p.val) ∧
-      ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd = ok (.Ok (h.tail, h.field))
-
-theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
-    (hdec : ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)) :
-    DecodeWalkOk p h := by
-  have hspec := Ipv6Walk.ipv6_packet_decode p
-  rw [hdec, WP.spec_ok] at hspec
-  obtain ⟨m, hmean, _, _, _, _⟩ := hspec
-  have hcond : (wire p.val).length ≥ 40 ∧ (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) ∧
-      v6Version (wire p.val) = 6 := by
-    unfold ipv6Meaning at hmean
-    by_contra hc
-    have hneg : ¬ ((List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 ∧
-        (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) ∧
-        v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 6) := hc
-    rw [v6_if_f hneg] at hmean; cases hmean
-  have h40 : 40 ≤ p.length := by simpa [Slice.length] using hcond.1
-  have hno_mj : ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
-      v6ValidJumboField (wire p.val) = none) := by
-    intro hmj
-    have hcond' : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 ∧
-        (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) ∧
-        v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 6 := hcond
-    have hmj' : v6PayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 0 ∧
-        v6NextHeader (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = nhHopByHop ∧
-        v6ValidJumboField (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = none := hmj
-    unfold ipv6Meaning ipv6Walk at hmean
-    rw [v6_if_t hcond', v6_if_t hmj'] at hmean
-    by_cases h42 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length < 42
-    · rw [v6_if_t h42] at hmean; cases hmean
-    · rw [v6_if_f h42] at hmean
-      by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length <
-          48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
-      · rw [v6_if_t h48] at hmean; cases hmean
-      · rw [v6_if_f h48] at hmean; dsimp only at hmean
-        cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
-            true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
-            (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
-          (rw [hws] at hmean; cases hmean)
-  refine
-    { length_ge_40 := hcond.1
-      length_ge_payload := hcond.2.1
-      version := hcond.2.2
-      no_missing_jumbo := hno_mj
-      bounds := ?_ }
-  unfold ipv6.decode at hdec; rw [ProtoIp.ipv6_HEADER_eq] at hdec
-  have hn40 : ¬ Slice.len p < 40#usize := by scalar_tac
-  simp only [hn40, ↓reduceIte] at hdec
-  obtain ⟨b0, hb0, hb0v⟩ := ok_of_spec (Ipv6Walk.idx_spec p 0#usize (by scalar_tac))
-  obtain ⟨ver, hver, hverv, _⟩ := ok_of_spec (U8.ShiftRight_IScalar_spec b0 4#i32 (by decide) (by decide))
-  have hver6 : ver = 6#u8 := UScalar.eq_of_val_eq (by rw [hverv, Nat.shiftRight_eq_div_pow, hb0v]; exact hcond.2.2)
-  obtain ⟨base16, hbase16, hbase16v⟩ := ok_of_spec (Ipv6Walk.be16_spec p 4#usize (by scalar_tac))
-  obtain ⟨nh, hnh, hnhv⟩ := ok_of_spec (Ipv6Walk.idx_spec p 6#usize (by scalar_tac))
-  have h48 : (40#usize : Usize) + 8#usize = ok 48#usize := by
-    obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := 40#usize) (y := 8#usize) (by scalar_tac))
-    rw [hv, show v = 48#usize from UScalar.eq_of_val_eq hvv]
-  rw [hb0, bind_ok, hver, bind_ok, v6_if_f (by simp [hver6]), hbase16, bind_ok, lift, bind_ok,
-    hnh, bind_ok, h48, bind_ok] at hdec
-  set base : Usize := UScalar.cast .Usize base16
-  have hbasev : base.val = v6PayloadLength (wire p.val) := by rw [U16.cast_Usize_val_eq, hbase16v]; rfl
-  have htail_dec : (do
-      let payload ← ipv6.payload_length p base
-      let i13 := Slice.len p
-      let i14 ← i13 - 40#usize
-      if i14 < payload then ok (core.result.Result.Err ipv6.Error.Truncated)
-      else if ((base = 0#usize) && (nh = ipv6.HOP_BY_HOP)) && (payload <= ipv6.PAYLOAD_MAX)
-        then do let e ← ipv6.missing_jumbo fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p; ok (core.result.Result.Err e)
-        else do
-          let i15 ← 40#usize + payload
-          let r1 ← ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p { «end» := i15, payload, base }
-          match r1 with
-          | core.result.Result.Ok p1 =>
-            let (tail, field) := p1
-            let i16 ← ipv6.be128 p 8#usize
-            let i17 ← ipv6.be128 p 24#usize
-            ok (core.result.Result.Ok ({ «end» := i15, tail, field, source := i16, destination := i17 } : ipv6.Packet))
-          | core.result.Result.Err error => ok (core.result.Result.Err error)) = ok (core.result.Result.Ok h) := by
-    by_cases hcand : ((base = 0#usize) && (nh = ipv6.HOP_BY_HOP)) && (Slice.len p >= 48#usize)
-    · simp only [hcand, ↓reduceIte] at hdec
-      have h41 : (40#usize : Usize) + 1#usize = ok 41#usize := by
-        obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := 40#usize) (y := 1#usize) (by scalar_tac))
-        rw [hv, show v = 41#usize from UScalar.eq_of_val_eq hvv]
-      rw [h41, bind_ok] at hdec
-      have hge48 : 48 ≤ p.length := by simp only [Bool.and_eq_true, decide_eq_true_eq] at hcand; scalar_tac
-      obtain ⟨b41, hb41, _⟩ := ok_of_spec (Ipv6Walk.idx_spec p 41#usize (by scalar_tac))
-      obtain ⟨x1, hx1, hx1v⟩ := ok_of_spec (UScalar.mul_spec (x := 8#usize) (y := UScalar.cast .Usize b41) (by
-        rw [U8.cast_Usize_val_eq]; have := u8_lt b41; scalar_tac))
-      obtain ⟨he, hhe, _⟩ := ok_of_spec (UScalar.add_spec (x := 48#usize) (y := x1) (by
-        rw [hx1v, U8.cast_Usize_val_eq]; have := u8_lt b41; scalar_tac))
-      rw [hb41, bind_ok, lift, bind_ok, hx1, bind_ok, hhe, bind_ok] at hdec
-      by_cases hle_e : Slice.len p >= he
-      · simp only [hle_e, ↓reduceIte] at hdec
-        have h42 : (40#usize : Usize) + 2#usize = ok 42#usize := by
-          obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := 40#usize) (y := 2#usize) (by scalar_tac))
-          rw [hv, show v = 42#usize from UScalar.eq_of_val_eq hvv]
-        rw [h42, bind_ok] at hdec
-        cases ho : ipv6.options fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p 42#usize he ipv6.Carrier.HopByHop 0#usize with
-        | ret res => rw [ho, bind_ok] at hdec; cases res with | Ok _ => exact hdec | Err _ => simp at hdec
-        | vis _ _ => rw [ho] at hdec; simp at hdec
-        | div => rw [ho] at hdec; simp at hdec
-      · simp only [hle_e, ↓reduceIte] at hdec; exact hdec
-    · simp only [hcand] at hdec; exact hdec
-  obtain ⟨pay, hpay, hpayv⟩ := ok_of_spec (Ipv6Walk.payload_length_spec p base h40 hbasev)
-  obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len p) (y := 40#usize) (by scalar_tac))
-  rw [hpay, bind_ok] at htail_dec; dsimp only at htail_dec; rw [hrem, bind_ok] at htail_dec
-  have hnot_lt : ¬ rem < pay := fun hlt => by rw [v6_if_t hlt] at htail_dec; simp at htail_dec
-  have hnot_mj : ¬ (((base = 0#usize) && (nh = ipv6.HOP_BY_HOP)) && (pay <= ipv6.PAYLOAD_MAX)) = true := by
-    intro hmj; rw [v6_if_f hnot_lt, v6_if_t hmj] at htail_dec
-    cases hmj_e : ipv6.missing_jumbo fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p with
-    | ret _ => rw [hmj_e, bind_ok] at htail_dec; simp at htail_dec
-    | vis _ _ => rw [hmj_e] at htail_dec; simp at htail_dec
-    | div => rw [hmj_e] at htail_dec; simp at htail_dec
-  rw [v6_if_f hnot_lt, v6_if_f hnot_mj] at htail_dec
-  obtain ⟨i15, hi15, hi15v⟩ := ok_of_spec (UScalar.add_spec (x := 40#usize) (y := pay) (by scalar_tac))
-  rw [hi15, bind_ok] at htail_dec
-  cases hw : ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p { «end» := i15, payload := pay, base := base } with
-  | ret res =>
-    rw [hw, bind_ok] at htail_dec
-    cases res with
-    | Err _ => simp at htail_dec
-    | Ok tf =>
-      rcases tf with ⟨t1, f1⟩
-      obtain ⟨s128, hs128, _⟩ := ok_of_spec (Ipv6Walk.be128_spec p 8#usize (by scalar_tac))
-      obtain ⟨d128, hd128, _⟩ := ok_of_spec (Ipv6Walk.be128_spec p 24#usize (by scalar_tac))
-      change (do
-        let i16 ← ipv6.be128 p 8#usize
-        let i17 ← ipv6.be128 p 24#usize
-        ok (core.result.Result.Ok ({ «end» := i15, tail := t1, field := f1, source := i16, destination := i17 } : ipv6.Packet))) =
-        ok (core.result.Result.Ok h) at htail_dec
-      rw [hs128, bind_ok, hd128, bind_ok, ok.injEq, core.result.Result.Ok.injEq] at htail_dec
-      subst htail_dec
-      have h40_v : (40#usize : Usize).val = 40 := rfl
-      have hplen_v : (Slice.len p).val = p.length := rfl
-      rw [h40_v] at hi15v hremv; rw [hplen_v] at hremv
-      have hpay_le : pay.val ≤ p.length - 40 := by
-        by_contra hlt; exact hnot_lt (by show rem.val < pay.val; omega)
-      exact ⟨{ «end» := i15, payload := pay, base := base }, rfl, by dsimp only; omega, by dsimp only; omega, hpayv, hbasev, hw⟩
-  | vis _ _ => rw [hw] at htail_dec; simp at htail_dec
-  | div => rw [hw] at htail_dec; simp at htail_dec
+  have sound := decode_walk_ok p h hdec
+  obtain ⟨bd, bd_end, hE, hend, hpay, hbase, nx, m, b, last, first, way, shown⟩ := sound.bounds
+  rw [htail] at shown
+  obtain ⟨rfl, rfl, not_esp, not_ah⟩ := shown
+  refine ⟨?_, ?_⟩
+  · have := (way.bounds (by show 40 ≤ bd.end.val; omega)).2
+    rw [← bd_end]
+    rcases this with ⟨inside, at6 | ⟨_, before⟩⟩
+    · rw [at6]; show 6 < bd.end.val; omega
+    · omega
+  intro cfg'
+  have start (cfg : Ipv6Config) : Ipv6Walk.WC cfg p bd nx.val (6#usize : Usize).val true (40#usize : Usize).val =
+      ipv6Walk cfg (wire p.val) := by
+    rw [first]; exact Ipv6Walk.walk_in_bounds hend hpay hbase sound.no_missing_jumbo
+  have accepted := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
+  rw [hdec, WP.spec_ok] at accepted
+  have ends : (ipv6Walk Ipv6Walk.C (wire p.val)).result = .ok (.upper pr.val at_.val) := by
+    have := accepted.1
+    rw [htail] at this
+    exact this
+  rw [← start, (way.walk hE).1] at ends
+  have refused : (ipv6Walk (protocolConfig6 cfg') (wire p.val)).result = .error [.nextHeaderUnrecognized h.field.val] := by
+    rw [← start, ((passes_other_config (cfg := Ipv6Walk.C) (cfg' := protocolConfig6 cfg') (fun _ => rfl) way).walk hE).1]
+    exact walkChain_unrecognized_of_upper _ _ hpr58 not_esp not_ah (by simp [protocolConfig6, cfg']) _ _ _ _ _ _ _ ends
+  exact ⟨sound.length_ge_40, sound.version, Or.inr ⟨sound.length_ge_payload, Or.inr ⟨_, refused, List.mem_singleton_self _⟩⟩⟩
 
 theorem firstHeaderEnd_isSome_eq_chainComplete (cfg : HostConfig) (p : Bytes) (limit : Nat)
     (hfit : limit ≤ p.length)
@@ -543,13 +146,9 @@ theorem firstHeaderEnd_isSome_eq_chainComplete (cfg : HostConfig) (p : Bytes) (l
         · rw [v6_if_t (by omega : pos + upperHeaderSize Ipv6Walk.C nh (Ipv6Walk.seg p pos limit) ≤ limit), v6_if_t hle_u]; rfl
         · rw [v6_if_f (by omega : ¬ pos + upperHeaderSize Ipv6Walk.C nh (Ipv6Walk.seg p pos limit) ≤ limit), v6_if_f hle_u]
 
-/-- Past an atomic Fragment header the walk records its entry, and the upper-layer search goes on. -/
-theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : Bool)
-    (hE : bd.end.val ≤ p.length) (n' : U8) (a' : Usize) (atom : Ipv6Walk.FragAtomProps p bd n' a a') :
-    (∃ e_hd, (walkChain Ipv6Walk.C bd.payload.val nhFragment f.val fst a.val
-        (Ipv6Walk.seg (wire p.val) a.val bd.end.val) bd.base.val).exts =
-      e_hd :: (walkChain Ipv6Walk.C bd.payload.val n'.val a.val false a'.val
-        (Ipv6Walk.seg (wire p.val) a'.val bd.end.val) bd.base.val).exts) ∧
+/-- The upper-layer search goes on past an atomic Fragment header. -/
+theorem chainUpperBy_past_atomic {p : Slice U8} {bd : ipv6.Bounds} {a a' : Usize} {n' : U8}
+    (hE : bd.end.val ≤ p.length) (atom : Ipv6Walk.FragAtomProps p bd n' a a') :
     chainUpperBy true nhFragment a.val (Ipv6Walk.seg (wire p.val) a.val bd.end.val) =
       chainUpperBy true n'.val a'.val (Ipv6Walk.seg (wire p.val) a'.val bd.end.val) := by
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [wire_length]; exact hE
@@ -562,20 +161,17 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
     (Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 (by omega)).trans atom.next_eq.symm
   have hdrop8 : (Ipv6Walk.seg (wire p.val) a.val bd.end.val).drop 8 = Ipv6Walk.seg (wire p.val) a'.val bd.end.val := by
     rw [Ipv6Walk.seg_drop, ha'eq]
-  constructor
-  · obtain ⟨e, _, exts⟩ := (Ipv6Walk.walk_past_atomic (cfg := Ipv6Walk.C) hE atom f.val fst).2
-    exact ⟨e, exts⟩
-  · rw [chainUpperBy.eq_def]
-    have hsz8 : extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) = 8 := rfl
-    have hbe2_0 : be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 = 0 := by rw [hbe2_s]; exact atom.offset_zero
-    rw [v6_if_f (by decide : ¬ (nhFragment = nhNoNext ∨ nhFragment = 50)),
-      v6_if_t (by simp : nhFragment = nhHopByHop ∨ nhFragment = nhRouting ∨ nhFragment = nhDestination ∨ nhFragment = nhFragment ∨ nhFragment = nhAuth),
-      v6_if_f (by omega : ¬ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length < 2),
-      v6_if_f (fun h : nhFragment = nhFragment ∧ be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 ≠ 0 => h.2 hbe2_0),
-      v6_if_f (fun h : true = false ∧ nhFragment = nhAuth ∧ (extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) < 12 ∨ extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) % 8 ≠ 0) => by cases h.1),
-      hsz8,
-      v6_dif_t (by omega : 8 ≤ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length),
-      hb0_s, hdrop8, ← ha'eq]
+  rw [chainUpperBy.eq_def]
+  have hsz8 : extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) = 8 := rfl
+  have hbe2_0 : be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 = 0 := by rw [hbe2_s]; exact atom.offset_zero
+  rw [v6_if_f (by decide : ¬ (nhFragment = nhNoNext ∨ nhFragment = 50)),
+    v6_if_t (by simp : nhFragment = nhHopByHop ∨ nhFragment = nhRouting ∨ nhFragment = nhDestination ∨ nhFragment = nhFragment ∨ nhFragment = nhAuth),
+    v6_if_f (by omega : ¬ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length < 2),
+    v6_if_f (fun h : nhFragment = nhFragment ∧ be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 ≠ 0 => h.2 hbe2_0),
+    v6_if_f (fun h : true = false ∧ nhFragment = nhAuth ∧ (extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) < 12 ∨ extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) % 8 ≠ 0) => by cases h.1),
+    hsz8,
+    v6_dif_t (by omega : 8 ≤ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length),
+    hb0_s, hdrop8, ← ha'eq]
 
 end
 
