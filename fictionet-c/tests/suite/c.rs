@@ -358,3 +358,86 @@ fn the_header_matches_the_library() {
     let exe = build("layout", &[source]);
     assert!(Command::new(exe).status().unwrap().success());
 }
+
+/// Builds and runs a C test program under `tests/c/<name>.c`.
+fn c_test(name: &str) {
+    let exe = build(
+        name,
+        &[root().join("tests").join("c").join(format!("{name}.c"))],
+    );
+    let out = Command::new(exe).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{name} failed:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn c_net_and_config() {
+    c_test("test_net_and_config");
+}
+
+#[test]
+fn c_tcp_inplace() {
+    c_test("test_tcp_inplace");
+}
+
+#[test]
+fn c_udp_inplace() {
+    c_test("test_udp_inplace");
+}
+
+#[test]
+fn c_handles_and_nulls() {
+    c_test("test_handles_and_nulls");
+}
+
+#[test]
+fn c_suite_covers_every_non_copying_export_and_skips_copying_ones() {
+    const COPYING: &[&str] = &[
+        "fnet_bootstrap_recv_from",
+        "fnet_bootstrap_send_broadcast",
+        "fnet_bootstrap_send_to",
+        "fnet_tcp_peek",
+        "fnet_tcp_recv",
+        "fnet_tcp_send",
+        "fnet_udp_recv_from",
+        "fnet_udp_send_to",
+    ];
+    let mut suite = String::new();
+    for file in [
+        "harness.h",
+        "test_net_and_config.c",
+        "test_tcp_inplace.c",
+        "test_udp_inplace.c",
+        "test_handles_and_nulls.c",
+    ] {
+        let path = root().join("tests").join("c").join(file);
+        suite.push_str(&fs::read_to_string(path).unwrap());
+    }
+    let all = exported();
+    for name in COPYING {
+        assert!(
+            all.iter().any(|e| e == name),
+            "copying list entry {name} is not exported"
+        );
+        assert!(
+            !suite.contains(&format!("{name}(")),
+            "C in-place suite must not call copying function {name}"
+        );
+    }
+    let mut covered = 0usize;
+    for name in &all {
+        if COPYING.contains(&name.as_str()) {
+            continue;
+        }
+        assert!(
+            suite.contains(&format!("{name}(")),
+            "C in-place suite does not call non-copying export {name}"
+        );
+        covered += 1;
+    }
+    assert_eq!(covered + COPYING.len(), all.len());
+}
