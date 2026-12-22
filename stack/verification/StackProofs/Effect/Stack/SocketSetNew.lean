@@ -1,0 +1,78 @@
+import FictionetStack
+import Library
+
+/-! `SocketSet.new`, the one place proofs read it: when it answers a set, and which. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackEffect
+
+variable {TM UM TE UE B G C O U P Rows Addr : Type}
+  {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+/-- `SocketSet.new` answers `ss` exactly when both entry tables fit their rows and are reset, both row counts fit
+a handle, and neither layer is in use. -/
+theorem socketSet_new_ok_iff {id : U32} {host : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
+    {layer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities}
+    {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} :
+    sockets.SocketSet.new tcp udp id (host, tcpEntries) (layer, udpEntries) caps = ok (.Ok ss) ↔
+      ∃ tcp1 udp1 tcp2 udp2 tcpRows tcpTop udpRows udpTop,
+        sockets.tcp.TcpSockets.new tcp id host tcpEntries caps.tcp_receive caps.tcp_send = ok tcp1 ∧
+        sockets.udp.UdpSockets.new udp id layer udpEntries caps.udp_entries caps.udp_payload = ok udp1 ∧
+        sockets.tcp.TcpSockets.entries_match tcp tcp1 = ok (true, tcp2) ∧
+        sockets.udp.UdpSockets.entries_match udp udp1 = ok (true, udp2) ∧
+        sockets.tcp.TcpSockets.rows tcp tcp2 = ok tcpRows ∧ sockets.row_u32 tcpRows = ok (some tcpTop) ∧
+        sockets.udp.UdpSockets.rows udp udp2 = ok udpRows ∧ sockets.row_u32 udpRows = ok (some udpTop) ∧
+        fictionet_layer_tcp.stream.Tcp.in_use tcp.fictionet_layer_tcpmemoryMemoryInst tcp2.host = ok false ∧
+        fictionet_layer_udp.Udp.in_use udp.fictionet_layer_udpmemoryMemoryInst udp2.udp = ok false ∧
+        ss = { tcp := tcp2, udp := udp2, config_gen := 0#u64, arrived_changed := false, udp_quiet := false } := by
+  unfold sockets.SocketSet.new
+  simp only [Std.uncurry_apply_pair]
+  constructor
+  · intro run
+    obtain ⟨tcp1, tcpNew, run⟩ := Library.bind_ok_inv run
+    obtain ⟨udp1, udpNew, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨tcpFits, tcp2⟩, tcpMatch, run⟩ := Library.bind_ok_inv run
+    simp only [Std.uncurry_apply_pair] at run
+    cases tcpFits with
+    | false => cases Library.ok_inj run
+    | true =>
+      simp only [↓reduceIte] at run
+      obtain ⟨⟨udpFits, udp2⟩, udpMatch, run⟩ := Library.bind_ok_inv run
+      simp only [Std.uncurry_apply_pair] at run
+      cases udpFits with
+      | false => cases Library.ok_inj run
+      | true =>
+        simp only [↓reduceIte] at run
+        obtain ⟨tcpRows, tcpCount, run⟩ := Library.bind_ok_inv run
+        obtain ⟨tcpTop, tcpWidth, run⟩ := Library.bind_ok_inv run
+        obtain ⟨udpRows, udpCount, run⟩ := Library.bind_ok_inv run
+        obtain ⟨udpTop, udpWidth, run⟩ := Library.bind_ok_inv run
+        cases tcpTop with
+        | none => cases Library.ok_inj run
+        | some tcpTop =>
+          cases udpTop with
+          | none => cases Library.ok_inj run
+          | some udpTop =>
+            simp only [core.option.Option.is_none, Option.isNone_some, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at run
+            obtain ⟨tcpUsed, tcpFree, run⟩ := Library.bind_ok_inv run
+            cases tcpUsed with
+            | true => cases Library.ok_inj run
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at run
+              obtain ⟨udpUsed, udpFree, run⟩ := Library.bind_ok_inv run
+              cases udpUsed with
+              | true => cases Library.ok_inj run
+              | false =>
+                exact ⟨tcp1, udp1, tcp2, udp2, tcpRows, tcpTop, udpRows, udpTop, tcpNew, udpNew, tcpMatch,
+                  udpMatch, tcpCount, tcpWidth, udpCount, udpWidth, tcpFree, udpFree,
+                  (core.result.Result.Ok.inj (Library.ok_inj run)).symm⟩
+  · rintro ⟨tcp1, udp1, tcp2, udp2, tcpRows, tcpTop, udpRows, udpTop, tcpNew, udpNew, tcpMatch, udpMatch, tcpCount,
+      tcpWidth, udpCount, udpWidth, tcpFree, udpFree, rfl⟩
+    simp only [tcpNew, udpNew, tcpMatch, udpMatch, tcpCount, tcpWidth, udpCount, udpWidth, tcpFree, udpFree,
+      Std.bind_ok, Std.uncurry_apply_pair, core.option.Option.is_none, Option.isNone_some, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+
+end StackEffect

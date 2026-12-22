@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Start.ResolutionWaiters
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import UdpLayer.Step.New
 import UdpLayer.Top.CallForm
+import StackProofs.Effect.Stack.SocketSetNew
 
 /-! Initial transport and socket-set invariants established directly by
 `SocketSet::new`, `Tcp::new` (plus optional cookie key and device MTU), and
@@ -99,39 +100,22 @@ theorem socket_set_new_fields
     (hNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
       ok (.Ok ss)) :
     SocketSetNewFields tcp udp tcpHost udpLayer ss := by
-  unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at hNew
-  simp only [Std.bind_ok] at hNew
-  obtain ⟨⟨b, tcp2⟩, hTcpMatch, hNew⟩ := Library.bind_ok_inv hNew
-  change (if b = true then _ else _) = ok (core.result.Result.Ok ss) at hNew
-  cases b with
-  | false => cases Library.ok_inj hNew
-  | true =>
-    simp only [↓reduceIte] at hNew
-    obtain ⟨⟨b1, udp2⟩, hUdpMatch, hNew⟩ := Library.bind_ok_inv hNew
-    change (if b1 = true then _ else _) = ok (core.result.Result.Ok ss) at hNew
-    cases b1 with
-    | false => cases Library.ok_inj hNew
-    | true =>
-      simp only [↓reduceIte] at hNew
-      obtain ⟨nT, hRowsT, hNew⟩ := Library.bind_ok_inv hNew
-      obtain ⟨_, -, hNew⟩ := Library.bind_ok_inv hNew
-      obtain ⟨nU, hRowsU, hNew⟩ := Library.bind_ok_inv hNew
-      obtain ⟨_, -, hNew⟩ := Library.bind_ok_inv hNew
-      split at hNew
-      · cases Library.ok_inj hNew
-      · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj hNew)
-        obtain ⟨eT, hTcp2⟩ := tcp_entries_match_true_shape hTcpMatch
-        obtain ⟨eU, hUdp2⟩ := udp_entries_match_true_shape hUdpMatch
-        have hCntT : (rowOps).count tcp2.host.rows = ok nT := by
-          unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at hRowsT
-          simpa only [Std.bind_ok] using hRowsT
-        have hCntU : (udpRowOps).count udp2.udp.rows = ok nU := by
-          unfold sockets.udp.UdpSockets.rows at hRowsU
-          exact hRowsU
-        refine ⟨by rw [hTcp2], by rw [hUdp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
-          by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
-          by rw [hTcp2], by rw [hTcp2], by rw [hUdp2], by rw [hUdp2], by rw [hUdp2],
-          rfl, rfl, rfl, ⟨nT, hCntT⟩, ⟨nU, hCntU⟩⟩
+  obtain ⟨_, _, tcp2, udp2, nT, _, nU, _, made, madeU, hTcpMatch, hUdpMatch, hRowsT, _, hRowsU, _, _, _, rfl⟩ :=
+    StackEffect.socketSet_new_ok_iff.mp hNew
+  obtain rfl := Library.ok_inj made
+  obtain rfl := Library.ok_inj madeU
+  obtain ⟨eT, hTcp2⟩ := tcp_entries_match_true_shape hTcpMatch
+  obtain ⟨eU, hUdp2⟩ := udp_entries_match_true_shape hUdpMatch
+  have hCntT : (rowOps).count tcp2.host.rows = ok nT := by
+    unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at hRowsT
+    simpa only [Std.bind_ok] using hRowsT
+  have hCntU : (udpRowOps).count udp2.udp.rows = ok nU := by
+    unfold sockets.udp.UdpSockets.rows at hRowsU
+    exact hRowsU
+  refine ⟨by rw [hTcp2], by rw [hUdp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
+    by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
+    by rw [hTcp2], by rw [hTcp2], by rw [hUdp2], by rw [hUdp2], by rw [hUdp2],
+    rfl, rfl, rfl, ⟨nT, hCntT⟩, ⟨nU, hCntU⟩⟩
 
 private theorem tcp_new_raw_fields
     {tcpCfg : fictionet_layer_tcp.memory.Config}

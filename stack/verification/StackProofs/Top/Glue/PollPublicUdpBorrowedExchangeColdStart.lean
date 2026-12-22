@@ -1,5 +1,8 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSetup
 import StackProofs.Top.Glue.PollBuilderOrderInit
+import UdpLayer.Top.InUse
+import TcpLayer.Top.Calls.InUse
+import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # Cold builder-order borrowed-slice `SocketSet` construction
 
@@ -362,6 +365,10 @@ theorem standard_borrowed_socket_start_before_sync
       sockets.SocketSet.new borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) id
         (tcpHost, Slice.new _) (udpState, concreteUdpEntries) concreteCapacities = ok (.Ok ss) ∧
       ss.tcp.set = id ∧ ss.udp.set = id ∧ ss.udp.entries = concreteUdpEntries := by
+    have hTcpFree : fictionet_layer_tcp.stream.Tcp.in_use borrowTcpMemory tcpHost = ok false :=
+      TcpLayerTopStart.tcp_new_not_in_use borrowTcpMemory borrowTcpStorageLaws.rows hTcpNew
+    have hUdpFree : fictionet_layer_udp.Udp.in_use borrowUdpMem udpState = ok false :=
+      UdpLayerTop.udp_new_not_in_use (borrowUdpMemory .Off) (borrowUdpStorageLaws .Off).rows hUdpNew
     have hTcpRows0 : borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         tcpHost.rows = ok 0#usize := by
       rw [hTcpRows]
@@ -376,13 +383,15 @@ theorem standard_borrowed_socket_start_before_sync
         core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
         Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
         cold_rows_len]
-    unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new
-      sockets.tcp.TcpSockets.entries_match sockets.udp.UdpSockets.entries_match
-      sockets.tcp.TcpSockets.rows sockets.udp.UdpSockets.rows fictionet_layer_tcp.Tcp.memory
-    simp only [borrowTcpSocketsMemory, borrowUdpSocketsMemory,
-      core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-      Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-      Std.bind_ok, uncurry_apply_pair]
+    let t : sockets.tcp.TcpSockets _ _ _ _ _ _ :=
+      { set := id, host := tcpHost, entries := Slice.new sockets.TcpEntry, count := 0#usize,
+        receive_bytes := concreteCapacities.tcp_receive, send_bytes := concreteCapacities.tcp_send,
+        now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false, called := false,
+        reported := false, pending := false, epoch := 0#u64, room_given := false }
+    let u : sockets.udp.UdpSockets _ _ _ _ _ _ :=
+      { set := id, udp := udpState, entries := concreteUdpEntries, count := 0#usize,
+        queue_entries := concreteCapacities.udp_entries, queue_bytes := concreteCapacities.udp_payload,
+        payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
     have hTcpEntLen : (Slice.new sockets.TcpEntry).len = 0#usize := by
       apply UScalar.eq_of_val_eq; rfl
     have hTcpMatch : sockets.tcp.TcpSockets.entries_match_loop 0#usize (Slice.new sockets.TcpEntry) 0#usize =
@@ -429,11 +438,25 @@ theorem standard_borrowed_socket_start_before_sync
         rw [hCastMax] at this; change 2 > 2 ^ 32 - 1 at this; omega
       simp only [hNG, ↓reduceIte]
       congr 2; apply UScalar.eq_of_val_eq; rw [UScalar.cast_val_eq]; rfl
-    simp only [hTcpRows0, hUdpRows2, hTcpEntLen, cold_entries_len,
-      bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-      hTcpMatch, hUdpMatch, hR0, hR2, core.option.Option.is_none, Std.bind_ok,
-      uncurry_apply_pair]
-    exact ⟨_, rfl, rfl, rfl, rfl⟩
+    have rowsT : sockets.tcp.TcpSockets.rows borrowTcpSocketsMemory t = ok 0#usize := by
+      unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory
+      rw [Std.bind_ok]
+      exact hTcpRows0
+    have rowsU : sockets.udp.UdpSockets.rows (borrowUdpSocketsMemory .Off) u = ok 2#usize := hUdpRows2
+    have matchT : sockets.tcp.TcpSockets.entries_match borrowTcpSocketsMemory t = ok (true, t) := by
+      unfold sockets.tcp.TcpSockets.entries_match
+      rw [rowsT, Std.bind_ok]
+      simp only [t, borrowTcpSocketsMemory, core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
+        Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut, Std.bind_ok,
+        uncurry_apply_pair, hTcpEntLen, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hTcpMatch]
+    have matchU : sockets.udp.UdpSockets.entries_match (borrowUdpSocketsMemory .Off) u = ok (true, u) := by
+      unfold sockets.udp.UdpSockets.entries_match
+      rw [rowsU, Std.bind_ok]
+      simp only [u, borrowUdpSocketsMemory, core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
+        Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut, Std.bind_ok,
+        uncurry_apply_pair, cold_entries_len, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hUdpMatch]
+    exact ⟨_, StackEffect.socketSet_new_ok_iff.mpr ⟨t, u, t, u, _, _, _, _, rfl, rfl, matchT, matchU, rowsT, hR0,
+      rowsU, hR2, hTcpFree, hUdpFree, rfl⟩, rfl, rfl, rfl⟩
   obtain ⟨ss, hSockNew, hTcpSet, hUdpSet, hUdpEnt⟩ := hSockNew
   have hF := socket_set_new_fields hSockNew
   refine ⟨tcpHost, udpState, ss, hTcpNew, hUdpNew, hSockNew,

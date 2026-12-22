@@ -567,6 +567,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// Whether the row holds anything of a connection: a RECEIVE on it
+    /// answers other than that there is none (it is not CLOSED, has octets
+    /// no one read, or says how its connection ended), or it owes the reset
+    /// of an ABORT.
+    #[must_use]
+    pub(crate) const fn in_use(&self) -> bool {
+        !matches!(
+            self.receive_refusal(),
+            Some(CallError::ConnectionDoesNotExist)
+        ) | !matches!(self.reset, Reset::None)
+    }
+
     /// The octets ready to read, in the one or two runs they lie in.
     #[inline]
     #[must_use]

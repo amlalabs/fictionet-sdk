@@ -125,6 +125,29 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    /// Whether a row is in use (`Conn::in_use`) or a reset is owed for a
+    /// segment. It is false for a new host, its set up calls included, and
+    /// for one whose rows all settled ([`Self::settle`]) and whose resets
+    /// went. A report not yet pulled does not count: a CLOSED row with
+    /// nothing to read, to tell or to send is not in use while it has one.
+    #[must_use]
+    pub fn in_use(&self) -> bool {
+        if self.owed_len > 0 {
+            return true;
+        }
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row(at)
+                && row.in_use()
+            {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
     /// Whether row `at` holds a live connection that may queue outbound octets.
     #[inline]
     #[must_use]

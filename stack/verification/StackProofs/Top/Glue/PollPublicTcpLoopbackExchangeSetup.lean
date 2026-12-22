@@ -1,6 +1,9 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeArenas
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
+import UdpLayer.Top.InUse
+import TcpLayer.Top.Calls.InUse
+import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # Constructive two-row owned TCP `SocketSet` and pair-addition fixture
 
@@ -282,6 +285,11 @@ theorem bare_ip_loopback_tcp_pair_fixture
   obtain ⟨udp0, hUdpNew, hUdpCnt, hUdpRows, hUdpErr, hUdpDef, _, _⟩ := owned_udp_two_row_constructor udpKey
   let tcp1 : AppVecTcpHost := { tcp0 with device_mtu := 1500#u32 }
   have hTcpMtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp0 1500#u32 = ok tcp1 := rfl
+  have hTcpFree : fictionet_layer_tcp.stream.Tcp.in_use vecTcpMemory tcp1 = ok false :=
+    (TcpLayerTopStart.set_device_mtu_in_use vecTcpMemory tcp0 1500#u32).trans
+      (TcpLayerTopStart.tcp_new_not_in_use vecTcpMemory vecTcpStorageLaws.rows hTcpNew)
+  have hUdpFree : fictionet_layer_udp.Udp.in_use (vecUdpMemory .Off) udp0 = ok false :=
+    UdpLayerTop.udp_new_not_in_use (vecUdpMemory .Off) (vecUdpStorageLaws .Off).rows hUdpNew
   let t0 : sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
       (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec LoopbackTcpRow)
       (alloc.vec.Vec fictionet_layer_tcp.Owed) := {
@@ -326,24 +334,8 @@ theorem bare_ip_loopback_tcp_pair_fixture
   have hSockNew : sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
       id (tcp1, loopbackTcpEntriesTwo) (udp0, loopbackUdpEntriesTwo) loopbackSocketCapacities =
         ok (.Ok ss0) := by
-    unfold sockets.SocketSet.new
-    apply thenOk (a := t0) rfl
-    apply thenOk (a := u0) rfl
-    apply thenOk hTcpMatch
-    change (do let (b, u') ← sockets.udp.UdpSockets.entries_match (vecUdpSocketsMemory .Off) u0
-               if b then _ else _) = _
-    apply thenOk hUdpMatch
-    change (do
-      let i ← sockets.tcp.TcpSockets.rows vecTcpSocketsMemory t0
-      let o ← sockets.row_u32 i
-      let j ← sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) u0
-      let p ← sockets.row_u32 j
-      if core.option.Option.is_none o || core.option.Option.is_none p then _ else _) = _
-    apply thenOk hTcpRowsCall
-    apply thenOk (small_row_u32_two 2#usize (Or.inr (Or.inr rfl)))
-    apply thenOk hUdpRowsCall
-    apply thenOk (small_row_u32_two 2#usize (Or.inr (Or.inr rfl)))
-    rfl
+    exact StackEffect.socketSet_new_ok_iff.mpr ⟨t0, u0, t0, u0, _, _, _, _, rfl, rfl, hTcpMatch, hUdpMatch,
+      hTcpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree, rfl⟩
   obtain ⟨tag, hTag⟩ := tag_first_tcp id
   let e1 := replaceTcpEntry loopbackTcpEntriesTwo 0#usize (loopbackNamedTcpEntry tag)
   let e2 := replaceTcpEntry e1 1#usize (loopbackNamedTcpEntry tag)
@@ -557,6 +549,11 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake
   obtain ⟨udp0, hUdpNew, hUdpCnt, hUdpRows, hUdpErr, hUdpDef, _, _⟩ := owned_udp_two_row_constructor udpKey
   let tcp1 : AppVecTcpHost := { tcp0 with device_mtu := 1500#u32 }
   have hTcpMtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp0 1500#u32 = ok tcp1 := rfl
+  have hTcpFree : fictionet_layer_tcp.stream.Tcp.in_use vecTcpMemory tcp1 = ok false :=
+    (TcpLayerTopStart.set_device_mtu_in_use vecTcpMemory tcp0 1500#u32).trans
+      (TcpLayerTopStart.tcp_new_not_in_use vecTcpMemory vecTcpStorageLaws.rows hTcpNew)
+  have hUdpFree : fictionet_layer_udp.Udp.in_use (vecUdpMemory .Off) udp0 = ok false :=
+    UdpLayerTop.udp_new_not_in_use (vecUdpMemory .Off) (vecUdpStorageLaws .Off).rows hUdpNew
   let t0 : sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
       (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec LoopbackTcpRow)
       (alloc.vec.Vec fictionet_layer_tcp.Owed) := {
@@ -601,24 +598,8 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake
   have hSockNew : sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
       id (tcp1, loopbackTcpEntriesThree) (udp0, loopbackUdpEntriesTwo) loopbackSocketCapacities =
         ok (.Ok ss0) := by
-    unfold sockets.SocketSet.new
-    apply thenOk (a := t0) rfl
-    apply thenOk (a := u0) rfl
-    apply thenOk hTcpMatch
-    change (do let (b, u') ← sockets.udp.UdpSockets.entries_match (vecUdpSocketsMemory .Off) u0
-               if b then _ else _) = _
-    apply thenOk hUdpMatch
-    change (do
-      let i ← sockets.tcp.TcpSockets.rows vecTcpSocketsMemory t0
-      let o ← sockets.row_u32 i
-      let j ← sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) u0
-      let p ← sockets.row_u32 j
-      if core.option.Option.is_none o || core.option.Option.is_none p then _ else _) = _
-    apply thenOk hTcpRowsCall
-    apply thenOk row_u32_three
-    apply thenOk hUdpRowsCall
-    apply thenOk (small_row_u32_two 2#usize (Or.inr (Or.inr rfl)))
-    rfl
+    exact StackEffect.socketSet_new_ok_iff.mpr ⟨t0, u0, t0, u0, _, _, _, _, rfl, rfl, hTcpMatch, hUdpMatch,
+      hTcpRowsCall, row_u32_three, hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree, rfl⟩
   obtain ⟨tag, hTag⟩ := tag_first_tcp id
   let e1 := replaceTcpEntry loopbackTcpEntriesThree 0#usize (loopbackNamedTcpEntry tag)
   let e2 := replaceTcpEntry e1 1#usize (loopbackNamedTcpEntry tag)

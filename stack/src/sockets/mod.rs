@@ -221,6 +221,11 @@ pub enum NewError {
     UdpEntries,
     /// More rows than a handle names.
     TooManyRows,
+    /// The TCP layer is in use ([`Tcp::in_use`]): a set starts with no
+    /// socket, so nothing would reach what the layer holds.
+    TcpInUse,
+    /// The UDP layer is in use ([`Udp::in_use`]).
+    UdpInUse,
 }
 
 /// The socket set.
@@ -270,10 +275,15 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// tells this set's handles from another's: give each set a handle of
     /// which may meet another's a distinct one.
     ///
+    /// A layer used before must not be ahead of the times the set is polled
+    /// with, else its timers run late by the difference until the polls pass
+    /// that time.
+    ///
     /// # Errors
     ///
-    /// When the entries are not one per row, or a table has more rows than
-    /// a handle names.
+    /// When the entries are not one per row, a table has more rows than a
+    /// handle names, or a layer is in use: the set starts with no socket, so
+    /// no handle would reach what the layer holds.
     pub fn new(
         id: u32,
         tcp: (Tcp<TM>, TM::Entries),
@@ -304,6 +314,12 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         }
         if row_u32(tcp.rows()).is_none() | row_u32(udp.rows()).is_none() {
             return Err(NewError::TooManyRows);
+        }
+        if tcp.host.in_use() {
+            return Err(NewError::TcpInUse);
+        }
+        if udp.udp.in_use() {
+            return Err(NewError::UdpInUse);
         }
         Ok(Self {
             tcp,

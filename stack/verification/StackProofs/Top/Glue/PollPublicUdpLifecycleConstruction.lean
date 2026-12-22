@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddScan
 import FictionetStack.Groups.sockets_Capacities
+import StackProofs.Effect.Stack.SocketSetNew
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage
@@ -22,28 +23,9 @@ theorem socketSet_new_udp_capacity
     ∃ (capacity : Usize) (representable : U32),
       (udpRowsOf udp).count set.udp.udp.rows = ok capacity ∧
       sockets.row_u32 capacity = ok (some representable) := by
-  unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at run
-  simp only [Std.bind_ok] at run
-  obtain ⟨⟨tcpOk, _⟩, _, run⟩ := Library.bind_ok_inv run
-  cases tcpOk
-  · cases Library.ok_inj run
-  · obtain ⟨⟨udpOk, _⟩, _, run⟩ := Library.bind_ok_inv run
-    cases udpOk
-    · cases Library.ok_inj run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨tcpWidth, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨capacity, count, run⟩ := Library.bind_ok_inv run
-      obtain ⟨udpWidth, representable, run⟩ := Library.bind_ok_inv run
-      cases udpWidth with
-      | none =>
-          cases tcpWidth <;> simp [core.option.Option.is_none] at run
-      | some typed =>
-          cases tcpWidth with
-          | none => simp [core.option.Option.is_none] at run
-          | some _ =>
-              simp only [core.option.Option.is_none] at run
-              obtain rfl := core.result.Result.Ok.inj (Library.ok_inj run)
-              exact ⟨capacity, typed, count, representable⟩
+  obtain ⟨_, _, _, _, _, _, capacity, top, _, _, _, _, _, _, count, representable, _, _, rfl⟩ :=
+    StackEffect.socketSet_new_ok_iff.mp run
+  exact ⟨capacity, top, count, representable⟩
 
 /-- The exact constructor width witness covers every index the public add
 scan can visit, including partially occupied tables. -/

@@ -26,6 +26,8 @@ inductive sockets.NewError where
 | TcpEntries : sockets.NewError
 | UdpEntries : sockets.NewError
 | TooManyRows : sockets.NewError
+| TcpInUse : sockets.NewError
+| UdpInUse : sockets.NewError
 
 /-- [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::NewError}::clone]:
     Source: 'stack/src/sockets/mod.rs'

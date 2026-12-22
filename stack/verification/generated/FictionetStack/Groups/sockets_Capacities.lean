@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.user_Conn_in_use
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.Udp_in_use_loop
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
@@ -89,14 +91,26 @@ def sockets.SocketSet.new
       if b2 || b3
       then ok (core.result.Result.Err sockets.NewError.TooManyRows)
       else
-        ok (core.result.Result.Ok
-          {
-            tcp := tcp2,
-            udp := udp2,
-            config_gen := 0#u64,
-            arrived_changed := false,
-            udp_quiet := false
-          })
+        let b4 ←
+          fictionet_layer_tcp.stream.Tcp.in_use
+            TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst tcp2.host
+        if b4
+        then ok (core.result.Result.Err sockets.NewError.TcpInUse)
+        else
+          let b5 ←
+            fictionet_layer_udp.Udp.in_use
+              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst udp2.udp
+          if b5
+          then ok (core.result.Result.Err sockets.NewError.UdpInUse)
+          else
+            ok (core.result.Result.Ok
+              {
+                tcp := tcp2,
+                udp := udp2,
+                config_gen := 0#u64,
+                arrived_changed := false,
+                udp_quiet := false
+              })
     else ok (core.result.Result.Err sockets.NewError.UdpEntries)
   else ok (core.result.Result.Err sockets.NewError.TcpEntries)
 

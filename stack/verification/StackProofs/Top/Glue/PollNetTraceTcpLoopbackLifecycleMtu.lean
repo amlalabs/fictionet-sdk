@@ -4,6 +4,8 @@ import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 import FictionetStack.Groups.sockets_tcp_calls_bad_remote
 import CoreProofs.Lemmas.Loop.Admissible
+import StackProofs.Effect.Stack.SocketSetNew
+import TcpLayer.Top.Calls.InUse
 
 /-! # The sockets before the first connect, at any device MTU
 
@@ -374,18 +376,13 @@ theorem socket_set_new_at_mtu {id : U32} {host : Tcp TM B G C O} {entries : TE} 
     (run : sockets.SocketSet.new tcp udp id (host, entries) (layer_, udpEntries) caps = ok (.Ok ss)) (mtu : U32) :
     sockets.SocketSet.new tcp udp id ({ host with device_mtu := mtu }, entries) (layer_, udpEntries) caps =
       ok (.Ok { ss with tcp := tableAtMtu ss.tcp mtu }) := by
-  unfold sockets.SocketSet.new at run ⊢
-  simp only [Std.uncurry_apply_pair] at run ⊢
-  obtain ⟨one, made, run⟩ := Library.bind_ok_inv run
+  obtain ⟨one, _, two, _, _, _, _, _, made, udpMade, matched, udpMatched, tcpCount, tcpWidth, udpCount, udpWidth,
+    tcpFree, udpFree, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp run
   have made' : sockets.tcp.TcpSockets.new tcp id { host with device_mtu := mtu } entries caps.tcp_receive caps.tcp_send =
       ok (tableAtMtu one mtu) := by
     unfold sockets.tcp.TcpSockets.new at made ⊢
     cases Library.ok_inj made; rfl
-  rw [made', Std.bind_ok]
-  obtain ⟨_, udpMade, run⟩ := Library.bind_ok_inv run
-  rw [udpMade, Std.bind_ok]
-  obtain ⟨⟨fits, two⟩, matched, run⟩ := Library.bind_ok_inv run
-  have matched' : sockets.tcp.TcpSockets.entries_match tcp (tableAtMtu one mtu) = ok (fits, tableAtMtu two mtu) := by
+  have matched' : sockets.tcp.TcpSockets.entries_match tcp (tableAtMtu one mtu) = ok (true, tableAtMtu two mtu) := by
     unfold sockets.tcp.TcpSockets.entries_match at matched ⊢
     obtain ⟨rows, count, matched⟩ := Library.bind_ok_inv matched
     have count' : sockets.tcp.TcpSockets.rows tcp (tableAtMtu one mtu) = ok rows := count
@@ -395,38 +392,13 @@ theorem socket_set_new_at_mtu {id : U32} {host : Tcp TM B G C O} {entries : TE} 
     rw [view, Std.bind_ok]
     simp only [Std.uncurry_apply_pair] at matched ⊢
     split at matched <;> rename_i rowsFit
-    · rw [ite_eq_left rowsFit]
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj matched; rfl
+    · cases (Library.ok_pair_inj matched).1
     · rw [ite_eq_right rowsFit]
       obtain ⟨_, looped, matched⟩ := Library.bind_ok_inv matched
       rw [looped, Std.bind_ok]
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj matched; rfl
-  rw [matched', Std.bind_ok]
-  simp only [Std.uncurry_apply_pair] at run ⊢
-  cases fits with
-  | false => cases Library.ok_inj run
-  | true =>
-    simp only [↓reduceIte] at run ⊢
-    obtain ⟨⟨udpFits, _⟩, udpMatched, run⟩ := Library.bind_ok_inv run
-    rw [udpMatched, Std.bind_ok]
-    simp only [Std.uncurry_apply_pair] at run ⊢
-    cases udpFits with
-    | false => cases Library.ok_inj run
-    | true =>
-      simp only [↓reduceIte] at run ⊢
-      obtain ⟨rows, count, run⟩ := Library.bind_ok_inv run
-      have count' : sockets.tcp.TcpSockets.rows tcp (tableAtMtu two mtu) = ok rows := count
-      rw [count', Std.bind_ok]
-      obtain ⟨_, small, run⟩ := Library.bind_ok_inv run
-      rw [small, Std.bind_ok]
-      obtain ⟨_, udpCount, run⟩ := Library.bind_ok_inv run
-      rw [udpCount, Std.bind_ok]
-      obtain ⟨_, udpSmall, run⟩ := Library.bind_ok_inv run
-      rw [udpSmall, Std.bind_ok]
-      split at run <;> rename_i small
-      · cases Library.ok_inj run
-      · rw [ite_eq_right small]
-        cases Library.ok_inj run; rfl
+      cases (Library.ok_pair_inj matched).2; rfl
+  exact StackEffect.socketSet_new_ok_iff.mpr ⟨_, _, _, _, _, _, _, _, made', udpMade, matched', udpMatched,
+    tcpCount, tcpWidth, udpCount, udpWidth, (TcpLayerTopStart.set_device_mtu_in_use _ two.host mtu).trans tcpFree, udpFree, rfl⟩
 
 #print axioms tcp_listen_at_mtu
 #print axioms tcp_connect_at_mtu

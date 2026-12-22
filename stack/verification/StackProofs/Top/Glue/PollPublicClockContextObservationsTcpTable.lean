@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollEgress
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
+import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # The TCP table between public calls
 
@@ -343,62 +344,45 @@ theorem tcpTableReady_of_new
   obtain ⟨_, _, _, _, owed, mask, _, count, countRead, rows⟩ :=
     tcp_new_initial_fields (tcp := tcp) tcpRows startTcp installed onDevice
   refine ⟨⟨?_⟩, fun _ _ => ?_⟩
-  · unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at new
-    simp only [Std.bind_ok] at new
-    obtain ⟨⟨matched, t⟩, matchT, new⟩ := Library.bind_ok_inv new
-    change (if matched = true then _ else _) = ok (core.result.Result.Ok ss) at new
-    cases matched with
-    | false => cases Library.ok_inj new
-    | true =>
-      simp only [↓reduceIte] at new
-      obtain ⟨⟨matchedU, _⟩, _, new⟩ := Library.bind_ok_inv new
-      change (if matchedU = true then _ else _) = ok (core.result.Result.Ok ss) at new
-      cases matchedU with
-      | false => cases Library.ok_inj new
-      | true =>
-        simp only [↓reduceIte] at new
-        obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-        obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-        obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-        obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-        split at new
-        · cases Library.ok_inj new
-        · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj new)
-          change ∃ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref t.entries = ok es ∧ _
-          unfold sockets.tcp.TcpSockets.entries_match at matchT
-          obtain ⟨n, _, matchT⟩ := Library.bind_ok_inv matchT
-          obtain ⟨⟨es, back⟩, borrowed, matchT⟩ := Library.bind_ok_inv matchT
-          change (if (es.len != n) = true then _ else _) = ok (true, t) at matchT
-          split at matchT
-          · cases (Library.ok_pair_inj matchT).1
-          · rename_i length
-            have length : es.length = n.val := by
-              have : es.len = n := by simpa only [bne_iff_ne, ne_eq, not_not] using length
-              rw [← this]; rfl
-            obtain ⟨es1, loop, matchT⟩ := Library.bind_ok_inv matchT
-            cases (Library.ok_pair_inj matchT).2
-            obtain ⟨len1, empty⟩ := entries_match_loop_spec n es es1 0#usize length
-              (fun _ lt => by simp at lt) loop
-            obtain ⟨_, _, _, borrowed0, view⟩ := tcpEntries entriesT
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (borrowed0.symm.trans borrowed))
-            refine ⟨es1, view _ (len1.trans length.symm), ?_, fun i e h _ => ?_⟩
-            · have none : tcpTagged es1.val = 0 := by
-                unfold tcpTagged
-                rw [List.countP_eq_zero]
-                intro e mem
-                obtain ⟨i, lt, rfl⟩ := List.getElem_of_mem mem
-                obtain ⟨u, rfl⟩ := slice_index_usize es1 lt
-                have := empty u (by rw [← len1]; exact lt)
-                rw [slice_getElem?_eq_val, List.getElem?_eq_getElem lt] at this
-                rw [Option.some.inj this]
-                simp [sockets.TcpEntry.EMPTY]
-              rw [none]
-              have := fields.tcpCount
-              exact congrArg UScalar.val this
-            · have lt : i.val < es1.val.length := (List.getElem?_eq_some_iff.mp h).1
-              have := empty i (by rw [← len1]; exact lt)
-              rw [Option.some.inj (h.symm.trans this)]
-              simp [sockets.TcpEntry.EMPTY]
+  · obtain ⟨_, _, t, _, _, _, _, _, made, madeU, matchT, _, _, _, _, _, _, _, rfl⟩ :=
+      StackEffect.socketSet_new_ok_iff.mp new
+    obtain rfl := Library.ok_inj made
+    obtain rfl := Library.ok_inj madeU
+    change ∃ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref t.entries = ok es ∧ _
+    unfold sockets.tcp.TcpSockets.entries_match at matchT
+    obtain ⟨n, _, matchT⟩ := Library.bind_ok_inv matchT
+    obtain ⟨⟨es, back⟩, borrowed, matchT⟩ := Library.bind_ok_inv matchT
+    change (if (es.len != n) = true then _ else _) = ok (true, t) at matchT
+    split at matchT
+    · cases (Library.ok_pair_inj matchT).1
+    · rename_i length
+      have length : es.length = n.val := by
+        have : es.len = n := by simpa only [bne_iff_ne, ne_eq, not_not] using length
+        rw [← this]; rfl
+      obtain ⟨es1, loop, matchT⟩ := Library.bind_ok_inv matchT
+      cases (Library.ok_pair_inj matchT).2
+      obtain ⟨len1, empty⟩ := entries_match_loop_spec n es es1 0#usize length
+        (fun _ lt => by simp at lt) loop
+      obtain ⟨_, _, _, borrowed0, view⟩ := tcpEntries entriesT
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (borrowed0.symm.trans borrowed))
+      refine ⟨es1, view _ (len1.trans length.symm), ?_, fun i e h _ => ?_⟩
+      · have none : tcpTagged es1.val = 0 := by
+          unfold tcpTagged
+          rw [List.countP_eq_zero]
+          intro e mem
+          obtain ⟨i, lt, rfl⟩ := List.getElem_of_mem mem
+          obtain ⟨u, rfl⟩ := slice_index_usize es1 lt
+          have := empty u (by rw [← len1]; exact lt)
+          rw [slice_getElem?_eq_val, List.getElem?_eq_getElem lt] at this
+          rw [Option.some.inj this]
+          simp [sockets.TcpEntry.EMPTY]
+        rw [none]
+        have := fields.tcpCount
+        exact congrArg UScalar.val this
+      · have lt : i.val < es1.val.length := (List.getElem?_eq_some_iff.mp h).1
+        have := empty i (by rw [← len1]; exact lt)
+        rw [Option.some.inj (h.symm.trans this)]
+        simp [sockets.TcpEntry.EMPTY]
   · rw [tcp_wake_max_iff tcp.fictionet_layer_tcpmemoryMemoryInst tcpRows sound]
     obtain ⟨_, _, _, clock, _⟩ := tcp_new_initial_fields (tcp := tcp) tcpRows startTcp installed onDevice
     rw [fields.tcpHostEq]

@@ -2510,6 +2510,27 @@ impl<M: Memory> Udp<M> {
         }
     }
 
+    /// Whether the layer holds anything of a socket: a bound port, a
+    /// datagram queued to send, or a refusal by IP no one was told of. A new
+    /// layer, its set up calls included, holds nothing.
+    #[must_use]
+    pub fn in_use(&self) -> bool {
+        if self.send_error.is_some() {
+            return true;
+        }
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row(at)
+                && ((s.port != 0) | (s.tx.len > 0))
+            {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
     /// Queues a datagram on the first socket with room for it.
     fn queue_anywhere(
         &mut self,

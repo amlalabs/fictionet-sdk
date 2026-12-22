@@ -5,6 +5,9 @@ import FictionetLayerUdp.Groups.Queue_data
 import FictionetLayerUdp.Groups.Queue_pop_front
 import UdpLayer.Effect.AnyGroup
 import UdpLayer.Effect.Source4Of
+import UdpLayer.Top.InUse
+import TcpLayer.Top.Calls.InUse
+import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # Non-vacuous concrete UDP lifecycle setup and standard-arena constructor witness
 
@@ -484,6 +487,13 @@ theorem concrete_standard_arenas_and_socketSet_new_witness :
   have hSockNew : ∃ ss,
       sockets.SocketSet.new borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) 7#u32
         (tcpHost, Slice.new _) (udpState, concreteUdpEntries) concreteCapacities = ok (.Ok ss) := by
+    have hTcpFree : fictionet_layer_tcp.stream.Tcp.in_use borrowTcpMemory tcpHost = ok false :=
+      by
+        obtain rfl := Library.ok_inj hTcpHost
+        exact (TcpLayerTopStart.set_device_mtu_in_use borrowTcpMemory tcp₀ _).trans
+          (TcpLayerTopStart.tcp_new_not_in_use borrowTcpMemory borrowTcpStorageLaws.rows hTcp₀)
+    have hUdpFree : fictionet_layer_udp.Udp.in_use (borrowUdpMemory .Off) udpState = ok false :=
+      UdpLayerTop.udp_new_not_in_use (borrowUdpMemory .Off) (borrowUdpStorageLaws .Off).rows hUdpState
     have hTcpRows0 : borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         tcpHost.rows = ok 0#usize := by
       rw [hTcpHostRows]
@@ -499,14 +509,15 @@ theorem concrete_standard_arenas_and_socketSet_new_witness :
         core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
         Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
         concreteUdpArenas_rows_len]
-    unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new
-      sockets.tcp.TcpSockets.entries_match sockets.udp.UdpSockets.entries_match
-      sockets.tcp.TcpSockets.rows sockets.udp.UdpSockets.rows
-      fictionet_layer_tcp.Tcp.memory
-    simp only [borrowTcpSocketsMemory, borrowUdpSocketsMemory,
-      core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-      Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-      Std.bind_ok, uncurry_apply_pair]
+    let t : sockets.tcp.TcpSockets _ _ _ _ _ _ :=
+      { set := 7#u32, host := tcpHost, entries := Slice.new sockets.TcpEntry, count := 0#usize,
+        receive_bytes := concreteCapacities.tcp_receive, send_bytes := concreteCapacities.tcp_send,
+        now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false, called := false,
+        reported := false, pending := false, epoch := 0#u64, room_given := false }
+    let u : sockets.udp.UdpSockets _ _ _ _ _ _ :=
+      { set := 7#u32, udp := udpState, entries := concreteUdpEntries, count := 0#usize,
+        queue_entries := concreteCapacities.udp_entries, queue_bytes := concreteCapacities.udp_payload,
+        payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
     have hTcpEntLen : (Slice.new sockets.TcpEntry).len = 0#usize := by
       apply UScalar.eq_of_val_eq; rfl
     have hTcpMatch : sockets.tcp.TcpSockets.entries_match_loop 0#usize (Slice.new sockets.TcpEntry) 0#usize =
@@ -561,11 +572,25 @@ theorem concrete_standard_arenas_and_socketSet_new_witness :
         rw [hCastMax] at this; change 2 > 2 ^ 32 - 1 at this; omega
       simp only [hNG, ↓reduceIte]
       congr 2; apply UScalar.eq_of_val_eq; rw [UScalar.cast_val_eq]; rfl
-    simp only [hTcpRows0, hUdpRows2, hTcpEntLen, concreteUdpEntries_len,
-      bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-      hTcpMatch, hUdpMatch, hR0, hR2, core.option.Option.is_none, Std.bind_ok,
-      uncurry_apply_pair]
-    exact ⟨_, rfl⟩
+    have rowsT : sockets.tcp.TcpSockets.rows borrowTcpSocketsMemory t = ok 0#usize := by
+      unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory
+      rw [Std.bind_ok]
+      exact hTcpRows0
+    have rowsU : sockets.udp.UdpSockets.rows (borrowUdpSocketsMemory .Off) u = ok 2#usize := hUdpRows2
+    have matchT : sockets.tcp.TcpSockets.entries_match borrowTcpSocketsMemory t = ok (true, t) := by
+      unfold sockets.tcp.TcpSockets.entries_match
+      rw [rowsT, Std.bind_ok]
+      simp only [t, borrowTcpSocketsMemory, core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
+        Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut, Std.bind_ok,
+        uncurry_apply_pair, hTcpEntLen, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hTcpMatch]
+    have matchU : sockets.udp.UdpSockets.entries_match (borrowUdpSocketsMemory .Off) u = ok (true, u) := by
+      unfold sockets.udp.UdpSockets.entries_match
+      rw [rowsU, Std.bind_ok]
+      simp only [u, borrowUdpSocketsMemory, core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
+        Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut, Std.bind_ok,
+        uncurry_apply_pair, concreteUdpEntries_len, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hUdpMatch]
+    exact ⟨_, StackEffect.socketSet_new_ok_iff.mpr ⟨t, u, t, u, _, _, _, _, rfl, rfl, matchT, matchU, rowsT, hR0,
+      rowsU, hR2, hTcpFree, hUdpFree, rfl⟩⟩
   obtain ⟨ss, hSs⟩ := hSockNew
   have hInv := (udpSocketTableInv_of_new (borrowUdpStorageLaws .Off).rows
     (borrowUdpEntriesLawful .Off) hUdpState hSs).1

@@ -5,6 +5,8 @@ import StackProofs.Top.Glue.PollPublicRoutedMixedSequence
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.ClearDeferred
+import StackProofs.Effect.Stack.SocketSetNew
+import TcpLayer.Top.Calls.InUse
 
 /-! # First completed `InterfaceOf.poll` from cold builder-order initialization
 
@@ -379,82 +381,29 @@ theorem socketSet_new_with_tcp_mtu
       ok (.Ok ss)) :
     sockets.SocketSet.new tcp udp id ({ tcpHost with device_mtu := mtu }, tcpEntries)
       (udpState, udpEntries) caps = ok (.Ok (withTcpMtu ss mtu)) := by
-  let tcpSized : fictionet_layer_tcp.Tcp TM B G C O := { tcpHost with device_mtu := mtu }
-  unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at hNew ⊢
-  simp only [Std.bind_ok] at hNew ⊢
-  obtain ⟨⟨b, tcp2⟩, hTcpMatch, hNew⟩ := Library.bind_ok_inv hNew
-  have hTcpMatchS : sockets.tcp.TcpSockets.entries_match tcp
-      { set := id, host := tcpSized, entries := tcpEntries, count := 0#usize,
-        receive_bytes := caps.tcp_receive, send_bytes := caps.tcp_send,
-        now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false,
-        called := false, reported := false, pending := false, epoch := 0#u64, room_given := false } =
-      ok (b, withTcpSocksMtu tcp2 mtu) := by
-    unfold sockets.tcp.TcpSockets.entries_match sockets.tcp.TcpSockets.rows
-      fictionet_layer_tcp.Tcp.memory at hTcpMatch ⊢
-    simp only [Std.bind_ok] at hTcpMatch ⊢
-    obtain ⟨nT, hnT, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
-    rw [hnT, Std.bind_ok]
-    obtain ⟨⟨esT, backT⟩, hMutT, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
-    rw [hMutT, Std.bind_ok, Std.uncurry_apply_pair]
-    simp only [Std.uncurry_apply_pair] at hTcpMatch
-    by_cases hNe : (Slice.len esT != nT) = true
-    · simp only [hNe, ↓reduceIte] at hTcpMatch ⊢
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hTcpMatch; rfl
-    · simp only [hNe] at hTcpMatch ⊢
-      obtain ⟨esT1, hLoopT, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
-      rw [hLoopT, Std.bind_ok]
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hTcpMatch; rfl
-  change (do
-    let (b, tcp2) ← sockets.tcp.TcpSockets.entries_match tcp
-      { set := id, host := tcpSized, entries := tcpEntries, count := 0#usize,
-        receive_bytes := caps.tcp_receive, send_bytes := caps.tcp_send,
-        now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false,
-        called := false, reported := false, pending := false, epoch := 0#u64, room_given := false }
-    if b = true then do
-      let (b1, udp2) ← sockets.udp.UdpSockets.entries_match udp
-        { set := id, udp := udpState, entries := udpEntries, count := 0#usize,
-          queue_entries := caps.udp_entries, queue_bytes := caps.udp_payload,
-          payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
-      if b1 = true then do
-        let i ← sockets.tcp.TcpSockets.rows tcp tcp2
-        let o ← sockets.row_u32 i
-        let i1 ← sockets.udp.UdpSockets.rows udp udp2
-        let o1 ← sockets.row_u32 i1
-        if (core.option.Option.is_none o || core.option.Option.is_none o1) = true then
-          ok (core.result.Result.Err sockets.NewError.TooManyRows)
-        else
-          ok (core.result.Result.Ok
-            { tcp := tcp2, udp := udp2, config_gen := 0#u64, arrived_changed := false, udp_quiet := false })
-      else ok (core.result.Result.Err sockets.NewError.UdpEntries)
-    else ok (core.result.Result.Err sockets.NewError.TcpEntries)) =
-    ok (core.result.Result.Ok (withTcpMtu ss mtu))
-  rw [hTcpMatchS, Std.bind_ok, Std.uncurry_apply_pair]
-  simp only [Std.uncurry_apply_pair] at hNew
-  cases b with
-  | false => cases Library.ok_inj hNew
-  | true =>
-    simp only [↓reduceIte] at hNew ⊢
-    obtain ⟨⟨b1, udp2⟩, hUdpMatch, hNew⟩ := Library.bind_ok_inv hNew
-    rw [hUdpMatch, Std.bind_ok, Std.uncurry_apply_pair]
-    cases b1 with
-    | false => cases Library.ok_inj hNew
-    | true =>
-      simp only [↓reduceIte] at hNew ⊢
-      obtain ⟨nT, hnT, hNew⟩ := Library.bind_ok_inv hNew
-      have hnTS : sockets.tcp.TcpSockets.rows tcp (withTcpSocksMtu tcp2 mtu) = ok nT := hnT
-      rw [hnTS, Std.bind_ok]
-      obtain ⟨oT, hoT, hNew⟩ := Library.bind_ok_inv hNew
-      rw [hoT, Std.bind_ok]
-      obtain ⟨nU, hnU, hNew⟩ := Library.bind_ok_inv hNew
-      rw [hnU, Std.bind_ok]
-      obtain ⟨oU, hoU, hNew⟩ := Library.bind_ok_inv hNew
-      rw [hoU, Std.bind_ok]
-      split at hNew
-      · cases Library.ok_inj hNew
-      · rename_i hNone
-        obtain rfl := core.result.Result.Ok.inj (Library.ok_inj hNew)
-        simp only [hNone]
-        rfl
+  obtain ⟨one, _, two, _, _, _, _, _, made, udpMade, matched, udpMatched, tcpCount, tcpWidth, udpCount, udpWidth,
+    tcpFree, udpFree, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp hNew
+  have made' : sockets.tcp.TcpSockets.new tcp id { tcpHost with device_mtu := mtu } tcpEntries caps.tcp_receive caps.tcp_send =
+      ok (withTcpSocksMtu one mtu) := by
+    unfold sockets.tcp.TcpSockets.new at made ⊢
+    cases Library.ok_inj made; rfl
+  have matched' : sockets.tcp.TcpSockets.entries_match tcp (withTcpSocksMtu one mtu) = ok (true, withTcpSocksMtu two mtu) := by
+    unfold sockets.tcp.TcpSockets.entries_match at matched ⊢
+    obtain ⟨rows, count, matched⟩ := Library.bind_ok_inv matched
+    have count' : sockets.tcp.TcpSockets.rows tcp (withTcpSocksMtu one mtu) = ok rows := count
+    rw [count', Std.bind_ok]
+    obtain ⟨⟨_, _⟩, view, matched⟩ := Library.bind_ok_inv matched
+    dsimp only [withTcpSocksMtu]
+    rw [view, Std.bind_ok]
+    simp only [Std.uncurry_apply_pair] at matched ⊢
+    split at matched <;> rename_i rowsFit
+    · cases (Library.ok_pair_inj matched).1
+    · rw [ite_eq_right rowsFit]
+      obtain ⟨_, looped, matched⟩ := Library.bind_ok_inv matched
+      rw [looped, Std.bind_ok]
+      cases (Library.ok_pair_inj matched).2; rfl
+  exact StackEffect.socketSet_new_ok_iff.mpr ⟨_, _, _, _, _, _, _, _, made', udpMade, matched', udpMatched,
+    tcpCount, tcpWidth, udpCount, udpWidth, (TcpLayerTopStart.set_device_mtu_in_use _ two.host mtu).trans tcpFree, udpFree, rfl⟩
 
 /-- Constructor-selected cold builder-order first-poll headline (generic over
 both borrowed `&mut [T]` and owned `Vec<T>` storage, optional TCP cookie key

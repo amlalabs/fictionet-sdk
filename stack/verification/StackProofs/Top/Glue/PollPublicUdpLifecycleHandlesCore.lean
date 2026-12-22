@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollEntryLiveSocket
 import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_udp_UdpSockets_handle_at
 import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
+import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # Public UDP socket-table invariant core and constructor base case
 
@@ -411,72 +412,55 @@ theorem udpSocketTableInv_of_new
         sock.tx.len = 0#usize := by
     intro n hn i sock hi hRow
     exact hGuards.2.2.2.1 n hn hFields.udpCount i sock hi hRow
-  unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at sockNew
-  simp only [Std.bind_ok] at sockNew
-  obtain ⟨⟨b, tcp2⟩, _, sockNew⟩ := Library.bind_ok_inv sockNew
-  change (if b = true then _ else _) = ok (core.result.Result.Ok ss) at sockNew
-  cases b with
-  | false => cases Library.ok_inj sockNew
-  | true =>
-    simp only [↓reduceIte] at sockNew
-    obtain ⟨⟨b1, udp2⟩, hUdpMatch, sockNew⟩ := Library.bind_ok_inv sockNew
-    change (if b1 = true then _ else _) = ok (core.result.Result.Ok ss) at sockNew
-    cases b1 with
-    | false => cases Library.ok_inj sockNew
-    | true =>
-      simp only [↓reduceIte] at sockNew
-      obtain ⟨_, _, sockNew⟩ := Library.bind_ok_inv sockNew
-      obtain ⟨_, _, sockNew⟩ := Library.bind_ok_inv sockNew
-      obtain ⟨_, _, sockNew⟩ := Library.bind_ok_inv sockNew
-      obtain ⟨_, _, sockNew⟩ := Library.bind_ok_inv sockNew
-      split at sockNew
-      · cases Library.ok_inj sockNew
-      · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj sockNew)
-        unfold sockets.udp.UdpSockets.entries_match sockets.udp.UdpSockets.rows at hUdpMatch
-        obtain ⟨n, hn, hUdpMatch⟩ := Library.bind_ok_inv hUdpMatch
-        obtain ⟨es0, back, _, hMut, hView⟩ := entriesLaw udpEntries
-        rw [hMut, Std.bind_ok] at hUdpMatch
-        change (if (es0.len != n) = true then _ else _) = ok (true, udp2) at hUdpMatch
-        split at hUdpMatch
-        · cases (Prod.mk.inj (Library.ok_inj hUdpMatch)).1
-        · rename_i hNotNe
-          have hLen0 : es0.length = n.val := by
-            have hEq : es0.len = n := by
-              cases h : (es0.len != n)
-              · exact of_decide_eq_true (by simpa [bne_iff_ne] using h)
-              · exact (hNotNe h).elim
-            simpa [Slice.len, Slice.length] using congrArg UScalar.val hEq
-          obtain ⟨es1, hLoop, hTail⟩ := Library.bind_ok_inv hUdpMatch
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hTail)
-          obtain ⟨hLen1, hAllEmpty⟩ :=
-            entries_match_loop_spec n es0 es1 0#usize hLen0 (fun _ hj => by simp at hj) hLoop
-          have hRef1 : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (back es1) = ok es1 :=
-            hView es1 (hLen1.trans hLen0.symm)
-          have hCntZero : udpNamedCount es1.val = 0 := by
-            apply (udpNamedCount_eq_zero_iff es1.val).mpr
-            intro e he
-            obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem he
-            have hBound : idx < 2 ^ UScalarTy.Usize.numBits := by
-              have := es1.property
-              have := Nat.two_pow_pos UScalarTy.Usize.numBits
-              scalar_tac
-            let j : Usize := UScalar.ofNatCore idx hBound
-            have hjv : j.val = idx := UScalar.ofNatCore_val_eq _
-            have hj : j.val < n.val := by rw [hjv, ← hLen1]; exact hidx
-            have hGet := hAllEmpty j hj
-            rw [slice_getElem?_eq_val, hjv, List.getElem?_eq_getElem hidx] at hGet
-            rw [Option.some.inj hGet]
-            simp [sockets.UdpEntry.EMPTY]
-          refine ⟨⟨⟨n, hn, es1, hRef1, hLen1, by simpa using hCntZero.symm, ?_⟩⟩, ?_⟩
-          · intro i e hi hGet
-            have hEq := Option.some.inj (hGet.symm.trans (hAllEmpty i hi))
-            subst hEq
-            refine ⟨by simp [sockets.UdpEntry.EMPTY],
-              (fun h => by unfold sockets.UdpEntry.EMPTY at h; cases h),
-              fun _ => ⟨by unfold sockets.UdpEntry.EMPTY; rfl, fun sock hRow => hTxEmpty n hn i sock hi hRow⟩⟩
-          · intro es hRef i hi
-            obtain rfl := Library.ok_inj (hRef1.symm.trans hRef)
-            exact hAllEmpty i (by rw [← hLen1]; exact hi)
+  obtain ⟨_, _, _, udp2, _, _, _, _, made, madeU, _, hUdpMatch, _, _, _, _, _, _, rfl⟩ :=
+    StackEffect.socketSet_new_ok_iff.mp sockNew
+  obtain rfl := Library.ok_inj made
+  obtain rfl := Library.ok_inj madeU
+  unfold sockets.udp.UdpSockets.entries_match sockets.udp.UdpSockets.rows at hUdpMatch
+  obtain ⟨n, hn, hUdpMatch⟩ := Library.bind_ok_inv hUdpMatch
+  obtain ⟨es0, back, _, hMut, hView⟩ := entriesLaw udpEntries
+  rw [hMut, Std.bind_ok] at hUdpMatch
+  change (if (es0.len != n) = true then _ else _) = ok (true, udp2) at hUdpMatch
+  split at hUdpMatch
+  · cases (Prod.mk.inj (Library.ok_inj hUdpMatch)).1
+  · rename_i hNotNe
+    have hLen0 : es0.length = n.val := by
+      have hEq : es0.len = n := by
+        cases h : (es0.len != n)
+        · exact of_decide_eq_true (by simpa [bne_iff_ne] using h)
+        · exact (hNotNe h).elim
+      simpa [Slice.len, Slice.length] using congrArg UScalar.val hEq
+    obtain ⟨es1, hLoop, hTail⟩ := Library.bind_ok_inv hUdpMatch
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hTail)
+    obtain ⟨hLen1, hAllEmpty⟩ :=
+      entries_match_loop_spec n es0 es1 0#usize hLen0 (fun _ hj => by simp at hj) hLoop
+    have hRef1 : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (back es1) = ok es1 :=
+      hView es1 (hLen1.trans hLen0.symm)
+    have hCntZero : udpNamedCount es1.val = 0 := by
+      apply (udpNamedCount_eq_zero_iff es1.val).mpr
+      intro e he
+      obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem he
+      have hBound : idx < 2 ^ UScalarTy.Usize.numBits := by
+        have := es1.property
+        have := Nat.two_pow_pos UScalarTy.Usize.numBits
+        scalar_tac
+      let j : Usize := UScalar.ofNatCore idx hBound
+      have hjv : j.val = idx := UScalar.ofNatCore_val_eq _
+      have hj : j.val < n.val := by rw [hjv, ← hLen1]; exact hidx
+      have hGet := hAllEmpty j hj
+      rw [slice_getElem?_eq_val, hjv, List.getElem?_eq_getElem hidx] at hGet
+      rw [Option.some.inj hGet]
+      simp [sockets.UdpEntry.EMPTY]
+    refine ⟨⟨⟨n, hn, es1, hRef1, hLen1, by simpa using hCntZero.symm, ?_⟩⟩, ?_⟩
+    · intro i e hi hGet
+      have hEq := Option.some.inj (hGet.symm.trans (hAllEmpty i hi))
+      subst hEq
+      refine ⟨by simp [sockets.UdpEntry.EMPTY],
+        (fun h => by unfold sockets.UdpEntry.EMPTY at h; cases h),
+        fun _ => ⟨by unfold sockets.UdpEntry.EMPTY; rfl, fun sock hRow => hTxEmpty n hn i sock hi hRow⟩⟩
+    · intro es hRef i hi
+      obtain rfl := Library.ok_inj (hRef1.symm.trans hRef)
+      exact hAllEmpty i (by rw [← hLen1]; exact hi)
 
 end ConstructorBase
 

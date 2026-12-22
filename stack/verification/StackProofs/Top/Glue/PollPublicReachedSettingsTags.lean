@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsSteps
+import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # After any sequence of calls the handle `tcp_at` gives has a tag other than 0
 
@@ -164,39 +165,29 @@ theorem socketSet_new_tcp_named_tagged {id : U32} {tcpHost : fictionet_layer_tcp
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities} {start : Socks}
     (constructed : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
       ok (.Ok start)) : TcpNamedTagged tcp start.tcp := by
-  unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at constructed
-  simp only [Std.bind_ok] at constructed
-  obtain ⟨⟨tcpMatch, t⟩, reset, constructed⟩ := Library.bind_ok_inv constructed
-  cases tcpMatch with
-  | false => cases Library.ok_inj constructed
-  | true =>
-    obtain ⟨⟨udpMatch, _⟩, _, constructed⟩ := Library.bind_ok_inv constructed
-    cases udpMatch with
-    | false => cases Library.ok_inj constructed
-    | true =>
-      iterate 4 obtain ⟨_, _, constructed⟩ := Library.bind_ok_inv constructed
-      split at constructed
-      · cases Library.ok_inj constructed
-      · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj constructed)
-        unfold sockets.tcp.TcpSockets.entries_match at reset
-        obtain ⟨count, _, reset⟩ := Library.bind_ok_inv reset
-        obtain ⟨⟨entries, back⟩, lent, reset⟩ := Library.bind_ok_inv reset
-        obtain ⟨actual, restore, _, native, readBack⟩ := entriesLaw tcpEntries
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans lent)
-        change (if (actual.len != count) = true then _ else _) = ok (true, t) at reset
-        split at reset
-        · cases (Library.ok_pair_inj reset).1
-        · rename_i matched
-          have length : actual.length = count.val := by
-            have same : actual.len = count := by simpa only [bne_iff_ne, ne_eq, not_not] using matched
-            rw [← same]; rfl
-          obtain ⟨fresh, loop, reset⟩ := Library.bind_ok_inv reset
-          cases (Library.ok_pair_inj reset).2
-          obtain ⟨size, empty⟩ := entries_reset _ _ _ loop length fun i _ less => absurd less (Nat.not_lt_zero i)
-          refine ⟨fun finish read i entry found state => ?_⟩
-          obtain rfl := Library.ok_inj (read.symm.trans (readBack fresh (size.trans length.symm)))
-          rw [empty i entry found, sockets.TcpEntry.EMPTY] at state
-          cases state
+  obtain ⟨_, _, t, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, rfl⟩ :=
+    StackEffect.socketSet_new_ok_iff.mp constructed
+  obtain rfl := Library.ok_inj made
+  obtain rfl := Library.ok_inj madeU
+  unfold sockets.tcp.TcpSockets.entries_match at reset
+  obtain ⟨count, _, reset⟩ := Library.bind_ok_inv reset
+  obtain ⟨⟨entries, back⟩, lent, reset⟩ := Library.bind_ok_inv reset
+  obtain ⟨actual, restore, _, native, readBack⟩ := entriesLaw tcpEntries
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans lent)
+  change (if (actual.len != count) = true then _ else _) = ok (true, t) at reset
+  split at reset
+  · cases (Library.ok_pair_inj reset).1
+  · rename_i matched
+    have length : actual.length = count.val := by
+      have same : actual.len = count := by simpa only [bne_iff_ne, ne_eq, not_not] using matched
+      rw [← same]; rfl
+    obtain ⟨fresh, loop, reset⟩ := Library.bind_ok_inv reset
+    cases (Library.ok_pair_inj reset).2
+    obtain ⟨size, empty⟩ := entries_reset _ _ _ loop length fun i _ less => absurd less (Nat.not_lt_zero i)
+    refine ⟨fun finish read i entry found state => ?_⟩
+    obtain rfl := Library.ok_inj (read.symm.trans (readBack fresh (size.trans length.symm)))
+    rw [empty i entry found, sockets.TcpEntry.EMPTY] at state
+    cases state
 
 /-- After any sequence of public calls on a new socket set, the handle `tcp_at`
 gives has a tag other than 0. -/

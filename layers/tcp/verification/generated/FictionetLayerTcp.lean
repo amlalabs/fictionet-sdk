@@ -627,6 +627,7 @@ public import FictionetLayerTcp.Groups.stream_Tcp_send_room
 public import FictionetLayerTcp.Groups.stream_Tcp_status
 public import FictionetLayerTcp.Groups.stream_Tcp_row_unread
 public import FictionetLayerTcp.Groups.stream_Tcp_row_state
+public import FictionetLayerTcp.Groups.user_Conn_in_use
 public import FictionetLayerTcp.Groups.stream_Tcp_row_may_send
 public import FictionetLayerTcp.Groups.stream_Tcp_row_may_recv
 public import FictionetLayerTcp.Groups.stream_Tcp_row_can_send

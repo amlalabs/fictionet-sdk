@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 import FictionetStack.Groups.sockets_Capacities
 import CoreProofs.Lemmas.Loop.Admissible
+import StackProofs.Effect.Stack.SocketSetNew
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open Machines.Storage
@@ -290,22 +291,12 @@ theorem socketSet_new_tcp_settings_fit
     (constructed : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
       ok (.Ok ss)) :
     TcpTableSettingsFit tcp ss.tcp := by
-  unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at constructed
-  simp only [Std.bind_ok] at constructed
-  obtain ⟨⟨tcpMatch, tcpReady⟩, tcpRan, constructed⟩ := Library.bind_ok_inv constructed
-  cases tcpMatch with
-  | false => cases Library.ok_inj constructed
-  | true =>
-    obtain ⟨⟨udpMatch, _⟩, _, constructed⟩ := Library.bind_ok_inv constructed
-    cases udpMatch with
-    | false => cases Library.ok_inj constructed
-    | true =>
-      iterate 4 obtain ⟨_, _, constructed⟩ := Library.bind_ok_inv constructed
-      split at constructed
-      · cases Library.ok_inj constructed
-      · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj constructed)
-        intro entries read i entry at_
-        exact (tcpTableSettingsFit_entries_match entriesLaw tcpRan) read at_
+  obtain ⟨_, _, tcpReady, _, _, _, _, _, made, madeU, tcpRan, _, _, _, _, _, _, _, rfl⟩ :=
+    StackEffect.socketSet_new_ok_iff.mp constructed
+  obtain rfl := Library.ok_inj made
+  obtain rfl := Library.ok_inj madeU
+  intro entries read i entry at_
+  exact (tcpTableSettingsFit_entries_match entriesLaw tcpRan) read at_
 
 #print axioms TcpTableSettingsFit.set_options
 #print axioms TcpTableSettingsFit.options_returns

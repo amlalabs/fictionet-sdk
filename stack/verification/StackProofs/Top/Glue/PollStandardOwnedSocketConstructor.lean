@@ -11,6 +11,9 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 import UdpLayer.Effect.AnyGroup
 import UdpLayer.Effect.Source4Of
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
+import UdpLayer.Top.InUse
+import TcpLayer.Top.Calls.InUse
+import StackProofs.Effect.Stack.SocketSetNew
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
@@ -554,7 +557,9 @@ private theorem owned_udp_match (udp : OwnedUdpSockets) (entries : udp.entries =
   exact entries.symm
 
 private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecUdpState)
-    (tcpCount : tcpRows.count tcp.rows = ok 1#usize) (udpCount : udpRows.count udp.rows = ok 2#usize) :
+    (tcpCount : tcpRows.count tcp.rows = ok 1#usize) (udpCount : udpRows.count udp.rows = ok 2#usize)
+    (tcpFree : fictionet_layer_tcp.stream.Tcp.in_use vecTcpMemory tcp = ok false)
+    (udpFree : fictionet_layer_udp.Udp.in_use udpMem udp = ok false) :
     ∃ ss : AppVecSockets,
       sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
         id (tcp, tcpEntries) (udp, udpEntries) socketCapacities = ok (.Ok ss) ∧
@@ -583,25 +588,9 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
   have tcpRowsCall := owned_tcp_rows t tcpCount
   have udpRowsCall : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) u = ok 2#usize := udpCount
   refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  unfold sockets.SocketSet.new
-  apply thenOk tcpNew
-  apply thenOk udpNew
-  apply thenOk (owned_tcp_match t rfl tcpRowsCall)
-  change (do
-    let (b, u') ← sockets.udp.UdpSockets.entries_match (vecUdpSocketsMemory .Off) u
-    if b then _ else _) = _
-  apply thenOk (owned_udp_match u rfl udpRowsCall)
-  change (do
-    let i ← sockets.tcp.TcpSockets.rows vecTcpSocketsMemory t
-    let o ← sockets.row_u32 i
-    let j ← sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) u
-    let p ← sockets.row_u32 j
-    if core.option.Option.is_none o || core.option.Option.is_none p then _ else _) = _
-  apply thenOk tcpRowsCall
-  apply thenOk (small_row_u32 1#usize (Or.inl rfl))
-  apply thenOk udpRowsCall
-  apply thenOk (small_row_u32 2#usize (Or.inr rfl))
-  rfl
+  exact StackEffect.socketSet_new_ok_iff.mpr ⟨t, u, t, u, _, _, _, _, tcpNew, udpNew,
+    owned_tcp_match t rfl tcpRowsCall, owned_udp_match u rfl udpRowsCall, tcpRowsCall, small_row_u32 1#usize (Or.inl rfl),
+    udpRowsCall, small_row_u32 2#usize (Or.inr rfl), tcpFree, udpFree, rfl⟩
 
 /-- A fresh owned socket set has no deferred sends, pending UDP send error, or
 configuration generation installed by a poll. -/
@@ -645,6 +634,9 @@ theorem standard_owned_socket_constructor_at_mtu (id : U32) (tcpKey udpKey : Arr
   obtain ⟨ss, made, noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries, nativeUdp, payload4Max,
     nativeTcp, generation, pending, room⟩ :=
     owned_socket_new id sized udp tcpCount udpCount
+      ((TcpLayerTopStart.set_device_mtu_in_use vecTcpMemory tcp mtu).trans
+        (TcpLayerTopStart.tcp_new_not_in_use vecTcpMemory vecTcpStorageLaws.rows makeTcp))
+      (UdpLayerTop.udp_new_not_in_use (vecUdpMemory .Off) (vecUdpStorageLaws .Off).rows makeUdp)
   exact ⟨ss, row, tcp, sized, udp, makeTcp, rfl, sizeCall, makeUdp, made,
     noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries,
     nativeUdp ▸ nativeRows, nativeUdp ▸ source4, nativeUdp ▸ source6, payload4Max,

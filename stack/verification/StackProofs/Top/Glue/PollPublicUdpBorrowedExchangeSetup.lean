@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeRecv
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.UdpStackHolds
+import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # Borrowed-storage UDP standard-arena pair setup and omitted-poll check
 
@@ -246,75 +247,58 @@ theorem standard_borrowed_socket_start :
               · cases Library.ok_inj hUdp
   have hSockFields := socket_set_new_fields hSock
   have hSockExtra : ss.tcp.set = 7#u32 ∧ ss.udp.set = 7#u32 ∧ ss.udp.entries = concreteUdpEntries := by
-    unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at hSock
-    simp only [Std.bind_ok] at hSock
-    obtain ⟨⟨b, tcp2⟩, hTcpMatch, hSock⟩ := Library.bind_ok_inv hSock
-    change (if b = true then _ else _) = ok (core.result.Result.Ok ss) at hSock
-    cases b with
-    | false => cases Library.ok_inj hSock
-    | true =>
-      simp only [↓reduceIte] at hSock
-      obtain ⟨⟨b1, udp2⟩, hUdpMatch, hSock⟩ := Library.bind_ok_inv hSock
-      change (if b1 = true then _ else _) = ok (core.result.Result.Ok ss) at hSock
-      cases b1 with
-      | false => cases Library.ok_inj hSock
-      | true =>
-        simp only [↓reduceIte] at hSock
-        obtain ⟨_, _, hSock⟩ := Library.bind_ok_inv hSock
-        obtain ⟨_, _, hSock⟩ := Library.bind_ok_inv hSock
-        obtain ⟨_, _, hSock⟩ := Library.bind_ok_inv hSock
-        obtain ⟨_, _, hSock⟩ := Library.bind_ok_inv hSock
-        split at hSock
-        · cases Library.ok_inj hSock
-        · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj hSock)
-          have hTcpSet : tcp2.set = 7#u32 := by
-            unfold sockets.tcp.TcpSockets.entries_match at hTcpMatch
-            obtain ⟨_, _, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
-            obtain ⟨⟨es, _⟩, _, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
-            change (if (es.len != _) = true then _ else _) = ok (true, tcp2) at hTcpMatch
-            split at hTcpMatch
-            · cases (Prod.mk.inj (Library.ok_inj hTcpMatch)).1
-            · obtain ⟨_, _, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
-              obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hTcpMatch)
-              rfl
-          have hUdpExtra : udp2.set = 7#u32 ∧ udp2.entries = concreteUdpEntries := by
-            unfold sockets.udp.UdpSockets.entries_match sockets.udp.UdpSockets.rows at hUdpMatch
-            rw [hUdpFields.1] at hUdpMatch
-            simp only [borrowUdpSocketsMemory, borrowUdpMemory, layer.Rows.Blanket,
-              layer.Rows.Blanket.count, core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-              Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-              core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-              Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-              concreteUdpArenas_rows_len, concreteUdpEntries_len, bne_self_eq_false,
-              Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair] at hUdpMatch
-            have h2 : sockets.udp.UdpSockets.entries_match_loop 2#usize concreteUdpEntries 2#usize =
-                ok concreteUdpEntries := by unfold sockets.udp.UdpSockets.entries_match_loop; simp
-            have hUpd1 : Slice.update concreteUdpEntries 1#usize sockets.UdpEntry.EMPTY =
-                ok concreteUdpEntries := by
-              obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec
-                (Slice.update_spec concreteUdpEntries 1#usize sockets.UdpEntry.EMPTY
-                  (by rw [concreteUdpEntries_length]; decide))
-              rw [hx, hxv]; congr 1
-            have hUpd0 : Slice.update concreteUdpEntries 0#usize sockets.UdpEntry.EMPTY =
-                ok concreteUdpEntries := by
-              obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec
-                (Slice.update_spec concreteUdpEntries 0#usize sockets.UdpEntry.EMPTY
-                  (by rw [concreteUdpEntries_length]; decide))
-              rw [hx, hxv]; congr 1
-            have h1 : sockets.udp.UdpSockets.entries_match_loop 2#usize concreteUdpEntries 1#usize =
-                ok concreteUdpEntries := by
-              unfold sockets.udp.UdpSockets.entries_match_loop
-              simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte,
-                hUpd1, StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok, h2]
-            have h0 : sockets.udp.UdpSockets.entries_match_loop 2#usize concreteUdpEntries 0#usize =
-                ok concreteUdpEntries := by
-              unfold sockets.udp.UdpSockets.entries_match_loop
-              simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte,
-                hUpd0, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok, h1]
-            rw [h0, Std.bind_ok] at hUdpMatch
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hUdpMatch)
-            exact ⟨rfl, rfl⟩
-          exact ⟨hTcpSet, hUdpExtra.1, hUdpExtra.2⟩
+    obtain ⟨_, _, tcp2, udp2, _, _, _, _, made, madeU, hTcpMatch, hUdpMatch, _, _, _, _, _, _, rfl⟩ :=
+      StackEffect.socketSet_new_ok_iff.mp hSock
+    obtain rfl := Library.ok_inj made
+    obtain rfl := Library.ok_inj madeU
+    have hTcpSet : tcp2.set = 7#u32 := by
+      unfold sockets.tcp.TcpSockets.entries_match at hTcpMatch
+      obtain ⟨_, _, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
+      obtain ⟨⟨es, _⟩, _, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
+      change (if (es.len != _) = true then _ else _) = ok (true, tcp2) at hTcpMatch
+      split at hTcpMatch
+      · cases (Prod.mk.inj (Library.ok_inj hTcpMatch)).1
+      · obtain ⟨_, _, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hTcpMatch)
+        rfl
+    have hUdpExtra : udp2.set = 7#u32 ∧ udp2.entries = concreteUdpEntries := by
+      unfold sockets.udp.UdpSockets.entries_match sockets.udp.UdpSockets.rows at hUdpMatch
+      rw [hUdpFields.1] at hUdpMatch
+      simp only [borrowUdpSocketsMemory, borrowUdpMemory, layer.Rows.Blanket,
+        layer.Rows.Blanket.count, core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
+        Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
+        core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
+        Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
+        concreteUdpArenas_rows_len, concreteUdpEntries_len, bne_self_eq_false,
+        Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair] at hUdpMatch
+      have h2 : sockets.udp.UdpSockets.entries_match_loop 2#usize concreteUdpEntries 2#usize =
+          ok concreteUdpEntries := by unfold sockets.udp.UdpSockets.entries_match_loop; simp
+      have hUpd1 : Slice.update concreteUdpEntries 1#usize sockets.UdpEntry.EMPTY =
+          ok concreteUdpEntries := by
+        obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec
+          (Slice.update_spec concreteUdpEntries 1#usize sockets.UdpEntry.EMPTY
+            (by rw [concreteUdpEntries_length]; decide))
+        rw [hx, hxv]; congr 1
+      have hUpd0 : Slice.update concreteUdpEntries 0#usize sockets.UdpEntry.EMPTY =
+          ok concreteUdpEntries := by
+        obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec
+          (Slice.update_spec concreteUdpEntries 0#usize sockets.UdpEntry.EMPTY
+            (by rw [concreteUdpEntries_length]; decide))
+        rw [hx, hxv]; congr 1
+      have h1 : sockets.udp.UdpSockets.entries_match_loop 2#usize concreteUdpEntries 1#usize =
+          ok concreteUdpEntries := by
+        unfold sockets.udp.UdpSockets.entries_match_loop
+        simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte,
+          hUpd1, StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok, h2]
+      have h0 : sockets.udp.UdpSockets.entries_match_loop 2#usize concreteUdpEntries 0#usize =
+          ok concreteUdpEntries := by
+        unfold sockets.udp.UdpSockets.entries_match_loop
+        simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte,
+          hUpd0, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok, h1]
+      rw [h0, Std.bind_ok] at hUdpMatch
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hUdpMatch)
+      exact ⟨rfl, rfl⟩
+    exact ⟨hTcpSet, hUdpExtra.1, hUdpExtra.2⟩
   refine ⟨tcpHost, udpState, ss, ⟨tcp₀, hTcp0, hTcpMtu⟩, hUdp, hSock,
     hSockFields.configGen, hSockFields.arrivedChanged, hSockFields.udpQuiet,
     hSockExtra.1, hSockFields.tcpCount,
