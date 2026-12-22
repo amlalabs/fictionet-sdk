@@ -1868,8 +1868,8 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.be16 1409438411151341582
 spec Ip.Spec.WireSpec FictionetSpec.Ip.be32 14913970381414860346
 spec Ip.Spec.WireSpec FictionetSpec.Ip.beNat 11545000485628618237
 spec Ip.Spec.WireSpec FictionetSpec.Ip.byteAt 5149848923811410299
-spec Ip.Spec.WireSpec FictionetSpec.Ip.carriesIcmp6ErrorOrRedirect 14587718358012019070
-spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperAt 15473252766911389065
+spec Ip.Spec.WireSpec FictionetSpec.Ip.carriesIcmp6ErrorOrRedirect 4365134130393067456
+spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperBy 6286216420412108250
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhAuth 13011530551232885831
@@ -1888,11 +1888,11 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.v6PayloadLength 2083641178019971720
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6ValidJumboField 9346628763538414667
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Arrival.mk 4547249289546428543
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Arrival.packet 12196062016791415833
-spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperAt._unary 14388539364454093201
+spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperBy._unary 6698466465873291434
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary 14637052213202512241
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_1 14825616039269046332
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_3 13552944835411726077
-spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperAt._unary._proof_1 6788306752009238594
+spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperBy._unary._proof_1 6788306752009238594
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_1 11015626927529640207
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_2 17952411718379555067
 
@@ -2180,27 +2180,29 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.v6Version 5646866959497999997
 own Ipv6HeaderRfc Ipv6HeaderRfc.ipv6_header_encode.match_1 2886795488270991442
 
 theorem Ipv6Upper.ipv6_quoted_protocol
-statement 3937912614
+statement 822211572
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
 spec Ip.Spec.WireSpec FictionetSpec.Ip.be16 1409438411151341582
 spec Ip.Spec.WireSpec FictionetSpec.Ip.beNat 11545000485628618237
 spec Ip.Spec.WireSpec FictionetSpec.Ip.byteAt 5149848923811410299
-own Ipv6Upper _private.Ipv6Upper.0.Ipv6Upper.upper_loop_spec.match_1 5340051444662536901
+own Ipv6Upper _private.Ipv6Upper.0.Ipv6Upper.walk_loop_spec.match_1 5340051444662536901
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedProtocol6 6596808018425226478
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper 9125193213721822787
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper._f 18147376601415945815
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper.match_1 5441581423548654932
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper 2427640844107459067
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy 9825696849860282363
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy._f 2021845777056519768
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy.match_1 5441581423548654932
 
 theorem Ipv6Upper.ipv6_upper
-statement 57262001
+statement 160800702
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
 spec Ip.Spec.WireSpec FictionetSpec.Ip.be16 1409438411151341582
 spec Ip.Spec.WireSpec FictionetSpec.Ip.beNat 11545000485628618237
 spec Ip.Spec.WireSpec FictionetSpec.Ip.byteAt 5149848923811410299
-own Ipv6Upper _private.Ipv6Upper.0.Ipv6Upper.upper_loop_spec.match_1 5340051444662536901
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper 9125193213721822787
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper._f 18147376601415945815
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper.match_1 5441581423548654932
+own Ipv6Upper _private.Ipv6Upper.0.Ipv6Upper.walk_loop_spec.match_1 5340051444662536901
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper 2427640844107459067
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy 9825696849860282363
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy._f 2021845777056519768
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy.match_1 5441581423548654932
 
 theorem Ipv6Valid.ipv6_datagram_decode
 statement 350385228

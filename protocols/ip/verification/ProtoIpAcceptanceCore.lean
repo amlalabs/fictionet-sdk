@@ -228,7 +228,7 @@ def v6Example : Slice U8 :=
     rw [WP.spec_ok] at h
     revert h
     simp [FictionetSpec.Ip.Host.quotedUpper, FictionetSpec.Ip.Host.quotedUpperBy])
-  (pin := 16228543913624542587)
+  (pin := 11683739582305487420)
 
 #rfc_acceptance Ipv6Upper.ipv6_quoted_protocol
   (witness := ⟨v6Example, by simp [v6Example, Slice.length], by decide, 58#u8, by decide⟩)
@@ -241,7 +241,7 @@ def v6Example : Slice U8 :=
       decide
     rw [hq] at h
     cases h)
-  (pin := 4331826421970541366)
+  (pin := 5362073329098671682)
 
 #rfc_acceptance Ipv4Rejoin.ipv4_quoted
   (witness := ⟨v4Example, trivial⟩)
@@ -652,7 +652,7 @@ def unreach6 : Slice U8 :=
     apply hc
     unfold carriesIcmp6ErrorOrRedirect
     exact ⟨40, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩)
-  (pin := 1215847567238611496)
+  (pin := 7850456778851982188)
 
 /-- A sealed ICMP Echo Request: type 8, code 0, checksum 0xf7fd, identifier 1,
 sequence number 1. -/
