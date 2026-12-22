@@ -1,4 +1,4 @@
-import Ipv6Walk.Step
+import Ipv6Walk.WholePacket
 import Ipv6Walk.Constants
 
 open Aeneas Aeneas.Std Result
