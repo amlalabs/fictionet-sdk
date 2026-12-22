@@ -173,39 +173,47 @@ def nativeUdpFacadeRefusal_send_slice
             simp [udpSame _ slot row rowBack hRowMut]
           | Ok _ =>
             simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-            obtain ⟨⟨b, q⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
-            simp only [uncurry_apply_pair] at hSend
-            cases b with
-            | true => simp only [↓reduceIte] at hSend; cases (Prod.mk.inj (Library.ok_inj hSend)).1
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-              obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-              have hQ : q = row.tx := by
-                unfold Queue.push at hPush
-                obtain ⟨⟨o, q1⟩, hRes, hPush⟩ := Library.bind_ok_inv hPush
-                cases o with
-                | none =>
-                  obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hPush)
-                  unfold Queue.reserve at hRes
-                  obtain ⟨o2, _, hRes⟩ := Library.bind_ok_inv hRes
-                  cases o2 with
-                  | none => exact (Prod.mk.inj (Library.ok_inj hRes)).2.symm
+            obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
+            split at hSend
+            rotate_left
+            obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
+            split at hSend
+            · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+              simp [udpSame _ slot row rowBack hRowMut]
+            all_goals
+              obtain ⟨⟨b, q⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
+              simp only [uncurry_apply_pair] at hSend
+              cases b with
+              | true => simp only [↓reduceIte] at hSend; cases (Prod.mk.inj (Library.ok_inj hSend)).1
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at hSend
+                obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+                have hQ : q = row.tx := by
+                  unfold Queue.push at hPush
+                  obtain ⟨⟨o, q1⟩, hRes, hPush⟩ := Library.bind_ok_inv hPush
+                  cases o with
+                  | none =>
+                    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hPush)
+                    unfold Queue.reserve at hRes
+                    obtain ⟨o2, _, hRes⟩ := Library.bind_ok_inv hRes
+                    cases o2 with
+                    | none => exact (Prod.mk.inj (Library.ok_inj hRes)).2.symm
+                    | some _ =>
+                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
+                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
+                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
+                      obtain ⟨⟨_, _⟩, _, hRes⟩ := Library.bind_ok_inv hRes
+                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
+                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
+                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
+                      cases (Prod.mk.inj (Library.ok_inj hRes)).1
                   | some _ =>
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨⟨_, _⟩, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    cases (Prod.mk.inj (Library.ok_inj hRes)).1
-                | some _ =>
-                  obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
-                  obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
-                  obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
-                  obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
-                  cases (Prod.mk.inj (Library.ok_inj hPush)).1
-              rw [hQ]; simp [udpSame _ slot row rowBack hRowMut]
+                    obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
+                    obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
+                    obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
+                    obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
+                    cases (Prod.mk.inj (Library.ok_inj hPush)).1
+                rw [hQ]; simp [udpSame _ slot row rowBack hRowMut]
   exact ⟨.sendSliceRefused h data to_ err (by rw [sockEq]; exact hSend), (by rw [sockEq]), (by rw [sockEq]; exact hUdpEq),
     (fun inv => by rw [sockEq]; exact (udpSockets_send_slice_preserves_tableInv udpRows entriesLaw inv hNz hSend).1),
     ifaceEq, devEq⟩

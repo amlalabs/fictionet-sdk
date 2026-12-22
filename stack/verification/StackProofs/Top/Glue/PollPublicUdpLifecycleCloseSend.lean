@@ -235,68 +235,75 @@ theorem udpSockets_send_slice_source_audit
           have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
           rcases ends with ⟨loc, rem, sc⟩
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-          obtain ⟨⟨b, q⟩, _, hSend⟩ := Library.bind_ok_inv hSend
-          simp only [uncurry_apply_pair] at hSend
-          cases b with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-            cases (Prod.mk.inj (Library.ok_inj hSend)).1
-          | true =>
-            simp only [↓reduceIte] at hSend
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-            obtain ⟨hRem, hUnb, hExp, hBnd⟩ := udpSockets_ends_of_symbolic_audit hEnds
-            obtain ⟨_, hRowW⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut { row with tx := q }
-            have hExpSc : ∀ l, to_.local = some l →
-                Socket.source_of
-                  (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-                  (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-                  (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-                  (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row l = ok sc := by
-              intro l hLoc
-              unfold sockets.udp_calls.ends_of at hEnds
-              split at hEnds
-              · cases Library.ok_inj hEnds
-              · cases hRemA : to_.remote.address with
-                | V4 _ =>
-                  rw [hRemA] at hEnds; simp only [lift, Std.bind_ok] at hEnds
-                  split at hEnds
-                  · cases Library.ok_inj hEnds
-                  · change (if _ then _ else _) = ok (core.result.Result.Ok (loc, rem, sc)) at hEnds
+          obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
+          split at hSend
+          rotate_left
+          obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
+          split at hSend
+          · cases (Prod.mk.inj (Library.ok_inj hSend)).1
+          all_goals
+            obtain ⟨⟨b, q⟩, _, hSend⟩ := Library.bind_ok_inv hSend
+            simp only [uncurry_apply_pair] at hSend
+            cases b with
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at hSend
+              cases (Prod.mk.inj (Library.ok_inj hSend)).1
+            | true =>
+              simp only [↓reduceIte] at hSend
+              obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+              obtain ⟨hRem, hUnb, hExp, hBnd⟩ := udpSockets_ends_of_symbolic_audit hEnds
+              obtain ⟨_, hRowW⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut { row with tx := q }
+              have hExpSc : ∀ l, to_.local = some l →
+                  Socket.source_of
+                    (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+                    (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
+                    (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+                    (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row l = ok sc := by
+                intro l hLoc
+                unfold sockets.udp_calls.ends_of at hEnds
+                split at hEnds
+                · cases Library.ok_inj hEnds
+                · cases hRemA : to_.remote.address with
+                  | V4 _ =>
+                    rw [hRemA] at hEnds; simp only [lift, Std.bind_ok] at hEnds
                     split at hEnds
                     · cases Library.ok_inj hEnds
-                    · rw [hLoc] at hEnds
-                      cases l with
-                      | V4 _ =>
-                        obtain ⟨sc', hSc', hTail⟩ := Library.bind_ok_inv hEnds
-                        obtain ⟨_, _, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hTail))
-                        exact hSc'
-                      | V6 _ => cases Library.ok_inj hEnds
-                | V6 _ =>
-                  rw [hRemA] at hEnds; simp only [lift, Std.bind_ok] at hEnds
-                  split at hEnds
-                  · cases Library.ok_inj hEnds
-                  · change (if _ then _ else _) = ok (core.result.Result.Ok (loc, rem, sc)) at hEnds
+                    · change (if _ then _ else _) = ok (core.result.Result.Ok (loc, rem, sc)) at hEnds
+                      split at hEnds
+                      · cases Library.ok_inj hEnds
+                      · rw [hLoc] at hEnds
+                        cases l with
+                        | V4 _ =>
+                          obtain ⟨sc', hSc', hTail⟩ := Library.bind_ok_inv hEnds
+                          obtain ⟨_, _, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hTail))
+                          exact hSc'
+                        | V6 _ => cases Library.ok_inj hEnds
+                  | V6 _ =>
+                    rw [hRemA] at hEnds; simp only [lift, Std.bind_ok] at hEnds
                     split at hEnds
                     · cases Library.ok_inj hEnds
-                    · rw [hLoc] at hEnds
-                      cases l with
-                      | V4 _ => cases Library.ok_inj hEnds
-                      | V6 _ =>
-                        obtain ⟨sc', hSc', hTail⟩ := Library.bind_ok_inv hEnds
-                        obtain ⟨_, _, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hTail))
-                        exact hSc'
-            have hBootSc : row.bootstrap = .Acquiring →
-                to_.local = some (.V4 (Array.repeat 4#usize 0#u8)) →
-                sc = SourceCheck.Unspecified := by
-              intro hAcq hZ
-              have hSc := hExpSc _ hZ
-              unfold Socket.source_of at hSc
-              have hZero32 : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by decide
-              simp only [hAcq, Std.bind_ok, ↓reduceIte, lift, hZero32] at hSc
-              exact (Library.ok_inj hSc).symm
-            exact ⟨slot, row, loc, rem, sc, q, hRowOf, hRead, hEnds,
-              by rw [hRowW slot]; simp only [↓reduceIte], hRem, hUnb,
-              fun l hl => ⟨hExp l hl, hExpSc l hl⟩, hBnd, hBootSc⟩
+                    · change (if _ then _ else _) = ok (core.result.Result.Ok (loc, rem, sc)) at hEnds
+                      split at hEnds
+                      · cases Library.ok_inj hEnds
+                      · rw [hLoc] at hEnds
+                        cases l with
+                        | V4 _ => cases Library.ok_inj hEnds
+                        | V6 _ =>
+                          obtain ⟨sc', hSc', hTail⟩ := Library.bind_ok_inv hEnds
+                          obtain ⟨_, _, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hTail))
+                          exact hSc'
+              have hBootSc : row.bootstrap = .Acquiring →
+                  to_.local = some (.V4 (Array.repeat 4#usize 0#u8)) →
+                  sc = SourceCheck.Unspecified := by
+                intro hAcq hZ
+                have hSc := hExpSc _ hZ
+                unfold Socket.source_of at hSc
+                have hZero32 : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by decide
+                simp only [hAcq, Std.bind_ok, ↓reduceIte, lift, hZero32] at hSc
+                exact (Library.ok_inj hSc).symm
+              exact ⟨slot, row, loc, rem, sc, q, hRowOf, hRead, hEnds,
+                by rw [hRowW slot]; simp only [↓reduceIte], hRem, hUnb,
+                fun l hl => ⟨hExp l hl, hExpSc l hl⟩, hBnd, hBootSc⟩
 
 end CloseRemoveRecvAndSendAudit
 

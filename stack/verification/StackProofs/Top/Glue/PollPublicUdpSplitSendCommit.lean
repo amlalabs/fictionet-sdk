@@ -143,6 +143,7 @@ theorem udpSockets_send_room_of_fits {udp : sockets.UdpMemory UM UE U P Rows Add
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets) {RS MS : Std.Usize}
     {st : fictionet_stack.Stack RS MS} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
     (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
+    (held : ends.2.2 = .Unspecified ∨ udpStackHolds st ends.1 = true)
     (placed : udpSplitPlace udp row len = ok (some place)) :
     ∃ first back, sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (.Ok first, back) := by
   obtain ⟨es', entriesBack, readEs, mutEs, _⟩ := entriesLaw before.entries
@@ -162,10 +163,17 @@ theorem udpSockets_send_room_of_fits {udp : sockets.UdpMemory UM UE U P Rows Add
     (by show place.val ≤ last.val; omega) (by show last.val ≤ octets.length; omega)
   obtain ⟨loc, rem, check⟩ := ends
   unfold sockets.udp_calls.UdpSockets.send_room
-  simp only [selected.selected, Std.bind_ok, readEs, core.slice.Slice.get, limitsAt, mutRow, uncurry_apply_pair, found,
-    placed, mutEs, core.slice.Slice.get_mut, here,
-    hlast, mutOld, Slice.index_mut_SliceIndexRangeUsizeSliceInst, hfirst]
-  exact ⟨_, _, rfl⟩
+  rcases held.imp_right unheld_of_udpStackHolds with unspecified | kept
+  · obtain rfl : check = .Unspecified := unspecified
+    simp only [selected.selected, Std.bind_ok, readEs, core.slice.Slice.get, limitsAt, mutRow, uncurry_apply_pair, found,
+      ↓reduceIte, placed, mutEs, core.slice.Slice.get_mut, here,
+      hlast, mutOld, Slice.index_mut_SliceIndexRangeUsizeSliceInst, hfirst]
+    exact ⟨_, _, rfl⟩
+  · cases check <;>
+    simp only [selected.selected, Std.bind_ok, readEs, core.slice.Slice.get, limitsAt, mutRow, uncurry_apply_pair, found,
+      kept, Bool.false_eq_true, ↓reduceIte, placed, mutEs, core.slice.Slice.get_mut, here,
+      hlast, mutOld, Slice.index_mut_SliceIndexRangeUsizeSliceInst, hfirst] <;>
+    exact ⟨_, _, rfl⟩
 
 /-- The two calls with nothing between them. The row held `es` and holds `es` and then
 the caller's datagram. Every earlier datagram keeps its octets. -/

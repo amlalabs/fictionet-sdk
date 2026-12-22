@@ -266,10 +266,18 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
       | Continue ends =>
         obtain ⟨loc, rem, check⟩ := ends
         dsimp only at ran
-        obtain ⟨⟨taken, q⟩, _, ran⟩ := Library.bind_ok_inv ran
-        simp only [uncurry_apply_pair] at ran
-        split at ran <;>
-          (obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact ⟨rfl, rfl, counts _⟩)
+        obtain ⟨c, _, ran⟩ := Library.bind_ok_inv ran
+        split at ran
+        rotate_left
+        obtain ⟨u, _, ran⟩ := Library.bind_ok_inv ran
+        split at ran
+        · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+          exact ⟨rfl, rfl, counts _⟩
+        all_goals
+          obtain ⟨⟨taken, q⟩, _, ran⟩ := Library.bind_ok_inv ran
+          simp only [uncurry_apply_pair] at ran
+          split at ran <;>
+            (obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact ⟨rfl, rfl, counts _⟩)
 
 /-- What `close` leaves: for a refused handle the table as it was, else an entry that
 has no tag and no reservation, on its own row only. -/

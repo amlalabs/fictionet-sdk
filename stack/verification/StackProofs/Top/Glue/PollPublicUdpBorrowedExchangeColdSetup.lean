@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdStart
 import StackProofs.Top.Glue.PollBuilderPrePollUdpPlaceholder
+import StackProofs.Top.Glue.UdpStackHolds
 
 /-! # Cold borrowed-slice UDP pair setup and omitted-poll checks
 
@@ -326,6 +327,12 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
           (.V4 ip) portB (.Outbound rowA0.port .Unchecked 0#u8 e1.hop_limit e1.df_mode) data =
           ok (true, qTx) := by
         simpa [rowA0, concreteEmptySocket, e1, sockets.UdpEntry.EMPTY, outbound] using hPushEq
+      apply thenOk (a := false) rfl
+      have hKept : sockets.udp_calls.unheld st coldBorrowWildcard = ok false :=
+        unheld_of_udpStackHolds (by unfold udpStackHolds; rfl)
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      apply thenOk hKept
+      simp only [Bool.false_eq_true, ↓reduceIte]
       apply thenOk hPush'
       have hNoPend :
           ({ tag := e1.tag, generation := e1.generation, state := e1.state, error := e1.error,

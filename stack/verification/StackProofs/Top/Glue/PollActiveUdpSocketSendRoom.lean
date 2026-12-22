@@ -139,144 +139,155 @@ theorem udpSockets_send_room_retained_outcome
       | Ok ends =>
         have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
         rcases ends with ⟨loc, rem, sc⟩
-        obtain ⟨o2, hPlace, hRoom⟩ := Library.bind_ok_inv hRoom
-        cases o2 with
-        | none =>
+        obtain ⟨c, _, hRoom⟩ := Library.bind_ok_inv hRoom
+        cases c
+        simp only [Bool.false_eq_true, ↓reduceIte] at hRoom
+        obtain ⟨u, _, hRoom⟩ := Library.bind_ok_inv hRoom
+        cases u
+        rotate_left
+        · simp only [↓reduceIte] at hRoom
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
           exact ⟨UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut, rfl⟩
-        | some place =>
-          dsimp only at hRoom
-          obtain ⟨es0, eBack, hRef0, hMut0, hView0⟩ := entriesLaw us.entries
-          obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
-          rw [hMut0, Std.bind_ok] at hRoom
-          simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hRoom
-          let eUpd : sockets.UdpEntry :=
-            { eSlot with pending := sockets.udp.Pending.mk loc rem to_.remote.port sc place len }
-          let esFinal := esE.set_opt slot (some eUpd)
-          have hRefFinal : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (eBack esFinal) =
-              ok esFinal := hView0 esFinal (by simp [esFinal, Slice.length, Slice.set_opt_val_eq])
-          have hGetFinal : esFinal[slot]? = some eUpd :=
-            slice_set_opt_some_getElem?_self esE slot eUpd hSlotLt
-          obtain ⟨endPos, hEndAdd, hRoom⟩ := Library.bind_ok_inv hRoom
-          obtain ⟨⟨pay2, payBack⟩, hMutP, hRoom⟩ := Library.bind_ok_inv hRoom
-          obtain ⟨⟨s3, imb⟩, hIdxMut, hRoom⟩ := Library.bind_ok_inv hRoom
-          obtain ⟨hResEq, hBackEq⟩ := Prod.mk.inj (Library.ok_inj hRoom)
-          subst hResEq
-          intro s0 row0 esQ met pay hRo0 hR0 hV written hW
-          rw [hRowOf] at hRo0
-          have hS0 : s0 = slot := (core.result.Result.Ok.inj (Library.ok_inj hRo0)).symm
-          subst s0
-          rw [hRead] at hR0; obtain rfl := Option.some.inj (Library.ok_inj hR0)
-          have hHs : row.tx.len.val ≠ 0 → row.tx.start.val < met.length ∧
-              ∀ m ∈ met.val[row.tx.start.val]?, m.offset.val ≤ pay.length := by
-            intro h0
-            refine ⟨hV.start, fun m' hm' => ?_⟩
-            have hne : 0 < esQ.length := by have := hV.len; omega
-            have h0' := hV.slots 0 hne
-            rw [Nat.add_zero, Nat.mod_eq_of_lt hV.start, Option.mem_def] at *
-            rw [hm', Option.some.injEq] at h0'
-            have := UdpRing.layout_bounds hV.layout (run esQ[0]) (List.mem_map.2 ⟨_, List.getElem_mem _, rfl⟩)
-            subst h0'; simp only [run] at this; omega
-          obtain ⟨oP, hPlaceSpec, hPo⟩ := place_spec
-            (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-            (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-            (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-            (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-            row.tx len met pay hV.hmeta hV.hpay hV.room hHs (layout_tail hV.layout)
-          rw [hPlace] at hPlaceSpec
-          obtain rfl := Library.ok_inj hPlaceSpec
-          have hPlaced : Placement row.tx len met pay place := hPo
-          have hLawP := Lawful.of_chain udpLaws.payload
-          obtain ⟨backP, hMutP0, hBP⟩ := lawful_of hLawP hV.hpay
-          rw [hMutP0] at hMutP
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hMutP)
-          have hEndVal : endPos.val = place.val + len.val := by
-            obtain ⟨x, hx, hxv⟩ := ok_of_spec (Usize.add_spec (x := place) (y := len) (by
-              have := hV.fitsP; have := hPlaced.fits; omega))
-            rw [hx] at hEndAdd; obtain rfl := Library.ok_inj hEndAdd; exact hxv
-          obtain ⟨sp, imb0, hSp, hSpf⟩ := range_mut_spec
-            ({ start := place, «end» := endPos } : core.ops.range.Range Usize) pay
-            (by show place.val ≤ endPos.val; omega)
-            (by show endPos.val ≤ pay.length; have := hPlaced.fits; omega)
-          rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst, hSp] at hIdxMut
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hIdxMut)
-          have hWrittenLen : written.length = len.val := by
-            rcases hW with ⟨rfl, hWL⟩ | ⟨⟨_, rfl⟩, rfl⟩
-            · exact hWL
-            · have hL := hSpf.length; dsimp only at hL; omega
-          set pay' : Slice U8 := imb0 written
-          have hBackW : back w = { us with
-              entries := eBack esFinal
-              udp := { us.udp with rows := rowBack (some { row with
-                tx := { row.tx with payload := backP pay' } }) } } := by
-            rw [← hBackEq]
-            rcases hW with ⟨rfl, _⟩ | ⟨⟨_, rfl⟩, rfl⟩ <;> rfl
-          have hPay'Val : pay'.val = pay.val.setSlice! place.val written.val := by
-            dsimp only [pay']; rw [hSpf.write, Slice.setSlice!_val]
-          have hPay'Len : pay'.length = pay.length := by
-            show pay'.val.length = pay.val.length; rw [hPay'Val, List.length_setSlice!]
-          have hPayAfter : (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref (backP pay') =
-              ok pay' := hBP pay' hPay'Len
-          have hViewAfter : View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+        all_goals
+          simp only [Bool.false_eq_true, ↓reduceIte] at hRoom
+          obtain ⟨o2, hPlace, hRoom⟩ := Library.bind_ok_inv hRoom
+          cases o2 with
+          | none =>
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
+            exact ⟨UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut, rfl⟩
+          | some place =>
+            dsimp only at hRoom
+            obtain ⟨es0, eBack, hRef0, hMut0, hView0⟩ := entriesLaw us.entries
+            obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
+            rw [hMut0, Std.bind_ok] at hRoom
+            simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hRoom
+            let eUpd : sockets.UdpEntry :=
+              { eSlot with pending := sockets.udp.Pending.mk loc rem to_.remote.port sc place len }
+            let esFinal := esE.set_opt slot (some eUpd)
+            have hRefFinal : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (eBack esFinal) =
+                ok esFinal := hView0 esFinal (by simp [esFinal, Slice.length, Slice.set_opt_val_eq])
+            have hGetFinal : esFinal[slot]? = some eUpd :=
+              slice_set_opt_some_getElem?_self esE slot eUpd hSlotLt
+            obtain ⟨endPos, hEndAdd, hRoom⟩ := Library.bind_ok_inv hRoom
+            obtain ⟨⟨pay2, payBack⟩, hMutP, hRoom⟩ := Library.bind_ok_inv hRoom
+            obtain ⟨⟨s3, imb⟩, hIdxMut, hRoom⟩ := Library.bind_ok_inv hRoom
+            obtain ⟨hResEq, hBackEq⟩ := Prod.mk.inj (Library.ok_inj hRoom)
+            subst hResEq
+            intro s0 row0 esQ met pay hRo0 hR0 hV written hW
+            rw [hRowOf] at hRo0
+            have hS0 : s0 = slot := (core.result.Result.Ok.inj (Library.ok_inj hRo0)).symm
+            subst s0
+            rw [hRead] at hR0; obtain rfl := Option.some.inj (Library.ok_inj hR0)
+            have hHs : row.tx.len.val ≠ 0 → row.tx.start.val < met.length ∧
+                ∀ m ∈ met.val[row.tx.start.val]?, m.offset.val ≤ pay.length := by
+              intro h0
+              refine ⟨hV.start, fun m' hm' => ?_⟩
+              have hne : 0 < esQ.length := by have := hV.len; omega
+              have h0' := hV.slots 0 hne
+              rw [Nat.add_zero, Nat.mod_eq_of_lt hV.start, Option.mem_def] at *
+              rw [hm', Option.some.injEq] at h0'
+              have := UdpRing.layout_bounds hV.layout (run esQ[0]) (List.mem_map.2 ⟨_, List.getElem_mem _, rfl⟩)
+              subst h0'; simp only [run] at this; omega
+            obtain ⟨oP, hPlaceSpec, hPo⟩ := place_spec
+              (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+              (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
               (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-              { row.tx with payload := backP pay' } esQ met pay' :=
-            ⟨hV.hmeta, hPayAfter, hV.entries, hV.len, hV.room, hV.start, hV.slots,
-              by simpa [hPay'Len] using hV.layout, by rw [hPay'Len]; exact hV.fitsP, hV.fitsM⟩
-          have hRingPlaced : UdpRing.Placed pay.length row.tx.tail.val len.val
-              (((esQ.map run).head?.map Prod.fst).getD 0) (!(esQ.map run).isEmpty) place.val := by
-            cases esQ with
-            | nil => exact hPlaced.placed_empty (by have := hV.len; simpa using this)
-            | cons e0 esR =>
-              have h0 := hV.slots 0 (by simp)
-              rw [Nat.add_zero, Nat.mod_eq_of_lt hV.start] at h0
-              exact hPlaced.placed_after e0 (by have := hV.len; simp at this; omega) h0
-          obtain ⟨hDis, _⟩ := UdpRing.place_layout hV.layout hRingPlaced
-          have hKeeps : ∀ m ∈ esQ, octetsOf pay'.val m = octetsOf pay.val m := by
-            intro m hm
-            have hd := hDis (run m) (List.mem_map.2 ⟨m, hm, rfl⟩)
-            unfold octetsOf; rw [hPay'Val]
-            exact setSlice_keeps pay.val written.val place.val m.offset.val m.len.val
-              (by show place.val + written.length ≤ pay.length; rw [hWrittenLen]; exact hPlaced.fits)
-              (by show UdpRing.Disjoint (place.val, written.length) (run m); rw [hWrittenLen]; exact hd)
-          have hWrittenAt : ((pay'.val.drop place.val).take len.val) = written.val := by
-            rw [hPay'Val, ← hWrittenLen]
-            exact setSlice_reads pay.val written.val place.val
-              (by show place.val + written.length ≤ pay.length; rw [hWrittenLen]; exact hPlaced.fits)
-          obtain ⟨hc, hr⟩ := udpLaws.rows.2.1 us.udp.rows slot row rowBack hRowMut
-            { row with tx := { row.tx with payload := backP pay' } }
-          have hRoAfter : sockets.udp.UdpSockets.row_of udp (back w) h = ok (.Ok slot) := by
-            rw [hBackW]
-            unfold sockets.udp.UdpSockets.row_of at hRowOf ⊢
-            obtain ⟨at', hCast, hRoBody⟩ := Library.bind_ok_inv hRowOf
-            rw [hCast, Std.bind_ok, hRefFinal, Std.bind_ok]
-            have hAtEq : at' = slot := by
-              rw [hRef, Std.bind_ok] at hRoBody
-              simp only [core.slice.Slice.get, Std.bind_ok] at hRoBody
-              cases hG : esE[at']? with
-              | none => simp only [hG] at hRoBody; cases Library.ok_inj hRoBody
-              | some eA =>
-                simp only [hG] at hRoBody; split at hRoBody
-                · exact core.result.Result.Ok.inj (Library.ok_inj hRoBody)
-                · cases Library.ok_inj hRoBody
-            subst hAtEq
-            simp only [core.slice.Slice.get, Std.bind_ok, hGetFinal, eUpd, hTagSlot, ↓reduceIte]
-          have hProv := (ends_of_classify hEnds).2.2.2
-          refine ⟨⟨⟨slot, row, { row.tx with payload := backP pay' }, loc, rem, sc, place,
-            esQ, met, pay, pay', hRowOf, hRoAfter, hRead,
-            by rw [hBackW]; dsimp only; rw [hr slot]; simp,
-            fun j hj => by rw [hBackW]; dsimp only; rw [hr j]; simp only [hj, ↓reduceIte],
-            by rw [hBackW]; exact hc,
-            ⟨rfl, rfl, rfl, rfl⟩, hProv, hPlaced, hV, hViewAfter, hKeeps, hWrittenLen, hWrittenAt,
-            ⟨esFinal, eUpd, by rw [hBackW]; exact hRefFinal, hGetFinal, rfl⟩⟩⟩, ?_⟩
-          intro cNow q n tagged hAcc j sj hj hRj
-          rw [hBackW] at hRj; dsimp only at hRj; rw [hr j] at hRj
-          by_cases hjs : j = slot
-          · subst hjs; simp only [↓reduceIte] at hRj
-            obtain rfl := Option.some.inj (Library.ok_inj hRj.symm)
-            obtain ⟨es2, met2, pay2, hV2, hLen2, hEnt2⟩ := hAcc j row hj hRead
-            obtain ⟨rfl, rfl, rfl⟩ := view_det hV hV2
-            exact ⟨esQ, met, pay', hViewAfter, hLen2, hEnt2⟩
-          · simp only [hjs, ↓reduceIte] at hRj; exact hAcc j sj hj hRj
+              (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
+              row.tx len met pay hV.hmeta hV.hpay hV.room hHs (layout_tail hV.layout)
+            rw [hPlace] at hPlaceSpec
+            obtain rfl := Library.ok_inj hPlaceSpec
+            have hPlaced : Placement row.tx len met pay place := hPo
+            have hLawP := Lawful.of_chain udpLaws.payload
+            obtain ⟨backP, hMutP0, hBP⟩ := lawful_of hLawP hV.hpay
+            rw [hMutP0] at hMutP
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hMutP)
+            have hEndVal : endPos.val = place.val + len.val := by
+              obtain ⟨x, hx, hxv⟩ := ok_of_spec (Usize.add_spec (x := place) (y := len) (by
+                have := hV.fitsP; have := hPlaced.fits; omega))
+              rw [hx] at hEndAdd; obtain rfl := Library.ok_inj hEndAdd; exact hxv
+            obtain ⟨sp, imb0, hSp, hSpf⟩ := range_mut_spec
+              ({ start := place, «end» := endPos } : core.ops.range.Range Usize) pay
+              (by show place.val ≤ endPos.val; omega)
+              (by show endPos.val ≤ pay.length; have := hPlaced.fits; omega)
+            rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst, hSp] at hIdxMut
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hIdxMut)
+            have hWrittenLen : written.length = len.val := by
+              rcases hW with ⟨rfl, hWL⟩ | ⟨⟨_, rfl⟩, rfl⟩
+              · exact hWL
+              · have hL := hSpf.length; dsimp only at hL; omega
+            set pay' : Slice U8 := imb0 written
+            have hBackW : back w = { us with
+                entries := eBack esFinal
+                udp := { us.udp with rows := rowBack (some { row with
+                  tx := { row.tx with payload := backP pay' } }) } } := by
+              rw [← hBackEq]
+              rcases hW with ⟨rfl, _⟩ | ⟨⟨_, rfl⟩, rfl⟩ <;> rfl
+            have hPay'Val : pay'.val = pay.val.setSlice! place.val written.val := by
+              dsimp only [pay']; rw [hSpf.write, Slice.setSlice!_val]
+            have hPay'Len : pay'.length = pay.length := by
+              show pay'.val.length = pay.val.length; rw [hPay'Val, List.length_setSlice!]
+            have hPayAfter : (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref (backP pay') =
+                ok pay' := hBP pay' hPay'Len
+            have hViewAfter : View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+                (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+                { row.tx with payload := backP pay' } esQ met pay' :=
+              ⟨hV.hmeta, hPayAfter, hV.entries, hV.len, hV.room, hV.start, hV.slots,
+                by simpa [hPay'Len] using hV.layout, by rw [hPay'Len]; exact hV.fitsP, hV.fitsM⟩
+            have hRingPlaced : UdpRing.Placed pay.length row.tx.tail.val len.val
+                (((esQ.map run).head?.map Prod.fst).getD 0) (!(esQ.map run).isEmpty) place.val := by
+              cases esQ with
+              | nil => exact hPlaced.placed_empty (by have := hV.len; simpa using this)
+              | cons e0 esR =>
+                have h0 := hV.slots 0 (by simp)
+                rw [Nat.add_zero, Nat.mod_eq_of_lt hV.start] at h0
+                exact hPlaced.placed_after e0 (by have := hV.len; simp at this; omega) h0
+            obtain ⟨hDis, _⟩ := UdpRing.place_layout hV.layout hRingPlaced
+            have hKeeps : ∀ m ∈ esQ, octetsOf pay'.val m = octetsOf pay.val m := by
+              intro m hm
+              have hd := hDis (run m) (List.mem_map.2 ⟨m, hm, rfl⟩)
+              unfold octetsOf; rw [hPay'Val]
+              exact setSlice_keeps pay.val written.val place.val m.offset.val m.len.val
+                (by show place.val + written.length ≤ pay.length; rw [hWrittenLen]; exact hPlaced.fits)
+                (by show UdpRing.Disjoint (place.val, written.length) (run m); rw [hWrittenLen]; exact hd)
+            have hWrittenAt : ((pay'.val.drop place.val).take len.val) = written.val := by
+              rw [hPay'Val, ← hWrittenLen]
+              exact setSlice_reads pay.val written.val place.val
+                (by show place.val + written.length ≤ pay.length; rw [hWrittenLen]; exact hPlaced.fits)
+            obtain ⟨hc, hr⟩ := udpLaws.rows.2.1 us.udp.rows slot row rowBack hRowMut
+              { row with tx := { row.tx with payload := backP pay' } }
+            have hRoAfter : sockets.udp.UdpSockets.row_of udp (back w) h = ok (.Ok slot) := by
+              rw [hBackW]
+              unfold sockets.udp.UdpSockets.row_of at hRowOf ⊢
+              obtain ⟨at', hCast, hRoBody⟩ := Library.bind_ok_inv hRowOf
+              rw [hCast, Std.bind_ok, hRefFinal, Std.bind_ok]
+              have hAtEq : at' = slot := by
+                rw [hRef, Std.bind_ok] at hRoBody
+                simp only [core.slice.Slice.get, Std.bind_ok] at hRoBody
+                cases hG : esE[at']? with
+                | none => simp only [hG] at hRoBody; cases Library.ok_inj hRoBody
+                | some eA =>
+                  simp only [hG] at hRoBody; split at hRoBody
+                  · exact core.result.Result.Ok.inj (Library.ok_inj hRoBody)
+                  · cases Library.ok_inj hRoBody
+              subst hAtEq
+              simp only [core.slice.Slice.get, Std.bind_ok, hGetFinal, eUpd, hTagSlot, ↓reduceIte]
+            have hProv := (ends_of_classify hEnds).2.2.2
+            refine ⟨⟨⟨slot, row, { row.tx with payload := backP pay' }, loc, rem, sc, place,
+              esQ, met, pay, pay', hRowOf, hRoAfter, hRead,
+              by rw [hBackW]; dsimp only; rw [hr slot]; simp,
+              fun j hj => by rw [hBackW]; dsimp only; rw [hr j]; simp only [hj, ↓reduceIte],
+              by rw [hBackW]; exact hc,
+              ⟨rfl, rfl, rfl, rfl⟩, hProv, hPlaced, hV, hViewAfter, hKeeps, hWrittenLen, hWrittenAt,
+              ⟨esFinal, eUpd, by rw [hBackW]; exact hRefFinal, hGetFinal, rfl⟩⟩⟩, ?_⟩
+            intro cNow q n tagged hAcc j sj hj hRj
+            rw [hBackW] at hRj; dsimp only at hRj; rw [hr j] at hRj
+            by_cases hjs : j = slot
+            · subst hjs; simp only [↓reduceIte] at hRj
+              obtain rfl := Option.some.inj (Library.ok_inj hRj.symm)
+              obtain ⟨es2, met2, pay2, hV2, hLen2, hEnt2⟩ := hAcc j row hj hRead
+              obtain ⟨rfl, rfl, rfl⟩ := view_det hV hV2
+              exact ⟨esQ, met, pay', hViewAfter, hLen2, hEnt2⟩
+            · simp only [hjs, ↓reduceIte] at hRj; exact hAcc j sj hj hRj
 
 /-- Native `UdpSockets.send_written` indexed by its exact return value `res`:
 - Always clears `e'.pending = Pending.NONE` whenever `row_of = Ok slot`.

@@ -78,11 +78,22 @@ theorem udpSockets_send_slice_gives_up {udp : sockets.UdpMemory UM UE U P Rows A
         exact .named selected entries (others row)
       | Continue ends =>
         obtain ⟨loc, rem, check⟩ := ends
-        obtain ⟨⟨b, tx⟩, _, ran⟩ := Library.bind_ok_inv ran
-        simp only [uncurry_apply_pair] at ran
-        cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at ran <;>
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+        obtain ⟨b, _, ran⟩ := Library.bind_ok_inv ran
+        cases b
+        simp only [Bool.false_eq_true, ↓reduceIte] at ran
+        obtain ⟨b1, _, ran⟩ := Library.bind_ok_inv ran
+        cases b1
+        rotate_left
+        · simp only [↓reduceIte] at ran
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
           exact .named selected entries (others _)
+        all_goals
+          simp only [Bool.false_eq_true, ↓reduceIte] at ran
+          obtain ⟨⟨b, tx⟩, _, ran⟩ := Library.bind_ok_inv ran
+          simp only [uncurry_apply_pair] at ran
+          cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at ran <;>
+          · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+            exact .named selected entries (others _)
 
 /-- After a `send_slice`, taken or refused, `send_written` is `InvalidCount`. -/
 theorem udpSockets_send_written_after_slice {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -111,6 +122,7 @@ theorem udpSockets_send_written_as_slice {udp : sockets.UdpMemory UM UE U P Rows
     {st : fictionet_stack.Stack RS MS} {entry : sockets.UdpEntry} (named : UdpSplitEntryAt udp before handle slot entry)
     (current : udpSendEnds udp before st entry.df_mode row to_ pending.len =
       ok (.Ok (pending.local, pending.remote, pending.source))) (port : to_.remote.port = pending.port)
+    (held : pending.source = .Unspecified ∨ udpStackHolds st pending.local = true)
     (ran : sockets.udp_calls.UdpSockets.send_written udp before handle = ok (.Ok (), after)) :
     ∃ sliced, sockets.udp_calls.UdpSockets.send_slice udp before st handle written to_ = ok (.Ok (), sliced) ∧
       sliced.udp = after.udp ∧ sliced = { after with entries := sliced.entries } := by
@@ -143,8 +155,15 @@ theorem udpSockets_send_written_as_slice {udp : sockets.UdpMemory UM UE U P Rows
     obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
     have here : es[slot']? = some entry' := at_
     unfold sockets.udp_calls.UdpSockets.send_slice
-    simp only [selected.selected, Std.bind_ok, mutEs, core.slice.Slice.get_mut, uncurry_apply_pair, here, mutRow,
-      size, limitsAt', endsAt, core.result.Result.Insts.CoreOpsTry.branch, port, push, ↓reduceIte]
-    exact ⟨_, rfl, rfl, rfl⟩
+    rcases held.imp_right unheld_of_udpStackHolds with unspecified | kept
+    · rw [unspecified] at push
+      simp only [selected.selected, Std.bind_ok, mutEs, core.slice.Slice.get_mut, uncurry_apply_pair, here, mutRow,
+        size, limitsAt', endsAt, core.result.Result.Insts.CoreOpsTry.branch, port, unspecified, push, ↓reduceIte]
+      exact ⟨_, rfl, rfl, rfl⟩
+    · cases hc : entry'.pending.source <;> rw [hc] at push <;>
+      simp only [selected.selected, Std.bind_ok, mutEs, core.slice.Slice.get_mut, uncurry_apply_pair, here, mutRow,
+        size, limitsAt', endsAt, core.result.Result.Insts.CoreOpsTry.branch, port, hc, kept, Bool.false_eq_true,
+        push, ↓reduceIte] <;>
+      exact ⟨_, rfl, rfl, rfl⟩
 
 end StackGlue.Poll

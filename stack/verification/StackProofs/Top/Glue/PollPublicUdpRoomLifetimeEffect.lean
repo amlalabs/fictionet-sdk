@@ -163,7 +163,7 @@ theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle}
       (fun h => ∃ written, handle = h ∧ octets = written ∧ ∃ first, answer = .Ok first) := by
   cases seen with
   | invalidHandle | noRow => exact .steady (.refl _) fun _ _ h => h.elim
-  | ends _ _ _ kept | full _ _ _ _ kept =>
+  | ends _ _ _ kept | unheld _ _ _ _ _ _ kept | full _ _ _ _ kept =>
     exact .steady (.of_rows set count (by rw [kept.frame]) kept.rows.aged) fun _ _ h => h.elim
   | room selected _ _ _ _ _ rows entries =>
     refine .gave selected ⟨entries, rows.other⟩ ?_ (fun _ _ h => h) ⟨octets, rfl, rfl, _, rfl⟩

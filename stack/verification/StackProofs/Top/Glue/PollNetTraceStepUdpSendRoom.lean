@@ -23,7 +23,7 @@ theorem UdpSendRoomCall.occupied {UM UE U P Rows Addr : Type} {udp : sockets.Udp
     UdpSocketOccupiedTable udp after capacity := by
   cases call with
   | invalidHandle | noRow => exact table
-  | ends _ _ _ kept | full _ _ _ _ kept =>
+  | ends _ _ _ kept | unheld _ _ _ _ _ _ kept | full _ _ _ _ kept =>
     exact (UdpTableAged.of_rows (by rw [kept.frame]) (by rw [kept.frame]) (by rw [kept.frame])
       ⟨kept.rows.count, fun i row h => ⟨row, (kept.rows.rows i).trans h, .refl _⟩,
         fun i h => (kept.rows.rows i).trans h⟩).steady.occupied table rowsLaw

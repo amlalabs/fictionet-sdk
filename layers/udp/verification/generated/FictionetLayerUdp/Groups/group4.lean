@@ -37,7 +37,8 @@ def group4 (a : Std.U32) : Result Bool := do
   ok ((i = 14#u32) || (a = core.num.U32.MAX))
 
 /-- [fictionet_layer_udp::holds]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
 def holds
   {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)
   (source4 : Std.U32) (source6 : Std.U128) (addresses : T0)

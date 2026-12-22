@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicUdpCheckedBindFixed
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeRecv
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
+import StackProofs.Top.Glue.UdpStackHolds
 
 /-! # Borrowed-storage UDP standard-arena pair setup and omitted-poll check
 
@@ -738,6 +739,12 @@ theorem standard_borrowed_udp_pair_send_without_poll
           (.V4 ip) portB (.Outbound rowA0.port .Held 0#u8 e1.hop_limit e1.df_mode) data =
           ok (true, qTx) := by
         simpa [rowA0, concreteEmptySocket, e1, sockets.UdpEntry.EMPTY, outbound] using hPushEq
+      apply thenOk (a := false) rfl
+      have hKept : sockets.udp_calls.unheld st borrowWildcard = ok false :=
+        unheld_of_udpStackHolds (by unfold udpStackHolds; rfl)
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      apply thenOk hKept
+      simp only [Bool.false_eq_true, ↓reduceIte]
       apply thenOk hPush'
       have hNoPend :
           ({ tag := e1.tag, generation := e1.generation, state := e1.state, error := e1.error,

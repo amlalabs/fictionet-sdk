@@ -122,12 +122,13 @@ theorem udpSockets_send_slice_too_large {udp : sockets.UdpMemory UM UE U P Rows 
   | Ok ends' =>
     refine iff_of_false ?_ (by intro e; cases e)
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-    obtain ⟨⟨b, q⟩, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨loc, rem, check⟩ := ends'
     simp only [uncurry_apply_pair] at ran
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at ran <;>
-      · obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ran)
-        intro e
-        cases e
+    repeat' (first
+      | (simp only [ok.injEq, Prod.mk.injEq] at ran; obtain ⟨rfl, -⟩ := ran; simp)
+      | (rw [Library.bind_eq_ok] at ran; obtain ⟨⟨_, _⟩, _, ran⟩ := ran)
+      | (simp only [uncurry_apply_pair] at ran)
+      | split at ran)
 
 /-- **Under DF Do, `send_room` answers `TooLarge` exactly when the length is over the remote family's
 part of the limits `path_limits` finds**, as `send_slice` does. -/
@@ -173,7 +174,8 @@ theorem udpSockets_send_room_too_large {udp : sockets.UdpMemory UM UE U P Rows A
       | (simp only [ok.injEq, Prod.mk.injEq] at ran; obtain ⟨rfl, -⟩ := ran; simp)
       | (rw [Library.bind_eq_ok] at ran; obtain ⟨⟨_, _⟩, _, ran⟩ := ran)
       | (rw [Library.bind_eq_ok] at ran; obtain ⟨_, _, ran⟩ := ran)
-      | (simp only [uncurry_apply_pair] at ran))
+      | (simp only [uncurry_apply_pair] at ran)
+      | split at ran)
 
 /-- `send_written` reads no limit: it never answers `TooLarge`. -/
 theorem udpSockets_send_written_not_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} {us us' : UdpSocks}

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollStandardOwnedUdpBind
 import UdpLayer.Lemmas.Queue
+import StackProofs.Top.Glue.UdpStackHolds
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
@@ -144,6 +145,12 @@ private theorem send_slice_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : R
         core.result.Result _ sockets.udp.UdpSendError) =
       ok (.Continue (wildcardAddress, addresses.Address.V4 ip, SourceCheck.Unchecked)) := rfl
   apply thenOk branch
+  apply thenOk (a := false) rfl
+  have kept : sockets.udp_calls.unheld st wildcardAddress = ok false :=
+    unheld_of_udpStackHolds (by unfold udpStackHolds; rfl)
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  apply thenOk kept
+  simp only [Bool.false_eq_true, ↓reduceIte]
   apply thenOk push
   rfl
 

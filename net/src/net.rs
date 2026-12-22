@@ -465,13 +465,20 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         Ok(self.iface.set_hardware_addr(addr)?)
     }
 
-    /// The addresses.
+    /// The addresses given, an IPv6 one included before the host holds
+    /// it ([`Self::set_ip_addrs`]).
     #[must_use]
     pub fn ip_addrs(&self) -> crate::iface::IpAddrs {
         self.iface.ip_addrs()
     }
 
-    /// Replaces the addresses with `cidrs`.
+    /// Replaces the addresses with `cidrs`. An IPv4 address is the host's
+    /// from this call. An IPv6 address is the host's from the poll at which
+    /// the link reports it unique: the next poll on a link with no address
+    /// test (a bare IP medium), the end of its Duplicate Address Detection
+    /// on Ethernet (RFC 4862 section 5.4). Until then a send naming it as
+    /// the source is refused (`Unaddressable`) and a bind to it is refused,
+    /// as Linux refuses an address still tentative (EINVAL, EADDRNOTAVAIL).
     ///
     /// # Errors
     ///

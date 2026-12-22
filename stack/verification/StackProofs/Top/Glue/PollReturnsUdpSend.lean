@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollReturnsPathMtu
 import StackProofs.Top.Glue.PollReturnsUdpReceive
 import StackProofs.Top.Glue.PollPublicUdpSplitSendBytes
 import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
+import StackProofs.Top.Glue.UdpStackHoldsRead
 
 /-! # The three sends of a UDP socket return
 
@@ -87,11 +88,24 @@ end Queue
 variable {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
+/-- The send check returns where `holds_source` does. -/
+private theorem unheld_returns {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (source : ∀ loc, ∃ held, Stack.holds_source st loc = ok held) (loc : addresses.Address) :
+    ∃ u, sockets.udp_calls.unheld st loc = ok u := by
+  obtain ⟨held, run⟩ := source loc
+  unfold sockets.udp_calls.unheld
+  rw [unspecified_eq, Std.bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  · rw [run, Std.bind_ok]
+    exact ⟨_, rfl⟩
+
 theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {table : UdpSocks} (queues : UdpQueuesRead udp table) (handle : sockets.UdpHandle) (data : Slice U8)
-    (to_ : sockets.udp.UdpTo) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (path : ∃ mtu, Stack.path_mtu st to_.remote.address = ok mtu) :
+    (to_ : sockets.udp.UdpTo) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (path : ∃ mtu, Stack.path_mtu st to_.remote.address = ok mtu)
+    (source : ∀ loc, ∃ held, Stack.holds_source st loc = ok held) :
     ∃ answer, sockets.udp_calls.UdpSockets.send_slice udp table st handle data to_ = ok answer := by
   unfold sockets.udp_calls.UdpSockets.send_slice
   obtain ⟨_, _, ⟨refused, _⟩ | ⟨slot, _, selected, _⟩⟩ := udpSockets_lookup entriesLaw table handle
@@ -128,14 +142,17 @@ theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_la
         obtain ⟨queued, _, push⟩ := UdpQueue.push_tx_view _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
           (UdpLayerRfc.Lawful.of_chain storage.payload) view loc rem
           to_.remote.port (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
-        simp only [push.call, Std.bind_ok, uncurry_apply_pair]
-        cases queued <;> exact ⟨_, rfl⟩
+        obtain ⟨u, unheldRun⟩ := unheld_returns source loc
+        simp only [push.call, unheldRun, Std.bind_ok, uncurry_apply_pair]
+        split <;> (try simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]) <;> cases u <;> cases queued <;>
+          (try simp only [Bool.false_eq_true, ↓reduceIte]) <;> exact ⟨_, rfl⟩
 
 theorem udpSockets_send_room_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {table : UdpSocks} (queues : UdpQueuesRead udp table) (handle : sockets.UdpHandle) (len : Usize)
-    (to_ : sockets.udp.UdpTo) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (path : ∃ mtu, Stack.path_mtu st to_.remote.address = ok mtu) :
+    (to_ : sockets.udp.UdpTo) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (path : ∃ mtu, Stack.path_mtu st to_.remote.address = ok mtu)
+    (source : ∀ loc, ∃ held, Stack.holds_source st loc = ok held) :
     ∃ answer, sockets.udp_calls.UdpSockets.send_room udp table st handle len to_ = ok answer := by
   unfold sockets.udp_calls.UdpSockets.send_room
   obtain ⟨_, _, ⟨refused, _⟩ | ⟨slot, _, selected, _⟩⟩ := udpSockets_lookup entriesLaw table handle
@@ -163,25 +180,31 @@ theorem udpSockets_send_room_returns (storage : UdpStorageLaws udp.fictionet_lay
       | Err _ => exact ⟨_, rfl⟩
       | Ok ends =>
         obtain ⟨loc, rem, check⟩ := ends
-        obtain ⟨room, placed⟩ := place_returns
-          (mutM := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
-          (mutP := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst) view len
-        simp only [placed, Std.bind_ok, uncurry_apply_pair]
-        cases room with
-        | none => exact ⟨_, rfl⟩
-        | some at_ =>
-          have fits := (udpPlace_placement view placed).fits
-          obtain ⟨last, ends_, lastVal⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := len)
-            (by have := view.fitsP; omega))
-          obtain ⟨first, _, cut, _⟩ := UdpLayerRfc.range_mut_spec
-            ({ start := at_, «end» := last } : core.ops.range.Range Usize) octets
-            (by show at_.val ≤ last.val; omega) (by show last.val ≤ octets.length; omega)
-          obtain ⟨old, _, readOld, mutOld, _⟩ := storage.payload row.tx.payload
-          obtain rfl := Library.ok_inj (view.hpay.symm.trans readOld)
-          simp only [borrow, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut]
-          cases entries[slot]? <;>
-            simp only [Std.bind_ok, ends_, mutOld, uncurry_apply_pair, Slice.index_mut_SliceIndexRangeUsizeSliceInst, cut] <;>
-            exact ⟨_, rfl⟩
+        obtain ⟨u, unheldRun⟩ := unheld_returns source loc
+        simp only [uncurry_apply_pair]
+        split <;> (try simp only [unheldRun, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]) <;> cases u <;>
+          (try simp only [Bool.false_eq_true, ↓reduceIte])
+        all_goals try exact ⟨_, rfl⟩
+        all_goals
+          obtain ⟨room, placed⟩ := place_returns
+            (mutM := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
+            (mutP := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst) view len
+          simp only [placed, Std.bind_ok]
+          cases room with
+          | none => exact ⟨_, rfl⟩
+          | some at_ =>
+            have fits := (udpPlace_placement view placed).fits
+            obtain ⟨last, ends_, lastVal⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := len)
+              (by have := view.fitsP; omega))
+            obtain ⟨first, _, cut, _⟩ := UdpLayerRfc.range_mut_spec
+              ({ start := at_, «end» := last } : core.ops.range.Range Usize) octets
+              (by show at_.val ≤ last.val; omega) (by show last.val ≤ octets.length; omega)
+            obtain ⟨old, _, readOld, mutOld, _⟩ := storage.payload row.tx.payload
+            obtain rfl := Library.ok_inj (view.hpay.symm.trans readOld)
+            simp only [borrow, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut]
+            cases entries[slot]? <;>
+              simp only [Std.bind_ok, ends_, mutOld, uncurry_apply_pair, Slice.index_mut_SliceIndexRangeUsizeSliceInst, cut] <;>
+              exact ⟨_, rfl⟩
 
 theorem udpSockets_send_written_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -239,7 +262,7 @@ theorem PublicReached.udpSendSlice_returns (reached : PublicReached p before mod
     (PublicAsk.udpSendSlice handle minted data to_ : PublicAsk p).Returns before := by
   obtain ⟨⟨answer, next⟩, run⟩ :=
     udpSockets_send_slice_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle data to_
-      before.ifaceState.stack (path_mtu_returns reached.ipRead _)
+      before.ifaceState.stack (path_mtu_returns reached.ipRead _) (holds_source_returns reached.ipRead)
   exact ⟨answer, next, run⟩
 
 /-- For every length. -/
@@ -248,7 +271,7 @@ theorem PublicReached.udpSendRoom_returns (reached : PublicReached p before mode
     (PublicAsk.udpSendRoom handle minted len to_ : PublicAsk p).Returns before := by
   obtain ⟨⟨answer, back⟩, run⟩ :=
     udpSockets_send_room_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle len to_
-      before.ifaceState.stack (path_mtu_returns reached.ipRead _)
+      before.ifaceState.stack (path_mtu_returns reached.ipRead _) (holds_source_returns reached.ipRead)
   exact ⟨answer, back, run⟩
 
 theorem PublicReached.udpSendWritten_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)

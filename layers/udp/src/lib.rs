@@ -1133,12 +1133,15 @@ const fn held6(addresses: &[u128], a: u128) -> bool {
     false
 }
 
-/// Whether `a` is one of the host's valid local addresses (nonzero and not
-/// a broadcast or multicast address; RFC 1122 3.2.1.3, 3.3.4.2, 4.1.3.6):
-/// the interface's source address `source4` or `source6`, or another of
-/// `addresses`. Under `any_ip` (`AddressList::any_ip`) every nonzero
-/// unicast address is: IP decides which of them it sends from.
-fn holds(source4: u32, source6: u128, addresses: &impl AddressList, a: &Address) -> bool {
+/// Whether `a` is one of the host's valid local addresses.
+///
+/// Such an address is nonzero and not a broadcast or multicast address
+/// (RFC 1122 3.2.1.3, 3.3.4.2, 4.1.3.6): the interface's source address
+/// `source4` or `source6`, or another of `addresses`. Under `any_ip`
+/// (`AddressList::any_ip`) every nonzero unicast address is: IP decides
+/// which of them it sends from.
+#[must_use]
+pub fn holds(source4: u32, source6: u128, addresses: &impl AddressList, a: &Address) -> bool {
     match *a {
         Address::V4(o) => {
             let n = u32::from_be_bytes(o);

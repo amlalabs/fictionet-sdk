@@ -484,18 +484,12 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
         | Ok ends =>
           have hEnds := udpSendEnds_taken (udpSendEnds_of (table := ss.udp) limitsAt hEnds)
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hUnp
-          obtain ⟨⟨bPush, q'⟩, hPush, hUnp⟩ := Library.bind_ok_inv hUnp
-          simp only [Std.uncurry_apply_pair] at hUnp
-          cases bPush with
-          | true =>
-            simp only [↓reduceIte] at hUnp
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
-            exact ⟨(fun h => by cases h), fun _ hImp => by cases hImp⟩
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hUnp
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
-            have hqEq := hPushFalseUnchanged row.tx q' ends.1 ends.2.1 to_.remote.port _ hPush
-            subst hqEq
+          obtain ⟨c, _, hUnp⟩ := Library.bind_ok_inv hUnp
+          split at hUnp
+          rotate_left
+          obtain ⟨u, _, hUnp⟩ := Library.bind_ok_inv hUnp
+          split at hUnp
+          · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
             obtain ⟨hc, hr⟩ := udpRows.2.1 ss.udp.udp.rows slot row rowBack hRowMut row
             refine ⟨(fun h => by cases h), fun _ _ =>
               ⟨fun i => by dsimp only; rw [hr i]; by_cases hEq : i = slot <;> simp [hEq, hRead],
@@ -503,6 +497,26 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
                   { coldTcpMtu := cold.coldTcpMtu, coldGen := cold.coldGen,
                     stackGenMarked := cold.stackGenMarked, ctxMtu := cold.ctxMtu,
                     shadowLive := pollLiveState_udp_stutter_step (ss' := withTcpMtu { ss with udp := _ } deviceMtu) cold.shadowLive rfl hEq hReady }⟩⟩
+          all_goals
+            obtain ⟨⟨bPush, q'⟩, hPush, hUnp⟩ := Library.bind_ok_inv hUnp
+            simp only [Std.uncurry_apply_pair] at hUnp
+            cases bPush with
+            | true =>
+              simp only [↓reduceIte] at hUnp
+              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
+              exact ⟨(fun h => by cases h), fun _ hImp => by cases hImp⟩
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at hUnp
+              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
+              have hqEq := hPushFalseUnchanged row.tx q' ends.1 ends.2.1 to_.remote.port _ hPush
+              subst hqEq
+              obtain ⟨hc, hr⟩ := udpRows.2.1 ss.udp.udp.rows slot row rowBack hRowMut row
+              refine ⟨(fun h => by cases h), fun _ _ =>
+                ⟨fun i => by dsimp only; rw [hr i]; by_cases hEq : i = slot <;> simp [hEq, hRead],
+                  hc, hInv', hReady, fun hEq =>
+                    { coldTcpMtu := cold.coldTcpMtu, coldGen := cold.coldGen,
+                      stackGenMarked := cold.stackGenMarked, ctxMtu := cold.ctxMtu,
+                      shadowLive := pollLiveState_udp_stutter_step (ss' := withTcpMtu { ss with udp := _ } deviceMtu) cold.shadowLive rfl hEq hReady }⟩⟩
 
 end PrePollUdpMatchesAndRefusals
 

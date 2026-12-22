@@ -258,6 +258,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             return Err(UdpSendError::InvalidHandle);
         };
         let (local, remote, source) = ends_of(row, to, data.len(), limits)?;
+        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
+            return Err(UdpSendError::Unaddressable);
+        }
         let entry = Entry::Outbound {
             source_port: row.port,
             tos: 0,
@@ -303,6 +306,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Ok(ends) => ends,
             Err(e) => return Err(e),
         };
+        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
+            return Err(UdpSendError::Unaddressable);
+        }
         let Some(place) = row.tx.place(len) else {
             return Err(UdpSendError::WouldBlock);
         };
@@ -459,6 +465,17 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         copy_into(out, payload);
         Ok((n, to))
     }
+}
+
+/// Whether a datagram from `local` names a source the host does not hold
+/// now, whatever the socket last checked: it is not unspecified, and the
+/// stack says a datagram may not go from it now (`Stack::holds_source`;
+/// RFC 1122 section 3.3.4.2). Such a send is refused at the call, as Linux
+/// refuses it.
+#[cold]
+#[inline(never)]
+fn unheld<const R: usize, const MB: usize>(stack: &Stack<R, MB>, local: &Address) -> bool {
+    !unspecified(*local) && !stack.holds_source(local)
 }
 
 /// `limits`, the most data octets of a datagram (IPv4, IPv6), or less when

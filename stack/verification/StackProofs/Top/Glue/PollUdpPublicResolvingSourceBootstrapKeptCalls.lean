@@ -152,6 +152,7 @@ theorem bootstrapUdp_send_room_kept (storage : UdpStorageLaws (udpMemOf udp))
   cases call with
   | invalidHandle | noRow => exact kept
   | ends _ _ _ same_ => exact refused same_
+  | unheld _ _ _ _ _ _ same_ => exact refused same_
   | full _ _ _ _ same_ => exact refused same_
   | @room _ slot entry row tx loc check place first old selected found placed _ shown filled rows wrote frame =>
     have read := rows.read
@@ -324,26 +325,34 @@ private theorem send_slice_rows (storage : UdpStorageLaws (udpMemOf udp))
   | Ok three =>
   obtain ⟨loc, rem, check⟩ := three
   simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, uncurry_apply_pair] at ran
-  obtain ⟨⟨taken, tx⟩, push, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  obtain ⟨es, met, pay, view⟩ := records.views slot row read
-  cases taken with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at ran
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-    have unmoved : tx = row.tx := udpPush_refused push
-    subst unmoved
+  obtain ⟨c, _, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  rotate_left
+  obtain ⟨u, _, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
     exact ⟨rfl, .inl ⟨by simp, back_same⟩⟩
-  | true =>
-  simp only [↓reduceIte] at ran
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-  obtain ⟨taken, tx', out⟩ := push_tx_view _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
-    (UdpLayerRfc.Lawful.of_chain storage.payload) view loc rem to_.remote.port
-    (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans out.call))
-  obtain ⟨place, met', pay', queued⟩ := out.queued rfl
-  exact ⟨rfl, .inr ⟨rfl, slot, row, tx, es, met, met', _, pay, pay',
-    udpSplitRowWritten_of_back laws mutable { row with tx := tx }, view, queued.view, _, _, _, _, _, rfl⟩⟩
+  all_goals
+    obtain ⟨⟨taken, tx⟩, push, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    obtain ⟨es, met, pay, view⟩ := records.views slot row read
+    cases taken with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at ran
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+      have unmoved : tx = row.tx := udpPush_refused push
+      subst unmoved
+      exact ⟨rfl, .inl ⟨by simp, back_same⟩⟩
+    | true =>
+    simp only [↓reduceIte] at ran
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+    obtain ⟨taken, tx', out⟩ := push_tx_view _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
+      (UdpLayerRfc.Lawful.of_chain storage.payload) view loc rem to_.remote.port
+      (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans out.call))
+    obtain ⟨place, met', pay', queued⟩ := out.queued rfl
+    exact ⟨rfl, .inr ⟨rfl, slot, row, tx, es, met, met', _, pay, pay',
+      udpSplitRowWritten_of_back laws mutable { row with tx := tx }, view, queued.view, _, _, _, _, _, rfl⟩⟩
 
 theorem bootstrapUdp_send_slice_kept (storage : UdpStorageLaws (udpMemOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst

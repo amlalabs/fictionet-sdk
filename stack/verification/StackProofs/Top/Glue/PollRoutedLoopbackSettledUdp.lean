@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollOwnedUdpNativeAdd
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindFixed
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import StackProofs.Top.Glue.PollRoutedLoopbackReaddressReadback
+import StackProofs.Top.Glue.UdpStackHolds
 
 /-! # Routed bare-IP loopback: UDP calls on a polled socket set
 
@@ -163,6 +164,12 @@ private theorem send_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : RoutedU
         core.result.Result _ sockets.udp.UdpSendError) =
       ok (.Continue (wildcardAddress, addresses.Address.V4 ip, SourceCheck.Held)) := rfl
   apply thenOk branch
+  apply thenOk (a := false) rfl
+  have kept : sockets.udp_calls.unheld st wildcardAddress = ok false :=
+    unheld_of_udpStackHolds (by unfold udpStackHolds; rfl)
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  apply thenOk kept
+  simp only [Bool.false_eq_true, ↓reduceIte]
   apply thenOk push
   rfl
 

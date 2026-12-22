@@ -80,20 +80,31 @@ theorem udpSockets_send_room_refused_eq {udp : sockets.UdpMemory UM UE U P Rows 
         exact same_
       | Ok ends =>
         obtain ⟨loc, rem, check⟩ := ends
-        obtain ⟨placed, _, ran⟩ := Library.bind_ok_inv ran
-        cases placed with
-        | none =>
+        obtain ⟨b, _, ran⟩ := Library.bind_ok_inv ran
+        cases b
+        simp only [Bool.false_eq_true, ↓reduceIte] at ran
+        obtain ⟨b1, _, ran⟩ := Library.bind_ok_inv ran
+        cases b1
+        rotate_left
+        · simp only [↓reduceIte] at ran
           obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
           exact same_
-        | some place =>
-          dsimp only at ran
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          cases (Prod.mk.inj (Library.ok_inj ran)).1
+        all_goals
+          simp only [Bool.false_eq_true, ↓reduceIte] at ran
+          obtain ⟨placed, _, ran⟩ := Library.bind_ok_inv ran
+          cases placed with
+          | none =>
+            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+            exact same_
+          | some place =>
+            dsimp only at ran
+            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+            cases (Prod.mk.inj (Library.ok_inj ran)).1
 
 end Refused
 
@@ -135,11 +146,12 @@ theorem udpSplit_owned_as_slice (boot : Bootstrap) {before after} {handle : sock
     (named : UdpSplitEntryAt (vecUdpSocketsMemory boot) before handle slot entry)
     (current : udpSendEnds (vecUdpSocketsMemory boot) before st entry.df_mode row to_ pending.len =
       ok (.Ok (pending.local, pending.remote, pending.source))) (port : to_.remote.port = pending.port)
+    (held : pending.source = .Unspecified ∨ udpStackHolds st pending.local = true)
     (ran : sockets.udp_calls.UdpSockets.send_written (vecUdpSocketsMemory boot) before handle = ok (.Ok (), after)) :
     ∃ sliced, sockets.udp_calls.UdpSockets.send_slice (vecUdpSocketsMemory boot) before st handle written to_ =
       ok (.Ok (), sliced) ∧ sliced.udp = after.udp ∧ sliced = { after with entries := sliced.entries } := by
   exact udpSockets_send_written_as_slice (vecUdpStorageLaws boot) (vecUdpEntriesLawful boot) (sliceKeeps_vec _) stands
-    named current port ran
+    named current port held ran
 
 theorem udpSplit_borrowed_as_slice (boot : Bootstrap) {before after} {handle : sockets.UdpHandle} {slot : Usize}
     {row : Socket (Slice Meta) (Slice U8)} {pending : sockets.udp.Pending} {written : Slice U8}
@@ -149,10 +161,11 @@ theorem udpSplit_borrowed_as_slice (boot : Bootstrap) {before after} {handle : s
     (named : UdpSplitEntryAt (borrowUdpSocketsMemory boot) before handle slot entry)
     (current : udpSendEnds (borrowUdpSocketsMemory boot) before st entry.df_mode row to_ pending.len =
       ok (.Ok (pending.local, pending.remote, pending.source))) (port : to_.remote.port = pending.port)
+    (held : pending.source = .Unspecified ∨ udpStackHolds st pending.local = true)
     (ran : sockets.udp_calls.UdpSockets.send_written (borrowUdpSocketsMemory boot) before handle = ok (.Ok (), after)) :
     ∃ sliced, sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory boot) before st handle written to_ =
       ok (.Ok (), sliced) ∧ sliced.udp = after.udp ∧ sliced = { after with entries := sliced.entries } := by
   exact udpSockets_send_written_as_slice (borrowUdpStorageLaws boot) (borrowUdpEntriesLawful boot)
-    (sliceKeeps_mutSlice _) stands named current port ran
+    (sliceKeeps_mutSlice _) stands named current port held ran
 
 end StackGlue.Poll

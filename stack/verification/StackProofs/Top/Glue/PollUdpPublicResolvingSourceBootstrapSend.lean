@@ -172,46 +172,53 @@ theorem bootstrapUdp_send_slice {udp : sockets.UdpMemory UM UE U P Rows Addr} (s
   have ends := udpSendEnds_taken (udpSendEnds_of (table := before) limitsAt ends)
   obtain ⟨loc, rem, check⟩ := three
   simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, uncurry_apply_pair] at ran
-  obtain ⟨⟨taken, tx⟩, push, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  cases taken with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at ran
-    cases (Prod.mk.inj (Library.ok_inj ran)).1
-  | true =>
-  simp only [↓reduceIte] at ran
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-  obtain ⟨es, met, pay, view⟩ := table.views slot row read
-  obtain ⟨taken, tx', out⟩ := push_tx_view _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
-    (UdpLayerRfc.Lawful.of_chain storage.payload) view loc rem to_.remote.port
-    (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans out.call))
-  obtain ⟨place, met', pay', queued⟩ := out.queued rfl
-  have wrote := udpSplitRowWritten_of_back (udp := udp) laws mutable { row with tx := tx }
-  have plain := table.checks slot row read
-  obtain ⟨iff_, notRevoked, unspecified_⟩ := udpSplitEnds_unspecified (udp := udp) (table := before) plain ends
-  obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) (table := before) ends
-  have family_ : same_family loc rem = ok true := by
-    cases loc <;> cases rem <;> first | rfl | exact same_.elim
-  refine ⟨slot, row, es, met, pay, named, read, view, ?_⟩
-  by_cases boot : row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero
-  · obtain rfl := iff_.mpr boot
-    obtain ⟨rfl, remote, isRemote, rfl, nonzero⟩ := unspecified_ rfl
-    refine .inr ⟨entry, ⟨slot, remote, row.port, to_.remote.port, entry.hop_limit, entry.df_mode, data.val, nonzero,
-      srcPort, dstPort⟩, boot.1, boot.2, selected, rfl, isRemote, rfl, rfl, rfl, rfl, rfl, ?_⟩
-    exact table.push (u' := { before.udp with rows := back (some { row with tx := tx }) }) wrote.count read wrote.wrote wrote.other rfl view queued.view queued.keeps family_
-      (.inr ⟨_, _, rfl, rfl, ⟨.inl rfl, rfl, rfl, rfl, queued.reads, rfl⟩,
-        table.mode (.inr ⟨slot, row, read, boot.1⟩)⟩)
-  · refine .inl ⟨boot, ?_⟩
-    have done_ := table.push (added := [])
-      (u' := { before.udp with rows := back (some { row with tx := tx }) }) wrote.count read wrote.wrote wrote.other rfl view queued.view queued.keeps family_
-      (.inl ⟨rfl, by
-        rintro ⟨_, _, _, _, _, is_, two⟩
-        obtain ⟨_, rfl, _⟩ := by simpa using is_
-        rcases two with two | two
-        · exact boot (iff_.mp two)
-        · exact notRevoked two⟩)
-    rwa [List.append_nil] at done_
+  obtain ⟨c, _, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  rotate_left
+  obtain ⟨u, _, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  · cases (Prod.mk.inj (Library.ok_inj ran)).1
+  all_goals
+    obtain ⟨⟨taken, tx⟩, push, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    cases taken with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at ran
+      cases (Prod.mk.inj (Library.ok_inj ran)).1
+    | true =>
+    simp only [↓reduceIte] at ran
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+    obtain ⟨es, met, pay, view⟩ := table.views slot row read
+    obtain ⟨taken, tx', out⟩ := push_tx_view _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
+      (UdpLayerRfc.Lawful.of_chain storage.payload) view loc rem to_.remote.port
+      (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans out.call))
+    obtain ⟨place, met', pay', queued⟩ := out.queued rfl
+    have wrote := udpSplitRowWritten_of_back (udp := udp) laws mutable { row with tx := tx }
+    have plain := table.checks slot row read
+    obtain ⟨iff_, notRevoked, unspecified_⟩ := udpSplitEnds_unspecified (udp := udp) (table := before) plain ends
+    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) (table := before) ends
+    have family_ : same_family loc rem = ok true := by
+      cases loc <;> cases rem <;> first | rfl | exact same_.elim
+    refine ⟨slot, row, es, met, pay, named, read, view, ?_⟩
+    by_cases boot : row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero
+    · obtain rfl := iff_.mpr boot
+      obtain ⟨rfl, remote, isRemote, rfl, nonzero⟩ := unspecified_ rfl
+      refine .inr ⟨entry, ⟨slot, remote, row.port, to_.remote.port, entry.hop_limit, entry.df_mode, data.val, nonzero,
+        srcPort, dstPort⟩, boot.1, boot.2, selected, rfl, isRemote, rfl, rfl, rfl, rfl, rfl, ?_⟩
+      exact table.push (u' := { before.udp with rows := back (some { row with tx := tx }) }) wrote.count read wrote.wrote wrote.other rfl view queued.view queued.keeps family_
+        (.inr ⟨_, _, rfl, rfl, ⟨.inl rfl, rfl, rfl, rfl, queued.reads, rfl⟩,
+          table.mode (.inr ⟨slot, row, read, boot.1⟩)⟩)
+    · refine .inl ⟨boot, ?_⟩
+      have done_ := table.push (added := [])
+        (u' := { before.udp with rows := back (some { row with tx := tx }) }) wrote.count read wrote.wrote wrote.other rfl view queued.view queued.keeps family_
+        (.inl ⟨rfl, by
+          rintro ⟨_, _, _, _, _, is_, two⟩
+          obtain ⟨_, rfl, _⟩ := by simpa using is_
+          rcases two with two | two
+          · exact boot (iff_.mp two)
+          · exact notRevoked two⟩)
+      rwa [List.append_nil] at done_
 
 /-- A reservation `send_room` made from 0.0.0.0 under the permission. -/
 structure UdpBootstrapReserved (pending : sockets.udp.Pending) : Prop where

@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpSplitSendBytes
 import FictionetStack.Groups.sockets_udp_calls_ends_of
+import FictionetStack.Groups.sockets_udp_calls_unheld
+import StackProofs.Top.Glue.UdpStackHolds
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written
 
 /-! # What `UdpSockets.send_room` and `UdpSockets.send_written` each do
@@ -12,6 +14,7 @@ other call may come between them, and the second may never come. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
+open UdpLayerRfc (toAddress)
 
 set_option autoImplicit false
 
@@ -106,6 +109,16 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (refused : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Err why)) (kept : UdpRoomRefused udp before after) :
       UdpSendRoomCall udp before st handle len to_ written (.Err why) after
+  /-- The source is named and the stack does not hold it now. -/
+  | unheld {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
+      {ends : addresses.Address × addresses.Address × SourceCheck}
+      (selected : UdpSplitEntryAt udp before handle slot entry)
+      (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
+      (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
+      (named : ends.2.2 ≠ .Unspecified) (nonzero : (toAddress ends.1).zero = false)
+      (notHeld : Stack.holds_source st ends.1 = ok false)
+      (kept : UdpRoomRefused udp before after) :
+      UdpSendRoomCall udp before st handle len to_ written (.Err .Unaddressable) after
   /-- The send queue has no run of `len` octets, or no entry, free. -/
   | full {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       {ends : addresses.Address × addresses.Address × SourceCheck}

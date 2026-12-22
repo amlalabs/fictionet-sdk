@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
 import UdpLayer.Lemmas.Sim.BindFrame
 import FictionetStack.Groups.sockets_udp_calls_ends_of
+import FictionetStack.Groups.sockets_udp_calls_unheld
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv_slice
@@ -105,21 +106,23 @@ theorem udpSockets_send_slice_preserves_tableInv
           (fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte]), rfl, rfl, rfl⟩
       | Ok _ =>
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-        obtain ⟨⟨b, q⟩, _, hSend⟩ := Library.bind_ok_inv hSend
-        simp only [uncurry_apply_pair] at hSend
-        cases b with
-        | true =>
-          simp only [↓reduceIte] at hSend
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          obtain ⟨hc, hr⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut { row with tx := q }
+        obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
+        split at hSend
+        rotate_left
+        obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
+        split at hSend
+        · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+          obtain ⟨hc, hr⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut row
           exact ⟨inv.of_named_slot_update (eNew := eUpd) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩ hRefNew hc
             (fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte]), rfl, rfl, rfl⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+        all_goals
+          obtain ⟨⟨b, q⟩, _, hSend⟩ := Library.bind_ok_inv hSend
+          simp only [uncurry_apply_pair] at hSend
           obtain ⟨hc, hr⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut { row with tx := q }
-          exact ⟨inv.of_named_slot_update (eNew := eUpd) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩ hRefNew hc
-            (fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte]), rfl, rfl, rfl⟩
+          split at hSend <;>
+          · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+            exact ⟨inv.of_named_slot_update (eNew := eUpd) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩ hRefNew hc
+              (fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte]), rfl, rfl, rfl⟩
 
 /-- `UdpSockets.send_room` preserves `UdpSocketTableInv`, `count`, `too_big`,
 and `chosen` for any writeback slice supplied to its continuation. -/
@@ -172,29 +175,37 @@ theorem udpSockets_send_room_preserves_tableInv
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
         exact ⟨sameRow row rfl, rfl, rfl, rfl⟩
       | Ok ends =>
-        obtain ⟨o2, _, hRoom⟩ := Library.bind_ok_inv hRoom
-        cases o2 with
-        | none =>
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
+        obtain ⟨c, _, hRoom⟩ := Library.bind_ok_inv hRoom
+        split at hRoom
+        rotate_left
+        obtain ⟨u, _, hRoom⟩ := Library.bind_ok_inv hRoom
+        split at hRoom
+        · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
           exact ⟨sameRow row rfl, rfl, rfl, rfl⟩
-        | some place =>
-          dsimp only at hRoom
-          obtain ⟨es0, eBack, hRef0, hMut0, hView0⟩ := entriesLaw us.entries
-          obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
-          rw [hMut0, Std.bind_ok] at hRoom
-          simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hRoom
-          obtain ⟨_, _, hRoom⟩ := Library.bind_ok_inv hRoom
-          obtain ⟨⟨_, _⟩, _, hRoom⟩ := Library.bind_ok_inv hRoom
-          obtain ⟨⟨_, _⟩, _, hRoom⟩ := Library.bind_ok_inv hRoom
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
-          let eUpd : sockets.UdpEntry :=
-            { eSlot with pending :=
-                { «local» := ends.1, remote := ends.2.1, port := to_.remote.port,
-                  source := ends.2.2, place, len } }
-          have hRefNew := hView0 (es.set_opt slot (some eUpd)) (by simp [Slice.length, Slice.set_opt_val_eq])
-          obtain ⟨hc, hr⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut _
-          exact ⟨inv.of_named_slot_update (eNew := eUpd) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩ hRefNew hc
-            (fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte]), rfl, rfl, rfl⟩
+        all_goals
+          obtain ⟨o2, _, hRoom⟩ := Library.bind_ok_inv hRoom
+          cases o2 with
+          | none =>
+            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
+            exact ⟨sameRow row rfl, rfl, rfl, rfl⟩
+          | some place =>
+            dsimp only at hRoom
+            obtain ⟨es0, eBack, hRef0, hMut0, hView0⟩ := entriesLaw us.entries
+            obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
+            rw [hMut0, Std.bind_ok] at hRoom
+            simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hRoom
+            obtain ⟨_, _, hRoom⟩ := Library.bind_ok_inv hRoom
+            obtain ⟨⟨_, _⟩, _, hRoom⟩ := Library.bind_ok_inv hRoom
+            obtain ⟨⟨_, _⟩, _, hRoom⟩ := Library.bind_ok_inv hRoom
+            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
+            let eUpd : sockets.UdpEntry :=
+              { eSlot with pending :=
+                  { «local» := ends.1, remote := ends.2.1, port := to_.remote.port,
+                    source := ends.2.2, place, len } }
+            have hRefNew := hView0 (es.set_opt slot (some eUpd)) (by simp [Slice.length, Slice.set_opt_val_eq])
+            obtain ⟨hc, hr⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut _
+            exact ⟨inv.of_named_slot_update (eNew := eUpd) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩ hRefNew hc
+              (fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte]), rfl, rfl, rfl⟩
 
 /-- `UdpSockets.send_written` preserves `UdpSocketTableInv`, `count`,
 `too_big`, and `chosen`. -/

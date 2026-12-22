@@ -66,49 +66,63 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
       | Ok found =>
         obtain ⟨loc, rem, check⟩ := found
         dsimp only at ran
-        obtain ⟨placed, place_, ran⟩ := Library.bind_ok_inv ran
-        cases placed with
-        | none =>
+        obtain ⟨b, isB, ran⟩ := Library.bind_ok_inv ran
+        cases b
+        simp only [Bool.false_eq_true, ↓reduceIte] at ran
+        obtain ⟨b1, isB1, ran⟩ := Library.bind_ok_inv ran
+        cases b1
+        rotate_left
+        · simp only [↓reduceIte] at ran
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-          exact .full selected readRow (udpSendEnds_of (entries := before.entries) limitsAt ends) place_ kept
-        | some place =>
-          simp only [mutEs, core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
-          obtain ⟨last, hlast, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨old, octetsBack, readOld, mutOld, keepOld⟩ := storage.payload row.tx.payload
-          rw [mutOld, Std.bind_ok] at ran
-          simp only [uncurry_apply_pair] at ran
-          obtain ⟨⟨first, put_⟩, hfirst, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨isAnswer, isBack⟩ := Prod.mk.inj (Library.ok_inj ran)
-          subst isAnswer
-          have valLast := Library.add_val hlast
-          rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst] at hfirst
-          have inside : last.val ≤ old.length := by
-            by_contra past
-            unfold core.slice.index.SliceIndexRangeUsizeSlice.index_mut at hfirst
-            split at hfirst
-            · rename_i h; exact past h.2
-            · simp at hfirst
-          obtain ⟨first', put', hfirst', shape⟩ := UdpLayerRfc.range_mut_spec
-            ({ start := place, «end» := last } : core.ops.range.Range Usize) old
-            (by show place.val ≤ last.val; omega) inside
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hfirst'.symm.trans hfirst))
-          have firstLen : first'.length = len.val := by
-            rw [shape.length]; show last.val - place.val = _; omega
-          have size : written.length = len.val := (length _ rfl).trans firstLen
-          have written_ : (put' written).val = old.val.setSlice! place.val written.val := by
-            rw [shape.write, Slice.setSlice!_val]
-          obtain rfl := (udpSplitEnds_source (ends_of_mono (limits_to_le limitsAt) ends)).2.2.1
-          rw [← isBack]
-          exact .room selected (udpSendEnds_of (entries := before.entries) limitsAt ends) place_ readOld
-            ⟨by
-              rw [shape.val]
-              show old.val.slice place.val last.val = _
-              rw [List.slice, valLast, Nat.add_sub_cancel_left]; rfl, firstLen⟩
-            ⟨rfl, old, put' written, readOld, keepOld (put' written)
-                (by show (put' written).val.length = old.val.length; rw [written_, List.length_setSlice!]),
-              by omega, written_⟩
-            (udpSplitRowWritten_of_back storage.rows mutRow _)
-            (udpSplitEntryWritten_of_back readEs keepEs at_ _) rfl
+          obtain ⟨nonzero, notHeld⟩ := holds_source_of_unheld isB1
+          have named : check ≠ .Unspecified := by rintro rfl; simp at isB
+          exact .unheld (ends := (loc, rem, check)) selected readRow
+            (udpSendEnds_of (entries := before.entries) limitsAt ends) named nonzero notHeld kept
+        all_goals simp only [Bool.false_eq_true, ↓reduceIte] at ran
+        all_goals
+          obtain ⟨placed, place_, ran⟩ := Library.bind_ok_inv ran
+          cases placed with
+          | none =>
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+            exact .full selected readRow (udpSendEnds_of (entries := before.entries) limitsAt ends) place_ kept
+          | some place =>
+            simp only [mutEs, core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
+            obtain ⟨last, hlast, ran⟩ := Library.bind_ok_inv ran
+            obtain ⟨old, octetsBack, readOld, mutOld, keepOld⟩ := storage.payload row.tx.payload
+            rw [mutOld, Std.bind_ok] at ran
+            simp only [uncurry_apply_pair] at ran
+            obtain ⟨⟨first, put_⟩, hfirst, ran⟩ := Library.bind_ok_inv ran
+            obtain ⟨isAnswer, isBack⟩ := Prod.mk.inj (Library.ok_inj ran)
+            subst isAnswer
+            have valLast := Library.add_val hlast
+            rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst] at hfirst
+            have inside : last.val ≤ old.length := by
+              by_contra past
+              unfold core.slice.index.SliceIndexRangeUsizeSlice.index_mut at hfirst
+              split at hfirst
+              · rename_i h; exact past h.2
+              · simp at hfirst
+            obtain ⟨first', put', hfirst', shape⟩ := UdpLayerRfc.range_mut_spec
+              ({ start := place, «end» := last } : core.ops.range.Range Usize) old
+              (by show place.val ≤ last.val; omega) inside
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hfirst'.symm.trans hfirst))
+            have firstLen : first'.length = len.val := by
+              rw [shape.length]; show last.val - place.val = _; omega
+            have size : written.length = len.val := (length _ rfl).trans firstLen
+            have written_ : (put' written).val = old.val.setSlice! place.val written.val := by
+              rw [shape.write, Slice.setSlice!_val]
+            obtain rfl := (udpSplitEnds_source (ends_of_mono (limits_to_le limitsAt) ends)).2.2.1
+            rw [← isBack]
+            exact .room selected (udpSendEnds_of (entries := before.entries) limitsAt ends) place_ readOld
+              ⟨by
+                rw [shape.val]
+                show old.val.slice place.val last.val = _
+                rw [List.slice, valLast, Nat.add_sub_cancel_left]; rfl, firstLen⟩
+              ⟨rfl, old, put' written, readOld, keepOld (put' written)
+                  (by show (put' written).val.length = old.val.length; rw [written_, List.length_setSlice!]),
+                by omega, written_⟩
+              (udpSplitRowWritten_of_back storage.rows mutRow _)
+              (udpSplitEntryWritten_of_back readEs keepEs at_ _) rfl
 
 /-- Every refusal leaves the entries as the same storage, an earlier reservation
 among them, and every row as it read, octets included. -/
@@ -118,6 +132,6 @@ theorem UdpSendRoomCall.refused {udp : sockets.UdpMemory UM UE U P Rows Addr} {b
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written (.Err why) after) : UdpRoomRefused udp before after := by
   cases call with
   | invalidHandle | noRow => exact ⟨rfl, rfl, fun _ => rfl⟩
-  | ends _ _ _ kept | full _ _ _ _ kept => exact kept
+  | ends _ _ _ kept | unheld _ _ _ _ _ _ kept | full _ _ _ _ kept => exact kept
 
 end StackGlue.Poll

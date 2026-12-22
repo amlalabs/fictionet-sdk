@@ -688,30 +688,38 @@ theorem udpSockets_send_slice_retained_outcome
         have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
         rcases ends with ⟨loc, rem, sc⟩
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-        obtain ⟨⟨b, q⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
-        simp only [uncurry_apply_pair] at hSend
-        cases b with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          have hQEq := queue_push_false_unchanged hPush
-          subst hQEq
+        obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
+        split at hSend
+        rotate_left
+        obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
+        split at hSend
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
           exact ⟨hPendClr, UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut⟩
-        | true =>
-          simp only [↓reduceIte] at hSend
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          obtain ⟨hc, hr⟩ := udpLaws.rows.2.1 us.udp.rows slot row rowBack hRowMut { row with tx := q }
-          obtain ⟨hBound, hRemP, hRemEq, hProv⟩ := ends_of_classify hEnds
-          refine ⟨hPendClr, slot, row, loc, rem, sc, q, eSlot, hRowOf, hRead,
-            by rw [hr slot]; simp, hc, fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte],
-            hBound, hRemP, hRemEq, hProv, hPush, fun esQ met pay hV => ?_⟩
-          have hLawM := Lawful.of_chain udpLaws.metas
-          have hLawP := Lawful.of_chain udpLaws.payload
-          obtain ⟨b2, q2, hOut⟩ := push_tx_view _ _ _ _ hLawM hLawP hV loc rem to_.remote.port
-            (.Outbound row.port sc 0#u8 eSlot.hop_limit eSlot.df_mode) data
-          have hEq := Library.ok_inj (hOut.call.symm.trans hPush)
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
-          exact hOut.queued rfl
+        all_goals
+          obtain ⟨⟨b, q⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
+          simp only [uncurry_apply_pair] at hSend
+          cases b with
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at hSend
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+            have hQEq := queue_push_false_unchanged hPush
+            subst hQEq
+            exact ⟨hPendClr, UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut⟩
+          | true =>
+            simp only [↓reduceIte] at hSend
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+            obtain ⟨hc, hr⟩ := udpLaws.rows.2.1 us.udp.rows slot row rowBack hRowMut { row with tx := q }
+            obtain ⟨hBound, hRemP, hRemEq, hProv⟩ := ends_of_classify hEnds
+            refine ⟨hPendClr, slot, row, loc, rem, sc, q, eSlot, hRowOf, hRead,
+              by rw [hr slot]; simp, hc, fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte],
+              hBound, hRemP, hRemEq, hProv, hPush, fun esQ met pay hV => ?_⟩
+            have hLawM := Lawful.of_chain udpLaws.metas
+            have hLawP := Lawful.of_chain udpLaws.payload
+            obtain ⟨b2, q2, hOut⟩ := push_tx_view _ _ _ _ hLawM hLawP hV loc rem to_.remote.port
+              (.Outbound row.port sc 0#u8 eSlot.hop_limit eSlot.df_mode) data
+            have hEq := Library.ok_inj (hOut.call.symm.trans hPush)
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
+            exact hOut.queued rfl
 
 end ActiveUdpRetainedOps
 

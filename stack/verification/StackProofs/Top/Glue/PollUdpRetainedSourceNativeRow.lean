@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpConfiguredSync
+import StackProofs.Top.Glue.UdpStackHolds
 
 /-! Per-row native retained-source readback for `Socket.check_source` and
 `Queue.check_sources` without assuming `QueueSourcesCompatible` at the target.
@@ -20,28 +21,6 @@ section RetainedSourceRowReadback
 
 variable {UM U P Rows Addr : Type}
 
-private theorem addr_v4_ne_zero_of_zero_false {u : Std.Array U8 4#usize}
-    (h : (toAddress (.V4 u)).zero = false) : core.num.U32.from_be_bytes u ≠ 0#u32 := by
-  intro h0
-  have hbytes : u = core.num.U32.to_be_bytes 0#u32 := by rw [← h0, to_from_u32]
-  rw [hbytes] at h
-  have h0b : (core.num.U32.to_be_bytes 0#u32).val = [0#u8, 0#u8, 0#u8, 0#u8] := by
-    rw [CodecMeaning.u32_to_be_bytes]; decide
-  have hz : (toAddress (.V4 (core.num.U32.to_be_bytes 0#u32))).zero = true := by
-    simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, h0b]
-  rw [hz] at h; cases h
-
-private theorem addr_v6_ne_zero_of_zero_false {u : Std.Array U8 16#usize}
-    (h : (toAddress (.V6 u)).zero = false) : core.num.U128.from_be_bytes u ≠ 0#u128 := by
-  intro h0
-  have hbytes : u = core.num.U128.to_be_bytes 0#u128 := by rw [← h0, to_from_u128]
-  rw [hbytes] at h
-  have h0b : (core.num.U128.to_be_bytes 0#u128).val = List.replicate 16 0#u8 := by
-    rw [CodecMeaning.u128_to_be_bytes]; decide
-  have hz : (toAddress (.V6 (core.num.U128.to_be_bytes 0#u128))).zero = true := by
-    simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, h0b]
-  rw [hz] at h; cases h
-
 /-- Exact equivalence between `UdpEffect.checkOf = .Held` and `hostAddressesOf c`
 for every nonzero local address under `CfgOk c`. -/
 theorem checkOf_held_iff_mem_hostAddressesOf {c : Cfg} (hOk : CfgOk c)
@@ -49,8 +28,8 @@ theorem checkOf_held_iff_mem_hostAddressesOf {c : Cfg} (hOk : CfgOk c)
     UdpEffect.checkOf c.s4 c.s6 c.addrs l = .Held ↔ toAddress l ∈ hostAddressesOf c := by
   have hCheck : UdpEffect.checkHeld c.s4 c.s6 c.addrs l = UdpEffect.holdsOf c.s4 c.s6 c.addrs l := by
     cases l with
-    | V4 u => simp [UdpEffect.checkHeld, addr_v4_ne_zero_of_zero_false hNonzero]
-    | V6 u => simp [UdpEffect.checkHeld, addr_v6_ne_zero_of_zero_false hNonzero]
+    | V4 u => simp [UdpEffect.checkHeld, v4_ne_zero_of_zero_false hNonzero]
+    | V6 u => simp [UdpEffect.checkHeld, v6_ne_zero_of_zero_false hNonzero]
   rw [← holdsOf_iff_mem_hostAddressesOf hOk, ← hCheck]
   unfold UdpEffect.checkOf
   cases UdpEffect.checkHeld c.s4 c.s6 c.addrs l <;> simp
@@ -71,7 +50,7 @@ theorem source_ok_false_of_not_mem_hostAddressesOf {c : Cfg}
     source_ok l r c.s4 c.s6 = ok false := by
   cases l with
   | V4 u =>
-    have hne0 := addr_v4_ne_zero_of_zero_false hNonzero
+    have hne0 := v4_ne_zero_of_zero_false hNonzero
     have hneS4 : core.num.U32.from_be_bytes u ≠ c.s4 := by
       intro hEq; apply hAbsent
       have hS4ne : c.s4 ≠ 0#u32 := hEq ▸ hne0
@@ -80,7 +59,7 @@ theorem source_ok_false_of_not_mem_hostAddressesOf {c : Cfg}
     | V4 _ => unfold source_ok; simp [lift, hne0, hneS4, UdpEffect.group4_eq]
     | V6 _ => unfold source_ok; rfl
   | V6 u =>
-    have hne0 := addr_v6_ne_zero_of_zero_false hNonzero
+    have hne0 := v6_ne_zero_of_zero_false hNonzero
     have hneS6 : core.num.U128.from_be_bytes u ≠ c.s6 := by
       intro hEq; apply hAbsent
       have hS6ne : c.s6 ≠ 0#u128 := hEq ▸ hne0

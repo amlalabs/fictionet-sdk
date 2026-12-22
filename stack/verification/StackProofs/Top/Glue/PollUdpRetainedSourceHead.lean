@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Effect.Unsendable
+import StackProofs.Top.Glue.UdpStackHolds
 
 /-! Standalone head-selection primitive, native source/wait predicates,
 downstream `emit`/`unsent`/`deferred` outcomes, and `RetainedCheckSourcesReceipt`
@@ -60,28 +61,6 @@ structure RetainedSelectedHead (mem : memory.Memory UM U P Rows Addr)
     else do
       let (at1, u2) ← Udp.next_sender_maybe_deferred mem s0 now
       ok (u2, at1)) = ok (s, some at_)
-
-private theorem v4_ne_zero_of_zero_false {u : Std.Array U8 4#usize}
-    (h : (toAddress (.V4 u)).zero = false) : core.num.U32.from_be_bytes u ≠ 0#u32 := by
-  intro h0
-  have hbytes : u = core.num.U32.to_be_bytes 0#u32 := by rw [← h0, to_from_u32]
-  rw [hbytes] at h
-  have h0b : (core.num.U32.to_be_bytes 0#u32).val = [0#u8, 0#u8, 0#u8, 0#u8] := by
-    rw [CodecMeaning.u32_to_be_bytes]; decide
-  have hz : (toAddress (.V4 (core.num.U32.to_be_bytes 0#u32))).zero = true := by
-    simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, h0b]
-  rw [hz] at h; cases h
-
-private theorem v6_ne_zero_of_zero_false {u : Std.Array U8 16#usize}
-    (h : (toAddress (.V6 u)).zero = false) : core.num.U128.from_be_bytes u ≠ 0#u128 := by
-  intro h0
-  have hbytes : u = core.num.U128.to_be_bytes 0#u128 := by rw [← h0, to_from_u128]
-  rw [hbytes] at h
-  have h0b : (core.num.U128.to_be_bytes 0#u128).val = List.replicate 16 0#u8 := by
-    rw [CodecMeaning.u128_to_be_bytes]; decide
-  have hz : (toAddress (.V6 (core.num.U128.to_be_bytes 0#u128))).zero = true := by
-    simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, h0b]
-  rw [hz] at h; cases h
 
 /-- A named nonzero source passes the literal native `unspecified` test. -/
 theorem udp_unspecified_false_of_nonzero {address : fictionet_core.addresses.Address}

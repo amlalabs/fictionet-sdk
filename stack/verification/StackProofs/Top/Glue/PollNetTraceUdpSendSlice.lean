@@ -91,18 +91,25 @@ theorem udpSockets_send_slice_pushed {udp : sockets.UdpMemory UM UE U P Rows Add
   | Ok ends =>
   cases Library.ok_inj ((ends_of_mono (limits_to_le limitsAt) endsAt).symm.trans input.source)
   simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-  obtain ⟨⟨b, tx'⟩, push, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  cases b with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at ran
-    cases (Prod.mk.inj (Library.ok_inj ran)).1
-  | true =>
-    simp only [↓reduceIte] at ran
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-    exact ⟨slot, row, entry, loc, sc, tx', input, push, rfl, rowCount, input.rowAt,
-      by simpa using (storage.rows.2.1 before.udp.rows slot row rowBack hRowMut { row with tx := tx' }).2 slot,
-      others, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨c, _, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  rotate_left
+  obtain ⟨u, _, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  · cases (Prod.mk.inj (Library.ok_inj ran)).1
+  all_goals
+    obtain ⟨⟨b, tx'⟩, push, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    cases b with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at ran
+      cases (Prod.mk.inj (Library.ok_inj ran)).1
+    | true =>
+      simp only [↓reduceIte] at ran
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+      exact ⟨slot, row, entry, loc, sc, tx', input, push, rfl, rowCount, input.rowAt,
+        by simpa using (storage.rows.2.1 before.udp.rows slot row rowBack hRowMut { row with tx := tx' }).2 slot,
+        others, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The push on a queue that is read: one datagram more, last, with the caller's octets. -/
 theorem udpQueue_push_pushed {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {q q' : Queue U P}

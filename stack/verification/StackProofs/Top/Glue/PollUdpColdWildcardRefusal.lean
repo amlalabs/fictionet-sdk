@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
+import StackProofs.Top.Glue.UdpStackHolds
 
 /-! # Cold UDP wildcard public `send_slice` refusal staging and invariance
 
@@ -30,7 +31,8 @@ private abbrev uRowsRef (mem : memory.Memory UM U P Rows Addr) :=
 
 /-- Staging-boundary classification of a refused public `UdpSockets.send_slice`
 call (`Err err`): separates `InvalidHandle` (before/after `row_of`),
-`Unaddressable` (address/port check in `ends_of`), `TooLarge` (public
+`Unaddressable` (address/port check in `ends_of`; `Unaddressable` also when the
+source is named and the stack does not hold it now), `TooLarge` (public
 `payload{4,6}_max` check in `ends_of`, distinct from lower `Udp.pull`'s
 `DoesNotFit`), and `WouldBlock` (full TX queue in `Queue.push`). -/
 inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -61,6 +63,17 @@ inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Ad
       (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
         es.val[slot.val]? = some entry)
       (hEndsErr : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Err .Unaddressable))
+      (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
+        ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
+      PublicSendSliceRefusalStage udp us us' st h data to_ .Unaddressable
+  | unheld {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {loc rem : addresses.Address} {sc : SourceCheck}
+      (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
+      (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
+      (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
+        es.val[slot.val]? = some entry)
+      (hEndsOk : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Ok (loc, rem, sc)))
+      (hNamed : sc ≠ .Unspecified) (hNonzero : (toAddress loc).zero = false)
+      (hNotHeld : Stack.holds_source st loc = ok false)
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
       PublicSendSliceRefusalStage udp us us' st h data to_ .Unaddressable
@@ -265,45 +278,20 @@ theorem coldWildcardAdmission_send_slice_refused
           have hEnds := udpSendEnds_of (table := us) limitsAt hEnds
           rcases ends with ⟨loc, rem, sc⟩
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-          obtain ⟨⟨bPush, qTx'⟩, hPushCall, hSend⟩ := Library.bind_ok_inv hSend
-          simp only [uncurry_apply_pair] at hSend
-          cases bPush with
-          | true =>
-            simp only [↓reduceIte] at hSend
-            cases (Prod.mk.inj (Library.ok_inj hSend)).1
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hSend
+          obtain ⟨c, sourceTest, hSend⟩ := Library.bind_ok_inv hSend
+          split at hSend
+          rotate_left
+          rename_i notPass
+          obtain ⟨u, unheldRun, hSend⟩ := Library.bind_ok_inv hSend
+          split at hSend
+          · rename_i refused
+            subst refused
+            obtain ⟨nonzero, notHeld⟩ := holds_source_of_unheld unheldRun
+            have named : sc ≠ .Unspecified := by
+              rintro rfl
+              exact notPass (Library.ok_inj sourceTest).symm
             obtain ⟨hErr, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
             obtain rfl := core.result.Result.Err.inj hErr
-            have hQEq : qTx' = row.tx := by
-              unfold Queue.push at hPushCall
-              obtain ⟨⟨o, self1⟩, hRes, hTail⟩ := Library.bind_ok_inv hPushCall
-              cases o with
-              | none =>
-                obtain ⟨_, hEqQ⟩ := Prod.mk.inj (Library.ok_inj hTail)
-                unfold Queue.reserve at hRes
-                obtain ⟨o', _, hResTail⟩ := Library.bind_ok_inv hRes
-                cases o' with
-                | none =>
-                  obtain ⟨_, hSelfEq⟩ := Prod.mk.inj (Library.ok_inj hResTail)
-                  exact hEqQ.symm.trans hSelfEq.symm
-                | some _ =>
-                  obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
-                  obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
-                  obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
-                  obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
-                  obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
-                  obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
-                  obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
-                  cases (Prod.mk.inj (Library.ok_inj hResTail)).1
-              | some _ =>
-                obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
-                obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
-                obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
-                obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
-                cases (Prod.mk.inj (Library.ok_inj hTail)).1
-            have hRowSame : ({ row with tx := qTx' } : Socket U P) = row := by rw [hQEq]
-            rw [hRowSame]
             have hW := storage.rows.2.1 us.udp.rows slot row rowBack hRowMut row
             have hAllRows : ∀ j, (udpRowsOf udp).row (rowBack (some row)) j = (udpRowsOf udp).row us.udp.rows j := by
               intro j
@@ -312,7 +300,56 @@ theorem coldWildcardAdmission_send_slice_refused
               · subst heq; exact hj.trans hReadR.symm
               · exact hj
             exact ⟨hAllRows, hW.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-              .wouldBlock hRowOf hReadR hEntryAt hEnds hPendClr⟩
+              .unheld hRowOf hReadR hEntryAt hEnds named nonzero notHeld hPendClr⟩
+          all_goals
+            obtain ⟨⟨bPush, qTx'⟩, hPushCall, hSend⟩ := Library.bind_ok_inv hSend
+            simp only [uncurry_apply_pair] at hSend
+            cases bPush with
+            | true =>
+              simp only [↓reduceIte] at hSend
+              cases (Prod.mk.inj (Library.ok_inj hSend)).1
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at hSend
+              obtain ⟨hErr, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+              obtain rfl := core.result.Result.Err.inj hErr
+              have hQEq : qTx' = row.tx := by
+                unfold Queue.push at hPushCall
+                obtain ⟨⟨o, self1⟩, hRes, hTail⟩ := Library.bind_ok_inv hPushCall
+                cases o with
+                | none =>
+                  obtain ⟨_, hEqQ⟩ := Prod.mk.inj (Library.ok_inj hTail)
+                  unfold Queue.reserve at hRes
+                  obtain ⟨o', _, hResTail⟩ := Library.bind_ok_inv hRes
+                  cases o' with
+                  | none =>
+                    obtain ⟨_, hSelfEq⟩ := Prod.mk.inj (Library.ok_inj hResTail)
+                    exact hEqQ.symm.trans hSelfEq.symm
+                  | some _ =>
+                    obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
+                    obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
+                    obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
+                    obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
+                    obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
+                    obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
+                    obtain ⟨_, _, hResTail⟩ := Library.bind_ok_inv hResTail
+                    cases (Prod.mk.inj (Library.ok_inj hResTail)).1
+                | some _ =>
+                  obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
+                  obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
+                  obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
+                  obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
+                  cases (Prod.mk.inj (Library.ok_inj hTail)).1
+              have hRowSame : ({ row with tx := qTx' } : Socket U P) = row := by rw [hQEq]
+              rw [hRowSame]
+              have hW := storage.rows.2.1 us.udp.rows slot row rowBack hRowMut row
+              have hAllRows : ∀ j, (udpRowsOf udp).row (rowBack (some row)) j = (udpRowsOf udp).row us.udp.rows j := by
+                intro j
+                have hj := hW.2 j
+                split_ifs at hj with heq
+                · subst heq; exact hj.trans hReadR.symm
+                · exact hj
+              exact ⟨hAllRows, hW.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+                .wouldBlock hRowOf hReadR hEntryAt hEnds hPendClr⟩
 
 /-- Transfer `RetainedUdpBundleRel` across any refused `UdpSockets.send_slice`. -/
 theorem retainedUdpBundleRel_of_send_slice_refused

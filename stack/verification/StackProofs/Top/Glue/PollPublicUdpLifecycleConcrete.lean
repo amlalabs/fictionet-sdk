@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCanClose
 import StackProofs.Top.Glue.PollPublicUdpLifecycleFirstAdd
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
+import StackProofs.Top.Glue.UdpStackHolds
 
 /-! # Concrete handle reuse, nonempty UDP exchange, negative checks, and standard-arena applications
 
@@ -229,9 +230,15 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       sockets.udp.UdpSockets.handle_at (borrowUdpSocketsMemory .Off) us0 1#usize = ok (some hB) ∧
       -- Nonempty send from `hA` to `10.0.0.1:5001`.
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
+        udpStackHolds st concreteAddrV4 = true →
         sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) us0 st hA payload
           { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 } =
           ok (.Ok (), usSent)) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
+        Stack.holds_source st concreteAddrV4 = ok false →
+        ∃ us', sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) us0 st hA payload
+          { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 } =
+          ok (.Err .Unaddressable, us')) ∧
       -- Exact TX queue readback on `hA` (row 0): 1 queued datagram with exact payload `[0x48, 0x69]`.
       (∃ sockA mA payA,
         (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row usSent.udp.rows 0#usize = ok (some sockA) ∧
@@ -420,10 +427,11 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       core.slice.Slice.get_mut, slice_getElem?_eq_val, mkSlice_val, concrete_usize0_val,
       List.getElem?_cons_zero, Std.bind_ok, uncurry_apply_pair]
   have hSend : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
+      udpStackHolds st concreteAddrV4 = true →
       sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) us0 st hA payload
         { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 } =
         ok (.Ok (), usSent) := by
-    intro RS MS st
+    intro RS MS st hHeld
     unfold sockets.udp_calls.UdpSockets.send_slice sockets.udp.UdpSockets.row_of
     have hE1Tag : eA.tag = t1 := rfl
     have hE1Hop : eA.hop_limit = none := by simp [eA, sockets.UdpEntry.EMPTY]
@@ -446,7 +454,8 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       core.slice.Slice.get, core.slice.index.Usize.get, core.slice.Slice.get_mut,
       hEntGet0, hE1Tag, sockets.udp_calls.UdpSockets.limits_to, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hRowMut0,
       hPLen, hPay4, hPay6, hEnds, core.result.Result.Insts.CoreOpsTry.branch,
-      hE1Hop, hE1Df, hSockPort, hSockTx, hPushA]
+      hE1Hop, hE1Df, hSockPort, hSockTx, hPushA, unheld_of_udpStackHolds hHeld,
+      Bool.false_eq_true]
     have hEq1 :
         ({ tag := t1, generation := eA.generation, state := eA.state, error := eA.error,
            hop_limit := none, df_mode := fictionet_interface_datagrams.DfMode.Want,
@@ -454,6 +463,37 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       simp [eAPend, eA, sockets.UdpEntry.EMPTY]
     have hEq2 : { sockA0 with port := 5000#u16, tx := qSent } = { sockA0 with tx := qSent } := rfl
     rw [hEq1, hEq2, hEntSet0, hRowSet0]
+  have hStackUnspec : sockets.udp_calls.unspecified concreteAddrV4 = ok false := by
+    rw [unspecified_eq]
+    unfold concreteAddrV4
+    rfl
+  have hRefuse : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
+      Stack.holds_source st concreteAddrV4 = ok false →
+      ∃ us', sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) us0 st hA payload
+        { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 } =
+        ok (.Err .Unaddressable, us') := by
+    intro RS MS st hNot
+    have hUnheld : sockets.udp_calls.unheld st concreteAddrV4 = ok true := by
+      unfold sockets.udp_calls.unheld
+      rw [hStackUnspec, Std.bind_ok]
+      simp [hNot]
+    unfold sockets.udp_calls.UdpSockets.send_slice sockets.udp.UdpSockets.row_of
+    have hE1Tag : eA.tag = t1 := rfl
+    have hE1Df : eA.df_mode = .Want := by simp [eA, sockets.UdpEntry.EMPTY]
+    have hEntGet0 : us0.entries[0#usize]? = some eA := by
+      rw [slice_getElem?_eq_val]; simp [us0, mkUs, mkSlice_val]
+    have hPay4 : us0.payload4_max = 1472#usize := rfl
+    have hPay6 : us0.payload6_max = 1452#usize := rfl
+    dsimp only [borrowUdpSocketsMemory]
+    simp only [hA, concrete_cast_u32_0_usize, lift,
+      core.convert.AsRefMut.as_ref, core.convert.AsMutMut.as_mut,
+      Slice.Insts.CoreConvertAsRefSlice.as_ref, Slice.Insts.CoreConvertAsMutSlice.as_mut,
+      core.slice.Slice.get, core.slice.index.Usize.get, core.slice.Slice.get_mut,
+      hEntGet0, hE1Tag, sockets.udp_calls.UdpSockets.limits_to, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hRowMut0,
+      hPLen, hPay4, hPay6, hEnds, core.result.Result.Insts.CoreOpsTry.branch,
+      hE1Df, hUnheld,
+      Bool.false_eq_true]
+    exact ⟨_, rfl⟩
   have hSlice02 : ∀ (t : List U8), (0x48#u8 :: 0x69#u8 :: t).slice 0 2 = [0x48#u8, 0x69#u8] :=
     fun _ => rfl
   have hIdxData : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)
@@ -619,7 +659,7 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       concrete_usize1_val, Std.bind_ok, eB, hNotGt, ↓reduceIte, concrete_cast_usize_1_u32]
     rfl
   exact ⟨us0, usSent, usDelivered, usDrained, hA, hB, metaOut, bufOut,
-    rfl, rfl, hNz1, hNz1, hRowA, hRowB, hAtB, hSend, hTxReadback, hRecvOk, rfl, rfl, rfl,
+    rfl, rfl, hNz1, hNz1, hRowA, hRowB, hAtB, hSend, hRefuse, hTxReadback, hRecvOk, rfl, rfl, rfl,
     hNegEmpty, hNegWrongSock⟩
 
 end ConcreteHandleReuseAndExchange

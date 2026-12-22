@@ -634,22 +634,28 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
     host.net
         .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24).unwrap()])
         .unwrap();
-    assert_eq!(host.send_slice(&h, PAYLOAD, REMOTE_END), Ok(()));
+    assert_eq!(
+        host.send_slice(&h, PAYLOAD, REMOTE_END),
+        Err(Error::Unaddressable)
+    );
     host.poll();
     host.poll();
     assert!(host.sent().is_empty());
     assert_eq!(host.status(&h).send_queue, 0);
 }
 
-/// A datagram from a source the host does not hold is dropped, never
-/// sent (RFC 1122 section 3.3.4.2), and does not hold up the datagram
-/// queued after it.
+/// A send from a source the host does not hold is refused at the call,
+/// never sent (RFC 1122 section 3.3.4.2; Linux answers ENETUNREACH or
+/// EINVAL), and the datagram sent after it goes.
 #[test]
-fn test_send_from_foreign_address_is_dropped() {
+fn test_send_from_foreign_address_is_refused() {
     let mut host = Host::new(&[LOCAL_ADDR], 2);
     let h = host.bind(LOCAL_PORT).unwrap();
     let foreign = UdpMetadata::new(REMOTE_END, Some(IpAddress::Ipv4(OTHER_ADDR)));
-    assert_eq!(host.send_slice(&h, PAYLOAD, foreign), Ok(()));
+    assert_eq!(
+        host.send_slice(&h, PAYLOAD, foreign),
+        Err(Error::Unaddressable)
+    );
     assert_eq!(host.send_slice(&h, PAYLOAD, REMOTE_END), Ok(()));
     host.poll();
     host.poll();

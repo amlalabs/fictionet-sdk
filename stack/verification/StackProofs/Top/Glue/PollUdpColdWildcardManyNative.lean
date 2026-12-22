@@ -244,33 +244,40 @@ theorem coldWildcard_send_slice_readback
       have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
       obtain ⟨loc, rem, sc⟩ := ends
       simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-      obtain ⟨⟨b, tx'⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
-      simp only [uncurry_apply_pair] at hSend
-      cases b with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-        cases (Prod.mk.inj (Library.ok_inj hSend)).1
-      | true =>
-        simp only [↓reduceIte] at hSend
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-        obtain ⟨hSrc, hDst, hRemote, rfl, family, hFamily, rfl⟩ :=
-          ends_of_wildcard_family (udp := udp) hEnds hAddrNone hLocNone hUnchecked
-        have hWrite := storage.rows.2.1 us.udp.rows slot row rowBack hRowMut { row with tx := tx' }
-        refine ⟨entry,
-          { slot := slot, family := family, srcPort := row.port, dstPort := to_.remote.port,
-            remote := rem, hop := entry.hop_limit, df := entry.df_mode, payload := data.val,
-            remoteOk := hFamily, srcPortNz := hSrc, dstPortNz := hDst }, tx',
-          { rowOf := hRowOf, entryAt := ⟨es, hRef, hGet⟩
-            occSlot := rfl, srcPort := rfl, dstPort := rfl, remote := hRemote, hop := rfl, df := rfl
-            payload := rfl, push := hPush, socketsFrame := rfl, rowCount := hWrite.1
-            rowAt := by simpa using hWrite.2 slot
-            rowOther := fun j hj => by simpa [hj] using hWrite.2 j
-            pendingClear := ⟨_, { entry with pending := { entry.pending with len := core.num.Usize.MAX } }, hBack _ (by simp [Slice.length, Slice.set_opt_val_eq, list_set_opt_some]),
-              ?_, rfl⟩ }⟩
-        have hLt : slot.val < es.val.length := by
-          rw [slice_getElem?_eq_val] at hGet
-          exact (List.getElem?_eq_some_iff.mp hGet).1
-        rw [slice_getElem?_eq_val, Slice.set_opt_val_eq, list_set_opt_some, List.getElem?_set_self hLt]
+      obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
+      split at hSend
+      rotate_left
+      obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
+      split at hSend
+      · cases (Prod.mk.inj (Library.ok_inj hSend)).1
+      all_goals
+        obtain ⟨⟨b, tx'⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
+        simp only [uncurry_apply_pair] at hSend
+        cases b with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at hSend
+          cases (Prod.mk.inj (Library.ok_inj hSend)).1
+        | true =>
+          simp only [↓reduceIte] at hSend
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+          obtain ⟨hSrc, hDst, hRemote, rfl, family, hFamily, rfl⟩ :=
+            ends_of_wildcard_family (udp := udp) hEnds hAddrNone hLocNone hUnchecked
+          have hWrite := storage.rows.2.1 us.udp.rows slot row rowBack hRowMut { row with tx := tx' }
+          refine ⟨entry,
+            { slot := slot, family := family, srcPort := row.port, dstPort := to_.remote.port,
+              remote := rem, hop := entry.hop_limit, df := entry.df_mode, payload := data.val,
+              remoteOk := hFamily, srcPortNz := hSrc, dstPortNz := hDst }, tx',
+            { rowOf := hRowOf, entryAt := ⟨es, hRef, hGet⟩
+              occSlot := rfl, srcPort := rfl, dstPort := rfl, remote := hRemote, hop := rfl, df := rfl
+              payload := rfl, push := hPush, socketsFrame := rfl, rowCount := hWrite.1
+              rowAt := by simpa using hWrite.2 slot
+              rowOther := fun j hj => by simpa [hj] using hWrite.2 j
+              pendingClear := ⟨_, { entry with pending := { entry.pending with len := core.num.Usize.MAX } }, hBack _ (by simp [Slice.length, Slice.set_opt_val_eq, list_set_opt_some]),
+                ?_, rfl⟩ }⟩
+          have hLt : slot.val < es.val.length := by
+            rw [slice_getElem?_eq_val] at hGet
+            exact (List.getElem?_eq_some_iff.mp hGet).1
+          rw [slice_getElem?_eq_val, Slice.set_opt_val_eq, list_set_opt_some, List.getElem?_set_self hLt]
 
 end SendSlice
 

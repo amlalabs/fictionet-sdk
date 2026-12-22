@@ -172,20 +172,27 @@ private theorem send_slice_ok_run
           have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
           obtain ⟨loc, rem, sc⟩ := ends
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-          obtain ⟨⟨b, tx'⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
-          simp only [uncurry_apply_pair] at hSend
-          cases b with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-            cases (Prod.mk.inj (Library.ok_inj hSend)).1
-          | true =>
-            simp only [↓reduceIte] at hSend
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-            obtain ⟨_, _, rfl, _⟩ := ends_of_classify (udp := udp) hEnds
-            exact ⟨slot, row, entry, loc, sc, tx', ⟨hRowOf, hRead, ⟨es, hRef, hGet⟩, hEnds⟩,
-              hPush, rfl,
-              by simpa using (storage.rows.2.1 us.udp.rows slot row rowBack hRowMut
-                { row with tx := tx' }).2 slot⟩
+          obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
+          split at hSend
+          rotate_left
+          obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
+          split at hSend
+          · cases (Prod.mk.inj (Library.ok_inj hSend)).1
+          all_goals
+            obtain ⟨⟨b, tx'⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
+            simp only [uncurry_apply_pair] at hSend
+            cases b with
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at hSend
+              cases (Prod.mk.inj (Library.ok_inj hSend)).1
+            | true =>
+              simp only [↓reduceIte] at hSend
+              obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
+              obtain ⟨_, _, rfl, _⟩ := ends_of_classify (udp := udp) hEnds
+              exact ⟨slot, row, entry, loc, sc, tx', ⟨hRowOf, hRead, ⟨es, hRef, hGet⟩, hEnds⟩,
+                hPush, rfl,
+                by simpa using (storage.rows.2.1 us.udp.rows slot row rowBack hRowMut
+                  { row with tx := tx' }).2 slot⟩
 
 /-- Every successful public `send_slice` has native reads `UdpReadySendInput`. -/
 theorem udpReadySendInput_of_send_slice

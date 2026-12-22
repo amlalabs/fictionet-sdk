@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationFrame
+import StackProofs.Top.Glue.UdpStackHolds
 
 /-! # Public UDP calls that change no row: what the native code read and wrote
 
@@ -51,6 +52,16 @@ inductive UdpSendRefused (udp : sockets.UdpMemory UM UE U P Rows Addr) (us us' :
       (refused : udpSendEnds udp us st entry.df_mode row to_ (Slice.len data) = ok (.Err why))
       (entries : UdpEntryWritten udp us.entries us'.entries slot entry (udpRoomGivenUp entry)) :
       UdpSendRefused udp us us' st handle data to_ why
+  /-- The source is named and the stack does not hold it now. Only the entry is written. -/
+  | unheld (slot : Usize) (entry : sockets.UdpEntry) (row : Socket U P) (loc rem : addresses.Address)
+      (check : SourceCheck)
+      (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
+      (rowAt : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
+      (found : udpSendEnds udp us st entry.df_mode row to_ (Slice.len data) = ok (.Ok (loc, rem, check)))
+      (named : check ≠ .Unspecified) (nonzero : (toAddress loc).zero = false)
+      (notHeld : Stack.holds_source st loc = ok false)
+      (entries : UdpEntryWritten udp us.entries us'.entries slot entry (udpRoomGivenUp entry)) :
+      UdpSendRefused udp us us' st handle data to_ .Unaddressable
   /-- The row's queue had no room. Only the entry is written. -/
   | full (slot : Usize) (entry : sockets.UdpEntry) (row : Socket U P) (loc rem : addresses.Address)
       (check : SourceCheck)
@@ -177,21 +188,38 @@ theorem udp_send_slice_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows Ad
         obtain rfl := core.result.Result.Err.inj answer
         exact ⟨.ends slot entry row _ rowOf read (udpSendEnds_of limitsAt ends) wrote, same_, rfl⟩
       | Ok found =>
-        have ends := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt ends)
+        have taken := udpSendEnds_of (table := us) limitsAt ends
+        have ends := udpSendEnds_taken taken
         obtain ⟨loc, rem, check⟩ := found
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-        obtain ⟨⟨taken, tx'⟩, push, ran⟩ := Library.bind_ok_inv ran
-        simp only [uncurry_apply_pair] at ran
-        cases taken with
-        | true =>
-          simp only [↓reduceIte] at ran
-          cases (Prod.mk.inj (Library.ok_inj ran)).1
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at ran
-          obtain rfl := queue_push_refused push
+        obtain ⟨c, sourceTest, ran⟩ := Library.bind_ok_inv ran
+        split at ran
+        rotate_left
+        rename_i notPass
+        obtain ⟨u, unheldRun, ran⟩ := Library.bind_ok_inv ran
+        split at ran
+        · rename_i refused
+          subst refused
+          obtain ⟨nonzero, notHeld⟩ := holds_source_of_unheld unheldRun
+          have named : check ≠ .Unspecified := by
+            rintro rfl
+            exact notPass (Library.ok_inj sourceTest).symm
           obtain ⟨answer, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
           obtain rfl := core.result.Result.Err.inj answer
-          exact ⟨.full slot entry row loc rem check rowOf read push wrote, same_, rfl⟩
+          exact ⟨.unheld slot entry row loc rem check rowOf read taken named nonzero notHeld wrote, same_, rfl⟩
+        all_goals
+          obtain ⟨⟨taken, tx'⟩, push, ran⟩ := Library.bind_ok_inv ran
+          simp only [uncurry_apply_pair] at ran
+          cases taken with
+          | true =>
+            simp only [↓reduceIte] at ran
+            cases (Prod.mk.inj (Library.ok_inj ran)).1
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at ran
+            obtain rfl := queue_push_refused push
+            obtain ⟨answer, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+            obtain rfl := core.result.Result.Err.inj answer
+            exact ⟨.full slot entry row loc rem check rowOf read push wrote, same_, rfl⟩
 
 /-- `set_options` writes the two options of the socket's entry, and no UDP state. -/
 inductive UdpOptionsSet (udp : sockets.UdpMemory UM UE U P Rows Addr) (us us' : UdpSocks)

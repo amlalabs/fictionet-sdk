@@ -153,6 +153,7 @@ public import FictionetStack.Groups.message_arena
 public import FictionetStack.Groups.STANDARD_REASSEMBLY
 public import FictionetStack.Groups.STANDARD_MESSAGES
 public import FictionetStack.Groups.Stack_medium
+public import FictionetStack.Groups.Stack_holds_source
 public import FictionetStack.Groups.Stack_link_mtu
 public import FictionetStack.Groups.Stack_path_mtu
 public import FictionetStack.Groups.time_mul_u64
@@ -325,6 +326,7 @@ public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_error
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_outbound
 public import FictionetStack.Groups.sockets_udp_calls_path_limits
 public import FictionetStack.Groups.sockets_udp_calls_ends_of
+public import FictionetStack.Groups.sockets_udp_calls_unheld
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv_slice
