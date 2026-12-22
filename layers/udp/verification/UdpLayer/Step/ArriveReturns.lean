@@ -1,5 +1,5 @@
 import UdpLayer.Effect.Arrive
-import UdpLayer.Lemmas.Sim.ReportReturns
+import UdpLayer.Effect.Report
 import UdpLayer.Lemmas.Sim.TakeReturns
 
 /-! The native UDP arrival returns for every carrier record. -/
@@ -30,7 +30,7 @@ theorem arrive_returns
       obtain ⟨out, take⟩ := take_returns mem hM hP hRows hcfg hs dg
       exact ⟨out, UdpEffect.arrive_of_run (now := now) (.transport (proto := proto) take)⟩
     | Error proto e =>
-      obtain ⟨answer, report⟩ := report_returns mem hRows hs e
+      obtain ⟨answer, report, _⟩ := report_spec mem hRows hs.count hs.config.addresses e
       obtain ⟨slot, read⟩ := UdpEffect.reportSlot_total s.too_big e answer
       exact ⟨(answer, { s with too_big := slot }), UdpEffect.arrive_of_run (now := now) (.error (proto := proto) report read)⟩
   | ProbeDue proto notice =>
