@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.Calls.Base
+import NetProofs.Lemmas.Calls.InterfaceCore
 import StackProofs.Effect.AddUdp
 import StackProofs.Effect.SocketSetUdp
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdpLookup
@@ -78,7 +79,7 @@ inductive NewUdp {p : PublicProfile} (n : NetOf p) :
 theorem new_udp {p : PublicProfile} {n n' : NetOf p} {answer}
     (ran : fictionet_net.net.Net.new_udp p.tcp p.udp n = ok (answer, n')) : NewUdp n answer n' := by
   unfold fictionet_net.net.Net.new_udp at ran
-  simp only [fictionet_net.iface.InterfaceOf.impl.core, Std.bind_ok] at ran
+  simp only [interface_core_eq, Std.bind_ok] at ran
   obtain ⟨synced, sync, ran⟩ := Counted.bind_ok_inv ran
   obtain ⟨⟨r, next⟩, added, ran⟩ := Counted.bind_ok_inv ran
   cases r with
