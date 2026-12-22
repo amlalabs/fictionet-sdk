@@ -60,7 +60,7 @@ pub const USAGE: &str = "cargo xtask verify\n\
         --lib of each crate with default features; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
         cargo xtask counted --check; cargo xtask rfc-quotes;\n\
         speed: the against, workloads and goodput benches of fictionet-net-bench, on this commit\n\
-        and on the commit of claude/main-next it goes on top of (its parent, if it is on it),\n\
+        and on the commit of main it goes on top of (its parent, if it is on it),\n\
         built and run side by side. It fails when a row of Fictionet's is more than 10% worse\n\
         (instructions per call; goodput), when a path stalls more often, when a row is gone, or\n\
         when a bench does not build, run or count. Where the kernel keeps the counters from\n\

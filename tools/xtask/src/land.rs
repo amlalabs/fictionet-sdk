@@ -1,9 +1,8 @@
 //! `cargo xtask land`: the one way a commit lands. It rebases the worktree's
-//! commits onto `rel/main-candidate`, runs `cargo xtask verify` on the
-//! result, and only when every check passes moves `rel/main-candidate` and
-//! `main` to it, both at once, each only if it is still where it was read
-//! (compare and swap). If either moved meanwhile, it rebases and verifies
-//! again. It never pushes, and it never changes a lane's worktree: it reads
+//! commits onto `main`, runs `cargo xtask verify` on the
+//! result, and only when every check passes moves `main` to it,
+//! only if it is still where it was read (compare and swap). If it moved
+//! meanwhile, it rebases and verifies again. It never pushes, and it never changes a lane's worktree: it reads
 //! the worktree's HEAD and rebases those commits in a checkout of its own.
 //!
 //! Queued, it lands the waiting requests in rounds: each is rebased onto the
@@ -25,10 +24,9 @@ use crate::git;
 /// The text `--help` prints.
 pub const USAGE: &str = "cargo xtask land\n\
         Land the worktree's commits, the one way anything lands: rebase them onto\n\
-        rel/main-candidate (or main, if main is ahead of it), run cargo xtask verify on the\n\
-        result, and only if every check passes move rel/main-candidate and main to it, together,\n\
-        each only if it has not moved since it was read; if either moved, rebase and verify\n\
-        again. It never pushes, and never changes the worktree: the rebase runs in a checkout\n\
+        main, run cargo xtask verify on the result, and only if every check passes\n\
+        move main to it, only if it has not moved since it was read; if it moved,\n\
+        rebase and verify again. It never pushes, and never changes the worktree: the rebase runs in a checkout\n\
         of the lander's own (rebase, beside the land slots), and the worktree stays at the HEAD\n\
         it asked to land from, whether the commits land, fail or conflict. A request from a\n\
         worktree with uncommitted changes or untracked files is refused before anything is\n\
@@ -46,7 +44,7 @@ pub const USAGE: &str = "cargo xtask land\n\
         Otherwise it lands the requests waiting in the request's directory in rounds until its\n\
         own has an answer. A round rebases each request onto the one before it, in queue order\n\
         (one that conflicts fails alone), up to LAND_VERIFIES requests (default 1); verifies\n\
-        every one of those stacked commits at the same time; moves both branches to the last\n\
+        every one of those stacked commits at the same time; moves main to the last\n\
         commit of the longest run of passes from the first; and fails the first request whose\n\
         verify failed, with the log of that verify (in logs/ beside the requests). A failure is\n\
         final: that HEAD is never verified again. The requests\n\
@@ -65,8 +63,7 @@ pub const USAGE: &str = "cargo xtask land\n\
         as <request>.bad and reported. The board is the file LAND_BOARD names, appended to\n\
         under its .lock.";
 
-/// The branches a landing moves.
-const CANDIDATE: &str = "refs/heads/rel/main-candidate";
+/// The branch a landing moves.
 const MAIN: &str = "refs/heads/main";
 
 /// The lines of a failing verify's log that its answer repeats.
@@ -445,7 +442,7 @@ fn round(
     logs: Option<&Path>,
     verifies: usize,
 ) -> io::Result<()> {
-    let (candidate, main, base) = branches(root)?;
+    let base = git(root, &["rev-parse", MAIN])?;
     let slots = logs.map_or_else(
         || root.join("target/land-slots"),
         |logs| logs.with_file_name("slots"),
@@ -468,20 +465,17 @@ fn round(
         .count();
     if passed > 0 {
         let top = &chain[passed - 1].1;
-        if !swap(root, top, &candidate, &main)? {
-            return say(
-                "rel/main-candidate or main moved while verifying; the requests wait for the next round",
-            );
+        if !swap(root, top, &base)? {
+            return say("main moved while verifying; the requests wait for the next round");
         }
         for (index, head) in &chain[..passed] {
             batch[*index].outcome = Some(Ok(format!(
-                "landed {} (rebased from {}; the worktree is untouched there) with {} of {} verified at once: rel/main-candidate and main moved from {} and {} to {}",
+                "landed {} (rebased from {}; the worktree is untouched there) with {} of {} verified at once: main moved from {} to {}",
                 short(head),
                 short(&batch[*index].head),
                 passed,
                 chain.len(),
-                short(&candidate),
-                short(&main),
+                short(&base),
                 short(top)
             )));
         }
@@ -639,23 +633,6 @@ fn at(slot: &Path, head: &str) -> Result<(), String> {
     }
 }
 
-/// Where `rel/main-candidate` and `main` are, and the later of the two,
-/// which a landing builds on.
-fn branches(root: &Path) -> io::Result<(String, String, String)> {
-    let candidate = git(root, &["rev-parse", CANDIDATE])?;
-    let main = git(root, &["rev-parse", MAIN])?;
-    let base = if ancestor(root, &main, &candidate)? {
-        candidate.clone()
-    } else if ancestor(root, &candidate, &main)? {
-        main.clone()
-    } else {
-        return Err(Error::other(
-            "rel/main-candidate and main have diverged; neither contains the other",
-        ));
-    };
-    Ok((candidate, main, base))
-}
-
 /// Whether `older` is an ancestor of (or is) `newer`.
 fn ancestor(root: &Path, older: &str, newer: &str) -> io::Result<bool> {
     let status = Command::new("git")
@@ -808,9 +785,9 @@ fn verify_command(worktree: &Path, remote: Option<&std::ffi::OsStr>) -> Command 
     command
 }
 
-/// Moves both branches to `head` in one transaction, each only if it is
-/// still at the commit read before verifying. False if either moved.
-fn swap(root: &Path, head: &str, candidate: &str, main: &str) -> io::Result<bool> {
+/// Moves the branch to `head`, only if it is still at `main`, the commit
+/// read before verifying. False if it moved.
+fn swap(root: &Path, head: &str, main: &str) -> io::Result<bool> {
     let mut child = Command::new("git")
         .current_dir(root)
         .args(["update-ref", "--stdin"])
@@ -822,18 +799,12 @@ fn swap(root: &Path, head: &str, candidate: &str, main: &str) -> io::Result<bool
         .stdin
         .take()
         .ok_or_else(|| Error::other("git update-ref has no input"))?
-        .write_all(
-            format!(
-                "start\nupdate {CANDIDATE} {head} {candidate}\nupdate {MAIN} {head} {main}\nprepare\ncommit\n"
-            )
-            .as_bytes(),
-        )?;
+        .write_all(format!("start\nupdate {MAIN} {head} {main}\nprepare\ncommit\n").as_bytes())?;
     let output = child.wait_with_output()?;
     if output.status.success() {
         return Ok(true);
     }
-    let moved = git(root, &["rev-parse", CANDIDATE])? != candidate
-        || git(root, &["rev-parse", MAIN])? != main;
+    let moved = git(root, &["rev-parse", MAIN])? != main;
     if moved {
         Ok(false)
     } else {

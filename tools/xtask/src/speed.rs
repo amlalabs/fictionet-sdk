@@ -18,7 +18,7 @@ use std::thread;
 use serde::Serialize;
 
 /// The branch whose speed a commit is held to.
-const MAIN: &str = "refs/heads/claude/main-next";
+const MAIN: &str = "refs/heads/main";
 
 /// A row of ours fails when it is worse than on main by more than this.
 const WORSE_PERCENT: f64 = 10.0;

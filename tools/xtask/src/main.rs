@@ -2,7 +2,7 @@
 //! with Charon and Aeneas, `cargo xtask verify` runs every check of the
 //! workspace at once (formatting, Clippy, the tests, the Lean build with its
 //! acceptance files and release theorems, the environment linters and the Lean sources), `cargo xtask land` lands the worktree's commits on
-//! `rel/main-candidate` and `main` once verify passes on them, `cargo xtask update-pin` sets RFC acceptance pins
+//! `main` once verify passes on it, `cargo xtask update-pin` sets RFC acceptance pins
 //! again for a reason that fits what changed, `cargo xtask rfc-quotes` checks the specs'
 //! RFC quotes against the vendored RFC texts, `cargo xtask lemmas` searches the
 //! declarations of the built Lean modules, `cargo xtask difftest` runs the

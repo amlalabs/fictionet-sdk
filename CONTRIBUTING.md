@@ -26,10 +26,9 @@ tests against Linux and smoltcp (`cargo xtask difftest`, which needs QEMU and
 KVM) are not in verify; run them by hand when a change calls for them.
 
 `cargo xtask land` is the one way a commit lands: it rebases the worktree's
-commits onto `rel/main-candidate`, runs verify on the result, and only when
-every check passes moves `rel/main-candidate` and `main` to it, together and
-compare-and-swap (if either moved meanwhile, it rebases and verifies
-again). It never pushes. When `XTASK_REMOTE` names a program, verify runs
+commits onto `main`, runs verify on the result, and only when
+every check passes moves `main` to it, compare-and-swap (if it
+moved meanwhile, it rebases and verifies again). It never pushes. When `XTASK_REMOTE` names a program, verify runs
 as `$XTASK_REMOTE <checkout> cargo xtask verify`, on a build machine, in a
 checkout of the lander's own at the exact commit that lands. When
 `LAND_REQUEST` names a request in a queue directory, it stacks the waiting
