@@ -30,12 +30,12 @@ inductive BindChecked (c : Cfg) (req : fictionet_interface_datagrams_with_ports.
   /-- The remote port is zero. -/
   | portZero {ra : Udp.Host.Address} (remote : (bindOf req).remote = some (ra, 0)) :
       BindChecked c req (some .PortZero)
-  /-- The address is not one of the host's. -/
-  | notLocal {a : Udp.Host.Address} (address : (bindOf req).address = some a)
-      (foreign : a ∉ hostAddressesOf c) : BindChecked c req (some .NotLocal)
-  /-- The address and the remote are of two families. -/
+  /-- The address is not one of the host's, and the remote port is not zero. -/
+  | notLocal {a : Udp.Host.Address} (remote : ∀ ra, (bindOf req).remote ≠ some (ra, 0))
+      (address : (bindOf req).address = some a) (foreign : a ∉ hostAddressesOf c) : BindChecked c req (some .NotLocal)
+  /-- The address is the host's, and it and the remote, whose port is not zero, are of two families. -/
   | familyMismatch {a ra : Udp.Host.Address} {rp : Nat} (address : (bindOf req).address = some a)
-      (remote : (bindOf req).remote = some (ra, rp)) (differ : a.sameFamily ra = false) :
+      (held : a ∈ hostAddressesOf c) (remote : (bindOf req).remote = some (ra, rp)) (positive : 1 ≤ rp) (differ : a.sameFamily ra = false) :
       BindChecked c req (some .FamilyMismatch)
 
 theorem bind_invalid_spec {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
@@ -54,7 +54,7 @@ theorem bind_invalid_spec {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
       obtain ⟨b, own, ownIff⟩ := own_spec (X := X) mem hcfg hs4 hs6 hA a
       cases b
       · exact ⟨some .NotLocal, by unfold Udp.bind_invalid; simp [own],
-          .notLocal (a := toAddress a) (by simp [bindOf]) (fun h => by cases ownIff.2 h)⟩
+          .notLocal (a := toAddress a) (by simp [bindOf, remoteOf]) (by simp [bindOf]) (fun h => by cases ownIff.2 h)⟩
       · exact ⟨none, by unfold Udp.bind_invalid; simp [own],
           .valid (fun a' h => by simp [bindOf] at h; subst h; exact ownIff.1 rfl)
             (fun _ _ h => by simp [bindOf, remoteOf] at h)⟩
@@ -91,12 +91,13 @@ theorem bind_invalid_spec {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
       obtain ⟨b, own, ownIff⟩ := own_spec (X := X) mem hcfg hs4 hs6 hA a
       cases b
       · exact ⟨some .NotLocal, by simp [own],
-          .notLocal (a := toAddress a) (by simp [bindOf]) (fun h => by cases ownIff.2 h)⟩
+          .notLocal (a := toAddress a) (by simp [bindOf, remoteOf]; omega) (by simp [bindOf])
+            (fun h => by cases ownIff.2 h)⟩
       · have family := UdpEffect.same_family_spec a ra
         cases alike : (toAddress a).sameFamily (toAddress ra) <;> rw [alike] at family
         · exact ⟨some .FamilyMismatch, by simp [own, family],
             .familyMismatch (a := toAddress a) (ra := toAddress ra) (rp := rp.val)
-              (by simp [bindOf]) (by simp [bindOf, remoteOf]) alike⟩
+              (by simp [bindOf]) (ownIff.1 rfl) (by simp [bindOf, remoteOf]) positive alike⟩
         · refine ⟨none, by simp [own, family],
             .valid (fun a' h => by simp [bindOf] at h; subst h; exact ownIff.1 rfl)
               (fun ra' rp' h => ?_)⟩
@@ -173,12 +174,12 @@ theorem bind_at_sim_from_rows
                    after := ⟨.refused .portZero, q.host,
                     { step := ⟨Or.inr ⟨_, remote⟩, hh.symm⟩, answer := rfl, sim := kept _ },
                     Or.inl rfl⟩ }⟩
-  | notLocal address foreign =>
+  | notLocal _ address foreign =>
     exact ⟨_, s, { returns := (bind_at_effect mem _ _ _ _ _).mpr (.invalid invalid)
                    after := ⟨.refused .notLocal, q.host,
                     { step := ⟨⟨_, address, foreign⟩, hh.symm⟩, answer := rfl, sim := kept _ },
                     Or.inl rfl⟩ }⟩
-  | familyMismatch address remote differ =>
+  | familyMismatch address _ remote _ differ =>
     exact ⟨_, s, { returns := (bind_at_effect mem _ _ _ _ _).mpr (.invalid invalid)
                    after := ⟨.refused .familyMismatch, q.host,
                     { step := ⟨UdpClause.bind_familyMismatch_iff.mpr ⟨_, _, _,

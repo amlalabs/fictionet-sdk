@@ -1,0 +1,203 @@
+import UdpLayer.Inv.CallRel
+import UdpLayer.Step.BindAt
+
+/-! # What a bind on a named socket answers, and why
+
+The host's addresses and the overlap of two receive ports are the rules' own (`hostAddressesOf`,
+`Udp.Host.ReceivePort.Overlaps`). A live socket is a row with a port. When several reasons hold, the answer is the first
+in the order of `BindRefusedFor`: each reason says that the ones before it do not hold. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerSim UdpLayerRfc
+open Machines Machines.Calls
+open Udp.Host (Facts Run)
+open fictionet_interface_datagrams_with_ports (BindRequest BindRefusal BindOutcome ReceivePort)
+
+set_option autoImplicit false
+
+namespace UdpLayerTop
+
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
+/-- The ends asked for can be those of a receive port of this host: an address of the host, a remote port that is not
+zero, and both addresses of one IP version. -/
+structure BindSuits (c : Cfg) (req : BindRequest) : Prop where
+  remote : ∀ ra rp, req.remote = some (ra, rp) → rp ≠ 0#u16
+  held : ∀ a, req.address = some a → toAddress a ∈ hostAddressesOf c
+  family : ∀ a ra rp, req.address = some a → req.remote = some (ra, rp) →
+    (toAddress a).sameFamily (toAddress ra) = true
+
+/-- A live socket has a receive port that overlaps the one `req` asks for on `port`. -/
+def PortHeld (rows : R) (req : BindRequest) (port : U16) : Prop :=
+  ∃ row, Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst rows { req with port } row
+
+/-- The one condition of each refusal of a bind of the socket at `at_`. `PortRange` has none: a port is 16 bits. -/
+inductive BindRefusedFor (c : Cfg) (rows : R) (at_ : Usize) (req : BindRequest) : BindRefusal → Prop
+  | portZero {ra} (remote : req.remote = some (ra, 0#u16)) : BindRefusedFor c rows at_ req .PortZero
+  | notLocal {a} (remote : ∀ ra rp, req.remote = some (ra, rp) → rp ≠ 0#u16) (address : req.address = some a)
+      (foreign : toAddress a ∉ hostAddressesOf c) : BindRefusedFor c rows at_ req .NotLocal
+  | familyMismatch {a ra rp} (address : req.address = some a) (held : toAddress a ∈ hostAddressesOf c)
+      (remote : req.remote = some (ra, rp)) (named : rp ≠ 0#u16)
+      (differ : (toAddress a).sameFamily (toAddress ra) = false) : BindRefusedFor c rows at_ req .FamilyMismatch
+  /-- There is no socket at the row, or it has a port. -/
+  | tableFull (suits : BindSuits c req) (taken : ¬ Free mem.fictionet_corelayerRowsSelf_RowsSocketInst rows at_) :
+      BindRefusedFor c rows at_ req .TableFull
+  | inUse (suits : BindSuits c req) (free : Free mem.fictionet_corelayerRowsSelf_RowsSocketInst rows at_)
+      (named : req.port ≠ 0#u16) (held : PortHeld mem rows req req.port) : BindRefusedFor c rows at_ req .InUse
+  /-- No port is named, and each port from 1024 on is held. -/
+  | noEphemeralPort (suits : BindSuits c req) (free : Free mem.fictionet_corelayerRowsSelf_RowsSocketInst rows at_)
+      (unnamed : req.port = 0#u16) (held : ∀ port : U16, 1024 ≤ port.val → PortHeld mem rows req port) :
+      BindRefusedFor c rows at_ req .NoEphemeralPort
+
+/-- What a bind that was taken answers: a port that is not zero, the one asked for when one was and else one from 1024
+on, at the ends asked for, and no live socket held it before. -/
+structure BindTaken (c : Cfg) (rows : R) (at_ : Usize) (req : BindRequest) (port : ReceivePort) : Prop where
+  suits : BindSuits c req
+  free : Free mem.fictionet_corelayerRowsSelf_RowsSocketInst rows at_
+  nonzero : port.port ≠ 0#u16
+  named : req.port ≠ 0#u16 → port.port = req.port
+  drawn : req.port = 0#u16 → 1024 ≤ port.port.val
+  address : port.address = req.address
+  remote : port.remote = req.remote
+  apart : ¬ PortHeld mem rows req port.port
+
+variable {mem}
+
+private theorem suits_of_checked {c : Cfg} {req : BindRequest} (checked : BindChecked c req none) : BindSuits c req := by
+  cases checked with
+  | valid held remote =>
+    refine ⟨fun ra rp at_ zero => ?_, fun a at_ => held _ (by simp [bindOf, at_]), fun a ra rp address at_ => ?_⟩
+    · have := (remote (toAddress ra) rp.val (by simp [bindOf, remoteOf, at_])).1
+      rw [zero] at this
+      exact absurd this (by decide)
+    · exact (remote (toAddress ra) rp.val (by simp [bindOf, remoteOf, at_])).2.2 _ (by simp [bindOf, address])
+
+private theorem refused_of_checked {c : Cfg} {rows : R} {at_ : Usize} {req : BindRequest} {why : BindRefusal}
+    (checked : BindChecked c req (some why)) : BindRefusedFor mem c rows at_ req why := by
+  rcases req with ⟨address, port, remote⟩
+  cases checked with
+  | portZero zero =>
+    rcases remote with _ | ⟨ra, rp⟩ <;> simp only [bindOf, remoteOf, Option.map_none, Option.map_some, reduceCtorEq,
+      Option.some.injEq, Prod.mk.injEq] at zero
+    obtain rfl : rp = 0#u16 := UScalar.eq_of_val_eq zero.2
+    exact .portZero rfl
+  | notLocal nonzero named foreign =>
+    rcases address with _ | a <;> simp only [bindOf, Option.map_none, Option.map_some, reduceCtorEq,
+      Option.some.injEq] at named
+    subst named
+    exact .notLocal (fun ra rp at_ zero => nonzero (toAddress ra) (by simp_all [bindOf, remoteOf])) rfl foreign
+  | familyMismatch named held far positive differ =>
+    rcases address with _ | a <;> simp only [bindOf, Option.map_none, Option.map_some, reduceCtorEq,
+      Option.some.injEq] at named
+    rcases remote with _ | ⟨ra, rp⟩ <;> simp only [bindOf, remoteOf, Option.map_none, Option.map_some, reduceCtorEq,
+      Option.some.injEq, Prod.mk.injEq] at far
+    obtain ⟨rfl, rfl⟩ := far
+    subst named
+    exact .familyMismatch rfl held rfl (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) differ
+
+/-- No two reasons hold at once. -/
+private theorem BindRefusedFor.unique {c : Cfg} {rows : R} {at_ : Usize} {req : BindRequest} {why other : BindRefusal}
+    (first : BindRefusedFor mem c rows at_ req why) (second : BindRefusedFor mem c rows at_ req other) :
+    why = other := by
+  cases first <;> cases second <;> first | rfl | (exfalso; grind [BindSuits])
+
+/-- A bind that was taken had no reason to be refused. -/
+private theorem BindTaken.not_refused {c : Cfg} {rows : R} {at_ : Usize} {req : BindRequest} {port : ReceivePort}
+    {why : BindRefusal} (taken : BindTaken mem c rows at_ req port) : ¬ BindRefusedFor mem c rows at_ req why := by
+  obtain ⟨suits, free, nonzero, named, drawn, address, remote, apart⟩ := taken
+  intro refused
+  cases refused <;> grind [BindSuits]
+
+/-- A write of a port that is not zero into a socket that is there is taken. -/
+private theorem written {s next : Udp X M P R AD} {at_ : Usize} {req : BindRequest} {outcome : BindOutcome}
+    {sock : Socket M P} (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (nonzero : req.port ≠ 0#u16)
+    (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock))
+    (write : BindRowRun mem s at_ req outcome next) :
+    outcome = .Bound { address := req.address, port := req.port, remote := req.remote } := by
+  cases write with
+  | missing gone =>
+    obtain ⟨_, _, seen⟩ := rows.law.agree s.rows at_
+    cases Library.ok_inj (seen.row.symm.trans row)
+    cases (Library.ok_pair_inj (seen.row_mut.symm.trans gone)).1
+  | wrote _ bind _ =>
+    exact (Library.ok_pair_inj (bind.symm.trans (socket_bind_bound _ _ _ _ _ req nonzero))).1
+
+/-- What a run of `bind_at` answers has its condition. -/
+private theorem answered {c : Cfg} {n : Usize} {s next : Udp X M P R AD} {q : Run} {ups : List Up'}
+    (sim : Sim mem c s q ups n) (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (cfg : CfgOk c)
+    {at_ : Usize} {req : BindRequest} {outcome : BindOutcome} (run : BindAtRun mem s at_ req outcome next) :
+    match outcome with
+    | .Refused why => BindRefusedFor mem c s.rows at_ req why
+    | .Bound port => BindTaken mem c s.rows at_ req port := by
+  have reads : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i =>
+    let ⟨o, _, seen⟩ := rows.law.agree s.rows i; ⟨o, seen.row⟩
+  have inside : ∀ {ask : BindRequest} {j : Usize},
+      Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows ask j → j.val < n.val := by
+    rintro ask j ⟨_, read, _⟩
+    by_contra past
+    cases Library.ok_inj (read.symm.trans (rows.past s.rows n j sim.count (Nat.le_of_not_lt past)))
+  obtain ⟨told, invalid, checked⟩ :=
+    bind_invalid_spec mem cfg sim.config.source4 sim.config.source6 sim.config.addresses req
+  cases run with
+  | invalid refused =>
+    cases Library.ok_inj (invalid.symm.trans refused)
+    exact refused_of_checked checked
+  | missing valid row =>
+    cases Library.ok_inj (invalid.symm.trans valid)
+    refine .tableFull (suits_of_checked checked) ?_
+    rintro ⟨_, there, _⟩
+    cases Library.ok_inj (row.symm.trans there)
+  | occupied valid row bound =>
+    cases Library.ok_inj (invalid.symm.trans valid)
+    refine .tableFull (suits_of_checked checked) ?_
+    rintro ⟨_, there, free⟩
+    cases Library.ok_inj (row.symm.trans there)
+    exact bound free
+  | noPort valid row free zero draw select =>
+    cases Library.ok_inj (invalid.symm.trans valid)
+    exact .noEphemeralPort (suits_of_checked checked) ⟨_, row, free⟩ zero
+      (select_ephemeral_none mem (drew_port_sim mem sim) reads select)
+  | drawn valid row free zero draw select write =>
+    cases Library.ok_inj (invalid.symm.trans valid)
+    obtain ⟨_, again, _, chosen⟩ := select_ephemeral_spec mem (drew_port_sim mem sim) reads req _
+    cases Library.ok_inj (again.symm.trans select)
+    obtain ⟨range, nonzero, apart⟩ := chosen _ rfl
+    obtain rfl := written (s := drewPort s) (req := { req with port := _ }) rows nonzero row write
+    exact { suits := suits_of_checked checked, free := ⟨_, row, free⟩, nonzero, named := fun named => absurd zero named
+            drawn := fun _ => range, address := rfl, remote := rfl
+            apart := fun ⟨j, clash⟩ => apart j (inside clash) clash }
+  | inUse valid row free named overlap =>
+    cases Library.ok_inj (invalid.symm.trans valid)
+    obtain ⟨_, again, clash⟩ := port_overlaps_spec mem s req n sim.count reads
+    cases Library.ok_inj (again.symm.trans overlap)
+    obtain ⟨j, _, clash⟩ := clash.1 rfl
+    exact .inUse (suits_of_checked checked) ⟨_, row, free⟩ named ⟨j, clash⟩
+  | named valid row free named apart write =>
+    cases Library.ok_inj (invalid.symm.trans valid)
+    obtain ⟨_, again, clash⟩ := port_overlaps_spec mem s req n sim.count reads
+    cases Library.ok_inj (again.symm.trans apart)
+    obtain rfl := written rows named row write
+    exact { suits := suits_of_checked checked, free := ⟨_, row, free⟩, nonzero := named, named := fun _ => rfl
+            drawn := fun zero => absurd zero named, address := rfl, remote := rfl
+            apart := fun ⟨j, held⟩ => by cases clash.2 ⟨j, inside held, held⟩ }
+
+/-- **What a bind answers.** On a host the rules follow, a bind of the socket at `at_` is refused for a reason exactly
+when that reason's condition holds, and else it answers a receive port as `BindTaken` says. -/
+theorem udp_bind_answers {c : Cfg} {facts : Facts} {n : Usize} {s next : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (cfg : CfgOk c)
+    {at_ : Usize} {req : BindRequest} {outcome : BindOutcome} (ran : Udp.bind_at mem s at_ req = ok (outcome, next)) :
+    (∀ why, outcome = .Refused why ↔ BindRefusedFor mem c s.rows at_ req why) ∧
+      ∀ port, outcome = .Bound port → BindTaken mem c s.rows at_ req port := by
+  have answer := answered related.sim rows cfg ((bind_at_effect mem _ _ _ _ _).mp ran)
+  cases outcome with
+  | Refused _ =>
+    refine ⟨fun why => ⟨fun told => ?_, fun holds => ?_⟩, fun _ told => by cases told⟩
+    · cases told; exact answer
+    · rw [BindRefusedFor.unique answer holds]
+  | Bound port =>
+    refine ⟨fun why => ⟨fun told => (by cases told), fun holds => absurd holds answer.not_refused⟩, fun _ told => ?_⟩
+    cases told; exact answer
+
+#print axioms udp_bind_answers
+
+end UdpLayerTop
