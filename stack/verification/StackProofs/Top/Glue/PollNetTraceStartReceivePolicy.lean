@@ -1,3 +1,4 @@
+import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
@@ -34,6 +35,26 @@ theorem initial_iface_receive_policy {R MB : Usize} {D : Type}
     omega
   · rw [ipClock]
     exact Nat.zero_le _
+
+/-- Link's clock starts at the interface's. -/
+theorem link_now_of_made {R MB : Usize} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {dev dev' : D} {now : time.Instant} {fresh : iface.InterfaceOf R MB}
+    (initial : InitialIfaceFacts driver address sources dev now fresh dev') :
+    fresh.stack.link.now.val = fresh.stack.last_now.val := by
+  obtain ⟨_, medium, linkAddr, _, arenas, link, _, _, _, _, _, _, newLink, advanced, _⟩ := initial.readback
+  have linkClock : link.now = 0#u64 := by
+    match LinkEffect.link_new_to_run StackEffect.Tx.linkMem fictionet_layer_link.memory.Config.DEFAULT
+        arenas medium linkAddr sources fresh.cx.device_ip_mtu (some link) newLink with
+    | .created (fields := fields) .. => exact fields.nowEq
+  have few : fresh.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := initial.ifaceInvariants.lastNowLeMax
+  rw [StackTime.max_instant_ms_eq] at few
+  change _ ≤ 9223372036854775 at few
+  have most := U64.max_eq
+  rw [advanced]
+  change (LinkEffect.advancedNow link.now fresh.stack.last_now).val = fresh.stack.last_now.val
+  rw [LinkEffect.advancedNow_val, linkClock]
+  change max (min _ _) 0 = _
+  omega
 
 /-- Applying the builder's receive-limit setter keeps the literal interface and clocks after
 restoring the constructor's default limit in the comparison interface. -/

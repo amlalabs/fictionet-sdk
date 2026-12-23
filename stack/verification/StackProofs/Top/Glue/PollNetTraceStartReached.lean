@@ -29,8 +29,8 @@ theorem udp_new_no_report {UM U P Rows Addr : Type} {mem : fictionet_layer_udp.m
 
 /-- A fresh socket set has no datagram and no lookup on record, and no source check made. -/
 theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state) :
-    Nonempty (PublicUdpStart p state.sockets) := by
-  obtain ⟨cfg, capacity, facts, run, layer, _, occupied, cold, checks⟩ :=
+    Nonempty (PublicUdpStart start) := by
+  obtain ⟨cfg, capacity, facts, run, layer, made, _, occupied, cold, checks⟩ :=
     initial_socket_set_udp_history p.storage.udpLayer.rows p.storage.udpEntries start.udpNew start.socketsNew
   let history : PublicSourceHistory := ⟨[], [], [], none, fun _ => .none⟩
   have owing : ColdWildcardManyOwingState p.udp.fictionet_layer_udpmemoryMemoryInst cfg facts capacity
@@ -56,7 +56,7 @@ theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state)
   have rows : history.OnRows p.udp cfg facts capacity state.sockets :=
     ⟨(fun _ _ waits => nomatch waits), run, [], source⟩
   exact ⟨
-    { udpCfg := cfg, udpFacts := facts, udpLayer := layer, udpRows := capacity, history
+    { udpCfg := cfg, udpFacts := facts, udpLayer := layer, made, udpRows := capacity, history
       rows := occupied.rowCount, log := rfl, ordinary := rfl
       reached := by
         intro m cfgEq factsEq rowsEq historyEq accepted ended

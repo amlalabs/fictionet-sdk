@@ -111,6 +111,86 @@ def configuredLinkRelForMedium
   | .Ip => BareIpConfigRel cfg
   | .Ethernet => if 1280 ≤ deviceMtu.val then LinkConfigRel cfg else DisabledV6EthConfigRel cfg
 
+/-- Link's configuration `cfg` is the one `InterfaceOf::new` makes it with: the medium and the station it picks for the
+device's answer and the hardware address, the secrets given, Link's default settings, and the device's IP MTU. -/
+def LinkMadeWith {D : Type} (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
+    (sources : fictionet_layer_link.Sources) (dev : D) (medium : fictionet_layer_link.Medium) (mtu : U32)
+    (cfg : _root_.Link.Calls.Config) : Prop :=
+  let config := fictionet_layer_link.memory.Config.DEFAULT
+  ∃ caps mac deviceMtu arenas,
+    driver.capabilities dev = ok caps ∧
+    iface.link_of caps address = ok (medium, mac, deviceMtu) ∧
+    fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
+      ok arenas ∧
+    cfg = _root_.Link.Calls.linkLayerConfig mac sources.nd (isIpMediumBool medium)
+      fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
+      config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
+      (_root_.Link.Calls.linkRouterPlaces
+        linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+      mtu
+
+/-- The evolving Link bundle of the interface `InterfaceOf::new` made, for its medium and on the configuration it was
+made with, and Link's silent advance to the start time. -/
+theorem made_link_pack_of_iface_new
+    {R MB : Usize} {D : Type} {driver : device.Device D}
+    {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    ∃ (cfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
+      (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
+      LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
+      cfg.deviceMtu = s.cx.device_ip_mtu.val ∧
+      s.stack.link = LinkEffect.advancedLink link s.stack.last_now ∧
+      (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
+      pack.r₁ = linkConfigRfc cfg ∧
+      pack.Rel₁ = configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ∧
+      ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events := by
+  have ifaceFacts := iface_new_initial_facts driver address sources ports dev dev' now s constructed
+  obtain ⟨caps, medium, linkAddr, _, arenas, link, _, _, _, capable, ⟨deviceMtu, linked⟩, arrays, linkNew, linkEq,
+      linkZero, _⟩ :=
+    ifaceFacts.readback
+  let config := fictionet_layer_link.memory.Config.DEFAULT
+  let cfg (bare : Bool) := _root_.Link.Calls.linkLayerConfig linkAddr sources.nd bare
+    fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
+    config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
+    (_root_.Link.Calls.linkRouterPlaces
+      linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+    s.cx.device_ip_mtu
+  have actualMedium : s.stack.link.medium = medium := by
+    rw [linkEq]
+    match LinkEffect.link_new_to_run linkMem config arenas medium linkAddr sources
+      s.cx.device_ip_mtu (some link) linkNew with
+    | .created (fields := fields) .. => exact fields.mediumEq
+  have madeWith : LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu
+      (cfg (isIpMediumBool medium)) := by
+    rw [actualMedium]
+    exact ⟨caps, linkAddr, deviceMtu, arenas, capable, linked, arrays, rfl⟩
+  cases medium with
+  | Ip =>
+    obtain ⟨pack, form, related, advance⟩ :=
+      bareIpConfigBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link linkNew
+    refine ⟨cfg true, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
+    · simpa only [actualMedium, configuredLinkRelForMedium] using related
+    · rw [form, related]
+      exact advance s.stack.last_now
+  | Ethernet =>
+    by_cases supportsV6 : 1280 ≤ s.cx.device_ip_mtu.val
+    · obtain ⟨pack, form, related, advance⟩ :=
+        linkConfigBundlePack_of_new config arenas .Ethernet linkAddr sources
+          s.cx.device_ip_mtu link rfl supportsV6 linkNew
+      refine ⟨cfg false, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
+      · simpa only [actualMedium, configuredLinkRelForMedium, supportsV6, ↓reduceIte] using related
+      · rw [form, related]
+        exact advance s.stack.last_now
+    · obtain ⟨pack, form, related, advance⟩ :=
+        disabledV6EthConfigBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link
+          (Nat.lt_of_not_ge supportsV6) linkNew
+      refine ⟨cfg false, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
+      · simpa only [actualMedium, configuredLinkRelForMedium, supportsV6, ↓reduceIte] using related
+      · rw [form, related]
+        exact advance s.stack.last_now
+
 /-- Read the actual Link constructor and initial clock advance from
 `InterfaceOf.new` and supply the evolving bundle for its native medium. -/
 theorem configuredLinkBundlePack_of_iface_new
@@ -126,46 +206,9 @@ theorem configuredLinkBundlePack_of_iface_new
       (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
       pack.r₁ = linkConfigRfc cfg ∧
       pack.Rel₁ = configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ∧
-      ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events := by
-  have ifaceFacts := iface_new_initial_facts driver address sources ports dev dev' now s constructed
-  obtain ⟨_, medium, linkAddr, _, arenas, link, _, _, _, _, _, _, linkNew, linkEq, linkZero, _⟩ :=
-    ifaceFacts.readback
-  let config := fictionet_layer_link.memory.Config.DEFAULT
-  let cfg (bare : Bool) := _root_.Link.Calls.linkLayerConfig linkAddr sources.nd bare
-    fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
-    config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
-    (_root_.Link.Calls.linkRouterPlaces
-      linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-    s.cx.device_ip_mtu
-  have actualMedium : s.stack.link.medium = medium := by
-    rw [linkEq]
-    match LinkEffect.link_new_to_run linkMem config arenas medium linkAddr sources
-      s.cx.device_ip_mtu (some link) linkNew with
-    | .created (fields := fields) .. => exact fields.mediumEq
-  cases medium with
-  | Ip =>
-    obtain ⟨pack, form, related, advance⟩ :=
-      bareIpConfigBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link linkNew
-    refine ⟨cfg true, link, pack, rfl, linkEq, linkZero, form, ?_, ?_⟩
-    · simpa only [actualMedium, configuredLinkRelForMedium] using related
-    · rw [form, related]
-      exact advance s.stack.last_now
-  | Ethernet =>
-    by_cases supportsV6 : 1280 ≤ s.cx.device_ip_mtu.val
-    · obtain ⟨pack, form, related, advance⟩ :=
-        linkConfigBundlePack_of_new config arenas .Ethernet linkAddr sources
-          s.cx.device_ip_mtu link rfl supportsV6 linkNew
-      refine ⟨cfg false, link, pack, rfl, linkEq, linkZero, form, ?_, ?_⟩
-      · simpa only [actualMedium, configuredLinkRelForMedium, supportsV6, ↓reduceIte] using related
-      · rw [form, related]
-        exact advance s.stack.last_now
-    · obtain ⟨pack, form, related, advance⟩ :=
-        disabledV6EthConfigBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link
-          (Nat.lt_of_not_ge supportsV6) linkNew
-      refine ⟨cfg false, link, pack, rfl, linkEq, linkZero, form, ?_, ?_⟩
-      · simpa only [actualMedium, configuredLinkRelForMedium, supportsV6, ↓reduceIte] using related
-      · rw [form, related]
-        exact advance s.stack.last_now
+      ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events :=
+  let ⟨cfg, link, pack, _, rest⟩ := made_link_pack_of_iface_new constructed
+  ⟨cfg, link, pack, rest⟩
 
 #print axioms bareIpConfigBundlePack_of_new
 #print axioms disabledV6EthConfigBundlePack_of_new

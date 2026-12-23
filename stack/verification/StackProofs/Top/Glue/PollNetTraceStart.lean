@@ -1,5 +1,8 @@
+import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
+import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollNetTraceReached
 import TcpLayer.Lemmas.Start.KeyedStart
+import UdpLayer.Top.NewFacts
 
 /-! # Where a public trace starts
 
@@ -46,20 +49,43 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   socketsNew : sockets.SocketSet.new p.tcp p.udp id (tcpHost, tcpEntries) (udp, udpEntries) caps =
     ok (.Ok state.sockets)
 
+/-- What Link's log shows at the start: its clock went to the time the network was made at, and nothing went in or out. -/
+structure LinkStart {p : PublicProfile} (m : PublicModel p) (startMs : U64) : Prop where
+  below : m.linkLog.flatMap m.base.link.r₁.below = []
+  above : m.linkLog.flatMap m.base.link.r₁.above = []
+  up : m.linkLog.flatMap m.base.link.r₁.up = []
+  down : m.linkLog.flatMap m.base.link.r₁.down = []
+  latest : m.base.link.r₁.latest m.linkLog = startMs.val
+
 /-- The model of a fresh network: the settings it was made with, and nothing on record. -/
 structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (start : PublicNetStart p state)
     (m : PublicModel p) : Prop where
   mtu : m.base.mtu = state.ifaceState.cx.device_ip_mtu
+  /-- The device's IP MTU, or the most the arenas take. -/
+  usedMtu : ∃ caps, p.driver.capabilities start.device = ok caps ∧
+    m.base.mtu.val = StackGlue.Poll.usedMtu p.R p.MB caps start.address
+  /-- The clock and the receive limit are the ones asked for. -/
+  now : state.ifaceState.now = start.now
+  receiveLimit : state.ifaceState.stack.link.receive_limit = start.receiveLimit
   medium : m.base.medium = state.ifaceState.stack.link.medium
   tcpCfg : m.base.tcpCfg = start.tcpCfg
   tcpKey : m.base.tcpKey = start.tcpKey
   cookieKey : m.base.cookieKey = start.cookieKey
   udpRows : (udpRowsOf p.udp).count state.sockets.udp.udp.rows = ok m.base.udpRows
+  /-- Link, IP and UDP as the constructors were asked for them. -/
+  linkCfg : LinkMadeWith p.driver start.address start.linkSources start.device m.base.medium m.base.mtu m.base.linkCfg
+  ipCfg : ∃ caps mtu, p.driver.capabilities start.device = ok caps ∧ mtu.val = m.base.mtu.val ∧
+    m.base.ipCfg = initStackIpConfig mtu caps.loopback
+  udpMade : UdpLayerTop.UdpNewMade p.udp.fictionet_layer_udpmemoryMemoryInst start.udpCfg start.udpHost
+    start.udpArenas state.sockets.udp.udp m.base.udpCfg m.base.udpFacts
+  linkStart : LinkStart m state.ifaceState.stack.last_now
   link : m.linkEvents = []
   ipLog : m.ipLog = []
   ip : m.ipEvents = []
+  tcpLog : m.tcpLog = []
   tcp : m.tcpEvents = []
   udp : m.udp.log = []
+  udpOrdinary : m.udp.ordinary = []
   accepted : m.accepted = []
   ended : m.ended = []
   /-- IP as the constructor made it. -/

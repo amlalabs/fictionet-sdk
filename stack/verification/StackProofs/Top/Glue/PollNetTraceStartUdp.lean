@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancyBridge
 import StackProofs.Top.Glue.PollUdpRetainedBundleState
+import UdpLayer.Top.NewConfig
 
 /-! The initial UDP history and the actual populated and free rows. -/
 
@@ -30,7 +31,8 @@ theorem initial_socket_set_udp_history
     (newSockets : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpHost, udpEntries) caps =
       ok (.Ok ss)) :
     ∃ c capacity facts run,
-      LayerFactsOf c facts ∧ ss.udp.count = 0#usize ∧ UdpSocketOccupiedTable udp ss.udp capacity ∧
+      LayerFactsOf c facts ∧ UdpNewMade Mem cfg host arenas ss.udp.udp c facts ∧
+      ss.udp.count = 0#usize ∧ UdpSocketOccupiedTable udp ss.udp capacity ∧
       RetainedUdpBundleState Mem c facts capacity ss.udp.udp [] [] run [] ∧
       ∀ i sock, (udpRowsOf udp).row ss.udp.udp.rows i = ok (some sock) →
         sock.checked4 = .Unchecked ∧ sock.checked6 = .Unchecked ∧ sock.bootstrap = .Off ∧ sock.tx.len = 0#usize := by
@@ -38,15 +40,15 @@ theorem initial_socket_set_udp_history
   have returnedUdp : Udp.new Mem cfg host arenas = ok (some ss.udp.udp) := by
     rw [fields.udpLayerEq]
     exact newUdp
-  obtain ⟨c, n, facts, _, modelFacts, _, _, run, tagged, cold⟩ :=
+  obtain ⟨c, n, facts, madeFacts, modelFacts, _, slots, run, tagged, cold⟩ :=
     retainedUdpBundleRel_of_new Mem rows cfg host arenas ss.udp.udp returnedUdp
-  have tagsEmpty : tagged = [] := by
+  obtain ⟨asMade, tagsEmpty⟩ : run.live = none ∧ tagged = [] := by
     have history := cold.run
     generalize equation : ([] : List RetainedUdpEvent) = trace at history
     cases history with
     | nil initial =>
       have pending : run.res.pending = [] := by rw [initial.2]
-      exact List.eq_nil_of_map_eq_nil (cold.body.queueMap.trans pending)
+      exact ⟨by rw [initial.2], List.eq_nil_of_map_eq_nil (cold.body.queueMap.trans pending)⟩
     | snoc _ _ =>
       exact (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _) equation.symm).elim
   subst tagged
@@ -56,7 +58,11 @@ theorem initial_socket_set_udp_history
   obtain ⟨_, _, _, _, resetCount, count, reset⟩ := udp_new_initial_rows rows returnedUdp
   have sameResetCount := Library.ok_inj (count.symm.trans cold.body.count)
   subst resetCount
-  refine ⟨c, n, facts, run, modelFacts, fields.udpCount, occupied, cold, ?_⟩
+  have body := cold.body
+  rw [asMade] at body
+  have made := (udp_new_made_of_config Mem returnedUdp madeFacts modelFacts slots body.config body.ephemeral.1
+    body.bootstrapMode).2
+  refine ⟨c, n, facts, run, modelFacts, made, fields.udpCount, occupied, cold, ?_⟩
   intro i sock read
   by_cases inside : i.val < n.val
   · obtain ⟨_, _, rfl⟩ := reset i sock inside read

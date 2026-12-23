@@ -22,36 +22,52 @@ variable {p : PublicProfile}
 
 /-- What the fresh socket set gives UDP: an empty history, with nothing accepted, that
 holds in every model with these UDP settings. -/
-structure PublicUdpStart (p : PublicProfile) (sockets : p.Sockets) where
+structure PublicUdpStart {state : p.State} (start : PublicNetStart p state) where
   udpCfg : UdpLayerSim.Cfg
   udpFacts : Udp.Host.Facts
   udpLayer : LayerFactsOf udpCfg udpFacts
+  made : UdpNewMade p.udp.fictionet_layer_udpmemoryMemoryInst start.udpCfg start.udpHost start.udpArenas
+    state.sockets.udp.udp udpCfg udpFacts
   udpRows : Usize
   history : PublicSourceHistory
-  rows : (udpRowsOf p.udp).count sockets.udp.udp.rows = ok udpRows
+  rows : (udpRowsOf p.udp).count state.sockets.udp.udp.rows = ok udpRows
   log : history.log = []
   ordinary : history.ordinary = []
   reached : ∀ m : PublicModel p, m.base.udpCfg = udpCfg → m.base.udpFacts = udpFacts →
     m.base.udpRows = udpRows → m.udp = history → m.accepted = [] → m.ended = [] →
-    PublicUdpReached p sockets m
+    PublicUdpReached p state.sockets m
+
+/-- IP at its start, on the MTU the interface has and the device's own answer to whether it is a loopback. -/
+theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
+    {address : Option (Std.Array U8 6#usize)} {sources : fictionet_layer_link.Sources}
+    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (made : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    ∃ caps mtu ipStart, driver.capabilities dev = ok caps ∧ s.cx.device_ip_mtu.val = mtu.val ∧
+      IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback) [] [] [] publicInitialSix ipStart s.stack.ip [] [] := by
+  obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, live⟩ :=
+    ipNativeUnifiedRel_start_of_iface_new driver address sources ports dev dev' now s made
+  obtain ⟨caps, _, _, _, _, _, _, _, _, capable, _, _, _, _, _, _, _, _, _, _, _, _, given, _⟩ :=
+    (iface_new_initial_facts driver address sources ports dev dev' now s made).readback
+  obtain rfl : loopback = caps.loopback := by
+    obtain ⟨c, _, _, _, _, st, atStart⟩ := live
+    have read : c.loopback = loopback := by
+      rw [atStart.cfgBase]
+      rfl
+    rw [← read, ← atStart.inv.shadowRouted.cfgEq]
+    exact congrArg fictionet_layer_ip.Config.loopback given
+  exact ⟨caps, mtu, _, capable, mtuEq, live⟩
 
 /-- Every successful construction is a reached state, given UDP's part. -/
 theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStart p state)
-    (udp : PublicUdpStart p state.sockets) :
+    (udp : PublicUdpStart start) :
     ∃ m, p.InitialModel start m ∧ PublicReached p state m := by
-  obtain ⟨_, unlimited, ready, facts⟩ := new_iface_with_receive_policy start.ifaceNew start.limited
+  obtain ⟨limit, unlimited, ready, facts⟩ := new_iface_with_receive_policy start.ifaceNew start.limited
   have whole : state.ifaceState = { start.fresh with stack := state.ifaceState.stack } := start.iface
   have fresh : unlimitedStack state.ifaceState.stack = start.fresh.stack :=
     congrArg iface.InterfaceOf.stack unlimited
-  obtain ⟨linkCfg, link, pack, linkMtu, linkEq, _, form, related, events, silent⟩ :=
-    configuredLinkBundlePack_of_iface_new start.ifaceNew
-  obtain ⟨mtu, loopback, ipStart, mtuEq, ipLive⟩ : ∃ (mtu : Usize) (loopback : Bool) (ipStart : Whole.State → Prop),
-      start.fresh.cx.device_ip_mtu.val = mtu.val ∧ IpNativeUnifiedRel (initStackIpConfig mtu loopback) [] [] []
-        publicInitialSix ipStart start.fresh.stack.ip [] [] := by
-    obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, live⟩ :=
-      ipNativeUnifiedRel_start_of_iface_new p.driver start.address start.linkSources start.ports start.device
-        state.dev start.now start.fresh start.ifaceNew
-    exact ⟨mtu, loopback, _, mtuEq, live⟩
+  obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent⟩ :=
+    made_link_pack_of_iface_new start.ifaceNew
+  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive⟩ := made_ip_of_iface_new start.ifaceNew
   have linkLive : pack.Rel₁ start.fresh.stack.link events [] := by rw [linkEq]; exact silent.rel
   have linkKept := pack.m₁.kept linkLive
   obtain ⟨_, _, _, _, _, _, ipAt⟩ := ipLive
@@ -62,7 +78,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
   let base : PublicBase p :=
     { mtu := start.fresh.cx.device_ip_mtu, medium := start.fresh.stack.link.medium, freshLink := link
       linkCfg, linkMtu, link := pack, linkRfc := form, linkRel := related
-      ipCfg := initStackIpConfig mtu loopback, ipMtu := mtuEq.symm, ipStart
+      ipCfg := initStackIpConfig mtu caps.loopback, ipMtu := mtuEq.symm, ipStart
       tcpCfg := start.tcpCfg, tcpKey := start.tcpKey, cookieKey := start.cookieKey
       udpCfg := udp.udpCfg, udpFacts := udp.udpFacts, udpLayer := udp.udpLayer, udpRows := udp.udpRows }
   let m : PublicModel p :=
@@ -87,10 +103,19 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     have read := congrArg (fun s : Stack p.R p.MB => s.link.medium) fresh
     exact read
   have valid := iface_new_udpSourcesValid start.ifaceNew
+  obtain ⟨caps', capable', _, _, _, used⟩ := interface_new_some start.ifaceNew
   refine ⟨m, ?_, ?_⟩
   · exact
-      { mtu := by rw [cxEq], medium := mediumEq.symm, tcpCfg := rfl, tcpKey := rfl, cookieKey := rfl
-        udpRows := udp.rows, link := rfl, ipLog := rfl, ip := rfl, tcp := rfl, udp := udp.log
+      { mtu := by rw [cxEq], usedMtu := ⟨caps', capable', used⟩
+        now := nowEq.trans facts.nowEq, receiveLimit := limit, medium := mediumEq.symm, tcpCfg := rfl, tcpKey := rfl, cookieKey := rfl
+        udpRows := udp.rows
+        linkCfg := linkMade, ipCfg := ⟨caps, mtu, capable, mtuEq.symm, rfl⟩, udpMade := udp.made
+        linkStart :=
+          { below := silent.below, above := silent.above, up := silent.up, down := silent.down
+            latest := by
+              rw [clockEq]
+              exact silent.latest.trans (by rw [← linkEq]; exact link_now_of_made facts) }
+        link := rfl, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log, udpOrdinary := udp.ordinary
         accepted := rfl, ended := rfl, owed := by rw [ipEq] }
   · refine ⟨?_, tcpLive, udpReached, ?_, ?_⟩
     · exact

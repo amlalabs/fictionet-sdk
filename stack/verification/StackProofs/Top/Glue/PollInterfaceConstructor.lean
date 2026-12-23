@@ -58,6 +58,18 @@ theorem link_of_answers (caps : device.DeviceCapabilities) (address : Option (Ar
     rfl
   all_goals exact ⟨_, _, _, rfl, rfl, by simp [LinkEffect.isInvalidEthAddress]⟩
 
+/-- The medium and the station `link_of` picks: Ethernet with the address given, or bare IP and no station when the
+device is no Ethernet or no address was given. -/
+theorem link_of_picks {caps : device.DeviceCapabilities} {address : Option (Array U8 6#usize)}
+    {medium : fictionet_layer_link.Medium} {mac : Array U8 6#usize} {mtu : Usize}
+    (run : iface.link_of caps address = ok (medium, mac, mtu)) :
+    medium = (match caps.medium, address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) ∧
+      mac = (match caps.medium, address with | .Ethernet, some a => a | _, _ => Array.repeat 6#usize 0#u8) := by
+  unfold iface.link_of at run
+  cases on : caps.medium <;> cases address <;>
+    simp only [on, lift, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run <;>
+    exact ⟨run.1.symm, run.2.1.symm⟩
+
 /-- `InterfaceOf::new` always answers and leaves the device as it was. It makes an interface exactly when the
 device, the hardware address and the arenas suit each other, whatever the starting time; the interface starts at
 that time, at the device's IP MTU up to what the arenas take. -/
