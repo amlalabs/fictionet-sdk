@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.congestion_cubic_on_loss
+public import FictionetLayerTcp.Groups.congestion_cut_once
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.arrive_Conn_init_recovery_budget
@@ -128,7 +129,11 @@ def arrive.Conn.enter_sack_recovery
                 congestion.cubic_on_loss
                   { self.incarnation.congestion with recovery := r }
                   self1.incarnation.cc.cubic data_flight
-              ok (c2, ({ cubic := cb } : conn.Cc))
+              let c3 ←
+                congestion.cut_once self1.incarnation.cc.cubic cb
+                  self.incarnation.congestion.cwnd (self.incarnation.send.una <
+                  self1.incarnation.ecn.reduced_until)
+              ok (c2, ({ cubic := c3 } : conn.Cc))
           let c2 ←
             if ece_block
             then

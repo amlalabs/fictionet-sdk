@@ -7,6 +7,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_ep_round_check
 public import FictionetLayerTcpCounted.arrive_Conn_init_recovery_budget
 public import FictionetLayerTcpCounted.arrive_Conn_sack_recovery
 public import FictionetLayerTcpCounted.congestion_cubic_duplicate_ack
+public import FictionetLayerTcpCounted.congestion_cut_once
 public import FictionetLayerTcpCounted.congestion_duplicate_ack
 public import FictionetLayerTcpCounted.congestion_flight
 public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
@@ -140,7 +141,11 @@ def arrive.Conn.duplicate
             { self1.incarnation.congestion with recovery := r1 }
             self1.incarnation.cc.cubic loss_flight self1.incarnation.send.una
             self1.incarnation.send.max
-        _root_.Counted.C.pure (c2, ({ cubic := cb } : conn.Cc), r2)
+        let c3 ←
+          congestion.cut_once self1.incarnation.cc.cubic cb
+            self1.incarnation.congestion.cwnd (self1.incarnation.send.una <
+            self1.incarnation.ecn.reduced_until)
+        _root_.Counted.C.pure (c2, ({ cubic := c3 } : conn.Cc), r2)
     let c2 ←
       if ece_block
       then
@@ -407,6 +412,7 @@ theorem arrive.Conn.duplicate.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.congestion.duplicate_ack.up
   have := @fictionet_layer_tcp.Counted.congestion.cubic_duplicate_ack.up
+  have := @fictionet_layer_tcp.Counted.congestion.cut_once.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_limited_credit.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.up
@@ -431,6 +437,7 @@ theorem arrive.Conn.duplicate.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.congestion.duplicate_ack.down
   have := @fictionet_layer_tcp.Counted.congestion.cubic_duplicate_ack.down
+  have := @fictionet_layer_tcp.Counted.congestion.cut_once.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_limited_credit.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.down

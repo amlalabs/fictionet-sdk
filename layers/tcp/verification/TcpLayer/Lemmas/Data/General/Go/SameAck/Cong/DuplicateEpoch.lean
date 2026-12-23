@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.DuplicateSteps
+import TcpLayer.Lemmas.Close.Arrive.CcSpec.DuplicateCases
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -419,148 +421,46 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
             c.send_cold.largest_flight_segment.val) / 2) 1) ∧
       (d.cc.cubic.epoch_active = false ∨ (c.settings.algorithm = .Reno ∧ d.cc.cubic = c.cc.cubic)) := by
   have notFast : c.incarnation.congestion.recovery ≠ .Fast := hguard.1
-  have recoveryCase :
-      (match c.incarnation.congestion.recovery with
-       | .None => ok (congestion.Recovery.None, false)
-       | .Fast => ok (congestion.Recovery.Fast, true)
-       | .Timeout => ok (congestion.Recovery.Timeout, false)) =
-        ok (c.incarnation.congestion.recovery, false) := by
-    cases hc : c.incarnation.congestion.recovery
-    · rfl
-    · exact (notFast hc).elim
-    · rfl
-  unfold arrive.Conn.duplicate at h
-  have h := (congrArg (fun x => Std.bind x _) recoveryCase).symm.trans h
-  simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
-  have unchanged :
-      { c with incarnation.congestion.recovery := c.incarnation.congestion.recovery } = c := rfl
-  have skips : ((¬ c.incarnation.has_rx_ack_window) ||
-      (c.incarnation.last_rx_ack_window != window)) = false := by
-    change c.incarnation.has_rx_ack_window = true at hhas
-    change c.incarnation.last_rx_ack_window = window at hlast
-    simp [hhas, hlast]
-  change (if ((¬ c.incarnation.has_rx_ack_window) ||
-      (c.incarnation.last_rx_ack_window != window)) = true then _ else _) = _ at h
-  simp only [skips, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
+  cases TcpEffect.duplicate_to_run iR iM eR eM h with
+  | window_update ep changed =>
+    obtain ⟨_, rfl, -⟩ := ep.writes
+    rcases changed with unheard | differs
+    · exact absurd (hhas.symm.trans unheard) (by decide)
+    · exact absurd hlast differs
+  | @duplicate flight _ cA ccA _ _ _ self3 _ ep _ _ hflight _ cc limited resend tail =>
+  cases ep with
+  | fast fast => exact absurd fast notFast
+  | not_fast =>
   have hflv : flight.val = c.send.max.val - c.send.una.val := by
     rw [TcpEffect.Congestion.flight_eq] at hflight
     obtain ⟨r0, hr0, hr0v⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.max c.send.una
     rw [← ok_inj (hr0.symm.trans hflight)]
     exact hr0v
-  obtain ⟨⟨r, wasFast⟩, hr, h⟩ := bind_ok_inv h
-  obtain ⟨hrec, hwas⟩ := Prod.mk.inj (ok_inj (recoveryCase.symm.trans hr))
-  subst hrec hwas
-  obtain ⟨⟨sc, lossFlight⟩, hsc, h⟩ := bind_ok_inv h
-  have hscv : sc = c.incarnation.send_cold := by
-    split at hsc
-    · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      exact (Prod.mk.inj (ok_inj hsc)).1.symm
-    · exact (Prod.mk.inj (ok_inj hsc)).1.symm
-  subst hscv
   -- the algorithm's step: the third duplicate ACK
-  obtain ⟨⟨cA, ccA, res⟩, hA, h⟩ := bind_ok_inv h
-  have hcg : ({ c.congestion with recovery := c.congestion.recovery } : congestion.Congestion) =
-      c.congestion := rfl
-  have hstep : cA.duplicate_acks.val = 3 ∧ cA.round_end = c.congestion.round_end ∧
-      res = conn.Resend.First ∧ cA.recovery = .Fast := by
-    cases halg : c.settings.algorithm <;> rw [halg] at hA
-    · obtain ⟨⟨c2, r1⟩, h2, hA⟩ := bind_ok_inv hA
-      have h2' : congestion.duplicate_ack c.congestion lossFlight c.send.una c.send.max =
-          ok (c2, r1) := h2
-      have e := ok_inj hA
-      simp only [Prod.mk.injEq] at e
-      obtain ⟨e1, -, e4⟩ := e
-      obtain ⟨c2', r1', hrun, -, -, -, -, -, hfirst, hfa, _⟩ :=
-        TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec c.congestion lossFlight
-          c.send.una c.send.max hmss
-      have hround := duplicate_ack_round h2'
-      rw [hrun] at h2'
-      obtain ⟨h2a, h2b⟩ := Prod.mk.inj (ok_inj h2')
-      have hF : r1' = conn.Resend.First := hfirst.mpr hguard
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · rw [← e1, ← h2a]; exact (hfa hF).2.1
-      · rw [← e1, hround]
-      · rw [← e4, ← h2b]; exact hF
-      · rw [← e1, ← h2a]; exact (hfa hF).1
-    · obtain ⟨⟨c2, cb, r1⟩, h2, hA⟩ := bind_ok_inv hA
-      have h2' : congestion.cubic_duplicate_ack c.congestion c.cc.cubic lossFlight c.send.una
-          c.send.max = ok (c2, cb, r1) := h2
-      have e := ok_inj hA
-      simp only [Prod.mk.injEq] at e
-      obtain ⟨e1, -, e4⟩ := e
-      obtain ⟨c2', cb', r1', hrun, -, -, -, -, -, hfirst, hfa, _⟩ :=
-        TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec c.congestion c.cc.cubic
-          lossFlight c.send.una c.send.max hmss
-      have hround := cubic_duplicate_ack_round h2'
-      rw [hrun] at h2'
-      have e' := ok_inj h2'
-      simp only [Prod.mk.injEq] at e'
-      obtain ⟨h2a, -, h2c⟩ := e'
-      have hF : r1' = conn.Resend.First := hfirst.mpr hguard
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · rw [← e1, ← h2a]; exact (hfa hF).2.1
-      · rw [← e1, hround]
-      · rw [← e4, ← h2c]; exact hF
-      · rw [← e1, ← h2a]; exact (hfa hF).1
-  obtain ⟨hdA, hrA, hres, hfA⟩ := hstep
+  obtain ⟨-, asks, enter, -⟩ := TcpLayerTopCloseArriveCcSpec.duplicate_cc_spec (by exact hmss) cc
+  have first := asks.mpr hguard
+  obtain ⟨entered, third⟩ := enter first
+  have round : cA.round_end = c.congestion.round_end := by
+    cases cc with
+    | reno _ ran => exact duplicate_ack_round ran
+    | cubic _ ran => exact cubic_duplicate_ack_round ran
   have epochStep : ccA.cubic.epoch_active = false ∨
       (c.settings.algorithm = .Reno ∧ ccA.cubic = c.cc.cubic) := by
-    cases algorithm : c.settings.algorithm <;> rw [algorithm] at hA
-    · obtain ⟨⟨_, _⟩, _, hA⟩ := bind_ok_inv hA
-      have eq := ok_inj hA
-      simp only [Prod.mk.injEq] at eq
-      exact Or.inr ⟨rfl, congrArg conn.Cc.cubic eq.2.1.symm⟩
-    · obtain ⟨⟨_, _, _⟩, step, hA⟩ := bind_ok_inv hA
-      have eq := ok_inj hA
-      simp only [Prod.mk.injEq] at eq
-      obtain ⟨updatedEq, ccEq, _⟩ := eq
-      rw [← ccEq]
-      rcases TcpLayerTopDataGeneralGoReactCong.cubic_duplicate_ack_epoch step notFast with stopped | kept
-      · exact Or.inl stopped
-      · exact (notFast (kept.2.2.symm.trans (by rw [updatedEq]; exact hfA))).elim
-  subst hres
+    cases cc with
+    | reno algorithm => exact .inr ⟨algorithm, rfl⟩
+    | cubic _ ran =>
+      rcases TcpLayerTopDataGeneralGoReactCong.cubic_duplicate_ack_epoch ran notFast with stopped | kept
+      · exact .inl stopped
+      · exact absurd (kept.2.2.symm.trans entered) notFast
   -- the ECN-Echo minimum
-  obtain ⟨cE, hE, h⟩ := bind_ok_inv h
-  have hEf : cE.duplicate_acks = cA.duplicate_acks ∧ cE.round_end = cA.round_end ∧
-      cE.recovery = cA.recovery := by
-    split at hE
-    · obtain ⟨_, _, hE⟩ := bind_ok_inv hE
-      obtain ⟨_, _, hE⟩ := bind_ok_inv hE
-      rw [← ok_inj hE]; exact ⟨rfl, rfl, rfl⟩
-    · rw [← ok_inj hE]; exact ⟨rfl, rfl, rfl⟩
-  -- Limited Transmit's credit
-  obtain ⟨self2, grantRun, h⟩ := bind_ok_inv h
-  have h2 : self2.congestion = cE ∧
-      self2.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
-      self2.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧ self2.cc = ccA := by
-    split at grantRun
-    · rewrite [conn.Conn.end_limited_credit_eq] at grantRun
-      rw [← ok_inj grantRun]
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    · obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
-      obtain ⟨_, _, grantRun⟩ := bind_ok_inv grantRun
-      obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
-      simp only [uncurry_apply_pair] at grantRun
-      rw [← ok_inj grantRun]
-      exact ⟨rfl, rfl, rfl, rfl⟩
-  have h2k : self2.incarnation.send = c.incarnation.send ∧
-      self2.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment := by
-    split at grantRun
-    · rewrite [conn.Conn.end_limited_credit_eq] at grantRun
-      rw [← ok_inj grantRun]
-      exact ⟨rfl, rfl⟩
-    · obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
-      obtain ⟨_, _, grantRun⟩ := bind_ok_inv grantRun
-      obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
-      simp only [uncurry_apply_pair] at grantRun
-      rw [← ok_inj grantRun]
-      exact ⟨rfl, rfl⟩
-  obtain ⟨b, hb, h⟩ := bind_ok_inv h
-  obtain rfl : b = true := (ok_inj hb).symm
-  simp only [↓reduceIte, Bool.false_eq_true] at h
+  obtain ⟨capDups, capRound, capRecovery⟩ :
+      (TcpEffect.duplicateCapCongestion c ece cA).duplicate_acks = cA.duplicate_acks ∧
+      (TcpEffect.duplicateCapCongestion c ece cA).round_end = cA.round_end ∧
+      (TcpEffect.duplicateCapCongestion c ece cA).recovery = cA.recovery := by
+    unfold TcpEffect.duplicateCapCongestion
+    split <;> exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, rfl⟩ := limited.writes
   -- the fast retransmit: budget, successive-loss cap, ECN-Echo cap, CWR
-  obtain ⟨self3, hs3, h⟩ := bind_ok_inv h
   have h3 : self3.congestion.duplicate_acks.val = 3 ∧
       self3.congestion.round_end = c.congestion.round_end ∧
       self3.send_cold.ep_seg_sent.val = 0 ∧
@@ -575,84 +475,51 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
           c.send_cold.largest_flight_segment.val - 1) /
             c.send_cold.largest_flight_segment.val) / 2) 1) ∧
       (self3.cc.cubic.epoch_active = false ∨ (c.settings.algorithm = .Reno ∧ self3.cc.cubic = c.cc.cubic)) := by
-    obtain ⟨s0, hs0, hs3⟩ := bind_ok_inv hs3
-    have e0 : s0.congestion = self2.congestion ∧
-        s0.send_cold.prev_loss_start = self2.send_cold.prev_loss_start ∧
-        s0.send_cold.prev_loss_end = self2.send_cold.prev_loss_end ∧ s0.cc = self2.cc := by
-      rewrite [conn.Conn.clear_limited_transmit_eq] at hs0
-      rw [← ok_inj hs0]; exact ⟨rfl, rfl, rfl, rfl⟩
-    have e0k : s0.incarnation.send = self2.incarnation.send ∧
-        s0.send_cold.largest_flight_segment = self2.send_cold.largest_flight_segment := by
-      rewrite [conn.Conn.clear_limited_transmit_eq] at hs0
-      rw [← ok_inj hs0]; exact ⟨rfl, rfl⟩
-    obtain ⟨s4, hs4, hs3⟩ := bind_ok_inv hs3
-    obtain ⟨b1, b3, b4, b5, bcc⟩ := init_recovery_budget_cold hs4
-    have b8 := init_recovery_budget_le hs4
-    obtain ⟨s5, hs5, hs3⟩ := bind_ok_inv hs3
-    obtain ⟨k1, k2, k3, k4, kcc⟩ := cap_successive_loss_keep hs5
-    obtain ⟨s6, hs6, hs3⟩ := bind_ok_inv hs3
+    cases resend with
+    | keep other => exact absurd first other
+    | @first _ s5 s6 _ _ cleared entry eceCwnd refresh =>
+    obtain ⟨_, _, _, rfl⟩ := TcpEffect.clear_limited_transmit_writes cleared
+    cases entry with
+    | fast fast => exact absurd fast notFast
+    | enter _ budget cap =>
+    obtain ⟨b1, b3, b4, b5, bcc⟩ := init_recovery_budget_cold budget
+    have b8 := init_recovery_budget_le budget
+    obtain ⟨k1, k2, k3, k4, kcc⟩ := cap_successive_loss_keep cap
     have e6 : s6.congestion.duplicate_acks = s5.congestion.duplicate_acks ∧
         s6.congestion.round_end = s5.congestion.round_end ∧ s6.send_cold = s5.send_cold ∧
         s6.congestion.recovery = s5.congestion.recovery ∧ s6.cc = s5.cc := by
-      split at hs6
-      · iterate 3 (obtain ⟨_, _, hs6⟩ := bind_ok_inv hs6)
-        rw [← ok_inj hs6]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · rw [← ok_inj hs6]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨⟨_, _⟩, -, hs3⟩ := bind_ok_inv hs3
-    obtain ⟨⟨_, _⟩, -, hs3⟩ := bind_ok_inv hs3
-    obtain ⟨m1, m2, mcc⟩ := refresh_cold_mask_cold (iR := iR) (iM := iM) (eR := eR) (eM := eM) hs3
-    have c5 : s4.congestion = self2.congestion := b5.trans e0.1
+      cases eceCwnd <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨m1, m2, mcc⟩ := refresh_cold_mask_cold (iR := iR) (iM := iM) (eR := eR) (eM := eM) refresh
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [m2]; change s6.congestion.duplicate_acks.val = 3
-      rw [e6.1, k1, c5, h2.1, hEf.1]; exact hdA
+      rw [e6.1, k1, b5]; exact (congrArg UScalar.val capDups).trans third
     · rw [m2]; change s6.congestion.round_end = _
-      rw [e6.2.1, k2, c5, h2.1, hEf.2.1, hrA]
+      rw [e6.2.1, k2, b5]; exact capRound.trans round
     · rw [m1]; change s6.send_cold.ep_seg_sent.val = 0
       rw [e6.2.2.1, k3]; exact b1
     · rw [m1]; change s6.send_cold.prev_loss_start = _
-      rw [e6.2.2.1, k3, b3]; exact e0.2.1.trans h2.2.1
+      rw [e6.2.2.1, k3, b3]; rfl
     · rw [m1]; change s6.send_cold.prev_loss_end = _
-      rw [e6.2.2.1, k3, b4]; exact e0.2.2.1.trans h2.2.2.1
+      rw [e6.2.2.1, k3, b4]; rfl
     · rw [m2]; change s6.congestion.recovery = _
-      rw [e6.2.2.2.1, k4, c5, h2.1, hEf.2.2]; exact hfA
+      rw [e6.2.2.2.1, k4, b5]; exact capRecovery.trans entered
     · intro hgt
       rw [m1] at hgt ⊢
       change 1 < s6.send_cold.ep_seg_budget.val at hgt
       change 0 < _ ∧ s6.send_cold.ep_seg_budget.val ≤ _
       rw [e6.2.2.1, k3] at hgt ⊢
-      have hs0send : s0.incarnation.send = c.incarnation.send := e0k.1.trans h2k.1
-      have hs0L : s0.incarnation.send_cold.largest_flight_segment =
-          c.incarnation.send_cold.largest_flight_segment := e0k.2.trans h2k.2
-      obtain ⟨hpos, hle⟩ := b8 hgt
-      simp only [TcpLayerTopCloseArriveCcSpec.recoverySynLen,
-        TcpLayerTopCloseArriveCcSpec.recoveryFinLen] at hle
-      try dsimp only at hpos
-      rw [hs0send, hs0L, hflv] at hle
-      rw [hs0L] at hpos
-      refine ⟨hpos, ?_⟩
-      simp only [TcpLayerTopCloseArriveCcSpec.recoverySynLen,
-        TcpLayerTopCloseArriveCcSpec.recoveryFinLen]
-      exact hle
+      have bound := b8 hgt
+      rw [hflv] at bound
+      exact bound
     · rw [mcc]
       change s6.cc.cubic.epoch_active = false ∨
         (c.settings.algorithm = .Reno ∧ s6.cc.cubic = c.cc.cubic)
-      rw [e6.2.2.2.2, kcc, bcc, e0.2.2.2, h2.2.2.2]
+      rw [e6.2.2.2.2, kcc, bcc]
       exact epochStep
-  obtain ⟨⟨r1, b1⟩, hb1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨r2, b2⟩, hb2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hrec1 : r1 = self3.congestion.recovery := by
-    cases hc : self3.congestion.recovery <;> simp only [hc] at hb1 <;>
-      exact (Prod.mk.inj (ok_inj hb1)).1.symm
-  have hrep1 : r2 = self3.congestion.repair := by
-    cases hc : self3.congestion.repair <;> simp only [hc] at hb2 <;>
-      exact (Prod.mk.inj (ok_inj hb2)).1.symm
-  have same : ({ self3 with incarnation.congestion :=
-      { self3.congestion with recovery := r1, repair := r2 } } : conn.Conn B E) = self3 := by
-    rw [hrec1, hrep1]
-  rw [same] at h
-  split at h
-  · obtain ⟨hcg2, -, cc, hfr, -⟩ := TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion h
+  cases tail with
+  | keep => exact h3
+  | sack _ _ h =>
+    obtain ⟨hcg2, -, cc, hfr, -⟩ := TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion h
     have hsent := sack_recovery_sent h
     obtain ⟨-, -, -, f4, f5, -, f7, -⟩ := hfr
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -667,8 +534,6 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       exact h3.2.2.2.2.2.2.1 hgt
     · rw [cc]
       exact h3.2.2.2.2.2.2.2
-  · rw [← ok_inj h]
-    exact h3
 
 theorem duplicate_epoch {c d : conn.Conn B E} {window : U16} {ece newSack : Bool}
     (mss : c.congestion.mss.val ≤ 65535)

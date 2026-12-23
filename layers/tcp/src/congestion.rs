@@ -702,6 +702,25 @@ pub const fn cubic_on_loss(c: Congestion, cb: Cubic, flight: u64) -> (Congestion
     (out, cb_out)
 }
 
+/// The state after a loss found at a congestion window of `cwnd`: `cut`, from
+/// `was`. "the TCP sender's congestion window should be reduced only once in
+/// response to a series of dropped and/or CE packets from a single window of
+/// data" (RFC 3168 section 6.1.2), so in a window of data `reduced` before,
+/// `W_max` and `cwnd_prior` stay as that reduction set them, from the window
+/// "just before _cwnd_ was reduced in the last congestion event" (RFC 9438
+/// section 4.1.2). Linux's `tcp_enter_recovery` likewise starts no reduction
+/// in CWR. When `cwnd` is above `was.cwnd_prior`, as when CUBIC was turned on
+/// after that reduction, `was` holds nothing of it, and `cut` stands.
+#[cfg(feature = "cubic")]
+#[must_use]
+pub const fn cut_once(was: Cubic, mut cut: Cubic, cwnd: u64, reduced: bool) -> Cubic {
+    if reduced & (cwnd <= was.cwnd_prior) {
+        cut.w_max = was.w_max;
+        cut.cwnd_prior = was.cwnd_prior;
+    }
+    cut
+}
+
 /// RFC 9438 section 4.6 Figure 5: multiplicative decrease on ECN-Echo
 /// (`cwnd >= 1 * SMSS`, `ssthresh >= 2 * SMSS`).
 #[cfg(feature = "cubic")]

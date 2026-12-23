@@ -18,6 +18,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.conn_Conn_end_limited_credit
 public import FictionetLayerTcp.Groups.congestion_cubic_duplicate_ack
+public import FictionetLayerTcp.Groups.congestion_cut_once
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_duplicate_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_init_recovery_budget
@@ -155,7 +156,11 @@ def arrive.Conn.duplicate
             { self1.incarnation.congestion with recovery := r1 }
             self1.incarnation.cc.cubic loss_flight self1.incarnation.send.una
             self1.incarnation.send.max
-        ok (c2, ({ cubic := cb } : conn.Cc), r2)
+        let c3 ←
+          congestion.cut_once self1.incarnation.cc.cubic cb
+            self1.incarnation.congestion.cwnd (self1.incarnation.send.una <
+            self1.incarnation.ecn.reduced_until)
+        ok (c2, ({ cubic := c3 } : conn.Cc), r2)
     let c2 ←
       if ece_block
       then

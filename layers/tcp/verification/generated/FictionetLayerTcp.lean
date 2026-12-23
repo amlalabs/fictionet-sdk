@@ -195,6 +195,7 @@ public import FictionetLayerTcp.Groups.congestion_cubic_ssthresh
 public import FictionetLayerTcp.Groups.congestion_cubic_on_loss
 public import FictionetLayerTcp.Groups.congestion_covers
 public import FictionetLayerTcp.Groups.congestion_cubic_duplicate_ack
+public import FictionetLayerTcp.Groups.congestion_cut_once
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.congestion_duplicate_ack

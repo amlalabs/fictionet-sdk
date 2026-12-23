@@ -5,6 +5,8 @@ public import Library
 public import FictionetLayerTcp.Groups.arrive_Conn_sack_recovery
 public import FictionetLayerTcp.Groups.assemble_Runs_first_hole
 import all FictionetLayerTcp.Groups.arrive_Conn_sack_recovery
+public import TcpLayer.Effect.Congestion.SackWindow
+public import TcpLayer.Effect.Seq.Min64
 
 @[expose] public section
 
@@ -370,5 +372,44 @@ theorem sack_recovery_effect (self out : conn.Conn B E) :
     arrive.Conn.sack_recovery iR iM eR eM self = ok out ↔
       SackRecoveryRun eR eM self out :=
   ⟨sack_recovery_to_run iR iM eR eM, sack_recovery_of_run iR iM eR eM⟩
+
+/-- `sack_recovery` writes what is owed, cwnd, the room and `sack_resent`: cwnd never grows,
+the first segment is owed exactly when it was, and a lost one only within the round's budget. -/
+theorem sack_recovery_writes {self out : conn.Conn B E}
+    (h : arrive.Conn.sack_recovery iR iM eR eM self = ok out) :
+    ∃ (resend : conn.Resend) (cwnd room : U64),
+      out = { self with
+        incarnation.resend := resend
+        incarnation.congestion := { self.incarnation.congestion with cwnd := cwnd }
+        incarnation.send_cold := { self.incarnation.send_cold with
+          room := room, sack_resent := 0#u64 } } ∧
+      cwnd.val ≤ self.incarnation.congestion.cwnd.val ∧
+      (resend = .First ↔ self.incarnation.resend = .First) ∧
+      (resend = .Lost → self.incarnation.send_cold.ep_seg_sent.val <
+        self.incarnation.send_cold.ep_seg_budget.val) := by
+  have lower : ∀ {flight pipe : U64} {c : congestion.Congestion},
+      congestion.sack_window self.incarnation.congestion flight pipe = ok c →
+      ∃ cwnd : U64, c = { self.incarnation.congestion with cwnd := cwnd } ∧
+        cwnd.val ≤ self.incarnation.congestion.cwnd.val := by
+    intro flight pipe c window
+    obtain ⟨_, cwnd, _, least, rfl⟩ := (Congestion.sack_window_effect _ _ _ _).mp window
+    have value := min64_val least
+    exact ⟨cwnd, rfl, by omega⟩
+  cases sack_recovery_to_run iR iM eR eM h with
+  | keep_first _ _ _ window_ok is_first =>
+    obtain ⟨cwnd, rfl, le⟩ := lower window_ok
+    exact ⟨_, cwnd, _, rfl, le, ⟨fun _ => is_first, fun _ => rfl⟩, nofun⟩
+  | budget_exhausted _ _ _ window_ok not_first =>
+    obtain ⟨cwnd, rfl, le⟩ := lower window_ok
+    exact ⟨_, cwnd, _, rfl, le, ⟨nofun, fun first => absurd first not_first⟩, nofun⟩
+  | window_full _ _ _ window_ok not_first =>
+    obtain ⟨cwnd, rfl, le⟩ := lower window_ok
+    exact ⟨_, cwnd, _, rfl, le, ⟨nofun, fun first => absurd first not_first⟩, nofun⟩
+  | no_hole _ _ _ window_ok not_first =>
+    obtain ⟨cwnd, rfl, le⟩ := lower window_ok
+    exact ⟨_, cwnd, _, rfl, le, ⟨nofun, fun first => absurd first not_first⟩, nofun⟩
+  | resend_lost _ _ _ window_ok not_first under_budget =>
+    obtain ⟨cwnd, rfl, le⟩ := lower window_ok
+    exact ⟨_, cwnd, _, rfl, le, ⟨nofun, fun first => absurd first not_first⟩, fun _ => under_budget⟩
 
 end TcpEffect

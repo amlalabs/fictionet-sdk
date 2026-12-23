@@ -6,6 +6,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_cap_successive_loss
 public import FictionetLayerTcpCounted.arrive_Conn_init_recovery_budget
 public import FictionetLayerTcpCounted.assemble_Runs_lost_edge
 public import FictionetLayerTcpCounted.congestion_cubic_on_loss
+public import FictionetLayerTcpCounted.congestion_cut_once
 public import FictionetLayerTcpCounted.congestion_flight
 public import FictionetLayerTcpCounted.congestion_loss_threshold
 public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
@@ -115,7 +116,11 @@ def arrive.Conn.enter_sack_recovery
                 congestion.cubic_on_loss
                   { self.incarnation.congestion with recovery := r }
                   self1.incarnation.cc.cubic data_flight
-              _root_.Counted.C.pure (c2, ({ cubic := cb } : conn.Cc))
+              let c3 ←
+                congestion.cut_once self1.incarnation.cc.cubic cb
+                  self.incarnation.congestion.cwnd (self.incarnation.send.una <
+                  self1.incarnation.ecn.reduced_until)
+              _root_.Counted.C.pure (c2, ({ cubic := c3 } : conn.Cc))
           let c2 ←
             if ece_block
             then
@@ -245,6 +250,7 @@ theorem arrive.Conn.enter_sack_recovery.up
   have := @fictionet_layer_tcp.Counted.congestion.flight.up
   have := @fictionet_layer_tcp.Counted.congestion.loss_threshold.up
   have := @fictionet_layer_tcp.Counted.congestion.cubic_on_loss.up
+  have := @fictionet_layer_tcp.Counted.congestion.cut_once.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.cap_successive_loss.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.clear_limited_transmit.up
@@ -266,6 +272,7 @@ theorem arrive.Conn.enter_sack_recovery.down
   have := @fictionet_layer_tcp.Counted.congestion.flight.down
   have := @fictionet_layer_tcp.Counted.congestion.loss_threshold.down
   have := @fictionet_layer_tcp.Counted.congestion.cubic_on_loss.down
+  have := @fictionet_layer_tcp.Counted.congestion.cut_once.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.cap_successive_loss.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.clear_limited_transmit.down

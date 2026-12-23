@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.DuplicateSteps
+import TcpLayer.Lemmas.Close.Arrive.CcSpec.DuplicateCases
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -83,149 +85,56 @@ theorem duplicate_ece_le {c d : conn.Conn B E} {window : U16} {newSack : Bool}
     d.congestion.mss = c.congestion.mss ∧
       d.congestion.cwnd.val ≤ max c.congestion.cwnd.val c.congestion.mss.val ∧
       d.congestion.ssthresh.val ≤ c.congestion.ssthresh.val := by
-  unfold arrive.Conn.duplicate at h
-  obtain ⟨⟨r, fast⟩, hrf, h⟩ := bind_ok_inv h
-  have hr : r = c.incarnation.congestion.recovery := by
-    cases hk : c.incarnation.congestion.recovery <;> rw [hk] at hrf <;>
-      exact (Prod.mk.inj (ok_inj hrf)).1.symm
-  subst hr
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  have s1 : self1.congestion = c.congestion := by
-    split at h1
-    · obtain ⟨cnt, hd⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM _ _ _ h1
-      rw [hd]
-    · rw [← ok_inj h1]
-  have hmss1 : self1.congestion.mss.val ≤ 65535 := by rw [s1]; exact hmss
-  split at h
-  · -- the ACK window moved: SACK recovery in fast recovery lowers cwnd only
-    obtain ⟨⟨r1, b⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain ⟨hc, hle, -⟩ := TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion h
-      refine ⟨by rw [hc]; exact congrArg (·.mss) s1, ?_, by rw [hc]; exact (congrArg (·.ssthresh.val) s1).le⟩
-      refine hle.trans ?_
-      change self1.congestion.cwnd.val ≤ _
-      rw [s1]; exact Nat.le_max_left _ _
-    · rw [← ok_inj h]
-      exact ⟨congrArg (·.mss) s1, by
-        change self1.congestion.cwnd.val ≤ _; rw [s1]; exact Nat.le_max_left _ _,
-        (congrArg (·.ssthresh.val) s1).le⟩
-  · obtain ⟨flight, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨r1, wasFast⟩, hrw, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨sc, lossFlight⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨cg, c1, resend⟩, hcg, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-    obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-    obtain ⟨b, -, h⟩ := bind_ok_inv h
-    obtain ⟨self3, h3, hT⟩ := bind_ok_inv h
-    have hr1 : r1 = self1.incarnation.congestion.recovery := by
-      cases hk : self1.incarnation.congestion.recovery <;> rw [hk] at hrw <;>
-        exact (Prod.mk.inj (ok_inj hrw)).1.symm
-    subst hr1
-    -- the duplicate-ACK step keeps SMSS
-    have cgmss : cg.mss = self1.congestion.mss := by
-      cases algorithm : self1.settings.algorithm <;> rw [algorithm] at hcg
-      · obtain ⟨c', res, run, mss', -⟩ := TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec
-          { self1.incarnation.congestion with recovery := self1.incarnation.congestion.recovery }
-          lossFlight self1.incarnation.send.una self1.incarnation.send.max hmss1
-        rw [run, bind_ok] at hcg
-        simp only [uncurry_apply_pair] at hcg
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hcg)
-        exact mss'
-      · obtain ⟨c', cb', res, run, mss', -⟩ := TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec
-          { self1.incarnation.congestion with recovery := self1.incarnation.congestion.recovery }
-          self1.incarnation.cc.cubic lossFlight self1.incarnation.send.una self1.incarnation.send.max hmss1
-        rw [run, bind_ok] at hcg
-        simp only [uncurry_apply_pair] at hcg
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hcg)
-        exact mss'
+  cases TcpEffect.duplicate_to_run iR iM eR eM h with
+  | window_update ep _ tail =>
+    -- the ACK window moved: SACK recovery in fast recovery lowers cwnd only
+    obtain ⟨_, rfl, -⟩ := ep.writes
+    obtain ⟨_, _, _, _, rfl, lower, -⟩ := tail.writes
+    exact ⟨rfl, lower.trans (Nat.le_max_left _ _), le_rfl⟩
+  | @duplicate _ _ cg _ _ _ _ self3 _ ep _ _ _ _ cc limited resend tail =>
+    obtain ⟨_, rfl, -⟩ := ep.writes
+    have sameMss : cg.mss = c.congestion.mss :=
+      (TcpLayerTopCloseArriveCcSpec.duplicate_cc_spec (by exact hmss) cc).1
+    obtain ⟨_, _, rfl⟩ := limited.writes
     -- under ECN-Echo the minimum with the old values
-    have c2f : c2.mss = c.congestion.mss ∧ c2.cwnd.val ≤ c.congestion.cwnd.val ∧
-        c2.ssthresh.val ≤ c.congestion.ssthresh.val := by
-      simp only [↓reduceIte] at hc2
-      obtain ⟨i, iRun, hc2⟩ := bind_ok_inv hc2
-      obtain ⟨i1, i1Run, hc2⟩ := bind_ok_inv hc2
-      obtain rfl := (ok_inj hc2).symm
-      refine ⟨cgmss.trans (congrArg (·.mss) s1), ?_, ?_⟩
-      · change i.val ≤ _
-        rw [TcpEffect.min64_val iRun, ← s1]; exact Nat.min_le_right _ _
-      · change i1.val ≤ _
-        rw [TcpEffect.min64_val i1Run, ← s1]; exact Nat.min_le_right _ _
-    have s2c : self2.congestion = c2 := by
-      split at h2
-      · rewrite [conn.Conn.end_limited_credit_eq] at h2
-        rw [← ok_inj h2]
-      · obtain ⟨_, _, h2⟩ := bind_ok_inv h2
-        obtain ⟨_, _, h2⟩ := bind_ok_inv h2
-        obtain ⟨_, _, h2⟩ := bind_ok_inv h2
-        rw [← ok_inj h2]
+    have capCwnd : (TcpEffect.lesser cg.cwnd c.congestion.cwnd).val ≤ c.congestion.cwnd.val := by
+      rw [TcpEffect.lesser_val]; exact Nat.min_le_right _ _
+    have capThreshold : (TcpEffect.lesser cg.ssthresh c.congestion.ssthresh).val ≤
+        c.congestion.ssthresh.val := by
+      rw [TcpEffect.lesser_val]; exact Nat.min_le_right _ _
     have s3 : self3.congestion.mss = c.congestion.mss ∧
         self3.congestion.cwnd.val ≤ max c.congestion.cwnd.val c.congestion.mss.val ∧
         self3.congestion.ssthresh.val ≤ c.congestion.ssthresh.val := by
-      split at h3
-      · obtain ⟨self4, h4, h3⟩ := bind_ok_inv h3
-        have c4 : self4.congestion = self2.congestion := by
-          rewrite [conn.Conn.clear_limited_transmit_eq] at h4
-          rw [← ok_inj h4]
-        obtain ⟨self5, h5, h3⟩ := bind_ok_inv h3
-        have c5 : self5.congestion = self4.congestion := by
-          split at h5
-          · rw [← ok_inj h5]
-          · have h5' := TcpLayerTopDataGeneralGoSameAckFields.init_recovery_budget_congestion h5
-            exact h5'
-        obtain ⟨self6, h6, h3⟩ := bind_ok_inv h3
-        have c6 : self6.congestion.mss = self5.congestion.mss ∧
-            self6.congestion.ssthresh.val ≤ self5.congestion.ssthresh.val ∧
-            self6.congestion.cwnd.val ≤ max self5.congestion.cwnd.val
-              (max self1.congestion.cwnd.val self5.congestion.mss.val) := by
-          split at h6
-          · rw [← ok_inj h6]; exact ⟨rfl, le_rfl, Nat.le_max_left _ _⟩
-          · obtain ⟨m6, s6⟩ := cap_successive_loss_le h6
-            exact ⟨m6, s6, cap_successive_loss_cwnd h6⟩
-        obtain ⟨self7, h7, h3⟩ := bind_ok_inv h3
-        have c7 : self7.congestion.mss = self6.congestion.mss ∧
+      cases resend with
+      | keep => exact ⟨sameMss, capCwnd.trans (Nat.le_max_left _ _), capThreshold⟩
+      | @first _ self6 self7 _ _ cleared entry eceCwnd refresh =>
+        obtain ⟨_, _, _, rfl⟩ := TcpEffect.clear_limited_transmit_writes cleared
+        have entered : self6.congestion.mss = c.congestion.mss ∧
+            self6.congestion.cwnd.val ≤ max c.congestion.cwnd.val c.congestion.mss.val ∧
+            self6.congestion.ssthresh.val ≤ c.congestion.ssthresh.val := by
+          cases entry with
+          | fast => exact ⟨sameMss, capCwnd.trans (Nat.le_max_left _ _), capThreshold⟩
+          | enter _ budget cap =>
+            rw [TcpEffect.init_recovery_budget_eq] at budget
+            cases ok_inj budget
+            obtain ⟨mss, threshold⟩ := cap_successive_loss_le cap
+            refine ⟨mss.trans sameMss, (cap_successive_loss_cwnd cap).trans ?_, threshold.trans capThreshold⟩
+            refine max_le (capCwnd.trans (Nat.le_max_left _ _)) (max_le (Nat.le_max_left _ _) ?_)
+            exact (Nat.le_of_eq (congrArg UScalar.val sameMss)).trans (Nat.le_max_right _ _)
+        have eced : self7.congestion.mss = self6.congestion.mss ∧
             self7.congestion.ssthresh = self6.congestion.ssthresh ∧
             self7.congestion.cwnd.val ≤ self6.congestion.cwnd.val := by
-          simp only [↓reduceIte] at h7
-          obtain ⟨_, _, h7⟩ := bind_ok_inv h7
-          obtain ⟨_, _, h7⟩ := bind_ok_inv h7
-          obtain ⟨i2, i2Run, h7⟩ := bind_ok_inv h7
-          rw [← ok_inj h7]
-          refine ⟨rfl, rfl, ?_⟩
-          change i2.val ≤ _
-          rw [TcpEffect.min64_val i2Run]; exact Nat.min_le_left _ _
-        obtain ⟨⟨e, b1⟩, -, h3⟩ := bind_ok_inv h3
-        simp only [uncurry_apply_pair] at h3
-        obtain ⟨⟨s', es⟩, -, h3⟩ := bind_ok_inv h3
-        simp only [uncurry_apply_pair] at h3
-        have c8 : self3.congestion = self7.congestion := by
-          have h8 := TcpLayerTopDataGeneralGoSameAckFields.refresh_cold_mask_congestion h3
-          exact h8
-        rw [s2c] at c4
-        rw [c4] at c5
-        rw [c5] at c6
-        rw [c8]
-        have hc1 : self1.congestion.cwnd.val = c.congestion.cwnd.val := by rw [s1]
-        obtain ⟨m6, ss6, cw6⟩ := c6
-        obtain ⟨m7, ss7, cw7⟩ := c7
-        obtain ⟨m2, cw2, ss2⟩ := c2f
-        refine ⟨m7.trans (m6.trans m2), ?_, ?_⟩
-        · rw [hc1, m2] at cw6
-          omega
-        · rw [ss7]; omega
-      · rw [← ok_inj h3, s2c]
-        exact ⟨c2f.1, c2f.2.1.trans (Nat.le_max_left _ _), c2f.2.2⟩
-    obtain ⟨⟨r2, b1⟩, -, hT⟩ := bind_ok_inv hT
-    obtain ⟨⟨r3, b2⟩, -, hT⟩ := bind_ok_inv hT
-    simp only [uncurry_apply_pair] at hT
-    split at hT
-    · obtain ⟨hc, hle, -⟩ := TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion hT
-      refine ⟨by rw [hc]; exact s3.1, hle.trans s3.2.1, by rw [hc]; exact s3.2.2⟩
-    · rw [← ok_inj hT]; exact s3
+          cases eceCwnd with
+          | plain => exact ⟨rfl, rfl, le_rfl⟩
+          | ece =>
+            refine ⟨rfl, rfl, ?_⟩
+            change (TcpEffect.lesser _ _).val ≤ _
+            rw [TcpEffect.lesser_val]; exact Nat.min_le_left _ _
+        have refreshed := TcpLayerTopDataGeneralGoSameAckFields.refresh_cold_mask_congestion refresh
+        rw [show self3.congestion = self7.congestion from refreshed]
+        exact ⟨eced.1.trans entered.1, eced.2.2.trans entered.2.1, by rw [eced.2.1]; exact entered.2.2⟩
+    obtain ⟨_, _, _, _, rfl, lower, -⟩ := tail.writes
+    exact ⟨s3.1, lower.trans s3.2.1, s3.2.2⟩
 
 #print axioms duplicate_ece_le
 

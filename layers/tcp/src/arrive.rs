@@ -823,6 +823,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let flight = congestion::flight(una, next);
         let data_flight = sub0(flight, self.incarnation.send_cold.limited_sent);
+        #[cfg(feature = "cubic")]
+        let reduced = una < self.incarnation.ecn.reduced_until;
         let algo = self.settings.algorithm;
         match algo {
             Algorithm::Reno => {
@@ -834,7 +836,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 let (c, cb) =
                     congestion::cubic_on_loss(old, self.incarnation.cc.cubic, data_flight);
                 self.incarnation.congestion = c;
-                self.incarnation.cc.cubic = cb;
+                self.incarnation.cc.cubic =
+                    congestion::cut_once(self.incarnation.cc.cubic, cb, old.cwnd, reduced);
             }
         }
         // Under ECN-Echo ssthresh stays at most its value before (RFC 3168
@@ -2104,6 +2107,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let prev_cwnd = self.incarnation.congestion.cwnd;
         let prev_ssthresh = self.incarnation.congestion.ssthresh;
         let was_fast = matches!(self.incarnation.congestion.recovery, Recovery::Fast);
+        #[cfg(feature = "cubic")]
+        let reduced = una < self.incarnation.ecn.reduced_until;
         let algo = self.settings.algorithm;
         let loss_flight = if !was_fast & (self.incarnation.congestion.duplicate_acks == 2) {
             sub0(flight, self.incarnation.send_cold.limited_sent)
@@ -2127,7 +2132,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     next,
                 );
                 self.incarnation.congestion = c;
-                self.incarnation.cc.cubic = cb;
+                self.incarnation.cc.cubic =
+                    congestion::cut_once(self.incarnation.cc.cubic, cb, prev_cwnd, reduced);
                 r
             }
         };

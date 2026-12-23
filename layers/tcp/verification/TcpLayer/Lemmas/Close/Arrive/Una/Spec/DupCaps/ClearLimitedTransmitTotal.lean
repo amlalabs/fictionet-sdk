@@ -321,7 +321,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
         have hr : old.congestion.recovery = .None := tests.1
         rw [hc] at hr; cases hr; rfl
       rw [hrecNone] at run
-      exact ⟨cg, { cubic := cb },
+      exact ⟨cg, _,
         .cubic algorithm run,
         mss, repair, by simpa [isCubic, lossThresholdFor, Nat.mul_comm 7] using threshold⟩
   obtain ⟨cg, cc, ccStep, mss, repair, threshold⟩ := start

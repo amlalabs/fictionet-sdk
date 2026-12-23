@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.RefreshColdMask
+import TcpLayer.Effect.Congestion.CutOnce
 
 /-! # `Conn::enter_sack_recovery`, the one place proofs read it
 
@@ -153,7 +154,8 @@ def enterSackPreRefresh (self self4 : conn.Conn B E) : conn.Conn B E :=
 
 /-- The congestion-control loss step on `dataFlight`: Reno lowers `ssthresh`
 with `loss_threshold`, while Cubic updates congestion and `cc.cubic` with
-`cubic_on_loss`. -/
+`cubic_on_loss`, `W_max` and `cwnd_prior` once in a window of data
+(`cutOnce`). -/
 inductive EnterSackRecoveryCc (self : conn.Conn B E) (dataFlight : U64) :
     congestion.Congestion → conn.Cc → Prop
   | reno {thresh : U64}
@@ -165,7 +167,9 @@ inductive EnterSackRecoveryCc (self : conn.Conn B E) (dataFlight : U64) :
       (alg : self.settings.algorithm = congestion.Algorithm.Cubic)
       (lossOk : congestion.cubic_on_loss self.incarnation.congestion
         self.incarnation.cc.cubic dataFlight = ok (c, cb)) :
-      EnterSackRecoveryCc self dataFlight c { cubic := cb }
+      EnterSackRecoveryCc self dataFlight c
+        { cubic := Congestion.cutOnce self.incarnation.cc.cubic cb self.incarnation.congestion.cwnd
+            (decide (self.incarnation.send.una < self.incarnation.ecn.reduced_until)) }
 
 /-- What a run of `arrive.Conn.enter_sack_recovery` produces. -/
 inductive EnterSackRecoveryRun (self : conn.Conn B E) (eceBlock advancingAck newSack : Bool) :
@@ -379,6 +383,7 @@ theorem enter_sack_recovery_to_run {self out : conn.Conn B E}
       (dupStep_iff iR iM eR eM hrec).mp hdup
     obtain ⟨dups, mask, hshape⟩ := dupStep.exists_shape
     have hcong1 : self1.incarnation.congestion = self.incarnation.congestion := by rw [hshape]
+    have hsend1 : self1.incarnation.send = self.incarnation.send := by rw [hshape]
     simp only [↓reduceIte] at h
     obtain ⟨unaPrev, unaPrevOk, h⟩ := bind_ok_inv h
     by_cases hbelow : unaPrev < self.incarnation.congestion.recover
@@ -446,6 +451,7 @@ theorem enter_sack_recovery_to_run {self out : conn.Conn B E}
                 rw [hcong1, ← hrec]
               simp only [halg, hcong] at hcc
               obtain ⟨c', cb, lossOk, hcc⟩ := bind_pair_ok_inv hcc
+              rw [Congestion.cut_once_eq, bind_ok, ← hcong1, ← hsend1] at hcc
               obtain ⟨rfl, rfl⟩ := ok_pair_inj hcc
               exact .cubic halg lossOk
           have hcapSs :
@@ -530,6 +536,7 @@ theorem enter_sack_recovery_of_run {self res : conn.Conn B E}
       (maxPrevOk := maxPrevOk) (budgetOk := budgetOk) (refreshOk := refreshOk) =>
     obtain ⟨dups, mask, hshape⟩ := dupStep.exists_shape
     have hcong1 : self1.incarnation.congestion = self.incarnation.congestion := by rw [hshape]
+    have hsend1 : self1.incarnation.send = self.incarnation.send := by rw [hshape]
     have notBelow : ¬ unaPrev < self.incarnation.congestion.recover :=
       Nat.not_lt_of_le pastRecover
     have notEmpty : ¬ self.incarnation.send.una >= self.incarnation.send.max :=
@@ -604,11 +611,17 @@ theorem enter_sack_recovery_of_run {self res : conn.Conn B E}
       rw [hcapSs, bind_ok, capOk', bind_ok, hcapCwnd, bind_ok, clearOk, bind_ok, maxPrevOk, bind_ok,
         budgetOk', bind_ok]
       exact (enterSackEcn_step iR iM eR eM self self5).trans refreshOk
-    | cubic alg lossOk =>
+    | @cubic _ cb alg lossOk =>
       have hcong : { self.incarnation.congestion with recovery := congestion.Recovery.None } =
           self1.incarnation.congestion := by
         rw [hcong1, ← recNone]
-      simp only [alg, hcong, lossOk, bind_ok, uncurry_apply_pair]
+      have cutRun : congestion.cut_once self1.incarnation.cc.cubic cb
+          self.incarnation.congestion.cwnd
+          (self.incarnation.send.una < self1.incarnation.ecn.reduced_until) =
+          ok (Congestion.cutOnce self1.incarnation.cc.cubic cb self1.incarnation.congestion.cwnd
+            (decide (self1.incarnation.send.una < self1.incarnation.ecn.reduced_until))) := by
+        rw [Congestion.cut_once_eq, hcong1, hsend1]
+      simp only [alg, hcong, lossOk, cutRun, bind_ok, uncurry_apply_pair]
       have hcapSs :
           (if eceBlock then
             (do

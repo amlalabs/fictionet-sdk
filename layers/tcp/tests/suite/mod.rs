@@ -22,6 +22,8 @@ mod cookie_stash_found_row;
 mod cookie_stash_two_rows;
 mod cookie_window_probe;
 #[cfg(feature = "cubic")]
+mod cubic_one_cut;
+#[cfg(feature = "cubic")]
 mod cubic_reno_friendly;
 #[cfg(feature = "cubic")]
 mod cubic_sync;

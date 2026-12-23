@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.EndLimitedCredit
+import TcpLayer.Effect.Arrive.DuplicateSteps
+import TcpLayer.Lemmas.Close.Arrive.CcSpec.DuplicateCases
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the duplicate ACK's frame with the window changed or the same, and the fast round -/
 
@@ -73,6 +75,19 @@ theorem sack_recovery_congestion {x d : conn.Conn B E}
   rw [hd.1]
   exact ⟨heq, by rw [hw]; exact Nat.min_le_left _ _, hd.2.1, hd.2.2⟩
 
+/-- The round check at the start of `duplicate` writes the round's segment count only: nothing
+outside fast recovery, and in it a round ends only on time. -/
+private theorem ep_check_round {c rounded : conn.Conn B E}
+    (step : TcpEffect.DuplicateEpCheck iR iM eR eM c rounded) :
+    ∃ count, rounded = { c with incarnation.send_cold.ep_seg_sent := count } ∧
+      (c.incarnation.congestion.recovery ≠ .Fast → count = c.incarnation.send_cold.ep_seg_sent) ∧
+      RoundRepair c rounded := by
+  cases step with
+  | not_fast => exact ⟨_, rfl, fun _ => rfl, .inl rfl⟩
+  | fast fast checked =>
+    obtain ⟨count, same⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM c rounded false checked
+    exact ⟨count, same, fun slow => absurd fast slow, ep_round_check_false_repair checked⟩
+
 /-- A changed ACK window bypasses duplicate counting. During fast recovery it
 still refreshes the recovery round and can reduce the SACK send window; cwnd falls only there,
 in SACK loss recovery (`arrive.rs`: only `Fast` with `Repair::Sack` calls `sack_recovery`). -/
@@ -87,85 +102,26 @@ theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
       (d.congestion.cwnd.val < c.congestion.cwnd.val → c.congestion.repair = .Sack)) ∧
     d.cc = c.cc ∧ RowFrame c d ∧
     RoundRepair c d := by
-  let fast := match c.incarnation.congestion.recovery with | .Fast => true | _ => false
-  have recoveryCase :
-      (match c.incarnation.congestion.recovery with
-       | .None => ok (congestion.Recovery.None, false)
-       | .Fast => ok (congestion.Recovery.Fast, true)
-       | .Timeout => ok (congestion.Recovery.Timeout, false)) =
-        ok (c.incarnation.congestion.recovery, fast) := by
-    unfold fast
-    cases c.incarnation.congestion.recovery <;> rfl
-  unfold arrive.Conn.duplicate at run
-  have run := (congrArg (fun x => Std.bind x _) recoveryCase).symm.trans run
-  simp only [bind_ok, uncurry_apply_pair] at run
-  have same : { c with incarnation.congestion.recovery := c.incarnation.congestion.recovery } = c := rfl
-  rw [same] at run
-  obtain ⟨rounded, roundRun, run⟩ := bind_ok_inv run
-  have roundFrame : ∃ count, rounded = { c with incarnation.send_cold.ep_seg_sent := count } ∧
-      RoundRepair c rounded := by
-    cases hf : fast
-    · simp only [hf, Bool.false_eq_true, ↓reduceIte] at roundRun
-      exact ⟨c.incarnation.send_cold.ep_seg_sent, (ok_inj roundRun).symm,
-        by rw [← ok_inj roundRun]; exact Or.inl rfl⟩
-    · simp only [hf, ↓reduceIte] at roundRun
-      obtain ⟨count, eq⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM c rounded false roundRun
-      exact ⟨count, eq, ep_round_check_false_repair roundRun⟩
-  obtain ⟨count, rfl, roundRep⟩ := roundFrame
-  have skips : ((¬ c.incarnation.has_rx_ack_window) ||
-      (c.incarnation.last_rx_ack_window != window)) = true := by
-    rcases moved with hu | hw
-    · simp [hu]
-    · simp [hw]
-  change (if ((¬ c.incarnation.has_rx_ack_window) ||
-      (c.incarnation.last_rx_ack_window != window)) = true then _ else _) = _ at run
-  simp only [skips, ↓reduceIte] at run
-  have notFast (h : c.incarnation.congestion.recovery ≠ .Fast) : fast = false := by
-    unfold fast
-    cases hc : c.incarnation.congestion.recovery
-    · rfl
-    · exact (h hc).elim
-    · rfl
-  let rounded : conn.Conn B E := { c with incarnation.send_cold.ep_seg_sent := count }
-  change (do
-    let (repair, sack) ← match rounded.incarnation.congestion.repair with
-      | .Partial => ok (congestion.Repair.Partial, false)
-      | .Sack => ok (congestion.Repair.Sack, true)
-    let ready := { rounded with incarnation.congestion.repair := repair }
-    if fast && sack then arrive.Conn.sack_recovery iR iM eR eM ready else ok ready) = ok d at run
-  have finish (eq : d = rounded) :
-      (c.incarnation.congestion.recovery ≠ .Fast → d = c) ∧
-      d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
-      (d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
-        ¬ d.congestion.cwnd.val < c.congestion.cwnd.val) ∧
-      d.cc = c.cc ∧ RowFrame c d ∧
-      RoundRepair c d := by
-    subst d
-    refine ⟨fun h => ?_, rfl, ⟨le_rfl, Nat.lt_irrefl _⟩, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-      roundRep⟩
-    exact (ok_inj (by simpa only [notFast h, Bool.false_eq_true, ↓reduceIte] using roundRun)).symm
-  cases hr : rounded.incarnation.congestion.repair
-  · rw [hr, bind_ok] at run
-    simp only [uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ← hr] at run
-    have f := finish (ok_inj run).symm
-    exact ⟨f.1, f.2.1, ⟨f.2.2.1.1, fun h => (f.2.2.1.2 h).elim⟩, f.2.2.2⟩
-  · rw [hr, bind_ok] at run
-    simp only [uncurry_apply_pair, Bool.and_true, ← hr] at run
-    cases hf : fast
-    · simp only [hf, Bool.false_eq_true, ↓reduceIte] at run
-      have f := finish (ok_inj run).symm
-      exact ⟨f.1, f.2.1, ⟨f.2.2.1.1, fun h => (f.2.2.1.2 h).elim⟩, f.2.2.2⟩
-    · simp only [hf, ↓reduceIte] at run
-      obtain ⟨hc, hl, hcc, hfr, hep⟩ := sack_recovery_congestion run
-      have isFast : c.incarnation.congestion.recovery = .Fast := by
-        by_contra h
-        rw [notFast h] at hf
-        cases hf
-      refine ⟨fun h => (h isFast).elim, hc, ⟨hl, fun _ => rfl⟩, hcc,
-        RowFrame.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ hfr, ?_⟩
+  cases TcpEffect.duplicate_to_run iR iM eR eM run with
+  | duplicate ep heard same =>
+    obtain ⟨_, rfl, -⟩ := ep.writes
+    rcases moved with unheard | differs
+    · exact absurd (heard.symm.trans unheard) (by decide)
+    · exact absurd same differs
+  | window_update ep _ tail =>
+    obtain ⟨count, rfl, kept, round⟩ := ep_check_round ep
+    cases tail with
+    | keep =>
+      refine ⟨fun slow => ?_, rfl, ⟨le_rfl, fun less => absurd less (Nat.lt_irrefl _)⟩, rfl,
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, round⟩
+      rw [kept slow]
+    | sack fast repair ran =>
+      obtain ⟨congestion, lower, cc, frame, sent⟩ := sack_recovery_congestion ran
+      refine ⟨fun slow => absurd fast slow, congestion, ⟨lower, fun _ => repair⟩, cc,
+        RowFrame.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ frame, ?_⟩
       show d.send_cold.ep_seg_sent = _ ∨ (d.send_cold.ep_seg_sent = 0#u64 ∧ _)
-      rw [hep]
-      exact roundRep
+      rw [sent]
+      exact round
 
 private theorem dupQuiet_ece {c0 c' : congestion.Congestion} {i i1 : U64}
     (hq : DupQuiet c0 c') (hi : seq.min64 c'.cwnd c0.cwnd = ok i)
@@ -206,184 +162,64 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
     (d.congestion.cwnd.val < min c.congestion.cwnd.val 1073725440 →
       c.congestion.recovery = .Fast ∧ c.congestion.repair = .Sack) ∧
     RoundRepair c d := by
-  let fast := match c.incarnation.congestion.recovery with | .Fast => true | _ => false
-  have recoveryCase :
-      (match c.incarnation.congestion.recovery with
-       | .None => ok (congestion.Recovery.None, false)
-       | .Fast => ok (congestion.Recovery.Fast, true)
-       | .Timeout => ok (congestion.Recovery.Timeout, false)) =
-        ok (c.incarnation.congestion.recovery, fast) := by
-    unfold fast
-    cases c.incarnation.congestion.recovery <;> rfl
-  unfold arrive.Conn.duplicate at h
-  have h := (congrArg (fun x => Std.bind x _) recoveryCase).symm.trans h
-  simp only [bind_ok, uncurry_apply_pair] at h
-  have unchanged :
-      { c with incarnation.congestion.recovery := c.incarnation.congestion.recovery } = c := rfl
-  rw [unchanged] at h
-  obtain ⟨rounded, roundRun, h⟩ := bind_ok_inv h
-  obtain ⟨count, rfl, countKept, roundRep⟩ : ∃ count,
-      rounded = { c with incarnation.send_cold.ep_seg_sent := count } ∧
-      (c.congestion.recovery ≠ .Fast → count = c.send_cold.ep_seg_sent) ∧
-      RoundRepair c rounded := by
-    cases hf : fast
-    · simp only [hf, Bool.false_eq_true, ↓reduceIte] at roundRun
-      exact ⟨c.send_cold.ep_seg_sent, (ok_inj roundRun).symm, fun _ => rfl,
-        by rw [← ok_inj roundRun]; exact Or.inl rfl⟩
-    · simp only [hf, ↓reduceIte] at roundRun
-      obtain ⟨count, roundedEq⟩ := TcpLayerArrive.ep_round_check_result
-        iR iM eR eM c rounded false roundRun
-      refine ⟨count, roundedEq, fun notFast => ?_, ep_round_check_false_repair roundRun⟩
-      dsimp only [fast] at hf
-      cases h : c.incarnation.congestion.recovery <;> rw [h] at hf
-      · cases hf
-      · exact (notFast h).elim
-      · cases hf
-  have skips : ((¬ c.incarnation.has_rx_ack_window) ||
-      (c.incarnation.last_rx_ack_window != window)) = false := by
-    change c.incarnation.has_rx_ack_window = true at heard
-    change c.incarnation.last_rx_ack_window = window at lastWindow
-    simp [heard, lastWindow]
-  change (if ((¬ c.incarnation.has_rx_ack_window) ||
-      (c.incarnation.last_rx_ack_window != window)) = true then _ else _) = _ at h
-  simp only [skips, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨flight, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨r, wasFast⟩, hr, h⟩ := bind_ok_inv h
-  have hrec : r = c.congestion.recovery := (Prod.mk.inj (ok_inj (recoveryCase.symm.trans hr))).1.symm
-  obtain ⟨⟨sc, lossFlight⟩, hsc, h⟩ := bind_ok_inv h
-  have hscv : sc = { c.incarnation.send_cold with ep_seg_sent := count } := by
-    split at hsc
-    · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      exact (Prod.mk.inj (ok_inj hsc)).1.symm
-    · exact (Prod.mk.inj (ok_inj hsc)).1.symm
-  subst hscv
-  -- the algorithm's step: quiet, from the guard
-  obtain ⟨⟨cA, ccA, res⟩, hA, h⟩ := bind_ok_inv h
-  have hstep : DupQuiet c.congestion cA ∧ ccA = c.cc ∧ res ≠ conn.Resend.First ∧
-      min c.congestion.cwnd.val 1073725440 ≤ cA.cwnd.val := by
-    cases halg : c.settings.algorithm <;> rw [halg] at hA
-    · obtain ⟨⟨c2, r1⟩, h2, hA⟩ := bind_ok_inv hA
-      have e := ok_inj hA
-      simp only [Prod.mk.injEq] at e
-      obtain ⟨e1, e2, e4⟩ := e
-      have h2' : congestion.duplicate_ack c.congestion lossFlight c.send.una c.send.max =
-          ok (c2, r1) := by rw [hrec] at h2; exact h2
-      obtain ⟨c2', r1', hrun, -, -, -, -, -, hfirst, -⟩ :=
-        TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec c.congestion lossFlight
-          c.send.una c.send.max hmss
-      rw [hrun] at h2'
-      obtain ⟨h2a, h2b⟩ := Prod.mk.inj (ok_inj h2')
-      have hnf : r1' ≠ conn.Resend.First := fun hf => hguard (hfirst.mp hf)
-      refine ⟨?_, e2.symm, ?_, ?_⟩
-      · rw [← e1, ← h2a]; exact (duplicate_ack_quiet hrun hnf).1
-      · rw [← e4, ← h2b]; exact hnf
-      · rw [← e1, ← h2a]; exact (duplicate_ack_quiet hrun hnf).2
-    · obtain ⟨⟨c2, cb, r1⟩, h2, hA⟩ := bind_ok_inv hA
-      have e := ok_inj hA
-      simp only [Prod.mk.injEq] at e
-      obtain ⟨e1, e2, e4⟩ := e
-      have h2' : congestion.cubic_duplicate_ack c.congestion c.cc.cubic lossFlight c.send.una
-          c.send.max = ok (c2, cb, r1) := by rw [hrec] at h2; exact h2
-      obtain ⟨c2', cb', r1', hrun, -, -, -, -, -, hfirst, -⟩ :=
-        TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec c.congestion c.cc.cubic
-          lossFlight c.send.una c.send.max hmss
-      rw [hrun] at h2'
-      have e' := ok_inj h2'
-      simp only [Prod.mk.injEq] at e'
-      obtain ⟨h2a, h2b, h2c⟩ := e'
-      have hnf : r1' ≠ conn.Resend.First := fun hf => hguard (hfirst.mp hf)
-      obtain ⟨hq, hcb, hfl⟩ := cubic_duplicate_ack_quiet hrun hnf
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · rw [← e1, ← h2a]; exact hq
-      · rw [← e2, ← h2b, hcb]
-      · rw [← e4, ← h2c]; exact hnf
-      · rw [← e1, ← h2a]; exact hfl
-  obtain ⟨hq, hcb, hnf, hfl⟩ := hstep
-  subst ccA
-  -- the ECN-Echo minimum
-  obtain ⟨cE, hE, h⟩ := bind_ok_inv h
-  have hqE' : DupQuiet c.congestion cE ∧ min c.congestion.cwnd.val 1073725440 ≤ cE.cwnd.val := by
-    cases ece
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hE
-      rw [← ok_inj hE]; exact ⟨hq, hfl⟩
-    · simp only [↓reduceIte] at hE
-      obtain ⟨i, hi, hE⟩ := bind_ok_inv hE
-      obtain ⟨i1, hi1, hE⟩ := bind_ok_inv hE
-      rw [← ok_inj hE]
-      refine ⟨dupQuiet_ece hq hi hi1, ?_⟩
-      show _ ≤ i.val
-      rw [TcpEffect.min64_val hi]
-      exact Nat.le_min.mpr ⟨hfl, Nat.min_le_left _ _⟩
-  obtain ⟨hqE, hflE⟩ := hqE'
-
-  obtain ⟨self2, grantRun, h⟩ := bind_ok_inv h
-  have creditFrame : self2.congestion = cE ∧ self2.cc = c.cc ∧ RowFrame c self2 ∧
-      self2.send_cold.ep_seg_sent = count := by
-    split at grantRun
-    · rewrite [conn.Conn.end_limited_credit_eq] at grantRun
-      rw [← ok_inj grantRun]
-      exact ⟨rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-    · obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
-      obtain ⟨_, _, grantRun⟩ := bind_ok_inv grantRun
-      obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
-      simp only [uncurry_apply_pair] at grantRun
-      rw [← ok_inj grantRun]
-      exact ⟨rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-  obtain ⟨resendFirst, hb, h⟩ := bind_ok_inv h
-  have hbf : resendFirst = false := by
-    cases res with
-    | No => exact (ok_inj hb).symm
-    | First => exact absurd rfl hnf
-    | Lost => exact (ok_inj hb).symm
-  subst resendFirst
-  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-  obtain ⟨⟨r1, b1⟩, hb1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨r2, b2⟩, hb2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hrec1 : r1 = self2.congestion.recovery ∧ (b1 = true ↔ self2.congestion.recovery = .Fast) := by
-    cases hc : self2.congestion.recovery <;> simp only [hc] at hb1 <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hb1) <;> simp
-  have hrep1 : r2 = self2.congestion.repair := by
-    cases hc : self2.congestion.repair <;> simp only [hc] at hb2 <;>
-      exact (Prod.mk.inj (ok_inj hb2)).1.symm
-  have same : ({ self2 with incarnation.congestion :=
-      { self2.congestion with recovery := r1, repair := r2 } } : conn.Conn B E) = self2 := by
-    rw [hrec1.1, hrep1]
-  rw [same] at h
-  split at h
-  · rename_i isSackFast
-    have hfastE : cE.recovery = .Fast := by
-      rw [← creditFrame.1]
-      simp only [Bool.and_eq_true] at isSackFast
-      exact hrec1.2.mp isSackFast.1
-    have hfast : c.congestion.recovery = .Fast := by
-      rw [hqE.1] at hfastE
-      exact hfastE
-    have hrepS : c.congestion.repair = .Sack := by
-      have hb2' : b2 = true := by
-        simp only [Bool.and_eq_true] at isSackFast
-        exact isSackFast.2
-      subst hb2'
-      have hr2 : self2.congestion.repair = .Sack := by
-        cases hc : self2.congestion.repair <;> simp only [hc] at hb2
-        · cases (Prod.mk.inj (ok_inj hb2)).2
-        · rfl
-      rw [creditFrame.1, hqE.1] at hr2
-      exact hr2
-    obtain ⟨hcg, hle, hcc, hfr, hep⟩ := sack_recovery_congestion h
-    rw [creditFrame.1] at hcg hle
-    refine ⟨dupQuiet_sack hqE hcg hle hfast, hcc.trans creditFrame.2.1,
-      creditFrame.2.2.1.trans hfr, fun notFast => (notFast hfast).elim, fun _ => ⟨hfast, hrepS⟩, ?_⟩
-    show d.send_cold.ep_seg_sent = _ ∨ (d.send_cold.ep_seg_sent = 0#u64 ∧ _)
-    rw [hep, creditFrame.2.2.2]
-    exact roundRep
-  · rw [← ok_inj h, creditFrame.1]
-    refine ⟨hqE, creditFrame.2.1, creditFrame.2.2.1,
-      fun notFast => creditFrame.2.2.2.trans (countKept notFast),
-      fun hlt => (Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hlt hflE)).elim, ?_⟩
-    show self2.send_cold.ep_seg_sent = _ ∨ (self2.send_cold.ep_seg_sent = 0#u64 ∧ _)
-    rw [creditFrame.2.2.2]
-    exact roundRep
+  cases TcpEffect.duplicate_to_run iR iM eR eM h with
+  | window_update ep changed =>
+    obtain ⟨_, rfl, -⟩ := ep.writes
+    rcases changed with unheard | differs
+    · exact absurd (heard.symm.trans unheard) (by decide)
+    · exact absurd lastWindow differs
+  | @duplicate _ _ cA controller _ _ _ _ _ ep _ _ _ _ cc limited resend tail =>
+    obtain ⟨count, rfl, kept, round⟩ := ep_check_round ep
+    have hnf := fun is => hguard
+      ((TcpLayerTopCloseArriveCcSpec.duplicate_cc_spec (by exact hmss) cc).2.1.mp is)
+    have step : DupQuiet c.congestion cA ∧ min c.congestion.cwnd.val 1073725440 ≤ cA.cwnd.val := by
+      cases cc with
+      | reno _ ran => exact duplicate_ack_quiet ran hnf
+      | cubic _ ran =>
+        obtain ⟨quiet, -, floor⟩ := cubic_duplicate_ack_quiet ran hnf
+        exact ⟨quiet, floor⟩
+    obtain ⟨_, _, rfl⟩ := limited.writes
+    obtain ⟨-, rfl⟩ | ⟨is, _⟩ := resend.changes
+    swap
+    · exact absurd is hnf
+    have ccKept : controller = c.cc := by
+      cases cc with
+      | reno => rfl
+      | cubic _ ran =>
+        obtain ⟨-, same, -⟩ := cubic_duplicate_ack_quiet ran hnf
+        rw [same]
+        exact congrArg conn.Cc.mk (TcpEffect.Congestion.cutOnce_self _ _ _)
+    -- the ECN-Echo minimum
+    have capped : DupQuiet c.congestion (TcpEffect.duplicateCapCongestion
+          { c with incarnation.send_cold.ep_seg_sent := count } ece cA) ∧
+        min c.congestion.cwnd.val 1073725440 ≤ (TcpEffect.duplicateCapCongestion
+          { c with incarnation.send_cold.ep_seg_sent := count } ece cA).cwnd.val := by
+      unfold TcpEffect.duplicateCapCongestion
+      split
+      · refine ⟨dupQuiet_ece step.1 (TcpEffect.min64_eq _ _) (TcpEffect.min64_eq _ _), ?_⟩
+        change _ ≤ (TcpEffect.lesser _ _).val
+        rw [TcpEffect.lesser_val]
+        exact Nat.le_min.mpr ⟨step.2, Nat.min_le_left _ _⟩
+      · exact step
+    generalize TcpEffect.duplicateCapCongestion
+      { c with incarnation.send_cold.ep_seg_sent := count } ece cA = cE at capped tail
+    obtain ⟨quiet, floor⟩ := capped
+    cases tail with
+    | keep =>
+      exact ⟨quiet, ccKept, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, kept,
+        fun less => (Nat.lt_irrefl _ (Nat.lt_of_lt_of_le less floor)).elim, round⟩
+    | sack fast repair ran =>
+      obtain ⟨moved, lower, cc, frame, sent⟩ := sack_recovery_congestion ran
+      have wasFast : c.congestion.recovery = .Fast :=
+        (congrArg congestion.Congestion.recovery quiet.1).symm.trans fast
+      have wasSack : c.congestion.repair = .Sack :=
+        (congrArg congestion.Congestion.repair quiet.1).symm.trans repair
+      refine ⟨dupQuiet_sack quiet moved lower wasFast, cc.trans ccKept,
+        RowFrame.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ frame,
+        fun slow => absurd wasFast slow, fun _ => ⟨wasFast, wasSack⟩, ?_⟩
+      show d.send_cold.ep_seg_sent = _ ∨ (d.send_cold.ep_seg_sent = 0#u64 ∧ _)
+      rw [sent]
+      exact round
 
 /-- `duplicate` on a row whose congestion state does not pass `DupFirstGuard`
 at SND.UNA: an ACK with a window other than the last one heard changes only

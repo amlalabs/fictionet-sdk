@@ -1,3 +1,6 @@
+import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 import FictionetLayerTcp.Groups.arrive_Conn_cap_successive_loss
 import Library
 
@@ -315,5 +318,111 @@ theorem cap_successive_loss_outside_eq {self : conn.Conn B E}
       self.incarnation.send_cold.prev_loss_end ≤ una) :
     arrive.Conn.cap_successive_loss iR iM eR eM self una prev_cwnd prev_ssthresh = ok self :=
   cap_successive_loss_of_run iR iM eR eM (.outside out_of_window)
+
+/-- `una` lies in the loss window recorded last. -/
+abbrev InLossWindow (self : conn.Conn B E) (una : U64) : Prop :=
+  self.incarnation.send_cold.prev_loss_end ≠ 0#u64 ∧
+    self.incarnation.send_cold.prev_loss_start ≤ una ∧
+    una < self.incarnation.send_cold.prev_loss_end
+
+/-- The window a second loss in the same window of data may keep, from the
+window before it: at most half under Reno and one octet less under CUBIC, and
+never cut below one segment. -/
+def lossCeiling (algorithm : congestion.Algorithm) (mss cwnd : Nat) : Nat :=
+  match algorithm with
+  | .Reno => max (cwnd / 2) mss
+  | .Cubic => if cwnd > mss then cwnd - 1 else cwnd
+
+theorem lossCeiling_le (algorithm : congestion.Algorithm) (mss cwnd : Nat) :
+    lossCeiling algorithm mss cwnd ≤ max cwnd mss := by
+  cases algorithm <;> dsimp only [lossCeiling]
+  · omega
+  · split_ifs <;> omega
+
+/-- `cap_successive_loss` changes only cwnd and ssthresh. -/
+theorem cap_successive_loss_writes {self out : conn.Conn B E} {una prev_cwnd prev_ssthresh : U64}
+    (h : arrive.Conn.cap_successive_loss iR iM eR eM self una prev_cwnd prev_ssthresh = ok out) :
+    ∃ cwnd ssthresh, out = { self with
+      incarnation.congestion.cwnd := cwnd, incarnation.congestion.ssthresh := ssthresh } :=
+  ⟨_, _, (cap_successive_loss_to_run iR iM eR eM h).frame⟩
+
+/-- Outside the loss window `cap_successive_loss` keeps the row. Inside it, it
+lowers ssthresh to below the threshold before (two segments at least) and cwnd
+to `lossCeiling` of the window before. -/
+theorem cap_successive_loss_values {self out : conn.Conn B E} {una prev_cwnd prev_ssthresh : U64}
+    (h : arrive.Conn.cap_successive_loss iR iM eR eM self una prev_cwnd prev_ssthresh = ok out) :
+    (¬ InLossWindow self una → out = self) ∧
+    (InLossWindow self una →
+      out.incarnation.congestion.ssthresh.val = min self.incarnation.congestion.ssthresh.val
+        (max (prev_ssthresh.val - 1) (2 * self.incarnation.congestion.mss.val)) ∧
+      out.incarnation.congestion.cwnd.val = min out.incarnation.congestion.ssthresh.val
+        (lossCeiling self.settings.algorithm self.incarnation.congestion.mss.val prev_cwnd.val)) := by
+  have threshold {sub floor limit ssthresh : U64} (sub_ok : seq.sub0 prev_ssthresh 1#u64 = ok sub)
+      (mul_ok : 2#u64 * self.incarnation.congestion.mss = ok floor)
+      (limit_ok : seq.max64 sub floor = ok limit)
+      (min_ok : seq.min64 self.incarnation.congestion.ssthresh limit = ok ssthresh) :
+      ssthresh.val = min self.incarnation.congestion.ssthresh.val
+        (max (prev_ssthresh.val - 1) (2 * self.incarnation.congestion.mss.val)) := by
+    rw [min64_val min_ok, max64_val limit_ok, sub0_val sub_ok, Library.mul_val mul_ok]; rfl
+  cases cap_successive_loss_to_run iR iM eR eM h with
+  | outside out_of_window =>
+    exact ⟨fun _ => rfl, fun inside =>
+      (not_outside_of_inside inside.1 inside.2.1 inside.2.2 out_of_window).elim⟩
+  | reno live after_start before_end alg sub_ok mul_ok limit_ok div_ok cwnd_ok ssthresh_ok min_ok =>
+    refine ⟨fun outside => absurd ⟨live, after_start, before_end⟩ outside, fun _ =>
+      ⟨threshold sub_ok mul_ok limit_ok ssthresh_ok, ?_⟩⟩
+    obtain ⟨half, half_ok, half_val⟩ := UScalar.div_spec (x := prev_cwnd) (y := 2#u64) (by decide)
+    cases Library.ok_inj (div_ok.symm.trans half_ok)
+    refine (min64_val min_ok).trans (congrArg _ ?_)
+    rw [alg, max64_val cwnd_ok, half_val]; rfl
+  | cubic_above live after_start before_end alg above sub_ok mul_ok limit_ok cwnd_ok ssthresh_ok
+      min_ok =>
+    refine ⟨fun outside => absurd ⟨live, after_start, before_end⟩ outside, fun _ =>
+      ⟨threshold sub_ok mul_ok limit_ok ssthresh_ok, ?_⟩⟩
+    refine (min64_val min_ok).trans (congrArg _ ?_)
+    have past : prev_cwnd.val > self.incarnation.congestion.mss.val := above
+    rw [alg, (Library.sub_ok_val cwnd_ok).2]
+    simp only [lossCeiling, past, ↓reduceIte]; rfl
+  | cubic_within live after_start before_end alg within sub_ok mul_ok limit_ok ssthresh_ok min_ok =>
+    refine ⟨fun outside => absurd ⟨live, after_start, before_end⟩ outside, fun _ =>
+      ⟨threshold sub_ok mul_ok limit_ok ssthresh_ok, ?_⟩⟩
+    refine (min64_val min_ok).trans (congrArg _ ?_)
+    have small : ¬ prev_cwnd.val > self.incarnation.congestion.mss.val := Nat.not_lt_of_le within
+    rw [alg]
+    simp only [lossCeiling, small, ↓reduceIte]
+
+/-- `cap_successive_loss` answers whenever two segments fit an octet count. -/
+theorem cap_successive_loss_exists (self : conn.Conn B E) (una prev_cwnd prev_ssthresh : U64)
+    (fits : 2 * self.incarnation.congestion.mss.val ≤ U64.max) :
+    ∃ out, arrive.Conn.cap_successive_loss iR iM eR eM self una prev_cwnd prev_ssthresh = ok out := by
+  by_cases inside : InLossWindow self una
+  · obtain ⟨sub, sub_ok, _⟩ := sub0_exists prev_ssthresh 1#u64
+    obtain ⟨floor, mul_ok, _⟩ := Library.ok_of_spec (UScalar.mul_spec (x := 2#u64)
+      (y := self.incarnation.congestion.mss) (by scalar_tac))
+    obtain ⟨limit, limit_ok, _⟩ := max64_exists sub floor
+    obtain ⟨ssthresh, ssthresh_ok, _⟩ := min64_exists self.incarnation.congestion.ssthresh limit
+    obtain ⟨live, after_start, before_end⟩ := inside
+    cases alg : self.settings.algorithm with
+    | Reno =>
+      obtain ⟨half, div_ok, _⟩ := UScalar.div_spec (x := prev_cwnd) (y := 2#u64) (by decide)
+      obtain ⟨cap, cap_ok, _⟩ := max64_exists half self.incarnation.congestion.mss
+      obtain ⟨cwnd, cwnd_ok, _⟩ := min64_exists ssthresh cap
+      exact ⟨_, cap_successive_loss_of_run iR iM eR eM (.reno live after_start before_end alg sub_ok
+        mul_ok limit_ok div_ok cap_ok ssthresh_ok cwnd_ok)⟩
+    | Cubic =>
+      by_cases above : self.incarnation.congestion.mss < prev_cwnd
+      · have positive : (1#u64).val ≤ prev_cwnd.val := by
+          have : self.incarnation.congestion.mss.val < prev_cwnd.val := above
+          change 1 ≤ prev_cwnd.val; omega
+        obtain ⟨cap, cap_ok, _⟩ := Library.sub_ok prev_cwnd 1#u64 positive
+        obtain ⟨cwnd, cwnd_ok, _⟩ := min64_exists ssthresh cap
+        exact ⟨_, cap_successive_loss_of_run iR iM eR eM (.cubic_above live after_start before_end
+          alg above sub_ok mul_ok limit_ok cap_ok ssthresh_ok cwnd_ok)⟩
+      · obtain ⟨cwnd, cwnd_ok, _⟩ := min64_exists ssthresh prev_cwnd
+        exact ⟨_, cap_successive_loss_of_run iR iM eR eM (.cubic_within live after_start before_end
+          alg (Nat.le_of_not_lt above) sub_ok mul_ok limit_ok ssthresh_ok cwnd_ok)⟩
+  · refine ⟨self, cap_successive_loss_outside_eq iR iM eR eM ?_⟩
+    simp only [InLossWindow, not_and_or, not_not] at inside
+    exact inside.imp id (Or.imp Nat.lt_of_not_le Nat.le_of_not_lt)
 
 end TcpEffect

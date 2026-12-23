@@ -34,6 +34,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.EndLimitedCredit
 import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.DuplicateSteps
+import TcpLayer.Lemmas.Close.Arrive.CcSpec.DuplicateCases
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -175,236 +177,28 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
       TcpLayerTopCloseArriveCcSpec.DupFirstGuard x.congestion x.send.una →
       (x.agreed.ecn = .On → d.ecn.cwr_owed = true ∧ d.ecn.reduced_until = x.send.max) ∧
       (x.agreed.ecn = .Off → d.ecn = x.ecn)) := by
-  let fast := match x.incarnation.congestion.recovery with | .Fast => true | _ => false
-  have recoveryCase :
-      (match x.incarnation.congestion.recovery with
-       | .None => ok (congestion.Recovery.None, false)
-       | .Fast => ok (congestion.Recovery.Fast, true)
-       | .Timeout => ok (congestion.Recovery.Timeout, false)) =
-        ok (x.incarnation.congestion.recovery, fast) := by
-    unfold fast
-    cases x.incarnation.congestion.recovery <;> rfl
-  unfold arrive.Conn.duplicate at h
-  have h := (congrArg (fun y => Std.bind y _) recoveryCase).symm.trans h
-  simp only [bind_ok, uncurry_apply_pair] at h
-  have unchanged :
-      { x with incarnation.congestion.recovery := x.incarnation.congestion.recovery } = x := rfl
-  rw [unchanged] at h
-  obtain ⟨rounded, roundRun, h⟩ := bind_ok_inv h
-  obtain ⟨count, rfl⟩ : ∃ count, rounded = { x with incarnation.send_cold.ep_seg_sent := count } := by
-    cases hf : fast
-    · simp only [hf, Bool.false_eq_true, ↓reduceIte] at roundRun
-      exact ⟨x.incarnation.send_cold.ep_seg_sent, (ok_inj roundRun).symm⟩
-    · simp only [hf, ↓reduceIte] at roundRun
-      exact TcpLayerArrive.ep_round_check_result iR iM eR eM x rounded false roundRun
-  by_cases hw : ((¬ x.incarnation.has_rx_ack_window) ||
-      (x.incarnation.last_rx_ack_window != window)) = true
-  · -- the window moved: only the SACK answer runs
-    change (if ((¬ x.incarnation.has_rx_ack_window) ||
-        (x.incarnation.last_rx_ack_window != window)) = true then _ else _) = _ at h
-    simp only [hw, ↓reduceIte] at h
-    have hk : EcnKeep x d := by
-      obtain ⟨⟨r2, b2⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      split at h
-      · have k := sack_recovery_ecn h; exact k
-      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨k1, k2, k3⟩ := hk
-    refine ⟨k2, by rw [k1], by rw [k1], by rw [k1], k3, fun _ => k1, fun hs hl _ => ?_⟩
-    change x.incarnation.has_rx_ack_window = true at hs
-    change x.incarnation.last_rx_ack_window = window at hl
-    simp [hs, hl] at hw
-  change (if ((¬ x.incarnation.has_rx_ack_window) ||
-      (x.incarnation.last_rx_ack_window != window)) = true then _ else _) = _ at h
-  simp only [hw, Bool.false_eq_true, ↓reduceIte] at h
-  have hhas : x.has_rx_ack_window = true := by
-    cases hh : x.incarnation.has_rx_ack_window
-    · simp [hh] at hw
-    · exact hh
-  have hlast : x.last_rx_ack_window = window := by
-    by_contra hne
-    apply hw
-    change ¬ x.incarnation.last_rx_ack_window = window at hne
-    simp [hne]
-  obtain ⟨flight, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨r, wasFast⟩, hr, h⟩ := bind_ok_inv h
-  have hrec : r = x.congestion.recovery :=
-    (Prod.mk.inj (ok_inj (recoveryCase.symm.trans hr))).1.symm
-  subst hrec
-  obtain ⟨⟨sc, lossFlight⟩, hsc, h⟩ := bind_ok_inv h
-  have hscv : sc = { x.incarnation.send_cold with ep_seg_sent := count } := by
-    split at hsc
-    · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      exact (Prod.mk.inj (ok_inj hsc)).1.symm
-    · exact (Prod.mk.inj (ok_inj hsc)).1.symm
-  subst hscv
-  obtain ⟨⟨cA, ccA, res⟩, hA, h⟩ := bind_ok_inv h
-  have hcg : ({ x.congestion with recovery := x.congestion.recovery } : congestion.Congestion) =
-      x.congestion := rfl
-  -- the algorithm answers fast retransmit exactly on `DupFirstGuard`
-  have hfirst : res = conn.Resend.First ↔
-      TcpLayerTopCloseArriveCcSpec.DupFirstGuard x.congestion x.send.una := by
-    cases halg : x.settings.algorithm <;> rw [halg] at hA
-    · obtain ⟨⟨c2, r1⟩, h2, hA⟩ := bind_ok_inv hA
-      have h2' : congestion.duplicate_ack x.congestion lossFlight x.send.una x.send.max =
-          ok (c2, r1) := h2
-      have e := ok_inj hA
-      simp only [Prod.mk.injEq] at e
-      obtain ⟨-, -, e4⟩ := e
-      obtain ⟨c2', r1', hrun, -, -, -, -, -, hf, -⟩ :=
-        TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec x.congestion lossFlight
-          x.send.una x.send.max hmss
-      rw [hrun] at h2'
-      obtain ⟨-, h2b⟩ := Prod.mk.inj (ok_inj h2')
-      rw [← e4, ← h2b]; exact hf
-    · obtain ⟨⟨c2, cb, r1⟩, h2, hA⟩ := bind_ok_inv hA
-      have h2' : congestion.cubic_duplicate_ack x.congestion x.cc.cubic lossFlight x.send.una
-          x.send.max = ok (c2, cb, r1) := h2
-      have e := ok_inj hA
-      simp only [Prod.mk.injEq] at e
-      obtain ⟨-, -, e4⟩ := e
-      obtain ⟨c2', cb', r1', hrun, -, -, -, -, -, hf, -⟩ :=
-        TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec x.congestion x.cc.cubic
-          lossFlight x.send.una x.send.max hmss
-      rw [hrun] at h2'
-      have e' := ok_inj h2'
-      simp only [Prod.mk.injEq] at e'
-      obtain ⟨-, -, h2c⟩ := e'
-      rw [← e4, ← h2c]; exact hf
-  -- the ECN-Echo minimum
-  obtain ⟨cE, -, h⟩ := bind_ok_inv h
-  -- Limited Transmit's credit
-  obtain ⟨self2, grantRun, h⟩ := bind_ok_inv h
-  have h2 : EcnKeep x self2 ∧ self2.send.max = x.send.max := by
-    split at grantRun
-    · rewrite [conn.Conn.end_limited_credit_eq] at grantRun
-      rw [← ok_inj grantRun]
-      exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    · obtain ⟨⟨sk, bk⟩, hsk, grantRun⟩ := bind_ok_inv grantRun
-      have hskv : sk = x.incarnation.agreed.sack := by
-        cases hk : x.incarnation.agreed.sack <;> rw [hk] at hsk <;>
-          exact (Prod.mk.inj (ok_inj hsk)).1.symm
-      subst hskv
-      obtain ⟨_, _, grantRun⟩ := bind_ok_inv grantRun
-      obtain ⟨⟨_, s1, _⟩, hmc, grantRun⟩ := bind_ok_inv grantRun
-      have hs1 : s1 = x.incarnation.agreed.sack := by
-        split at hmc
-        · obtain ⟨_, _, hmc⟩ := bind_ok_inv hmc
-          obtain ⟨_, _, hmc⟩ := bind_ok_inv hmc
-          have e := ok_inj hmc
-          simp only [Prod.mk.injEq] at e
-          exact e.2.1.symm
-        · obtain ⟨_, _, hmc⟩ := bind_ok_inv hmc
-          obtain ⟨_, _, hmc⟩ := bind_ok_inv hmc
-          have e := ok_inj hmc
-          simp only [Prod.mk.injEq] at e
-          exact e.2.1.symm
-      subst hs1
-      simp only [uncurry_apply_pair] at grantRun
-      rw [← ok_inj grantRun]
-      exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-  obtain ⟨⟨h2e, h2r, h2a⟩, h2m⟩ := h2
-  obtain ⟨b, hb, h⟩ := bind_ok_inv h
-  -- the row after the fast retransmit step, before the SACK repair
-  obtain ⟨self1, hs1, h⟩ := bind_ok_inv h
-  have h1 : self1.timers.retransmit = x.timers.retransmit ∧
-      self1.ecn.timer_hold = x.ecn.timer_hold ∧ self1.ecn.ece_owed = x.ecn.ece_owed ∧
-      self1.ecn.enabled = x.ecn.enabled ∧ self1.agreed = x.agreed ∧
-      (res ≠ conn.Resend.First → self1.ecn = x.ecn) ∧
-      (res = conn.Resend.First →
-        (x.agreed.ecn = .On → self1.ecn.cwr_owed = true ∧ self1.ecn.reduced_until = x.send.max) ∧
-        (x.agreed.ecn = .Off → self1.ecn = x.ecn)) := by
-    split at hs1
-    · rename_i hbt
-      have hF : res = conn.Resend.First := by
-        cases res with
-        | No => have := ok_inj hb; subst this; cases hbt
-        | First => rfl
-        | Lost => have := ok_inj hb; subst this; cases hbt
-      obtain ⟨cleared, clearRun, hs1⟩ := bind_ok_inv hs1
-      have clearKeep : EcnKeep self2 cleared ∧ cleared.send.max = self2.send.max := by
-        rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-        rw [← ok_inj clearRun]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-      obtain ⟨s4, hs4, hs1⟩ := bind_ok_inv hs1
-      have hB4 : EcnKeep cleared s4 ∧ s4.send.max = cleared.send.max := by
-        split at hs4
-        · rw [← ok_inj hs4]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-        · have k := init_recovery_budget_ecn hs4; exact k
-      obtain ⟨s5, hs5, hs1⟩ := bind_ok_inv hs1
-      have hB5 : EcnKeep s4 s5 ∧ s5.send.max = s4.send.max := by
-        split at hs5
-        · rw [← ok_inj hs5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-        · unfold arrive.Conn.cap_successive_loss at hs5
-          split at hs5
-          · rw [← ok_inj hs5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-          · iterate 6 (obtain ⟨_, _, hs5⟩ := bind_ok_inv hs5)
-            rw [← ok_inj hs5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-      obtain ⟨s6, hs6, hs1⟩ := bind_ok_inv hs1
-      have hB6 : EcnKeep s5 s6 ∧ s6.send.max = s5.send.max := by
-        split at hs6
-        · iterate 3 (obtain ⟨_, _, hs6⟩ := bind_ok_inv hs6)
-          rw [← ok_inj hs6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-        · rw [← ok_inj hs6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-      have hB : EcnKeep x s6 ∧ s6.send.max = x.send.max :=
-        ⟨EcnKeep.trans (⟨h2e, h2r, h2a⟩ : EcnKeep x self2)
-            (clearKeep.1.trans (hB4.1.trans (hB5.1.trans hB6.1))),
-          hB6.2.trans (hB5.2.trans (hB4.2.trans (clearKeep.2.trans h2m)))⟩
-      obtain ⟨⟨hBe, hBr, hBa⟩, hBm⟩ := hB
-      obtain ⟨⟨e, b1'⟩, he, hs1⟩ := bind_ok_inv hs1
-      have hee : e = s6.agreed.ecn ∧ (b1' = true ↔ s6.agreed.ecn = .On) := by
-        cases hk : s6.agreed.ecn <;> rw [hk] at he <;>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj he) <;> simp
-      obtain ⟨⟨s', es⟩, hes, hs1⟩ := bind_ok_inv hs1
-      obtain ⟨k1, k2, k3⟩ := refresh_cold_mask_ecn (iR := iR) (iM := iM) (eR := eR) (eM := eM) hs1
-      rw [k1, k2, k3]
-      rw [hee.1]
-      have hesv : (b1' = true → es = { s6.ecn with cwr_owed := true, reduced_until := s6.send.max }) ∧
-          (b1' = false → es = s6.ecn) := by
-        split at hes
-        · rename_i hb1
-          exact ⟨fun _ => (Prod.mk.inj (ok_inj hes)).2.symm, fun hf => by rw [hf] at hb1; cases hb1⟩
-        · rename_i hb1
-          refine ⟨fun ht => by rw [ht] at hb1; exact absurd rfl hb1, fun _ => ?_⟩
-          exact (Prod.mk.inj (ok_inj hes)).2.symm
-      have hagr : ({ s6.agreed with ecn := s6.agreed.ecn } : conn.Agreed) = x.agreed := by
-        rw [hBa]
-      refine ⟨hBr, ?_, ?_, ?_, hagr, fun hn => absurd hF hn, fun _ => ⟨fun hon => ?_, fun hoff => ?_⟩⟩
-      · cases hb1 : b1'
-        · rw [hesv.2 hb1, hBe]
-        · rw [hesv.1 hb1, hBe]
-      · cases hb1 : b1'
-        · rw [hesv.2 hb1, hBe]
-        · rw [hesv.1 hb1, hBe]
-      · cases hb1 : b1'
-        · rw [hesv.2 hb1, hBe]
-        · rw [hesv.1 hb1, hBe]
-      · have hb1 : b1' = true := hee.2.mpr (by rw [hBa]; exact hon)
-        rw [hesv.1 hb1, hBm]
-        exact ⟨rfl, rfl⟩
-      · have hb1 : b1' = false := by
-          cases hk : b1'
-          · rfl
-          · have := hee.2.mp hk; rw [hBa, hoff] at this; cases this
-        rw [hesv.2 hb1, hBe]
-    · rename_i hbf
-      have hnF : res ≠ conn.Resend.First := by
-        intro hF; subst hF; have := ok_inj hb; subst this; exact hbf rfl
-      rw [← ok_inj hs1]
-      exact ⟨h2r, by rw [h2e], by rw [h2e], by rw [h2e], h2a, fun _ => h2e, fun hF => absurd hF hnF⟩
-  obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := h1
-  -- the SACK repair keeps it
-  have hk : EcnKeep self1 d := by
-    obtain ⟨⟨r1, b1⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨r2, b2⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · have k := sack_recovery_ecn h; exact k
-    · rw [← ok_inj h]; exact EcnKeep.refl _
-  obtain ⟨k1, k2, k3⟩ := hk
-  refine ⟨k2.trans g1, by rw [k1]; exact g2, by rw [k1]; exact g3, by rw [k1]; exact g4,
-    k3.trans g5, fun hq => ?_, fun _ _ hg => ?_⟩
-  · rw [k1]; exact g6 (fun hF => hq hhas hlast (hfirst.mp hF))
-  · rw [k1]; exact g7 (hfirst.mpr hg)
+  have frame : d.timers.retransmit = x.timers.retransmit ∧ d.agreed = x.agreed := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
+      TcpEffect.duplicate_writes iR iM eR eM h
+    exact ⟨rfl, rfl⟩
+  rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss h with ⟨heard, last, starts⟩ | ⟨other, keeps⟩
+  · have ecn : d.ecn = TcpEffect.duplicateEcnState x := starts.ecn
+    rw [ecn]
+    unfold TcpEffect.duplicateEcnState
+    refine ⟨frame.1, ?_, ?_, ?_, frame.2, fun quiet => absurd starts.guard (quiet heard last),
+      fun _ _ _ => ⟨fun on => ?_, fun off => ?_⟩⟩
+    · split <;> rfl
+    · split <;> rfl
+    · split <;> rfl
+    · change x.incarnation.agreed.ecn = .On at on
+      rw [on]
+      exact ⟨rfl, rfl⟩
+    · change x.incarnation.agreed.ecn = .Off at off
+      rw [off]
+  · have ecn : d.ecn = x.ecn := keeps.ecn
+    rw [ecn]
+    exact ⟨frame.1, rfl, rfl, rfl, frame.2, fun _ => rfl,
+      fun heard last guard => absurd guard (other heard last)⟩
 
 #print axioms duplicate_ecn
 
