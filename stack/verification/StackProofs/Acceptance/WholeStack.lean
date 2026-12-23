@@ -253,7 +253,8 @@ def countsFrom (now asked : Int) : Int :=
 /-- The answer `due` to "when is the next poll needed", counted from `from_`, is in time for all
 that the records owe, missed before or not, and is `from_` when something can go now. It is in a later
 millisecond than `from_` when the last poll left nothing: every duty is at a whole millisecond, and a
-program that waits as long as it is told never polls for ever at one time. -/
+program that waits as long as it is told never polls for ever at one time. The last millisecond of the
+clock, 2^63 - 1 microseconds, has no later one that a poll could be given. -/
 structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (step : Step) (from_ : Int)
     (due : Option Int) : Prop where
   link : ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t → Before from_ due t
@@ -261,7 +262,8 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   tcp : ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t
   late : ∀ t, (∀ polled, g.settledAt = some polled → msOf polled ≤ t) → Late o s r False t → Before from_ due (t + 1)
   now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
-  later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → ∀ at_, due = some at_ → msOf from_ < msOf at_
+  later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
+    ∀ at_, due = some at_ → msOf from_ < msOf at_
 
 /-- No socket changed: TCP took no segment and has no report, and UDP handed nothing up. -/
 def NoSocketChanged (more : Records) : Prop :=
