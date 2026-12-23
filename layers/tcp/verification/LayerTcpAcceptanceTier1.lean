@@ -247,7 +247,7 @@ section SeveralListeners
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 6134376697950251637)
+  (pin := 13005171964914463339)
 
 
 /-! ## SYN cookies (RFC 4987 §3.6) -/
@@ -273,7 +273,7 @@ section SeveralListeners
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 8529334181066942901)
+  (pin := 4509282444338792687)
 
 
 

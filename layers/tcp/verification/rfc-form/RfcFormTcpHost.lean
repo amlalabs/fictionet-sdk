@@ -578,11 +578,25 @@ def pickMin : List Nat → Option Nat
     | none => some nm
     | some best => some (min nm best)
 
-/-- The exact matching live listener selected in row order (lowest `nm`, matching
-native `listener_for` via `tcpNameId` row-major encoding). -/
+/-- The matching listeners bound to the address the segment came for. -/
+def boundListeners (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (pair : Pair Address) : List Nat :=
+  (matchingListeners cs pre pair).filter fun nm =>
+    (recordAt cs pre nm).listening.any fun l => l.takes pair ∧ l.address.isSome
+
+/-- The matching live listener a segment goes to: one bound to the segment's
+address before one bound to none, and of two alike the lowest `nm` (row order,
+by the encoding of `tcpNameId`). RFC 9293 leaves both choices open.
+
+* The bound one first: LINUX. `__inet_lookup_listener`
+  (net/ipv4/inet_hashtables.c), and for IPv6 `inet6_lookup_listener`
+  (net/ipv6/inet6_hashtables.c), look for a listener on the segment's address
+  and only then for one on the unspecified address.
+* Of two alike the lowest row: this TCP's own choice, not Linux, which refuses
+  a second such listener or, with SO_REUSEPORT, picks by a hash. -/
 def firstMatchingListener (cs : Nat → List (Inc Message))
     (pre : List (HostEv Message)) (pair : Pair Address) : Option Nat :=
-  pickMin (matchingListeners cs pre pair)
+  (pickMin (boundListeners cs pre pair)).or (pickMin (matchingListeners cs pre pair))
 
 /-- Index in `evs` of the `.entry` producing `entryIdx` in `entries evs`. -/
 def evIdxOfEntry : List (Ev Message) → Nat → Option Nat
