@@ -1,4 +1,6 @@
 -- OLD: this is not about the code that runs. It is about core's Chain/Pair join. Net::poll runs the join in stack/src. The theorem about the running code is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it, `net_runs_rfc`, is not proven yet.
+import DatagramsInterface.Effect.UpProtocol
+import LayerJoin.Effect.LayerDefaults
 import NetProofs.Lemmas.TopCore.Meets
 import TcpLayer.Top.Join.ResolutionCallbacks
 import TcpLayer.Top.Join.ResolutionMeets
@@ -196,9 +198,12 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (fun s pr rq hd _ heq => IpLayerPads.pads_nothing (IpMem R MB) s pr rq hd trivial heq)
     (fun s pr rq hd _ heq => TcpLayerTop.pads_nothing tmem s pr rq hd trivial heq)
     (UdpLayerTop.pads_nothing umem _)
-    routed_up_total
+    DatagramsEffect.up_protocol_total
     (stack_bounds_fit (UScalar.cast .U32 mtu) hmtu)
-    (fun _ _ => rfl) (fun _ _ => rfl)
+    (Machines.Calls.forward_refusal_default fictionet_core.layer.NoUnit
+      (fictionet_interface_datagrams.IpSend U32 Unit) fictionet_interface_datagrams.SendRefusal)
+    (Machines.Calls.forward_refusal_default fictionet_core.layer.NoUnit
+      (fictionet_interface_datagrams.IpSend U32 Unit) fictionet_interface_datagrams.SendRefusal)
     start₁ start₂ openStart ⟨q₀, tagged₀, start₄⟩
 
 /-- Parameterized open-API driven-run timeliness theorem (`net_on_time_open_of_link`). -/

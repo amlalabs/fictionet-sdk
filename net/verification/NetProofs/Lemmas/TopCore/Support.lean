@@ -300,11 +300,6 @@ theorem net_stack_new_broadcast_readback
 
 /-! ## 2. Seam compatibility & `sizedDown` upgrade lemmas -/
 
-/-- `Routed.protocol` on `Up Datagram Errored` is total for every upward IP record. -/
-theorem routed_up_total {D E : Type} (x : fictionet_interface_datagrams.Up D E) :
-    ∃ n, (fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted D E).protocol x = ok n := by
-  rcases x with ⟨_ | _⟩ | ⟨_, _⟩ <;> exact ⟨_, rfl⟩
-
 /-- IP's `ipBackUp` refusal relation equals `pairBack Udp.Host.udpBack`. -/
 theorem ipBackUp_eq_pairBack :
     RfcFormIpReading.ipBackUp = Machines.Calls.pairBack Udp.Host.udpBack := by

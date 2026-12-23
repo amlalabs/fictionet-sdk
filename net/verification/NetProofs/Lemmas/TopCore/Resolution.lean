@@ -1,3 +1,4 @@
+import LayerJoin.Effect.LayerDefaults
 import LayerJoin.JoinResolutionParts
 import LinkLayer.Top.Join.ResolutionFailure
 import IpLayer.Effect.Ip.Unblocked
@@ -63,7 +64,8 @@ theorem net_link_resolution {B U W D : Type}
     JoinResolution netLinkTakes (chainT up lo tells learns) (Within Rel r g T)
       (ChainInv lo up I₁ I₂) okT :=
   JoinResolution.chainUpper
-    (fun {l _} i => ⟨none, l, rfl, by simpa using i⟩)
+    (fun {l _} i => ⟨none, l, take_failed_v6_default (fictionet_interface_packets.Frame U32)
+      fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal l, by simpa using i⟩)
     (fun {l _} q ⟨log, rel, st⟩ => by
       obtain ⟨token, read, after⟩ := LinkLayerTop.link_rel_resolving shape rel q
       exact ⟨token, l, read, log, after, st⟩)
@@ -135,7 +137,8 @@ theorem net_ip_pair_resolution {R MB : Usize} {E B U W D Q A : Type}
     (fun {_ _} ⟨log, rel, st⟩ => by
       obtain ⟨o, s', took, after⟩ := ipTake rel
       exact ⟨o, s', took, log, after, st⟩)
-    (fun _ _ => rfl)
+    (resolving_v6_default (fictionet_interface_datagrams.IpSend U32 Unit)
+      (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal)
     (fun {_ _ _ _ _} now t _ took hT i => by
       subst hT
       exact tcpFailed t (ip_failed_token_nonzero took) i)
