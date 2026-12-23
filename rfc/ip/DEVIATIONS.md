@@ -258,6 +258,42 @@
   or cut-short Hop-by-Hop headers silently.
 - **Goes away** No.
 
+## A fault in an IPv6 packet that came in fragments is not reported while every place for an owed message is taken
+
+- **Does** When a packet that came whole has a fault that calls for an ICMPv6
+  error, the host first drops the owed messages at the front that are now too
+  long for their path, and reports the fault in a place that gets free. For a
+  packet put together from fragments it drops nothing: with every place taken
+  the fault is not reported, and the messages that can no longer be sent stay
+  until the next call that drops them.
+- **RFC 8200 section 4.2** For an unrecognized option whose type begins with
+  10: "discard the packet and, regardless of whether or not the packet's
+  Destination Address was a multicast address, send an ICMP Parameter Problem,
+  Code 2, message to the packet's Source Address, pointing to the unrecognized
+  Option Type."
+- **Kind** Adds a limit.
+- **Why** Ours: the memory for owed messages is fixed, and only an Echo Request
+  in fragments makes room so far. IPv4 has no such difference: it reports no
+  fault in the header or options of a datagram, whole or in fragments.
+- **Goes away** Yes, with #1251.
+
+## On a link of fewer than 1280 octets no owed message is dropped to make room
+
+- **Does** When an Echo Request in fragments finds every place for an owed
+  message taken, the host drops the messages at the front that are now too long
+  for their path. On a link of fewer than 1280 octets there are none: no path
+  is taken to carry less than the link does, and no owed message is longer than
+  the link. So nothing is dropped, and the request gets no reply until a place
+  is free.
+- **RFC 8201 section 4** "A node must not reduce its estimate of the Path MTU
+  below the IPv6 minimum link MTU on receipt of a Packet Too Big message."
+  **RFC 8200 section 5** Requires an MTU of 1280 octets or more of every link
+  that carries IPv6.
+- **Kind** Adds a limit.
+- **Why** Ours: the memory for owed messages is fixed. IPv4 can run on such a
+  link; IPv6 cannot.
+- **Goes away** No.
+
 ## Setting an IPv6 address on a link under 1280 octets refuses the whole list
 
 - **Does** `set_ip_addrs` refuses any address list containing an IPv6 address
