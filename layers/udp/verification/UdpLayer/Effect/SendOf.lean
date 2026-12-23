@@ -44,4 +44,14 @@ theorem send_of_outbound (len : Usize) :
   unfold send_of
   simp only [count, bind_ok]
 
+/-- Every request `send_of` makes asks for no receiver limit and UDP's protocol number. -/
+theorem send_of_fixed {l r : fictionet_core.addresses.Address} {e : Entry} {len : Usize}
+    {init : Bool} {req : fictionet_interface_datagrams.IpSend U32 Unit}
+    (run : send_of l r e len init = ok req) :
+    req.receiver_limit = none ∧ req.protocol = PROTOCOL := by
+  obtain ⟨n, count, -⟩ := DatagramsEffect.length_val len
+  unfold send_of at run
+  cases e <;> simp only [count, bind_ok, Result.ok.injEq] at run <;> subst run <;>
+    exact ⟨rfl, rfl⟩
+
 end UdpEffect
