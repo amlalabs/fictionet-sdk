@@ -30,7 +30,7 @@ theorem coldWildcardResolving_send_wildcard_of_run {udp : sockets.UdpMemory UM U
     (initial : history.At udp c₀ facts₀ n set)
     (rowOf : sockets.udp.UdpSockets.row_of udp set.udp handle = ok (.Ok slot))
     (rowAt : (udpRowsOf udp).row set.udp.udp.rows slot = ok (some row))
-    (everyAddress : row.address = none) (noSource : to_.local = none)
+    (everyAddress : row.address = none) (noSource : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}

@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
 /-! # A successful public wildcard send: what the native call leaves
 
 `coldWildcard_send_slice_readback` reads a successful `UdpSockets.send_slice`
-from a row bound to every address, with no local address named and the family's
+from a row bound to every address, with the unspecified address named and the family's
 source check `.Unchecked`: the occurrence it queues, its `Queue.push`, and the
 returned sockets. It assumes nothing about the rest of the table.
 
@@ -212,7 +212,7 @@ theorem coldWildcard_send_slice_readback
     (hRowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
     (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
     (hAddrNone : row.address = none)
-    (hLocNone : to_.local = none)
+    (hLocNone : UdpNamesEvery row to_)
     (hUnchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -223,7 +223,8 @@ theorem coldWildcard_send_slice_readback
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans hRowOf))
     obtain rfl := Option.some.inj (Library.ok_inj (rows.read.symm.trans hRow))
     obtain ⟨hSrc, hDst, _, rfl, family, hFamily, rfl⟩ :=
-      ends_of_wildcard_family (udp := udp) (udpSendEnds_taken found) hAddrNone hLocNone hUnchecked
+      ends_of_wildcard_family (udp := udp)
+        ((udpEndsFrom_every hAddrNone hLocNone).symm.trans (udpSendEnds_taken found)) hAddrNone rfl hUnchecked
     obtain ⟨new, readNew, now⟩ := entries.now
     exact ⟨entry,
       { slot := _, family := family, srcPort := row.port, dstPort := to_.remote.port,

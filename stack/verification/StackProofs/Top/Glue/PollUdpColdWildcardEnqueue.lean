@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
 
 Constructs `ColdWildcardAdmissionRel` directly from an actual native public
 `sockets.udp_calls.UdpSockets.send_slice` call (`= ok (.Ok (), us')`) on an
-unbound-address row (`row.address = none`, `to.local = none`,
+unbound-address row (`row.address = none`, `to.local` the unspecified address,
 `checked4/checked6 = .Unchecked`) starting from `RetainedUdpBundleRel`
 (including cold `BuilderColdStart` via `retainedUdpBundleRel_of_new`):
 - tracks the newly queued family-zero entry at its exact tail FIFO position
@@ -155,7 +155,7 @@ private theorem ends_of_wildcard_extract
 
 /-- Exact constructor for `ColdWildcardAdmissionRel` from an actual native
 public `UdpSockets.send_slice` call (`= ok (.Ok (), us')`) on an unbound-address
-row (`row.address = none`, `to.local = none`) whose family source check is
+row (`row.address = none`) that names the unspecified address and whose family source check is
 `.Unchecked`, starting from a live `RetainedUdpBundleRel` (including cold
 `BuilderColdStart` via `retainedUdpBundleRel_of_new`). Preserves every other
 row `j ≠ slot`, bootstrap rows/entries, and all returned native fields, clears
@@ -175,7 +175,7 @@ theorem coldWildcardAdmission_of_send_slice
     (hSlotLt : slot.val < n.val)
     (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
     (hAddrNone : row.address = none)
-    (hLocNone : to_.local = none)
+    (hLocNone : UdpNamesEvery row to_)
     (hUnchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -214,7 +214,8 @@ theorem coldWildcardAdmission_of_send_slice
     obtain rfl := Option.some.inj (Library.ok_inj (rows.read.symm.trans hRow))
     obtain ⟨rows', entries', rfl⟩ : ∃ rows' entries',
         us' = { us with udp := { us.udp with rows := rows' }, entries := entries' } := ⟨_, _, frame⟩
-    obtain ⟨hPortNz, hDstNz, _, hFamCase⟩ := ends_of_wildcard_extract (udpSendEnds_taken found) hAddrNone hLocNone
+    obtain ⟨hPortNz, hDstNz, _, hFamCase⟩ := ends_of_wildcard_extract
+      ((udpEndsFrom_every hAddrNone hLocNone).symm.trans (udpSendEnds_taken found)) hAddrNone rfl
     have hFamInfo : ∃ (fam : ColdWildcardFamily),
         coldWildcardFamilyMatches fam to_.remote.address ∧ loc = coldWildcardZeroAddr fam ∧ sc = .Unchecked := by
       rcases hFamCase with ⟨o, hR, hNz, hL, hSc⟩ | ⟨o, hR, hNz, hL, hSc⟩

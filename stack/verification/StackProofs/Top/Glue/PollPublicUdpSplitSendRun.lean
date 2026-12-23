@@ -77,7 +77,7 @@ structure UdpReservedBy (udp : sockets.UdpMemory UM UE U P Rows Addr) (start tab
     sockets.udp_calls.UdpSockets.send_room udp before st handle pending.len pending.to = ok (.Ok first, back) ∧
     after = back (.Ok written) ∧ UdpSplitRun udp after table ∧ handle.tag = tag ∧ handle.row.val = slot.val ∧
     (rowsOf udp).row before.udp.rows slot = ok (some row) ∧
-    udpSplitEnds udp before row pending.to pending.len =
+    udpSplitEnds udp before st row pending.to pending.len =
       ok (.Ok (loc, pending.to.remote.address, check)) ∧
     udpSplitPlace udp row pending.len = ok (some pending.place)
   length : written.length = pending.len.val

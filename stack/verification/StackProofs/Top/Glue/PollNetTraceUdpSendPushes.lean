@@ -30,7 +30,7 @@ theorem udpSockets_send_slice_pushed {udp : sockets.UdpMemory UM UE U P Rows Add
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (.Ok (), after)) :
-    ∃ slot row entry loc sc tx', UdpReadySendInput udp before handle data to_ slot row entry loc sc ∧
+    ∃ slot row entry loc sc tx', UdpReadySendInput udp before st handle data to_ slot row entry loc sc ∧
       Queue.push (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
         (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row.tx loc to_.remote.address to_.remote.port

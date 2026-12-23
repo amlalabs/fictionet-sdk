@@ -136,6 +136,7 @@ theorem coldWildcardAdmission_send_slice_refused
     | noRow _ missing => exact .invalidHandleMissingRow selected.selected missing clear
     | ends read refused =>
       obtain ⟨⟨_, _⟩, _, ends⟩ := Library.bind_ok_inv refused
+      obtain ⟨_, _, ends⟩ := udpEndsFrom_inv ends
       rcases ends_of_err_inv ends with rfl | rfl
       · exact .unaddressable selected.selected read selected.read refused clear
       · exact .tooLarge selected.selected read selected.read refused clear

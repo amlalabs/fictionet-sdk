@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- An accepted public `send_slice`: the row of the handle, what the caller
-gave, the options of the socket, and the native answer of `ends_of`. -/
+gave, the options of the socket, and the source and check native code found. -/
 structure PublicUdpSend where
   slot : Usize
   to_ : sockets.udp.UdpTo
@@ -32,8 +32,8 @@ structure PublicUdpSend where
   source : addresses.Address
   check : SourceCheck
 
-/-- The address the application named for the send: in the call or, when it left
-that out, at bind (RFC 1122 4.1.3.5). -/
+/-- The address of the send: the one the application named in the call or at bind, or the
+one the host chose for it at the call when it named none (RFC 1122 4.1.3.5). -/
 def PublicUdpSend.request (s : PublicUdpSend) : Udp.Host.SendRequest where
   srcPort := s.srcPort.val
   source := if (toAddress s.source).zero && !(s.check matches .Unspecified) then none else some (toAddress s.source)

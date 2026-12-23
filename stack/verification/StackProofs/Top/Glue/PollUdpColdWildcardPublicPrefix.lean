@@ -138,7 +138,7 @@ theorem coldWildcardAdmission_of_first_public_poll_of_sources
     (rowOf : sockets.udp.UdpSockets.row_of udp before.udp handle = ok (.Ok slot))
     (rowRead : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.udp.udp.rows slot = ok (some row))
-    (unbound : row.address = none) (noLocal : to_.local = none)
+    (unbound : row.address = none) (noLocal : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -198,7 +198,7 @@ theorem coldWildcardAdmission_of_first_public_poll
     (rowOf : sockets.udp.UdpSockets.row_of udp before.udp handle = ok (.Ok slot))
     (rowRead : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.udp.udp.rows slot = ok (some row))
-    (unbound : row.address = none) (noLocal : to_.local = none)
+    (unbound : row.address = none) (noLocal : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -245,7 +245,7 @@ theorem vec_coldWildcardAdmission_of_first_public_poll
     (rowOf : sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory boot) before.udp handle = ok (.Ok slot))
     (rowRead : (vecUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.udp.udp.rows slot = ok (some row))
-    (unbound : row.address = none) (noLocal : to_.local = none)
+    (unbound : row.address = none) (noLocal : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -283,7 +283,7 @@ theorem slice_coldWildcardAdmission_of_first_public_poll
     (rowOf : sockets.udp.UdpSockets.row_of (borrowUdpSocketsMemory boot) before.udp handle = ok (.Ok slot))
     (rowRead : (borrowUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.udp.udp.rows slot = ok (some row))
-    (unbound : row.address = none) (noLocal : to_.local = none)
+    (unbound : row.address = none) (noLocal : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}

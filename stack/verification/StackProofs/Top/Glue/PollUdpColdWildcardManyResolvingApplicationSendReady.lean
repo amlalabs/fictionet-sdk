@@ -50,9 +50,9 @@ theorem ColdWildcardManyResolvingBody.send_slice_ready_queued {udp : sockets.Udp
     {packet : Udp.Host.PendingSend}
     (body : ColdWildcardManyResolvingBody (udpMemOf udp) cfg us.udp q up n tagged tracked lookups refusal)
     (table : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
-    (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
-    (ready : OrdinaryReadySend cfg q.udp.host.ports q.udp.host.bootstrap row to_ entry loc sc data packet)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (input : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
+    (ready : OrdinaryReadySend cfg q.udp.host.ports q.udp.host.bootstrap row to_ entry loc sc data packet)
     (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ tx' es met met' pay pay' at',
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
@@ -97,12 +97,12 @@ theorem coldWildcardResolving_send_ready_of_run {udp : sockets.UdpMemory UM UE U
     {hs : List UdpPullHistoryItem}
     (initial : history.At udp c₀ facts₀ n set)
     (table : UdpSocketTableInv udp set.udp) (tag : handle.tag ≠ 0#u64)
-    (input : UdpReadySendInput udp set.udp handle data to_ slot row entry loc sc)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (input : UdpReadySendInput udp set.udp st handle data to_ slot row entry loc sc)
     (accepted : ∀ q tagged, ColdWildcardManyResolvingState (udpMemOf udp) c₀ facts₀ n set.udp.udp
         history.base.events.ordinary history.base.events.pulls q tagged history.base.tracked history.lookups
         history.base.refusal →
       OrdinaryReadyAccepted facts₀ c₀ q row to_ entry loc sc data packet history.base.events.pulls hs)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
     ∃ q tagged tx' es met met' pay pay' at',
       ColdWildcardManyResolvingState (udpMemOf udp) c₀ facts₀ n set.udp.udp history.base.events.ordinary

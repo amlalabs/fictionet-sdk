@@ -140,7 +140,8 @@ private def before (e : Exchange iface0 ss) {last : Lo.State}
 /-- Its send. -/
 private def sending (e : Exchange iface0 ss) : PublicCall Lo
     ⟨e.iface1, ⟨[], none⟩, { e.added₂ with udp := e.bound₂ }⟩ (stateOf (queuedNet e) ⟨[], none⟩) :=
-  .udpSendSlice e.handleA e.mintedA octet ⟨⟨.V4 bareIpLoopbackOctets, 2000#u16⟩, none⟩ (.Ok ()) e.queued e.send
+  .udpSendSlice e.handleA e.mintedA octet
+    ⟨⟨.V4 bareIpLoopbackOctets, 2000#u16⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ (.Ok ()) e.queued e.send
 
 private def polling (e : Exchange iface0 ss) :
     PublicCall Lo (stateOf (queuedNet e) ⟨[], none⟩) (stateOf (sentNet e) ⟨[e.pkt], none⟩) :=

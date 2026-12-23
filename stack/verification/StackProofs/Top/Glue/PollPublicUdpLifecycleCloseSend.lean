@@ -170,7 +170,8 @@ theorem udpSockets_recv_slice_eq_udp_call
 
 /-- Exact enqueue source-selection audit on `UdpSockets.send_slice`: extracts
 the exact `(local, remote, source)` passed to `Queue.push` and proves all four
-source-selection cases (unspecified zero on unbound implicit send, bound
+source-selection cases (the host's own choice for the destination on unbound
+implicit send, unspecified zero when it has none, bound
 address on bound implicit send, `SourceCheck.Unspecified` on acquiring IPv4
 bootstrap `0.0.0.0`, and `Socket.source_of` on explicit sources). -/
 theorem udpSockets_send_slice_source_audit
@@ -184,15 +185,17 @@ theorem udpSockets_send_slice_source_audit
     ∃ slot row loc rem sc q,
       sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot) ∧
       (udpRowsOf udp).row us.udp.rows slot = ok (some row) ∧
-      sockets.udp_calls.ends_of
+      udpEndsFrom
         (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
         (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        row to_ data.len (us.payload4_max, us.payload6_max) = ok (.Ok (loc, rem, sc)) ∧
+        st row to_ data.len (us.payload4_max, us.payload6_max) = ok (.Ok (loc, rem, sc)) ∧
       (udpRowsOf udp).row us'.udp.rows slot = ok (some { row with tx := q }) ∧
       rem = to_.remote.address ∧
-      (to_.local = none → row.address = none → (toAddress loc).zero = true) ∧
+      (to_.local = none → row.address = none →
+        UdpSourceFor st to_.remote.address (some loc) ∨
+          (toAddress loc).zero = true ∧ UdpSourceFor st to_.remote.address none) ∧
       (∀ l, to_.local = some l → loc = l ∧
         Socket.source_of
           (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
@@ -204,9 +207,21 @@ theorem udpSockets_send_slice_source_audit
         sc = SourceCheck.Unspecified) := by
   cases udpSockets_send_slice_call udpRows entriesLaw hSend with
   | @queued _ slot _ row q loc sc selected found _ _ rows _ _ =>
-    have hEnds := udpSendEnds_taken found
+    have hFound := udpSendEnds_taken found
+    obtain ⟨given, sourced, hEnds⟩ := udpEndsFrom_inv hFound
+    rw [← sourced.remote] at hEnds
     obtain ⟨hRem, hUnb, hExp, hBnd⟩ := udpSockets_ends_of_symbolic_audit hEnds
-    have hExpSc : ∀ l, to_.local = some l →
+    have hKept : ∀ l, to_.local = some l → given.local = some l := fun l hl => by
+      rw [sourced.kept (.inl (by simp [hl]))]; exact hl
+    have hUnnamed : to_.local = none → row.address = none →
+        UdpSourceFor st to_.remote.address (some loc) ∨
+          (toAddress loc).zero = true ∧ UdpSourceFor st to_.remote.address none := by
+      intro unnamed free
+      cases sourced with
+      | named source => exact absurd source (by simp [unnamed, free])
+      | nothing _ _ picked => exact .inr ⟨hUnb unnamed free, picked⟩
+      | chosen _ _ picked => rw [hExp _ rfl]; exact .inl picked
+    have hExpSc : ∀ l, given.local = some l →
         Socket.source_of
           (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
           (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
@@ -216,7 +231,7 @@ theorem udpSockets_send_slice_source_audit
       unfold sockets.udp_calls.ends_of at hEnds
       split at hEnds
       · cases Library.ok_inj hEnds
-      · cases hRemA : to_.remote.address with
+      · cases hRemA : given.remote.address with
         | V4 _ =>
           rw [hRemA] at hEnds; simp only [lift, Std.bind_ok] at hEnds
           split at hEnds
@@ -249,13 +264,14 @@ theorem udpSockets_send_slice_source_audit
         to_.local = some (.V4 (Array.repeat 4#usize 0#u8)) →
         sc = SourceCheck.Unspecified := by
       intro hAcq hZ
-      have hSc := hExpSc _ hZ
+      have hSc := hExpSc _ (hKept _ hZ)
       unfold Socket.source_of at hSc
       have hZero32 : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by decide
       simp only [hAcq, Std.bind_ok, ↓reduceIte, lift, hZero32] at hSc
       exact (Library.ok_inj hSc).symm
-    exact ⟨slot, row, loc, _, sc, q, selected.selected, rows.read, hEnds, rows.wrote, hRem, hUnb,
-      fun l hl => ⟨hExp l hl, hExpSc l hl⟩, hBnd, hBootSc⟩
+    exact ⟨slot, row, loc, _, sc, q, selected.selected, rows.read, hFound, rows.wrote, rfl, hUnnamed,
+      fun l hl => ⟨hExp l (hKept l hl), hExpSc l (hKept l hl)⟩,
+      fun l unnamed bound => hBnd l (by rw [sourced.kept (.inr (by simp [bound]))]; exact unnamed) bound, hBootSc⟩
 
 end CloseRemoveRecvAndSendAudit
 

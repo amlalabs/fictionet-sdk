@@ -48,7 +48,7 @@ inductive ColdWildcardFamily where
 deriving DecidableEq, Repr
 
 /-- Family-zero local placeholder stored in `Meta.local` by `UdpSockets.send_slice`
-on an unbound-address socket row (`row.address = none`, `to.local = none`). -/
+on an unbound-address socket row (`row.address = none`, `to.local` the unspecified address). -/
 def coldWildcardZeroAddr : ColdWildcardFamily → addresses.Address
   | .v4 => .V4 (Array.repeat 4#usize 0#u8)
   | .v6 => .V6 (Array.repeat 16#usize 0#u8)

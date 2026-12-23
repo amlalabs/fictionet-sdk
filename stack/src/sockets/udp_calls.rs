@@ -226,7 +226,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// `len` octets to `to` from the socket at `at`, in mode `df_mode`, is
     /// queued with now (`ends_of`, under the limits now in force). A
     /// source the host does not hold now, or one left to a host with no
-    /// address of its family now, is refused (`unheld`).
+    /// address of its family now, is refused (`unheld`). A send that names
+    /// no source goes from the one chosen here (`sourced`).
     fn ends_now<const R: usize, const MB: usize>(
         &self,
         stack: &Stack<R, MB>,
@@ -239,7 +240,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Some(row) = self.udp.rows.row(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let (local, remote, source) = ends_of(row, to, len, limits)?;
+        let to = sourced(stack, row.address, to);
+        let (local, remote, source) = ends_of(row, &to, len, limits)?;
         if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
             return Err(UdpSendError::Unaddressable);
         }
@@ -513,6 +515,40 @@ fn unheld<const R: usize, const MB: usize>(stack: &Stack<R, MB>, local: &Address
         }
     } else {
         !stack.holds_source(local)
+    }
+}
+
+/// `to`, with its source chosen when neither it nor `bound`, the socket's
+/// address, names one: of the addresses the host holds now, the one for that
+/// destination (RFC 1122 sections 3.3.4.3 and 4.1.3.5, RFC 6724 section 5),
+/// if it holds one of the family. It is chosen once, at the call, as Linux
+/// chooses it in `sendmsg`.
+#[inline(never)]
+fn sourced<const R: usize, const MB: usize>(
+    stack: &Stack<R, MB>,
+    bound: Option<Address>,
+    to: &UdpTo,
+) -> UdpTo {
+    if to.local.is_some() || bound.is_some() {
+        return *to;
+    }
+    let host = &stack.ip.host;
+    let local = match to.remote.address {
+        Address::V4(o) => {
+            let remote = u32::from_be_bytes(o);
+            match fictionet_layer_ip::select_source4(&host.v4, host.v4_len, remote) {
+                Some(source) => Some(Address::V4(source.to_be_bytes())),
+                None => None,
+            }
+        }
+        Address::V6(o) => match host.source_for6(u128::from_be_bytes(o)) {
+            Some(source) => Some(Address::V6(source.to_be_bytes())),
+            None => None,
+        },
+    };
+    UdpTo {
+        remote: to.remote,
+        local,
     }
 }
 

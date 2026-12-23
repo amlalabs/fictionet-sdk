@@ -127,6 +127,8 @@ private theorem sendEnds_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr}
   obtain ⟨limits', lim, ends⟩ := Library.bind_ok_inv run
   rw [limits_to_do] at lim
   obtain rfl := Library.ok_inj (found.symm.trans lim)
+  obtain ⟨asked, sourced, ends⟩ := udpEndsFrom_inv ends
+  rw [← sourced.remote] at remotePort given ⊢
   exact ends_of_too_large port remotePort given ends
 
 /-- So a refusal of `ends_now` is `TooLarge` exactly then. -/
@@ -278,6 +280,8 @@ private theorem sendEnds_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Add
     have small : limits.2.val ≤ us.payload6_max.val := (limits_to_le lim).2
     rw [disabled] at small
     exact UScalar.eq_of_val_eq (by scalar_tac)
+  obtain ⟨asked, sourced, ends⟩ := udpEndsFrom_inv ends
+  rw [← sourced.remote] at v6
   exact (Library.ok_inj ((ends_of_v6_disabled v6 off).symm.trans ends)).symm
 
 /-- When IPv6 is disabled (`us.payload6_max = 0#usize`), `send_slice` to any IPv6 destination
