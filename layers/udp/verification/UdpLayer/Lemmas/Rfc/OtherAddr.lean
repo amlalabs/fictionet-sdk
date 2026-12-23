@@ -2,7 +2,7 @@ import RfcFormUdpViews
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sendable
 import UdpLayer.Lemmas.Rfc.Verdict
-import UdpLayer.Effect.AddressList
+import UdpLayer.Top.AddressList
 import UdpLayer.Effect.FindAcquiring
 
 /-! # The host's other addresses

@@ -6,6 +6,7 @@ import UdpLayer.Effect.BoundTo
 import UdpLayer.Lemmas.Send
 import UdpLayer.Lemmas.Ring
 import UdpLayer.Effect.UdpAddresses
+import UdpLayer.Top.HostAddress
 
 /-! # Octets and addresses, translated and `rfc/udp`'s
 
@@ -19,10 +20,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_udp
 set_option autoImplicit false
 
 namespace UdpLayerRfc
-
-set_option quotPrecheck false in
-/-- The spec's octets for translated octets: the same bits. -/
-scoped notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
 
 theorem octs_inj {l l' : List U8} (h : octs l = octs l') : l = l' := by
   have hf : Function.Injective (fun b : U8 => (⟨b.bv⟩ : UInt8)) := by
@@ -53,14 +50,6 @@ theorem addrOcts_inj {x y : fictionet_core.addresses.Address} (h : addrOcts x = 
   · have := congrArg List.length h; simp at this
   · have := congrArg List.length h; simp at this
   · rw [array_ext h]
-
-/-- Two translated addresses are the spec's IP addresses: one family, the
-same octets. -/
-def SameIp : fictionet_core.addresses.Address → fictionet_core.addresses.Address → Udp.IpAddrs →
-    Prop
-  | .V4 s, .V4 d, .v4 s' d' _ _ => octs s.val = s' ∧ octs d.val = d'
-  | .V6 s, .V6 d, .v6 s' d' _ _ => octs s.val = s' ∧ octs d.val = d'
-  | _, _, _ => False
 
 /-- A socket's local address's octets. -/
 def localOcts (o : Option fictionet_core.addresses.Address) : Option (List UInt8) :=

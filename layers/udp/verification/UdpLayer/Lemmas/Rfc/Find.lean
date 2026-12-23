@@ -15,11 +15,6 @@ namespace UdpLayerRfc
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
-/-- The host address of a socket's local address. -/
-def toAddress : fictionet_core.addresses.Address → Udp.Host.Address
-  | .V4 x => .v4 (octs x.val) (by simp)
-  | .V6 x => .v6 (octs x.val) (by simp)
-
 theorem toAddress_octets (o : Option fictionet_core.addresses.Address) :
     (o.map toAddress).map Udp.Host.Address.octets = localOcts o := by
   rcases o with _ | ⟨_⟩ | ⟨_⟩ <;> rfl

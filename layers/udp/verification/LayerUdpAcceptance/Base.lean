@@ -3,7 +3,7 @@ import UdpLayer.Lemmas.Rfc.Prepare
 import UdpLayer.Lemmas.Sim.New
 import UdpLayer.Record.Build.Addresses
 import UdpLayer.Record.Build.Queue
-import UdpLayer.Effect.AddressList
+import UdpLayer.Top.AddressList
 
 /-! # RFC acceptance of the UDP layer: the storage
 

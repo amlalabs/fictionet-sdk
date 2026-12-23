@@ -1,5 +1,6 @@
 import FictionetLayerIp
 import RfcFormIpHost
+import IpLayer.Top.HostReading
 
 /-! # IP's IPv6 address table as `rfc/ip` reads it (`SixRel`)
 
@@ -17,13 +18,6 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
 namespace IpLayerSend
-
-/-- A native default router, zero for none, as `rfc/ip` names it. -/
-def routerOf (a : U128) : Option (List UInt8) :=
-  if a = 0#u128 then none else some (natBytes 16 a.val)
-
-/-- A native IPv6 address and prefix length as `rfc/ip` reads them. -/
-def cidr6Of (e : Cidr6) : List UInt8 × Nat := (natBytes 16 e.address.val, e.«prefix».val)
 
 /-- The configured places of the native table, the first `len`: each address
 with whether the link reported it unique and whether deprecated. -/

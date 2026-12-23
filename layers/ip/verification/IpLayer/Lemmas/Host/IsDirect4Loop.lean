@@ -3,6 +3,7 @@ import RfcFormIpReading
 import CallTime
 import IpLayer.Lemmas.Wire
 import IpLayer.Effect.Constants
+import IpLayer.Top.HostReading
 
 /-! # The IP layer's host configuration and routing, in `rfc/ip`'s terms
 
@@ -49,10 +50,6 @@ def hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (e4.map fun e => (e.address, e.«prefix»))
     (e6.map fun e => (e.address, e.«prefix»))
     g4 g6
-
-/-- The host choices fixed by `layers/ip`. Definitionally equal to
-`RfcFormIpReading.ipHostChoices`. -/
-abbrev ipChoices : Whole.Choices := RfcFormIpReading.ipHostChoices
 
 /-- A configured IPv4 address `e` is a valid unicast address of its subnet among
 the addresses `e4`, by name. -/

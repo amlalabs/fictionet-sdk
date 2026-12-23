@@ -4,6 +4,7 @@ import TcpLayer.Effect.Cookie.CookieOf
 import TcpSegmentRfc
 import TcpProtoSpec.Cookie
 import RfcFormTcpCookieTag
+import TcpLayer.Top.CookieTags
 
 /-! # The cookie tag of a key, and what `encode` and `validate` mean in the spec
 
@@ -46,26 +47,12 @@ theorem sipOf_eq {k0 k1 v : U64} {m : Slice U8}
     (h : fictionet_core.siphash.siphash24 k0 k1 m = ok v) : sipOf (k0, k1) m = v :=
   Library.ok_inj ((Classical.choose_spec (EndpointsProofs.siphash24_total k0 k1 m)).symm.trans h)
 
-private structure CookieTagValue where
-  tag : Std.Array U8 32#usize → Cookie.Tag
-  equation : tag = keyTag
-
-private noncomputable opaque tcpCookieTagValue : CookieTagValue :=
-  { tag := keyTag, equation := rfl }
-
-noncomputable def tcpCookieTag : Std.Array U8 32#usize → Cookie.Tag :=
-  tcpCookieTagValue.tag
-
-/-- `tcpCookieTag` is the reading `keyTag` statements name. -/
-theorem tcpCookieTag_eq_keyTag : tcpCookieTag = keyTag :=
-  tcpCookieTagValue.equation
-
 theorem tcpCookieTag_def (key : Std.Array U8 32#usize) :
     tcpCookieTag key = (fun net lp rp isn e b =>
     UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
         ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv) :=
-  congrFun tcpCookieTagValue.equation key
+  congrFun tcpCookieTag_eq_keyTag key
 
 theorem nativeEnds_of (ends : conn.Ends) :
     nativeEnds (TcpSegmentRfc.netOf ends.network) (UInt16.ofBitVec ends.local_port.bv)
@@ -323,15 +310,6 @@ theorem confirms_of_validate_probe (codec : cookie.CookieCodec) (ends : conn.End
   simp
 
 end TcpLayerCookieTag
-
-/-- A host's cookie key: the 32 octets `set_cookie_key` installs. -/
-abbrev TcpCookieKey : Type := Aeneas.Std.Array Aeneas.Std.U8 32#usize
-
-/-- The cookie tag the TCP host form reads for a host whose cookie key is
-`cookieKey` (none: a host that answers no SYN with a cookie). -/
-@[reducible] noncomputable def tcpCookieTags : Option TcpCookieKey → Option TcpProtoSpec.Cookie.Tag
-  | none => none
-  | some k => some (TcpLayerCookieTag.tcpCookieTag k)
 
 /-- The cookie codec `Tcp::set_cookie_key` installs for a key (`codecOf`
 keeps its seed). -/
