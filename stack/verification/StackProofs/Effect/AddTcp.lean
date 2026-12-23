@@ -1,5 +1,6 @@
 import FictionetStack.Groups.sockets_TcpEntry_EMPTY
 import CoreProofs.Lemmas.Loop.For
+import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicUdpLifecycleReuse
 
@@ -197,5 +198,95 @@ theorem add_tcp_tagged (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_Entrie
     (ran : sockets.SocketSet.add_tcp tcp udp ss = ok (.Ok h, after)) : h.tag ≠ 0#u64 := by
   obtain ⟨_, _, _, _, taken⟩ := add_tcp_taken entriesLaw ran
   exact taken.tag
+
+/-- A walk of `add` that found no row passed no free row that can be used once more. -/
+private theorem walk_full (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst) (set : U32) (rows : Usize)
+    {slot : Usize} {e : sockets.TcpEntry} {row : U32} (inside : slot.val < rows.val) (free : e.state = .Free)
+    (left : e.generation < core.num.U32.MAX) (width : sockets.row_u32 slot = ok (some row)) :
+    ∀ (t : TE) (count index : Usize) res, sockets.tcp.TcpSockets.add_loop tcp t count set rows index = ok res →
+      res.1 = .Err () → index.val ≤ slot.val → ∀ entries,
+      tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref t = ok entries → entries[slot]? = some e → False := by
+  intro t count index
+  generalize distance : rows.val - index.val = n
+  induction n using Nat.strong_induction_on generalizing t count index with
+  | _ n ih =>
+  subst n
+  intro res run full from_ entries read here
+  rw [sockets.tcp.TcpSockets.add_loop.eq_def] at run
+  have inRange : index < rows := show index.val < rows.val by omega
+  rw [ite_eq_left inRange] at run
+  obtain ⟨next, added, nextVal⟩ := Loop.loopIndex_next index rows inRange
+  have less : rows.val - next.val < rows.val - index.val := by omega
+  obtain ⟨_, back, read', borrowed, view⟩ := entriesLaw t
+  cases Library.ok_inj (read'.symm.trans read)
+  rw [borrowed, Std.bind_ok] at run
+  simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
+  -- The walk goes on past another row, whatever it left there.
+  have goes : ∀ {given : Option sockets.TcpEntry} {count : Usize}, index ≠ slot →
+      (entries.set_opt index given)[slot]? = entries[slot]? →
+      sockets.tcp.TcpSockets.add_loop tcp (back (entries.set_opt index given)) count set rows next = ok res → False :=
+    fun other same run => ih _ less _ _ next rfl res run full
+      (by have : index.val ≠ slot.val := fun h => other (UScalar.eq_of_val_eq h); omega) _
+      (view _ (by simp [Slice.length])) (same.trans here)
+  by_cases same : index = slot
+  · subst same
+    rw [here] at run
+    simp only [free, left, width, Std.bind_ok, ↓reduceIte] at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    cases full
+  · cases at_ : entries[index]? with
+    | none =>
+      rw [at_] at run
+      dsimp only at run
+      rw [added, Std.bind_ok] at run
+      exact goes same (by rw [slice_set_opt_none_getElem?]) run
+    | some old =>
+      have beside : ∀ new, (entries.set_opt index (some new))[slot]? = entries[slot]? := fun new =>
+        slice_set_opt_some_getElem?_ne _ _ _ _ same
+      rw [at_] at run
+      dsimp only at run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      split at run
+      · split at run
+        · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          obtain ⟨number, narrow, run⟩ := Library.bind_ok_inv run
+          cases number with
+          | none => cases Library.ok_inj ((row_u32_narrow narrow from_).symm.trans width)
+          | some _ => cases Library.ok_inj run; cases full
+        · rw [added, Std.bind_ok] at run
+          exact goes same (beside _) run
+      · rw [added, Std.bind_ok] at run
+        exact goes same (beside _) run
+
+/-- `add_tcp` answers `Full` only when no row of the layer, with a number a handle can hold, is free and can be
+used once more. -/
+theorem add_tcp_finds (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {entries : Slice sockets.TcpEntry} {rows : Usize}
+    {r : U32} {e : sockets.TcpEntry} (full : sockets.SocketSet.add_tcp tcp udp ss = ok (.Err (), after))
+    (counted : tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      ss.tcp.host.rows = ok rows)
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok entries)
+    (inside : r.val < rows.val) (here : entries[UScalar.cast .Usize r]? = some e) (free : e.state = .Free) :
+    ¬ e.generation < core.num.U32.MAX := by
+  intro left
+  obtain ⟨_, width⟩ := row_u32_of_cast r
+  unfold sockets.SocketSet.add_tcp at full
+  obtain ⟨⟨_, ts⟩, add, full⟩ := Library.bind_ok_inv full
+  cases Library.ok_inj full
+  unfold sockets.tcp.TcpSockets.add at add
+  obtain ⟨count, rowsRead, add⟩ := Library.bind_ok_inv add
+  rw [tcpSockets_rows_eq, counted] at rowsRead
+  cases Library.ok_inj rowsRead
+  obtain ⟨⟨_, t, _⟩, loop, add⟩ := Library.bind_ok_inv add
+  cases Library.ok_inj add
+  exact walk_full entriesLaw _ rows (by rw [U32.cast_Usize_val_eq]; exact inside) free left width _ _ _ _ loop rfl
+    (Nat.zero_le _) entries read here
 
 end StackEffect

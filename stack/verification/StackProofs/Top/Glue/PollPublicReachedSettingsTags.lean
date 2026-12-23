@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsSteps
 import StackProofs.Effect.Stack.SocketSetNew
+import StackProofs.Effect.Sockets.TcpEntriesMatch
 
 /-! # After any sequence of calls the handle `tcp_at` gives has a tag other than 0
 
@@ -123,43 +124,6 @@ theorem tcpNamedTagged_set : TcpSettingsSet tcp (TcpNamedTagged tcp) := by
         have kept := tcp_give_changed_keeps_entries gave
         exact ⟨by rw [kept]; exact wrote.tagged⟩
 
-omit entriesLaw in
-/-- The reset of a new socket set leaves every entry empty. -/
-private theorem entries_reset {rows : Usize} : ∀ (before : Slice sockets.TcpEntry) (at_ : Usize) after,
-    sockets.tcp.TcpSockets.entries_match_loop rows before at_ = ok after → before.length = rows.val →
-    (∀ i entry, i < at_.val → before.val[i]? = some entry → entry = sockets.TcpEntry.EMPTY) →
-    after.length = rows.val ∧ ∀ (i : Nat) (entry : sockets.TcpEntry), after.val[i]? = some entry →
-      entry = sockets.TcpEntry.EMPTY := by
-  apply sockets.tcp.TcpSockets.entries_match_loop.fixpoint_induct rows
-    (motive := fun f => ∀ before at_ after, f before at_ = ok after → before.length = rows.val →
-      (∀ i entry, i < at_.val → before.val[i]? = some entry → entry = sockets.TcpEntry.EMPTY) →
-      after.length = rows.val ∧ ∀ (i : Nat) (entry : sockets.TcpEntry), after.val[i]? = some entry →
-        entry = sockets.TcpEntry.EMPTY)
-  · exact Loop.answers_admissible2 _
-  · intro loop ih before at_ after run count reset
-    dsimp only at run
-    split at run
-    · rename_i inside
-      obtain ⟨_, write, run⟩ := Library.bind_ok_inv run
-      obtain ⟨next, advance, run⟩ := Library.bind_ok_inv run
-      have within : at_.val < before.length := by rw [count]; exact inside
-      obtain ⟨_, actual, replace⟩ := Library.ok_of_spec
-        (Slice.update_spec before at_ sockets.TcpEntry.EMPTY within)
-      obtain rfl := Library.ok_inj (actual.symm.trans write)
-      have step : next.val = at_.val + 1 := Library.add_val advance
-      refine ih _ next after run (by simpa [Slice.length, replace] using count) fun i entry less read => ?_
-      rw [replace, Slice.set_val_eq, List.getElem?_set] at read
-      split at read
-      · exact (Option.some.inj read).symm
-      · exact reset i entry (by omega) read
-    · rename_i outside
-      cases Library.ok_inj run
-      refine ⟨count, fun i entry read => reset i entry ?_ read⟩
-      have less : i < before.val.length := (List.getElem?_eq_some_iff.mp read).1
-      have : before.val.length = rows.val := count
-      have : ¬ at_.val < rows.val := outside
-      omega
-
 /-- A new socket set has no TCP entry in use. -/
 theorem socketSet_new_tcp_named_tagged {id : U32} {tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities} {start : Socks}
@@ -169,25 +133,11 @@ theorem socketSet_new_tcp_named_tagged {id : U32} {tcpHost : fictionet_layer_tcp
     StackEffect.socketSet_new_ok_iff.mp constructed
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU
-  unfold sockets.tcp.TcpSockets.entries_match at reset
-  obtain ⟨count, _, reset⟩ := Library.bind_ok_inv reset
-  obtain ⟨⟨entries, back⟩, lent, reset⟩ := Library.bind_ok_inv reset
-  obtain ⟨actual, restore, _, native, readBack⟩ := entriesLaw tcpEntries
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans lent)
-  change (if (actual.len != count) = true then _ else _) = ok (true, t) at reset
-  split at reset
-  · cases (Library.ok_pair_inj reset).1
-  · rename_i matched
-    have length : actual.length = count.val := by
-      have same : actual.len = count := by simpa only [bne_iff_ne, ne_eq, not_not] using matched
-      rw [← same]; rfl
-    obtain ⟨fresh, loop, reset⟩ := Library.bind_ok_inv reset
-    cases (Library.ok_pair_inj reset).2
-    obtain ⟨size, empty⟩ := entries_reset _ _ _ loop length fun i _ less => absurd less (Nat.not_lt_zero i)
-    refine ⟨fun finish read i entry found state => ?_⟩
-    obtain rfl := Library.ok_inj (read.symm.trans (readBack fresh (size.trans length.symm)))
-    rw [empty i entry found, sockets.TcpEntry.EMPTY] at state
-    cases state
+  obtain ⟨fresh, _, readFresh, _, _, empty⟩ := StackEffect.tcpSockets_entries_match_true entriesLaw reset
+  refine ⟨fun finish read i entry found state => ?_⟩
+  obtain rfl := Library.ok_inj (read.symm.trans readFresh)
+  rw [empty i entry found, sockets.TcpEntry.EMPTY] at state
+  cases state
 
 /-- After any sequence of public calls on a new socket set, the handle `tcp_at`
 gives has a tag other than 0. -/

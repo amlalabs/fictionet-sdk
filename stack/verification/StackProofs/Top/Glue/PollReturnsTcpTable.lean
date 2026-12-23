@@ -28,7 +28,7 @@ structure PublicTcpTableKept (p : PublicProfile) (table : p.TcpTable) : Prop whe
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 
 /-- Every public call is a step of the socket set. -/
-private theorem PublicCall.socket_step (call : PublicCall p before after) :
+theorem PublicCall.socket_step (call : PublicCall p before after) :
     SocketSetStep p.tcp p.udp before.sockets after.sockets := by
   cases call with
   | poll _ _ _ ran => exact .poll ran

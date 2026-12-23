@@ -92,8 +92,8 @@ theorem row_fits_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (config : me
   · obtain rfl := Library.ok_inj (sackedRead.symm.trans read)
     exact sackedMin
 
-theorem buffers_fit_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (counts : Counts mem)
-    (config : memory.Config) (rows : Rw) :
+theorem buffers_fit_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (config : memory.Config) {rows : Rw} {n : Usize}
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows = ok n) :
     ∃ b, memory.buffers_fit mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -103,7 +103,6 @@ theorem buffers_fit_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (counts :
         ∀ i : Usize, i.val < n.val → ∀ row,
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i = ok (some row) →
           RowFits mem config row) := by
-  obtain ⟨n, counted⟩ := counts rows
   obtain ⟨b, scan⟩ := Loop.LoopFirst.exists_of_step (n := n) (start := 0#usize) (dflt := true)
     (Skip := TcpEffect.BuffersFitSkip mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -173,7 +172,7 @@ theorem new_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (counts : Counts 
     ∃ o, Tcp.new mem config arenas key = ok o ∧ (o.isSome = true ↔ Fits mem config arenas) := by
   obtain ⟨n, counted⟩ := counts arenas.rows
   obtain ⟨owed, _, owedRead, _⟩ := laws.owed arenas.owed
-  obtain ⟨b, checked, fits⟩ := buffers_fit_answers laws counts config arenas.rows
+  obtain ⟨b, checked, fits⟩ := buffers_fit_answers laws config counted
   obtain ⟨table, reset⟩ := reset_rows_answers laws counts arenas.rows
   obtain ⟨o, made⟩ := TcpEffect.Tcp.new_returns key counted owedRead checked reset
   have half := TcpEffect.maxHalf_val

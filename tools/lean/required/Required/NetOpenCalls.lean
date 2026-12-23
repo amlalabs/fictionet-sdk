@@ -4,6 +4,7 @@ import NetProofs.Top.Calls.OpenNames
 import NetProofs.Top.ListenAnswers
 import NetProofs.Top.OpenAnswers
 import NetProofs.Top.OpenCalls
+import NetProofs.Top.OpenFull
 import NetProofs.Top.OpenRefusals
 import NetProofs.Acceptance.OpenCallsWrong
 
@@ -13,8 +14,10 @@ rests on Lean's foundations alone (`RestsOnFoundations`).
 
 `NetAccept.OpenCallsAreTheStacks` is not here. Of its three parts the first, what each call runs, is proved whole. Of
 the second, `OpensMeet`, the clauses `listens`, `binds`, `listenReturns`, `connectReturns`, `connectDrawsReturns`
-and `bindReturns` are, and of the third, `RefusalsMeet`, `bindUdp`. Not proved: `listenRefuses`, `connects`
-(a connect to an IPv4 remote without a way to it is taken), and `listen` and `connect` of `RefusalsMeet`. -/
+and `bindReturns` are, and of the third, `RefusalsMeet`, `bindUdp` and the second half of `listen` and of `connect`:
+`Full` is answered only when no row is free. Not proved: `listenRefuses`, `connects` (a connect to an IPv4 remote
+without a way to it is taken), and the first half of `listen` and of `connect` of `RefusalsMeet`, what a refusal other
+than `Full` leaves. -/
 
 #rests_on_foundations
   NetAccept.native_runs_meet
@@ -25,6 +28,8 @@ and `bindReturns` are, and of the third, `RefusalsMeet`, `bindUdp`. Not proved: 
   NetAccept.bind_udp_returns
   NetAccept.bind_udp_binds
   NetAccept.bind_udp_refuses
+  NetAccept.listen_full
+  NetAccept.connect_full
   NetCalls.listen
   NetCalls.connect
   NetCalls.bind_udp
