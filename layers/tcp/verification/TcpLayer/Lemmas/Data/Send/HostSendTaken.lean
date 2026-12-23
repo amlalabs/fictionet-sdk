@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
 import TcpLayer.Effect.Conn.MatchesName
 import TcpLayer.Lemmas.Data.Send.SendDataIwKept
 import TcpLayer.Lemmas.Data.User.Helpers.DataUserPreservesSync
@@ -94,7 +95,9 @@ theorem send_written_live_step
     (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
     (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ es)
+    ∃ es, es = TcpLayerTopRowsInvPlus.sendSteps mem s nm count urgent data
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.Taken, []) ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (.Taken, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -680,7 +683,7 @@ theorem send_written_live_step
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq] at h; exact h) rfl hlogE
           (TcpLayerTopDataRfc.isDataUserEntry_event?_none hent_du))
     exact key _ (ite_eq_left hid')
-  exact ⟨[ev],
+  exact ⟨[ev], rfl,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.only_logged.appendCalls (OnlyLogged.entry rfl),
       hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
@@ -745,7 +748,9 @@ theorem host_send_live_taken
     (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
     (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
+    ∃ ans s' es, es = TcpLayerTopRowsInvPlus.sendSteps mem s nm count urgent data
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (ans, []) ∧
+      Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
@@ -755,11 +760,11 @@ theorem host_send_live_taken
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
   obtain rfl := hres_ok hres
-  obtain ⟨es, after⟩ := send_written_live_step now nm count urgent data hrel hreads hrows hnb hdue hnow1_val
+  obtain ⟨es, named, after⟩ := send_written_live_step now nm count urgent data hrel hreads hrows hnb hdue hnow1_val
     h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da' h2_cnt' h2_other' hslot
     owned hcl hsd hrow'_at hrec_id hmatch0 hgen_pos hsplit_c hlast_tr hlast_time hnow_mono hnow_le hwrit hrow_s
     hres hs'_gen h2_ck' h2_am' h2_dev'
-  exact ⟨.Taken, s2, es, hhost, after⟩
+  exact ⟨.Taken, s2, es, named, hhost, after⟩
 
 #print axioms send_written_live_step
 #print axioms host_send_live_taken

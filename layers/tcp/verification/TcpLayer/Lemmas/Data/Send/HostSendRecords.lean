@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
 import TcpLayer.Lemmas.Data.User.Helpers.RowClock
 import TcpLayer.Lemmas.Data.Send.HostSendRefused
 import TcpLayer.Lemmas.Data.Send.HostSendTaken
@@ -46,7 +47,9 @@ theorem host_send_records
       ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
         ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
           ringBytes (bufLaw laws) r₁.send_buffer ++ data.val) :
-    ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
+    ∃ ans s' es, es = TcpLayerTopRowsInvPlus.sendSteps mem s nm count urgent data
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (ans, []) ∧
+      Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
@@ -133,7 +136,9 @@ theorem host_send_records
       .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
       ⟨_, hask_send⟩ (fun asked => nomatch hask_send.symm.trans asked) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' (Or.inl hrows_all)
-    exact ⟨.Refused .ConnectionDoesNotExist, s2, _, hhost, hrel', hat', hot',
+    exact ⟨.Refused .ConnectionDoesNotExist, s2, _,
+      (by simp only [TcpLayerTopRowsInvPlus.sendSteps, TcpLayerTopRowsInvPlus.liveRow, TcpLayerTopRowsInvPlus.namedRow_none hrow_s,
+        Option.filter_none]; rfl), hhost, hrel', hat', hot',
       cs, hR', hRows', hNB', hDue',
       fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩
   | some row =>
@@ -214,7 +219,9 @@ theorem host_send_records
           te why [] (tcpNameId nm) hnow1_val hwhy_m ⟨_, hask_send⟩ (fun asked => nomatch hask_send.symm.trans asked)
           h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
           h2_cnt' (Or.inr hrows_cl)
-        exact ⟨.Refused te, s2, _, hhost, hrel', hat', hot',
+        exact ⟨.Refused te, s2, _,
+          (by simp only [TcpLayerTopRowsInvPlus.sendSteps, TcpLayerTopRowsInvPlus.liveRow_closed hrow_s hcl,
+            TcpLayerTopRowsInvPlus.refusedSteps_of hwhy_m]; rfl), hhost, hrel', hat', hot',
           cs, hR', hRows', hNB', hDue',
           fun hrec => TcpLayerTopRowsInvPlus.recordsInv_gone (row' := row0) hrec h2_cnt' h2_other' hslot
             (by rw [← hrow'_eq]; exact hrow'_at) (by show ¬ HasFourTuple row.state; rw [hcl]; exact id)
@@ -265,11 +272,11 @@ theorem host_send_records
         cases res0 with
         | Err e =>
           obtain ⟨te, told, rfl⟩ := hres_err e rfl
-          obtain ⟨es, after⟩ := send_refused_live_step now nm count urgent data hrel hreads hrows hnb hdue hnow1_val
+          obtain ⟨es, named, after⟩ := send_refused_live_step now nm count urgent data hrel hreads hrows hnb hdue hnow1_val
             h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-            h2_cnt' h2_other' hslot owned.1 hcl hsd0 hrow'_at hrec_id hmatch0 hgen_pos hsplit_c
+            h2_cnt' h2_other' hslot owned hcl hsd0 hrow'_at hrec_id hmatch0 hgen_pos hsplit_c
             hlast_tr hlast_time hnow_mono hnow_le e rfl told
-          exact ⟨_, _, es, hhost, after⟩
+          exact ⟨_, _, es, named, hhost, after⟩
         | Ok u =>
           cases u
           exact host_send_live_taken now nm count urgent data hrel hreads hrows hnb hdue hnow1_val hhost
@@ -290,7 +297,9 @@ theorem host_send_records
         .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
         ⟨_, hask_send⟩ (fun asked => nomatch hask_send.symm.trans asked) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
         h2_cnt' (Or.inl hrows_all)
-      exact ⟨.Refused .ConnectionDoesNotExist, s2, _, hhost, hrel', hat', hot',
+      exact ⟨.Refused .ConnectionDoesNotExist, s2, _,
+        (by simp only [TcpLayerTopRowsInvPlus.sendSteps, TcpLayerTopRowsInvPlus.liveRow, TcpLayerTopRowsInvPlus.namedRow_stale hrow_s owned,
+          Option.filter_none]; rfl), hhost, hrel', hat', hot',
         cs, hR', hRows', hNB', hDue',
         fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩
 

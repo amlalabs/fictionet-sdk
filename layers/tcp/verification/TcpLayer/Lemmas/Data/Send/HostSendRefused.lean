@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
 import TcpLayer.Lemmas.Data.Send.SendDataIwKept
 import TcpLayer.Lemmas.Data.User.Helpers.DataUserPreservesSync
 import TcpLayer.Lemmas.Data.User.Helpers.LiveDataUserStepInvs
@@ -57,7 +58,7 @@ theorem send_refused_live_step
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i)
     {row : conn.Conn Bf Rn} (hslot : SlotSome mem s nm.row row)
-    (hg : row.generation = nm.generation) (hcl : ¬ row.state = .Closed)
+    (owned : TcpEffect.ownsName row nm.generation) (hcl : ¬ row.state = .Closed)
     {res : core.result.Result Unit user.CallError} {row' : conn.Conn Bf Rn}
     (hsd : user.Conn.send_written_urgent
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -84,7 +85,9 @@ theorem send_refused_live_step
     (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
     (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ es)
+    ∃ es, es = TcpLayerTopRowsInvPlus.sendSteps mem s nm count urgent data
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.Refused te, []) ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (.Refused te, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -333,7 +336,7 @@ theorem send_refused_live_step
       (hr_lh := by rw [hrow'_eq])
       (hr_first := by rw [hrow'_eq]) (hr_ack_syn := fun _ => by rw [hrow'_eq])
       hrel.clock_inv hrel.host_queue hicmp hpathOk hreads hrows hnb hdue
-      now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
+      now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -426,7 +429,11 @@ theorem send_refused_live_step
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq] at h; exact h) rfl hlogE
           (TcpLayerTopDataRfc.isDataUserEntry_event?_none hent_du))
     exact key _ (ite_eq_left hid')
-  exact ⟨[ev],
+  have named : [ev] = TcpLayerTopRowsInvPlus.sendSteps mem s nm count urgent data t (.Refused te, []) := by
+    simp only [TcpLayerTopRowsInvPlus.sendSteps, TcpLayerTopRowsInvPlus.liveRow_live (let ⟨_, _, _, read⟩ := hslot; read) owned hcl,
+      TcpLayerTopRowsInvPlus.recordRefused_of hwhy_m]
+    rfl
+  exact ⟨[ev], named,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.only_logged.appendCalls (OnlyLogged.entry rfl),
       hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',

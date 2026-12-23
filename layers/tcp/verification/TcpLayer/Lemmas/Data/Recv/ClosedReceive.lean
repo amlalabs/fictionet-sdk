@@ -261,7 +261,9 @@ theorem closed_receive
   have answer := closed_row_answer closed owned.2 endOk.closed
   have window := (hrows.pre_sync_clean nm.row row hslot).1 closed
   have hask : tcpReading.above (ups h) (.call q) = .call (tcpNameId nm) .receive := rfl
-  have finish (ent : Entry Msg) (entry : IsDataUserEntry ent) (at_ : ent.time = t)
+  have finish (ent : Entry Msg)
+      (steps : [.host (.conn (tcpNameId nm) ⟨none, none, .entry ent⟩)] =
+        TcpLayerTopRowsInvPlus.receiveSteps mem s nm q t (ans, out)) (entry : IsDataUserEntry ent) (at_ : ent.time = t)
       (row' : conn.Conn Bf Rn) (buffer : ring.Ring Bf) (cold : conn.RecvCold) (mask : U8)
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
       (shape : row' = closedRead row rowNow buffer cold mask) (sound : ColdMaskSound row')
@@ -296,7 +298,7 @@ theorem closed_receive
             ⟨(runs.within x listed).1, Nat.le_trans (runs.within x listed).2 (by omega)⟩⟩)
         traced wrote.generation wrote.cookies wrote.cookieMtu wrote.deviceMtu
     obtain ⟨keeps, timed⟩ := kept allowed
-    refine ⟨_,
+    refine ⟨_, steps,
       ⟨keeps, clock', queue', ⟨_, reads', rows', notBefore', due'⟩, ?_, ?_⟩, timed, onTime,
       ⟨_, reads', rows', notBefore', due', fun records => ?_⟩,
       fun e listed loud => on_record e listed loud⟩
@@ -319,7 +321,8 @@ theorem closed_receive
     obtain ⟨⟨te, converted, rfl⟩, read⟩ := refused e refusal
     obtain ⟨net0, known0, _⟩ := record.2.2.2.2.2.2.2.2 last member
     obtain ⟨why, reason, _⟩ := closed_entry_ok (t := t) (trace net0 known0) pending time over answer
-    refine finish (.refused t (.receive []) why) (.inr (.inr (.inr ⟨t, [], why, rfl⟩))) rfl
+    refine finish (.refused t (.receive []) why) (.symm (TcpLayerTopRowsInvPlus.receiveSteps_refused
+      (let ⟨_, _, _, read⟩ := hslot; read) owned numbered (reason te converted))) (.inr (.inr (.inr ⟨t, [], why, rfl⟩))) rfl
       { row with now := rowNow } row.recv_buffer row.incarnation.recv_cold row.incarnation.cold_mask
       read rfl ((hrows.cold_mask_sound nm.row row hslot)) rfl rfl slotWf.recv_ring (Nat.le_refl _)
       (.of_closed_refused (inc := last) (init := init) (split ▸ ends) closed numbered rfl rfl rfl rfl rfl rfl (withEntry_entries last _)
@@ -348,7 +351,7 @@ theorem closed_receive
       have least : min n.val count.val = n.val := Nat.min_eq_left (by rw [length]; exact Nat.min_le_left _ _)
       rw [← least, ← List.take_take, given, List.take_take]
     rcases left with ⟨zero, rfl⟩ | consumed
-    · refine finish (.user t (.receive (tcpOcts (out.take n.val)))) (.inr (.inl ⟨t, _, rfl⟩)) rfl
+    · refine finish (.user t (.receive (tcpOcts (out.take n.val)))) rfl (.inr (.inl ⟨t, _, rfl⟩)) rfl
         { row with now := rowNow } row.recv_buffer row.incarnation.recv_cold row.incarnation.cold_mask read rfl
         (hrows.cold_mask_sound nm.row row hslot) rfl rfl slotWf.recv_ring (Nat.le_refl _)
         (.of_closed_read (inc := last) (init := init) (split ▸ ends) closed numbered
@@ -371,7 +374,7 @@ theorem closed_receive
       rw [tcpOcts_length, List.length_take, ringBytes_length _ _ slotWf.recv_ring]
       exact Nat.min_eq_left inside
     refine finish (.user t (.receive (tcpOcts ((ringBytes (bufLaw laws) row.recv_buffer).take n.val))))
-      (.inr (.inl ⟨t, _, rfl⟩)) rfl _ buffer cold mask read rfl sound deferred storage ring
+      (by rw [← first]; rfl) (.inr (.inl ⟨t, _, rfl⟩)) rfl _ buffer cold mask read rfl sound deferred storage ring
       (by rw [len]; exact Nat.sub_le _ _)
       (.of_closed_read (inc := last) (init := init) (split ▸ ends) closed numbered
         (by

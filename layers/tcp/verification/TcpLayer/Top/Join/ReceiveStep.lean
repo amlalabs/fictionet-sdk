@@ -25,10 +25,10 @@ theorem receive_meets : ReceiveMeets mem config.receive_bytes deviceMtu key (tcp
   intro s l h now nm count data before
   obtain ⟨inv, names⟩ := before
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := inv.witness_records
-  obtain ⟨x, s', es, call, rel, at_, on, recs, free⟩ :=
+  obtain ⟨x, s', es, steps, call, rel, at_, on, recs, free⟩ :=
     TcpLayerTopDataRecv.call_receive_records now nm count data inv.toRel reads rows notBefore due
       (fun row slot => records.ends nm.row row slot) fun row slot given => names.named slot given
-  exact ⟨x, s', es, call, .of_step rel recs records, at_, on, free⟩
+  exact ⟨x, s', es, steps, call, .of_step rel recs records, at_, on, free⟩
 
 #print axioms receive_meets
 

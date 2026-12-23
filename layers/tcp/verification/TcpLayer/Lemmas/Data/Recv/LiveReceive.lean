@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Effect.Conn.MatchesName
 import RfcFormTcpReading
@@ -31,7 +32,7 @@ start from these facts.
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The call's obligation at a named witness (`CallOblRecords`), and where its answer is logged:
+/-- The call's obligation at a named witness, with its log steps `receiveSteps`, and where its answer is logged:
 a RECEIVE is refused off the record only when no record is named for it (`offRecord`). -/
 def ReceiveAnswered (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
@@ -39,7 +40,7 @@ def ReceiveAnswered (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (q : HostQ) : Prop :=
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  ∃ x s' es, (tcpHostApi mem).call s now q = ok (x, s') ∧
+  ∃ x s' es, es = TcpLayerTopRowsInvPlus.receiveSteps mem s nm q (r.clock l now) x ∧ (tcpHostApi mem).call s now q = ok (x, s') ∧
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
       (h ++ [.above (.call q), .up (.answer x)]) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
@@ -57,7 +58,8 @@ def ReceiveStep (mem : memory.Memory M Bf Rn Rw Ow)
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (q : HostQ)
     (x : fictionet_interface_streams.tcp.TcpHostAnswer × List U8) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
+  ∃ es, es = TcpLayerTopRowsInvPlus.receiveSteps mem s nm q (r.clock l now) x ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
       (h ++ [.above (.call q), .up (.answer x)]) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) ∧
@@ -74,18 +76,8 @@ theorem ReceiveStep.answered {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     (step : ReceiveStep mem laws config key cookieKey deviceMtu s cs l h now nm q x s')
     (call : (tcpHostApi mem).call s now q = ok (x, s')) :
     ReceiveAnswered mem laws config key cookieKey deviceMtu s cs l h now nm q :=
-  let ⟨es, rest⟩ := step
-  ⟨x, s', es, call, rest⟩
-
-theorem ReceiveAnswered.records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-    {deviceMtu : Aeneas.Std.U32} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    {nm : fictionet_interface_streams.tcp.TcpName} {q : HostQ}
-    (done : ReceiveAnswered mem laws config key cookieKey deviceMtu s cs l h now nm q) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now q := by
-  obtain ⟨x, s', es, call, rel, at_, on, records, _⟩ := done
-  exact ⟨x, s', es, call, rel, at_, on, records⟩
+  let ⟨es, named, rest⟩ := step
+  ⟨x, s', es, named, call, rest⟩
 
 /-- An answer logged off every record is the call's one event. -/
 theorem alone_of_mem {x e : CallsEv Msg} (listed : e ∈ [x]) : [x] = [e] := by

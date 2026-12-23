@@ -58,7 +58,9 @@ theorem receive_in_place_plus
     (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows nm.row = ok (some row, back))
     (owned : TcpEffect.ownsName row nm.generation)
     {x : fictionet_interface_streams.tcp.TcpHostAnswer × List U8} (ran : ReadInPlace laws row asked x row') :
-    ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
+    ∃ es, es = TcpLayerTopRowsInvPlus.receiveSteps mem s nm (.ReceiveRead nm asked, data)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) x ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
       (h ++ [.above (.call (.ReceiveRead nm asked, data)), .up (.answer x)]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -131,7 +133,7 @@ theorem receive_in_place_plus
         rw [TcpEffect.tcp_error_of_eq] at told
         obtain rfl := Library.ok_inj told
         exact receive_closing live fin empty there
-  obtain ⟨es, after, timed, onTime, step, off⟩ := step
-  exact ⟨es, .of_step after step records, timed, onTime, off⟩
+  obtain ⟨es, named, after, timed, onTime, step, off⟩ := step
+  exact ⟨es, named, .of_step after step records, timed, onTime, off⟩
 
 end TcpLayerTopDataRecv

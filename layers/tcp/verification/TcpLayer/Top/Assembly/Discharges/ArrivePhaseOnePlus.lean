@@ -805,7 +805,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         | OpenPassive row lp bound =>
           exact (TcpLayerTopRowsInvPlusHost.call_open_passive_plus now row lp bound data hRel).toObl
         | SendWritten nm count urgent =>
-          exact TcpLayerTopDataSend.call_send_plus now nm count urgent data hRel
+          exact (TcpLayerTopDataSend.call_send_plus now nm count urgent data hRel).toObl
         | ReceiveRead nm count =>
           exact (hadm.2 ⟨nm, count, rfl⟩).elim
         | Close nm =>

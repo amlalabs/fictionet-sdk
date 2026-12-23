@@ -47,7 +47,7 @@ theorem receive_in_place_open
     slotSome_of_read laws (rows.1.count_ok.imp fun _ is => is.1)
       (TcpLayerTopDataUserHelpers.selected_row laws place).1
   have id_ : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId tcpNameId; rw [owned.1]
-  obtain ⟨es, after, timed, onTime, off⟩ := TcpLayerTopDataRecv.receive_in_place_plus passed base data
+  obtain ⟨es, _, after, timed, onTime, off⟩ := TcpLayerTopDataRecv.receive_in_place_plus passed base data
     (fun given => id_ ▸ names.named slot given) place owned ran
   exact ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inr ⟨_, _, rfl⟩) after.toRel kept timed
     fun _ _ same => by cases same; exact off⟩

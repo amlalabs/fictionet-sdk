@@ -100,7 +100,7 @@ theorem meets_strict
       by_cases is : IsReceive q
       · obtain ⟨c, data⟩ := q
         obtain ⟨nm, count, rfl⟩ := is
-        obtain ⟨x, s', es, run, after, atTime, onTime, free⟩ := receive now nm count data rel
+        obtain ⟨x, s', es, _, run, after, atTime, onTime, free⟩ := receive now nm count data rel
         refine ⟨x, s', es, run, after, atTime, onTime, fun nm' count' same => ?_⟩
         injection same with sameName
         subst sameName

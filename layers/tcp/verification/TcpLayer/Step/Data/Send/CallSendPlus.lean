@@ -47,8 +47,9 @@ theorem call_send_plus
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (urgent : Bool) (data : Slice U8)
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.SendWritten nm count urgent, data) :=
-  TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
+    TcpLayerTopRowsInvPlus.CallSteps mem laws config key cookieKey deviceMtu s l h now (.SendWritten nm count urgent, data)
+      (TcpLayerTopRowsInvPlus.sendSteps mem s nm count urgent data) :=
+  TcpLayerTopRowsInvPlus.callSteps_of_records H (fun _ reads rows notBefore due =>
     call_send_records now nm count urgent data H.toRel reads rows notBefore due)
 
 #print axioms call_send_plus

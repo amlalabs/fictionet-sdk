@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.MatchesName
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 
 /-! # The log steps of a host call, named from the run
@@ -38,9 +39,25 @@ theorem refusalOf_of_matches {te : TcpError} {why : CallError} (is : tcpErrorMat
 def refusedSteps (t : Nat) (q : HostQ) (te : TcpError) : List (CallsEv Msg) :=
   (refusalOf te).toList.map (.hostRefused t (tcpReading.above [] (.call q)))
 
+theorem refusedSteps_of {t : Nat} {q : HostQ} {te : TcpError} {why : CallError}
+    (is : tcpErrorMatches te why) :
+    refusedSteps t q te = [.hostRefused t (tcpReading.above [] (.call q)) why] := by
+  simp only [refusedSteps, refusalOf_of_matches is]
+  rfl
+
 /-- One entry in the record of the connection `nm`. -/
 def onRecord (nm : TcpName) (e : Entry Msg) : CallsEv Msg :=
   .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
+
+/-- A call that the connection `nm` refuses: its record keeps the call and the reason. -/
+def recordRefused (t : Nat) (nm : TcpName) (call : UserCall) (te : TcpError) : List (CallsEv Msg) :=
+  (refusalOf te).toList.map fun why => onRecord nm (.refused t call why)
+
+theorem recordRefused_of {t : Nat} {nm : TcpName} {call : UserCall} {te : TcpError} {why : CallError}
+    (is : tcpErrorMatches te why) :
+    recordRefused t nm call te = [onRecord nm (.refused t call why)] := by
+  simp only [recordRefused, refusalOf_of_matches is]
+  rfl
 
 /-- STATUS: the answer says whether a connection had the name. -/
 def statusSteps (nm : TcpName) (data : Slice U8) (t : Nat) (x : HostA) : List (CallsEv Msg) :=
@@ -111,6 +128,70 @@ theorem rowAt_of_read {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow
     rowAt mem s i = found := by
   simp only [rowAt, read, Result.match.ok]
 
+/-- The row that the program names: the one with the name's generation that the program has not
+released (`Conn::matches_name`). -/
+def namedRow (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) :
+    Option (conn.Conn Bf Rn) :=
+  (rowAt mem s nm.row).filter fun row => decide (TcpEffect.ownsName row nm.generation)
+
+/-- The row the program names, if it is not CLOSED. -/
+def liveRow (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) :
+    Option (conn.Conn Bf Rn) :=
+  (namedRow mem s nm).filter fun row => match row.state with
+    | .Closed => false
+    | _ => true
+
+/-- The row the program names, if an OPEN gave it its generation: a table starts at generation 0. -/
+def openedRow (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) :
+    Option (conn.Conn Bf Rn) :=
+  (namedRow mem s nm).filter fun row => decide (row.generation ≠ 0#u64)
+
+section Rows
+
+variable {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow} {nm : TcpName}
+  {row : conn.Conn Bf Rn}
+
+theorem namedRow_none
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none) :
+    namedRow mem s nm = none := by
+  simp only [namedRow, rowAt_of_read read, Option.filter_none]
+
+variable (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+include read
+
+theorem namedRow_stale (stale : ¬ TcpEffect.ownsName row nm.generation) : namedRow mem s nm = none := by
+  simp only [namedRow, rowAt_of_read read, Option.filter_some, stale, decide_false, Bool.false_eq_true,
+    ↓reduceIte]
+
+theorem namedRow_owned (owned : TcpEffect.ownsName row nm.generation) : namedRow mem s nm = some row := by
+  rw [namedRow, rowAt_of_read read, Option.filter_some, ite_eq_left (decide_eq_true owned)]
+
+theorem liveRow_closed (closed : row.state = .Closed) : liveRow mem s nm = none := by
+  by_cases owned : TcpEffect.ownsName row nm.generation
+  · simp only [liveRow, namedRow_owned read owned, Option.filter_some, closed, Bool.false_eq_true, ↓reduceIte]
+  · rw [liveRow, namedRow_stale read owned, Option.filter_none]
+
+theorem liveRow_stale (stale : ¬ TcpEffect.ownsName row nm.generation) : liveRow mem s nm = none := by
+  rw [liveRow, namedRow_stale read stale, Option.filter_none]
+
+theorem liveRow_live (owned : TcpEffect.ownsName row nm.generation) (live : row.state ≠ .Closed) :
+    liveRow mem s nm = some row := by
+  rw [liveRow, namedRow_owned read owned, Option.filter_some, ite_eq_left]
+  cases is : row.state <;> first | rfl | exact (live is).elim
+
+theorem openedRow_opened (owned : TcpEffect.ownsName row nm.generation) (numbered : row.generation ≠ 0#u64) :
+    openedRow mem s nm = some row := by
+  simp only [openedRow, namedRow_owned read owned, Option.filter_some, ne_eq, numbered, not_false_eq_true,
+    decide_true, ↓reduceIte]
+
+theorem openedRow_fresh (fresh : row.generation = 0#u64) : openedRow mem s nm = none := by
+  by_cases owned : TcpEffect.ownsName row nm.generation
+  · simp only [openedRow, namedRow_owned read owned, Option.filter_some, ne_eq, fresh, not_true_eq_false,
+      decide_false, Bool.false_eq_true, ↓reduceIte]
+  · simp only [openedRow, namedRow_stale read owned, Option.filter_none]
+
+end Rows
+
 /-- An OPEN takes a row that still owes the reset of its last connection: the host queues that reset
 first. The row's `reset` before the call says whether it does. -/
 def resetSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (t : Nat) :
@@ -139,6 +220,38 @@ def openActiveSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
   | .Named nm => resetSteps mem s at_ t ++ [openedActive nm la lp ra rp t]
   | .Refused te => refusedSteps t (.OpenActive at_ la lp ra rp, data) te
   | _ => []
+
+/-- SEND: a refusal is on the record of the connection as long as it is not CLOSED. -/
+def sendSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (count : Usize)
+    (urgent : Bool) (data : Slice U8) (t : Nat) (x : HostA) : List (CallsEv Msg) :=
+  let call : UserCall := .send (tcpOcts data.val) urgent false
+  match x.1 with
+  | .Taken => [onRecord nm (.user t call)]
+  | .Refused te =>
+    match liveRow mem s nm with
+    | some _ => recordRefused t nm call te
+    | none => refusedSteps t (.SendWritten nm count urgent, data) te
+  | _ => []
+
+/-- RECEIVE: the octets given are the first `n` of those the caller reads in place. A refusal is on the
+record of the connection as long as a row holds the name, CLOSED or not. -/
+def receiveSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (q : HostQ)
+    (t : Nat) (x : HostA) : List (CallsEv Msg) :=
+  match x.1 with
+  | .Received n => [onRecord nm (.user t (.receive (tcpOcts (x.2.take n.val))))]
+  | .Refused te =>
+    match openedRow mem s nm with
+    | some _ => recordRefused t nm (.receive []) te
+    | none => refusedSteps t q te
+  | _ => []
+
+theorem receiveSteps_refused {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow} {nm : TcpName}
+    {row : conn.Conn Bf Rn} {q : HostQ} {t : Nat} {te : TcpError} {why : CallError} {out : List U8}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (owned : TcpEffect.ownsName row nm.generation) (numbered : row.generation ≠ 0#u64)
+    (is : tcpErrorMatches te why) :
+    receiveSteps mem s nm q t (.Refused te, out) = [onRecord nm (.refused t (.receive []) why)] := by
+  simp only [receiveSteps, openedRow_opened read owned numbered, recordRefused_of is]
 
 /-- The obligation of the call `q` over the carried relation, with its log steps `steps` at the time
 of the call and its answer. -/
@@ -172,6 +285,31 @@ theorem CallSteps.intro {x : HostA} {after : Tcp M Bf Rn Rw Ow} {es : List (Call
     CallSteps mem laws config key cookieKey deviceMtu s l h now q steps := by
   subst named
   exact ⟨x, after, run, rel, at_, onTime⟩
+
+/-- `CallSteps` at a named witness `cs`, with the step of the records. -/
+def CallStepsRecords (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+    (h : List LayerEv) (now : U64) (q : HostQ) (steps : Nat → HostA → List (CallsEv Msg)) : Prop :=
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+  ∃ x s' es, es = steps (r.clock l now) x ∧ (tcpHostApi mem).call s now q = ok (x, s') ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
+      (h ++ [.above (.call q), .up (.answer x)]) ∧
+    r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+    RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es)
+
+/-- A call whose steps are named at every witness has them over the carried relation. -/
+theorem callSteps_of_records (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (step : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+        (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l →
+      DueInv deviceMtu mem laws s cs l →
+      CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now q steps) :
+    CallSteps mem laws config key cookieKey deviceMtu s l h now q steps := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+  obtain ⟨x, s', es, named, call, rel, at_, on, recs⟩ := step cs reads rows notBefore due
+  exact .intro call named.symm (.of_step rel recs records) at_ on
 
 theorem CallSteps.toObl (done : CallSteps mem laws config key cookieKey deviceMtu s l h now q steps) :
     CallOblPlus mem laws config key cookieKey deviceMtu s l h now q :=

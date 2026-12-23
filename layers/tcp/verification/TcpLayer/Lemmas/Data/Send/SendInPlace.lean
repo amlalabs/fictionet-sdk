@@ -43,7 +43,9 @@ theorem send_in_place_plus
     (written : ∀ lnew : Usize, lnew.val = row.send_buffer.len.val + data.val.length →
       ringBytes (bufLaw laws) { row.send_buffer with len := lnew } =
         ringBytes (bufLaw laws) row.send_buffer ++ data.val) :
-    ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
+    ∃ es, es = sendSteps mem s nm (Slice.len data) false data
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.Taken, []) ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
       (h ++ [.above (.call (.SendWritten nm (Slice.len data) false, data)), .up (.answer (.Taken, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -68,7 +70,7 @@ theorem send_in_place_plus
   obtain ⟨init, last, split, matched, positive, trace, time⟩ := live_last now related reads rows slot owned live
   have id_ : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
-  obtain ⟨es, after, timed, onTime, step⟩ := send_written_live_step (s2 := { s with rows := back (some row') }) (now1 := s.clock)
+  obtain ⟨es, named, after, timed, onTime, step⟩ := send_written_live_step (s2 := { s with rows := back (some row') }) (now1 := s.clock)
     (at_ := row.now) now nm (Slice.len data) false data related reads rows notBefore due
     (max_eq_right passed).symm rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count
     others slot owned live ran there id_ matched positive split trace time (Nat.le_refl _)
@@ -77,7 +79,7 @@ theorem send_in_place_plus
       obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans seen))
       exact written)
     read rfl rfl rfl rfl rfl
-  exact ⟨es, .of_step after step records, timed, onTime⟩
+  exact ⟨es, named, .of_step after step records, timed, onTime⟩
 
 /-- The SEND that a live row refuses, on the row itself. -/
 theorem send_refused_in_place_plus
@@ -95,7 +97,9 @@ theorem send_refused_in_place_plus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row (Slice.len data) false = ok (.Err e, row')) :
-    ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
+    ∃ es, es = sendSteps mem s nm (Slice.len data) false data
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.Refused te, []) ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
       (h ++ [.above (.call (.SendWritten nm (Slice.len data) false, data)), .up (.answer (.Refused te, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -111,10 +115,10 @@ theorem send_refused_in_place_plus
   obtain ⟨init, last, split, matched, positive, trace, time⟩ := live_last now related reads rows slot owned live
   have id_ : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
-  obtain ⟨es, after, timed, onTime, step⟩ := send_refused_live_step (s2 := { s with rows := back (some row') })
+  obtain ⟨es, named, after, timed, onTime, step⟩ := send_refused_live_step (s2 := { s with rows := back (some row') })
     (now1 := s.clock) (at_ := row.now) now nm (Slice.len data) false data related reads rows notBefore due
-    (max_eq_right passed).symm rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count others slot owned.1 live ran there id_ matched
+    (max_eq_right passed).symm rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count others slot owned live ran there id_ matched
     positive split trace time (Nat.le_refl _) (related.clock_inv.row_now_le nm.row row slot) e rfl told
-  exact ⟨es, .of_step after step records, timed, onTime⟩
+  exact ⟨es, named, .of_step after step records, timed, onTime⟩
 
 end TcpLayerTopDataSend

@@ -184,7 +184,9 @@ theorem call_receive_records
       .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
       ⟨_, hask_recv⟩ (fun _ => rfl) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' (Or.inl hrows_all)
-    exact ⟨(.Refused .ConnectionDoesNotExist, []), s2, _, hcall_ok, hrel', hat', hot',
+    exact ⟨(.Refused .ConnectionDoesNotExist, []), s2, _,
+      (by simp only [TcpLayerTopRowsInvPlus.receiveSteps, TcpLayerTopRowsInvPlus.openedRow, TcpLayerTopRowsInvPlus.namedRow_none hrow_s,
+        Option.filter_none]; rfl), hcall_ok, hrel', hat', hot',
       ⟨cs, hR', hRows', hNB', hDue',
         fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩,
       fun _ listed _ => ⟨alone_of_mem listed, fun row found => by
@@ -244,7 +246,8 @@ theorem call_receive_records
           .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
           ⟨_, hask_recv⟩ (fun _ => rfl) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
           h2_cnt' (Or.inr hrows_cl)
-        exact ⟨(.Refused .ConnectionDoesNotExist, []), s2, _, hcall_ok, hrel', hat', hot',
+        exact ⟨(.Refused .ConnectionDoesNotExist, []), s2, _,
+          (by simp only [TcpLayerTopRowsInvPlus.receiveSteps, TcpLayerTopRowsInvPlus.openedRow_fresh hrow_s zero]; rfl), hcall_ok, hrel', hat', hot',
           ⟨cs, hR', hRows', hNB', hDue',
             fun hrec => TcpLayerTopRowsInvPlus.recordsInv_gone hrec h2_cnt' h2_other' hslot hrow'_at
               (by show ¬ HasFourTuple row.state; rw [hcl]; exact id) (fun _ _ => rfl)⟩,
@@ -317,7 +320,9 @@ theorem call_receive_records
         .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
         ⟨_, hask_recv⟩ (fun _ => rfl) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
         h2_cnt' (Or.inl hrows_all)
-      exact ⟨(.Refused .ConnectionDoesNotExist, []), s2, _, hcall_ok, hrel', hat', hot',
+      exact ⟨(.Refused .ConnectionDoesNotExist, []), s2, _,
+        (by simp only [TcpLayerTopRowsInvPlus.receiveSteps, TcpLayerTopRowsInvPlus.openedRow, TcpLayerTopRowsInvPlus.namedRow_stale hrow_s owned,
+          Option.filter_none]; rfl), hcall_ok, hrel', hat', hot',
         ⟨cs, hR', hRows', hNB', hDue',
           fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩,
         fun _ listed _ => ⟨alone_of_mem listed, fun other found own => by

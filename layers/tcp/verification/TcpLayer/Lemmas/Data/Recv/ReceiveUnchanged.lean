@@ -54,6 +54,9 @@ theorem receive_unchanged
     (said : ent = .refused ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         (.receive []) .connectionClosing ∨
       ent = .user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.receive []))
+    (named : [.host (.conn (tcpNameId nm) ⟨none, none, .entry ent⟩)] =
+      TcpLayerTopRowsInvPlus.receiveSteps mem s nm (.ReceiveRead nm count, data)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (ans, out'))
     (traced : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
@@ -295,7 +298,7 @@ theorem receive_unchanged
         (fun r => r.of_silent_one rfl rfl rfl rfl rfl id rfl hlogE
           (isDataUserEntry_event?_none hent_du))
     exact key _ (ite_eq_left hid')
-  exact ⟨[ev],
+  exact ⟨[ev], named,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.only_logged.appendCalls (OnlyLogged.entry (by rcases said with rfl | rfl <;> rfl)),
       hrel.open_first.appendCalls (NoActiveOpen.conn (by rcases said with rfl | rfl <;> intro _ _ _ _ equal <;> simp at equal))⟩, hat', hot',
@@ -322,7 +325,9 @@ theorem receive_closing
     have := ((C.hrows.pre_sync_clean nm.row row C.hslot).2.2 is).1; rw [hrf] at this; cases this
   have four : HasFourTuple row.state := by
     cases is : row.state <;> first | exact absurd is C.hcl | exact absurd is notListen | exact trivial
-  refine receive_unchanged C (.inl rfl) (fun net known => ?_) (fun allowed => kept_snoc_call_refused C.hrel.kept _
+  refine receive_unchanged C (.inl rfl) (.symm (TcpLayerTopRowsInvPlus.receiveSteps_refused
+    (let ⟨_, _, _, read⟩ := C.hslot; read) C.owned
+    (fun zero => absurd C.hgen_pos (by rw [zero]; decide)) (why := .connectionClosing) trivial)) (fun net known => ?_) (fun allowed => kept_snoc_call_refused C.hrel.kept _
     (.ReceiveRead nm count, data) (tcpNameId nm) (.receive []) .ConnectionClosing .connectionClosing [] trivial rfl allowed)
     hrow'_at
   refine endpointTraceUntimed_snoc_dataUser (.inr (.inr (.inr ⟨_, [], .connectionClosing, rfl⟩))) (C.hlast_tr net known)
@@ -349,7 +354,7 @@ theorem receive_none
       ok (some { row with now := at_ })) :
     ReceiveStep mem laws config key cookieKey deviceMtu s cs l h now nm
       (.ReceiveRead nm count, data) (.Received 0#usize, []) s2 := by
-  refine receive_unchanged C (.inr rfl) (fun net known => ?_)
+  refine receive_unchanged C (.inr rfl) rfl (fun net known => ?_)
     (fun allowed => kept_snoc_call_receive C.hrel.kept _ nm count data [] 0#usize allowed) hrow'_at
   have trace := C.hlast_tr net known
   exact endpointTraceUntimed_snoc_dataUser (.inr (.inl ⟨_, [], rfl⟩)) trace C.hmatch0.no_pending_obl C.hlast_time
