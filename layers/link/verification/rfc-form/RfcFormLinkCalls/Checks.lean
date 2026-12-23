@@ -274,6 +274,24 @@ theorem addr4_below_cap_cannot_noop :
   intro h
   simp [Step, xCap1] at h
 
+/-- Once `yIp` is withdrawn, the reply Y still owed for it is gone: no reply can go. -/
+theorem withdrawn_reply_refused (q' q'' : State) (r : Request) (w : Bytes)
+    (withdraws : Step y { afterTook with addrs4 := [(etherTypeIPv4, yIp)] } (.address4 (.withdraw yIp)) q') :
+    ¬ Step y q' (.station (.reply r w)) q'' := by
+  have none : q'.arp.owed = [] := by
+    rw [show q' = _ from withdraws]
+    rfl
+  rintro ⟨_, _, ⟨_, _, owed, _⟩, _⟩
+  rw [none] at owed
+  cases owed
+
+/-- The reply owed for `yIp` stays when another address is withdrawn. -/
+theorem other_reply_stays (q' : State)
+    (withdraws : Step y { afterTook with addrs4 := [(etherTypeIPv4, yIp)] } (.address4 (.withdraw xIp)) q') :
+    q'.arp.owed = afterTook.arp.owed := by
+  rw [show q' = _ from withdraws]
+  rfl
+
 /-- At capacity, installing a fresh IPv4 address is a no-op. -/
 theorem addr4_at_cap_noops :
     Step xCap1 { State.initial xCap1 with addrs4 := [(etherTypeIPv4, [10, 0, 0, 1])] }
