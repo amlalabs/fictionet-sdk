@@ -1,3 +1,5 @@
+import IpLayer.Top.MaxSizes6
+import StackProofs.Effect.UdpMaxSizes
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollEntryIpSettingNative
@@ -70,36 +72,19 @@ theorem PublicReached.setAnyIp_returns (reached : PublicReached p before m) (on 
 
 private theorem max_sizes_returns {R MB : Usize} {s : Stack R MB} (reads : IpTablesRead s.ip)
     (source remote : addresses.Address) (tos : U8) : ∃ sizes, Stack.udp_max_sizes s source remote tos = ok sizes := by
-  unfold Stack.udp_max_sizes
   cases remote with
   | V4 octets =>
     obtain ⟨entries, view⟩ := reads.paths4
-    have run : ∀ query, ∃ answer, fictionet_layer_ip.Ip.max_sizes4 (StackEffect.Tx.ipMem R MB) s.ip s.last_now query =
-        ok answer := fun query =>
-      let ⟨answer, ran, _⟩ := max_sizes4_native_ge_68 _ _ s.last_now query reads.bounds.mtuGe reads.bounds.mtuLe
-        reads.payload4 entries view
-      ⟨answer, ran⟩
-    cases source with
-    | V4 from_ =>
-      obtain ⟨⟨receive, send⟩, ran⟩ := run (core.num.U32.from_be_bytes from_, core.num.U32.from_be_bytes octets, tos)
-      simp only [lift, Std.bind_ok]
-      erw [ran]
-      simp
-    | V6 _ =>
-      obtain ⟨⟨receive, send⟩, ran⟩ := run (0#u32, core.num.U32.from_be_bytes octets, tos)
-      simp only [lift, Std.bind_ok]
-      erw [ran]
-      simp
+    obtain ⟨_, asked, _⟩ := max_sizes4_native_ge_68 _ _ s.last_now _ reads.bounds.mtuGe reads.bounds.mtuLe
+      reads.payload4 entries view
+    obtain ⟨answer, ran, _⟩ := StackEffect.udp_max_sizes_v4 source asked
+    exact ⟨answer, ran⟩
   | V6 octets =>
     obtain ⟨entries, view⟩ := reads.paths6
-    obtain ⟨send, sends, _⟩ := IpLayerPmtu.payload_max6_native (StackEffect.Tx.ipMem R MB) s.ip.host entries view
+    obtain ⟨_, asked, _⟩ := IpLayerPmtu.max_sizes6_native (StackEffect.Tx.ipMem R MB) s.ip entries view
       (core.num.U128.from_be_bytes octets)
-    obtain ⟨whole, lengths, _⟩ := DatagramsEffect.length_val s.ip.reasm.data_max
-    unfold fictionet_layer_ip.Ip.max_sizes6
-    simp only [lift, Std.bind_ok]
-    rw [show s.ip.host.payload_max = (s.ip.host.payload_max.1, s.ip.host.payload_max.2) from rfl]
-    simp only [lengths, Std.bind_ok, sends, uncurry_apply_pair]
-    split <;> simp only [Std.bind_ok] <;> split <;> simp
+    obtain ⟨answer, ran, _⟩ := StackEffect.udp_max_sizes_v6 source tos asked
+    exact ⟨answer, ran⟩
 
 theorem PublicReached.udpMaxSizes_returns (reached : PublicReached p before m) (source remote : addresses.Address)
     (tos : U8) : (PublicAsk.udpMaxSizes source remote tos : PublicAsk p).Returns before :=
