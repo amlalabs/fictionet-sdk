@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.PassRouter
 import LinkLayer.Lemmas.Nd.Core.Router
 
 /-! # `pass_router`: a router whose address resolution failed is passed over
@@ -37,8 +38,8 @@ theorem pass_router_spec (s : ArrayLink) (router : U128)
   obtain ⟨place, placed⟩ := router_place_spec s router
   by_cases skip : ((router = 0#u128) || (place >= 2#usize)) = true
   · refine ⟨s, ⟨?_, Or.inl ⟨?_, rfl⟩⟩⟩
-    · unfold discovery.Link.pass_router
-      rw [routers_len_eq, Std.bind_ok, placed.run, Std.bind_ok, ite_eq_left skip]
+    · exact (LinkEffect.pass_router_effect Mem _ _ _).mpr
+        (.absent (routers_len_eq _) placed.run (by simpa using skip))
     · simp only [Bool.or_eq_true, decide_eq_true_eq] at skip
       rcases skip with zero | far
       · exact Or.inl zero
@@ -51,30 +52,15 @@ theorem pass_router_spec (s : ArrayLink) (router : U128)
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at skip'
     obtain ⟨nz, near⟩ := skip'
     have lt : place.val < 2 := by scalar_tac
-    obtain ⟨i, iRun, iVal⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := place) (y := 1#usize) (by scalar_tac))
-    have one : (1#usize).val = 1 := rfl
-    obtain ⟨next, nextRun, nextVal⟩ : ∃ next : Usize,
-        (if i = 2#usize then ok 0#usize else ok i : Result Usize) = ok next ∧
-          next.val = (place.val + 1) % 2 := by
-      by_cases wrap : i = 2#usize
-      · refine ⟨0#usize, by rw [ite_eq_left wrap], ?_⟩
-        have two : i.val = 2 := by rw [wrap]; rfl
-        rw [iVal, one] at two
-        have zero : (0#usize).val = 0 := rfl
-        rw [zero]
-        omega
-      · refine ⟨i, by rw [ite_eq_right wrap], ?_⟩
-        have ne : i.val ≠ 2 := fun h => wrap (UScalar.eq_of_val_eq h)
-        rw [iVal, one] at ne ⊢
-        omega
+    have two : (2#usize).val = 2 := rfl
+    obtain ⟨next, nextVal⟩ : ∃ next : Usize, next.val = (place.val + 1) % 2 :=
+      ⟨Usize.ofNat ((place.val + 1) % 2) (by scalar_tac), by simp⟩
     obtain ⟨s', post⟩ := routers_changed_spec { s with nd := { s.nd with router_next := next } } 1#u64
       head length limit (by change next.val < 2; rw [nextVal]; omega)
     refine ⟨s', ⟨?_, Or.inr ⟨place.val, lt, placed.found lt, placed.before, nz, next, nextVal, post⟩⟩⟩
-    unfold discovery.Link.pass_router
-    rw [routers_len_eq, Std.bind_ok, placed.run, Std.bind_ok, ite_eq_right skip, iRun, Std.bind_ok,
-      nextRun, Std.bind_ok]
-    exact post.run
+    exact (LinkEffect.pass_router_effect Mem _ _ _).mpr
+      (.passed (routers_len_eq _) placed.run nz lt (by rw [nextVal, two]; split <;> omega)
+        ((LinkEffect.routers_changed_effect Mem _ _ _).mp post.run))
 
 /-- `pass_router` changes only the router generation, where selection in
 turn starts, the router IP was told of and the notices up. -/

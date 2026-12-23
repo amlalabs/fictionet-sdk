@@ -14,8 +14,8 @@ import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Inv.State.DeferredNowFresh
+import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -236,12 +236,8 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
       exact hpl_ne haddr_nz j (by rw [hpl8]; exact hj8) _ (List.getElem?_eq_getElem hj)
     have hsend_exec : discovery.Link.sending6 Mem s s.now address destination = ok s1 := by
-      have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-        unfold Link.ipv6_disabled
-        have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-        have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-          intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-        simp [this]
+      have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+        LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
       unfold discovery.Link.sending6
       rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide),
           hmc_a, Std.bind_ok, hmc_d, Std.bind_ok, hs1_exec, Std.bind_ok, hpl, Std.bind_ok, cache_len_eq, Std.bind_ok,
@@ -285,12 +281,8 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl_lt8 : pl.val < s1.nd.cache.val.length)
         rw [hnb_get] at h; simp only [Array.val_to_slice] at hnb0v; rw [hnb0v]; exact Option.some.inj h.symm
       rw [hnb0_eq] at hnb0
-      have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-        unfold Link.ipv6_disabled
-        have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-        have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-          intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-        simp [this]
+      have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+        LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
       unfold discovery.Link.sending6
       rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide),
           hmc_a, Std.bind_ok, hmc_d, Std.bind_ok, hs1_exec, Std.bind_ok, hpl, Std.bind_ok, cache_len_eq, Std.bind_ok,
@@ -681,12 +673,8 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
           · simp
           · simp only [hm', decide_true, Bool.or_true]
         have hinst : discovery.Link.install Mem s s.now address anycast = ok s := by
-          have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-            unfold Link.ipv6_disabled
-            have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-            have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-              intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-            simp [this]
+          have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+            LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
           unfold discovery.Link.install
           rw [hdis_f, Std.bind_ok, hmc_exec, Std.bind_ok]
           simp only [Bool.false_or]
@@ -788,12 +776,8 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
             have hnd1 : s1.nd = s.nd := by rw [hs1_eq]
             rw [hnd1]; exact UScalar.eq_of_val_eq hlen_eq4
           have hinst : discovery.Link.install Mem s s.now address anycast = ok s1 := by
-            have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-              unfold Link.ipv6_disabled
-              have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-              have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-                intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-              simp [this]
+            have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+              LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
             unfold discovery.Link.install
             rw [hdis_f, Std.bind_ok, hmc_exec, Std.bind_ok]
             simp only [Bool.false_or]

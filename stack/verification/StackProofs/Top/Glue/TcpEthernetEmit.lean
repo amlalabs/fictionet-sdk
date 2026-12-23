@@ -2,7 +2,7 @@ import StackProofs.Top.Driven.EmitLower
 import StackProofs.Top.Glue.EthernetWrap
 import StackProofs.Top.Glue.EthernetSlices
 import CoreProofs.Lemmas.CountedLength
-import LinkLayer.Effect.NoNeighbour
+import LinkLayer.Top.Constants
 import LinkLayer.Effect.WrapResolved
 import LinkLayer.Lemmas.StationSend
 import FictionetStack.Groups.tx_EthPlan
@@ -202,7 +202,7 @@ theorem emit_tcp_eth_eq
         have fullWrite := ipv4_header_in_prefix (putIp ipWire) (putInner ipWire) frame plan.total putFrame
           plan.mac s.link.address packetPrefix (by
             have bound : HEADER.val ≤ plan.total.val := le_trans roomLink roomIp
-            simpa only [LinkEffect.header_val] using bound) (by
+            simpa only [LinkConstants.header_val] using bound) (by
             rw [ipLen, tcpLen, ← Slice.len_val, ← grant]
             exact frameFits) write frameLen
         have ipv4Bytes : core.num.U16.to_be_bytes IPV4 = Std.Array.make 2#usize [8#u8, 0#u8] := by

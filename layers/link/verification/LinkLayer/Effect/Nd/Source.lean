@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Nd.SampleFrom
+import LinkLayer.Effect.Constants
 
 /-! # `NdSource::into_stream`, and the first `ReachableTime` drawn from it
 
@@ -38,8 +39,8 @@ theorem first_sample_spec (source : fictionet_core.entropy.NdSource) :
       _root_.Link.Nd.Host.ReachableTimeOk 30000 rm.val ∧ StreamOk random' := by
   obtain ⟨r, hr, hok⟩ := into_stream_spec source
   obtain ⟨rm, random', hsam, hrun⟩ := sample_from_spec r nd.REACHABLE_TIME_MS
-    (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits]) hok
-  have hrt : nd.REACHABLE_TIME_MS.val = 30000 := by simp [nd.REACHABLE_TIME_MS]
+    (by simp [LinkEffect.reachable_time_ms_eq, U32.max, U32.numBits, UScalarTy.numBits]) hok
+  have hrt : nd.REACHABLE_TIME_MS.val = 30000 := by simp [LinkEffect.reachable_time_ms_eq]
   refine ⟨rm, random', by rw [hr, Std.bind_ok, hsam], ?_, hrun.ok⟩
   rw [← hrt]; exact hrun.inRange
 

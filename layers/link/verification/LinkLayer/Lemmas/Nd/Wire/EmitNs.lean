@@ -10,6 +10,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Sender
 import Library
+import LinkLayer.Effect.Constants
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -514,9 +515,9 @@ theorem emit_rs_spec
   obtain ⟨sol1, hsol1, hsol1v⟩ := LinkStationSend.ok_of_spec
     (U8.add_spec (x := s.nd.solicitations) (y := 1#u8) (by scalar_tac))
   have hsol1_eq : sol1.val = s.nd.solicitations.val + 1 := hsol1v
-  have hmax3 : nd.MAX_RTR_SOLICITATIONS = 3#u8 := by simp [nd.MAX_RTR_SOLICITATIONS]
+  have hmax3 : nd.MAX_RTR_SOLICITATIONS = 3#u8 := by simp [LinkEffect.max_rtr_solicitations_eq]
   have hint4000 : nd.RTR_SOLICITATION_INTERVAL_MS = 4000#u64 := by
-    simp [nd.RTR_SOLICITATION_INTERVAL_MS]
+    simp [LinkEffect.rtr_solicitation_interval_ms_eq]
   obtain ⟨dl, hdl, hdlv, -⟩ := active_at_val (core.num.U64.saturating_add s.now nd.RTR_SOLICITATION_INTERVAL_MS)
   let solAt' : U64 := if sol1 < nd.MAX_RTR_SOLICITATIONS then dl else core.num.U64.MAX
   let s_mid : ArrayLink :=

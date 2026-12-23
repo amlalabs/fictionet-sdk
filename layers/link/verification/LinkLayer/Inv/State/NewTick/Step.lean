@@ -1,4 +1,5 @@
 import LinkLayer.Inv.State.NewTick.Construction
+import LinkLayer.Effect.PopOwed
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -450,10 +451,8 @@ private theorem write_request_owed_up_eq (s next : ArrayLink) (out written : Sli
 
 private theorem pop_owed_up_eq (s next : ArrayLink) (offset : Usize) (item : Owed)
     (run : Link.pop_owed Mem s offset = ok (item, next)) :
-    next.owed_up_len = s.owed_up_len := by
-  unfold Link.pop_owed at run
-  repeat' obtain ⟨_, _, run⟩ := bind_success run
-  exact (congrArg (fun result => result.2.owed_up_len) (Result.ok_injective run)).symm
+    next.owed_up_len = s.owed_up_len :=
+  (LinkEffect.pop_owed_keeps_parts Mem run).owed_up_len
 
 /-- A Link control emission itself neither enqueues nor removes upward records. -/
 theorem emit_owed_up_eq (s next : ArrayLink) (now : U64) (out written : Slice U8)

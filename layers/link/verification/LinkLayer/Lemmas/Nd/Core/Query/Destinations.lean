@@ -1,4 +1,6 @@
+import LinkLayer.Effect.Nd.DropRouter
 import LinkLayer.Lemmas.Nd.Core.Query.Routers
+import LinkLayer.Effect.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -453,17 +455,13 @@ theorem drop_router_spec (n : ArrayNd) (router : U128) :
     ∃ n', DropRouterSpecPost n router n' := by
   by_cases hz : router = 0#u128
   · refine ⟨n, { run := ?_, frame := rfl, zero_eq := fun _ => rfl, dests_map := fun h => absurd hz h }⟩
-    unfold nd.Nd.drop_router
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hz)]
+    exact (LinkEffect.drop_router_effect Mem _ _ _).mpr (.none hz)
   · obtain ⟨s', hs', hs'len, hgets⟩ :=
       drop_router_loop_spec router 8 n.dests.to_slice 0#usize
         (by simp [Array.val_to_slice]) (by decide) (by decide)
     let n' : ArrayNd := { n with dests := arrayMutBack n.dests s' }
     refine ⟨n', { run := ?_, frame := rfl, zero_eq := fun h => absurd h hz, dests_map := fun _ => ?_ }⟩
-    · unfold nd.Nd.drop_router
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
-      simp only [array_as_mut_eq, Std.bind_ok, hs', Std.uncurry_apply_pair]
-      rfl
+    · exact (LinkEffect.drop_router_effect Mem _ _ _).mpr (.cleared hz (array_as_mut_eq _) hs')
     · have hback : (arrayMutBack n.dests s').val = s'.val :=
         arrayMutBack_val n.dests s' (by rw [hs'len]; rfl)
       apply List.ext_getElem?
@@ -489,7 +487,7 @@ theorem dests_find?_drop_router (dests : List nd.Dest6) (router : U128)
         (fun x => (dests.find? (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = x))).map
           (fun d => ip6Of d.hop))
         (ip6Of router) a := by
-  have hnodest : nd.NO_DEST6.destination = 0#u128 := by simp [nd.NO_DEST6]
+  have hnodest : nd.NO_DEST6.destination = 0#u128 := by simp [LinkEffect.no_dest6_eq]
   unfold _root_.Link.Nd.Host.DestinationCache.dropRouter
   induction dests with
   | nil => simp

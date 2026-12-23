@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet
 import LinkLayer.Lemmas.Nd.Bridge.Ops.Timers
 import LinkLayer.Lemmas.Nd.Wire.OwnPlace
+import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: `resolve6` with a stale row that would fill the active set
 
@@ -220,12 +221,8 @@ theorem resolve6_stale_fill_active {c : _root_.Link.Calls.Config} {s : ArrayLink
     have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
       rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
     have hres_u := hres
-    have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-      unfold Link.ipv6_disabled
-      have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-      have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-        intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-      simp [this]
+    have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+      LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
     unfold discovery.Link.resolve6 at hres_u
     simp only [hdis_f, Std.bind_ok, Bool.false_or, (is_multicast_spec addr).1, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
     obtain ⟨s1, _, q1, timers_quiescent_full_post⟩ :=
@@ -388,7 +385,7 @@ theorem resolve6_stale_fill_active {c : _root_.Link.Calls.Config} {s : ArrayLink
             rw [ht_val] at hx_mem
             obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx_mem
             by_cases hjp : j = pl.val
-            · subst hjp; rw [List.getElem_set_self] at hxp; simp [nd.NO_NEIGHBOUR6] at hxp
+            · subst hjp; rw [List.getElem_set_self] at hxp; simp [LinkEffect.no_neighbour6_eq] at hxp
             · rw [List.getElem_set_ne (Ne.symm hjp)] at hxp
               have hpos1 : 0 < activeCount s1.nd.cache.val :=
                 List.countP_pos_iff.mpr ⟨_, List.getElem_mem (by simpa using hj), hxp⟩
@@ -407,7 +404,7 @@ theorem resolve6_stale_fill_active {c : _root_.Link.Calls.Config} {s : ArrayLink
             have hpl_mem : nd.NO_NEIGHBOUR6 ∈ nd_t.cache.val := by
               change nd.NO_NEIGHBOUR6 ∈ t_arr.val; rw [ht_val]
               exact List.mem_of_getElem? (List.getElem?_set_self (by rw [cache_len_8]; exact hpl8))
-            exact (hv'_ne (by rw [hv8]; rfl) nd.NO_NEIGHBOUR6 hpl_mem).1 (by simp [nd.NO_NEIGHBOUR6])
+            exact (hv'_ne (by rw [hv8]; rfl) nd.NO_NEIGHBOUR6 hpl_mem).1 (by simp [LinkEffect.no_neighbour6_eq])
           rw [is_router_spec, Std.bind_ok] at hrn1
           let b2 : Bool := decide (addr ≠ 0#u128 ∧ ∃ r ∈ nd_t.routers.val, r.address = addr)
           obtain ⟨ac_r, hac_r, hrn1⟩ := result_bind_eq_ok hrn1

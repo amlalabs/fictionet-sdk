@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.StaleWouldFillActive
+import LinkLayer.Effect.Constants
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -477,7 +478,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
         · refine Or.inr (Or.inr ⟨notWaiting, ?_⟩)
           cases asked : old.asked with
           | Never => trivial
-          | At t => simpa [asked, RETRY_MS] using spaced
+          | At t => simpa [asked, LinkEffect.retry_ms_eq] using spaced
         · obtain ⟨resolved, -, spaced⟩ := givesWay_true gives
           refine Or.inr (Or.inr ⟨(by rw [resolved]; intro same; cases same), ?_⟩)
           exact (spacedNow_iff _ _).mp spaced
@@ -732,7 +733,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
                                               never_case := (fun _ h => by cases h) }⟩
       cases hhd
       refine ⟨rfl, fun now out hroom hsz => ?_⟩
-      have hfits : out.length ≤ s.device_mtu.val + 14 := by simp [HEADER, Slice.length] at hroom hsz ⊢; omega
+      have hfits : out.length ≤ s.device_mtu.val + 14 := by simp [LinkEffect.header_eq, Slice.length] at hroom hsz ⊢; omega
       have hind : (s.address.val.getD 0 0#u8).val % 2 = 0 := by
         have h1 : _root_.Link.Eth.isGroup (macOf s.address) = false := by
           rw [← inv.station_mac]; exact c.station.recog.station_individual
@@ -813,7 +814,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           (q.station c).isIpv4Broadcast := by
         rw [inv.station_device_mtu_eq]
         obtain ⟨ethernet, dst, src, source, destination, encoded⟩ := hsends
-        refine ⟨ethernet, dst, src, source, ?_, by simpa [MIN_FRAME] using encoded⟩
+        refine ⟨ethernet, dst, src, source, ?_, by simpa [LinkEffect.min_frame_eq] using encoded⟩
         rcases destination with resolved | ⟨broadcast, mac⟩ | multicast
         · exact Or.inl resolved
         · exact Or.inr (Or.inl ⟨stationBroadcast4 inv.station_broadcasts broadcast, mac⟩)

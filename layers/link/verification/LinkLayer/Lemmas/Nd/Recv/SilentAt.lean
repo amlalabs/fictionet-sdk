@@ -3,7 +3,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Constants
 
 /-! # Link layer Neighbor Discovery receive path
 

@@ -1,4 +1,5 @@
 import LinkNdChecksum
+import LinkWire.Constants
 
 open Aeneas Aeneas.Std Result fictionet_proto_link
 
@@ -32,10 +33,10 @@ theorem with_receiver_spec {R : Type} (inst : ndp.ReceiverView R)
       option := .Mtu 0#u32, option_have := 0#usize, option_size := 0#usize,
       option_start := 0#usize, option_fields := .Ignore,
       out := none, done := false, ended := false, sending := false }, ?_, ?_⟩
-    · simp [ndp.Message.with_receiver, hop, ndp.HOP_LIMIT, checksum]
+    · simp [ndp.Message.with_receiver, hop, LinkWire.hop_limit_eq, checksum]
     · exact ⟨hop, rfl, rfl, valid, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · exact ⟨.Err .HopLimit,
-      by simp [ndp.Message.with_receiver, hop, ndp.HOP_LIMIT], rfl, hop⟩
+      by simp [ndp.Message.with_receiver, hop, LinkWire.hop_limit_eq], rfl, hop⟩
 
 theorem receiving_spec {R : Type} (inst : ndp.ReceiverView R)
     (e : ndp.Envelope) (receiver : R) :

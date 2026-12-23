@@ -1,5 +1,5 @@
 import FictionetLayerLink
-import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Constants
 import LinkLayer.Effect.Nd.InState
 import LinkLayer.Effect.Nd.Soliciting
 import LinkLayer.Effect.Nd.Same

@@ -6,6 +6,7 @@ import LinkLayer.Lemmas.BareIp.Call
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.BareIp.Obligations
 import LinkLayer.Lemmas.Progress.Encode
+import LinkLayer.Effect.Constants
 
 /-! # Bare IP (`Medium::Ip`) refinement of `Link<Arrays>` against `Link.Calls.rfc`
 
@@ -141,10 +142,10 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       addrs4_len := by rw [ha4l]; decide
       addrs4_nodup := by rw [ha4l]; simp
       addrs4_eq := by rw [ha4l]; rfl
-      nb_idle := fun n hn => by simp [hnb n hn, NO_NEIGHBOUR]
+      nb_idle := fun n hn => by simp [hnb n hn, LinkEffect.no_neighbour_eq]
       arp_due_max := harpd
       deferred_never := LinkEffect.link_new_deferred _ config arenas _ address sources deviceMtu s₀ hnew
-      keep_ms_pos := by rw [hkm]; simp [KEEP_MS]
+      keep_ms_pos := by rw [hkm]; simp [LinkEffect.keep_ms_eq]
       nd_cache_none := fun _ => rfl
       nd_routers_none := fun _ => rfl
       nd_dest_none := fun _ => rfl
@@ -160,7 +161,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       vars_hop := rfl
       s_mtu := by rw [hmtu, hdmtu]
       s_hop := hhop
-      s_retrans_pos := by rw [hret]; simp [nd.RETRANS_TIMER_MS]
+      s_retrans_pos := by rw [hret]; simp [LinkEffect.retrans_timer_ms_eq]
       own_len_le := by rw [hownl]; decide
       own_nodup := by rw [hownl]; simp
       own_assigned := fun i hi => by rw [hownl] at hi; exact absurd hi (Nat.not_lt_zero _)

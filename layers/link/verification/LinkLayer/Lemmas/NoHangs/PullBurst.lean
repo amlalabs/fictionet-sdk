@@ -1,6 +1,6 @@
 import LinkLayer.Lemmas.Nd.Core.NeighbourTimerSpec
 import LinkLayer.Lemmas.WakeProgress.Burst
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
 import LinkLayer.Inv.State.NewTick
 
 /-! # A pull keeps the burst from rising

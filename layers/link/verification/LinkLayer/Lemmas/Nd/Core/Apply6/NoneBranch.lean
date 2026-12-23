@@ -1,6 +1,7 @@
 import LinkLayer.Effect.Discovery.ResolutionSerial
 import LinkLayer.Effect.Discovery.ClaimOf
 import LinkLayer.Lemmas.Nd.Core.DadTimer
+import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery `apply6` base definitions and steps 1–2 -/
 
@@ -437,10 +438,10 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
         rw [hcs, hc_val] at hn1 hn2
         by_cases hi0 : i = at0.val
-        · subst hi0; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hat0_8)] at hn1; cases hn1; simp [nd.NO_NEIGHBOUR6] at h1nz
+        · subst hi0; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hat0_8)] at hn1; cases hn1; simp [LinkEffect.no_neighbour6_eq] at h1nz
         · rw [List.getElem?_set_ne (Ne.symm hi0)] at hn1
           by_cases hj0 : j = at0.val
-          · subst hj0; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hat0_8)] at hn2; cases hn2; simp [nd.NO_NEIGHBOUR6] at h2nz
+          · subst hj0; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hat0_8)] at hn2; cases hn2; simp [LinkEffect.no_neighbour6_eq] at h2nz
           · rw [List.getElem?_set_ne (Ne.symm hj0)] at hn2
             exact inv.cache_nodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
       have hcache_eq' : ∀ a, q_base.nd.cache a =
@@ -449,8 +450,8 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
         rw [hcs, hc_val, cache_find?_set_other s.nd.cache.val at0.val nd.NO_NEIGHBOUR6 (by rw [cache_len_8]; exact hat0_8)
           (fun i j hi hj hij x y hx hy h1 h2 => inv.cache_nodup i j (by rw [cache_len_8] at hi; exact hi) (by rw [cache_len_8] at hj; exact hj) hij x y hx hy h1 h2)
-          (fun h => by simp [nd.NO_NEIGHBOUR6] at h) a, hevic_el, hevic_addr]
-        have hno0 : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
+          (fun h => by simp [LinkEffect.no_neighbour6_eq] at h) a, hevic_el, hevic_addr]
+        have hno0 : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [LinkEffect.no_neighbour6_eq]
         rw [hno0]
         simp only [ne_eq, not_true_eq_false, false_and, ↓reduceIte, haddr_nz]
         by_cases ha : a = ip6Of address
@@ -491,7 +492,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         let f : nd.Neighbour6 → Option (_root_.Link.Nd.Ip6 × _root_.Link.Nd.Host.Action) :=
           fun n => if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·)
         have hfm := filterMap_set_perm f s.nd.cache.val at0.val nd.NO_NEIGHBOUR6 (by rw [cache_len_8]; exact hat0_8)
-        have hfno : f nd.NO_NEIGHBOUR6 = none := by simp [f, nd.NO_NEIGHBOUR6]
+        have hfno : f nd.NO_NEIGHBOUR6 = none := by simp [f, LinkEffect.no_neighbour6_eq]
         have hqb_ns : q_base.nd.owedNs = q.nd.owedNs.filter (fun p => if p.1 = ip6Of address then false else true) := by
           simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hact_sol_nil]
         rw [hqb_ns, hfm.1, hfno, Option.toList_none, List.append_nil]
@@ -548,7 +549,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
             obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb'
             have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
             by_cases hja : j = at0.val
-            · subst hja; rw [List.getElem_set_self] at hna; exact absurd (by simpa [nd.NO_NEIGHBOUR6] using hna) haddr_nz.symm
+            · subst hja; rw [List.getElem_set_self] at hna; exact absurd (by simpa [LinkEffect.no_neighbour6_eq] using hna) haddr_nz.symm
             · rw [List.getElem_set_ne (Ne.symm hja)] at hna
               have hget : s.nd.cache.val[j]? = some (s.nd.cache.val[j]'(by rw [cache_len_8]; exact hj8)) :=
                 List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8)
@@ -559,7 +560,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           rw [hcs, hc_val] at hnb'
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb'
           by_cases hja : j = at0.val
-          · subst hja; rw [List.getElem_set_self] at hnz; simp [nd.NO_NEIGHBOUR6] at hnz
+          · subst hja; rw [List.getElem_set_self] at hnz; simp [LinkEffect.no_neighbour6_eq] at hnz
           · rw [List.getElem_set_ne (Ne.symm hja)]; exact List.getElem_mem (by simpa using hj)
         · intro nb' hnb' hna
           have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
@@ -567,7 +568,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb'
           have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
           by_cases hja : j = at0.val
-          · subst hja; rw [List.getElem_set_self] at hna; exact absurd (by simpa [nd.NO_NEIGHBOUR6] using hna) haddr_nz.symm
+          · subst hja; rw [List.getElem_set_self] at hna; exact absurd (by simpa [LinkEffect.no_neighbour6_eq] using hna) haddr_nz.symm
           · rw [List.getElem_set_ne (Ne.symm hja)] at hna
             have hget : s.nd.cache.val[j]? = some (s.nd.cache.val[j]'(by rw [cache_len_8]; exact hj8)) :=
               List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8)
@@ -616,7 +617,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 rw [hcs, hc_val] at hn
                 obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
                 by_cases hja : j = at0.val
-                · subst hja; rw [List.getElem_set_self] at hnz; simp [nd.NO_NEIGHBOUR6] at hnz
+                · subst hja; rw [List.getElem_set_self] at hnz; simp [LinkEffect.no_neighbour6_eq] at hnz
                 · rw [List.getElem_set_ne (Ne.symm hja)] at hnz ⊢
                   exact inv.cache_nonmcast _ (List.getElem_mem (by simpa using hj)) hnz
               case cacheEq =>
@@ -628,7 +629,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
                 have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
                 by_cases hja : j = at0.val
-                · subst hja; rw [List.getElem_set_self] at hnz; simp [nd.NO_NEIGHBOUR6] at hnz
+                · subst hja; rw [List.getElem_set_self] at hnz; simp [LinkEffect.no_neighbour6_eq] at hnz
                 · rw [List.getElem_set_ne (Ne.symm hja)] at hnz ⊢
                   have hget : s.nd.cache.val[j]? = some (s.nd.cache.val[j]'(by rw [cache_len_8]; exact hj8)) :=
                     List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8)
@@ -652,16 +653,16 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 have cache : s'.nd.cache = c_arr := by rw [hs'_nd]
                 rw [cache, hc_val]
                 exact cacheTokens_set _ _ _ inv.cache_tokens (fun nz _ _ => by
-                  exact (nz (by simp [nd.NO_NEIGHBOUR6])).elim)
+                  exact (nz (by simp [LinkEffect.no_neighbour6_eq])).elim)
               case cacheFailed =>
                 have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
                 rw [hcs, hc_val]
-                exact cacheFailed_set _ _ _ inv.cache_failed (fun h => (h (by simp [nd.NO_NEIGHBOUR6])).elim)
+                exact cacheFailed_set _ _ _ inv.cache_failed (fun h => (h (by simp [LinkEffect.no_neighbour6_eq])).elim)
               case ndCooldown =>
                 have cache : s'.nd.cache = c_arr := by rw [hs'_nd]
                 have clock : s'.now = s.now := by dsimp only [s', s3]; rw [hs2_eq, hs1_eq]
                 rw [cache, hc_val, clock]
-                have empty : nd.NO_NEIGHBOUR6.failed = false := by simp [nd.NO_NEIGHBOUR6]
+                have empty : nd.NO_NEIGHBOUR6.failed = false := by simp [LinkEffect.no_neighbour6_eq]
                 cases hobs : observed
                 · refine inv.nd_cooldown.writeWithoutFailure hevic_get ?_ (by simp [empty]) ?_
                   · intro _ failed
@@ -697,7 +698,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                     rw [hcs, hc_val] at hnb'
                     rw [← hnba]
                     exact uncached_of_replaced (cache_len_8 _) hevic_get (hevic_addr ▸ haddr_nz) inv.cache_nodup
-                      (fun h => by simp [nd.NO_NEIGHBOUR6] at h) nb' hnb'
+                      (fun h => by simp [LinkEffect.no_neighbour6_eq] at h) nb' hnb'
                   · left
                     refine ⟨s.nd.cache.val[j]'hj, ?_, hnbz, hnba, l, hnl, htl⟩
                     rw [hcs, hc_val]
@@ -707,7 +708,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 · obtain ⟨u', hu', hle'⟩ := whenMax_ge_left s.nd.ns_unheld evic.ns_spaced_from u hu
                   refine Or.inr ⟨fun nb' hnb' => ?_, u', hnu.trans hu', by omega⟩
                   rw [hcs, hc_val] at hnb'
-                  exact uncached_set hnc (fun h => by simp [nd.NO_NEIGHBOUR6] at h) nb' hnb'
+                  exact uncached_set hnc (fun h => by simp [LinkEffect.no_neighbour6_eq] at h) nb' hnb'
               case nsUnheldLe =>
                 intro u hu
                 have hnu : s'.nd.ns_unheld = whenMax s.nd.ns_unheld evic.ns_spaced_from := by rw [hs'_nd]
@@ -720,7 +721,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 rw [hcs, hc_val] at hn
                 obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
                 by_cases hja : j = at0.val
-                · subst hja; rw [List.getElem_set_self] at hnz; simp [nd.NO_NEIGHBOUR6] at hnz
+                · subst hja; rw [List.getElem_set_self] at hnz; simp [LinkEffect.no_neighbour6_eq] at hnz
                 · rw [List.getElem_set_ne (Ne.symm hja)] at hnz hl ⊢
                   exact inv.cache_spaced_le_since _ (List.getElem_mem (by simpa using hj)) hnz l hl
               case routersNodup =>
@@ -748,7 +749,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 rw [hcs, hc_val] at hn
                 obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
                 by_cases hja : j = at0.val
-                · subst hja; rw [List.getElem_set_self] at hnz; simp [nd.NO_NEIGHBOUR6] at hnz
+                · subst hja; rw [List.getElem_set_self] at hnz; simp [LinkEffect.no_neighbour6_eq] at hnz
                 · rw [List.getElem_set_ne (Ne.symm hja)] at hnz ⊢
                   obtain ⟨ha, hb⟩ := d3 _ (List.getElem_mem (by simpa using hj)) hnz
                   refine ⟨by rw [hs2_keep.due]; exact ha, fun hwn => ?_⟩

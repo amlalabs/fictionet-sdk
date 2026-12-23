@@ -1,3 +1,6 @@
+import LinkLayer.Effect.Discovery.PassRouter
+import LinkLayer.Effect.Discovery.RemoveRouter
+import LinkLayer.Effect.Discovery.RoutersChanged
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -6,6 +9,9 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import Library
+import LinkLayer.Effect.Constants
+import LinkLayer.Effect.OweUp
+import LinkLayer.Effect.PopOwed
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 
@@ -69,24 +75,6 @@ private theorem slice_set_val {α : Type} (sl : Slice α) (i : Usize) (v : α) :
     (sl.set i v).val = sl.val.set i.val v := by
   simp [Slice.set, Slice.setAtNat]
 
-theorem cache_len_ok (n : ArrayNd) : nd.Nd.cache_len Mem n = ok 8#usize := by
-  unfold nd.Nd.cache_len
-  simp only [array_as_ref_eq, Std.bind_ok]
-  congr 1
-  exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, n.cache.property])
-
-private theorem nb_len_ok (s : ArrayLink) : Link.neighbours_len Mem s = ok 8#usize := by
-  unfold Link.neighbours_len
-  simp only [array_as_ref_eq, Std.bind_ok]
-  congr 1
-  exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.neighbours.property])
-
-theorem routers_len_ok (n : ArrayNd) : nd.Nd.routers_len Mem n = ok 2#usize := by
-  unfold nd.Nd.routers_len
-  simp only [array_as_ref_eq, Std.bind_ok]
-  congr 1
-  exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, n.routers.property])
-
 theorem cacheNodup_set_zero {s after : ArrayLink} {idx : Nat}
     (hnd : CacheNodup s) (hcache : after.nd.cache.val = s.nd.cache.val.set idx nd.NO_NEIGHBOUR6) :
     CacheNodup after := by
@@ -95,11 +83,11 @@ theorem cacheNodup_set_zero {s after : ArrayLink} {idx : Nat}
   by_cases hi' : i = idx
   · subst hi'
     rw [List.getElem?_set_self (by rw [cache_len_8]; exact hi), Option.some.injEq] at ha
-    subst ha; exact absurd (by simp [nd.NO_NEIGHBOUR6]) haz
+    subst ha; exact absurd (by simp [LinkEffect.no_neighbour6_eq]) haz
   · by_cases hj' : j = idx
     · subst hj'
       rw [List.getElem?_set_self (by rw [cache_len_8]; exact hj), Option.some.injEq] at hb
-      subst hb; exact absurd (by simp [nd.NO_NEIGHBOUR6]) hbz
+      subst hb; exact absurd (by simp [LinkEffect.no_neighbour6_eq]) hbz
     · rw [List.getElem?_set_ne (Ne.symm hi')] at ha
       rw [List.getElem?_set_ne (Ne.symm hj')] at hb
       exact hnd i j hi hj hne a b ha hb haz hbz
@@ -225,48 +213,18 @@ theorem owe_up_preserves_resCapInv {s s' : ArrayLink} {item : OwedUp} {b : Bool}
     (h : Link.owe_up Mem s item = ok (b, s')) (hr : ResCapInv s) :
     ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_len = s.owed_len ∧
     (s'.owed_up_len = s.owed_up_len ∨ s'.owed_up_len.val ≤ 16) := by
-  unfold Link.owe_up Link.queue_up at h
-  by_cases hlt : s.owed_up_len < s.upward_notices
-  · rw [ite_eq_left hlt] at h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨len1, hlen1, h⟩ := result_bind_eq_ok h
-    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-    have h16 := hr.2.2
-    have hltv : s.owed_up_len.val < 16 := by
-      have : s.owed_up_len.val < s.upward_notices.val := hlt
-      omega
-    obtain ⟨r, hr_ok, hrv⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
-    rw [hr_ok, ok.injEq] at hlen1; subst hlen1
-    have h1v : (1#usize).val = 1 := rfl
-    refine ⟨⟨resolution_capacity_of_ordinary_length _ (by change r.val ≤ 16; omega), hr.2⟩, rfl, rfl, rfl, Or.inr (by change r.val ≤ 16; omega)⟩
-  · rw [ite_eq_right hlt, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-    exact ⟨hr, rfl, rfl, rfl, Or.inl rfl⟩
+  cases (LinkEffect.owe_up_effect Mem _ _ _ _).mp h with
+  | full => exact ⟨hr, rfl, rfl, rfl, Or.inl rfl⟩
+  | @queued _ _ len _ _ _ room _ _ _ _ _ count =>
+    have few : len.val ≤ 16 := by have := hr.2.2; omega
+    exact ⟨⟨resolution_capacity_of_ordinary_length _ few, hr.2⟩, rfl, rfl, rfl, Or.inr few⟩
 
 theorem pop_owed_fields {s s' : ArrayLink} {item : Owed} {k : Usize}
     (h : Link.pop_owed Mem s k = ok (item, s')) :
     s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len ∧
     s'.owed_len.val + 1 = s.owed_len.val ∧ s'.upward_notices = s.upward_notices := by
-  unfold Link.pop_owed at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨l1, hl1, h⟩ := result_bind_eq_ok h
-  have hge1 : 1 ≤ s.owed_len.val := by
-    by_contra hlt
-    have h0 : s.owed_len = 0#usize := UScalar.eq_of_val_eq (by change s.owed_len.val = 0; omega)
-    rw [h0] at hl1; simp [HSub.hSub, UScalar.sub] at hl1
-  obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-    (Usize.sub_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
-  rw [hr, ok.injEq] at hl1; subst hl1
-  rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-  have h1v : (1#usize).val = 1 := rfl
-  exact ⟨rfl, rfl, rfl, by dsimp only; omega, rfl⟩
+  have keep := LinkEffect.pop_owed_keeps_parts Mem h
+  exact ⟨keep.neighbours, keep.nd, keep.owed_up_len, LinkEffect.pop_owed_len Mem h, keep.upward_notices⟩
 
 theorem owe_fields {s s' : ArrayLink} {item : Owed} {b : Bool}
     (h : Link.owe Mem s item = ok (b, s')) :
@@ -316,12 +274,7 @@ theorem ask_at_fields {s s' : ArrayLink} {t : U64}
 
 theorem drop_router_cache {n n' : ArrayNd} {addr : U128}
     (h : nd.Nd.drop_router Mem n addr = ok n') : n'.cache = n.cache := by
-  unfold nd.Nd.drop_router at h
-  split_ifs at h
-  · rw [ok.injEq] at h; rw [← h]
-  · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    rw [ok.injEq] at h; rw [← h]
+  rw [LinkEffect.drop_router_frame Mem h]
 
 theorem set_dest_cache {n n' : ArrayNd} {dst hop : U128}
     (h : nd.Nd.set_dest Mem n dst hop = ok n') : n'.cache = n.cache := by
@@ -341,14 +294,12 @@ private theorem owe_parameters_resCapInv_frame {s s' : ArrayLink}
     (h : discovery.Link.owe_parameters Mem s = ok s') (hr : ResCapInv s) :
     ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_len = s.owed_len ∧
     (s'.owed_up_len = s.owed_up_len ∨ s'.owed_up_len.val ≤ 16) := by
-  unfold discovery.Link.owe_parameters at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨_, _⟩, howe, h⟩ := result_bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨cap, neighbours, ndEq, owedLen, capacity⟩ := owe_up_preserves_resCapInv howe hr
-  split at h <;> (rw [ok.injEq] at h; rw [← h])
-  · exact ⟨resCapInv_frame cap rfl rfl (le_refl _), neighbours, congrArg (·.cache) ndEq, owedLen, capacity⟩
-  · exact ⟨cap, neighbours, congrArg (·.cache) ndEq, owedLen, capacity⟩
+  cases (LinkEffect.owe_parameters_effect Mem s s').mp h with
+  | full => exact ⟨hr, rfl, rfl, rfl, .inl rfl⟩
+  | told _ queued =>
+    obtain ⟨cap, neighbours, ndEq, owedLen, capacity⟩ :=
+      owe_up_preserves_resCapInv ((LinkEffect.owe_up_effect Mem _ _ _ _).mpr queued) hr
+    exact ⟨resCapInv_frame cap rfl rfl (le_refl _), neighbours, congrArg (·.cache) ndEq, owedLen, capacity⟩
 
 theorem owe_parameters_preserves_resCapInv {s s' : ArrayLink}
     (h : discovery.Link.owe_parameters Mem s = ok s') (hr : ResCapInv s) : ResCapInv s' :=
@@ -358,29 +309,23 @@ private theorem routers_changed_resCapInv_frame {s s' : ArrayLink} {count : U64}
     (h : discovery.Link.routers_changed Mem s count = ok s') (hr : ResCapInv s) :
     ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_len = s.owed_len ∧
     (s'.owed_up_len = s.owed_up_len ∨ s'.owed_up_len.val ≤ 16) := by
-  unfold discovery.Link.routers_changed at h
-  simp only [lift, Std.bind_ok] at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  split at h
-  · have frame := owe_parameters_resCapInv_frame h (resCapInv_frame hr rfl rfl (le_refl _))
-    exact frame
-  · rw [ok.injEq] at h; rw [← h]
-    exact ⟨resCapInv_frame hr rfl rfl (le_refl _), rfl, rfl, rfl, Or.inl rfl⟩
+  cases (LinkEffect.routers_changed_effect Mem s count s').mp h with
+  | same => exact ⟨resCapInv_frame hr rfl rfl (le_refl _), rfl, rfl, rfl, .inl rfl⟩
+  | moved _ _ told =>
+    exact owe_parameters_resCapInv_frame (s := LinkEffect.newGeneration s count)
+      ((LinkEffect.owe_parameters_effect Mem _ _).mpr told) (resCapInv_frame hr rfl rfl (le_refl _))
 
 theorem remove_router_preserves_resCapInv {s s' : ArrayLink} {addr : U128}
     (h : discovery.Link.remove_router Mem s addr = ok s') (hr : ResCapInv s) :
     ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_len = s.owed_len ∧
     (s'.owed_up_len = s.owed_up_len ∨ s'.owed_up_len.val ≤ 16) := by
-  unfold discovery.Link.remove_router at h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]
-    exact ⟨hr, rfl, rfl, rfl, Or.inl rfl⟩
-  · obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, hdrop, h⟩ := result_bind_eq_ok h
-    have cache := drop_router_cache hdrop
+  cases (LinkEffect.remove_router_effect Mem s addr s').mp h with
+  | none => exact ⟨hr, rfl, rfl, rfl, Or.inl rfl⟩
+  | removed _ _ _ dropped changed =>
+    have cache := drop_router_cache dropped
     obtain ⟨cap, neighbours, kept, owedLen, length⟩ :=
-      routers_changed_resCapInv_frame h (resCapInv_frame hr rfl cache (le_refl _))
+      routers_changed_resCapInv_frame ((LinkEffect.routers_changed_effect Mem _ _ _).mpr changed)
+        (resCapInv_frame hr rfl cache (le_refl _))
     exact ⟨cap, neighbours, kept.trans cache, owedLen, length⟩
 
 theorem routers_changed_preserves_resCapInv {s s' : ArrayLink} {count : U64}
@@ -389,16 +334,11 @@ theorem routers_changed_preserves_resCapInv {s s' : ArrayLink} {count : U64}
 
 theorem pass_router_preserves_resCapInv {s s' : ArrayLink} {router : U128}
     (h : discovery.Link.pass_router Mem s router = ok s') (hr : ResCapInv s) : ResCapInv s' := by
-  unfold discovery.Link.pass_router at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  split at h
-  · rw [ok.injEq] at h
-    subst h
-    exact hr
-  · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    exact routers_changed_preserves_resCapInv h (resCapInv_frame hr rfl rfl (le_refl _))
+  cases (LinkEffect.pass_router_effect Mem s router s').mp h with
+  | absent => exact hr
+  | passed _ _ _ _ _ changed =>
+    exact routers_changed_preserves_resCapInv ((LinkEffect.routers_changed_effect Mem _ _ _).mpr changed)
+      (resCapInv_frame hr rfl rfl (le_refl _))
 
 theorem router_lifetime_preserves_resCapInv {s s' : ArrayLink} {now : U64} {r : U128} {lt : U16}
     (h : discovery.Link.router_lifetime Mem s now r lt = ok s') (hr : ResCapInv s) :
@@ -638,28 +578,10 @@ theorem give_up_place_fields {s s' : ArrayLink} {ev : nd.Neighbour6} {b : Bool}
   | resolving hrc hfl capacity h =>
     rw [up_capacity_spec, ok.injEq] at capacity
     subst capacity
-    unfold Link.queue_up at h
-    by_cases hlt32 : s.owed_up_len < 32#usize
-    · rw [ite_eq_left hlt32] at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨len1, hlen1, h⟩ := result_bind_eq_ok h
-      rw [ok.injEq, Prod.mk.injEq] at h
-      rcases h with ⟨rfl, rfl⟩
-      have hltv : s.owed_up_len.val < 32 := hlt32
-      obtain ⟨r, hr_ok, hrv⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
-      rw [hr_ok, ok.injEq] at hlen1; subst hlen1
-      have h1v : (1#usize).val = 1 := rfl
-      refine ⟨rfl, rfl, rfl, rfl, (fun hc => by cases hc), (fun _ => by
-        have : r.val = s.owed_up_len.val + 1 := by omega
-        simpa [hrc, hfl] using this)⟩
-    · rw [ite_eq_right hlt32, ok.injEq, Prod.mk.injEq] at h
-      rcases h with ⟨rfl, rfl⟩
-      exact ⟨rfl, rfl, rfl, rfl, (fun _ => rfl), (fun hc => by cases hc)⟩
+    cases (LinkEffect.queue_up_effect Mem _ _ _ _ _).mp h with
+    | full => exact ⟨rfl, rfl, rfl, rfl, (fun _ => rfl), (fun hc => by cases hc)⟩
+    | queued _ _ _ _ _ _ count =>
+      exact ⟨rfl, rfl, rfl, rfl, (fun hc => by cases hc), (fun _ => by simpa [hrc, hfl] using count)⟩
 
 theorem refresh_deadlines_resCapInv {s s' : ArrayLink}
     (h : discovery.Link.refresh_deadlines Mem s = ok s') (hr : ResCapInv s) :
@@ -710,7 +632,7 @@ theorem refresh_deadlines_resCapInv {s s' : ArrayLink}
         exact ih arr arr' ret rch r (by omega) (by omega) hl
   unfold discovery.Link.refresh_deadlines at h
   obtain ⟨t, -, h⟩ := result_bind_eq_ok h
-  rw [cache_len_ok, Std.bind_ok] at h
+  rw [cache_len_eq, Std.bind_ok] at h
   obtain ⟨t1, ht1, h⟩ := result_bind_eq_ok h
   rw [ok.injEq] at h; subst h
   have hmap := hloop1 8 s.nd.cache t1 s.nd.retrans_ms s.nd.reachable_ms 0#usize (by decide) rfl ht1
@@ -901,30 +823,19 @@ theorem fail_resolution6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {add
     (Slice.index_usize_spec s.nd.cache.to_slice at_ cacheBound)
   change nd.Nd.place Mem s.nd addr = ok at_ at hpl
   unfold discovery.Link.fail_resolution6 at h
-  rw [hpl, Std.bind_ok, cache_len_ok, Std.bind_ok, ite_eq_left atBound] at h
+  rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left atBound] at h
   simp only [array_as_ref_eq, read, Std.bind_ok, uncurry_apply_pair] at h
   rw [up_capacity_spec, Std.bind_ok] at h
   obtain ⟨⟨b, s1⟩, hqu, h⟩ := result_bind_eq_ok h
-  unfold Link.queue_up at hqu
-  by_cases hlt32 : s.owed_up_len < 32#usize
-  · rw [ite_eq_left hlt32] at hqu
-    obtain ⟨_, -, hqu⟩ := result_bind_eq_ok hqu
-    obtain ⟨_, -, hqu⟩ := result_bind_eq_ok hqu
-    obtain ⟨_, -, hqu⟩ := result_bind_eq_ok hqu
-    obtain ⟨_, -, hqu⟩ := result_bind_eq_ok hqu
-    obtain ⟨_, -, hqu⟩ := result_bind_eq_ok hqu
-    obtain ⟨len1, hlen1, hqu⟩ := result_bind_eq_ok hqu
-    rw [ok.injEq, Prod.mk.injEq] at hqu
-    rcases hqu with ⟨rfl, hs1⟩; subst hs1
-    have hlen1_v : len1.val = s.owed_up_len.val + 1 := by
-      have hltv : s.owed_up_len.val < 32 := hlt32
-      obtain ⟨r, hr_ok, hrv⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
-      rw [hr_ok, ok.injEq] at hlen1; subst hlen1; have h1v : (1#usize).val = 1 := rfl; omega
+  cases (LinkEffect.queue_up_effect Mem _ _ _ _ _).mp hqu with
+  | full =>
+    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h
+    exact hr
+  | @queued _ _ len1 _ _ back room _ _ _ _ _ hlen1_v =>
     simp only [uncurry_apply_pair, ↓reduceIte] at h
     obtain ⟨s2, hdrop, h⟩ := result_bind_eq_ok h
     have hd := drop_owed_na_to_fields hdrop
-    rw [hd.2.1, cache_len_ok, Std.bind_ok, ite_eq_left atBound] at h
+    rw [hd.2.1, cache_len_eq, Std.bind_ok, ite_eq_left atBound] at h
     obtain ⟨mid, h, hpass⟩ := result_bind_eq_ok h
     refine pass_router_preserves_resCapInv hpass ?_
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
@@ -949,9 +860,5 @@ theorem fail_resolution6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {add
     have hf : isPendingNd { nb with deadline := dl, failed := true } = false := by
       simp [isPendingNd]
     rw [hup_s', hpend, hf]; simp
-  · rw [ite_eq_right hlt32, ok.injEq, Prod.mk.injEq] at hqu
-    rcases hqu with ⟨rfl, hs1⟩; subst hs1
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h
-    exact hr
 
 end LinkLayerResCap

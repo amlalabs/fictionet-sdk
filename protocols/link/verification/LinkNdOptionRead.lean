@@ -1,6 +1,7 @@
 import LinkNdRun
 import LinkNdModel
 import LinkNdOptionRfc
+import LinkWire.Constants
 
 /-! # How the ND parser reads one option, against RFC 4861 section 4.6
 
@@ -552,7 +553,7 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
       · have hk : (3 : Nat) ∉ (LinkNdOptions.headerKind h).usesWithNonce true := by rw [← k3]; simpa using huse
         have hrec : ndp.received_option h (.PrefixInformation P) = ok (.Ok (.PrefixInformation P)) := by
           simp [ndp.received_option, hlarge, LinkNdOptions.uses_option_spec,
-            ndp.option.PREFIX_INFORMATION, hk]
+            LinkWire.option_prefix_information_eq, hk]
         refine ⟨_, delivered_kept inst rcv rx hans h D _ _ hrec, by simp, ?_⟩
         intro o2 d hr
         simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at hr
@@ -563,7 +564,7 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
       · have hk : (3 : Nat) ∈ (LinkNdOptions.headerKind h).usesWithNonce true := by rw [← k3]; simpa using huse
         obtain ⟨m, hmv, hdel⟩ := delivered_some inst rcv rx hans h (.PrefixInformation P)
         refine ⟨.Err .OptionLength, by rw [hdel]; simp [ndp.received_option, hlarge,
-          LinkNdOptions.uses_option_spec, ndp.option.PREFIX_INFORMATION, hk], ?_, ?_⟩
+          LinkNdOptions.uses_option_spec, LinkWire.option_prefix_information_eq, hk], ?_, ?_⟩
         · simp [hi, Link.Nd.unusableOnEthernet]
         · intro o2 d hr
           simp at hr

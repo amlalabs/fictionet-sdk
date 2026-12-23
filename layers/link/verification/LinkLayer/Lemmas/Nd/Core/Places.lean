@@ -1,6 +1,7 @@
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Effect.Constants
 
 /-! # The places of the Default Router List, native and RFC
 
@@ -36,7 +37,7 @@ theorem unlist_places (l : List nd.Router6) (addr : U128) (nz : addr ≠ 0#u128)
   simp only [Function.comp]
   by_cases h : r.address = addr
   · rw [ite_eq_left h]
-    simp [routerOf, h, nz, nd.NO_ROUTER6]
+    simp [routerOf, h, nz, LinkEffect.no_router6_eq]
   · rw [ite_eq_right h]
     have ne : routerOf r.address ≠ some (ip6Of addr) := by
       unfold routerOf

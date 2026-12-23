@@ -16,9 +16,9 @@ import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.Apply6
 import LinkLayer.Lemmas.WakeProgress.Rank
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
+import LinkLayer.Effect.Constants
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
 
@@ -100,7 +100,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · exfalso
         exact hpl_ne (by omega) place.val (by omega) n hn rfl
     rwa [← hpeq]
-  have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
+  have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [LinkEffect.delay_first_probe_time_ms_eq]
   have hn_el : s.nd.cache.val[place.val]'(by omega) = n := by
     have h := List.getElem?_eq_getElem (by omega : place.val < s.nd.cache.val.length)
     rw [hn] at h; exact Option.some.inj h.symm
@@ -119,17 +119,17 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           cooldown := futureFailedAt_empty (by rw [rawCache, List.getElem?_set_self (by omega)]),
           row_le := (fun _ h => by
             rw [rawCache, List.getElem?_set_self (by omega), Option.some.injEq] at h
-            subst h; simp [cacheSlotWeight, nd.NO_NEIGHBOUR6]),
+            subst h; simp [cacheSlotWeight, LinkEffect.no_neighbour6_eq]),
           capacity := ?_ }⟩
     · intro j inside different
       rw [rawCache, List.getElem?_set_ne (Ne.symm different)]
     · intro row read nonzero _ _
       rw [rawCache, List.getElem?_set_self (by omega), Option.some.injEq] at read
       subst row
-      simp [nd.NO_NEIGHBOUR6] at nonzero
+      simp [LinkEffect.no_neighbour6_eq] at nonzero
     · intro cap
       apply cap.replace_nd hn (by rw [hs'_eq]) rawCache
-      simp [isPendingNd, nd.NO_NEIGHBOUR6, failed, upLen]
+      simp [isPendingNd, LinkEffect.no_neighbour6_eq, failed, upLen]
   have hlive : n.failed = false := by simpa using failed
   -- Helper: when `s' = finish_apply6 s place n_new` (updating `place` in-place, same address, no router/own/owed_up changes)
   have hfin_same : ∀ (n_new : nd.Neighbour6) (hs_fin : discovery.Link.finish_apply6 Mem s s.now place n_new = ok s'),
@@ -396,9 +396,9 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [hrc]
           first
             | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc
-                (by simpa [nd.MAX_MULTICAST_SOLICIT] using hlt3))
+                (by simpa [LinkEffect.max_multicast_solicit_eq] using hlt3))
             | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc
-                (by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3))
+                (by simpa [LinkEffect.max_unicast_solicit_eq] using hlt3))
         have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
             { address := n.address, resolution := LinkEffect.rowResolution s.resolution_serial n.entry.reach false n.resolution,
               entry := n.entry, since := s.now, deadline := core.num.U64.MAX,
@@ -494,7 +494,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · let acts : nd.Actions := { routers := .Keep, solicit := .Nothing, queued := .Unreachable }
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, acts) := by
             exact (LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc_i
-              (by rw [hsent3, nd.MAX_MULTICAST_SOLICIT]; decide))).trans (by simp [acts, LinkEffect.no_actions_eq])
+              (by rw [hsent3, LinkEffect.max_multicast_solicit_eq]; decide))).trans (by simp [acts, LinkEffect.no_actions_eq])
           have hfailure : discovery.Link.fail_resolution6 Mem s s.now n.address = ok s' := by
             unfold discovery.Link.neighbour_timer at hnt
             simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
@@ -591,7 +591,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               omega
         · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, nd.NO_ACTIONS) := by
             exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc_p
-              (by rw [hsent3, nd.MAX_UNICAST_SOLICIT]; decide))
+              (by rw [hsent3, LinkEffect.max_unicast_solicit_eq]; decide))
           have happly : discovery.Link.apply6 Mem s s.now n.address none nd.NO_ACTIONS .No = ok s' := by
             unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
             rw [hrc_p, hel_t, Std.bind_ok] at hnt
@@ -646,7 +646,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 row_le := (fun _ h => by
                   rw [hs'_val] at h; dsimp only at h
                   rw [hc_val, List.getElem?_set_self (by omega), Option.some.injEq] at h
-                  subst h; simp [cacheSlotWeight, nd.NO_NEIGHBOUR6]),
+                  subst h; simp [cacheSlotWeight, LinkEffect.no_neighbour6_eq]),
                 cache_post := ?_,
                 rank_step := fun _ _ => hcore_lt,
                 rank_eq := fun h => by omega,
@@ -659,11 +659,11 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           · intro n' hn' hnz' _ _
             rw [hs'_val] at hn'; dsimp only at hn'
             rw [hc_val, List.getElem?_set_self (by omega), Option.some.injEq] at hn'; subst hn'
-            simp [nd.NO_NEIGHBOUR6] at hnz'
+            simp [LinkEffect.no_neighbour6_eq] at hnz'
           · intro cap
             apply cap.replace_nd hn (by rw [hs'_eq]) (by rw [hs'_val]; exact hc_val)
             rw [hs'_val]
-            simp [isPendingNd, nd.NO_NEIGHBOUR6, hrc_p, s4]
+            simp [isPendingNd, LinkEffect.no_neighbour6_eq, hrc_p, s4]
     · have hel_f : elapsed s.now n.since s.nd.retrans_ms = ok false := by
         rw [elapsed_spec, decide_eq_false hel]
       have hs'_id : s' = s := by

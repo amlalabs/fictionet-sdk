@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Constants
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -669,7 +670,7 @@ theorem ready_ns_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 4
                                found := fun h => by simp at h,
                                none := fun _ => Or.inl rfl }⟩
     unfold discovery.Link.ready_ns
-    rw [nd_cache_len_spec, Std.bind_ok, hsrc, Std.bind_ok]
+    rw [LinkLayerNdCore.cache_len_eq, Std.bind_ok, hsrc, Std.bind_ok]
     simp only [h0, ↓reduceIte]
   · obtain ⟨idx, ready_ns_loop_post⟩ := ready_ns_loop_spec s now 8#usize
       s.nd.cache.to_slice 0#usize (by simp [Array.val_to_slice, s.nd.cache.property]) (by decide)
@@ -679,7 +680,7 @@ theorem ready_ns_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 4
     have hprev := ready_ns_loop_post.none_between
     refine ⟨idx, src, { assigned := hsrc, run := ?_, idx_le := hile, found := ?_, none := ?_ }⟩
     · unfold discovery.Link.ready_ns
-      rw [nd_cache_len_spec, Std.bind_ok, hsrc, Std.bind_ok]
+      rw [LinkLayerNdCore.cache_len_eq, Std.bind_ok, hsrc, Std.bind_ok]
       simp only [h0, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
       exact hloop
     · intro hlt
@@ -704,11 +705,11 @@ theorem ready_rs_spec (s : ArrayLink) (now : U64) :
     ∃ b, discovery.Link.ready_rs Mem s now = ok b ∧
       (b = true ↔ rsReadyPred s now) := by
   unfold discovery.Link.ready_rs
-  have hmax3 : nd.MAX_RTR_SOLICITATIONS = 3#u8 := by simp [nd.MAX_RTR_SOLICITATIONS]
+  have hmax3 : nd.MAX_RTR_SOLICITATIONS = 3#u8 := by simp [LinkEffect.max_rtr_solicitations_eq]
   have hdel1000 : nd.MAX_RTR_SOLICITATION_DELAY_MS = 1000#u64 := by
-    simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]
+    simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]
   have hint4000 : nd.RTR_SOLICITATION_INTERVAL_MS = 4000#u64 := by
-    simp [nd.RTR_SOLICITATION_INTERVAL_MS]
+    simp [LinkEffect.rtr_solicitation_interval_ms_eq]
   by_cases hstop : (s.nd.solicit_at = core.num.U64.MAX) ∨ (s.nd.solicitations ≥ nd.MAX_RTR_SOLICITATIONS)
   · have hcond : (decide (s.nd.solicit_at = core.num.U64.MAX) ||
         decide (s.nd.solicitations ≥ nd.MAX_RTR_SOLICITATIONS)) = true := by
@@ -778,8 +779,8 @@ theorem nd_ready_len_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val �
   have hns := ready_ns_post.run
   have hns_le := ready_ns_post.idx_le
   obtain ⟨rs, hrs, -⟩ := ready_rs_spec s now
-  have h14 : HEADER.val = 14 := by simp [HEADER]
-  have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [ndwire.IPV6_HEADER]
+  have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
+  have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [LinkEffect.ipv6_header_eq]
   by_cases h1 : dad < s.nd.own_len
   · have h1v : dad.val < s.nd.own_len.val := by scalar_tac
     have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
@@ -848,7 +849,7 @@ theorem nd_ready_len_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val �
       unfold discovery.Link.nd_ready_len
       rw [hdad, Std.bind_ok]
       simp only [h1, ↓reduceIte]
-      rw [hns, Std.bind_ok, nd_cache_len_spec, Std.bind_ok]
+      rw [hns, Std.bind_ok, LinkLayerNdCore.cache_len_eq, Std.bind_ok]
       simp only [h2, ↓reduceIte, hi54, Std.bind_ok, hi78, hi86]
     · have h2v : ns.val = 8 := by
         have : ¬ ns.val < 8 := fun h => h2 (by scalar_tac)
@@ -868,7 +869,7 @@ theorem nd_ready_len_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val �
         unfold discovery.Link.nd_ready_len
         rw [hdad, Std.bind_ok]
         simp only [h1, ↓reduceIte]
-        rw [hns, Std.bind_ok, nd_cache_len_spec, Std.bind_ok]
+        rw [hns, Std.bind_ok, LinkLayerNdCore.cache_len_eq, Std.bind_ok]
         simp only [h2, ↓reduceIte]
         rw [hrs, Std.bind_ok, hrs_val]; rfl
       · let opt : Usize := if src = 0#u128 then 0#usize else 8#usize
@@ -900,7 +901,7 @@ theorem nd_ready_len_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val �
         unfold discovery.Link.nd_ready_len
         rw [hdad, Std.bind_ok]
         simp only [h1, ↓reduceIte]
-        rw [hns, Std.bind_ok, nd_cache_len_spec, Std.bind_ok]
+        rw [hns, Std.bind_ok, LinkLayerNdCore.cache_len_eq, Std.bind_ok]
         simp only [h2, ↓reduceIte]
         rw [hrs, Std.bind_ok, hrs_val]
         simp only [↓reduceIte, hsrc, Std.bind_ok, hopt_ok, hi54, hi62, hilen]

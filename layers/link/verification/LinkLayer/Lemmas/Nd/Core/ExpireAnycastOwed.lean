@@ -14,6 +14,7 @@ import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -129,9 +130,9 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
       | Nd out =>
         have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
           have hsp := U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-            (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega)
+            (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega)
           obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec hsp
-          have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
+          have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
           rwa [this] at hr
         have hexp_comp : ∃ expired : Bool,
             (match out.anycast_at with

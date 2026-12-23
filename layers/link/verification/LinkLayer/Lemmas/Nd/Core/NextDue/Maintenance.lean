@@ -1,4 +1,5 @@
 import LinkLayer.Lemmas.Nd.Core.NextDue.Scheduling
+import LinkLayer.Effect.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -273,7 +274,7 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
           obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add n.since nd.DELAY_FIRST_PROBE_TIME_MS)
           refine ⟨dl, by simp [lift, hdl], ?_⟩
           dsimp only; rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt
-          have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
+          have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [LinkEffect.delay_first_probe_time_ms_eq]
           have := u64_max_nat; omega
         | Incomplete | Probe =>
           cases hwn : n.want_ns with

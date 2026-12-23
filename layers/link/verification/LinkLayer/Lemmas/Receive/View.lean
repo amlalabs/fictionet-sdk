@@ -6,6 +6,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Receive.Envelope
 import LinkLayer.Lemmas.StationSend
+import LinkWire.Constants
 
 /-! # Link layer receive: Ethernet framing, `ndwire.envelope`, and `ndwire.read`
 
@@ -615,7 +616,7 @@ theorem firstNonceSpan_meaning (icmp : List U8) (os : List fictionet_proto_link.
       (firstNonceSpan os).map fun sp =>
         .unrecognized _root_.Link.Nd.optNonce (LinkNdOptionRead.spanBytes icmp sp) := by
   have hnonce : fictionet_proto_link.ndp.option.NONCE.val = _root_.Link.Nd.optNonce := by
-    simp [fictionet_proto_link.ndp.option.NONCE, _root_.Link.Nd.optNonce]
+    simp [LinkWire.option_nonce_eq, _root_.Link.Nd.optNonce]
   induction os with
   | nil => rfl
   | cons o rest ih =>

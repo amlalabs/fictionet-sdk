@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Nd.DrawFrom
+import LinkLayer.Effect.Constants
 
 /-! # `nd::draw_nonce_from` and `Nd::draw_nonce`, the one place proofs read them
 
@@ -86,7 +87,7 @@ theorem draw_nonce_from_spec
   simp only [Std.bind_ok]
   by_cases hc : CanDraw nonces
   · have hd : (EntropyProofs.view nonces).pos + nd.DRAW_OCTETS.val ≤ keystreamLength := by
-      unfold nd.DRAW_OCTETS; exact hc
+      rw [LinkEffect.draw_octets_eq]; exact hc
     simp only [hd, decide_true, ↓reduceIte]
     have hu := EntropyProofs.random_u64_spec _ _ _ EntropyProofs.chacha20_computes nonces h
     rw [EntropyProofs.Advances.iff_of_le hc] at hu
@@ -113,7 +114,7 @@ theorem draw_nonce_from_spec
       · rw [hmask]; exact Nat.mod_lt _ (by decide)
       · rw [hmask, ite_eq_right hmod]
   · have hd : ¬ (EntropyProofs.view nonces).pos + nd.DRAW_OCTETS.val ≤ keystreamLength := by
-      unfold nd.DRAW_OCTETS; exact hc
+      rw [LinkEffect.draw_octets_eq]; exact hc
     simp only [hd, decide_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨0#u64, nonces, rfl, h, by decide, fun h' => absurd h' hc, fun _ => ⟨rfl, rfl⟩⟩
 

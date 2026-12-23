@@ -1,4 +1,5 @@
 import LinkLayer.Effect.WhenElapsed
+import LinkLayer.Effect.Constants
 
 /-! # `spaced`, the one place proofs read it
 
@@ -19,7 +20,7 @@ theorem spaced_spec (w : When) (now : U64) :
     spaced w now = ok (match w with | .Never => true | .At t => decide (t.val + 1000 ≤ now.val)) := by
   unfold spaced
   rw [when_elapsed_spec]
-  have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
+  have h1000 : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
   cases w <;> simp [h1000]
 
 end LinkLayerArp

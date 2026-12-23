@@ -1,5 +1,6 @@
 import LinkWork.Loops.TimerWork
 import LinkWork.QueueUp
+import LinkLayer.Effect.OweUp
 
 /-! # Configured address timer work and table length preservation -/
 
@@ -14,20 +15,6 @@ theorem discovery.Link.dad_timer_configured_work (self : ArrayLink) (now : U64) 
   unfold discovery.Link.dad_timer
   have owe := Link.owe_up_configured_work
   bound_done_split
-
-private theorem queueOwn (self : ArrayLink) (item : OwedUp) (limit : Usize)
-    (b : Bool) (next : ArrayLink)
-    (run : fictionet_layer_link.Link.queue_up Mem self item limit = ok (b, next)) :
-    next.nd.own_len = self.nd.own_len := by
-  unfold fictionet_layer_link.Link.queue_up at run
-  split at run
-  · iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-    iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    have eq := (Library.ok_pair_inj run).2
-    rw [← eq]
-  · have eq := (Library.ok_pair_inj run).2
-    rw [← eq]
 
 theorem discovery.Link.dad_timer_own_len (self : ArrayLink) (now : U64) (at_ : Usize)
     (next : ArrayLink) (cost : Nat)
@@ -47,11 +34,10 @@ theorem discovery.Link.dad_timer_own_len (self : ArrayLink) (now : U64) (at_ : U
   · iterate 4 obtain ⟨⟨_, _⟩, _, native⟩ := Library.bind_ok_inv native
     obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
     obtain ⟨⟨accepted, after⟩, queued, native⟩ := Library.bind_ok_inv native
-    unfold fictionet_layer_link.Link.owe_up at queued
-    have same := queueOwn _ _ _ accepted after queued
+    have same := LinkEffect.queue_up_keeps_parts Mem ((LinkEffect.owe_up_run Mem).mp queued)
     have eq := Library.ok_inj native
     subst next
-    exact same
+    exact congrArg (·.own_len) same.nd
 
 theorem discovery.Link.timers_loop0_configured_work (self : ArrayLink) (now : U64)
     (at_ : Usize) (N : Nat) (limit : self.nd.own_len.val ≤ N) :

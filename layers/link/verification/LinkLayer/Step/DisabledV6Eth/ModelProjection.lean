@@ -5,6 +5,8 @@ import LinkLayer.Top.Deps.Wake
 import LinkLayer.Inv.State.Mark
 import LinkLayer.Lemmas.Nd.Bridge.Arrive.HeldBack
 import LinkLayer.Top.Deps.Deferred
+import LinkLayer.Effect.Constants
+import LinkLayer.Effect.Ipv6Disabled
 
 /-! # Ethernet link with IPv6 disabled (`device_mtu < 1280`)
 
@@ -187,10 +189,10 @@ theorem DisabledV6EthInv.solicit_inv {c : _root_.Link.Calls.Config} {s : ArrayLi
 theorem DisabledV6EthInv.ipv6_disabled_true {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) :
     Link.ipv6_disabled Mem s = ok true := by
-  unfold Link.ipv6_disabled
+  rw [LinkEffect.ipv6_disabled_eq]
   have hlt : s.device_mtu < nd.MIN_LINK_MTU := by
     change s.device_mtu.val < nd.MIN_LINK_MTU.val
-    simp [nd.MIN_LINK_MTU]
+    simp [LinkEffect.min_link_mtu_eq]
     exact inv.device_mtu_lt
   simp [hlt]
 

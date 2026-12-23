@@ -4,6 +4,7 @@ import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 import LinkLayer.Lemmas.U64
 import LinkLayer.Lemmas.Nd.HostRfc
 import FictionetLayerLink.Groups.discovery_Link_resolve6_now
+import LinkLayer.Effect.QueueUp
 
 /-! IPv6 resolution tokens increase for the lifetime of the link. -/
 
@@ -103,17 +104,8 @@ private theorem eviction_serial {s beforeWrite : Link M A N O N6 R6 D6 Ow OU}
     cases (give_up_place_effect mem _ _ _ _).mp gaveUp with
     | idle => rfl
     | resolving _ _ _ queued =>
-      unfold Link.queue_up at queued
-      split at queued
-      · obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
-        obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
-        obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
-        obtain ⟨⟨_, _⟩, _, queued⟩ := Library.bind_ok_inv queued
-        simp only [uncurry_apply_pair] at queued
-        obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
-        obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
-        rw [← (Library.ok_pair_inj queued).2]
-      · rw [← (Library.ok_pair_inj queued).2]
+      have kept := congrArg Link.resolution_serial (queue_up_frame mem queued)
+      exact kept
 
 /-- The exact allocation in an admitted cache placement extends the
 allocation history with the token handed to the cache write. -/

@@ -14,6 +14,7 @@ import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.Rank
 import Library
+import LinkLayer.Effect.Constants
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
 
@@ -771,6 +772,6 @@ theorem futureFailedAt_empty {s : ArrayLink} {slot time : Nat}
   intro next found nonzero _ _
   rw [read, Option.some.injEq] at found
   subst next
-  simp [nd.NO_NEIGHBOUR6] at nonzero
+  simp [LinkEffect.no_neighbour6_eq] at nonzero
 
 end LinkLayerWakeProgress

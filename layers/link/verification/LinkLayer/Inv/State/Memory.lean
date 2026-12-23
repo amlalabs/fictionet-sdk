@@ -6,6 +6,9 @@ import LinkLayer.Effect.Advance
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkRfc
+import LinkLayer.Effect.Constants
+import LinkLayer.Effect.QueueUp
+import LinkLayer.Effect.Lengths
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
@@ -428,10 +431,23 @@ theorem after_spec (at' size : Usize) (h : at'.val < size.val) (hsize : size.val
 
 theorem up_capacity_spec (s : ArrayLink) :
     fictionet_layer_link.Link.up_capacity Mem s = ok 32#usize := by
-  unfold fictionet_layer_link.Link.up_capacity
-  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-  apply UScalar.eq_of_val_eq
-  simp [Slice.len, Array.val_to_slice, s.owed_up.property]
+  rw [LinkEffect.up_capacity_of Mem (array_as_ref_eq _)]
+  exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.owed_up.property]))
+
+theorem _root_.LinkLayerArp.neighbours_len_eq (s : ArrayLink) :
+    fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
+  rw [LinkEffect.neighbours_len_of Mem (array_as_ref_eq _)]
+  exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.neighbours.property]))
+
+theorem _root_.LinkLayerNdCore.cache_len_eq (n : ArrayNd) :
+    nd.Nd.cache_len Mem n = ok 8#usize := by
+  rw [LinkEffect.cache_len_of Mem (array_as_ref_eq _)]
+  exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, n.cache.property]))
+
+theorem _root_.LinkLayerNdCore.routers_len_eq (n : ArrayNd) :
+    nd.Nd.routers_len Mem n = ok 2#usize := by
+  rw [LinkEffect.routers_len_of Mem (array_as_ref_eq _)]
+  exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, n.routers.property]))
 
 theorem advance_spec (s : ArrayLink) (now : U64) :
     fictionet_layer_link.Link.advance Mem s now =
@@ -458,11 +474,8 @@ theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neigh
   obtain ⟨slotBound, rowValue⟩ := List.getElem?_eq_some_iff.mp entry
   have size : s.neighbours.val.length = 8 := s.neighbours.property
   have naturalBound : index.val < 8 := by omega
-  have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
-    unfold fictionet_layer_link.Link.neighbours_len
-    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    simp [Slice.len, Array.val_to_slice, size]
+  have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize :=
+    LinkLayerArp.neighbours_len_eq s
   have atEntry : index < 8#usize := by scalar_tac
   have sliceBound : index.val < s.neighbours.to_slice.length := by
     simpa [Slice.length, Array.val_to_slice] using slotBound
@@ -485,7 +498,7 @@ theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neigh
             | .Never => true
             | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) := by
         rw [LinkLayerArp.spaced_spec]
-        cases row.asked <;> simp [RETRY_MS]
+        cases row.asked <;> simp [LinkEffect.retry_ms_eq]
       cases due : (match row.asked with
           | .Never => true
           | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) with
@@ -496,11 +509,8 @@ theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neigh
         rw [due] at elapsed
         have full := blocked.resolve_right (fun noDue => noDue ⟨kept, attempts, elapsed⟩)
         have refuse : fictionet_layer_link.Link.queue_up Mem s (.Unreachable4 row.address) 32#usize =
-            ok (false, s) := by
-          unfold fictionet_layer_link.Link.queue_up
-          have room : ¬ (s.owed_up_len < 32#usize) := by
-            scalar_tac
-          rw [ite_eq_right room]
+            ok (false, s) :=
+          (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (by scalar_tac))
         simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, up_capacity_spec s, refuse, add]
         change (ok s >>= fun state => fictionet_layer_link.Link.fail_due_arp_loop Mem state t next) = _
         simp only [Bind.bind, Std.bind_ok]
@@ -511,11 +521,8 @@ theorem fail_due_arp_stalled (s : ArrayLink) (t : U64)
     (blocked : s.owed_up_len.val = 32 ∨ ∀ row ∈ s.neighbours.val, ¬ ArpFailureDue row t) :
     fictionet_layer_link.Link.fail_due_arp Mem s t = ok s := by
   have size : s.neighbours.val.length = 8 := s.neighbours.property
-  have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
-    unfold fictionet_layer_link.Link.neighbours_len
-    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    simp [Slice.len, Array.val_to_slice, size]
+  have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize :=
+    LinkLayerArp.neighbours_len_eq s
   have scan : ∀ (fuel : Nat) (index : Usize), 8 - index.val = fuel →
       fictionet_layer_link.Link.fail_due_arp_loop Mem s t index = ok s := by
     intro fuel
@@ -567,7 +574,7 @@ theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row
     | .At asked => decide (asked.val + RETRY_MS.val ≤ now.val)
   have elapsed : spaced row.asked now = ok isSpaced := by
     rw [LinkLayerArp.spaced_spec]
-    cases asked : row.asked <;> simp [isSpaced, asked, RETRY_MS]
+    cases asked : row.asked <;> simp [isSpaced, asked, LinkEffect.retry_ms_eq]
   have held : fictionet_layer_link.Link.held Mem s index now =
       ok (match row.kept with
         | .Resolved => decide (now.val < row.until.val)
@@ -722,11 +729,8 @@ structure FreeArpPlaceReadPost (s : ArrayLink) (now : U64) (index : Aeneas.Std.U
 /-- Slot selection uses a fresh row before considering reusable expired rows. -/
 theorem free_arp_place_read (s : ArrayLink) (now : U64) :
     ∃ index, FreeArpPlaceReadPost s now index := by
-  have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
-    unfold fictionet_layer_link.Link.neighbours_len
-    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+  have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize :=
+    LinkLayerArp.neighbours_len_eq s
   obtain ⟨fresh, freshPost⟩ := first_fresh_arp_neighbour_read s
   have scan := freshPost.run
   have freshBound := freshPost.le

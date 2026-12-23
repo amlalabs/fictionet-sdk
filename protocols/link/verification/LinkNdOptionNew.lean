@@ -1,6 +1,7 @@
 import LinkNdOptionWrites
 import LinkNdSender
 import PzProofs
+import LinkWire.Constants
 
 /-! # What `PutOption::new` builds
 
@@ -26,7 +27,7 @@ theorem new_link_source (mac : Std.Array U8 6#usize) (bytes : Slice U8) :
   refine ⟨.Link ⟨⟨Std.Array.make 2#usize [1#u8, 1#u8], 0#usize⟩,
     ⟨ndp.option_fixed.LinkBody.toBytes { address := mac }, 0#usize⟩, false, false, false⟩, ?_, ?_⟩
   · simp [ndp.PutOption.new, ndp.option_fixed.header, ndp.option_fixed.LinkBody.pz_write_eq,
-      emit.PutArray.new, parse.Seq.new, ndp.option.SOURCE_LINK_LAYER]
+      emit.PutArray.new, parse.Seq.new, LinkWire.option_source_link_layer_eq]
   · show Writes (seqI 6#usize) _ _
     simpa [ndp.option_fixed.LinkBody.bytes] using left_seq 1#u8 1#u8
       (ndp.option_fixed.LinkBody.toBytes { address := mac })
@@ -37,7 +38,7 @@ theorem new_link_target (mac : Std.Array U8 6#usize) (bytes : Slice U8) :
   refine ⟨.Link ⟨⟨Std.Array.make 2#usize [2#u8, 1#u8], 0#usize⟩,
     ⟨ndp.option_fixed.LinkBody.toBytes { address := mac }, 0#usize⟩, false, false, false⟩, ?_, ?_⟩
   · simp [ndp.PutOption.new, ndp.option_fixed.header, ndp.option_fixed.LinkBody.pz_write_eq,
-      emit.PutArray.new, parse.Seq.new, ndp.option.TARGET_LINK_LAYER]
+      emit.PutArray.new, parse.Seq.new, LinkWire.option_target_link_layer_eq]
   · show Writes (seqI 6#usize) _ _
     simpa [ndp.option_fixed.LinkBody.bytes] using left_seq 2#u8 1#u8
       (ndp.option_fixed.LinkBody.toBytes { address := mac })
@@ -52,7 +53,7 @@ theorem new_mtu (m : U32) (bytes : Slice U8) :
   refine ⟨.Mtu ⟨⟨Std.Array.make 2#usize [5#u8, 1#u8], 0#usize⟩,
     ⟨ndp.option_fixed.MtuBody.toBytes (mtuBody m), 0#usize⟩, false, false, false⟩, ?_, ?_⟩
   · simp [ndp.PutOption.new, ndp.option_fixed.header, ndp.option_fixed.MtuBody.pz_write_eq,
-      emit.PutArray.new, parse.Seq.new, ndp.option.MTU, Pz.u16_new, Pz.u32_new, mtuBody]
+      emit.PutArray.new, parse.Seq.new, LinkWire.option_mtu_eq, Pz.u16_new, Pz.u32_new, mtuBody]
   · show Writes (seqI 6#usize) _ _
     simpa [ndp.option_fixed.MtuBody.bytes, LinkPz.to_be16, u32_to_be_bytes, mtuBody] using
       left_seq 5#u8 1#u8 (ndp.option_fixed.MtuBody.toBytes (mtuBody m))
@@ -93,7 +94,7 @@ theorem new_prefix (p : ndp.PrefixInformation) (bytes : Slice U8) :
     cases sr with
     | Ok v =>
       simp only [Library.result_branch_ok, bind_ok, ndp.option_fixed.header, emit.PutArray.new,
-        ndp.option_fixed.PrefixBody.pz_write_eq, parse.Seq.new, ndp.option.PREFIX_INFORMATION,
+        ndp.option_fixed.PrefixBody.pz_write_eq, parse.Seq.new, LinkWire.option_prefix_information_eq,
         prefixBody]
     | Err e =>
       simp only [Library.result_branch_err, bind_ok, Library.result_residual_same]
@@ -171,7 +172,7 @@ theorem new_redirected (s : parse.Span) (bytes : Slice U8) :
           simpa using this
         · simp only [hbig, ↓reduceIte, ndp.option_fixed.header, emit.PutArray.new, bind_ok,
             Pz.u16_new, Pz.u32_new, ndp.option_fixed.RedirectBody.pz_write_eq, parse.Seq.new,
-            emit.PutBytes.new, ndp.option.REDIRECTED_HEADER]
+            emit.PutBytes.new, LinkWire.option_redirected_header_eq]
           refine ⟨_, rfl, UScalar.cast .U8 q, ?_, ?_⟩
           · have hq255 : q.val ≤ 255 := by scalar_tac
             rw [UScalar.cast_val_eq]
@@ -206,11 +207,11 @@ theorem new_unknown (k : U8) (s : parse.Span) (bytes : Slice U8) :
             255 < ((spanOf s bytes).length + 2) / 8 := by
   by_cases hk : 1 ≤ k.val ∧ k.val ≤ 5
   · refine ⟨.Err .Type, ?_, fun _ _ => Or.inl hk⟩
-    have h1 : k ≥ ndp.option.SOURCE_LINK_LAYER := by simp [ndp.option.SOURCE_LINK_LAYER]; scalar_tac
-    have h2 : k ≤ ndp.option.MTU := by simp [ndp.option.MTU]; scalar_tac
+    have h1 : k ≥ ndp.option.SOURCE_LINK_LAYER := by simp [LinkWire.option_source_link_layer_eq]; scalar_tac
+    have h2 : k ≤ ndp.option.MTU := by simp [LinkWire.option_mtu_eq]; scalar_tac
     simp [ndp.PutOption.new, h1, h2]
   have hdef : ¬ ((decide (k ≥ ndp.option.SOURCE_LINK_LAYER) && decide (k ≤ ndp.option.MTU)) = true) := by
-    simp only [ndp.option.SOURCE_LINK_LAYER, ndp.option.MTU, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [LinkWire.option_source_link_layer_eq, LinkWire.option_mtu_eq, Bool.and_eq_true, decide_eq_true_eq]
     intro h
     exact hk ⟨by scalar_tac, by scalar_tac⟩
   by_cases hs : s.start.val ≤ s.end.val ∧ s.end.val ≤ bytes.val.length

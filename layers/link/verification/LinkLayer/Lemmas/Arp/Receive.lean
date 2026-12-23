@@ -17,6 +17,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Station
 import Library
 import LinkLayer.Inv.State.DeferredNowFresh
+import LinkLayer.Effect.Constants
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -85,7 +86,7 @@ private theorem record_arp_learning {c : _root_.Link.Calls.Config}
           intro equal
           have expired := (inv.nb_arp_waiting row member unresolved).2 counted entry found
             (address.trans equal.symm)
-          have keep : 0 < s.keep_ms.val := by rw [inv.keep_ms_eq, KEEP_MS]; decide
+          have keep : 0 < s.keep_ms.val := by rw [inv.keep_ms_eq, LinkEffect.keep_ms_eq]; decide
           omega
         rw [same, List.filter_filter]
         apply List.filter_congr
@@ -173,7 +174,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         simp only [Bool.or_eq_true, bne_iff_ne] at hbad_hdr
         rcases hbad_hdr with ((h1 | h2) | h3) | h4
         · left; intro e; apply h1; exact UScalar.eq_of_val_eq e
-        · right; left; intro e; apply h2; exact UScalar.eq_of_val_eq (by simpa [IPV4] using e)
+        · right; left; intro e; apply h2; exact UScalar.eq_of_val_eq (by simpa [LinkEffect.ipv4_eq] using e)
         · right; right; left; rw [hsha_len]; intro e; apply h3; exact UScalar.eq_of_val_eq e
         · right; right; right; rw [hspa_len]; intro e; apply h4; exact UScalar.eq_of_val_eq e
       have hrec_eq : ∀ tbl, _root_.Link.Arp.receive (q.station c).st chk tbl pkt = (tbl, none) := by
@@ -214,7 +215,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         simp only [Bool.or_eq_true, bne_iff_ne, not_or, not_not] at hbad_hdr
         refine ⟨?_, ?_, hbad_hdr.1.2, hbad_hdr.2⟩
         · have := hbad_hdr.1.1.1; simp [pkt, this]
-        · have := hbad_hdr.1.1.2; simp [pkt, this, IPV4]
+        · have := hbad_hdr.1.1.2; simp [pkt, this, LinkEffect.ipv4_eq]
       obtain ⟨hgood_hrd, hgood_pro, hgood_hln, hgood_pln⟩ := hgood
       by_cases h0 : s.addresses_len = 0#usize
       · have haddrs_nil : q.addrs4 = [] := by

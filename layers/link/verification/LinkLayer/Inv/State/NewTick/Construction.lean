@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.Source
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Inv.State.DeferredNowFresh
+import LinkLayer.Effect.Constants
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
@@ -137,10 +138,10 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
             exact Bool.noConfusion hvalid
           have individual : _root_.Link.Eth.isGroup (macOf address) = false :=
             individual_of_and_one_zero address hi1_zero
-          have hrt : nd.REACHABLE_TIME_MS.val = 30000 := by simp [nd.REACHABLE_TIME_MS]
+          have hrt : nd.REACHABLE_TIME_MS.val = 30000 := by simp [LinkEffect.reachable_time_ms_eq]
           obtain ⟨r0, hinto, hr0inv⟩ := LinkEffect.Nd.into_stream_spec sources.nd
           obtain ⟨rm, st', hsam, hrun⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS
-            (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits])
+            (by simp [LinkEffect.reachable_time_ms_eq, U32.max, U32.numBits, UScalarTy.numBits])
             hr0inv
           obtain ⟨ns0, hdad, hns0inv⟩ := LinkEffect.Nd.dad_into_stream_spec sources.dad
           have hrok := hrun.inRange
@@ -205,10 +206,10 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
             rw [arrayMutBack_val _ _ (by rw [hr1v]; simp)]; simpa using hr1v
           have hdsv : (arrayMutBack arenas.destinations6 ds1).val = List.replicate 8 nd.NO_DEST6 := by
             rw [arrayMutBack_val _ _ (by rw [hds1v]; simp)]; simpa using hds1v
-          have hno_nb_kept : NO_NEIGHBOUR.kept = .Empty := by simp [NO_NEIGHBOUR]
-          have hno_nb6_addr : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
-          have hno_r6_addr : nd.NO_ROUTER6.address = 0#u128 := by simp [nd.NO_ROUTER6]
-          have hno_d6_dest : nd.NO_DEST6.destination = 0#u128 := by simp [nd.NO_DEST6]
+          have hno_nb_kept : NO_NEIGHBOUR.kept = .Empty := by simp [LinkEffect.no_neighbour_eq]
+          have hno_nb6_addr : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [LinkEffect.no_neighbour6_eq]
+          have hno_r6_addr : nd.NO_ROUTER6.address = 0#u128 := by simp [LinkEffect.no_router6_eq]
+          have hno_d6_dest : nd.NO_DEST6.destination = 0#u128 := by simp [LinkEffect.no_dest6_eq]
           refine
             { medium := rfl
               station_hrd := rfl
@@ -269,7 +270,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
-                simp [NO_NEIGHBOUR] at ha
+                simp [LinkEffect.no_neighbour_eq] at ha
               arp_due_bound := by intro h0; simp at h0
               nb_want_unicast := by
                 intro n hn hu
@@ -303,7 +304,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 simp only [List.not_mem_nil, false_iff]
                 rintro ⟨row, member, -, -, time⟩
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
-                have zero : NO_NEIGHBOUR.until.val = 0 := by unfold NO_NEIGHBOUR; rfl
+                have zero : NO_NEIGHBOUR.until.val = 0 := by simp [LinkEffect.no_neighbour_eq]
                 omega
               nb_used_bound := by
                 refine ⟨by simp, ?_⟩
@@ -311,10 +312,10 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 change (arrayMutBack arenas.neighbours nb1).val[j]? = some n at hn
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp (List.mem_of_getElem? hn)
-                exact ⟨hno_nb_kept, by unfold NO_NEIGHBOUR; rfl⟩
+                exact ⟨hno_nb_kept, by simp [LinkEffect.no_neighbour_eq]⟩
               nb_hint_valid := by
                 intro hnz
-                exact absurd (by unfold NeighbourHint.EMPTY; rfl) hnz
+                exact absurd (by simp [LinkEffect.empty_hint_eq]) hnz
               owed_start_lt := by simp
               owed_len_le := by simp
               deferred_le := fun _ ht => by cases ht
@@ -385,7 +386,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 change (none : Option Nat) = some deadline ↔
                   ∃ row ∈ (arrayMutBack arenas.neighbours6 c1).val,
                     row.address = address ∧ row.failed = true ∧ row.deadline.val = deadline
-                simp [hcv, nd.NO_NEIGHBOUR6]
+                simp [hcv, LinkEffect.no_neighbour6_eq]
               owedNs_perm := by
                 change [].Perm ((arrayMutBack arenas.neighbours6 c1).val.filterMap _)
                 simp [hcv, hno_nb6_addr]
@@ -440,11 +441,11 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 simp [hdsv, hno_d6_dest]
               vars_eq := by
                 simp [_root_.Link.Calls.State.initial, linkCfg, nd₀,
-                  nd.REACHABLE_TIME_MS, nd.RETRANS_TIMER_MS]
+                  LinkEffect.reachable_time_ms_eq, LinkEffect.retrans_timer_ms_eq]
               mtu_bounds := ⟨h1280, le_refl _⟩
-              retrans_bounds := by simp [nd₀, nd.RETRANS_TIMER_MS, U32.max, U32.numBits, UScalarTy.numBits]
+              retrans_bounds := by simp [nd₀, LinkEffect.retrans_timer_ms_eq, U32.max, U32.numBits, UScalarTy.numBits]
               reachable_bounds := by
-                refine ⟨?_, by simp [nd₀, nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits], by simpa [nd₀, hrt] using hrok'⟩
+                refine ⟨?_, by simp [nd₀, LinkEffect.reachable_time_ms_eq, U32.max, U32.numBits, UScalarTy.numBits], by simpa [nd₀, hrt] using hrok'⟩
                 unfold _root_.Link.Nd.Host.ReachableTimeOk at hrok'
                 simp only [nd₀]; omega
               enabled_eq := by simp [_root_.Link.Calls.State.initial, nd₀]
@@ -504,7 +505,7 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
         have hup_le := upward_notices_le_of_fit hlay hfit
         obtain ⟨r0, hinto, hr0inv⟩ := LinkEffect.Nd.into_stream_spec sources.nd
         obtain ⟨rm, st', hsam, hrun⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS
-          (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits])
+          (by simp [LinkEffect.reachable_time_ms_eq, U32.max, U32.numBits, UScalarTy.numBits])
           hr0inv
         obtain ⟨ns0, hdad, _⟩ := LinkEffect.Nd.dad_into_stream_spec sources.dad
         obtain ⟨o1, ho1, -, -⟩ := LinkStationSend.ok_of_spec
@@ -542,9 +543,9 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
           rw [hnbv] at hn; exact (List.mem_replicate.mp hn).2
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
-          rw [hcv] at hn; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn; simp [nd.NO_NEIGHBOUR6]
+          rw [hcv] at hn; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn; simp [LinkEffect.no_neighbour6_eq]
         · intro r hr; change r ∈ (arrayMutBack arenas.routers6 r1).val at hr
-          rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [nd.NO_ROUTER6]
+          rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [LinkEffect.no_router6_eq]
 
 /-- A newly constructed Link has the entire upward ring available for notices. -/
 theorem new_resolution_capacity (config : memory.Config) (arenas : ArrayArenas)

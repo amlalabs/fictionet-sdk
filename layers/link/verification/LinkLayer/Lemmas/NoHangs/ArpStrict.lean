@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.NoHangs.RankArp
 import LinkLayer.Lemmas.Progress.Weight
+import LinkLayer.Effect.Constants
 
 /-! # A due ARP deadline put right lowers `nhRank`
 
@@ -104,7 +105,7 @@ theorem pureExactArpDue_floor {c : _root_.Link.Calls.Config} {s : ArrayLink}
             have elapsed : t.val + 1000 ≤ s.now.val := by omega
             simp [elapsed]
         exact noFailure n hn ⟨unresolved, spent, failure⟩
-      · have count : ARP_ATTEMPTS.val = 3 := by unfold ARP_ATTEMPTS; rfl
+      · have count : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
         have sentDiff : n.sent.val ≠ 3 := fun same =>
           spent (UScalar.eq_of_val_eq (same.trans count.symm))
         obtain ⟨attempts, -⟩ := inv.nb_arp_attempts n hn unresolved

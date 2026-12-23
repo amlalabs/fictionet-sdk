@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Step.DisabledV6Eth.Output
+import LinkLayer.Effect.Constants
 
 
 /-! # Disabled Ethernet proof: Request -/
@@ -371,9 +372,9 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     let router := LinkLayerNdCore.selectedRouter s1.nd
     let p : fictionet_interface_packets.LinkParameters :=
       { link_mtu := s1.nd.link_mtu, cur_hop_limit := s1.nd.cur_hop_limit, router := router }
-    have parameters : discovery.Link.parameters Mem s1 = ok p := by
-      unfold discovery.Link.parameters
-      rw [LinkLayerNdCore.default_router_eq _ (by rw [inv1.nd_empty.router_next_zero]; decide), Std.bind_ok]
+    have parameters : discovery.Link.parameters Mem s1 = ok p :=
+      LinkEffect.parameters_run Mem
+        (LinkLayerNdCore.default_router_eq _ (by rw [inv1.nd_empty.router_next_zero]; decide))
     have hcall : linkApi.call s now .Parameters = ok (.Parameters p, s1) := by
       change Link.call Mem s now .Parameters = _
       unfold Link.call
@@ -411,10 +412,12 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       disabled_onTime hrun2 inv1 _ _⟩
 
 private theorem destination_slot_v4_withMtu (mtu : U32) (s : ArrayLink) (a : Std.Array U8 4#usize) :
-    Link.destination_slot Mem (withMtu mtu s) (.V4 a) = Link.destination_slot Mem s (.V4 a) := rfl
+    Link.destination_slot Mem (withMtu mtu s) (.V4 a) = Link.destination_slot Mem s (.V4 a) := by
+  simp only [Link.destination_slot]; rfl
 
 private theorem destination_v4_withMtu (mtu : U32) (s : ArrayLink) (a : Std.Array U8 4#usize) :
-    Link.destination Mem (withMtu mtu s) (.V4 a) = Link.destination Mem s (.V4 a) := rfl
+    Link.destination Mem (withMtu mtu s) (.V4 a) = Link.destination Mem s (.V4 a) := by
+  unfold Link.destination; rw [destination_slot_v4_withMtu]
 
 private theorem destination_for_send_v4_withMtu (mtu : U32) (s : ArrayLink) (a : Std.Array U8 4#usize) :
     ∀ o s_sh, Link.destination_for_send Mem (withMtu mtu s) (.V4 a) = ok (o, s_sh) →
@@ -472,8 +475,8 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  have h14 : HEADER.val = 14 := by simp [HEADER]
-  have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
+  have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
+  have h60 : MIN_FRAME.val = 60 := by simp [LinkEffect.min_frame_eq]
   have hnever_emit : ∀ (f : fictionet_interface_datagrams.SendRefusal)
       (href : _root_.Link.Calls.SendRefusable c q (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f))
       (now : U64),
@@ -497,7 +500,7 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
   cases hhop : rq.next_hop with
   | V6 a =>
     have hdis : LinkEffect.v6DisabledHop s rq.next_hop :=
-      ⟨⟨a, hhop⟩, by change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [nd.MIN_LINK_MTU]; exact inv.device_mtu_lt⟩
+      ⟨⟨a, hhop⟩, by change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [LinkEffect.min_link_mtu_eq]; exact inv.device_mtu_lt⟩
     have ho : LinkEffect.headerAnswer Mem s rq = ok (.Never .LocalNetwork) :=
       (LinkEffect.header_effect Mem s rq _).mpr (.disabledV6 hdis)
     refine ⟨.Never .LocalNetwork, ho, (fun _ hc => by cases hc), (fun hc => by cases hc), fun f hf now => ?_⟩
@@ -803,7 +806,7 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
               row.address = core.num.U32.from_be_bytes a ∧ (shadowLink s).now.val < row.until.val) ∨
             (shadowLink s).addresses_len = 0#usize := by
           cases (LinkEffect.header_effect Mem (shadowLink s) rq (.Never f)).mp ho_sh with
-          | disabledV6 dis => have hdis := dis.2; simp [shadowLink, withMtu, nd.MIN_LINK_MTU] at hdis
+          | disabledV6 dis => have hdis := dis.2; simp [shadowLink, withMtu, LinkEffect.min_link_mtu_eq] at hdis
           | tooLarge _ big => exact absurd big hnot_big_sh
           | v6 _ _ _ hop' _ => rw [hhop] at hop'; cases hop'
           | v4 _ _ hop' send =>
@@ -817,7 +820,7 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
               exact ⟨hnone, Or.inr hzero⟩
         have hf_eq : f = .LocalNetwork := by
           cases (LinkEffect.header_effect Mem (shadowLink s) rq (.Never f)).mp ho_sh with
-          | disabledV6 dis => have hdis := dis.2; simp [shadowLink, withMtu, nd.MIN_LINK_MTU] at hdis
+          | disabledV6 dis => have hdis := dis.2; simp [shadowLink, withMtu, LinkEffect.min_link_mtu_eq] at hdis
           | tooLarge _ big => exact absurd big hnot_big_sh
           | v6 _ _ _ hop' _ => rw [hhop] at hop'; cases hop'
           | v4 _ _ hop' send =>

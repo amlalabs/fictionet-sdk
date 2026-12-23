@@ -3,7 +3,7 @@ import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Effect.SetIpv4Broadcasts
 import LinkLayer.Effect.TrimNeighbours
 import LinkLayer.Effect.NeighboursMut
-import LinkLayer.Effect.NoNeighbour
+import LinkLayer.Effect.Constants
 import LinkLayer.Lemmas.ResCap.Helpers
 
 /-! # IPv4 neighbour-hint coherence across directed-broadcast reconfiguration
@@ -207,6 +207,6 @@ theorem neighbours_mut_preserves_coherent {s : ArrayLink}
     have h8 : (8#usize : Usize).val = 8 := rfl
     omega
   · intro hnz
-    exact absurd empty_hint_until hnz
+    exact absurd (show NeighbourHint.EMPTY.until = 0#u64 by simp [LinkEffect.empty_hint_eq]) hnz
 
 end LinkLayerArp

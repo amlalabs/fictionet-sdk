@@ -1,4 +1,5 @@
 import LinkWork.AddressSixInstall
+import LinkLayer.Effect.OweUp
 
 /-! # Address installation retains the configured owed ring bounds -/
 
@@ -20,16 +21,8 @@ private theorem scheduleRing (self : ArrayLink) (deadline : U64) (next : ArrayLi
 private theorem oweRing (self : ArrayLink) (item : OwedUp) (accepted : Bool) (next : ArrayLink)
     (run : fictionet_layer_link.Link.owe_up Mem self item = ok (accepted, next)) :
     ringFields next = ringFields self := by
-  unfold fictionet_layer_link.Link.owe_up fictionet_layer_link.Link.queue_up at run
-  split at run
-  · iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-    iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    have eq := (Library.ok_pair_inj run).2
-    rw [← eq]
-    rfl
-  · have eq := (Library.ok_pair_inj run).2
-    rw [← eq]
+  have keep := LinkEffect.queue_up_keeps_parts Mem ((LinkEffect.owe_up_run Mem).mp run)
+  simp only [ringFields, keep.owed_start, keep.owed_len]
 
 private theorem withdrawOwnRing (self : ArrayLink) (address : U128) (next : ArrayLink)
     (run : fictionet_layer_link.discovery.Link.withdraw_own Mem self address = ok next) :

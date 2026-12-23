@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersNoop
+import LinkLayer.Effect.Constants
 
 /-! # The ND frame ready reads only Neighbor Discovery's state
 
@@ -183,7 +184,7 @@ theorem nd_ready_len_quiet {c : _root_.Link.Calls.Config} {s z : ArrayLink}
     · rw [← e]; exact hn
     · rw [cleared, Option.some.injEq] at hn
       subst hn
-      exact (hp.1 (by simp [nd.NO_NEIGHBOUR6])).elim
+      exact (hp.1 (by simp [LinkEffect.no_neighbour6_eq])).elim
   · rintro ⟨j, hj, n, hn, hp⟩
     refine ⟨j, hj, n, ?_, (pred n).mpr hp⟩
     rcases rows j hj with ⟨e, -⟩ | ⟨m, hm, failed, -, -⟩

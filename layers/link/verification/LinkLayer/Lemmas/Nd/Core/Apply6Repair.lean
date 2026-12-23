@@ -9,6 +9,8 @@ import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Constants
+import LinkLayer.Effect.QueueUp
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -191,9 +193,9 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
             | At t =>
               obtain ⟨c1, hc1, hc1v⟩ := LinkStationSend.ok_of_spec
                 (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64) (by
-                  simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; scalar_tac))
+                  simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; scalar_tac))
               have hc1_val : c1.val = 1001 := by
-                have h1000 : nd.MAX_RTR_SOLICITATION_DELAY_MS.val = 1000 := by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]
+                have h1000 : nd.MAX_RTR_SOLICITATION_DELAY_MS.val = 1000 := by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]
                 have h1 : (1#u64).val = 1 := rfl
                 omega
               have hb := elapsed_spec s.now t c1
@@ -919,9 +921,8 @@ theorem fail_resolution6_full (s : ArrayLink) (now : U64) (address : U128)
   rw [placed.run, Std.bind_ok, cache_len_eq, Std.bind_ok]
   have blocked : ¬ s.owed_up_len < 32#usize := hfull
   have unchanged (resolution : U64) :
-      Link.queue_up Mem s (OwedUp.Unreachable address resolution) 32#usize = ok (false, s) := by
-    unfold Link.queue_up
-    rw [ite_eq_right blocked]
+      Link.queue_up Mem s (OwedUp.Unreachable address resolution) 32#usize = ok (false, s) :=
+    (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (Nat.le_of_not_lt blocked))
   by_cases found : idx < 8#usize
   · rw [ite_eq_left found]
     have fits : idx.val < s.nd.cache.to_slice.val.length := by

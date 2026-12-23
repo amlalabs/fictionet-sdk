@@ -1,11 +1,12 @@
 import FictionetLayerLink
 import Link.Facts.NdHost
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.Soliciting
 import LinkLayer.Effect.Nd.InState
 import LinkLayer.Effect.Nd.Same
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
+import LinkLayer.Effect.Constants
+import LinkWire.Constants
 
 /-! # The link's Neighbor Discovery against RFC 4861 and RFC 4862
 
@@ -158,7 +159,7 @@ theorem addr_zero_nat :
     Link.Nd.ip6At ((Wire.beBytes 16 0).map Link.ofWire) 0 = Link.Nd.unspecified := by decide
 
 theorem addr_all_nodes : addr⟦nd.ALL_NODES⟧ = Link.Nd.allNodes := by
-  simp only [nd.ALL_NODES, fictionet_proto_link.ndp.ALL_NODES]
+  simp only [LinkEffect.all_nodes_eq, LinkWire.all_nodes_eq]
   decide
 
 theorem byte_255 : ∀ y : Fin 256,
@@ -478,11 +479,11 @@ theorem nud_step_rfc (e : Option nd.Entry) (ev : nd.Event) :
     | @incompleteResend a incomplete below solicit =>
       rw [LinkEffect.soliciting_eq, ok.injEq] at solicit
       subst solicit
-      have below3 : sent.val < 3 := by simpa [nd.MAX_MULTICAST_SOLICIT] using below
+      have below3 : sent.val < 3 := by simpa [LinkEffect.max_multicast_solicit_eq] using below
       simp [Link.Nd.Host.nudStep, Link.Nd.Host.maxMulticastSolicit, LinkEffect.no_actions_eq,
         incomplete, below3]
     | incompleteUnreachable incomplete spent =>
-      have spent3 : ¬ sent.val < 3 := fun h => spent (by simpa [nd.MAX_MULTICAST_SOLICIT] using h)
+      have spent3 : ¬ sent.val < 3 := fun h => spent (by simpa [LinkEffect.max_multicast_solicit_eq] using h)
       simp [Link.Nd.Host.nudStep, Link.Nd.Host.maxMulticastSolicit, LinkEffect.no_actions_eq,
         incomplete, spent3]
     | idle idle =>
@@ -491,11 +492,11 @@ theorem nud_step_rfc (e : Option nd.Entry) (ev : nd.Event) :
     | @probeResend a probe below solicit =>
       rw [LinkEffect.soliciting_eq, ok.injEq] at solicit
       subst solicit
-      have below3 : sent.val < 3 := by simpa [nd.MAX_UNICAST_SOLICIT] using below
+      have below3 : sent.val < 3 := by simpa [LinkEffect.max_unicast_solicit_eq] using below
       simp [Link.Nd.Host.nudStep, Link.Nd.Host.maxUnicastSolicit, LinkEffect.no_actions_eq,
         probe, below3]
     | probeUnreachable probe spent =>
-      have spent3 : ¬ sent.val < 3 := fun h => spent (by simpa [nd.MAX_UNICAST_SOLICIT] using h)
+      have spent3 : ¬ sent.val < 3 := fun h => spent (by simpa [LinkEffect.max_unicast_solicit_eq] using h)
       simp [Link.Nd.Host.nudStep, Link.Nd.Host.maxUnicastSolicit, LinkEffect.no_actions_eq,
         probe, spent3]
   | linkFailure =>

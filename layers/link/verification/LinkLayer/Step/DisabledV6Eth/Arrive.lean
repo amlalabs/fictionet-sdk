@@ -1,5 +1,6 @@
 import LinkLayer.Step.DisabledV6Eth.Request
 import LinkLayer.Lemmas.Eth.ArriveDecode
+import LinkLayer.Effect.Constants
 
 
 /-! # Disabled Ethernet proof: Arrive -/
@@ -327,7 +328,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             have ho_none := input_of_post.other
             by_cases hk4 : kind = IPV4
             · have hne6 : kind ≠ IPV6 := fun h => by
-                have := hk4.symm.trans h; simp [IPV4, IPV6] at this
+                have := hk4.symm.trans h; simp [LinkEffect.ipv4_eq, LinkEffect.ipv6_eq] at this
               have harr : linkTakes.arrive s now below = ok (.Up (.Packet (.Ipv4 sub cast)), s1) := by
                 rw [harr_client]; unfold Link.client
                 rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho4 hk4]

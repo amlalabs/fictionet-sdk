@@ -2,7 +2,7 @@ import LinkLayer.Effect.MarkFree.Base
 import LinkLayer.Effect.MarkFree.TimersLoop0
 import LinkLayer.Effect.MarkFree.TimersLoop1
 import LinkLayer.Effect.MarkFree.NextDue
-import LinkLayer.Effect.MarkFree.RemoveRouter
+import LinkLayer.Effect.Discovery.RemoveRouter
 
 /-! # `discovery.Link.timers` reads no deferral mark
 

@@ -15,6 +15,7 @@ import LinkLayer.Top.Deps.Takes
 import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Discovery.AdmitSolicited
+import LinkLayer.Effect.Constants
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -167,7 +168,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max :
       { st := ⟨_root_.Link.Arp.hrdEthernet, ($address).val.map _root_.Link.ofWire, []⟩
         recog := ⟨macOf! ($address), ($individual), _root_.Link.Eth.isGroup, fun _ g => g, false⟩
         timeout := fictionet_layer_link.KEEP_MS.val
-        flushes := ⟨by simp, by simp [fictionet_layer_link.KEEP_MS]⟩ }
+        flushes := ⟨by simp, by simp [LinkEffect.keep_ms_eq]⟩ }
       ⟨1500, 0, 30000, ($reachable), 1000⟩
       1
       false
@@ -261,7 +262,7 @@ theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
           have hi2_val : i2.val = min U64.max (now.val + 4000) := by
             simp only [lift, ok.injEq] at hi2; subst hi2
             have h4000 : nd.RTR_SOLICITATION_INTERVAL_MS.val = 4000 := by
-              simp [nd.RTR_SOLICITATION_INTERVAL_MS]
+              simp [LinkEffect.rtr_solicitation_interval_ms_eq]
             simpa [h4000] using Library.u64_saturating_add_val now nd.RTR_SOLICITATION_INTERVAL_MS
           have hi3_val : i3.val = activeAt (now.val + 4000) := by
             unfold discovery.active_at at hi3
@@ -279,7 +280,7 @@ theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
               have hlt : i2.val < U64.max := by have := i2.hBounds; simp [UScalarTy.numBits] at *; omega
               unfold activeAt; omega
           have hlt3_nat : i.val < 3 := by
-            have h3 : nd.MAX_RTR_SOLICITATIONS.val = 3 := by simp [nd.MAX_RTR_SOLICITATIONS]
+            have h3 : nd.MAX_RTR_SOLICITATIONS.val = 3 := by simp [LinkEffect.max_rtr_solicitations_eq]
             have : i.val < nd.MAX_RTR_SOLICITATIONS.val := hlt3
             omega
           intro _; right

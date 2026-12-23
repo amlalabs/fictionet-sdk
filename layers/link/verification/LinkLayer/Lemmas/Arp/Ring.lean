@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.PopOwed
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -81,13 +82,6 @@ theorem list_take_append_set {α : Type} (l : List α) (k : Nat) (x v : α) (hk 
   rw [List.set_append]
   have hl : (l.take k).length = k := by rw [List.length_take, Nat.min_eq_left hk]
   simp [hl]
-
-theorem neighbours_len_eq (s : ArrayLink) :
-    fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
-  unfold fictionet_layer_link.Link.neighbours_len
-  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-  apply UScalar.eq_of_val_eq
-  simp [Slice.len, Array.val_to_slice, s.neighbours.property]
 
 theorem ring_at_spec (start offset size : Usize)
     (hs : start.val < size.val) (ho : offset.val < size.val) (hsize : size.val ≤ 16) :
@@ -240,12 +234,8 @@ theorem pop_owed_spec (s : ArrayLink) (offset : Usize)
     have hst1_lt : st1.val < 8 := by rw [hst1v]; omega
     refine ⟨item, { s with owed_start := st1, owed_len := len1 }, { run := ?_,
                                                                     owed_start_lt := hst1_lt, owed_len_dec := by scalar_tac, frame := rfl, split := hsplit, ring := ?_ }⟩
-    · unfold fictionet_layer_link.Link.pop_owed
-      simp only [array_as_ref_eq, Std.bind_ok]
-      rw [hlen8, hidx, Std.bind_ok, hitem, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true h0),
-        hst1, Std.bind_ok, Std.bind_ok]
-      simp only [hlen1, Std.bind_ok]
-      rfl
+    · exact (LinkEffect.pop_owed_effect Mem _ _ _ _).mpr (.first h0 (array_as_ref_eq _)
+        (by rw [hlen8]; exact hidx) hitem (by rw [hlen8]; exact hst1) (by scalar_tac))
     have ho0 : offset.val = 0 := by rw [h0]; rfl
     rw [ho0, List.take_zero, List.nil_append]
     have hlen_succ : s.owed_len.val = len1.val + 1 := by scalar_tac
@@ -261,22 +251,10 @@ theorem pop_owed_spec (s : ArrayLink) (offset : Usize)
     have hsh_eq : shift_owed s.owed.to_slice s.owed_start s.owed_len offset = ok s2 := by
       unfold shift_owed; rw [hlen8]; exact hs2
     let s' : ArrayLink := { s with owed := arrayMutBack s.owed s2, owed_len := len1 }
-    have hrun : (do
-      let p ←
-        (match (s.owed.to_slice, arrayMutBack s.owed) with
-         | (s1, as_mut_back) => do
-           let s2' ← shift_owed s1 s.owed_start s.owed_len offset
-           ok (as_mut_back s2', s.owed_start))
-      let i1 ← s.owed_len - 1#usize
-      ok (item, { s with owed := p.1, owed_start := p.2, owed_len := i1 })) = ok (item, s') := by
-      dsimp only; rw [hsh_eq, Std.bind_ok, Std.bind_ok, hlen1, Std.bind_ok]
     refine ⟨item, s', { run := ?_, owed_start_lt := hs, owed_len_dec := by scalar_tac, frame := rfl,
                         split := hsplit, ring := ?_ }⟩
-    · unfold fictionet_layer_link.Link.pop_owed
-      simp only [array_as_ref_eq, Std.bind_ok]
-      rw [hlen8, hidx, Std.bind_ok, hitem, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-      simp only [array_as_mut_eq, Std.bind_ok]
-      exact hrun
+    · exact (LinkEffect.pop_owed_effect Mem _ _ _ _).mpr (.later h0 (array_as_ref_eq _)
+        (by rw [hlen8]; exact hidx) hitem (array_as_mut_eq _) hsh_eq (by scalar_tac))
     have hbv : s'.owed.val = s2.val := arrayMutBack_val s.owed s2 (by rw [hs2_len]; rfl)
     apply List.ext_getElem
     · simp [ringElems, s']; scalar_tac

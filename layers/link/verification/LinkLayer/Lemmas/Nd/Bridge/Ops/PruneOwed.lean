@@ -21,6 +21,8 @@ import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.OweUp
+import LinkLayer.Effect.PopOwed
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps` -/
 
@@ -431,42 +433,19 @@ def NotExpiredProbe (now retrans : U64) (n : nd.Neighbour6) : Prop :=
 theorem queue_up_preserves_nd_now {s s' : ArrayLink} {b : Bool} {item : OwedUp} {limit : Usize}
     (h : Link.queue_up Mem s item limit = ok (b, s')) :
     s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due := by
-  unfold Link.queue_up at h
-  by_cases hlt : s.owed_up_len < limit
-  · rw [ite_eq_left hlt] at h
-    obtain ⟨_, _, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, _, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, _, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, _, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, _, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, _, h⟩ := result_bind_eq_ok h
-    rw [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨_, state⟩ := h
-    rw [← state]
-    exact ⟨rfl, rfl, rfl⟩
-  · rw [ite_eq_right hlt, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
+  have keep := LinkEffect.queue_up_keeps_parts Mem h
+  exact ⟨keep.nd, keep.now, keep.due⟩
 
 theorem owe_up_preserves_nd_now {s s' : ArrayLink} {b : Bool} {item : OwedUp}
     (h : Link.owe_up Mem s item = ok (b, s')) :
-    s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due := by
-  unfold Link.owe_up at h
-  exact queue_up_preserves_nd_now h
+    s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due :=
+  queue_up_preserves_nd_now ((LinkEffect.owe_up_run Mem).mp h)
 
 theorem pop_owed_preserves_nd_now {s s' : ArrayLink} {item : Owed} {k : Usize}
-    (hk : k.val < s.owed_len.val)
     (hpop : Link.pop_owed Mem s k = ok (item, s')) :
     s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due ∧ s'.owed_len.val + 1 = s.owed_len.val := by
-  unfold Link.pop_owed at hpop
-  obtain ⟨_, -, hpop⟩ := result_bind_eq_ok hpop
-  obtain ⟨_, -, hpop⟩ := result_bind_eq_ok hpop
-  obtain ⟨_, -, hpop⟩ := result_bind_eq_ok hpop
-  obtain ⟨⟨_, _⟩, -, hpop⟩ := result_bind_eq_ok hpop
-  obtain ⟨l1, hl1, hpop⟩ := result_bind_eq_ok hpop
-  have hl1v : l1.val + 1 = s.owed_len.val := by
-    obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (Usize.sub_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
-    rw [hr, ok.injEq] at hl1; subst hl1; have : (1#usize).val = 1 := rfl; omega
-  rw [ok.injEq, Prod.mk.injEq] at hpop; rw [← hpop.2]
-  exact ⟨rfl, rfl, rfl, hl1v⟩
+  have keep := LinkEffect.pop_owed_keeps_parts Mem hpop
+  exact ⟨keep.nd, keep.now, keep.due, LinkEffect.pop_owed_len Mem hpop⟩
 
 theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
     (h : discovery.Link.drop_owed_na_to Mem s dst = ok s') :
@@ -499,7 +478,7 @@ theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
       | true =>
         simp only [↓reduceIte] at hl
         obtain ⟨⟨_, x1⟩, hpop, hl⟩ := result_bind_eq_ok hl
-        have hp := pop_owed_preserves_nd_now hlt hpop
+        have hp := pop_owed_preserves_nd_now hpop
         have hrec := ih x1 y sz k (by omega) (by omega) hl
         exact ⟨hrec.1.trans hp.1, hrec.2.1.trans hp.2.1, hrec.2.2.trans hp.2.2.1⟩
       | false =>
@@ -560,7 +539,7 @@ theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U
           | true =>
             simp only [↓reduceIte] at hl
             obtain ⟨⟨_, x1⟩, hpop, hl⟩ := result_bind_eq_ok hl
-            have hp := pop_owed_preserves_nd_now hlt hpop
+            have hp := pop_owed_preserves_nd_now hpop
             have hrec := ih x1 y link sz k (by omega) (by omega) hl
             exact ⟨hrec.1.trans hp.1, hrec.2.1.trans hp.2.1, hrec.2.2.trans hp.2.2.1⟩
           | false =>

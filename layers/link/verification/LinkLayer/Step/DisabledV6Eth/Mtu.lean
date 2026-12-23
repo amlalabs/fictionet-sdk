@@ -1,4 +1,7 @@
 import LinkLayer.Step.DisabledV6Eth.Tick
+import LinkLayer.Effect.QueueUp
+import LinkLayer.Effect.Lengths
+import LinkLayer.Effect.PopOwed
 
 
 /-! # Disabled Ethernet proof: Mtu -/
@@ -134,10 +137,12 @@ theorem prune_owed_noop {s : ArrayLink} {now : U64}
   exact hexp
 
 theorem up_capacity_withMtu (mtu : U32) (s : ArrayLink) :
-    Link.up_capacity Mem (withMtu mtu s) = Link.up_capacity Mem s := rfl
+    Link.up_capacity Mem (withMtu mtu s) = Link.up_capacity Mem s :=
+  LinkEffect.up_capacity_same Mem rfl
 
 theorem neighbours_len_withMtu (mtu : U32) (s : ArrayLink) :
-    Link.neighbours_len Mem (withMtu mtu s) = Link.neighbours_len Mem s := rfl
+    Link.neighbours_len Mem (withMtu mtu s) = Link.neighbours_len Mem s :=
+  LinkEffect.neighbours_len_same Mem rfl
 
 theorem wanted_withMtu (mtu : U32) (s : ArrayLink) (now : U64) :
     Link.wanted Mem (withMtu mtu s) now = Link.wanted Mem s now := rfl
@@ -187,7 +192,8 @@ private theorem first_free_loop_withMtu (mtu : U32) (s : ArrayLink) (now : U64) 
 
 theorem free_place_withMtu (mtu : U32) (s : ArrayLink) (now : U64) :
     Link.free_place Mem (withMtu mtu s) now = Link.free_place Mem s now := by
-  unfold Link.free_place Link.first_empty Link.first_free Link.neighbours_len
+  unfold Link.free_place Link.first_empty Link.first_free
+  rw [neighbours_len_withMtu]
   dsimp only [withMtu]
   congr 1; funext empty; congr 1; funext i
   split_ifs
@@ -275,47 +281,25 @@ theorem queue_up_withMtu (mtu : U32) (s : ArrayLink) (item : OwedUp) (limit : Us
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
   intro b s' h
-  unfold Link.queue_up at h ⊢
-  rw [up_capacity_withMtu]
-  by_cases hlt : s.owed_up_len < limit
-  · rw [ite_eq_left hlt] at h
-    have hlt' : (withMtu mtu s).owed_up_len < limit := hlt
-    rw [ite_eq_left hlt']
-    dsimp only [withMtu]
-    obtain ⟨cap, hcap, h⟩ := bind_ok_elim h; rw [hcap, Std.bind_ok]
-    obtain ⟨at0, hat0, h⟩ := bind_ok_elim h; rw [hat0, Std.bind_ok]
-    obtain ⟨at1, hat1, h⟩ := bind_ok_elim h; rw [hat1, Std.bind_ok]
-    simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h ⊢
-    obtain ⟨s1, hs1, h⟩ := bind_ok_elim h; rw [hs1, Std.bind_ok]
-    obtain ⟨nlen, hnlen, h⟩ := bind_ok_elim h; rw [hnlen, Std.bind_ok]
-    rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [ite_eq_right hlt] at h
-    have hlt' : ¬ ((withMtu mtu s).owed_up_len < limit) := hlt
-    rw [ite_eq_right hlt']
-    rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨(LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr ?_, ?_⟩ <;> cases (LinkEffect.queue_up_effect Mem _ _ _ _ _).mp h with
+  | full full => first | exact .full full | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | queued room places fits next read write count =>
+    first
+    | exact .queued (s := withMtu mtu s) room places fits next read write count
+    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem pop_owed_withMtu (mtu : U32) (s : ArrayLink) (off : Usize) :
     ∀ item s', Link.pop_owed Mem s off = ok (item, s') →
       Link.pop_owed Mem (withMtu mtu s) off = ok (item, withMtu mtu s') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due := by
   intro item s' h
-  unfold Link.pop_owed at h ⊢
-  dsimp only [withMtu]
-  simp only [array_as_ref_eq, Std.bind_ok] at h ⊢
-  obtain ⟨idx, hidx, h⟩ := bind_ok_elim h; rw [hidx, Std.bind_ok]
-  obtain ⟨it, hit, h⟩ := bind_ok_elim h; rw [hit, Std.bind_ok]
-  obtain ⟨⟨p1, p2⟩, hp, h⟩ := bind_ok_elim h
-  have hp' : (if off = 0#usize then do let i1 ← after s.owed_start s.owed.to_slice.len; ok (s.owed, i1)
-      else do let (s1, as_mut_back) ← Mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed
-              let s2 ← shift_owed s1 s.owed_start s.owed_len off
-              ok (as_mut_back s2, s.owed_start)) = ok (p1, p2) := hp
-  rw [hp', Std.bind_ok]
-  simp only [uncurry_apply_pair] at h ⊢
-  obtain ⟨nlen, hnlen, h⟩ := bind_ok_elim h; rw [hnlen, Std.bind_ok]
-  rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  have keep := LinkEffect.pop_owed_keeps_parts Mem h
+  refine ⟨(LinkEffect.pop_owed_effect Mem _ _ _ _).mpr ?_, keep.device_mtu, keep.nd, keep.due⟩
+  cases (LinkEffect.pop_owed_effect Mem _ _ _ _).mp h with
+  | first front read at_ found next count =>
+    exact .first (s := withMtu mtu s) front read at_ found next count
+  | later behind read at_ found write shift count =>
+    exact .later (s := withMtu mtu s) behind read at_ found write shift count
 
 theorem fail_due_arp_withMtu (mtu : U32) (now : U64) :
     ∀ (m : Nat) (k : Usize) (s s' : ArrayLink),
@@ -328,9 +312,7 @@ theorem fail_due_arp_withMtu (mtu : U32) (now : U64) :
   | zero =>
     intro k s s' hk hm h
     have hge : ¬ (k < 8#usize) := fun hlt => by have : k.val < 8 := hlt; omega
-    have h8 : Link.neighbours_len Mem s = ok 8#usize := by
-      unfold Link.neighbours_len; simp only [array_as_ref_eq, Std.bind_ok]
-      congr 1; exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.neighbours.property])
+    have h8 : Link.neighbours_len Mem s = ok 8#usize := neighbours_len_eq s
     rw [Link.fail_due_arp_loop.eq_1] at h ⊢
     rw [neighbours_len_withMtu, h8, Std.bind_ok, ite_eq_right hge]
     rw [h8, Std.bind_ok, ite_eq_right hge] at h
@@ -340,9 +322,7 @@ theorem fail_due_arp_withMtu (mtu : U32) (now : U64) :
     intro k s s' hk hm h
     have hk8 : k.val < 8 := by omega
     have hlt : k < 8#usize := hk8
-    have h8 : Link.neighbours_len Mem s = ok 8#usize := by
-      unfold Link.neighbours_len; simp only [array_as_ref_eq, Std.bind_ok]
-      congr 1; exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.neighbours.property])
+    have h8 : Link.neighbours_len Mem s = ok 8#usize := neighbours_len_eq s
     rw [Link.fail_due_arp_loop.eq_1] at h ⊢
     rw [neighbours_len_withMtu, h8, Std.bind_ok, ite_eq_left hlt]
     rw [h8, Std.bind_ok, ite_eq_left hlt] at h

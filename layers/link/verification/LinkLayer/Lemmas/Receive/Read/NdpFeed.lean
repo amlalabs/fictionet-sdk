@@ -12,6 +12,7 @@ import LinkNdControl
 import LinkLayer.Record.Clause.Calls
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.Constants
 
 /-! # Link layer receive: Ethernet framing, `ndwire.envelope`, and `ndwire.read`
 
@@ -503,7 +504,7 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   unfold LinkNdDrive.received at hr_drive
   obtain ⟨r0, hr0, hr_after⟩ := bind_eq_ok_iff hr_drive
   unfold ndwire.read
-  simp only [ndwire.IPV6_HEADER, hext_ok, Std.bind_ok]
+  simp only [LinkEffect.ipv6_header_eq, hext_ok, Std.bind_ok]
   change ∃ res, (do
     let r' ← fictionet_proto_link.ndp.Message.receiving
       ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView codec v

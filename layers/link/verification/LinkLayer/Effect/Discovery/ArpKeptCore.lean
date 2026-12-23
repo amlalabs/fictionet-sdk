@@ -1,3 +1,6 @@
+import LinkLayer.Effect.Discovery.PassRouter
+import LinkLayer.Effect.Discovery.RemoveRouter
+import LinkLayer.Effect.Discovery.RoutersChanged
 import LinkLayer.Effect.ArpKept
 import LinkLayer.Effect.Schedule
 import LinkLayer.Effect.Prepare
@@ -6,6 +9,7 @@ import LinkLayer.Top.Deps.Now
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.OweUp
 
 /-! # The ARP table across Neighbor Discovery: ArpKeptCore
 
@@ -67,22 +71,9 @@ theorem schedule_arp_unchanged {s s' : ArrayLink} {at_ : U64}
   unfold Link.schedule at h
   split at h <;> (rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩)
 
-theorem queue_up_arp_unchanged' {s s' : ArrayLink} {item : OwedUp} {limit : Usize} {b : Bool}
-    (h : Link.queue_up Mem s item limit = ok (b, s')) : ArpCacheUnchanged s s' := by
-  unfold Link.queue_up at h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-
 theorem owe_up_arp_unchanged {s s' : ArrayLink} {item : OwedUp} {b : Bool}
     (h : Link.owe_up Mem s item = ok (b, s')) : ArpCacheUnchanged s s' :=
-  queue_up_arp_unchanged' h
+  queue_up_arp_unchanged ((LinkEffect.owe_up_run Mem).mp h)
 
 theorem note_ns_evicted_arp_unchanged {s s' : ArrayLink} {w : When}
     (h : discovery.Link.note_ns_evicted Mem s w = ok s') : ArpCacheUnchanged s s' := by
@@ -102,48 +93,24 @@ theorem dad_refused_arp_unchanged {s s' : ArrayLink} {now : U64} {at_ : Usize}
 
 theorem owe_parameters_arp_unchanged {s s' : ArrayLink}
     (h : discovery.Link.owe_parameters Mem s = ok s') : ArpCacheUnchanged s s' := by
-  unfold discovery.Link.owe_parameters at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨accepted, _, owe, h⟩ := bind_pair_ok_elim h
-  have kept := owe_up_arp_unchanged owe
-  cases accepted <;> simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h <;>
-    rw [← h] <;> exact kept
+  have kept := LinkEffect.owe_parameters_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.neighbours_used, kept.neighbour_hint⟩
 
 theorem routers_changed_arp_unchanged {s s' : ArrayLink} {count : U64}
     (h : discovery.Link.routers_changed Mem s count = ok s') : ArpCacheUnchanged s s' := by
-  unfold discovery.Link.routers_changed at h
-  simp only [lift, Std.bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · have kept := owe_parameters_arp_unchanged h
-    exact kept
-  · rw [ok.injEq] at h
-    rw [← h]
-    exact ⟨rfl, rfl, rfl⟩
+  have kept := LinkEffect.routers_changed_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.neighbours_used, kept.neighbour_hint⟩
 
 /-- `pass_router` keeps the ARP cache. -/
 theorem pass_router_arp_unchanged {s s' : ArrayLink} {router : U128}
     (h : discovery.Link.pass_router Mem s router = ok s') : ArpCacheUnchanged s s' := by
-  unfold discovery.Link.pass_router at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    have kept := routers_changed_arp_unchanged h
-    exact kept
+  have kept := LinkEffect.pass_router_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.neighbours_used, kept.neighbour_hint⟩
 
 theorem remove_router_arp_unchanged {s s' : ArrayLink} {router : U128}
     (h : discovery.Link.remove_router Mem s router = ok s') : ArpCacheUnchanged s s' := by
-  unfold discovery.Link.remove_router at h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    have kept := routers_changed_arp_unchanged h
-    exact kept
+  have kept := LinkEffect.remove_router_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.neighbours_used, kept.neighbour_hint⟩
 
 theorem drop_owed_na_arp_unchanged {s s' : ArrayLink} {address : U128}
     (h : discovery.Link.drop_owed_na Mem s address = ok s') : ArpCacheUnchanged s s' := by
@@ -228,7 +195,7 @@ theorem fail_resolution6_arp_unchanged {s s' : ArrayLink} {now : U64} {address :
   subst readNd
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨b, s1, hqu, h⟩ := bind_pair_ok_elim h
-  have h1 := queue_up_arp_unchanged' hqu
+  have h1 := queue_up_arp_unchanged hqu
   cases b with
   | false => rw [ite_eq_right Bool.false_ne_true, ok.injEq] at h; rw [← h]; exact h1
   | true =>

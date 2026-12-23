@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Core.Apply6.NoneBranch
 import LinkLayer.Lemmas.Nd.Core.Apply6.SomeUpdate
 import LinkLayer.Lemmas.Nd.Core.Apply6.Finish
+import LinkLayer.Effect.QueueUp
 
 /-! # Core specification for `discovery.Link.apply6` -/
 
@@ -153,9 +154,8 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
             rw [hbef_get2] at h; simp only [Array.val_to_slice] at hbef0v; rw [hbef0v]; exact Option.some.inj h.symm
           rw [hbef0_eq] at hbef0
           have hup_nlt : ¬ (h12.s2.owed_up_len < 32#usize) := by scalar_tac
-          have hq_ref : Link.queue_up Mem h12.s2 (.Unreachable before.address before.resolution) 32#usize = ok (false, h12.s2) := by
-            unfold Link.queue_up
-            rw [ite_eq_right_of_eq_false _ _ (eq_false hup_nlt)]
+          have hq_ref : Link.queue_up Mem h12.s2 (.Unreachable before.address before.resolution) 32#usize = ok (false, h12.s2) :=
+            (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (Nat.le_of_not_lt hup_nlt))
           have hgive_ref : discovery.Link.give_up_place Mem h12.s2 before = ok (false, h12.s2) :=
             (LinkEffect.give_up_place_effect Mem h12.s2 before false h12.s2).mpr
               (.resolving hbef_inc hbef_live (up_capacity_spec h12.s2) hq_ref)

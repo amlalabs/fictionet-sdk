@@ -13,7 +13,7 @@ import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Record.Clause.Calls
-import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Constants
 import LinkLayer.Record.Clause.Sender
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`

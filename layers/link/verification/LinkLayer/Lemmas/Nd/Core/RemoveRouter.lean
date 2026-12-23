@@ -3,6 +3,7 @@ import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Places
+import LinkLayer.Effect.Constants
 
 /-! # Taking a router off the list: `remove_router` against the RFC state
 
@@ -73,9 +74,9 @@ theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink}
             | some x2 =>
               rw [h2] at hr2; simp only [Option.map_some, Option.some.injEq] at hr2
               split_ifs at hr1 with hx1
-              · subst hr1; simp [nd.NO_ROUTER6] at h1nz
+              · subst hr1; simp [LinkEffect.no_router6_eq] at h1nz
               · split_ifs at hr2 with hx2
-                · subst hr2; simp [nd.NO_ROUTER6] at h2nz
+                · subst hr2; simp [LinkEffect.no_router6_eq] at h2nz
                 · subst hr1; subst hr2; exact inv.routers_nodup i j hi hj hij x1 x2 h1 h2 h1nz h2nz
         case routersEq =>
           intro a
@@ -92,7 +93,7 @@ theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink}
           rw [hr_map] at hr
           obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hr
           split_ifs at hnz ⊢ with hxa
-          · simp [nd.NO_ROUTER6] at hnz
+          · simp [LinkEffect.no_router6_eq] at hnz
           · exact inv.routers_fields x hx hnz
         case destsNodup =>
           intro i j hi hj hij d1 d2 hd1 hd2 h1nz h2nz
@@ -108,9 +109,9 @@ theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink}
             | some x2 =>
               rw [h2] at hd2; simp only [Option.map_some, Option.some.injEq] at hd2
               split_ifs at hd1 with hx1
-              · subst hd1; simp [nd.NO_DEST6] at h1nz
+              · subst hd1; simp [LinkEffect.no_dest6_eq] at h1nz
               · split_ifs at hd2 with hx2
-                · subst hd2; simp [nd.NO_DEST6] at h2nz
+                · subst hd2; simp [LinkEffect.no_dest6_eq] at h2nz
                 · subst hd1; subst hd2; exact inv.dests_nodup i j hi hj hij x1 x2 h1 h2 h1nz h2nz
         case destsNonmcast =>
           intro d hd hnz
@@ -118,7 +119,7 @@ theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink}
           rw [hd_map] at hd
           obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hd
           split_ifs at hnz ⊢ with hxa
-          · simp [nd.NO_DEST6] at hnz
+          · simp [LinkEffect.no_dest6_eq] at hnz
           · exact inv.dests_nonmcast x hx hnz
         case destsEq =>
           intro a
@@ -136,7 +137,7 @@ theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink}
           rw [hr_map] at hr
           obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hr
           split_ifs at hnz ⊢ with hxa
-          · simp [nd.NO_ROUTER6] at hnz
+          · simp [LinkEffect.no_router6_eq] at hnz
           · exact d4 x hx hnz)
   have hpost : RoutersChangedPost sR count s1 := changed
   exact ⟨_, selectedRouter_default invR, hpost.stateInv invR⟩

@@ -29,6 +29,7 @@ import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wrap
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Station
+import LinkLayer.Effect.Constants
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -340,7 +341,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (index : Usize) (wanted : Link.wanted Mem emission emission.now = ok index)
       (within : index.val < 8) := by
     have heldClock : min now.val (U64.max - 1) ≤ emission.now.val := by rw [clock]; exact hnow_le_now1
-    have frameLength : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
+    have frameLength : MIN_FRAME.val = 60 := by simp [LinkEffect.min_frame_eq]
     have output := arp_output_at valid.own_len_le now heldClock ready noNd recheck
     exact hbuild_emit_unsent ⟨MIN_FRAME, (), 0#usize⟩ rel (by dsimp only; omega)
       (fun refusal scratch back scratchRead final out emitted => by
@@ -575,7 +576,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               exact nd_ready_len_zero_of_nd s3 s4 s3.now (by rw [fields]) inv3.own_len_le original
             have owedRead : s4.owed_len = 0#usize := by rw [fields]; exact hreq_eq
             obtain ⟨emit, unsent⟩ := arpParts link inv4 stateClock owedRead noNd repeated index wanted within
-            have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [MIN_FRAME]
+            have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [LinkEffect.min_frame_eq]
             exact ⟨fits, fits, onTime, emit, unsent, hdef_of _ (prepare_now_ge hprep_prefix) link
               (by rw [owedNds_len_zero (by rw [fields]; exact hreq_eq)]; intro _ hm; cases hm)
               (by rw [fields]; exact hns3) (by rw [fields]; exact hsq3)⟩
@@ -646,7 +647,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             exact nd_ready_len_zero_of_nd s3 s4 s3.now (by rw [fields]) inv3.own_len_le original
           have owedRead : s4.owed_len = 0#usize := by rw [fields]; exact hreq_eq
           obtain ⟨emit, unsent⟩ := arpParts link inv4 stateClock owedRead noNd repeated index wanted within
-          have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [MIN_FRAME]
+          have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [LinkEffect.min_frame_eq]
           exact ⟨fits, fits, onTime, emit, unsent, hdef_of _ (prepare_now_ge hprep_prefix) link
               (by rw [owedNds_len_zero (by rw [fields]; exact hreq_eq)]; intro _ hm; cases hm)
               (by rw [fields]; exact hns3) (by rw [fields]; exact hsq3)⟩
@@ -696,7 +697,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       cases hitem_case : item with
       | Arp arp =>
         have hn60 : n_len = MIN_FRAME := hn_arp arp hitem_case
-        rw [hn60]; simp [MIN_FRAME]
+        rw [hn60]; simp [LinkEffect.min_frame_eq]
       | Nd out_nd =>
         have hmem_nd : Owed.Nd out_nd ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 :=
           List.mem_of_getElem? (by rwa [hitem_case] at hring_get)
@@ -732,7 +733,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         cases hitem_case : item with
         | Arp arp =>
           have hn60 : n_len = MIN_FRAME := hn_arp arp hitem_case
-          have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
+          have h60 : MIN_FRAME.val = 60 := by simp [LinkEffect.min_frame_eq]
           have hout60 : out.val.length = 60 := by rw [← h60, ← hn60]; exact hout_len
           obtain ⟨item', s'', pop_owed_post⟩ :=
             pop_owed_spec s3 0#usize inv_r.owed_start_lt inv_r.owed_len_le hready_lt

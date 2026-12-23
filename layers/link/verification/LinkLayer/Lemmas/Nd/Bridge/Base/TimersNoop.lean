@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Nd.Bridge.Base.LiveRow
 import LinkLayer.Lemmas.Nd.Bridge.Base.Quiescent
 import LinkLayer.Lemmas.Nd.Core.NextDue
+import LinkLayer.Effect.Constants
 
 /-! # `timers` changes nothing at a calm instant
 
@@ -71,8 +72,8 @@ theorem timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
       (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-        (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega))
-    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
+        (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega))
+    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
     rwa [this] at hr
   have hsol_noop : (if (((decide (s.nd.solicit_at ≤ s.now) && decide (s.nd.solicitations = 0#u8)) &&
       decide (s.nd.enabled_at.val + 1001 ≤ s.now.val)) = true) then ok core.num.U64.MAX

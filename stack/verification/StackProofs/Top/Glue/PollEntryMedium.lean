@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollReceiveLoopMedium
 import StackProofs.Top.Glue.PollEntryPrefixPull
 import LinkLayer.Effect.FailDueArp
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
 
 /-! Neither a timer pass nor the drain of pending link reports changes
 which medium the interface will use on its next frame. -/

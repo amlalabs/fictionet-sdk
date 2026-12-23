@@ -5,6 +5,7 @@ import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.Constants
 
 /-! # Expiring anycast advertisements the time after a "later"
 
@@ -60,9 +61,9 @@ private theorem expire_anycast_owed_loop_held :
       | Nd out =>
         have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
           have hsp := U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-            (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega)
+            (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega)
           obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec hsp
-          have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
+          have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
           rwa [this] at hr
         have hexp_exec :
             (match out.anycast_at with

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.RoutersChanged
 import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Invariant
@@ -15,11 +16,11 @@ import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Discovery.ResolutionSerial
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps` -/
 
@@ -70,20 +71,8 @@ private theorem timers_loop2_keeps_cache_now :
       obtain ⟨ndOut, dropSpec⟩ := drop_router_spec _ router.address
       rw [dropSpec.run, ok.injEq] at drop
       subst nd'
-      unfold discovery.Link.routers_changed at update
-      simp only [lift, Std.bind_ok] at update
-      obtain ⟨_, _, update⟩ := result_bind_eq_ok update
-      split at update
-      · unfold discovery.Link.owe_parameters at update
-        obtain ⟨_, _, update⟩ := result_bind_eq_ok update
-        obtain ⟨⟨_, _⟩, owe, update⟩ := result_bind_eq_ok update
-        have kept := owe_up_preserves_nd_now owe
-        simp only [uncurry_apply_pair] at update
-        split at update <;> rw [ok.injEq] at update <;> rw [← update] <;>
-          exact ⟨by rw [kept.1, dropSpec.frame], by rw [kept.1, dropSpec.frame], kept.2.1⟩
-      · rw [ok.injEq] at update
-        rw [← update, dropSpec.frame]
-        exact ⟨rfl, rfl, rfl⟩
+      have kept := LinkEffect.routers_changed_frame Mem update
+      exact ⟨by rw [kept, dropSpec.frame], by rw [kept, dropSpec.frame], by rw [kept]⟩
     · rw [ok.injEq] at update
       subst next
       exact ⟨rfl, rfl, rfl⟩
@@ -185,7 +174,7 @@ theorem resolve6_now_eq_or_hole_inc {x y : ArrayLink} {now : U64} {addr : U128}
             have hc_val : (arrayMutBack x.nd.cache sl2).val = x.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by
               have hb' : sl2.val = x.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by rw [hsl2v, slice_set_val, Array.val_to_slice]
               exact (arrayMutBack_val x.nd.cache sl2 (by rw [hb', List.length_set, cache_len_8]; rfl)).trans hb'
-            exact ⟨pl.val, hpl8, nd.NO_NEIGHBOUR6, by rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)], by simp [nd.NO_NEIGHBOUR6]⟩
+            exact ⟨pl.val, hpl8, nd.NO_NEIGHBOUR6, by rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)], by simp [LinkEffect.no_neighbour6_eq]⟩
           obtain ⟨_, -, h⟩ := result_bind_eq_ok h
           obtain ⟨_, -, h⟩ := result_bind_eq_ok h
           obtain ⟨_, -, h⟩ := result_bind_eq_ok h
@@ -266,7 +255,7 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
       | true =>
         simp only [↓reduceIte] at hl
         obtain ⟨⟨_, a1⟩, hpop, hl⟩ := result_bind_eq_ok hl
-        have hp := pop_owed_preserves_nd_now hlt hpop
+        have hp := pop_owed_preserves_nd_now hpop
         have hrec := ih a1 b sz k (by omega) (by omega) hl
         exact ⟨hrec.1.trans hp.1, hrec.2.1.trans hp.2.1, hrec.2.2.trans hp.2.2.1⟩
       | false =>
@@ -293,11 +282,7 @@ private theorem fail_due_arp_loop_preserves_nd_now_due :
     intro x y now i hi hm h
     rw [Link.fail_due_arp_loop.eq_1] at h
     obtain ⟨nlen, hnlen, h⟩ := result_bind_eq_ok h
-    have hnlen8 : nlen = 8#usize := by
-      unfold Link.neighbours_len at hnlen
-      simp only [array_as_ref_eq, Std.bind_ok, ok.injEq] at hnlen
-      subst hnlen; apply UScalar.eq_of_val_eq
-      simp [Slice.len, Array.val_to_slice, x.neighbours.property]
+    have hnlen8 : nlen = 8#usize := (Library.ok_inj ((neighbours_len_eq x).symm.trans hnlen)).symm
     subst hnlen8
     have hnot : ¬ (i < 8#usize) := by scalar_tac
     rw [ite_eq_right hnot, ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl⟩
@@ -305,11 +290,7 @@ private theorem fail_due_arp_loop_preserves_nd_now_due :
     intro x y now i hi hm h
     rw [Link.fail_due_arp_loop.eq_1] at h
     obtain ⟨nlen, hnlen, h⟩ := result_bind_eq_ok h
-    have hnlen8 : nlen = 8#usize := by
-      unfold Link.neighbours_len at hnlen
-      simp only [array_as_ref_eq, Std.bind_ok, ok.injEq] at hnlen
-      subst hnlen; apply UScalar.eq_of_val_eq
-      simp [Slice.len, Array.val_to_slice, x.neighbours.property]
+    have hnlen8 : nlen = 8#usize := (Library.ok_inj ((neighbours_len_eq x).symm.trans hnlen)).symm
     subst hnlen8
     have hlt : i < 8#usize := by scalar_tac
     rw [ite_eq_left hlt] at h
@@ -510,7 +491,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
               have hplnone := apply6_existing_slot_pure_post.none_slot
               rw [happa, ok.injEq] at hnt; subst hnt
               rw [(hplnone (by simp [LinkEffect.no_actions_eq]) rfl).1, Option.some.injEq] at hnb; subst hnb
-              exact ⟨by intro h; exact h0 (by simpa [nd.NO_NEIGHBOUR6] using h.symm), fun _ hnz' => by simp [nd.NO_NEIGHBOUR6] at hnz'⟩
+              exact ⟨by intro h; exact h0 (by simpa [LinkEffect.no_neighbour6_eq] using h.symm), fun _ hnz' => by simp [LinkEffect.no_neighbour6_eq] at hnz'⟩
             | false =>
               have haddr_ne : n.address ≠ addr := fun heq => by
                 have := (hpost pl.val (le_refl _) hpl8 n hn_get heq).1; rw [hfl] at this; cases this
@@ -542,7 +523,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                   rw [hn_get, Option.some.injEq] at hnb; subst hnb
                   exact ⟨haddr_ne, fun _ _ hbf => by rw [hfl] at hbf; cases hbf⟩
               | Delay =>
-                have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
+                have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [LinkEffect.delay_first_probe_time_ms_eq]
                 simp only [hrc, elapsed_spec, h5000, Std.bind_ok] at hnt
                 by_cases hel : n.since.val + 5000 ≤ x.now.val
                 · simp only [decide_eq_true hel, ↓reduceIte] at hnt
@@ -639,7 +620,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                     have hplnone := apply6_existing_slot_pure_post.none_slot
                     simp only [LinkEffect.no_actions_eq] at happa; rw [happa, ok.injEq] at hnt; subst hnt
                     rw [(hplnone (by simp [LinkEffect.no_actions_eq]) rfl).1, Option.some.injEq] at hnb; subst hnb
-                    exact ⟨by intro h; exact h0 (by simpa [nd.NO_NEIGHBOUR6] using h.symm), fun _ hnz' => by simp [nd.NO_NEIGHBOUR6] at hnz'⟩
+                    exact ⟨by intro h; exact h0 (by simpa [LinkEffect.no_neighbour6_eq] using h.symm), fun _ hnz' => by simp [LinkEffect.no_neighbour6_eq] at hnz'⟩
                 · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; subst hnt
                   rw [hn_get, Option.some.injEq] at hnb; subst hnb
                   exact ⟨haddr_ne, fun _ _ hbf => by rw [hfl] at hbf; cases hbf⟩

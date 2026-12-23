@@ -17,6 +17,7 @@ import LinkLayer.Lemmas.WakeProgress.NeighbourTimer
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Lemmas.WakeProgress.Timers
+import LinkLayer.Effect.Constants
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
 
@@ -504,8 +505,8 @@ theorem timers_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
       (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-        (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega))
-    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
+        (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega))
+    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
     rwa [this] at hr
   have hel_rs : elapsed s.now n3.nd.enabled_at 1001#u64 = ok (decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)) := by
     simpa using elapsed_spec s.now n3.nd.enabled_at 1001#u64

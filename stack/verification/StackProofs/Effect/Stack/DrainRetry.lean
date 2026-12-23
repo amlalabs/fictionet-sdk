@@ -1,4 +1,4 @@
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
 import LinkLayer.Lemmas.Nd.Core.Query.Routers
 
 /-! # The router report a pull retries

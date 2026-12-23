@@ -20,11 +20,11 @@ import LinkLayer.Lemmas.Nd.Core.Sending6
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -133,7 +133,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       unfold discovery.Link.neighbour_timer
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
   | Delay =>
-    have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
+    have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [LinkEffect.delay_first_probe_time_ms_eq]
     by_cases hel : n.since.val + 5000 ≤ s.now.val
     · have hel_t : elapsed s.now n.since nd.DELAY_FIRST_PROBE_TIME_MS = ok true := by
         rw [elapsed_spec, h5000, decide_eq_true hel]
@@ -232,9 +232,9 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           rw [hrc]
           first
             | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc
-                (by simpa [nd.MAX_MULTICAST_SOLICIT] using hlt3))
+                (by simpa [LinkEffect.max_multicast_solicit_eq] using hlt3))
             | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc
-                (by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3))
+                (by simpa [LinkEffect.max_unicast_solicit_eq] using hlt3))
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
         have np : q.nd.passesRouter c.resolutionOwedUp (ip6Of n.address) (.retransTimeout n.sent.val) = false := by
           apply _root_.Link.Calls.NdState.passesRouter_of_not_failed
@@ -321,9 +321,9 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           rw [hrc]
           first
             | exact (LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc
-                (by rw [hsent3, nd.MAX_MULTICAST_SOLICIT]; decide))).trans (by simp [LinkEffect.no_actions_eq])
+                (by rw [hsent3, LinkEffect.max_multicast_solicit_eq]; decide))).trans (by simp [LinkEffect.no_actions_eq])
             | exact (LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc
-                (by rw [hsent3, nd.MAX_UNICAST_SOLICIT]; decide))).trans (by simp [LinkEffect.no_actions_eq])
+                (by rw [hsent3, LinkEffect.max_unicast_solicit_eq]; decide))).trans (by simp [LinkEffect.no_actions_eq])
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
         let qNext :=
           if acts.queued = .Unreachable then apply6FailureQBase s q n.address m

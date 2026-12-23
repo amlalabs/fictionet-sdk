@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.Constants
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -176,7 +177,7 @@ private theorem lower_val (free earliest : U64) :
 
 private theorem heldUntil_val (n : Neighbour) :
     (heldUntil n).val = max (whenReady n.asked 1000) n.until.val := by
-  have retry : RETRY_MS.val = 1000 := by simp [RETRY_MS]
+  have retry : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
   have asked := whenReadyAt_val n.asked RETRY_MS
   rw [retry] at asked
   unfold heldUntil
@@ -208,7 +209,7 @@ private theorem freed_step (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (ea
   | Resolved =>
     refine ⟨_, .resolved read kept, fun n' hn' => ?_⟩
     rw [hget] at hn'; cases hn'
-    have retry : RETRY_MS.val = 1000 := by simp [RETRY_MS]
+    have retry : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
     rw [lower_val, whenReadyAt_val, retry]
     simp only [arpFreeAt, kept, reduceCtorEq, ↓reduceIte]
   | Unresolved =>
@@ -218,7 +219,7 @@ private theorem freed_step (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (ea
       change (UScalar.cast .U64 (core.num.U8.saturating_sub ARP_ATTEMPTS n.sent)).val = _
       have sub : (core.num.U8.saturating_sub ARP_ATTEMPTS n.sent).val = 3 - n.sent.val := by
         unfold core.num.U8.saturating_sub UScalar.saturating_sub
-        rw [show ARP_ATTEMPTS = 3#u8 by simp [ARP_ATTEMPTS]]
+        rw [LinkEffect.arp_attempts_eq]
         change max 0 (3 - n.sent.val) % 256 = _
         simp only [Nat.zero_le, max_eq_right]
         exact Nat.mod_eq_of_lt (by omega)
@@ -226,7 +227,7 @@ private theorem freed_step (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (ea
       simp only [UScalar.cast_val_eq, UScalarTy.numBits]
       simp only [UScalarTy.numBits] at limit
       rw [Nat.mod_eq_of_lt (by omega), sub]
-    have retryVal : RETRY_MS.val = 1000 := by simp [RETRY_MS]
+    have retryVal : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
     have multiply : (attemptsLeft n).val * RETRY_MS.val ≤ U64.max := by
       rw [attemptsVal, retryVal, u64_max_nat]
       omega

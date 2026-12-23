@@ -16,6 +16,8 @@ import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Sender
 import Library
 import LinkLayer.Inv.State.DeferredNowFresh
+import LinkLayer.Effect.Constants
+import LinkWire.Constants
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -51,7 +53,7 @@ theorem na_writable_dst_ok (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
   have hinv_wire : (_root_.Link.toWire ∘ _root_.Link.ofWire) = id := by
     funext x; cases x; rfl
   obtain ⟨r, hr, hrspec⟩ := LinkNdEncode.put_message_refines env out.header sl ip
-    (ip6Of_eq_ip6 _) (ip6Of_eq_ip6 _) (by simp [ip, env, fictionet_proto_link.ndp.HOP_LIMIT])
+    (ip6Of_eq_ip6 _) (ip6Of_eq_ip6 _) (by simp [ip, env, LinkWire.hop_limit_eq])
     (by simp [ip, env, ip6Of_toList, bytes16, List.map_map, hinv_wire])
     (by simp [ip, LinkNdChecksum.destination, env, _root_.Link.Nd.IpFields.pseudoDestination,
       ip6Of_toList, bytes16, List.map_map, hinv_wire])
@@ -611,7 +613,7 @@ theorem write_nd_ready_spec
               up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
       unfold discovery.Link.write_nd_ready
       rw [hdad, Std.bind_ok]
-      simp only [h1, ↓reduceIte, hns, Std.bind_ok, nd_cache_len_spec]
+      simp only [h1, ↓reduceIte, hns, Std.bind_ok, LinkLayerNdCore.cache_len_eq]
       simp only [h2, ↓reduceIte]
       rw [hemit, Std.bind_ok]
       rfl
@@ -629,7 +631,7 @@ theorem write_nd_ready_spec
                 up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
         unfold discovery.Link.write_nd_ready
         rw [hdad, Std.bind_ok]
-        simp only [h1, ↓reduceIte, hns, Std.bind_ok, nd_cache_len_spec]
+        simp only [h1, ↓reduceIte, hns, Std.bind_ok, LinkLayerNdCore.cache_len_eq]
         simp only [h2, ↓reduceIte, hrs, hrs_val, Std.bind_ok]
         rw [hemit, Std.bind_ok]
         rfl
@@ -720,7 +722,7 @@ theorem wrap_v6_eth_spec
   have hnow := header_v6_post.now
   rw [hhdr, ok.injEq] at ho; subst ho
   obtain ⟨rfl, hrq_mtu, -, -, ⟨toMac, hdst⟩, -⟩ := hnow _ rfl
-  have h14 : HEADER.val = 14 := by simp [HEADER]
+  have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
   have hout_ge14 : 14 ≤ out.length := by
     change HEADER.val ≤ out.length at hout_ge; omega
   have hout_sub : out.length - 14 = rq.bytes.val := by

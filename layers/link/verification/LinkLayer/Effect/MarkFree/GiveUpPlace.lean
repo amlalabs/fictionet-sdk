@@ -1,6 +1,6 @@
 import LinkLayer.Effect.MarkFree.Base
 import LinkLayer.Effect.MarkFree.UpCapacity
-import LinkLayer.Effect.MarkFree.QueueUp
+import LinkLayer.Effect.QueueUp
 
 /-! # `discovery.Link.give_up_place` reads no deferral mark
 

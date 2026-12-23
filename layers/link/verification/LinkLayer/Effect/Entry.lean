@@ -1,6 +1,6 @@
 import LinkLayer.Effect.Discovery.ArpKeptRx
 import LinkLayer.Effect.Prepare
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Top.Deps.Now
@@ -258,47 +258,31 @@ theorem unsent_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLi
 theorem pull_owed_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
     (coh : P s) (h : Link.pull_owed Mem s now = ok (p, s')) : P s' := by
-  unfold Link.pull_owed at h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have coh1 := K.unch coh (advance_arp_unchanged hs1)
-  obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-  have coh2 : P s2 := by
-    split at hs2
-    · exact K.unch coh1 (timers_arp_unchanged hs2)
-    · rw [ok.injEq] at hs2; rw [← hs2]; exact coh1
-  obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-  have coh3 : P s3 := by
-    split at hs3
-    · exact K.failDueArp coh2 hs3
-    · rw [ok.injEq] at hs3; rw [← hs3]; exact coh2
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh3
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨item, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨start, -, h⟩ := bind_ok_elim h
-    obtain ⟨used, -, h⟩ := bind_ok_elim h
-    obtain ⟨s4, retry, h⟩ := bind_ok_elim h
-    have kept := LinkEffect.retryAfterPop_fields Mem (before := s3)
-      (popped := { s3 with owed_up_start := start, owed_up_len := used }) rfl retry
-    have coh4 : P s4 := K.unch coh3 (by rw [kept]; exact ⟨rfl, rfl, rfl⟩)
-    cases item with
-    | Address _ | Parameters _ =>
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh4
-    | Unreachable _ | Unreachable4 _ =>
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh4
+  have passed {timed swept : ArrayLink} (passes : LinkEffect.Swept Mem s now timed swept) : P swept := by
+    have coh1 := K.unch coh (advance_arp_unchanged (LinkEffect.advance_eq Mem s now))
+    have coh2 : P timed := by
+      have timers := passes.timers
+      split at timers
+      · exact K.unch coh1 (timers_arp_unchanged timers)
+      · rw [← Library.ok_inj timers]; exact coh1
+    have arp := passes.arp
+    split at arp
+    · exact K.failDueArp coh2 arp
+    · rw [← Library.ok_inj arp]; exact coh2
+  cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp h with
+  | nothing passes => exact passed passes
+  | up passes _ _ _ _ _ retry =>
+    have kept := LinkEffect.retryAfterPop_fields Mem (by rfl) retry
+    exact K.unch (passed passes) (by rw [kept]; exact ⟨rfl, rfl, rfl⟩)
 
 theorem pull_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
     (coh : P s)
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       Mem s now = ok (p, s')) : P s' := by
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh
-  · exact pull_owed_preserves K coh h
+  by_cases quiet : LinkEffect.Quiet s now
+  · rw [LinkEffect.pull_quiet Mem quiet, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh
+  · rw [LinkEffect.pull_busy Mem quiet] at h; exact pull_owed_preserves K coh h
 
 theorem arp_frame_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink} {p : Slice U8}
     (coh : P s) (h : Link.arp_frame Mem s p = ok s') : P s' := by

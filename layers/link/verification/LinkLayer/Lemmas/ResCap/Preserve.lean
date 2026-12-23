@@ -13,7 +13,7 @@ import LinkLayer.Lemmas.Arp.Request
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.ResCap.Nd
-import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Constants
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Discovery.RouterAdvertised
 import LinkLayer.Effect.Nd.SampleFrom
@@ -397,7 +397,7 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
                 exact resCapInv_frame hr_d rfl (set_dest_cache hsd) (le_refl _)
               · rw [ok.injEq] at hsa; subst hsa; exact resCapInv_frame hr_d rfl rfl (le_refl _)
             obtain ⟨pl, hpl, hw6⟩ := result_bind_eq_ok hw6
-            rw [cache_len_ok, Std.bind_ok] at hw6
+            rw [cache_len_eq, Std.bind_ok] at hw6
             split_ifs at hw6
             · rw [ok.injEq] at hw6; subst hw6; exact hra.1
             · simp only [array_as_ref_eq, Std.bind_ok] at hw6

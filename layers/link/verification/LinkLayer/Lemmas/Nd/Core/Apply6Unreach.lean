@@ -1,4 +1,6 @@
 import LinkLayer.Lemmas.Nd.Core.DropOwed
+import LinkLayer.Effect.Constants
+import LinkWire.Constants
 
 /-! # `apply6` when address resolution fails (RFC 4861 section 7.3.3)
 
@@ -94,7 +96,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   have hsol_nil : ((readActions { routers := .Keep, solicit := .Nothing, queued := .Unreachable }).filter
       fun x => x == .multicastNs || x == .unicastNs) = [] := by rw [readActions_filter_solicit]; rfl
   have haddr_ne_all : n.address ≠ nd.ALL_NODES := by
-    intro heq; apply hn_nm; rw [heq]; simp [nd.ALL_NODES, fictionet_proto_link.ndp.ALL_NODES]
+    intro heq; apply hn_nm; rw [heq]; simp [LinkEffect.all_nodes_eq, LinkWire.all_nodes_eq]
   have hqb_cache : ∀ a, q_base.nd.cache a = if a = ip6Of n.address then none else q.nd.cache a := by
     intro a; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   have hqb_since : ∀ a, a ≠ ip6Of n.address → q_base.nd.since a = q.nd.since a := by

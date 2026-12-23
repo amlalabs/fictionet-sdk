@@ -1,4 +1,5 @@
 import LinkLayer.Step.DisabledV6Eth.Arrive
+import LinkLayer.Effect.Constants
 
 
 /-! # Disabled Ethernet proof: Prepare -/
@@ -67,7 +68,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     · exact .empty hpos
   have hsettle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 :=
     { advance := hadv, timers := .early hnot_due, prune := hpr }
-  have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
+  have h60 : MIN_FRAME.val = 60 := by simp [LinkEffect.min_frame_eq]
   by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
   · -- The layer below deferred a frame at the link's time: nothing is offered.
     have hprep : linkLayer.prepare s now = ok (none, s1) :=

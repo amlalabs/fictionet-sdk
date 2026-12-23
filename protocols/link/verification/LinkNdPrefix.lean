@@ -3,6 +3,7 @@ import FictionetProtoLink.Groups.ndp_received_option
 import Library
 import LinkNdPrefixFacts
 import FictionetProtoLink.Groups.ndp_delivered
+import LinkWire.Constants
 
 open Aeneas Aeneas.Std Result fictionet_proto_link
 
@@ -80,6 +81,6 @@ theorem malformed_prefix_rejected (info : ndp.PrefixInformation)
   have large : info.prefix_len > 128#u8 := by scalar_tac
   simp [ndp.received_option, large, LinkNdOptions.uses_option_spec,
     LinkNdOptions.headerKind, Link.Nd.Kind.usesWithNonce, Link.Nd.Kind.uses, Link.Nd.optPrefixInfo,
-    ndp.option.PREFIX_INFORMATION]
+    LinkWire.option_prefix_information_eq]
 
 end LinkNdPrefix

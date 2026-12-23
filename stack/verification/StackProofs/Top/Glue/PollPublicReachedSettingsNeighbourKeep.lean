@@ -3,6 +3,7 @@ import CoreProofs.Lemmas.Loop.Admissible
 import LinkLayer.Lemmas.Arp.Hint.Entry
 import LinkLayer.Lemmas.Arp.Hint.Broadcasts
 import LinkLayer.Lemmas.Arp.Hint.Header
+import LinkLayer.Top.Constants
 
 /-! # Every step of the Link layer keeps the ARP table ready
 
@@ -324,7 +325,7 @@ theorem set_ipv4_broadcasts {a b : ArrayLink} {broadcasts : Slice U32} (ready : 
       obtain ⟨rfl, rfl⟩ := asMut
       obtain ⟨inside, written⟩ := LinkLayerResCap.slice_update_ok_bounds cur.neighbours at_ _ sUpd write
       rw [nb_len_8] at inside
-      exact apart.written inside written fun some_ => absurd no_neighbour_kept some_
+      exact apart.written inside written fun some_ => absurd LinkConstants.no_neighbour_kept some_
   obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect Mem a broadcasts b).mp ran
   have looped := loop run.loopRun (Distinct.same (l := a) ready.distinct rfl)
   have trimmed := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp run.trimCall

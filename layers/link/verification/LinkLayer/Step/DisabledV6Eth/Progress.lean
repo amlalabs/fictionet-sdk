@@ -1,4 +1,5 @@
 import LinkLayer.Step.DisabledV6Eth.Prepare
+import LinkLayer.Effect.Constants
 
 
 /-! # Disabled Ethernet proof: Progress -/
@@ -45,12 +46,10 @@ theorem disabled_progress {c : _root_.Link.Calls.Config} (deps : TopDeps (shadow
     obtain ⟨q, -, -, inv⟩ := hrel
     obtain ⟨hpull_sh, -⟩ := pull_shadow_comm inv now .Nothing s' hpull
     change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem (shadowLink s) now = _ at hpull_sh
-    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull_sh
-    by_cases hfast : ((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due) &&
-        (now < (shadowLink s).arp_due)
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hfast), ok.injEq, Prod.mk.injEq] at hpull_sh
+    by_cases hfast : LinkEffect.Quiet (shadowLink s) now
+    · rw [LinkEffect.pull_quiet Mem hfast, ok.injEq, Prod.mk.injEq] at hpull_sh
       obtain ⟨-, heq⟩ := hpull_sh; dsimp only; rw [heq]
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)] at hpull_sh
+    · rw [LinkEffect.pull_busy Mem hfast] at hpull_sh
       obtain ⟨p, s1, _, _, post⟩ := pull_owed_spec deps inv.shadow inv.solicit_inv now
       rw [post.run, ok.injEq, Prod.mk.injEq] at hpull_sh
       obtain ⟨rfl, rfl⟩ := hpull_sh
@@ -271,8 +270,8 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
       refine ⟨by rw [hf.ndEq, hw.linkMtuEq], hf.dueEq, hf.nowEq, by rw [hf.ndEq, hw.ownLenEq],
         by rw [hf.ndEq, hw.enabledEq], hf.owedLenEq, ?_, ?_, by rw [hf.ndEq, hw.routerToldEq],
         by rw [hf.ndEq, hw.routerNextEq]⟩
-      · intro nb hnb; rw [hcv] at hnb; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hnb; simp [nd.NO_NEIGHBOUR6]
-      · intro r hr; rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [nd.NO_ROUTER6]
+      · intro nb hnb; rw [hcv] at hnb; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hnb; simp [LinkEffect.no_neighbour6_eq]
+      · intro r hr; rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [LinkEffect.no_router6_eq]
   let c := _root_.Link.Calls.linkLayerConfig address sources.nd false
       nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
       nd.REACHABLE_TIME_MS routerPlaces deviceMtu

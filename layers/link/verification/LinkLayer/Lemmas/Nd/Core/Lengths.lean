@@ -70,20 +70,6 @@ theorem array_set_val {α : Type} {n : Usize} (a : Std.Array α n) (i : Usize) (
     (a.set i v).val = a.val.set i.val v := by
   simp [Std.Array.set]
 
-theorem cache_len_eq (n : ArrayNd) :
-    nd.Nd.cache_len Mem n = ok 8#usize := by
-  unfold nd.Nd.cache_len
-  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-  apply UScalar.eq_of_val_eq
-  simp [Slice.len, Array.val_to_slice]
-
-theorem routers_len_eq (n : ArrayNd) :
-    nd.Nd.routers_len Mem n = ok 2#usize := by
-  unfold nd.Nd.routers_len
-  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-  apply UScalar.eq_of_val_eq
-  simp [Slice.len, Array.val_to_slice]
-
 /-- Silent step predicate at time `t` (no below/above/up/down I/O). -/
 abbrev SilentAt := LinkLayerState.LinkSilentAt
 

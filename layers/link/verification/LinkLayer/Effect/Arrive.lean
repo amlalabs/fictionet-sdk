@@ -1,6 +1,7 @@
 import FictionetLayerLink
 import Library
 import LinkLayer.Effect.LongestFrame
+import LinkLayer.Effect.Ipv6Disabled
 
 /-! # `Link::arrive` (the `Takes` impl), the one place proofs read it
 
@@ -163,7 +164,7 @@ theorem arrive_ip_eq
   dsimp only
   simp only [Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
   rw [ite_eq_right hfits]
-  unfold Link.ipv6_disabled
+  rw [ipv6_disabled_eq]
   simp only [Std.bind_ok]
 
 /-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
@@ -307,7 +308,7 @@ theorem arrive_to_run
       obtain rfl := Result.ok_injective h
       exact .overLimitIp htime hmed hover
     · rw [ite_eq_right hover] at h
-      unfold Link.ipv6_disabled at h
+      rw [ipv6_disabled_eq] at h
       simp only [Std.bind_ok] at h
       obtain ⟨a, ha, h⟩ := Library.bind_ok_inv h
       obtain rfl := Result.ok_injective h

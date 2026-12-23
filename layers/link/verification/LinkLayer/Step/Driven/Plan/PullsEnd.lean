@@ -5,7 +5,8 @@ import LinkLayer.Lemmas.Nd.Core.NeighbourTimerSpec
 import LinkLayer.Lemmas.WakeProgress.Timers
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Query.Routers
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
+import LinkLayer.Effect.Constants
 
 /-! # The notices a link hands up at one time come to an end
 
@@ -219,7 +220,7 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
         · rw [post.now_eq]; exact nondue nb (by rw [← same]; exact get) hnz hf
         · rw [cleared, Option.some.injEq] at get
           subst get
-          exact absurd (by simp [nd.NO_NEIGHBOUR6]) hnz
+          exact absurd (by simp [LinkEffect.no_neighbour6_eq]) hnz
       exact ⟨post.now_eq, post.neighbours_eq, post.arp_due_eq,
         by rw [post.own_len_eq]; exact inv1.own_len_le,
         LinkLayerWakeProgress.timers_preserves_resolution_capacity inv1 d h2 cap1,

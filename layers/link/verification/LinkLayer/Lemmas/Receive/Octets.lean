@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.Options
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Constants
 
 /-! # Link layer receive: Ethernet framing, `ndwire.envelope`, and `ndwire.read`
 
@@ -286,7 +287,7 @@ theorem be128_spec (b : Slice U8) (at' : Usize) (hbound : at'.val + 16 ≤ b.val
 theorem passed_spec (next : U8) :
     ndwire.passed next = ok ((next == 0#u8) || (next == 60#u8) || (next == 43#u8)) := by
   unfold ndwire.passed
-  simp only [ndwire.HOP_BY_HOP, ndwire.DESTINATION, ndwire.ROUTING]
+  simp only [LinkEffect.hop_by_hop_eq, LinkEffect.destination_eq, LinkEffect.routing_eq]
   by_cases h0 : next = 0#u8 <;> by_cases h60 : next = 60#u8 <;> by_cases h43 : next = 43#u8 <;>
     simp [h0, h60, h43]
 
@@ -369,7 +370,7 @@ theorem skip_spec (p : Slice U8) (end' : Usize) (next : U8) (at' : Usize)
             (wireSlice p a.val end'.val) hdrs 0 none))) := by
   have hp_len := p.property
   unfold ndwire.skip
-  simp only [ndwire.HOP_BY_HOP, ndwire.IPV6_HEADER, ndwire.NO_NEXT, ndwire.ROUTING]
+  simp only [LinkEffect.hop_by_hop_eq, LinkEffect.ipv6_header_eq, ndwire.NO_NEXT, LinkEffect.routing_eq]
   by_cases hhop : next = 0#u8 ∧ at' ≠ 40#usize
   · have h1 : (decide (next = 0#u8) && (at' != 40#usize)) = true := by simp [hhop.1, hhop.2]
     rw [ite_eq_left_of_eq_true _ _ (eq_true h1)]

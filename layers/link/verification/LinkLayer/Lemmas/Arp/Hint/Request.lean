@@ -29,7 +29,7 @@ attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 theorem owe_up_preserves_coherent {s s' : ArrayLink} {item : OwedUp} {b : Bool}
     (coh : LinkCoherent s) (h : Link.owe_up Mem s item = ok (b, s')) :
     LinkCoherent s' :=
-  coh.of_unchanged (queue_up_arp_unchanged h)
+  coh.of_unchanged (queue_up_arp_unchanged ((LinkEffect.owe_up_run Mem).mp h))
 
 /-- `Link::fail_due_arp` preserves `LinkCoherent`: it only clears `Unresolved`
 slots (which lie below `neighbours_used` and cannot match a live `Resolved`

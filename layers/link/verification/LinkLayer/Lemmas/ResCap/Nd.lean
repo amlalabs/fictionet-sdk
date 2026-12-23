@@ -7,11 +7,11 @@ import LinkLayer.Lemmas.Nd.Bridge.Base.TimersLoop2
 import LinkLayer.Lemmas.Nd.Wire.Header
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Constants
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations -/
 
@@ -100,7 +100,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
   cases after with
   | none =>
     dsimp only at h
-    rw [cache_len_ok, Std.bind_ok] at h
+    rw [cache_len_eq, Std.bind_ok] at h
     by_cases hlt : pl < 8#usize
     · rw [ite_eq_left hlt] at h
       simp only [array_as_ref_eq, Std.bind_ok] at h
@@ -120,12 +120,12 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
         noteArp.trans arpAfterRouter,
         by change s2.owed_len.val ≤ s.owed_len.val; rw [noteOwedLen, owedLenAfterRouter]⟩
       apply hr1.1.replace_nd (after := { s2 with nd := { s2.nd with cache := arrayMutBack s2.nd.cache sl2 } }) hread noteArp hc_val'
-      rw [noteUpLen]; simp [isPendingNd, nd.NO_NEIGHBOUR6]
+      rw [noteUpLen]; simp [isPendingNd, LinkEffect.no_neighbour6_eq]
     · rw [ite_eq_right hlt, ok.injEq] at h; subst h
       exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
   | some en =>
     dsimp only at h
-    rw [cache_len_ok, Std.bind_ok] at h
+    rw [cache_len_eq, Std.bind_ok] at h
     by_cases hpl8 : pl = 8#usize
     · rw [ite_eq_left hpl8] at h
       obtain ⟨claim, -, h⟩ := result_bind_eq_ok h
@@ -453,7 +453,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     intro m; induction m with
     | zero =>
       intro x y k hk hm hrx hl
-      rw [discovery.Link.timers_loop1.eq_1, cache_len_ok, Std.bind_ok,
+      rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
         ite_eq_right (show ¬ (k < 8#usize) by scalar_tac), ok.injEq] at hl
       simp only [Prod.mk.injEq] at hl
       rcases hl with ⟨_, _, _, _, _, _, _, _, _, hnb, _, _, _, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _, _⟩
@@ -462,7 +462,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     | succ m ih =>
       intro x y k hk hm hrx hl
       have hlt : k < 8#usize := by scalar_tac
-      rw [discovery.Link.timers_loop1.eq_1, cache_len_ok, Std.bind_ok, ite_eq_left hlt] at hl
+      rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left hlt] at hl
       simp only [array_as_ref_eq, Std.bind_ok] at hl
       obtain ⟨n, hn, hl⟩ := result_bind_eq_ok hl
       obtain ⟨hk8, hread_n⟩ := slice_index_ok_bounds x.nd.cache k n hn
@@ -508,7 +508,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     intro m; induction m with
     | zero =>
       intro x y k hk hm cap run
-      rw [discovery.Link.timers_loop2.eq_1, routers_len_ok, Std.bind_ok,
+      rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok,
         ite_eq_right (show ¬ (k < 2#usize) by scalar_tac), ok.injEq] at run
       simp only [LinkLayerNdBridge.timerLinkFields, Prod.mk.injEq] at run
       rcases run with ⟨_, _, _, _, _, _, _, _, _, arp, _, _, _, _, _, ndEq, _, _, _, _, _, owed, upward, _, _, _, _⟩
@@ -516,7 +516,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     | succ m ih =>
       intro x y k hk hm cap run
       have inside : k < 2#usize := by scalar_tac
-      rw [discovery.Link.timers_loop2.eq_1, routers_len_ok, Std.bind_ok, ite_eq_left inside] at run
+      rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok, ite_eq_left inside] at run
       obtain ⟨_, -, run⟩ := result_bind_eq_ok run
       obtain ⟨_, -, run⟩ := result_bind_eq_ok run
       obtain ⟨_, -, run⟩ := result_bind_eq_ok run
@@ -594,7 +594,7 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
   split_ifs at h
   · rw [ok.injEq] at h; subst h; exact ⟨hr, le_refl _⟩
   · obtain ⟨pl, -, h⟩ := result_bind_eq_ok h
-    rw [cache_len_ok, Std.bind_ok] at h
+    rw [cache_len_eq, Std.bind_ok] at h
     split_ifs at h
     · simp only [array_as_ref_eq, Std.bind_ok] at h
       obtain ⟨en, hen, h⟩ := result_bind_eq_ok h
@@ -617,7 +617,7 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
           let s2 : ArrayLink := { s1 with nd := { s1.nd with cache := arrayMutBack s1.nd.cache sl2 } }
           have hc_val' : s2.nd.cache.val = s.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by
             change (arrayMutBack s1.nd.cache sl2).val = _; rw [hc_val, noteCache]
-          have hr2 : ResCapInv s2 := ⟨hr.1.replace_nd hread noteArp hc_val' (by rw [noteUpLen]; simp [isPendingNd, nd.NO_NEIGHBOUR6]),
+          have hr2 : ResCapInv s2 := ⟨hr.1.replace_nd hread noteArp hc_val' (by rw [noteUpLen]; simp [isPendingNd, LinkEffect.no_neighbour6_eq]),
             cacheNodup_set_zero hr.2.1 hc_val', by
               change s1.upward_notices.val ≤ 16
               rw [note_ns_evicted_spec, ok.injEq] at hne; rw [← hne]; exact hr.2.2⟩
@@ -635,7 +635,7 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
                 conv_lhs => rw [hparts, List.set_append, htake, ite_eq_right (Nat.lt_irrefl _), Nat.sub_self, List.set_cons_zero]
               rw [hupd]; conv_rhs => rw [hparts]
               simp only [List.countP_append, List.countP_cons]
-              have hzero : isPendingNd nd.NO_NEIGHBOUR6 = false := by simp [isPendingNd, nd.NO_NEIGHBOUR6]
+              have hzero : isPendingNd nd.NO_NEIGHBOUR6 = false := by simp [isPendingNd, LinkEffect.no_neighbour6_eq]
               rw [hzero]
               cases hpe : isPendingNd en <;> simp
             have hnb2 : pendingArpCount s2 = pendingArpCount s := by unfold pendingArpCount; exact congrArg (fun x => x.val.countP isPendingArp) noteArp
@@ -645,7 +645,7 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
           obtain ⟨_, -, h⟩ := result_bind_eq_ok h
           obtain ⟨_, -, h⟩ := result_bind_eq_ok h
           obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          rw [cache_len_ok, Std.bind_ok] at h
+          rw [cache_len_eq, Std.bind_ok] at h
           split at h
           · rw [ok.injEq] at h; subst h; exact ⟨hr2, by change s1.owed_len.val ≤ _; rw [noteOwedLen]⟩
           · obtain ⟨_, -, h⟩ := result_bind_eq_ok h

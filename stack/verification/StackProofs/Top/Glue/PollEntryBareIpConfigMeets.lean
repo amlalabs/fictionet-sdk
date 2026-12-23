@@ -1,9 +1,8 @@
 import StackProofs.Top.Glue.PollEntryBareIpConfigRel
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Header
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
 import LinkLayer.Effect.Unblocked
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Lemmas.Nd.Wire.Octets

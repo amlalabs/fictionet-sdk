@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -280,10 +281,10 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         have hrs : s'.nd.routers = r_arr := by rw [hnd_eq]
         rw [hrs, hr_arr_val] at hr1 hr2
         by_cases hi0 : i = at0.val
-        · subst hi0; rw [List.getElem?_set_self (by omega)] at hr1; cases hr1; simp [nd.NO_ROUTER6] at h1nz
+        · subst hi0; rw [List.getElem?_set_self (by omega)] at hr1; cases hr1; simp [LinkEffect.no_router6_eq] at h1nz
         · rw [List.getElem?_set_ne (Ne.symm hi0)] at hr1
           by_cases hj0 : j = at0.val
-          · subst hj0; rw [List.getElem?_set_self (by omega)] at hr2; cases hr2; simp [nd.NO_ROUTER6] at h2nz
+          · subst hj0; rw [List.getElem?_set_self (by omega)] at hr2; cases hr2; simp [LinkEffect.no_router6_eq] at h2nz
           · rw [List.getElem?_set_ne (Ne.symm hj0)] at hr2
             exact inv.routers_nodup i j hi hj hij r1 r2 hr1 hr2 h1nz h2nz
       have hrouters_eq' : ∀ a, (if a = ip6Of router then none else q.nd.routers a) =
@@ -294,15 +295,15 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         rw [hrs, hr_arr_val]
         rw [find?_set_key nd.Router6.address s.nd.routers.val at0.val nd.NO_ROUTER6 (by omega)
           (fun i j hi hj hij x y hx hy h1 h2 => inv.routers_nodup i j (by omega) (by omega) hij x y hx hy h1 h2)
-          (fun h => by simp [nd.NO_ROUTER6] at h) a]
+          (fun h => by simp [LinkEffect.no_router6_eq] at h) a]
         have hr0_el : s.nd.routers.val[at0.val]'(by omega) = r0 := by
           have h := List.getElem?_eq_getElem (by omega : at0.val < s.nd.routers.val.length)
           rw [hr0] at h; exact Option.some.inj h.symm
         rw [hr0_el, hr0_eq]
         by_cases ha : a = ip6Of router
-        · subst ha; simp [nd.NO_ROUTER6, hrouter_nz]
+        · subst ha; simp [LinkEffect.no_router6_eq, hrouter_nz]
         · have hne : ip6Of router ≠ a := fun e => ha e.symm
-          simp [nd.NO_ROUTER6, ha, hne, inv.routers_eq]
+          simp [LinkEffect.no_router6_eq, ha, hne, inv.routers_eq]
       have hrouters_f' : ∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 →
           r.since.val ≤ s.now.val ∧ r.until.val = activeAt (r.since.val + r.lifetime_ms.val) := by
         intro r hr hnz
@@ -311,7 +312,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
         have hj2 : j < s.nd.routers.val.length := by simpa using hj
         by_cases hja : j = at0.val
-        · subst hja; rw [List.getElem_set_self] at hnz; simp [nd.NO_ROUTER6] at hnz
+        · subst hja; rw [List.getElem_set_self] at hnz; simp [LinkEffect.no_router6_eq] at hnz
         · rw [List.getElem_set_ne (Ne.symm hja)] at hnz ⊢
           exact inv.routers_fields _ (List.getElem_mem hj2) hnz
       have hdests_nodup' : ∀ i j, i < 8 → j < 8 → i ≠ j →
@@ -329,9 +330,9 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           | some x2 =>
             rw [h2] at hd2; simp only [Option.map_some, Option.some.injEq] at hd2
             split_ifs at hd1 with hh1
-            · subst hd1; simp [nd.NO_DEST6] at h1nz
+            · subst hd1; simp [LinkEffect.no_dest6_eq] at h1nz
             · split_ifs at hd2 with hh2
-              · subst hd2; simp [nd.NO_DEST6] at h2nz
+              · subst hd2; simp [LinkEffect.no_dest6_eq] at h2nz
               · subst hd1; subst hd2; exact inv.dests_nodup i j hi hj hij x1 x2 h1 h2 h1nz h2nz
       have hdests_nm' : ∀ d ∈ s'.nd.dests.val, d.destination ≠ 0#u128 →
           d.destination.val / 2 ^ 120 ≠ 0xff ∧ d.hop ≠ 0#u128 ∧ d.hop.val / 2 ^ 120 ≠ 0xff := by
@@ -340,7 +341,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         rw [hds, hn1_dmap] at hd
         obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hd
         split_ifs at hnz ⊢ with hh
-        · simp [nd.NO_DEST6] at hnz
+        · simp [LinkEffect.no_dest6_eq] at hnz
         · exact inv.dests_nonmcast x hx hnz
       have hdests_eq' : ∀ a,
           (if (q.nd.routers (ip6Of router)).isSome then q.nd.dest.dropRouter (ip6Of router) else q.nd.dest) a =
@@ -394,7 +395,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
               obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
               have hj2 : j < s.nd.routers.val.length := by simpa using hj
               by_cases hja : j = at0.val
-              · subst hja; rw [List.getElem_set_self] at hnz; simp [nd.NO_ROUTER6] at hnz
+              · subst hja; rw [List.getElem_set_self] at hnz; simp [LinkEffect.no_router6_eq] at hnz
               · rw [List.getElem_set_ne (Ne.symm hja)] at hnz ⊢
                 exact h4 _ (List.getElem_mem hj2) hnz))
       refine ⟨notified, false, hrl_exec, ?_, ⟨by simp, fun h => (hnot_full h).elim⟩, ?_⟩

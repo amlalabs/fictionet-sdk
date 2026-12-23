@@ -1,4 +1,4 @@
-import LinkLayer.Effect.PullNothing
+import LinkLayer.Effect.Pull
 import LinkLayer.Lemmas.NoHangs.PullBurst
 
 /-! # A pull that finds nothing keeps the deferral mark

@@ -1,4 +1,5 @@
 import LinkLayer.Lemmas.StationSend.Lookup
+import LinkLayer.Effect.Constants
 
 /-! # IPv4 broadcast, destination lookup, and Ethernet send wrapping -/
 
@@ -312,7 +313,7 @@ theorem macOf_toList (x : Std.Array U8 6#usize) : (macOf x).toList = x.val.map L
 theorem header_bytes (dst src : Link.Eth.Mac) (d : Link.Bytes) :
     Link.Eth.header ⟨dst, src, none, .typed Link.Eth.etherTypeIPv4 d⟩ =
       dst.toList ++ src.toList ++ (core.num.U16.to_be_bytes IPV4).val.map Link.ofWire := by
-  have e : (IPV4 : U16).val = Link.Eth.etherTypeIPv4 := by simp [IPV4, Link.Eth.etherTypeIPv4]
+  have e : (IPV4 : U16).val = Link.Eth.etherTypeIPv4 := by simp [LinkEffect.ipv4_eq, Link.Eth.etherTypeIPv4]
   simp only [Link.Eth.header, Link.Eth.Client.lengthType, List.append_nil, Link.u16, to_be16, e]
 
 section Memory
@@ -613,8 +614,8 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
       rw [hv, Std.bind_ok, en', Std.bind_ok, Std.bind_ok]
       exact ⟨{ s with neighbour_hint := { «at» := slot, address := n'.address, link := n'.link, «until» := n'.until } },
         rfl, rfl⟩
-  have h14 : (HEADER : Usize).val = 14 := by simp [HEADER]
-  have h60 : (MIN_FRAME : Usize).val = 60 := by simp [MIN_FRAME]
+  have h14 : (HEADER : Usize).val = 14 := by simp [LinkEffect.header_eq]
+  have h60 : (MIN_FRAME : Usize).val = 60 := by simp [LinkEffect.min_frame_eq]
   simp only [LinkEffect.resolvedHeader, h14, h60] at room ⊢
   obtain ⟨out', ew, hw'⟩ := ok_of_spec (write_header_spec out x s.address IPV4 room)
   have hx6 : x.val.length = 6 := x.property
@@ -647,7 +648,7 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
         refine ⟨hb, ?_⟩
         apply Vector.toList_inj.mp
         rw [macOf_toList]
-        simp [BROADCAST, Array.repeat, Link.Eth.broadcast]
+        simp [LinkEffect.broadcast_eq, Array.repeat, Link.Eth.broadcast]
         rfl
       · right; right
         refine ⟨Link.ofWire x0, Link.ofWire x1, Link.ofWire x2, Link.ofWire x3, by simp [hx], ?_, ?_⟩
@@ -754,8 +755,8 @@ theorem wrap_sends_up_to (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
       rw [hv, Std.bind_ok, en', Std.bind_ok, Std.bind_ok]
       exact ⟨{ s with neighbour_hint := { «at» := slot, address := n'.address, link := n'.link, «until» := n'.until } },
         rfl, rfl⟩
-  have h14 : (HEADER : Usize).val = 14 := by simp [HEADER]
-  have h60 : (MIN_FRAME : Usize).val = 60 := by simp [MIN_FRAME]
+  have h14 : (HEADER : Usize).val = 14 := by simp [LinkEffect.header_eq]
+  have h60 : (MIN_FRAME : Usize).val = 60 := by simp [LinkEffect.min_frame_eq]
   simp only [LinkEffect.resolvedHeader, h14, h60] at room ⊢
   obtain ⟨out', ew, hw'⟩ := ok_of_spec (write_header_spec out x s.address IPV4 room)
   have hx6 : x.val.length = 6 := x.property
@@ -788,7 +789,7 @@ theorem wrap_sends_up_to (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
         refine ⟨hb, ?_⟩
         apply Vector.toList_inj.mp
         rw [macOf_toList]
-        simp [BROADCAST, Array.repeat, Link.Eth.broadcast]
+        simp [LinkEffect.broadcast_eq, Array.repeat, Link.Eth.broadcast]
         rfl
       · right; right
         refine ⟨Link.ofWire x0, Link.ofWire x1, Link.ofWire x2, Link.ofWire x3, by simp [hx], ?_, ?_⟩

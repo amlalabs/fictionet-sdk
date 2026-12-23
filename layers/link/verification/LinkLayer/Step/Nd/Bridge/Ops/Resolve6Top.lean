@@ -2,6 +2,7 @@ import LinkLayer.Lemmas.Nd.Bridge.Results
 import LinkLayer.Step.Nd.Bridge.Ops.Resolve6Loop0
 import LinkLayer.Step.Nd.Bridge.Ops.Resolve6Quiet
 import LinkLayer.Step.Nd.Bridge.Ops.Resolve6Stale
+import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -96,12 +97,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
               rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
             have hres_u := hres
-            have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-              unfold Link.ipv6_disabled
-              have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-              have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-                intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-              simp [this]
+            have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+              LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
             unfold discovery.Link.resolve6 at hres_u
             simp only [hdis_f, Std.bind_ok, Bool.false_or, (is_multicast_spec addr).1, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
             have hphase1 : ∃ s1 q1,

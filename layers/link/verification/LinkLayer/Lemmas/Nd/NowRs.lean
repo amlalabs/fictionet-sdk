@@ -1,8 +1,13 @@
+import LinkLayer.Effect.Discovery.PassRouter
+import LinkLayer.Effect.Discovery.RemoveRouter
+import LinkLayer.Effect.Discovery.RoutersChanged
 import FictionetLayerLink
 import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Nd.Core.Results
+import LinkLayer.Effect.OweUp
+import LinkLayer.Effect.PopOwed
 
 /-! # Calls that keep the link's clock and its Router Solicitation fields
 
@@ -146,31 +151,17 @@ theorem result_admissible_ok {α : Type} (P : α → Prop) :
 
 theorem queue_up_now_rs {s s' : ArrayLink} {item : OwedUp} {limit : Usize} {b : Bool}
     (h : Link.queue_up Mem s item limit = ok (b, s')) : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold Link.queue_up at h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl⟩
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl⟩
+  have keep := LinkEffect.queue_up_keeps_parts Mem h
+  exact ⟨keep.now, by rw [keep.nd]⟩
 
 theorem owe_up_now_rs {s s' : ArrayLink} {item : OwedUp} {b : Bool}
-    (h : Link.owe_up Mem s item = ok (b, s')) : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold Link.owe_up at h
-  exact queue_up_now_rs h
+    (h : Link.owe_up Mem s item = ok (b, s')) : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd :=
+  queue_up_now_rs ((LinkEffect.owe_up_run Mem).mp h)
 
 theorem pop_owed_now_rs {s s' : ArrayLink} {off : Usize} {item : Owed}
     (h : Link.pop_owed Mem s off = ok (item, s')) : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold Link.pop_owed at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl⟩
+  have keep := LinkEffect.pop_owed_keeps_parts Mem h
+  exact ⟨keep.now, by rw [keep.nd]⟩
 
 theorem owe_now_rs {s s' : ArrayLink} {item : Owed} {b : Bool}
     (h : Link.owe Mem s item = ok (b, s')) : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
@@ -198,12 +189,7 @@ theorem note_ns_evicted_now_rs {s s' : ArrayLink} {w : When}
 
 theorem drop_router_rs {n n' : ArrayNd} {r : U128}
     (h : nd.Nd.drop_router Mem n r = ok n') : rsFields n' = rsFields n := by
-  unfold nd.Nd.drop_router at h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]
-  · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    rw [ok.injEq] at h; rw [← h]; rfl
+  rw [LinkEffect.drop_router_frame Mem h]; rfl
 
 theorem set_dest_rs {n n' : ArrayNd} {dst hop : U128}
     (h : nd.Nd.set_dest Mem n dst hop = ok n') : rsFields n' = rsFields n := by
@@ -222,49 +208,25 @@ theorem set_dest_rs {n n' : ArrayNd} {dst hop : U128}
 theorem owe_parameters_now_rs {s s' : ArrayLink}
     (h : discovery.Link.owe_parameters Mem s = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold discovery.Link.owe_parameters at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨⟨_, _⟩, howe, h⟩ := bind_ok_elim h
-  simp only [uncurry_apply_pair] at h
-  have kept := owe_up_now_rs howe
-  split at h <;> (rw [ok.injEq] at h; rw [← h]; exact kept)
+  have kept := LinkEffect.owe_parameters_keeps_parts Mem h
+  exact ⟨kept.now, by simp only [rsFields, kept.nd_solicitations, kept.nd_solicit_at, kept.nd_enabled_at, kept.nd_rs_delay, kept.nd_last_rs]⟩
 
 theorem routers_changed_now_rs {s s' : ArrayLink} {count : U64}
     (h : discovery.Link.routers_changed Mem s count = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold discovery.Link.routers_changed at h
-  simp only [lift, Std.bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · have kept := owe_parameters_now_rs h
-    exact kept
-  · rw [ok.injEq] at h; rw [← h]
-    exact ⟨rfl, rfl⟩
+  have kept := LinkEffect.routers_changed_keeps_parts Mem h
+  exact ⟨kept.now, by simp only [rsFields, kept.nd_solicitations, kept.nd_solicit_at, kept.nd_enabled_at, kept.nd_rs_delay, kept.nd_last_rs]⟩
 
 theorem remove_router_now_rs {s s' : ArrayLink} {r : U128}
     (h : discovery.Link.remove_router Mem s r = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold discovery.Link.remove_router at h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-  · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-    obtain ⟨n1, hdrop, h⟩ := bind_ok_elim h
-    obtain ⟨hnow, hrs⟩ := routers_changed_now_rs h
-    have dropRs := drop_router_rs hdrop
-    exact ⟨hnow, hrs.trans dropRs⟩
+  have kept := LinkEffect.remove_router_keeps_parts Mem h
+  exact ⟨kept.now, by simp only [rsFields, kept.nd_solicitations, kept.nd_solicit_at, kept.nd_enabled_at, kept.nd_rs_delay, kept.nd_last_rs]⟩
 
 /-- `pass_router` keeps the Router Solicitation fields. -/
 theorem pass_router_now_rs {s s' : ArrayLink} {r : U128}
     (h : discovery.Link.pass_router Mem s r = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold discovery.Link.pass_router at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    have changed := routers_changed_now_rs h
-    exact changed
+  have kept := LinkEffect.pass_router_keeps_parts Mem h
+  exact ⟨kept.now, by simp only [rsFields, kept.nd_solicitations, kept.nd_solicit_at, kept.nd_enabled_at, kept.nd_rs_delay, kept.nd_last_rs]⟩
 
 /-- `router_lifetime` keeps the Router Solicitation fields. -/
 theorem router_lifetime_rs {s2 s3 : ArrayLink} {t : U64} {r : U128} {lifetime : U16}

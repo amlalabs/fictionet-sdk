@@ -7,6 +7,7 @@ import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.Nd.Wire.OwnPlace
+import LinkLayer.Effect.Constants
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -69,7 +70,7 @@ theorem wrapping6_loop_aux (out : Slice U8) :
     have hlt : i < 16#usize := by
       have : (16#usize).val = 16 := rfl
       scalar_tac
-    have h14 : HEADER.val = 14 := by simp [HEADER]
+    have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
     have h24 : (24#usize).val = 24 := rfl
     obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := HEADER) (y := 24#usize) (by scalar_tac))

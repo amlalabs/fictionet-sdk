@@ -1,6 +1,7 @@
 import CoreProofs.Lemmas.Loop.For
 import Library
 import LinkLayer.Effect.Spaced
+import LinkLayer.Effect.Constants
 
 /-! # `Link::wanted`, the one place proofs read it
 
@@ -37,7 +38,7 @@ def asksNow (n : Neighbour) (now : U64) : Bool :=
 theorem asksNow_eq_true (n : Neighbour) (now : U64) :
     asksNow n now = true ↔ n.kept = .Unresolved ∧ n.want = .Yes ∧ n.sent.val < 3 ∧
       spacedNow n.asked now = true := by
-  have attempts : ARP_ATTEMPTS.val = 3 := by simp [ARP_ATTEMPTS]
+  have attempts : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
   unfold asksNow
   cases n.kept <;> cases n.want <;> simp [UScalar.lt_equiv, attempts]
 

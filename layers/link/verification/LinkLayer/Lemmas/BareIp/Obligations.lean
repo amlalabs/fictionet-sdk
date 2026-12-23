@@ -1,7 +1,7 @@
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Header
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
 import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -12,6 +12,7 @@ import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Constants
 
 /-! # Bare IP (`Medium::Ip`) refinement of `Link<Arrays>` against `Link.Calls.rfc` -/
 
@@ -112,7 +113,7 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       simp [_root_.Link.ofWire]
     by_cases hv4 : b0.val / 16 = 4
     · split at harr_eq
-      · simp only [input_of, IPV4, Std.bind_ok, ↓reduceIte] at harr_eq
+      · simp only [input_of, LinkEffect.ipv4_eq, Std.bind_ok, ↓reduceIte] at harr_eq
         have hst : _root_.Link.Calls.Step c q (.bareIpIn raw (some (.ipv4 raw .unicast))) q :=
           ⟨inv.bareIp_true, rfl, by simp [raw, hbytes, hb0_of, hv4]⟩
         have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
@@ -136,7 +137,7 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         · by_cases hdis : s.device_mtu.val < 1280
           · have hdis_b : decide (s.device_mtu < nd.MIN_LINK_MTU) = true := by
               have : s.device_mtu < nd.MIN_LINK_MTU := by
-                change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [nd.MIN_LINK_MTU]; exact hdis
+                change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [LinkEffect.min_link_mtu_eq]; exact hdis
               exact decide_eq_true this
             rw [hdis_b] at harr_eq
             simp only [↓reduceIte, Std.bind_ok] at harr_eq
@@ -157,10 +158,10 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               bare_onTime hrun' inv _ _, (fun hc => by cases hc), href_helper .Done _ hrel'⟩⟩
           · have hdis_b : decide (s.device_mtu < nd.MIN_LINK_MTU) = false := by
               have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-                intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; exact hdis this
+                intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [LinkEffect.min_link_mtu_eq] at this; exact hdis this
               exact decide_eq_false this
             rw [hdis_b] at harr_eq
-            simp only [Bool.false_eq_true, ↓reduceIte, input_of, IPV4, IPV6, Std.bind_ok,
+            simp only [Bool.false_eq_true, ↓reduceIte, input_of, LinkEffect.ipv4_eq, LinkEffect.ipv6_eq, Std.bind_ok,
               show ¬ (0x86dd#u16 = 0x0800#u16) by decide, not_true_eq_false, decide_false] at harr_eq
             have hqdis : q.nd.ipv6Disabled = false := by
               rw [inv.nd_ipv6_disabled]; exact decide_eq_false hdis
@@ -212,13 +213,11 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
   change ∃ p s' es, fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (p, s') ∧ _
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-  by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hfast)]
+  by_cases hfast : LinkEffect.Quiet s now
+  · rw [LinkEffect.pull_quiet Mem hfast]
     exact ⟨.Nothing, s, [], rfl, ⟨q, by simpa using hrun, by simpa [Machines.Calls.pulled] using hkept, inv⟩,
       (fun _ hc => by cases hc), bare_onTime (es := []) (by simpa using hrun) inv _ _, (fun _ hc => by cases hc)⟩
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)]
-    unfold Link.pull_owed
+  · rw [LinkEffect.pull_busy Mem hfast]
     obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
@@ -231,10 +230,10 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       split_ifs
       · exact fail_due_arp_idle s1 s1.now (fun n member => (inv1.nb_idle n member).1)
       · rfl
-    rw [hadv, Std.bind_ok, htm, Std.bind_ok, arp, Std.bind_ok]
+    have passes : LinkEffect.Swept Mem s now s1 s1 := ⟨htm, arp⟩
     have hclk_eq := bare_clock_eq_max hrun inv now
     by_cases h0 : s1.owed_up_len = 0#usize
-    · rw [ite_eq_left h0]
+    · rw [LinkEffect.pull_owed_none Mem passes h0]
       have hrun1 := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hstep_t)
       have hkept1 := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hstep_t) hkept (xs := [])
         (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
@@ -244,8 +243,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       exact ⟨.Nothing, s1, [.tick now1.val], rfl, ⟨q1, hrun1, hkept1, inv1⟩,
         fun e he => by rw [hclk_eq]; simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
         bare_onTime hrun1 inv1 _ _, fun _ hc => by cases hc⟩
-    · rw [ite_eq_right h0]
-      have hpos : 0 < s1.owed_up_len.val := by
+    · have hpos : 0 < s1.owed_up_len.val := by
         have : s1.owed_up_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e); omega
       obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s1.owed_up.to_slice s1.owed_up_start
@@ -287,30 +285,9 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               change len1.val ≤ s1.upward_notices.val; have := inv1.owed_up_len_le; omega))
       have hrun2 := LinkLayerState.runs_append hrun (LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep_t) (LinkLayerProgress.runs_single_step hstep_up))
       let toIp := queuedNotice item
-      have hexec : (do
-          let s_up ← Mem.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref s1.owed_up
-          let item0 ← Slice.index_usize s_up s1.owed_up_start
-          let width ← Link.up_capacity Mem s1
-          let i1 ← after s1.owed_up_start width
-          let i2 ← s1.owed_up_len - 1#usize
-          let popped ← LinkEffect.retryAfterPop Mem s1 { s1 with owed_up_start := i1, owed_up_len := i2 }
-          match item0 with
-          | .Address rep => ok (fictionet_core.layer.Pulled.Up (.Address rep), popped)
-          | .Parameters par => ok (fictionet_core.layer.Pulled.Up (.Parameters par), popped)
-          | .Unreachable hop resolution => do
-              let a ← lift (core.num.U128.to_be_bytes hop)
-              let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, resolution, packet := s_e }), popped)
-          | .Unreachable4 hop => do
-              let a ← lift (core.num.U32.to_be_bytes hop)
-              let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, resolution := 0#u64, packet := s_e }), popped)) =
-          ok (fictionet_core.layer.Pulled.Up toIp, s2) := by
-        rw [mem_owed_up_ref, Std.bind_ok, hitem, Std.bind_ok, up_capacity_spec, Std.bind_ok, hst1, Std.bind_ok, hlen1, Std.bind_ok]
-        rw [LinkEffect.retryAfterPop_bare Mem (popped := s2) inv1.medium rfl, Std.bind_ok]
-        have empty : core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () =
-            ok EMPTY_PACKET.to_slice := rfl
-        cases item <;> simp [toIp, queuedNotice, s2, lift, Std.bind_ok, empty]
+      have hexec : Link.pull_owed Mem s now = ok (.Up toIp, s2) := by
+        rw [LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _) hst1 hlen1_val,
+          LinkEffect.retryAfterPop_bare Mem (popped := s2) inv1.medium rfl, Std.bind_ok]
       have hread_eq : _root_.Link.Calls.linkReading.up (.record toIp) (readOwedUp item) := by
         cases item with
         | Address rep => cases rep <;> rfl
@@ -384,7 +361,7 @@ private theorem bare_header_answer {c : _root_.Link.Calls.Config} {s l h}
     intro f hf now; cases hf
     obtain ⟨⟨a, hnh⟩, hlt⟩ := hdis
     have hlt_nat : s.device_mtu.val < 1280 := by
-      have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+      have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [LinkEffect.min_link_mtu_eq] at this; omega
     have hqdis : q.nd.ipv6Disabled = true := by
       rw [inv.nd_ipv6_disabled]; exact decide_eq_true hlt_nat
     have href : _root_.Link.Calls.SendRefusable c q (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val .localNetwork := by
@@ -449,7 +426,7 @@ private theorem bare_header_answer {c : _root_.Link.Calls.Config} {s l h}
           | V6 b =>
             have hnot_lt : ¬ (s.device_mtu.val < 1280) := by
               intro hlt
-              exact hdis ⟨⟨b, hnh⟩, by change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [nd.MIN_LINK_MTU]; exact hlt⟩
+              exact hdis ⟨⟨b, hnh⟩, by change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [LinkEffect.min_link_mtu_eq]; exact hlt⟩
             have hqdis : q.nd.ipv6Disabled = false := by
               rw [inv.nd_ipv6_disabled]; exact decide_eq_false hnot_lt
             right; exact ⟨by simp [f, _root_.Link.Calls.linkAddressOf, hnh, b.property], hqdis, by simp [f, inv.vars_mtu, hlen_out]; omega⟩

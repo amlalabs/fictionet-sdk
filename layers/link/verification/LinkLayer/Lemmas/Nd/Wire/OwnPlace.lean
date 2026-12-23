@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Constants
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -623,7 +624,7 @@ theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize)
       refine ⟨isStale && decide (cnt1 ≥ 8#usize), ?_, ?_⟩
       · unfold Link.stale_would_fill_active
         simp only [hb0, Std.bind_ok, hb0_ne, ↓reduceIte, lift, hoe]
-        cases hr : en.reach <;> simp only [hr, isStale, Std.bind_ok, hcnt, hcnt1, nd_cache_len_spec]
+        cases hr : en.reach <;> simp only [hr, isStale, Std.bind_ok, hcnt, hcnt1, LinkLayerNdCore.cache_len_eq]
       · simp only [Bool.and_eq_true, decide_eq_true_eq]
         constructor
         · rintro ⟨hst, hge⟩
@@ -652,7 +653,7 @@ theorem header_v6_cooldown (s : ArrayLink) (rq : fictionet_interface_packets.Fra
   have hnot_lt : ¬ s.device_mtu < nd.MIN_LINK_MTU := by
     intro hlt
     have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt
-    simp [nd.MIN_LINK_MTU] at this; omega
+    simp [LinkEffect.min_link_mtu_eq] at this; omega
   have within : ¬ rq.bytes > LinkEffect.sendMtu s rq.next_hop := by rw [hhop]; exact fits
   have usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128) := by
     rintro (h | h)
@@ -692,7 +693,7 @@ theorem header_v6_spec
   have hnot_lt : ¬ s.device_mtu < nd.MIN_LINK_MTU := by
     intro hlt
     have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt
-    simp [nd.MIN_LINK_MTU] at this; omega
+    simp [LinkEffect.min_link_mtu_eq] at this; omega
   have hnot_dis : ¬ LinkEffect.v6DisabledHop s rq.next_hop := fun ⟨_, hlt⟩ => hnot_lt hlt
   have ofRun := fun o => (LinkEffect.header_effect Mem s rq o).mpr
   by_cases hbig : rq.bytes > s.nd.link_mtu

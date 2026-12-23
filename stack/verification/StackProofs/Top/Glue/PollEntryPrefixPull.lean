@@ -1,4 +1,4 @@
-import LinkLayer.Effect.PullNothing
+import LinkLayer.Effect.Pull
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.PollReceivePrep

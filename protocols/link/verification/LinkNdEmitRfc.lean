@@ -1,4 +1,5 @@
 import LinkNdFixed
+import LinkWire.Constants
 
 /-! # The octets `fixed::emit` writes, read as RFC 4861 reads them
 
@@ -58,7 +59,7 @@ theorem ip6At_at (pre post : List U8) (x : U128) :
 theorem wire_rs (c : Std.U16) :
     LinkNdFixed.wireOf c .RouterSolicitation =
       [133#u8, 0#u8] ++ beBytes 2 c.val ++ beBytes 4 0 := by
-  simp [LinkNdFixed.wireOf, ndp.fixed.Solicitation.bytes, ndp.kind.ROUTER_SOLICITATION,
+  simp [LinkNdFixed.wireOf, ndp.fixed.Solicitation.bytes, LinkWire.kind_router_solicitation_eq,
     LinkPz.to_be16, CodecMeaning.u32_to_be_bytes]
 
 theorem wire_ra (c : Std.U16) (hop : U8) (managed other : Bool) (lifetime : U16)
@@ -72,7 +73,7 @@ theorem wire_ra (c : Std.U16) (hop : U8) (managed other : Bool) (lifetime : U16)
 theorem wire_ns (c : Std.U16) (target : U128) :
     LinkNdFixed.wireOf c (.NeighborSolicitation target) =
       [135#u8, 0#u8] ++ beBytes 2 c.val ++ beBytes 4 0 ++ beBytes 16 target.val := by
-  simp [LinkNdFixed.wireOf, ndp.fixed.Neighbor.bytes, ndp.kind.NEIGHBOR_SOLICITATION,
+  simp [LinkNdFixed.wireOf, ndp.fixed.Neighbor.bytes, LinkWire.kind_neighbor_solicitation_eq,
     LinkPz.to_be16, CodecMeaning.u32_to_be_bytes, CodecMeaning.u128_to_be_bytes]
 
 theorem wire_na (c : Std.U16) (router solicited overrides : Bool) (target : U128) :
@@ -87,7 +88,7 @@ theorem wire_redirect (c : Std.U16) (target destination : U128) :
     LinkNdFixed.wireOf c (.Redirect target destination) =
       [137#u8, 0#u8] ++ beBytes 2 c.val ++ beBytes 4 0 ++ beBytes 16 target.val ++
         beBytes 16 destination.val := by
-  simp [LinkNdFixed.wireOf, ndp.fixed.Redirect.bytes, ndp.kind.REDIRECT,
+  simp [LinkNdFixed.wireOf, ndp.fixed.Redirect.bytes, LinkWire.kind_redirect_eq,
     LinkPz.to_be16, CodecMeaning.u32_to_be_bytes, CodecMeaning.u128_to_be_bytes]
 
 /-- The octets `emit` writes, read by the spec: the kind, Code zero, the

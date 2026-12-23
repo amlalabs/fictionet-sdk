@@ -1,5 +1,5 @@
 import FictionetLayerLink
-import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Constants
 import LinkLayer.Effect.Nd.Soliciting
 
 /-! # `nd::retrans_timeout`, the one place proofs read it

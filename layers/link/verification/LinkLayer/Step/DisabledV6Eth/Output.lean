@@ -40,27 +40,16 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
   intro p s' h
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at h
   dsimp only [linkTakes]
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at h ⊢
-  by_cases hfast : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = true
-  · have hfast_sh : (((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due) &&
-      (now < (shadowLink s).arp_due)) = true := hfast
-    simp only [hfast, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    simp only [hfast_sh, ↓reduceIte]
-    rcases h with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · have hfast_f : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = false :=
-      Bool.eq_false_iff.mpr hfast
-    have hfast_sh_f : (((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due) &&
-      (now < (shadowLink s).arp_due)) = false := hfast_f
-    simp only [hfast_f, Bool.false_eq_true, ↓reduceIte] at h
-    simp only [hfast_sh_f, Bool.false_eq_true, ↓reduceIte]
-    unfold Link.pull_owed at h ⊢
-    rw [advance_spec s now, Std.bind_ok] at h
-    rw [advance_spec (shadowLink s) now, Std.bind_ok]
+  by_cases quiet : LinkEffect.Quiet s now
+  · have shadowQuiet : LinkEffect.Quiet (shadowLink s) now := quiet
+    rw [LinkEffect.pull_quiet Mem quiet, ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨LinkEffect.pull_quiet Mem shadowQuiet, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · have shadowBusy : ¬ LinkEffect.Quiet (shadowLink s) now := quiet
+    rw [LinkEffect.pull_busy Mem quiet] at h
+    rw [LinkEffect.pull_busy Mem shadowBusy]
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
-    have hsh_s1 : { shadowLink s with now := if callNow now > (shadowLink s).now then callNow now else (shadowLink s).now } = shadowLink s1 := rfl
-    rw [hsh_s1]
     have hlt_max : now1.val < U64.max := by
       have hval := advance_now_val s now
       have h1 := inv.now_lt_max
@@ -73,10 +62,8 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [u64_max_val] at hge'; omega
     have hnot_due' : ¬ (s1.now >= s1.due) := hnot_due
     have hnot_due_sh : ¬ ((shadowLink s1).now >= (shadowLink s1).due) := hnot_due
-    rw [ite_eq_right hnot_due', Std.bind_ok] at h
-    rw [ite_eq_right hnot_due_sh, Std.bind_ok]
-    obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-    have hs3_comm :
+    have shadowed {s3 : ArrayLink}
+        (hs3 : (if s1.now >= s1.arp_due then Link.fail_due_arp Mem s1 s1.now else ok s1) = ok s3) :
         (if (shadowLink s1).now >= (shadowLink s1).arp_due then Link.fail_due_arp Mem (shadowLink s1) (shadowLink s1).now
          else ok (shadowLink s1)) = ok (shadowLink s3) ∧
         s3.device_mtu = s.device_mtu ∧ s3.nd = s.nd ∧ s3.due = s.due ∧
@@ -92,65 +79,29 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [ite_eq_right hdue']
         rw [ok.injEq] at hs3; subst hs3
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rw [hs3_comm.1, Std.bind_ok]
-    by_cases h0 : s3.owed_up_len = 0#usize
-    · have h0_sh : (shadowLink s3).owed_up_len = 0#usize := h0
-      simp only [h0, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-      simp only [h0_sh, ↓reduceIte]
-      rcases h with ⟨rfl, rfl⟩
-      exact ⟨rfl, hs3_comm.2.1, hs3_comm.2.2.1, hs3_comm.2.2.2.1,
-        hs3_comm.2.2.2.2.1, hs3_comm.2.2.2.2.2.1, hs3_comm.2.2.2.2.2.2⟩
-    · have h0_sh : (shadowLink s3).owed_up_len ≠ 0#usize := h0
-      simp only [h0, ↓reduceIte] at h
-      simp only [h0_sh, ↓reduceIte]
-      simp only [array_as_ref_eq, Std.bind_ok] at h ⊢
-      obtain ⟨item, hitem, h⟩ := bind_ok_elim h
-      rw [show Slice.index_usize (shadowLink s3).owed_up.to_slice (shadowLink s3).owed_up_start = ok item from hitem, Std.bind_ok]
-      rw [up_capacity_withMtu]
-      obtain ⟨cap, hcap, h⟩ := bind_ok_elim h; rw [hcap, Std.bind_ok]
-      obtain ⟨i1, hi1, h⟩ := bind_ok_elim h
-      rw [show after (shadowLink s3).owed_up_start cap = ok i1 from hi1, Std.bind_ok]
-      obtain ⟨i2, hi2, h⟩ := bind_ok_elim h
-      rw [show (shadowLink s3).owed_up_len - 1#usize = ok i2 from hi2, Std.bind_ok]
+    have passed {timed s3 : ArrayLink} (passes : LinkEffect.Swept Mem s now timed s3) :
+        LinkEffect.Swept Mem (shadowLink s) now (shadowLink s1) (shadowLink s3) ∧
+        s3.device_mtu = s.device_mtu ∧ s3.nd = s.nd ∧ s3.due = s.due ∧
+        s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
+      cases Library.ok_inj ((ite_eq_right hnot_due').symm.trans passes.timers)
+      have same := shadowed passes.arp
+      exact ⟨⟨ite_eq_right hnot_due_sh, same.1⟩, same.2⟩
+    cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp h with
+    | nothing passes empty =>
+      exact ⟨LinkEffect.pull_owed_none Mem (passed passes).1 empty, (passed passes).2⟩
+    | @up _ s3 _ ring item cap i1 i2 passes read found places next count retry =>
+      obtain ⟨shadowPasses, same⟩ := passed passes
       have empty : ∀ r ∈ s3.nd.routers.val, r.address = 0#u128 := by
-        rw [hs3_comm.2.2.1]
-        exact inv.nd_empty.routers_empty
-      have told : s3.nd.router_told = 0#u128 := by
-        rw [hs3_comm.2.2.1]
-        exact inv.nd_empty.router_told_zero
-      have next : s3.nd.router_next = 0#usize := by
-        rw [hs3_comm.2.2.1]
-        exact inv.nd_empty.router_next_zero
-      change (do
-        let out ← LinkEffect.retryAfterPop Mem s3 { s3 with owed_up_start := i1, owed_up_len := i2 }
-        _) = _ at h
-      change ((do
-        let out ← LinkEffect.retryAfterPop Mem (shadowLink s3)
-          { shadowLink s3 with owed_up_start := i1, owed_up_len := i2 }
-        _) = _) ∧ _
-      rw [retry_after_pop_no_router s3 i1 i2 empty told next, bind_tc_ok] at h
-      rw [retry_after_pop_no_router (shadowLink s3) i1 i2 empty told next, bind_tc_ok]
-      cases item with
-      | Address rep =>
-        rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-        exact ⟨rfl, hs3_comm.2.1, hs3_comm.2.2.1, hs3_comm.2.2.2.1,
-          hs3_comm.2.2.2.2.1, hs3_comm.2.2.2.2.2.1, hs3_comm.2.2.2.2.2.2⟩
-      | Parameters par =>
-        rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-        exact ⟨rfl, hs3_comm.2.1, hs3_comm.2.2.1, hs3_comm.2.2.2.1,
-          hs3_comm.2.2.2.2.1, hs3_comm.2.2.2.2.2.1, hs3_comm.2.2.2.2.2.2⟩
-      | Unreachable hop =>
-        simp only [lift, Std.bind_ok] at h ⊢
-        obtain ⟨sl, hsl, h⟩ := bind_ok_elim h; rw [hsl, Std.bind_ok]
-        rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-        exact ⟨rfl, hs3_comm.2.1, hs3_comm.2.2.1, hs3_comm.2.2.2.1,
-          hs3_comm.2.2.2.2.1, hs3_comm.2.2.2.2.2.1, hs3_comm.2.2.2.2.2.2⟩
-      | Unreachable4 hop =>
-        simp only [lift, Std.bind_ok] at h ⊢
-        obtain ⟨sl, hsl, h⟩ := bind_ok_elim h; rw [hsl, Std.bind_ok]
-        rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-        exact ⟨rfl, hs3_comm.2.1, hs3_comm.2.2.1, hs3_comm.2.2.2.1,
-          hs3_comm.2.2.2.2.1, hs3_comm.2.2.2.2.2.1, hs3_comm.2.2.2.2.2.2⟩
+        rw [same.2.1]; exact inv.nd_empty.routers_empty
+      have told : s3.nd.router_told = 0#u128 := by rw [same.2.1]; exact inv.nd_empty.router_told_zero
+      have nextRouter : s3.nd.router_next = 0#usize := by
+        rw [same.2.1]; exact inv.nd_empty.router_next_zero
+      cases Library.ok_inj ((retry_after_pop_no_router s3 i1 i2 empty told nextRouter).symm.trans retry)
+      refine ⟨?_, same⟩
+      rw [LinkEffect.pull_owed_first Mem (s := shadowLink s) shadowPasses read found
+        ((up_capacity_withMtu _ s3).trans places) next count,
+        retry_after_pop_no_router (shadowLink s3) i1 i2 empty told nextRouter, Std.bind_ok]
+      rfl
 
 theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (now : U64) :
@@ -260,9 +211,7 @@ theorem emit_shadow_comm_raw {s : ArrayLink}
       obtain ⟨hdad, hns, hrs, -⟩ := nd_ready_idle_raw (now := st.now) hown0' hce' hsol'
       unfold discovery.Link.write_nd_ready
       rw [hdad, Std.bind_ok, ite_eq_right (by rw [hown0']; decide), hns, Std.bind_ok]
-      have hcl : nd.Nd.cache_len Mem st.nd = ok 8#usize := by
-        unfold nd.Nd.cache_len; simp only [array_as_ref_eq, Std.bind_ok]
-        congr 1; exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, st.nd.cache.property])
+      have hcl : nd.Nd.cache_len Mem st.nd = ok 8#usize := LinkLayerNdCore.cache_len_eq _
       rw [hcl, Std.bind_ok, ite_eq_right (by decide), hrs, Std.bind_ok]
       rfl
     rw [hnd_false s1 hown0 hce hsol, Std.bind_ok] at h
@@ -548,15 +497,13 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
           ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  by_cases hfast : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = true
+  by_cases hfast : LinkEffect.Quiet s now
   · refine ⟨.Nothing, s, [], ?_, ⟨q, by simpa using hrun, by simpa [Machines.Calls.pulled] using hkept, inv⟩,
       by simp [Machines.Rfc.At], disabled_onTime (es := []) (by simpa using hrun) inv _ _,
       fun _ hc => by cases hc⟩
     change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
-    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-    simp only [hfast, ↓reduceIte]
-  · have hfast_f : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = false := Bool.eq_false_iff.mpr hfast
-    obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1⟩ :=
+    exact LinkEffect.pull_quiet Mem hfast
+  · obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1⟩ :=
       disabled_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
@@ -693,39 +640,11 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       List.flatMap_eq_nil_iff.mpr fun e he => (hsil_pre e he).2.2.1
     have hd_pre : es_pre.flatMap (_root_.Link.Calls.rfc c).down = [] :=
       List.flatMap_eq_nil_iff.mpr fun e he => (hsil_pre e he).2.2.2.1
-    have hpo_step : linkTakes.pull s now =
-        (if s2.owed_up_len = 0#usize then ok (fictionet_core.layer.Pulled.Nothing, s2)
-         else do
-           let item ← Slice.index_usize s2.owed_up.to_slice s2.owed_up_start
-           let cap ← Link.up_capacity Mem s2
-           let i ← after s2.owed_up_start cap
-           let i1 ← s2.owed_up_len - 1#usize
-           let popped := { s2 with owed_up_start := i, owed_up_len := i1 }
-           let out ← LinkEffect.retryAfterPop Mem s2 popped
-           ok (fictionet_core.layer.Pulled.Up (queuedNotice item), out)) := by
-      change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
-      unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-      simp only [hfast_f, Bool.false_eq_true, ↓reduceIte]
-      unfold Link.pull_owed
-      rw [hadv, Std.bind_ok]
-      have hnd' : ¬ (s1.now >= s1.due) := hnot_due
-      rw [ite_eq_right hnd', Std.bind_ok]
-      change (do let self3 ← (if now1 ≥ s1.arp_due then Link.fail_due_arp Mem s1 now1 else ok s1); _) = _
-      rw [hscan_real, bind_tc_ok]
-      split
-      · rfl
-      · rw [mem_owed_up_ref, Std.bind_ok]
-        unfold LinkEffect.retryAfterPop
-        congr 1
-        funext item
-        have packet : core.array.Array.index
-            (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-            EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-        cases media : s2.medium <;> cases item <;>
-          simp [queuedNotice, lift, Std.bind_ok, packet]
+    have passes : LinkEffect.Swept Mem s now s1 s2 := ⟨ite_eq_right hnot_due, hscan_real⟩
+    have hpo_step : linkTakes.pull s now = Link.pull_owed Mem s now := LinkEffect.pull_busy Mem hfast
     by_cases h0 : s2.owed_up_len = 0#usize
     · have hpull : linkTakes.pull s now = ok (.Nothing, s2) := by
-        rw [hpo_step, ite_eq_left h0]
+        rw [hpo_step, LinkEffect.pull_owed_none Mem passes h0]
       have hrun2 := runs_append hrun hrun_pre
       have hkept2 := disabled_kept_extend hrun hrun_pre hkept (xs := Machines.Calls.pulled .Nothing)
         (by rw [hb_pre]; rfl)
@@ -836,13 +755,8 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       · have retry : LinkEffect.retryAfterPop Mem s2 s3 = ok s3 :=
           retry_after_pop_no_router s2 nxt len1 inv2.nd_empty.routers_empty inv2.nd_empty.router_told_zero
             inv2.nd_empty.router_next_zero
-        rw [hpo_step, ite_eq_right h0]
-        simp only [hitem, up_capacity_spec, hnxt, hlen1, Std.bind_ok]
-        change (do
-          let out ← LinkEffect.retryAfterPop Mem s2 s3
-          ok (fictionet_core.layer.Pulled.Up (queuedNotice item), out)) =
-          ok (fictionet_core.layer.Pulled.Up (queuedNotice item), s3)
-        rw [retry, Std.bind_ok]
+        rw [hpo_step, LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _)
+          hnxt (len := len1) (by scalar_tac), retry, Std.bind_ok]
       · cases item with
         | Address report => cases report <;> rfl
         | Parameters _ => rfl

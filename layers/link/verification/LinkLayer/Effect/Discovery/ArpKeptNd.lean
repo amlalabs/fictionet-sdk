@@ -24,7 +24,7 @@ namespace LinkLayerArp
 theorem give_up_place_arp_unchanged {s s' : ArrayLink} {ev : nd.Neighbour6} {b : Bool}
     (h : discovery.Link.give_up_place Mem s ev = ok (b, s')) : ArpCacheUnchanged s s' := by
   cases (LinkEffect.give_up_place_effect Mem s ev b s').mp h with
-  | resolving _ _ _ queue => exact queue_up_arp_unchanged' queue
+  | resolving _ _ _ queue => exact queue_up_arp_unchanged queue
   | idle => exact ⟨rfl, rfl, rfl⟩
 
 theorem apply6_arp_unchanged {s s' : ArrayLink} {now : U64} {address : U128}

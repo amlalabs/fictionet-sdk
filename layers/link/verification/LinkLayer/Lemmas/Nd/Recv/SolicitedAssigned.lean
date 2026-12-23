@@ -9,7 +9,7 @@ import LinkLayer.Lemmas.Nd.Recv.OweNd
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Recv.SolicitedDrop
 import LinkLayer.Record.Clause.Calls
-import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Constants
 import LinkLayer.Effect.Discovery.ReplyLink
 
 /-! # Link layer Neighbor Discovery receive path

@@ -130,7 +130,7 @@ theorem write_nd_ready_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     exact ⟨emit_dad_rank inv hlt hem, fun h => by rw [← hb] at h; cases h⟩
   rw [ite_eq_right hlt] at run
   obtain ⟨ns, hns, run⟩ := Library.bind_ok_inv run
-  rw [LinkLayerNdWire.nd_cache_len_spec, Std.bind_ok] at run
+  rw [LinkLayerNdCore.cache_len_eq, Std.bind_ok] at run
   by_cases hns8 : ns < 8#usize
   · rw [ite_eq_left hns8] at run
     obtain ⟨⟨t1, o1⟩, hem, run⟩ := Library.bind_ok_inv run

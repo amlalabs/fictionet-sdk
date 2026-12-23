@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.Arp.Held
 import LinkLayer.Lemmas.Arp.Place
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Constants
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -448,7 +449,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                     rw [asked] at notFuture
                     unfold whenReady at notFuture
                     dsimp only at notFuture ⊢
-                    have retry : RETRY_MS.val = 1000 := by unfold RETRY_MS; rfl
+                    have retry : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
                     have maxTime := u64_max_nat
                     omega
                 · rw [ite_eq_right empty]
@@ -498,7 +499,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             · exact absurd empty kept
             · cases asked : old.asked with
               | Never => trivial
-              | At t => simpa [asked, RETRY_MS] using spaced
+              | At t => simpa [asked, LinkEffect.retry_ms_eq] using spaced
             · exact (spacedNow_iff _ _).mp (givesWay_true gives).spaced
             · exact (spacedNow_iff _ _).mp (givesWay_true gives).spaced
           obtain ⟨before, beforeRead, _⟩ := LinkStationSend.ok_of_spec
@@ -637,7 +638,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [hs'_now]; rw [hs'_nb] at hm
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = fp.val
-                      · subst hji; rw [List.getElem_set_self] at hma; simp [n_new, fresh, NO_NEIGHBOUR] at hma
+                      · subst hji; rw [List.getElem_set_self] at hma; simp [n_new, fresh, LinkEffect.no_neighbour_eq] at hma
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                         exact inv.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
                 case arpDueBound =>
@@ -670,7 +671,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [hs'_nb] at member
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_attempts row old unresolved
-                      · have zero : n_new.sent.val = 0 := by simp [n_new, fresh, NO_NEIGHBOUR]
+                      · have zero : n_new.sent.val = 0 := by simp [n_new, fresh, LinkEffect.no_neighbour_eq]
                         omega
                 case nbArpWaiting =>
                   exact fun row member unresolved => by
@@ -681,7 +682,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_waiting row old unresolved
                       · refine ⟨cooldownOver, ?_⟩
-                        have zero : n_new.sent.val = 0 := by simp [n_new, fresh, NO_NEIGHBOUR]
+                        have zero : n_new.sent.val = 0 := by simp [n_new, fresh, LinkEffect.no_neighbour_eq]
                         omega
                 case nbArpCooldown =>
                   intro address expiry live

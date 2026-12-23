@@ -2,6 +2,7 @@ import FictionetProtoLink
 import LinkNdFacts
 import CodecMeaning.Pull
 import LinkNdKinds
+import LinkWire.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_link
@@ -20,8 +21,8 @@ def optionNumber : ndp.NdOption → Nat
 theorem option_type_spec (o : ndp.NdOption) :
     ∃ t, ndp.option_type o = ok t ∧ t.val = optionNumber o := by
   cases o <;> refine ⟨_, rfl, ?_⟩ <;>
-    simp [optionNumber, ndp.option.SOURCE_LINK_LAYER, ndp.option.TARGET_LINK_LAYER,
-      ndp.option.PREFIX_INFORMATION, ndp.option.REDIRECTED_HEADER, ndp.option.MTU,
+    simp [optionNumber, LinkWire.option_source_link_layer_eq, LinkWire.option_target_link_layer_eq,
+      LinkWire.option_prefix_information_eq, LinkWire.option_redirected_header_eq, LinkWire.option_mtu_eq,
       Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr, Link.Nd.optPrefixInfo,
       Link.Nd.optRedirectedHeader, Link.Nd.optMtu]
 

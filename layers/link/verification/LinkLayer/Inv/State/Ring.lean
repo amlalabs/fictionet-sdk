@@ -1,7 +1,9 @@
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.StationSend
 import RfcFormLinkReading
+import LinkLayer.Effect.Constants
+import LinkLayer.Effect.OweUp
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
@@ -83,26 +85,8 @@ theorem queue_up_spec (s : ArrayLink) (item : OwedUp) (limit : Usize)
     (hs : s.owed_up_start.val < 32) (capacity : limit.val ≤ 32)
     (hlen : s.owed_up_len.val < limit.val) :
     ∃ s', QueueUpSpecPost s item limit s' := by
-  have hlt : s.owed_up_len < limit := hlen
-  obtain ⟨at', hat, hatv⟩ := LinkStationSend.ok_of_spec
-    (Usize.add_spec (x := s.owed_up_start) (y := s.owed_up_len) (by scalar_tac))
-  obtain ⟨at1, hat1, hat1v⟩ : ∃ at1 : Usize,
-      (if at' ≥ 32#usize then at' - 32#usize else ok at') = ok at1 ∧
-      at1.val = (s.owed_up_start.val + s.owed_up_len.val) % 32 := by
-    by_cases hge : at' ≥ 32#usize
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)]
-      obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-        (Usize.sub_spec (x := at') (y := 32#usize) (by scalar_tac))
-      refine ⟨r, hr, ?_⟩
-      have h1 : s.owed_up_start.val + s.owed_up_len.val ≥ 32 := by scalar_tac
-      have h2 : s.owed_up_start.val + s.owed_up_len.val - 32 < 32 := by omega
-      rw [Nat.mod_eq_sub_mod h1, Nat.mod_eq_of_lt h2]; scalar_tac
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]
-      refine ⟨at', rfl, ?_⟩
-      have hlt32 : s.owed_up_start.val + s.owed_up_len.val < 32 := by
-        have : ¬ (at'.val ≥ 32) := fun hc => hge (by scalar_tac)
-        omega
-      rw [Nat.mod_eq_of_lt hlt32]; omega
+  obtain ⟨at1, hat1v⟩ : ∃ at1 : Usize, at1.val = (s.owed_up_start.val + s.owed_up_len.val) % 32 :=
+    ⟨UScalar.ofNat ((s.owed_up_start.val + s.owed_up_len.val) % 32) (by scalar_tac), by simp⟩
   have hat1_32 : at1.val < 32 := by rw [hat1v]; omega
   have size : s.owed_up.val.length = 32 := s.owed_up.property
   obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
@@ -111,14 +95,11 @@ theorem queue_up_spec (s : ArrayLink) (item : OwedUp) (limit : Usize)
     (Usize.add_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
   let s' : ArrayLink := { s with owed_up := arrayMutBack s.owed_up pl1, owed_up_len := len1 }
   refine ⟨s', { run := ?_, start_eq := rfl, len_eq := by scalar_tac, frame := rfl, ring := ?_ }⟩
-  · unfold fictionet_layer_link.Link.queue_up
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    rw [up_capacity_spec s, Std.bind_ok, hat, Std.bind_ok]
-    rw [hat1, Std.bind_ok]
-    rw [mem_owed_up_mut, array_as_mut_eq, Std.bind_ok]
-    simp only [uncurry_apply_pair]
-    rw [hpl1, Std.bind_ok]
-    rw [hlen1, Std.bind_ok]
+  · refine (LinkEffect.queue_up_effect Mem s item limit true s').mpr (.queued hlen (up_capacity_spec s) (by scalar_tac) ?_
+      (by rw [mem_owed_up_mut, array_as_mut_eq]) hpl1 (by simpa using hlen1v))
+    have places : (32#usize).val = 32 := rfl
+    rw [places]
+    split <;> omega
   have hbv : s'.owed_up.val = s.owed_up.val.set ((s.owed_up_start.val + s.owed_up_len.val) % 32) item := by
     change (arrayMutBack s.owed_up pl1).val = _
     have setValue : (s.owed_up.to_slice.set at1 item).val = s.owed_up.val.set at1.val item := by
@@ -145,12 +126,9 @@ theorem owe_up_spec (s : ArrayLink) (item : OwedUp)
     (hcap : s.upward_notices.val ≤ 32)
     (hlen : s.owed_up_len.val < s.upward_notices.val) :
     ∃ s', OweUpSpecPost s item s' := by
-  obtain ⟨s', post⟩ :=
-    queue_up_spec s item s.upward_notices hs hcap hlen
-  refine ⟨s', { run := ?_, start_eq := post.start_eq, len_eq := post.len_eq,
-                frame := post.frame, ring := post.ring }⟩
-  unfold fictionet_layer_link.Link.owe_up
-  exact post.run
+  obtain ⟨s', post⟩ := queue_up_spec s item s.upward_notices hs hcap hlen
+  exact ⟨s', { run := (LinkEffect.owe_up_run Mem).mpr post.run, start_eq := post.start_eq,
+               len_eq := post.len_eq, frame := post.frame, ring := post.ring }⟩
 
 /-- What `fail_due_arp_step` gives about `updated`, `next`. -/
 structure FailDueArpStepPost (s : ArrayLink) (now : U64) (index : Usize) (row : Neighbour) (updated : ArrayLink) (next : Aeneas.Std.Usize) : Prop where
@@ -175,11 +153,8 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
   obtain ⟨indexBound, _⟩ := List.getElem?_eq_some_iff.mp entry
   have sliceBound : index.val < s.neighbours.to_slice.length := by
     simpa [Slice.length, Array.val_to_slice] using indexBound
-  have length : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
-    unfold fictionet_layer_link.Link.neighbours_len
-    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+  have length : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize :=
+    LinkLayerArp.neighbours_len_eq s
   have indexEight : index.val < 8 := by
     have size : s.neighbours.val.length = 8 := s.neighbours.property
     omega
@@ -282,11 +257,8 @@ theorem fail_due_arp_read (s : ArrayLink) (now : U64)
     ∃ final failed, fictionet_layer_link.Link.fail_due_arp Mem s now = ok final ∧
       ArpFailureScan now 0 s final failed := by
   classical
-  have count (state : ArrayLink) : fictionet_layer_link.Link.neighbours_len Mem state = ok 8#usize := by
-    unfold fictionet_layer_link.Link.neighbours_len
-    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    simp [Slice.len, Array.val_to_slice, state.neighbours.property]
+  have count (state : ArrayLink) : fictionet_layer_link.Link.neighbours_len Mem state = ok 8#usize :=
+    LinkLayerArp.neighbours_len_eq state
   have scan : ∀ (fuel : Nat) (index : Usize) (state : ArrayLink),
       8 - index.val = fuel → index.val ≤ 8 → state.owed_up_start.val < 32 → state.owed_up_len.val ≤ 32 →
       ∃ final failed, fictionet_layer_link.Link.fail_due_arp_loop Mem state now index = ok final ∧
@@ -739,15 +711,6 @@ def readOwedUp : OwedUp → _root_.Link.Calls.Up
   | .Unreachable h _ => .unreachable (bytes16 h)
   | .Unreachable4 h => .unreachable (bytes4 h)
 
-/-- The native notice represented by one queued item. -/
-def queuedNotice : OwedUp → fictionet_interface_packets.ToIp (Slice U8)
-  | .Address report => .Address report
-  | .Parameters parameters => .Parameters parameters
-  | .Unreachable hop resolution => .Unreachable
-      { next_hop := .V6 (core.num.U128.to_be_bytes hop), resolution, packet := EMPTY_PACKET.to_slice }
-  | .Unreachable4 hop => .Unreachable
-      { next_hop := .V4 (core.num.U32.to_be_bytes hop), resolution := 0#u64, packet := EMPTY_PACKET.to_slice }
-
 theorem read_queuedNotice (item : OwedUp) : readToIp (queuedNotice item) = readOwedUp item := by
   cases item with
   | Address _ | Parameters _ => rfl
@@ -791,16 +754,6 @@ theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp
   refine ⟨nextStart, nextLength, ?_, ?_, by scalar_tac⟩
   swap
   · exact advanceVal
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-  simp only [hasHead, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  unfold Link.pull_owed
-  rw [advance_spec, Std.bind_ok]
-  dsimp only
-  rw [ite_eq_right ndNotDue, Std.bind_ok]
-  dsimp only
-  rw [ite_eq_right arpNotDue, Std.bind_ok]
-  have empty : core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
   have headSlice : Slice.index_usize s.owed_up.to_slice s.owed_up_start = ok item := by
     obtain ⟨item', hslice, hslice_v⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s.owed_up.to_slice s.owed_up_start
@@ -812,9 +765,12 @@ theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp
     subst harr
     simp only [Array.val_to_slice] at hslice_v
     rw [hslice, hslice_v, ← harr_v]
-  cases medium : s.medium <;> cases item <;>
-    simp [hasHead, headSlice, up_capacity_spec, advance, shorten, empty, queuedNotice,
-      lift, Std.bind_ok, LinkEffect.retryAfterPop, medium]
+  have busy : ¬ LinkEffect.Quiet s now := by simp [LinkEffect.Quiet, hasHead]
+  have passes : LinkEffect.Swept Mem s now { s with now := t } { s with now := t } :=
+    ⟨ite_eq_right ndNotDue, ite_eq_right arpNotDue⟩
+  rw [LinkEffect.pull_busy Mem busy, LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) headSlice
+    (up_capacity_spec _) advance (len := nextLength) (by scalar_tac)]
+  rfl
 
 /-- `Address4Request` to `StackBoundary.Address4Request`. -/
 def readAddress4Request : fictionet_interface_packets.Address4Request → StackBoundary.Address4Request
@@ -925,7 +881,7 @@ def linkCfg (address : Std.Array U8 6#usize)
     { st := ⟨_root_.Link.Arp.hrdEthernet, address.val.map _root_.Link.ofWire, []⟩
       recog := ⟨macOf address, individual, _root_.Link.Eth.isGroup, fun _ g => g, false⟩
       timeout := KEEP_MS.val
-      flushes := ⟨by simp, by simp [KEEP_MS]⟩
+      flushes := ⟨by simp, by simp [LinkEffect.keep_ms_eq]⟩
       deviceMtu := deviceMtu }
   vars₀ := ⟨deviceMtu, 0, 30000, reachable, 1000⟩
   transmits := 1
@@ -961,7 +917,7 @@ theorem linkCfg_eq_linkLayerConfig (address : Std.Array U8 6#usize)
         upwardNotices nd.REACHABLE_TIME_MS routerPlaces deviceMtu := by
   have hmac : _root_.Link.Calls.linkMacOrDefault address = macOf address :=
     _root_.Link.Calls.linkMacOrDefault_eq_of_individual address individual
-  have hkeep : max 1 KEEP_MS.val = KEEP_MS.val := by simp [KEEP_MS]
+  have hkeep : max 1 KEEP_MS.val = KEEP_MS.val := by simp [LinkEffect.keep_ms_eq]
   unfold linkCfg _root_.Link.Calls.linkLayerConfig
   obtain ⟨r, hr⟩ : ∃ r, source.into_stream = ok r := by
     cases h : source.into_stream with

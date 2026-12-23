@@ -1,3 +1,5 @@
+import LinkLayer.Effect.Discovery.RemoveRouter
+import LinkLayer.Effect.Discovery.RoutersChanged
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Arp.Ring
@@ -11,10 +13,11 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Discovery.GiveUpPlace
+import LinkLayer.Effect.Constants
+import LinkLayer.Effect.QueueUp
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps` -/
 
@@ -114,31 +117,8 @@ private theorem apply6_pre_nd {s s1 : ArrayLink} {address : U128} {b : Bool}
   cases b with
   | true =>
     simp only [↓reduceIte] at hs1
-    unfold discovery.Link.remove_router at hs1
-    split at hs1
-    · rw [ok.injEq] at hs1
-      subst s1
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    · obtain ⟨⟨_, _⟩, -, hs1⟩ := result_bind_eq_ok hs1
-      obtain ⟨⟨_, _⟩, -, hs1⟩ := result_bind_eq_ok hs1
-      obtain ⟨nd', drop, hs1⟩ := result_bind_eq_ok hs1
-      unfold discovery.Link.routers_changed at hs1
-      simp only [lift, Std.bind_ok] at hs1
-      obtain ⟨_, -, hs1⟩ := result_bind_eq_ok hs1
-      obtain ⟨nd'', spec⟩ := drop_router_spec _ address
-      rw [spec.run, ok.injEq] at drop
-      subst nd'
-      split at hs1
-      · unfold discovery.Link.owe_parameters at hs1
-        obtain ⟨_, -, hs1⟩ := result_bind_eq_ok hs1
-        obtain ⟨⟨_, _⟩, up, hs1⟩ := result_bind_eq_ok hs1
-        have kept := owe_up_preserves_nd_now up
-        simp only [uncurry_apply_pair] at hs1
-        split at hs1 <;> rw [ok.injEq] at hs1 <;> rw [← hs1] <;>
-          exact ⟨by rw [kept.1, spec.frame], by rw [kept.1, spec.frame], kept.2.1, kept.2.2⟩
-      · rw [ok.injEq] at hs1
-        rw [← hs1, spec.frame]
-        exact ⟨rfl, rfl, rfl, rfl⟩
+    have kept := LinkEffect.remove_router_keeps_parts Mem hs1
+    exact ⟨kept.nd_cache, kept.nd_retrans_ms, kept.now, kept.due⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs1; subst hs1; exact ⟨rfl, rfl, rfl, rfl⟩
 
@@ -247,7 +227,7 @@ private theorem apply6_none_makes_hole {s s' : ArrayLink} {now : U64} {address :
   have hc_val : (arrayMutBack s1.nd.cache sl2).val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by
     have hb' : sl2.val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by rw [hsl2v, slice_set_val, Array.val_to_slice]
     exact (arrayMutBack_val s1.nd.cache sl2 (by rw [hb', List.length_set, cache_len_8]; rfl)).trans hb'
-  refine ⟨hpre.2.2.1, hpre.2.1, pl.val, hpl_lt, nd.NO_NEIGHBOUR6, ?_, by simp [nd.NO_NEIGHBOUR6]⟩
+  refine ⟨hpre.2.2.1, hpre.2.1, pl.val, hpl_lt, nd.NO_NEIGHBOUR6, ?_, by simp [LinkEffect.no_neighbour6_eq]⟩
   change (arrayMutBack s1.nd.cache sl2).val[pl.val]? = some nd.NO_NEIGHBOUR6
   rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl_lt)]
 
@@ -365,21 +345,9 @@ theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {address : U128
           cases (LinkEffect.give_up_place_effect Mem s before b2 s2).mp hgu with
           | idle => exact ⟨(fun h => by cases h), fun _ => ⟨rfl, rfl, rfl⟩⟩
           | @resolving cap _ _ hrc hfl _ hgu =>
-            unfold Link.queue_up at hgu
-            by_cases hlt : s.owed_up_len < cap
-            · rw [ite_eq_left hlt] at hgu
-              obtain ⟨_, -, hgu⟩ := result_bind_eq_ok hgu
-              obtain ⟨_, -, hgu⟩ := result_bind_eq_ok hgu
-              obtain ⟨_, -, hgu⟩ := result_bind_eq_ok hgu
-              obtain ⟨⟨_, _⟩, -, hgu⟩ := result_bind_eq_ok hgu; simp only [uncurry_apply_pair] at hgu
-              obtain ⟨_, -, hgu⟩ := result_bind_eq_ok hgu
-              obtain ⟨_, -, hgu⟩ := result_bind_eq_ok hgu
-              simp only [ok.injEq, Prod.mk.injEq] at hgu
-              obtain ⟨hb2, hs2⟩ := hgu; subst hb2; subst hs2
-              exact ⟨fun h => (by cases h), fun _ => ⟨rfl, rfl, rfl⟩⟩
-            · rw [ite_eq_right hlt, ok.injEq, Prod.mk.injEq] at hgu
-              obtain ⟨hb2, hs2⟩ := hgu; subst hb2; subst hs2
-              exact ⟨fun _ => ⟨rfl, hrc, hfl⟩, fun h => (by cases h)⟩
+            cases (LinkEffect.queue_up_effect Mem _ _ _ _ _).mp hgu with
+            | full => exact ⟨fun _ => ⟨rfl, hrc, hfl⟩, fun h => (by cases h)⟩
+            | queued => exact ⟨fun h => (by cases h), fun _ => ⟨rfl, rfl, rfl⟩⟩
         cases b2 with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h
@@ -678,7 +646,7 @@ theorem timers_loop1_no_expired :
                   · subst hje; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
                   · exact hprev j (by omega) nb hnb
               | Delay =>
-                have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
+                have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [LinkEffect.delay_first_probe_time_ms_eq]
                 simp only [hrc, elapsed_spec, h5000, Std.bind_ok] at hx1
                 by_cases hel : n.since.val + 5000 ≤ now.val
                 · simp only [decide_eq_true hel, ↓reduceIte] at hx1
@@ -787,7 +755,7 @@ theorem timers_loop1_no_expired :
                 by_cases hel : n.since.val + x.nd.retrans_ms.val ≤ now.val
                 · simp only [decide_eq_true hel, ↓reduceIte] at hx1
                   by_cases hlt3 : n.sent < nd.MAX_UNICAST_SOLICIT
-                  · have hsent3 : n.sent.val < 3 := by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3
+                  · have hsent3 : n.sent.val < 3 := by simpa [LinkEffect.max_unicast_solicit_eq] using hlt3
                     have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, { nd.NO_ACTIONS with solicit := .Unicast }) := by
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc hlt3)
                     simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1

@@ -1,4 +1,5 @@
 import LinkLayer.Lemmas.Nd.Core.Apply6.NoneBranch
+import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery `apply6` fresh-entry insertion branch -/
 
@@ -113,7 +114,7 @@ theorem apply6_dl_comp (s : ArrayLink) (en : nd.Entry) :
     obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add s.now nd.DELAY_FIRST_PROBE_TIME_MS)
     refine ⟨dl, .delay rfl hdl, ?_⟩
     rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt
-    have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
+    have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [LinkEffect.delay_first_probe_time_ms_eq]
     simp only [u64_max_nat]; omega
 
 theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -276,14 +277,14 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                     refine Or.inr ⟨?_, u', hnu.trans hu', by omega⟩
                     rw [← hnba]
                     exact uncached_of_replaced (cache_len_8 _) hbef_get hbnz inv.cache_nodup
-                      (fun h => by simp [nd.NO_NEIGHBOUR6] at h)
+                      (fun h => by simp [LinkEffect.no_neighbour6_eq] at h)
                   · left
                     refine ⟨s.nd.cache.val[j]'hj, ?_, hnbz, hnba, l, hnl, htl⟩
                     have hms : (s.nd.cache.val.set at1.val nd.NO_NEIGHBOUR6)[j]'(by rw [List.length_set]; exact hj) = s.nd.cache.val[j]'hj :=
                       List.getElem_set_ne (Ne.symm hja) _
                     exact hms ▸ List.getElem_mem (by rw [List.length_set]; exact hj)
                 · obtain ⟨u', hu', hle'⟩ := whenMax_ge_left s.nd.ns_unheld before.ns_spaced_from u hu
-                  exact Or.inr ⟨uncached_set hnc (fun h => by simp [nd.NO_NEIGHBOUR6] at h), u', hnu.trans hu', by omega⟩
+                  exact Or.inr ⟨uncached_set hnc (fun h => by simp [LinkEffect.no_neighbour6_eq] at h), u', hnu.trans hu', by omega⟩
               · rw [hnu] at hu
                 exact whenMax_le_bound _ _ s.now.val inv.ns_unheld_le
                   (inv.cache_fields before hbef_mem hbnz).spaced_le u hu
@@ -532,7 +533,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   have hms : (s.nd.cache.val.set at1.val nd.NO_NEIGHBOUR6)[j]'(by rw [List.length_set]; exact hj) = s.nd.cache.val[j]'hj :=
                     List.getElem_set_ne (Ne.symm hja) _
                   exact hms ▸ List.getElem_mem (by rw [List.length_set]; exact hj)
-              · exact Or.inr ⟨uncached_set hnc (fun h => by simp [nd.NO_NEIGHBOUR6] at h), u,
+              · exact Or.inr ⟨uncached_set hnc (fun h => by simp [LinkEffect.no_neighbour6_eq] at h), u,
                   by rw [hs2_keep.nd_ns_unheld]; exact hu, htu⟩
             · intro u hu; rw [hs2_keep.nd_ns_unheld] at hu
               exact inv.ns_unheld_le u hu
@@ -553,7 +554,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           rcases hns_t0 a t ht with ⟨n, hn, hnz, hna, hl⟩ | ⟨hnc, u, hu, htu⟩
           · left
             rcases mem_set_swap (y := place) hn with rfl | hn'
-            · simp [nd.NO_NEIGHBOUR6] at hnz
+            · simp [LinkEffect.no_neighbour6_eq] at hnz
             · exact ⟨n, hn', hnz, hna, hl⟩
           · by_cases ha : a = ip6Of address
             · subst ha; left

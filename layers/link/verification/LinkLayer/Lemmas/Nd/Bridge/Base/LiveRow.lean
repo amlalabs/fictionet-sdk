@@ -8,12 +8,12 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
 import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersLoop2
+import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -121,10 +121,10 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
       noop := (fun h => by rw [hfl] at h; cases h)
       active := (fun h => by rw [hfl] at h; cases h) }⟩
     · unfold discovery.Link.neighbour_timer; simp only [hfl, ↓reduceIte]; exact a6.run
-    · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [nd.NO_NEIGHBOUR6] at hnbz
-    · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [nd.NO_NEIGHBOUR6] at hnbz
-    · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [nd.NO_NEIGHBOUR6] at hnbz
-    · intro _ nb hnb hnbz; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [nd.NO_NEIGHBOUR6] at hnbz
+    · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
+    · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
+    · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
+    · intro _ nb hnb hnbz; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
   | false =>
     cases hrc : n.entry.reach with
     | Stale =>
@@ -218,7 +218,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
         · intro nb hnb _ hbf _; rw [hn_get, Option.some.injEq] at hnb; subst hnb; rw [hfl] at hbf; cases hbf
         · intro _ nb hnb _; rw [hn_get, Option.some.injEq] at hnb; subst hnb; exact hn_wn0
     | Delay =>
-      have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
+      have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [LinkEffect.delay_first_probe_time_ms_eq]
       by_cases hel : n.since.val + 5000 ≤ s.now.val
       · let en' : nd.Entry := { n.entry with reach := .Probe }
         let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Unicast }
@@ -291,7 +291,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
     | Incomplete =>
       by_cases hel : n.since.val + s.nd.retrans_ms.val ≤ s.now.val
       · by_cases hlt3 : n.sent < nd.MAX_MULTICAST_SOLICIT
-        · have hlt3_nat : n.sent.val < 3 := by simpa [nd.MAX_MULTICAST_SOLICIT] using hlt3
+        · have hlt3_nat : n.sent.val < 3 := by simpa [LinkEffect.max_multicast_solicit_eq] using hlt3
           let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Multicast }
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, acts) := by
             exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc hlt3)
@@ -332,7 +332,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           · intro has0 nb hnb _; rw [hnb1_get, Option.some.injEq] at hnb; subst hnb; exact hnb1_w0 has0
           · intro _ hq; exfalso; have := hq.2.2 (Or.inl ⟨hrc, Or.inl hlt3_nat⟩); omega
           · intro _ _ _ _; exact ⟨nb1, hnb1_get, hnb1_a ▸ hnz, hnb1_fl, Or.inl (by rw [hnb1_e, hrc])⟩
-        · have hge3 : ¬ (n.sent.val < 3) := fun h => hlt3 (by simpa [nd.MAX_MULTICAST_SOLICIT] using h)
+        · have hge3 : ¬ (n.sent.val < 3) := fun h => hlt3 (by simpa [LinkEffect.max_multicast_solicit_eq] using h)
           let acts : nd.Actions := { nd.NO_ACTIONS with queued := .Unreachable }
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, acts) := by
             exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc hlt3)
@@ -433,7 +433,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
     | Probe =>
       by_cases hel : n.since.val + s.nd.retrans_ms.val ≤ s.now.val
       · by_cases hlt3 : n.sent < nd.MAX_UNICAST_SOLICIT
-        · have hlt3_nat : n.sent.val < 3 := by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3
+        · have hlt3_nat : n.sent.val < 3 := by simpa [LinkEffect.max_unicast_solicit_eq] using hlt3
           let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Unicast }
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, acts) := by
             exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc hlt3)
@@ -474,7 +474,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           · intro has0 nb hnb _; rw [hnb1_get, Option.some.injEq] at hnb; subst hnb; exact hnb1_w0 has0
           · intro _ hq; exfalso; have := hq.2.2 (Or.inr hrc); omega
           · intro _ _ _ _; exact ⟨nb1, hnb1_get, hnb1_a ▸ hnz, hnb1_fl, Or.inr (Or.inr ⟨by rw [hnb1_e, hrc], Or.inr (Or.inr (by rw [hnb1_since]; omega))⟩)⟩
-        · have hge3 : ¬ (n.sent.val < 3) := fun h => hlt3 (by simpa [nd.MAX_UNICAST_SOLICIT] using h)
+        · have hge3 : ¬ (n.sent.val < 3) := fun h => hlt3 (by simpa [LinkEffect.max_unicast_solicit_eq] using h)
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, nd.NO_ACTIONS) := by
             exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc hlt3)
           obtain ⟨s1, a6⟩ :=
@@ -506,10 +506,10 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             simp only [hfl, Bool.false_eq_true, ↓reduceIte, hrc, elapsed_spec, decide_eq_true hel, hnud,
               Std.bind_ok, uncurry_apply_pair]
             exact a6.run
-          · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [nd.NO_NEIGHBOUR6] at hnbz
-          · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [nd.NO_NEIGHBOUR6] at hnbz
-          · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [nd.NO_NEIGHBOUR6] at hnbz
-          · intro _ nb hnb hnbz; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [nd.NO_NEIGHBOUR6] at hnbz
+          · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
+          · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
+          · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
+          · intro _ nb hnb hnbz; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
           · intro _ hq; exfalso; have := hq.2.2 (Or.inr hrc); omega
           · intro _ hlive _ _; exfalso
             rcases hlive with h | h | ⟨_, hlt_or⟩

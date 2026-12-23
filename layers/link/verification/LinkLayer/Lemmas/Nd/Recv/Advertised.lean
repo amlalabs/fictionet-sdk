@@ -11,7 +11,7 @@ import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
-import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Constants
 
 /-! # Link layer Neighbor Discovery receive path
 

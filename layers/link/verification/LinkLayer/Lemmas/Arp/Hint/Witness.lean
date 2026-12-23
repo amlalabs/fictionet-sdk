@@ -4,7 +4,7 @@ import LinkLayer.Effect.DestinationForSend
 import LinkLayer.Effect.DestinationSlot
 import LinkLayer.Effect.EtherType
 import LinkLayer.Effect.Header
-import LinkLayer.Effect.NoNeighbour
+import LinkLayer.Effect.Constants
 import LinkLayer.Effect.WrapResolved
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.StationSend
@@ -209,7 +209,7 @@ structure WrapSendsNeedsCoherentHint : Prop where
 /-- **Without hint coherence the old `wrap_sends` statement is false**
 (`WrapSendsNeedsCoherentHint`, field by field). -/
 theorem wrap_sends_needs_coherent_hint : WrapSendsNeedsCoherentHint := by
-  have hroom : HEADER.val ≤ zeroFrameBuf.length := by rw [header_val]; simp [zeroFrameBuf]
+  have hroom : HEADER.val ≤ zeroFrameBuf.length := by rw [LinkEffect.header_eq]; simp [zeroFrameBuf]
   have hroom14 : 14 ≤ zeroFrameBuf.length := by simp [zeroFrameBuf]
   obtain ⟨out', ew, hw'⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.write_header_spec zeroFrameBuf fabricatedMac fabricatedHintLink.address IPV4 hroom14)
@@ -235,7 +235,7 @@ theorem wrap_sends_needs_coherent_hint : WrapSendsNeedsCoherentHint := by
   · intro n hn hres
     change n ∈ List.replicate 8 NO_NEIGHBOUR at hn
     obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
-    rw [no_neighbour_kept] at hres
+    rw [LinkEffect.no_neighbour_eq] at hres
     cases hres
   · rintro ⟨s', out1, hwr1, hsends⟩
     rw [hwrap, ok.injEq, Prod.mk.injEq] at hwr1
@@ -247,7 +247,7 @@ theorem wrap_sends_needs_coherent_hint : WrapSendsNeedsCoherentHint := by
       have h6 := congrArg (List.take 6) hwire
       have hlen_dst : dst.toList.length = 6 := by simp
       have hpad0 : MIN_FRAME.val - zeroFrameBuf.length = 0 := by
-        rw [min_frame_val]; simp [zeroFrameBuf]
+        rw [LinkEffect.min_frame_eq]; simp [zeroFrameBuf]
       simp only [hpad0, List.replicate_zero, List.append_nil, _root_.Link.Eth.Client.data] at h6
       have hlhs : (out'.val.map _root_.Link.ofWire).take 6 = fabricatedMac.val.map _root_.Link.ofWire := by
         rw [← List.map_take, htake6]

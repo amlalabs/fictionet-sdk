@@ -1,6 +1,7 @@
 import LinkNdDrive
 import LinkNdModel
 import LinkNdChecksum
+import LinkWire.Constants
 
 /-! # The fixed part of a received ND message, as a caller drives it
 
@@ -218,7 +219,7 @@ theorem receiving_spec (env : ndp.Envelope) (rcv : R) :
   unfold ndp.Message.receiving ndp.Message.with_receiver
   by_cases h : env.hop_limit.val = 255
   · have e : env.hop_limit = ndp.HOP_LIMIT := by
-      unfold ndp.HOP_LIMIT; exact UScalar.eq_of_val_eq (by simpa using h)
+      rw [LinkWire.hop_limit_eq]; exact UScalar.eq_of_val_eq (by simpa using h)
     simp only [h, ↓reduceIte]
     simp only [e, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hsum, bind_ok, init]
   · have e : env.hop_limit ≠ ndp.HOP_LIMIT := by

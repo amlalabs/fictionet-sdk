@@ -1,14 +1,33 @@
-import LinkLayer.Effect.MarkFree.Base
-import LinkLayer.Effect.MarkFree.QueueUp
+import LinkLayer.Effect.QueueUp
 
-/-! # `Link.owe_up` reads no deferral mark
+/-! # `Link::owe_up`, the one place proofs read it
 
-See `MarkFree/Base.lean`. -/
+`Link::owe_up` queues a notice the program asked for: as `queue_up`, up to
+the link's own limit `upward_notices`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 
 set_option autoImplicit false
+
+namespace LinkEffect
+
+variable {M A N O N6 R6 D6 Ow OU : Type _} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+
+/-- `owe_up` answers and leaves what `QueueUp` says at the limit `upward_notices`. -/
+theorem owe_up_effect (s : Link M A N O N6 R6 D6 Ow OU) (item : OwedUp) (b : Bool)
+    (s' : Link M A N O N6 R6 D6 Ow OU) :
+    Link.owe_up mem s item = ok (b, s') ↔ QueueUp mem s item s.upward_notices b s' := by
+  unfold Link.owe_up
+  exact queue_up_effect mem s item s.upward_notices b s'
+
+/-- `owe_up` runs as `queue_up` at the link's own limit. -/
+theorem owe_up_run {s s' : Link M A N O N6 R6 D6 Ow OU} {item : OwedUp} {b : Bool} :
+    Link.owe_up mem s item = ok (b, s') ↔
+      Link.queue_up mem s item s.upward_notices = ok (b, s') :=
+  (owe_up_effect mem s item b s').trans (queue_up_effect mem s item s.upward_notices b s').symm
+
+end LinkEffect
 
 namespace LinkMarkFree
 

@@ -1,5 +1,6 @@
 import LinkLayer.Effect.Nd.DrawNonceFrom
 import LinkLayer.Lemmas.Nd.Core.WithDest.Dest
+import LinkLayer.Effect.Constants
 
 /-! # `wrapping6`, own-address withdrawal/installation, and timer helpers -/
 
@@ -37,7 +38,7 @@ theorem wrapping6_loop_spec (out : Slice U8) :
   | succ k ih =>
     intro i acc hk hi hacc
     have hilt : i < 16#usize := by scalar_tac
-    have h14 : HEADER = 14#usize := by unfold HEADER; rfl
+    have h14 : HEADER = 14#usize := by simp [LinkEffect.header_eq]
     have h38 : HEADER + 24#usize = ok 38#usize := by
       have hsp := Usize.add_spec (x := HEADER) (y := 24#usize) (by rw [h14]; scalar_tac)
       obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec hsp

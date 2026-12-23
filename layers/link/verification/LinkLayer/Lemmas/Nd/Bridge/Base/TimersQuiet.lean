@@ -20,6 +20,7 @@ import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -114,25 +115,25 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
                 cases k with
                 | zero => simp [List.countP_cons, hp0]
                 | succ k => simp [List.countP_cons]; have := ih k p hp0; omega
-            exact h1 s.nd.cache.val place _ (by simp [nd.NO_NEIGHBOUR6])
+            exact h1 s.nd.cache.val place _ (by simp [LinkEffect.no_neighbour6_eq])
           exact Nat.le_trans hle (activeCount_le_eight s.nd.cache.val (cache_len_8 s.nd))
         case cacheTokens =>
           rw [hc_val]
-          exact cacheTokens_set _ _ _ inv.cache_tokens (fun nonzero => (nonzero (by simp [nd.NO_NEIGHBOUR6])).elim)
+          exact cacheTokens_set _ _ _ inv.cache_tokens (fun nonzero => (nonzero (by simp [LinkEffect.no_neighbour6_eq])).elim)
         case cacheNodup =>
           intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
           rw [hc_val] at hn1 hn2
           by_cases hip : i = place
-          · subst hip; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn1; cases hn1; simp [nd.NO_NEIGHBOUR6] at h1nz
+          · subst hip; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn1; cases hn1; simp [LinkEffect.no_neighbour6_eq] at h1nz
           · by_cases hjp : j = place
-            · subst hjp; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn2; cases hn2; simp [nd.NO_NEIGHBOUR6] at h2nz
+            · subst hjp; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn2; cases hn2; simp [LinkEffect.no_neighbour6_eq] at h2nz
             · rw [List.getElem?_set_ne (Ne.symm hip)] at hn1; rw [List.getElem?_set_ne (Ne.symm hjp)] at hn2
               exact inv.cache_nodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
         case cacheNonmcast =>
           intro nb hnb hnbz; rw [hc_val] at hnb
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
           by_cases hjp : j = place
-          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [nd.NO_NEIGHBOUR6] at hnbz
+          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
           · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz ⊢
             exact inv.cache_nonmcast _ (List.getElem_mem (by simpa using hj)) hnbz
         case cacheEq =>
@@ -161,7 +162,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
               obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
               have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
               by_cases hjp : j = place
-              · subst hjp; rw [List.getElem_set_self] at hpt; simp [p, nd.NO_NEIGHBOUR6] at hpt
+              · subst hjp; rw [List.getElem_set_self] at hpt; simp [p, LinkEffect.no_neighbour6_eq] at hpt
               · rw [List.getElem_set_ne (Ne.symm hjp)] at hpt
                 simp only [p, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hpt
                 exact huniq j hj8 hjp _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8)) hpt.1 (ip6Of_inj hpt.2)
@@ -180,13 +181,13 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
                     simp only [List.set_cons_succ, List.find?_cons]
                     cases p b <;> simp [ih k x (by simpa using hk) hpx hp0]
               exact hgen s.nd.cache.val place n hn_get
-                (by simp [p, show ip6Of n.address ≠ a from Ne.symm ha]) (by simp [p, nd.NO_NEIGHBOUR6])
+                (by simp [p, show ip6Of n.address ≠ a from Ne.symm ha]) (by simp [p, LinkEffect.no_neighbour6_eq])
             rw [hfind_eq]
         case cacheFields =>
           intro nb hnb hnbz; rw [hc_val] at hnb
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
           by_cases hjp : j = place
-          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [nd.NO_NEIGHBOUR6] at hnbz
+          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
           · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz ⊢
             have h := inv.cache_fields _ (List.getElem_mem (by simpa using hj)) hnbz
             have hcd : cacheDeadline s'.nd (s.nd.cache.val[j]'(by simpa using hj)) =
@@ -196,13 +197,13 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
           intro nb hnb hnbz hbf; rw [hc_val] at hnb
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
           by_cases hjp : j = place
-          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [nd.NO_NEIGHBOUR6] at hnbz
+          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
           · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hbf ⊢
             exact inv.cache_failed _ (List.getElem_mem (by simpa using hj)) hnbz hbf
         case ndCooldown =>
           rw [hs'_now, hc_val]
           exact inv.nd_cooldown.writeWithoutFailure hn_get (fun _ _ => hdue)
-            (fun h => by simp [nd.NO_NEIGHBOUR6] at h) rfl
+            (fun h => by simp [LinkEffect.no_neighbour6_eq] at h) rfl
         case owedNsPerm =>
           have hfm_eq : ∀ (l : List nd.Neighbour6) (k : Nat) (x : nd.Neighbour6),
               l[k]? = some x → x.want_ns = .Nothing →
@@ -213,7 +214,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
             | cons b t ih =>
               intro k x hk hxw
               cases k with
-              | zero => simp at hk; subst hk; simp [hxw, readSolicit, nd.NO_NEIGHBOUR6]
+              | zero => simp at hk; subst hk; simp [hxw, readSolicit, LinkEffect.no_neighbour6_eq]
               | succ k => simp only [List.set_cons_succ, List.filterMap_cons, ih k x (by simpa using hk) hxw]
           rw [hc_val, hfm_eq s.nd.cache.val place n hn_get hwn0]
           exact inv.owedNs_perm
@@ -232,7 +233,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
                 obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hnb'
                 have hk8 : k < 8 := by rw [List.length_set, cache_len_8] at hk; exact hk
                 by_cases hkp : k = j
-                · subst hkp; rw [List.getElem_set_self] at hnb'z; simp [nd.NO_NEIGHBOUR6] at hnb'z
+                · subst hkp; rw [List.getElem_set_self] at hnb'z; simp [LinkEffect.no_neighbour6_eq] at hnb'z
                 · rw [List.getElem_set_ne (Ne.symm hkp)] at hnb'z heq
                   exact huniq k hk8 hkp _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hk8)) hnb'z
                     (ip6Of_inj (heq.trans ha.symm))
@@ -251,7 +252,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
             · intro nb' hnb' hnb'z heq; rw [hc_val] at hnb'
               obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hnb'
               by_cases hkp : k = place
-              · subst hkp; rw [List.getElem_set_self] at hnb'z; simp [nd.NO_NEIGHBOUR6] at hnb'z
+              · subst hkp; rw [List.getElem_set_self] at hnb'z; simp [LinkEffect.no_neighbour6_eq] at hnb'z
               · rw [List.getElem_set_ne (Ne.symm hkp)] at hnb'z heq
                 exact habs _ (List.getElem_mem (by simpa using hk)) hnb'z heq
             · rw [hs'_nd]; dsimp only
@@ -263,7 +264,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
           intro nb hnb hnbz l hl; rw [hc_val] at hnb
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
           by_cases hjp : j = place
-          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [nd.NO_NEIGHBOUR6] at hnbz
+          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
           · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hl ⊢
             exact inv.cache_spaced_le_since _ (List.getElem_mem (by simpa using hj)) hnbz l hl
         case dueBoundFld =>
@@ -272,7 +273,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
           intro nb hnb hnbz; rw [hc_val] at hnb
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
           by_cases hjp : j = place
-          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [nd.NO_NEIGHBOUR6] at hnbz
+          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
           · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz ⊢
             have h := d3 _ (List.getElem_mem (by simpa using hj)) hnbz
             have hdue_eq : s'.due = s.due := by rw [hs'_eq]
@@ -559,8 +560,8 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
       (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-        (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega))
-    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
+        (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega))
+    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
     rwa [this] at hr
   let sol3 : U64 :=
     if ((n3.nd.solicit_at ≤ s1.now) && (n3.nd.solicitations = 0#u8)) &&

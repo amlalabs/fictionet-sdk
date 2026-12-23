@@ -8,6 +8,7 @@ import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.NdReady
 import LinkLayer.Top.Deps.Takes
 import LinkLayer.Top.Deps.TopDeps
+import LinkLayer.Effect.Constants
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -160,7 +161,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max :
       { st := ⟨_root_.Link.Arp.hrdEthernet, ($address).val.map _root_.Link.ofWire, []⟩
         recog := ⟨macOf! ($address), ($individual), _root_.Link.Eth.isGroup, fun _ g => g, false⟩
         timeout := fictionet_layer_link.KEEP_MS.val
-        flushes := ⟨by simp, by simp [fictionet_layer_link.KEEP_MS]⟩ }
+        flushes := ⟨by simp, by simp [LinkEffect.keep_ms_eq]⟩ }
       ⟨1500, 0, 30000, ($reachable), 1000⟩
       1
       false
@@ -387,11 +388,7 @@ theorem arp_output_at {emission : ArrayLink} (ownLen : emission.nd.own_len.val �
       discovery.Link.write_nd_ready Mem emission emission.now out = ok (false, emission, out) := by
     unfold discovery.Link.write_nd_ready
     rw [dadRead, Std.bind_ok, ite_eq_right dadNone, nsRead, Std.bind_ok]
-    have cacheCount : nd.Nd.cache_len Mem emission.nd = ok 8#usize := by
-      unfold nd.Nd.cache_len
-      simp only [array_as_ref_eq, Std.bind_ok]
-      congr 1
-      exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, emission.nd.cache.property])
+    have cacheCount : nd.Nd.cache_len Mem emission.nd = ok 8#usize := LinkLayerNdCore.cache_len_eq _
     have nsNone : ¬ ns < 8#usize := by
       intro h
       have below : ns.val < 8 := h
@@ -414,7 +411,7 @@ theorem arp_output_at {emission : ArrayLink} (ownLen : emission.nd.own_len.val �
     have fits : MIN_FRAME ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
       have size : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
         simp [Slice.len, Array.val_to_slice, Array.repeat_val]
-      have frameSize : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
+      have frameSize : MIN_FRAME.val = 60 := by simp [LinkEffect.min_frame_eq]
       change MIN_FRAME.val ≤ _
       rw [size, frameSize]
       decide

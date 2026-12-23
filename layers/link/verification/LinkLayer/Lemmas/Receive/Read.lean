@@ -1,4 +1,5 @@
 import LinkLayer.Lemmas.Receive.Read.NdpFeed
+import LinkLayer.Effect.Constants
 
 /-! # ARP failure cooldown update step -/
 
@@ -99,7 +100,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   have elapsed := arpFailure_elapsed run.due asked
   have attempts : q.ArpRetriesExhausted target := by
     refine ⟨?_, last.val, latest, ?_⟩
-    · have three : row.sent.val = 3 := by rw [run.due.2.1, ARP_ATTEMPTS]; rfl
+    · have three : row.sent.val = 3 := by rw [run.due.2.1, LinkEffect.arp_attempts_eq]; rfl
       simpa only [target, three] using count
     · rwa [clockEq]
   have noCooldown : ¬ q.ArpCoolingDown target := by

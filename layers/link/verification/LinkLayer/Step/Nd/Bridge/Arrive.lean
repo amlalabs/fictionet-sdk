@@ -28,6 +28,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Lemmas.Nd.Bridge.Base.ClockConst
 import LinkLayer.Lemmas.WakeProgress.Burst
+import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -324,7 +325,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         rw [ho_in, Std.bind_ok] at hE
         by_cases hk4 : kind = IPV4
         · rw [ho4 hk4] at hE
-          have hne6 : kind ≠ IPV6 := fun h => by have := hk4.symm.trans h; simp [IPV4, IPV6] at this
+          have hne6 : kind ≠ IPV6 := fun h => by have := hk4.symm.trans h; simp [LinkEffect.ipv4_eq, LinkEffect.ipv6_eq] at this
           simp only [hne6, ↓reduceIte] at hE
           have hf_v4 : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hk4, ipv4_val]
           have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f (some (readIpInput (.Ipv4 sub cast))))) q1 :=
@@ -349,12 +350,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
         · by_cases hk6 : kind = IPV6
           · rw [ho6 hk6] at hE
-            have hdis_f : Link.ipv6_disabled Mem s1 = ok false := by
-              unfold Link.ipv6_disabled
-              have h1280 : 1280 ≤ s1.device_mtu.val := Nat.le_trans inv1.mtu_bounds.1 inv1.mtu_bounds.2
-              have : ¬ (s1.device_mtu < nd.MIN_LINK_MTU) := by
-                intro hlt; have : s1.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-              simp [this]
+            have hdis_f : Link.ipv6_disabled Mem s1 = ok false :=
+              LinkEffect.ipv6_disabled_false Mem s1 (Nat.le_trans inv1.mtu_bounds.1 inv1.mtu_bounds.2)
             simp only [hk6, ↓reduceIte, hdis_f, Std.bind_ok, Bool.false_eq_true] at hE
             have hf_v6 : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hk6, ipv6_val]
             obtain ⟨env_opt, henv_ok, henv_spec⟩ := LinkLayerReceive.envelope_spec sub

@@ -18,6 +18,7 @@ import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.StationSend
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -333,7 +334,7 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
             | At t =>
               obtain ⟨c1, hc1, -⟩ := LinkStationSend.ok_of_spec
                 (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-                  (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; scalar_tac))
+                  (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; scalar_tac))
               by_cases hle : t.val + c1.val ≤ s.now.val
               · exact ⟨When.At t, !LinkEffect.deferredBefore s s.now,
                   by simp [hc1, elapsed_spec, hle, LinkEffect.deferred_before_eq]⟩
@@ -617,15 +618,15 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       · intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
         rw [hs1_c, hc_val] at hn1 hn2
         by_cases hip : i = place.val
-        · subst hip; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn1; cases hn1; simp [nd.NO_NEIGHBOUR6] at h1nz
+        · subst hip; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn1; cases hn1; simp [LinkEffect.no_neighbour6_eq] at h1nz
         · by_cases hjp : j = place.val
-          · subst hjp; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn2; cases hn2; simp [nd.NO_NEIGHBOUR6] at h2nz
+          · subst hjp; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn2; cases hn2; simp [LinkEffect.no_neighbour6_eq] at h2nz
           · rw [List.getElem?_set_ne (Ne.symm hip)] at hn1; rw [List.getElem?_set_ne (Ne.symm hjp)] at hn2
             exact hnodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
       · intro nb hnb hnbz hlive hnbw; rw [hs1_c, hc_val] at hnb
         obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
         by_cases hjp : j = place.val
-        · subst hjp; rw [List.getElem_set_self] at hnbz; simp [nd.NO_NEIGHBOUR6] at hnbz
+        · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
         · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hlive hnbw ⊢
           have hcd : cacheDeadline s1.nd (s.nd.cache.val[j]'(by simpa using hj)) = cacheDeadline s.nd (s.nd.cache.val[j]'(by simpa using hj)) := by
             unfold cacheDeadline; rfl
@@ -633,7 +634,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       · intro nb hnb hnbz hnbw; rw [hs1_c, hc_val] at hnb
         obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
         by_cases hjp : j = place.val
-        · subst hjp; rw [List.getElem_set_self] at hnbz; simp [nd.NO_NEIGHBOUR6] at hnbz
+        · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
         · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hnbw ⊢; exact hwn_inv _ (List.getElem_mem (by simpa using hj)) hnbz hnbw
     | some en =>
       have hn_live : n.failed = false := hlive_some rfl
@@ -668,7 +669,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
             fun _ => by rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega, (fun h => by cases h)⟩
         | Delay =>
           obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add s.now nd.DELAY_FIRST_PROBE_TIME_MS)
-          have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
+          have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [LinkEffect.delay_first_probe_time_ms_eq]
           refine ⟨dl, by simp [lift, hdl], (fun h => by cases h), (fun h => by cases h), (fun h => by cases h),
             (fun h => by cases h), fun _ => by rw [hdlv, Library.u64_saturating_add_val, h5000]; unfold activeAt; have := u64_max_nat; omega⟩
       obtain ⟨dl_new, hdl_exec, hdl_inc, hdl_st, hdl_prb, hdl_rch, hdl_dly⟩ := hdl_comp

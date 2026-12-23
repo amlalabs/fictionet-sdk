@@ -9,7 +9,7 @@ import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.RouterAdvertised
 import LinkLayer.Effect.Owe
 import LinkLayer.Effect.PopOwed
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
 import LinkLayer.Effect.Refused
 import LinkLayer.Effect.RememberNeighbour
 import LinkLayer.Effect.Schedule

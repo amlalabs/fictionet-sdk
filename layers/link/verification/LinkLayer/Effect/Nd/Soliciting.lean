@@ -1,5 +1,5 @@
 import FictionetLayerLink
-import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Constants
 
 /-! # `nd::soliciting`, the one place proofs read it
 

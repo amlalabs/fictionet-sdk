@@ -1,6 +1,8 @@
 import LinkLayer.Step.Driven.Plan.Prepared
 import LinkLayer.Step.Driven.Plan.DueReady
-import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Pull
+import LinkLayer.Effect.Constants
+import LinkLayer.Effect.Lengths
 
 /-! # A pull at the plan's instant keeps the plan
 
@@ -34,46 +36,29 @@ theorem pull_rest {y y' : ArrayLink} {now : U64}
         owed_up := y'.owed_up, owed_up_start := y'.owed_up_start, owed_up_len := y'.owed_up_len } := by
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     Mem y now = _ at run
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at run
-  split at run
-  · rename_i cond
-    obtain ⟨-, e⟩ := Library.ok_pair_inj run
-    left
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at cond
-    exact ⟨e.symm, cond.1.1⟩
+  by_cases quiet : LinkEffect.Quiet y now
+  · rw [LinkEffect.pull_quiet Mem quiet] at run
+    simp only [LinkEffect.Quiet, Bool.and_eq_true, decide_eq_true_eq] at quiet
+    exact .inl ⟨(Library.ok_pair_inj run).2.symm, quiet.1.1⟩
   · right
-    unfold Link.pull_owed at run
-    rw [advance_noop y le, Std.bind_ok] at run
-    obtain ⟨z, hz, run⟩ := Library.bind_ok_inv run
-    obtain ⟨y2, h2, run⟩ := Library.bind_ok_inv run
-    have which : y2 = z ∨ Link.fail_due_arp Mem z y.now = ok y2 := by
-      by_cases a : y.now ≥ z.arp_due
-      · rw [ite_eq_left a] at h2; exact Or.inr h2
-      · rw [ite_eq_right a, ok.injEq] at h2; exact Or.inl h2.symm
-    refine ⟨z, y2, hz, which, ?_⟩
-    split at run
-    · obtain ⟨-, e⟩ := Library.ok_pair_inj run
-      rw [← e]
-    · obtain ⟨sl, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨item, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨i, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨i1, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨i2, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨out, retry, run⟩ := Library.bind_ok_inv run
-      have eq : out = y' := by
-        cases item <;> first
-        | exact (Library.ok_pair_inj run).2
-        | obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-          exact (Library.ok_pair_inj run).2
-      subst out
-      have retryRun : LinkEffect.retryAfterPop Mem y2
-          { y2 with owed_up_start := i1, owed_up_len := i2 } = ok y' := by
-        cases medium : y2.medium <;>
-          simpa [LinkEffect.retryAfterPop, medium, Std.bind_ok] using retry
-      have frame := LinkEffect.retryAfterPop_fields Mem (before := y2)
-        (popped := { y2 with owed_up_start := i1, owed_up_len := i2 }) rfl retryRun
-      have start : y'.owed_up_start = i1 := congrArg Link.owed_up_start frame
+    rw [LinkEffect.pull_busy Mem quiet] at run
+    have still : LinkEffect.advancedLink y now = y :=
+      Library.ok_inj ((LinkEffect.advance_eq Mem y now).symm.trans (advance_noop y le))
+    have read {timed swept : ArrayLink} (passes : LinkEffect.Swept Mem y now timed swept) :
+        (if y.now ≥ y.due then discovery.Link.timers Mem y y.now else ok y) = ok timed ∧
+          (swept = timed ∨ Link.fail_due_arp Mem timed y.now = ok swept) := by
+      obtain ⟨timers, arp⟩ := passes
+      rw [still] at timers arp
+      refine ⟨timers, ?_⟩
+      split at arp
+      · exact .inr arp
+      · exact .inl (Library.ok_inj arp).symm
+    cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp run with
+    | nothing passes => exact ⟨_, _, (read passes).1, (read passes).2, rfl⟩
+    | up passes _ _ _ _ _ retry =>
+      refine ⟨_, _, (read passes).1, (read passes).2, ?_⟩
+      have frame := LinkEffect.retryAfterPop_fields Mem (by rfl) retry
+      have start := congrArg Link.owed_up_start frame
       simpa only [start] using frame
 
 /-- Rows that only lose their pending resolutions count no more. -/
@@ -133,7 +118,7 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
       · rw [znow]; exact nondue nb (by rw [← same]; exact get) hnz hf
       · rw [cleared, Option.some.injEq] at get
         subst get
-        exact absurd (by simp [nd.NO_NEIGHBOUR6]) hnz
+        exact absurd (by simp [LinkEffect.no_neighbour6_eq]) hnz
     have calm : TimersCalm z' :=
       ⟨post.quiescent, failed, post.want_none, post.solicit_settled, post.due_set⟩
     have rest : AtRest z' :=
@@ -150,16 +135,16 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
         · rw [← same]; exact ha
         · rw [cleared, Option.some.injEq] at ha
           subst ha
-          simp [isPendingNd, nd.NO_NEIGHBOUR6] at pa
+          simp [isPendingNd, LinkEffect.no_neighbour6_eq] at pa
       unfold ResolutionCapacity at cap ⊢
       unfold pendingArpCount at cap ⊢
       rw [zneigh, zup]
       omega
     have own := inv.own_len_le
     have wanted : ∀ n, Link.wanted Mem z' n = Link.wanted Mem y n := by
-      intro n; unfold Link.wanted Link.neighbours_len; rw [zneigh, zaddr]
-    have count : Link.neighbours_len Mem z' = Link.neighbours_len Mem y := by
-      unfold Link.neighbours_len; rw [zneigh]
+      intro n; unfold Link.wanted; rw [LinkEffect.neighbours_len_same Mem zneigh, zneigh, zaddr]
+    have count : Link.neighbours_len Mem z' = Link.neighbours_len Mem y :=
+      LinkEffect.neighbours_len_same Mem zneigh
     have zdef : z'.deferred = y.deferred := by rw [frame]
     refine ⟨q, invz, capz, ?_, znow⟩
     cases plan with

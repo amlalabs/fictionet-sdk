@@ -23,6 +23,7 @@ import LinkLayer.Effect.Unblocked
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wake
 import LinkLayer.Top.Deps.Wrap
+import LinkLayer.Effect.Constants
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -178,7 +179,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max :
       { st := ⟨_root_.Link.Arp.hrdEthernet, ($address).val.map _root_.Link.ofWire, []⟩
         recog := ⟨macOf! ($address), ($individual), _root_.Link.Eth.isGroup, fun _ g => g, false⟩
         timeout := fictionet_layer_link.KEEP_MS.val
-        flushes := ⟨by simp, by simp [fictionet_layer_link.KEEP_MS]⟩ }
+        flushes := ⟨by simp, by simp [LinkEffect.keep_ms_eq]⟩ }
       ⟨1500, 0, 30000, ($reachable), 1000⟩
       1
       false
@@ -230,11 +231,10 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     intro s l h now s' hrel hpull
     obtain ⟨q, -, -, inv, hsol, ⟨-, -⟩, -⟩ := hrel
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at hpull
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull
-    by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hfast), ok.injEq, Prod.mk.injEq] at hpull
+    by_cases hfast : LinkEffect.Quiet s now
+    · rw [LinkEffect.pull_quiet Mem hfast, ok.injEq, Prod.mk.injEq] at hpull
       obtain ⟨-, rfl⟩ := hpull; exact le_refl _
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)] at hpull
+    · rw [LinkEffect.pull_busy Mem hfast] at hpull
       obtain ⟨p, s1, _, _, pull_owed_post⟩ :=
         pull_owed_spec deps inv hsol now
       have hpo := pull_owed_post.run

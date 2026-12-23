@@ -13,8 +13,9 @@ import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.NudStep
+import LinkLayer.Effect.Constants
+import LinkLayer.Effect.Ipv6Disabled
 
 /-! # Bare IP (`Medium::Ip`) refinement of `Link<Arrays>` against `Link.Calls.rfc` -/
 
@@ -267,13 +268,13 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hnv : val = none := by cases val with | none => rfl | some _ => exfalso; exact hlife (Or.inr rfl)
       subst hnp hnv
       simp only [core.option.Option.is_some, Option.isSome_none, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-      unfold discovery.Link.install Link.ipv6_disabled
-      rw [Std.bind_ok]
+      unfold discovery.Link.install
+      rw [LinkEffect.ipv6_disabled_eq, Std.bind_ok]
       obtain ⟨hmcast_eq, -⟩ := LinkLayerNdCore.is_multicast_spec addr
       rw [hmcast_eq, Std.bind_ok]
       by_cases hdis : s.device_mtu.val < 1280
       · have hdis_b : decide (s.device_mtu < nd.MIN_LINK_MTU) = true :=
-          decide_eq_true (by change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [nd.MIN_LINK_MTU]; exact hdis)
+          decide_eq_true (by change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [LinkEffect.min_link_mtu_eq]; exact hdis)
         simp only [hdis_b, Bool.true_or, ↓reduceIte]
         have hqdis : q.nd.ipv6Disabled = true := by
           rw [inv.nd_ipv6_disabled]; exact decide_eq_true hdis
@@ -282,7 +283,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [hqat]; have hm := inv.nd_not_missed; cases q with | mk a a4 d n => cases n; dsimp only at hm; subst hm; rfl
         exact ⟨s, q.nd.own, [], q, rfl, hst, inv⟩
       · have hdis_b : decide (s.device_mtu < nd.MIN_LINK_MTU) = false :=
-          decide_eq_false (fun hlt => hdis (by have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; exact this))
+          decide_eq_false (fun hlt => hdis (by have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [LinkEffect.min_link_mtu_eq] at this; exact this))
         simp only [hdis_b, Bool.false_or]
         have hqdis : q.nd.ipv6Disabled = false := by
           rw [inv.nd_ipv6_disabled]; exact decide_eq_false hdis
@@ -517,7 +518,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                         have hj_lt : j < s1.nd.own_len.val := by rw [List.length_take, hs1own4] at hj; omega
                         exact inv1.own_assigned j hj_lt o (by have h := List.getElem?_eq_getElem hj; rwa [List.getElem?_take_of_lt hj_lt, hget] at h)
                       · exact { nonzero := hnz, not_loopback := hne1, not_multicast := hnm, assigned := rfl,
-                                 deadline_max := by simp [newOwn, nd.NO_OWN] }
+                                 deadline_max := by simp [newOwn, LinkEffect.no_own_eq] }
                     case ownEq =>
                       change own' = (arr1.val.take l1.val).map _
                       rw [htake1, List.map_append, List.map_singleton, ← inv1.own_eq]
@@ -558,8 +559,8 @@ theorem bare_confirm6_noop {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     have hlen8 : s.nd.cache.to_slice.len = 8#usize :=
       UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.nd.cache.property])
     simp [hlen8]
-  unfold discovery.Link.confirm6 Link.ipv6_disabled
-  rw [Std.bind_ok]
+  unfold discovery.Link.confirm6
+  rw [LinkEffect.ipv6_disabled_eq, Std.bind_ok]
   by_cases hdis : s.device_mtu < nd.MIN_LINK_MTU
   · simp [hdis]
   · simp only [hdis, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -740,8 +741,7 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         bare_onTime hrun' inv1 _ _⟩
   | Parameters =>
     dsimp only
-    unfold discovery.Link.parameters
-    rw [default_router_eq _ (by rw [inv1.router_next_zero]; decide), Std.bind_ok]
+    rw [LinkEffect.parameters_run Mem (default_router_eq _ (by rw [inv1.router_next_zero]; decide))]
     let p : fictionet_interface_packets.LinkParameters :=
       ⟨s1.nd.link_mtu, s1.nd.cur_hop_limit, selectedRouter s1.nd⟩
     have hsel : selectedRouter s1.nd = 0#u128 := selectedRouter_eq_zero inv1.routers_empty
@@ -771,13 +771,12 @@ theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
     | .Up _ => True := by
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     Mem s now = _ at run
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at run
-  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true fast), ok.injEq, Prod.mk.injEq] at run
+  by_cases quiet : LinkEffect.Quiet s now
+  · rw [LinkEffect.pull_quiet Mem quiet, ok.injEq, Prod.mk.injEq] at run
     obtain ⟨rfl, rfl⟩ := run
-    exact ⟨of_decide_eq_true (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp fast).1).1, rfl⟩
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false fast)] at run
-    unfold Link.pull_owed at run
+    simp only [LinkEffect.Quiet, Bool.and_eq_true, decide_eq_true_eq] at quiet
+    exact ⟨quiet.1.1, rfl⟩
+  · rw [LinkEffect.pull_busy Mem quiet] at run
     obtain ⟨advance, _, _, ticked⟩ := bare_tick inv now
     let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
     have nd : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s1 := by
@@ -788,22 +787,11 @@ theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
       split_ifs
       · exact fail_due_arp_idle s1 s1.now (fun row member => (ticked.nb_idle row member).1)
       · rfl
-    rw [advance, Std.bind_ok, nd, Std.bind_ok, scan, Std.bind_ok] at run
-    by_cases empty : s1.owed_up_len = 0#usize
-    · rw [ite_eq_left empty, ok.injEq, Prod.mk.injEq] at run
-      obtain ⟨rfl, rfl⟩ := run
-      exact ⟨empty, rfl⟩
-    · rw [ite_eq_right empty] at run
-      obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
-      obtain ⟨item, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
-      obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
-      obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
-      obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
-      obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
-      have emptyPacket : core.array.Array.index
-          (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-          EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-      cases item <;> simp only [lift, Std.bind_ok, emptyPacket, ok.injEq, Prod.mk.injEq] at run <;>
-        obtain ⟨rfl, _⟩ := run <;> trivial
+    cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp run with
+    | nothing passes empty =>
+      cases Library.ok_inj (nd.symm.trans passes.timers)
+      have same := congrArg Link.owed_up_len (Library.ok_inj (scan.symm.trans passes.arp))
+      exact ⟨same.trans empty, same.symm⟩
+    | up => trivial
 
 end LinkLayerBareIp

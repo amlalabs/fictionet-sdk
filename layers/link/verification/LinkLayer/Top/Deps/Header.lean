@@ -28,6 +28,7 @@ import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wrap
+import LinkLayer.Effect.Constants
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -181,7 +182,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max :
       { st := ⟨_root_.Link.Arp.hrdEthernet, ($address).val.map _root_.Link.ofWire, []⟩
         recog := ⟨macOf! ($address), ($individual), _root_.Link.Eth.isGroup, fun _ g => g, false⟩
         timeout := fictionet_layer_link.KEEP_MS.val
-        flushes := ⟨by simp, by simp [fictionet_layer_link.KEEP_MS]⟩ }
+        flushes := ⟨by simp, by simp [LinkEffect.keep_ms_eq]⟩ }
       ⟨1500, 0, 30000, ($reachable), 1000⟩
       1
       false
@@ -233,8 +234,8 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
   obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := hrel
-  have h14 : HEADER.val = 14 := by simp [HEADER]
-  have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
+  have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
+  have h60 : MIN_FRAME.val = 60 := by simp [LinkEffect.min_frame_eq]
   have hnow_devref : ∀ (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
       (now : U64) (f : fictionet_interface_datagrams.SendRefusal),
       ∃ es, TopRel c s (l ++ es)

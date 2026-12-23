@@ -14,8 +14,8 @@ import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersLoop2
+import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -634,16 +634,16 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
                   intro i j hi hj hij x y hx hy h1nz h2nz
                   rw [hn1_eq] at hx hy; dsimp only at hx hy; rw [hr_val] at hx hy
                   by_cases hi0 : i = r.val
-                  · subst hi0; rw [List.getElem?_set_self (by rw [hlen2]; exact hr2)] at hx; cases hx; simp [nd.NO_ROUTER6] at h1nz
+                  · subst hi0; rw [List.getElem?_set_self (by rw [hlen2]; exact hr2)] at hx; cases hx; simp [LinkEffect.no_router6_eq] at h1nz
                   · rw [List.getElem?_set_ne (Ne.symm hi0)] at hx
                     by_cases hj0 : j = r.val
-                    · subst hj0; rw [List.getElem?_set_self (by rw [hlen2]; exact hr2)] at hy; cases hy; simp [nd.NO_ROUTER6] at h2nz
+                    · subst hj0; rw [List.getElem?_set_self (by rw [hlen2]; exact hr2)] at hy; cases hy; simp [LinkEffect.no_router6_eq] at h2nz
                     · rw [List.getElem?_set_ne (Ne.symm hj0)] at hy
                       exact inv.routers_nodup i j hi hj hij x y hx hy h1nz h2nz
                 case routersEq =>
                   intro a; rw [hn1_eq]; dsimp only [q1]; rw [hr_val, inv.routers_eq a, hpair]
                   rw [hpair] at hrt_get
-                  have hno0 : nd.NO_ROUTER6.address = 0#u128 := by simp [nd.NO_ROUTER6]
+                  have hno0 : nd.NO_ROUTER6.address = 0#u128 := by simp [LinkEffect.no_router6_eq]
                   by_cases hr0 : r.val = 0
                   · rw [hr0] at hrt_get ⊢; simp only [List.getElem?_cons_zero, Option.some.injEq] at hrt_get; subst hrt_get
                     simp only [List.set_cons_zero, List.find?_cons, hno0, bne_self_eq_false, Bool.false_and]
@@ -674,7 +674,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
                   intro x hx hxz; rw [hn1_eq] at hx; dsimp only at hx; rw [hr_val] at hx
                   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
                   by_cases hjr : j = r.val
-                  · subst hjr; rw [List.getElem_set_self] at hxz; simp [nd.NO_ROUTER6] at hxz
+                  · subst hjr; rw [List.getElem_set_self] at hxz; simp [LinkEffect.no_router6_eq] at hxz
                   · rw [List.getElem_set_ne (Ne.symm hjr)] at hxz ⊢
                     exact inv.routers_fields _ (List.getElem_mem (by simpa using hj)) hxz
                 case destsNodup =>
@@ -685,20 +685,20 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
                   | some x1 =>
                     rw [h1s] at hd1; simp only [Option.map_some, Option.some.injEq] at hd1
                     split_ifs at hd1 with hx1
-                    · subst hd1; simp [nd.NO_DEST6] at h1nz
+                    · subst hd1; simp [LinkEffect.no_dest6_eq] at h1nz
                     · subst hd1
                       cases h2s : s.nd.dests.val[j]? with
                       | none => rw [h2s] at hd2; simp at hd2
                       | some x2 =>
                         rw [h2s] at hd2; simp only [Option.map_some, Option.some.injEq] at hd2
                         split_ifs at hd2 with hx2
-                        · subst hd2; simp [nd.NO_DEST6] at h2nz
+                        · subst hd2; simp [LinkEffect.no_dest6_eq] at h2nz
                         · subst hd2; exact inv.dests_nodup i j hi hj hij x1 x2 h1s h2s h1nz h2nz
                 case destsNonmcast =>
                   intro d hd hdz; rw [hn1_eq] at hd; dsimp only at hd; rw [hdrop_dval] at hd
                   obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hd
                   split_ifs at hdz ⊢ with hxh
-                  · simp [nd.NO_DEST6] at hdz
+                  · simp [LinkEffect.no_dest6_eq] at hdz
                   · exact inv.dests_nonmcast x hx hdz
                 case destsEq =>
                   intro a; rw [hn1_eq]; dsimp only [q1]; rw [hdrop_dval]
@@ -714,7 +714,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
                   intro x hx hxz; rw [hn1_eq] at hx; dsimp only at hx; rw [hr_val] at hx
                   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
                   by_cases hjr : j = r.val
-                  · subst hjr; rw [List.getElem_set_self] at hxz; simp [nd.NO_ROUTER6] at hxz
+                  · subst hjr; rw [List.getElem_set_self] at hxz; simp [LinkEffect.no_router6_eq] at hxz
                   · rw [List.getElem_set_ne (Ne.symm hjr)] at hxz ⊢
                     exact d4 _ (List.getElem_mem (by simpa using hj)) hxz))
         obtain ⟨s_ch, notice⟩ := routers_changed_spec { s with nd := n1 } 1#u64
@@ -742,7 +742,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
         · rw [hch_frame]; dsimp only; rw [hn1_eq]
         · intro rt' hget' hnz'; rw [hch_frame, hn1_eq] at hget'; dsimp only at hget'
           rw [hr_val, List.getElem?_set_self (by rw [hlen2]; exact hr2)] at hget'
-          cases hget'; simp [nd.NO_ROUTER6] at hnz'
+          cases hget'; simp [LinkEffect.no_router6_eq] at hnz'
         · intro j hj hne; rw [hch_frame, hn1_eq]; dsimp only; rw [hr_val, List.getElem?_set_ne (Ne.symm hne)]
         · rw [hch_frame, hn1_eq]; dsimp only
           rw [hr_val, List.getElem?_set_self (by rw [hlen2]; exact hr2), hcond_t, ite_eq_left rfl]

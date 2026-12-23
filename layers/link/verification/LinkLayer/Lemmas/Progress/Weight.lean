@@ -11,6 +11,7 @@ import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Progress.OnTime
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.Progress.NdBuild
+import LinkLayer.Effect.Constants
 
 /-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
 
@@ -79,7 +80,7 @@ theorem cacheSlotWeight_delete (n : nd.Neighbour6)
     (hsent : n.sent.val ≤ 3) :
     cacheSlotWeight nd.NO_NEIGHBOUR6 + 4 ≤ cacheSlotWeight n := by
   have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
-  have h0 : cacheSlotWeight nd.NO_NEIGHBOUR6 = 0 := by simp [cacheSlotWeight, nd.NO_NEIGHBOUR6]
+  have h0 : cacheSlotWeight nd.NO_NEIGHBOUR6 = 0 := by simp [cacheSlotWeight, LinkEffect.no_neighbour6_eq]
   rw [h0]
   rcases hr with hr | hr <;>
   · simp only [cacheSlotWeight, hbz, hlive, Bool.false_eq_true, ↓reduceIte, hr]
@@ -117,7 +118,7 @@ theorem cacheSlotWeight_expire (n : nd.Neighbour6)
     (hnz : n.address ≠ 0#u128) (hfailed : n.failed = true) :
     cacheSlotWeight nd.NO_NEIGHBOUR6 < cacheSlotWeight n := by
   rw [cacheSlotWeight_failed _ hnz hfailed]
-  simp [cacheSlotWeight, nd.NO_NEIGHBOUR6]
+  simp [cacheSlotWeight, LinkEffect.no_neighbour6_eq]
 
 private theorem foldl_min_le_init {α : Type} (l : List α) (f : α → Option Nat) (acc : Nat) :
     l.foldl (fun a x => match f x with | some v => min a v | none => a) acc ≤ acc := by
@@ -733,7 +734,7 @@ theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config}
             have elapsed : t.val + 1000 ≤ s.now.val := by omega
             simp [elapsed]
         exact noFailure n hn ⟨unresolved, spent, failure⟩
-      · have count : ARP_ATTEMPTS.val = 3 := by unfold ARP_ATTEMPTS; rfl
+      · have count : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
         have sentDiff : n.sent.val ≠ 3 := fun same => spent (UScalar.eq_of_val_eq (same.trans count.symm))
         obtain ⟨attempts, -⟩ := inv.nb_arp_attempts n hn unresolved
         rcases hidx8 h8v with no | noReady

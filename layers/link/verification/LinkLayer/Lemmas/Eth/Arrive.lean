@@ -5,6 +5,7 @@ import LinkLayer.Lemmas.Receive.Envelope
 import LinkLayer.Lemmas.Receive.Octets
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Constants
 
 /-! # Ethernet frame reception (`arrive`) and trivial `Takes`/`Layer`/`Holds` specs
 
@@ -61,7 +62,7 @@ theorem macOf_broadcast : macOf BROADCAST = _root_.Link.Eth.broadcast := by
   apply Vector.ext
   intro i hi
   have hbr : BROADCAST.val = List.replicate 6 255#u8 := by
-    simp [BROADCAST, Array.repeat]
+    simp [LinkEffect.broadcast_eq, Array.repeat]
   simp only [macOf, Vector.getElem_ofFn, _root_.Link.Eth.broadcast, Vector.getElem_replicate]
   rw [LinkStationSend.getD_eq _ _ _ (by rw [hbr]; simp; exact hi)]
   simp only [hbr, List.getElem_replicate]
@@ -94,7 +95,7 @@ theorem cast_of_spec (dst : Std.Array U8 6#usize) :
   have hmb : macOf dst = _root_.Link.Eth.broadcast ↔ dst.val = BROADCAST.val := by
     rw [← macOf_broadcast, macOf_eq_iff]
   have hbr_grp : (BROADCAST.val.getD 0 0#u8).val % 2 = 1 := by
-    have hbrv : BROADCAST.val = List.replicate 6 255#u8 := by simp [BROADCAST, Array.repeat]
+    have hbrv : BROADCAST.val = List.replicate 6 255#u8 := by simp [LinkEffect.broadcast_eq, Array.repeat]
     rw [hbrv]; decide
   refine ⟨cast, { run := hok,
                   read_cast := ?_,
@@ -154,26 +155,26 @@ theorem input_of_spec (kind : U16) (cast : fictionet_interface_packets.LinkCast)
   by_cases h4 : kind = IPV4
   · exact ⟨some (.Ipv4 bytes cast),
       { run := by unfold input_of; simp [h4], ipv4 := fun _ => rfl,
-        ipv6 := fun h6 => absurd (h4.symm.trans h6) (by simp [IPV4, IPV6]),
+        ipv6 := fun h6 => absurd (h4.symm.trans h6) (by simp [LinkEffect.ipv4_eq, LinkEffect.ipv6_eq]),
         other := fun hn _ => absurd h4 hn }⟩
   · by_cases h6 : kind = IPV6
     · refine ⟨some (.Ipv6 bytes (isGroupCast cast)),
         { run := ?_, ipv4 := fun h => absurd h h4, ipv6 := fun _ => rfl,
           other := fun _ hn => absurd h6 hn }⟩
       unfold input_of
-      cases cast <;> simp [h6, IPV4, IPV6, Std.bind_ok, isGroupCast]
+      cases cast <;> simp [h6, LinkEffect.ipv4_eq, LinkEffect.ipv6_eq, Std.bind_ok, isGroupCast]
     · exact ⟨none,
         { run := by unfold input_of; simp [h4, h6], ipv4 := fun h => absurd h h4,
           ipv6 := fun h => absurd h h6, other := fun _ _ => rfl }⟩
 
 theorem ipv4_val : IPV4.val = _root_.Link.Eth.etherTypeIPv4 := by
-  simp [IPV4, _root_.Link.Eth.etherTypeIPv4]
+  simp [LinkEffect.ipv4_eq, _root_.Link.Eth.etherTypeIPv4]
 
 theorem ipv6_val : IPV6.val = _root_.Link.Eth.etherTypeIPv6 := by
-  simp [IPV6, _root_.Link.Eth.etherTypeIPv6]
+  simp [LinkEffect.ipv6_eq, _root_.Link.Eth.etherTypeIPv6]
 
 theorem arp_val : ARP.val = _root_.Link.Eth.etherTypeArp := by
-  simp [ARP, _root_.Link.Eth.etherTypeArp]
+  simp [LinkEffect.arp_eq, _root_.Link.Eth.etherTypeArp]
 
 theorem handsUp_typed_ipv4 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {bytes : Slice U8} {cast : fictionet_interface_packets.LinkCast}

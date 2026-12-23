@@ -14,6 +14,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.Apply6
 import LinkLayer.Lemmas.WakeProgress.NeighbourTimer
 import LinkLayer.Lemmas.WakeProgress.Rank
+import LinkLayer.Effect.Constants
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
 
@@ -100,7 +101,7 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     simp only [List.countP_cons, List.countP_nil]
     by_cases h1 : ((ra.address != 0#u128) && decide (ra.since.val + ra.lifetime_ms.val ≤ s.now.val)) = true <;>
       by_cases h2 : ((rb.address != 0#u128) && decide (rb.since.val + rb.lifetime_ms.val ≤ s.now.val)) = true <;>
-      simp only [h1, h2, ↓reduceIte, Bool.false_eq_true, nd.NO_ROUTER6, bne_self_eq_false] <;>
+      simp only [h1, h2, ↓reduceIte, Bool.false_eq_true, LinkEffect.no_router6_eq, bne_self_eq_false] <;>
       (cases ra.address != 0#u128 <;> cases rb.address != 0#u128 <;> decide)
   have hcore_eq : ∀ a b : Nat,
       (n'.nd.routers.val.countP fun r => r.address != 0#u128) = a →
@@ -129,13 +130,13 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       rcases hr with rfl | rfl
       · have hca : ((r.address != 0#u128) && decide (r.since.val + r.lifetime_ms.val ≤ s.now.val)) = true := by
           simp [hnz, hle]
-        simp only [hca, ↓reduceIte, nd.NO_ROUTER6, bne_self_eq_false]
+        simp only [hca, ↓reduceIte, LinkEffect.no_router6_eq, bne_self_eq_false]
         by_cases h2 : ((rb.address != 0#u128) && decide (rb.since.val + rb.lifetime_ms.val ≤ s.now.val)) = true <;>
           simp only [h2, ↓reduceIte, Bool.false_eq_true, bne_self_eq_false] <;>
           (cases rb.address != 0#u128 <;> simp [address_nonzero])
       · have hcb : ((r.address != 0#u128) && decide (r.since.val + r.lifetime_ms.val ≤ s.now.val)) = true := by
           simp [hnz, hle]
-        simp only [hcb, ↓reduceIte, nd.NO_ROUTER6, bne_self_eq_false]
+        simp only [hcb, ↓reduceIte, LinkEffect.no_router6_eq, bne_self_eq_false]
         by_cases h1 : ((ra.address != 0#u128) && decide (ra.since.val + ra.lifetime_ms.val ≤ s.now.val)) = true <;>
           simp only [h1, ↓reduceIte, Bool.false_eq_true, bne_self_eq_false] <;>
           (cases ra.address != 0#u128 <;> simp [address_nonzero])
@@ -258,9 +259,9 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hup3 := timers_loop2_rank_post_post.notice_len_ge
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     have hsp := U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-      (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega)
+      (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega)
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec hsp
-    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
+    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
     rwa [this] at hr
   have hel_rs : elapsed s.now n3.nd.enabled_at 1001#u64 = ok (decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)) := by
     simpa using elapsed_spec s.now n3.nd.enabled_at 1001#u64
@@ -586,9 +587,9 @@ private theorem expire_anycast_owed_loop_rank :
       | Nd out =>
         have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
           have hsp := U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-            (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega)
+            (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega)
           obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec hsp
-          have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
+          have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
           rwa [this] at hr
         have hexp_comp : ∃ expired : Bool,
             (match out.anycast_at with

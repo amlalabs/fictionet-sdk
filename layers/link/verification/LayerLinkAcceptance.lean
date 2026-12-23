@@ -5,6 +5,7 @@ import LinkLayer.Top.Nd.Bridge
 import RfcFormLinkClassWitnesses
 import LinkLayer.Effect.Nd.Source
 import LinkLayer.Effect.StaleWouldFillActive
+import LinkLayer.Effect.Constants
 
 /-! # RFC acceptance: the link layer
 
@@ -121,7 +122,7 @@ theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.
   have broadcast : core.num.U32.from_be_bytes allOnes = core.num.U32.MAX := by decide
   have cold : Link.cached_link Mem x core.num.U32.MAX x.now = ok none := by
     unfold Link.cached_link
-    simp [x, NeighbourHint.EMPTY]
+    simp [x, LinkEffect.empty_hint_eq]
   have slot : Link.destination_slot Mem x toAll.next_hop =
       ok (some BROADCAST, core.num.Usize.MAX) := by
     unfold toAll Link.destination_slot
@@ -141,7 +142,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
   intro n hn h0
   change n ∈ List.replicate 8 NO_NEIGHBOUR at hn
   obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
-  simp [NO_NEIGHBOUR] at h0
+  simp [LinkEffect.no_neighbour_eq] at h0
 
 theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     ∃ n, xCache.val[x.neighbour_hint.at.val]? = some n ∧ n.kept = .Resolved ∧
@@ -154,13 +155,13 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
   (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, x, xCache, x_cache_view,
     xBroadcasts, x_broadcasts_view, 0#u64, toAll, allOnes,
     buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x, x_header,
-    by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, x_hint_ok, trivial⟩)
+    by simp [buffer, LinkEffect.header_eq], by simp [buffer], rfl, rfl, by decide, x_cache, x_hint_ok, trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap :=
     fun {M A N O N6 R6 D6 W OU} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨s', out', written, -, -, -, -, -, frame⟩ :=
       claim Mem x xCache x_cache_view xBroadcasts x_broadcasts_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x x_header
-        (by simp [buffer, HEADER]) (by simp [buffer]) rfl rfl (by decide) x_cache x_hint_ok
+        (by simp [buffer, LinkEffect.header_eq]) (by simp [buffer]) rfl rfl (by decide) x_cache x_hint_ok
     simp only [ok.injEq, Prod.mk.injEq] at written
     obtain ⟨-, hOut⟩ := written
     subst hOut
@@ -185,7 +186,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
       rw [← headerWidth, List.drop_append_length]
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
-    simp [buffer, MIN_FRAME, zero] at etherType)
+    simp [buffer, LinkEffect.min_frame_eq, zero] at etherType)
   (pin := 4294392790899315010)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8, 8`). -/
@@ -218,7 +219,8 @@ theorem link_starts_net_default :
       ok (some s₀) := by
   unfold Link.new
   have hplace16 : memory.owed_up_places OWED_UP 8#usize 8#usize = ok 32#usize := by
-    unfold memory.owed_up_places OWED_UP
+    unfold memory.owed_up_places
+    rw [LinkEffect.owed_up_eq]
     simp only [lift, Std.bind_ok, ok.injEq]
     apply UScalar.eq_of_val_eq
     rw [core.num.Usize.saturating_add_val_eq, core.num.Usize.saturating_add_val_eq,
@@ -229,10 +231,10 @@ theorem link_starts_net_default :
   have hlay : memory.layout memory.Config.DEFAULT =
       ok ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize, 8#usize, 16#usize, 32#usize⟩ := by
     unfold memory.layout memory.at_least_one memory.at_least_two memory.Config.DEFAULT
-    simp only [ADDRESSES, NEIGHBOURS, nd.ADDRESSES6, nd.NEIGHBOURS6, nd.ROUTERS6, nd.DESTS6, OWED,
+    simp only [LinkEffect.addresses_eq, LinkEffect.neighbours_eq, LinkEffect.addresses6_eq, LinkEffect.neighbours6_eq, LinkEffect.routers6_eq, LinkEffect.dests6_eq, LinkEffect.owed_eq,
       show ¬ (8#usize = 0#usize) by decide, show ¬ (2#usize < 2#usize) by decide,
       ↓reduceIte, Std.bind_ok, hplace16]
-    simp [OWED_UP]
+    simp [LinkEffect.owed_up_eq]
   have hfit : memory.Arenas.fit Mem defaultArenas
       ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize, 8#usize, 16#usize, 32#usize⟩ = ok true := by
     unfold memory.Arenas.fit defaultArenas
@@ -243,14 +245,14 @@ theorem link_starts_net_default :
       simp [Slice.len, Std.Array.to_slice, Std.Array.repeat]
     rw [hl, hl, hl, hl, hl, hl, hl, hl]
     have hplace_fit : memory.owed_up_places 16#usize 8#usize 8#usize = ok 32#usize := by
-      simpa [OWED_UP] using hplace16
+      simpa [LinkEffect.owed_up_eq] using hplace16
     rw [hplace_fit, Std.bind_ok]
     simp only [show ¬ (4#usize < 4#usize) by decide, show ¬ (8#usize < 8#usize) by decide,
       show ¬ (2#usize < 2#usize) by decide, show (32#usize ≥ 32#usize) by decide,
       ↓reduceIte, decide_false, Bool.or_self, Bool.false_eq_true, decide_true, Bool.and_self]
   rw [hlay, Std.bind_ok, hfit, Std.bind_ok, LinkEffect.min_device_mtu_eq,
     LinkEffect.max_device_mtu_eq, Std.bind_ok]
-  simp only [memory.Config.DEFAULT, UNREACHABLE_DEFAULT_MS, MTU,
+  simp only [LinkEffect.default_config_eq, LinkEffect.unreachable_default_ms_eq, MTU,
     show ¬ (3000#u64 = 0#u64) by decide, show ¬ (1500#u32 < 68#u32) by decide,
     show ¬ (1500#u32 > 65535#u32) by decide,
     not_true_eq_false, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
@@ -260,7 +262,7 @@ theorem link_starts_net_default :
   obtain ⟨r0, hinto, hr0⟩ := LinkEffect.Nd.into_stream_spec defaultSources.nd
   obtain ⟨nonces, hnonces, -⟩ := LinkEffect.Nd.dad_into_stream_spec defaultSources.dad
   obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS
-    (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits]) hr0
+    (by simp [LinkEffect.reachable_time_ms_eq, U32.max, U32.numBits, UScalarTy.numBits]) hr0
   obtain ⟨o1, ho1, -⟩ := LinkStationSend.ok_of_spec
     (core.slice.Slice.fill.spec nd.Own.Insts.CoreCloneClone defaultArenas.own.to_slice nd.NO_OWN
       (LinkLayerState.own_clone_eq _))
@@ -309,7 +311,7 @@ theorem link_starts_net_default :
     unfold nd.Nd.new
     simp [hinto, hnonces, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, hds1, nd₀, nd.MAX_ETHERNET_MTU]
   apply Exists.intro
-  simp [hnd, LinkLayerState.array_as_mut_eq, hnb1, hup1, OWED_UP]
+  simp [hnd, LinkLayerState.array_as_mut_eq, hnb1, hup1, LinkEffect.owed_up_eq]
   rfl
 
 #rfc_acceptance LinkLayerNdBridge.link_meets_rfc

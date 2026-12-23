@@ -4,6 +4,8 @@ import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Receive.Octets
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Constants
+import LinkWire.Constants
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -67,9 +69,9 @@ theorem ndwire_write_spec
   have hp_len_eq : p.len.val = p.val.length := Slice.len_val p
   obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := p.len) (y := ndwire.IPV6_HEADER)
-      (by simp [ndwire.IPV6_HEADER]; omega))
+      (by simp [LinkEffect.ipv6_header_eq]; omega))
   have hi1_eq : i1.val = (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out := by
-    simp [ndwire.IPV6_HEADER] at hi1v; omega
+    simp [LinkEffect.ipv6_header_eq] at hi1v; omega
   let payload : U16 := UScalar.cast .U16 i1
   have hpay_val : payload.val = W.length := by
     rw [UScalar.cast_val_eq]
@@ -126,7 +128,7 @@ theorem ndwire_write_spec
     have hl6 : ([96#u8, 0#u8, 0#u8, 0#u8] ++ a1.val).length = 6 := by simp [ha1_len]
     have h6v : (6#usize).val = 6 := rfl
     rw [h6, h6v, ← hl6, list_set_append_eq]
-    simp [ndwire.ICMP6, List.append_assoc]
+    simp [LinkEffect.icmp6_eq, List.append_assoc]
   have hp3_len : p3.val.length = p.val.length := by rw [hp3_val]; simp [ha1_len]; omega
   obtain ⟨p4, hp4, hp4v⟩ := LinkStationSend.ok_of_spec
     (Slice.update_spec p3 7#usize fictionet_proto_link.ndp.HOP_LIMIT
@@ -138,7 +140,7 @@ theorem ndwire_write_spec
     have hl7 : ([96#u8, 0#u8, 0#u8, 0#u8] ++ a1.val ++ [58#u8]).length = 7 := by simp [ha1_len]
     have h7v : (7#usize).val = 7 := rfl
     rw [h7, h7v, ← hl7, list_set_append_eq]
-    simp [fictionet_proto_link.ndp.HOP_LIMIT, List.append_assoc]
+    simp [LinkWire.hop_limit_eq, List.append_assoc]
   have hp4_len : p4.val.length = p.val.length := by rw [hp4_val]; simp [ha1_len]; omega
   -- Step 4: p4[8..24] = out.source.to_be_bytes()
   obtain ⟨⟨s7, back2⟩, hidx2, hs7v, hs7l, hback2⟩ := LinkStationSend.ok_of_spec
@@ -194,9 +196,9 @@ theorem ndwire_write_spec
   -- Step 6: p6[40..] via PutMessage.emit
   obtain ⟨⟨s13, back4⟩, hidx4, hs13v, hs13l, hback4⟩ := LinkStationSend.ok_of_spec
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
-      { start := ndwire.IPV6_HEADER } p6 (by simp [Slice.length, hp6_len, ndwire.IPV6_HEADER]; omega))
+      { start := ndwire.IPV6_HEADER } p6 (by simp [Slice.length, hp6_len, LinkEffect.ipv6_header_eq]; omega))
   have hs13_len : s13.val.length = W.length := by
-    have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [ndwire.IPV6_HEADER]
+    have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [LinkEffect.ipv6_header_eq]
     rw [hs13v, List.length_drop, hp6_len, h40]; omega
   obtain ⟨R, hR0, hRstep⟩ := (LinkRfc.writes_iff _ _ _).mp hwrites
   obtain ⟨n, done, pm2, s14, hemit, hn, hs14v, -, -⟩ := hRstep pm W hR0 s13
@@ -208,7 +210,7 @@ theorem ndwire_write_spec
   have hp'v : p'.val = hdrU8 ++ W := by
     dsimp only [p']
     rw [hback4 s14]
-    have h40v : ndwire.IPV6_HEADER.val = 40 := by simp [ndwire.IPV6_HEADER]
+    have h40v : ndwire.IPV6_HEADER.val = 40 := by simp [LinkEffect.ipv6_header_eq]
     dsimp only
     rw [hs14_eq, LinkStationSend.setSlice_eq p6.val W ndwire.IPV6_HEADER.val
         (by rw [h40v, hp6_len]; omega)]
@@ -321,15 +323,15 @@ theorem ndwire_write_eth_spec
   have hout1_len : out1.val.length = out.val.length := by simpa [Slice.length] using hout1l
   obtain ⟨⟨sl, back⟩, hidx, hslv, hsll, hback⟩ := LinkStationSend.ok_of_spec
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
-      { start := HEADER } out1 (by simp [Slice.length, HEADER, hout1_len, hlen]; omega))
+      { start := HEADER } out1 (by simp [Slice.length, LinkEffect.header_eq, hout1_len, hlen]; omega))
   have hsl_len : sl.val.length = 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg := by
-    rw [hslv, List.length_drop, hout1_len, hlen]; simp [HEADER]; omega
+    rw [hslv, List.length_drop, hout1_len, hlen]; simp [LinkEffect.header_eq]; omega
   obtain ⟨sl1, W, hsl1, hsl1_len, hWlen, henc, hpm⟩ :=
     ndwire_write_spec msg data sl (q.nd.sender c) cause hwf (fun kind => hdata kind ▸ hmac) hk_opt hsl_len hspec_ok
   let out' := back sl1
   have hout'v : out'.val = msg.to.val ++ s.address.val ++ (core.num.U16.to_be_bytes IPV6).val ++ sl1.val := by
     rw [hback sl1]
-    have h14 : HEADER.val = 14 := by simp [HEADER]
+    have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
     rw [LinkStationSend.setSlice_eq out1.val sl1.val HEADER.val
         (by rw [h14, hsl1_len, hsl_len, hout1_len, hlen]; omega)]
     rw [h14]
@@ -430,11 +432,11 @@ theorem ndwire_write_eth_parts
     (by simp only [Slice.length]; omega)
   obtain ⟨⟨sl, back⟩, hidx, hslv, hsl_len, hback⟩ := LinkStationSend.ok_of_spec
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
-      { start := HEADER } out1 (by simp [Slice.length, hout1_len, HEADER]; omega))
+      { start := HEADER } out1 (by simp [Slice.length, hout1_len, LinkEffect.header_eq]; omega))
   have hidx' : core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } = ok (sl, back) := hidx
   have hsl_val_len : sl.val.length = 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg := by
-    have h14 : HEADER.val = 14 := by simp [HEADER]
+    have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
     simp only [Slice.length] at hout1_len
     rw [hslv, List.length_drop, hout1_len, h14]; omega
   obtain ⟨sl1, W, hsl1, -, -, -, -⟩ :=
@@ -523,14 +525,6 @@ theorem nd_owned_spec (ndState : ArrayNd) (hlen : ndState.own_len.val ≤ 4) :
   rw [show sl.val = ndState.own.val.take ndState.own_len.val by simpa [Array.val_to_slice] using hslv.1,
     List.length_take, hown4]
   omega
-
-theorem nd_cache_len_spec (ndState : ArrayNd) :
-    nd.Nd.cache_len Mem ndState = ok 8#usize := by
-  unfold nd.Nd.cache_len
-  rw [mem_cache_ref, Std.bind_ok]
-  have hl : (Slice.len ndState.cache.to_slice).val = (8#usize).val := by
-    rw [Slice.len_val, Slice.length, Array.val_to_slice, ndState.cache.property]
-  exact congrArg ok (UScalar.eq_of_val_eq hl)
 
 theorem ns_ready_spec (s : ArrayLink) (ns_spaced_from : When) (now : U64) :
     discovery.Link.ns_ready Mem s ns_spaced_from now =

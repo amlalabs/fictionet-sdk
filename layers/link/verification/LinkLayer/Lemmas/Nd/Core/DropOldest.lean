@@ -15,8 +15,8 @@ import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.NudStep
+import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -113,12 +113,8 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           (fun _ h => by cases h) (fun _ h => by cases h) true (by simp) (by simp)
       have hruns := hruns.resolve_right Apply6Refusal.no_proposal
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
-        have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-          unfold Link.ipv6_disabled
-          have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-          have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-            intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-          simp [this]
+        have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+          LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
         unfold discovery.Link.confirm6
         rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide), hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly
       exact ⟨s', es, q', { run := hconfirm_exec,
@@ -149,12 +145,8 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
         simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl8, cache_len_eq]
         rw [ite_eq_right_of_eq_false _ _ (by decide)]
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s := by
-        have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-          unfold Link.ipv6_disabled
-          have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-          have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-            intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-          simp [this]
+        have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+          LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
         unfold discovery.Link.confirm6
         rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide), hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly_id
       have hq_none : q.nd.cache (ip6Of confirm.neighbor) = none := by simpa using hbef_eq.symm
@@ -259,12 +251,8 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
             exact Or.inr ⟨nb, hnb_mem, hnb_addr, hnb_live, by rw [hnb_en]; exact beforeIncomplete⟩)
       have hruns := hruns.resolve_right (fun refused => refused.fresh nb hnb_mem hnb_addr)
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
-        have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-          unfold Link.ipv6_disabled
-          have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-          have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-            intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-          simp [this]
+        have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+          LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
         unfold discovery.Link.confirm6
         rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide), hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly
       exact ⟨s', es, q', { run := hconfirm_exec,

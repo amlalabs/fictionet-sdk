@@ -1,5 +1,5 @@
 import LinkLayer.Effect.MarkFree.Base
-import LinkLayer.Effect.MarkFree.OweUp
+import LinkLayer.Effect.OweUp
 
 /-! # `discovery.Link.dad_timer` reads no deferral mark
 

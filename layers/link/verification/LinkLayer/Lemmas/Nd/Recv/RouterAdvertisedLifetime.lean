@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Nd.DropRouter
 import LinkLayer.Lemmas.Nd.Core.Query.Destinations
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 
@@ -19,20 +20,10 @@ theorem drop_router_congr (n1 n2 : ArrayNd) (router : U128) (hdeq : n1.dests = n
     {n1' : ArrayNd} (hok : nd.Nd.drop_router Mem n1 router = ok n1') :
     nd.Nd.drop_router Mem n2 router = ok { n2 with dests := n1'.dests } ∧
     n1' = { n1 with dests := n1'.dests } := by
-  unfold nd.Nd.drop_router at hok ⊢
-  by_cases h0 : router = 0#u128
-  · simp only [h0, ↓reduceIte, ok.injEq] at hok ⊢
-    subst hok
-    exact ⟨by cases n2; simp [hdeq], rfl⟩
-  · simp only [h0, ↓reduceIte, array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at hok ⊢
-    cases hloop : nd.Nd.drop_router_loop router 0#usize n1.dests.to_slice with
-    | div => simp [hloop] at hok
-    | vis _ _ => simp [hloop] at hok
-    | ret d1 =>
-      rw [hloop, Std.bind_ok, ok.injEq] at hok
-      subst hok
-      rw [← hdeq, hloop, Std.bind_ok]
-      exact ⟨rfl, rfl⟩
+  refine ⟨(LinkEffect.drop_router_effect Mem _ _ _).mpr ?_, LinkEffect.drop_router_frame Mem hok⟩
+  cases (LinkEffect.drop_router_effect Mem _ _ _).mp hok with
+  | none zero => rw [hdeq]; exact .none zero
+  | cleared some read clear => exact .cleared some (hdeq ▸ read) clear
 
 def withAdvertisedValues (s : ArrayLink) (values : ArrayNd) : ArrayLink :=
   { s with nd := { s.nd with

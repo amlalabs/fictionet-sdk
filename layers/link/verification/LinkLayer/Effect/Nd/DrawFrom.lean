@@ -1,5 +1,6 @@
 import Entropy
 import FictionetLayerLink
+import LinkLayer.Effect.Constants
 
 /-! # `nd::draw_from` and `Nd::draw`, the one place proofs read them
 
@@ -70,7 +71,7 @@ theorem draw_from_spec (random : fictionet_core.entropy.Stream fictionet_core.en
   simp only [Std.bind_ok]
   by_cases hc : CanDraw random
   · have hd : (EntropyProofs.view random).pos + nd.DRAW_OCTETS.val ≤ keystreamLength := by
-      unfold nd.DRAW_OCTETS; exact hc
+      rw [LinkEffect.draw_octets_eq]; exact hc
     simp only [hd, decide_true, ↓reduceIte]
     have hu := EntropyProofs.random_u64_spec _ _ _ EntropyProofs.chacha20_computes random h
     rw [EntropyProofs.Advances.iff_of_le hc] at hu
@@ -112,7 +113,7 @@ theorem draw_from_spec (random : fictionet_core.entropy.Stream fictionet_core.en
     rw [UScalar.cast_val_eq, v4']
     exact Nat.mod_eq_of_lt (by rw [← v4']; simpa using hlt)
   · have hd : ¬ (EntropyProofs.view random).pos + nd.DRAW_OCTETS.val ≤ keystreamLength := by
-      unfold nd.DRAW_OCTETS; exact hc
+      rw [LinkEffect.draw_octets_eq]; exact hc
     simp only [hd, decide_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨otherwise, random, rfl, h, fun h' => absurd h' hc, fun _ => ⟨rfl, rfl⟩⟩
 

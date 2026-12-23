@@ -11,6 +11,7 @@ import LinkLayer.Lemmas.Progress.OnTime
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Station
+import LinkLayer.Effect.Constants
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -178,7 +179,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max u
       { st := ⟨_root_.Link.Arp.hrdEthernet, ($address).val.map _root_.Link.ofWire, []⟩
         recog := ⟨macOf! ($address), ($individual), _root_.Link.Eth.isGroup, fun _ g => g, false⟩
         timeout := fictionet_layer_link.KEEP_MS.val
-        flushes := ⟨by simp, by simp [fictionet_layer_link.KEEP_MS]⟩
+        flushes := ⟨by simp, by simp [LinkEffect.keep_ms_eq]⟩
         deviceMtu := ($deviceMtu) }
       ⟨($deviceMtu), 0, 30000, ($reachable), 1000⟩
       1

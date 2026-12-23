@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Parameters
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Schedule
 
@@ -497,8 +498,7 @@ theorem parameters_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _roo
     ∃ p, discovery.Link.parameters Mem s = ok p ∧
       readParameters p = q.nd.vars.parameters (routerOf (selectedRouter s.nd)) := by
   refine ⟨{ link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := selectedRouter s.nd }, ?_, ?_⟩
-  · unfold discovery.Link.parameters
-    rw [default_router_eq _ inv.router_next.2, Std.bind_ok]
+  · exact LinkEffect.parameters_run Mem (default_router_eq _ inv.router_next.2)
   · rw [readParameters_eq, inv.vars_eq]
     rfl
 

@@ -17,6 +17,7 @@ import LinkLayer.Lemmas.WakeProgress.HeldQuiet
 import LinkLayer.Top.Deps.SilentAtRuns
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
+import LinkLayer.Effect.Constants
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -169,7 +170,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max :
       { st := ⟨_root_.Link.Arp.hrdEthernet, ($address).val.map _root_.Link.ofWire, []⟩
         recog := ⟨macOf! ($address), ($individual), _root_.Link.Eth.isGroup, fun _ g => g, false⟩
         timeout := fictionet_layer_link.KEEP_MS.val
-        flushes := ⟨by simp, by simp [fictionet_layer_link.KEEP_MS]⟩ }
+        flushes := ⟨by simp, by simp [LinkEffect.keep_ms_eq]⟩ }
       ⟨1500, 0, 30000, ($reachable), 1000⟩
       1
       false
@@ -314,32 +315,11 @@ theorem pull_ne_taken (s : ArrayLink) (now : U64) (s' : ArrayLink) :
     linkTakes.pull s now ≠ ok (.Taken, s') := by
   intro run
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at run
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at run
-  split at run
-  · rw [ok.injEq, Prod.mk.injEq] at run
+  by_cases quiet : LinkEffect.Quiet s now
+  · rw [LinkEffect.pull_quiet Mem quiet, ok.injEq, Prod.mk.injEq] at run
     cases run.1
-  · unfold Link.pull_owed at run
-    obtain ⟨_, _, run⟩ := bind_ok_elim run
-    obtain ⟨_, _, run⟩ := bind_ok_elim run
-    obtain ⟨_, _, run⟩ := bind_ok_elim run
-    split at run
-    · rw [ok.injEq, Prod.mk.injEq] at run
-      cases run.1
-    · obtain ⟨_, _, run⟩ := bind_ok_elim run
-      obtain ⟨item, _, run⟩ := bind_ok_elim run
-      obtain ⟨_, _, run⟩ := bind_ok_elim run
-      obtain ⟨_, _, run⟩ := bind_ok_elim run
-      obtain ⟨_, _, run⟩ := bind_ok_elim run
-      obtain ⟨_, _, run⟩ := bind_ok_elim run
-      cases item with
-      | Address _ | Parameters _ =>
-        rw [ok.injEq, Prod.mk.injEq] at run
-        cases run.1
-      | Unreachable _ | Unreachable4 _ =>
-        obtain ⟨_, _, run⟩ := bind_ok_elim run
-        obtain ⟨_, _, run⟩ := bind_ok_elim run
-        rw [ok.injEq, Prod.mk.injEq] at run
-        cases run.1
+  · rw [LinkEffect.pull_busy Mem quiet] at run
+    cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp run
 
 private theorem pull_scan_arp {c : _root_.Link.Calls.Config}
     {swept : ArrayLink} {sweptState : _root_.Link.Calls.State} {now1 : U64}
@@ -472,36 +452,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have hrank_le (empty : s2.owed_up_len = 0#usize) : deps.rank s2 ≤ deps.rank s := by
     rw [unchanged empty]
     exact sweptRank.trans (deps.rank_advance_le s now1 hle)
-  have hpo_step : fictionet_layer_link.Link.pull_owed Mem s now =
-      (if s2.owed_up_len = 0#usize then ok (fictionet_core.layer.Pulled.Nothing, s2)
-       else do
-         let item ← Slice.index_usize s2.owed_up.to_slice s2.owed_up_start
-         let cap ← Link.up_capacity Mem s2
-         let i ← after s2.owed_up_start cap
-         let i1 ← s2.owed_up_len - 1#usize
-         let popped := { s2 with owed_up_start := i, owed_up_len := i1 }
-         let out ← LinkEffect.retryAfterPop Mem s2 popped
-         ok (fictionet_core.layer.Pulled.Up (queuedNotice item), out)) := by
-    unfold fictionet_layer_link.Link.pull_owed
-    rw [advance_spec, Std.bind_ok]
-    dsimp only [s1] at htm
-    rw [htm, Std.bind_ok]
-    change (do
-      let self3 ← (if now1 ≥ swept.arp_due then Link.fail_due_arp Mem swept now1 else ok swept)
-      _) = _
-    rw [scanRead]
-    simp only [bind_tc_ok]
-    split
-    · rfl
-    · rw [array_as_ref_eq, Std.bind_ok]
-      unfold LinkEffect.retryAfterPop
-      congr 1
-      funext item
-      have packet : core.array.Array.index
-          (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-          EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-      cases media : s2.medium <;> cases item <;>
-        simp [queuedNotice, lift, Std.bind_ok, packet]
+  have passes : LinkEffect.Swept Mem s now swept s2 := ⟨htm, scanRead⟩
   by_cases h0 : s2.owed_up_len = 0#usize
   · refine ⟨.Nothing, s2, .tick now1.val :: es2, q2, { run := ?_,
                                                        cases := Or.inl rfl,
@@ -516,7 +467,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                                                        now_eq := by rw [hs2_now, hnow1_val],
                                                        clean := fun hcl => by rw [← hnow1_val]; exact hclean2 (hclean1 hcl),
                                                        rank_le := fun _ => hrank_le h0 }⟩
-    · rw [hpo_step, ite_eq_left_of_eq_true _ _ (eq_true h0)]
+    · exact LinkEffect.pull_owed_none Mem passes h0
     · intro e he
       rcases List.mem_cons.mp he with rfl | he'
       · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
@@ -533,6 +484,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (by omega) (by scalar_tac)
     obtain ⟨len1, hlen1, hlen1_v⟩ := LinkStationSend.ok_of_spec
       (Usize.sub_spec (x := s2.owed_up_len) (y := 1#usize) (by scalar_tac))
+    have popLen : len1.val + 1 = s2.owed_up_len.val := by scalar_tac
     let s3 : ArrayLink := { s2 with owed_up_start := nxt, owed_up_len := len1 }
     have hring_pop :
         ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32 =
@@ -621,13 +573,8 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       now_eq := by rw [now4, hs2_now, hnow1_val]
       clean := fun hcl => by rw [← hnow1_val]; exact hclean4 (hclean2 (hclean1 hcl))
       rank_le := fun h => by cases h }⟩
-    · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-      simp only [hitem, up_capacity_spec, hnxt, hlen1, Std.bind_ok]
-      change (do
-        let out ← LinkEffect.retryAfterPop Mem s2 s3
-        ok (fictionet_core.layer.Pulled.Up (queuedNotice item), out)) =
-        ok (fictionet_core.layer.Pulled.Up (queuedNotice item), s4)
-      rw [retry, Std.bind_ok]
+    · rw [LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _) hnxt
+        popLen, retry, Std.bind_ok]
     · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
     · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
     · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, read_queuedNotice]; rfl

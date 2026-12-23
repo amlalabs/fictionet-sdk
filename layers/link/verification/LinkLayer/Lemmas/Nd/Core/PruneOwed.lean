@@ -296,48 +296,21 @@ private theorem pull_nothing_after_timers {s swept result : ArrayLink} {now : U6
     (start : swept.owed_up_start.val < 32) (capacity : swept.owed_up_len.val ≤ 32)
     (pull : Link.pull_owed Mem s now = ok (.Nothing, result)) :
     swept.owed_up_len.val = 0 := by
-  unfold Link.pull_owed at pull
-  rw [advance_spec, Std.bind_ok] at pull
-  have clock : ¬ (callNow now > s.now) := not_callNow_gt heldClock
-  rw [ite_eq_right clock, timers, Std.bind_ok] at pull
-  obtain ⟨scanned, read, queue, offset⟩ :
-      ∃ scanned,
-        (if s.now ≥ swept.arp_due then Link.fail_due_arp Mem swept s.now else ok swept) = ok scanned ∧
-        swept.owed_up_len.val ≤ scanned.owed_up_len.val ∧
-        scanned.owed_up_start = swept.owed_up_start := by
-    by_cases due : s.now ≥ swept.arp_due
+  cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp pull with
+  | @nothing timed _ passes empty =>
+    have still : LinkEffect.advancedLink s now = s := by
+      simp [LinkEffect.advancedLink, LinkEffect.advancedNow, not_callNow_gt heldClock]
+    obtain ⟨first, arp⟩ := passes
+    rw [still] at first arp
+    cases Library.ok_inj (timers.symm.trans first)
+    have none : result.owed_up_len.val = 0 := congrArg UScalar.val empty
+    split at arp
     · obtain ⟨scanned, _, read, trace⟩ := fail_due_arp_read swept s.now start capacity
-      rw [ite_eq_left due]
-      have kept := arp_scan_keeps_upper_queue trace
-      exact ⟨scanned, read, kept.1, kept.2.1⟩
-    · exact ⟨swept, by rw [ite_eq_right due], le_refl _, rfl⟩
-  rw [read, Std.bind_ok] at pull
-  by_cases empty : scanned.owed_up_len = 0#usize
-  · rw [empty] at queue
-    exact Nat.eq_zero_of_le_zero queue
-  · exfalso
-    rw [ite_eq_right empty] at pull
-    have inside : scanned.owed_up_start.val < 32 := by rw [offset]; exact start
-    obtain ⟨item, itemRead, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec scanned.owed_up.to_slice scanned.owed_up_start
-        (by simpa [Slice.length, Array.val_to_slice, scanned.owed_up.property] using inside))
-    obtain ⟨next, nextRead, -⟩ := after_spec scanned.owed_up_start 32#usize
-      inside (by scalar_tac)
-    have positive : 0 < scanned.owed_up_len.val := Nat.pos_of_ne_zero (fun zero =>
-      empty (UScalar.eq_of_val_eq zero))
-    obtain ⟨remaining, remainingRead, -⟩ := LinkStationSend.ok_of_spec
-      (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
-    rw [mem_owed_up_ref, Std.bind_ok, itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok] at pull
-    obtain ⟨_, _, pull⟩ := Library.bind_ok_inv pull
-    cases item with
-    | Address _ | Parameters _ => simp at pull
-    | Unreachable _ | Unreachable4 _ =>
-      have packet :
-          core.array.Array.index
-            (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-            EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-      simp only [lift, Std.bind_ok, packet, ok.injEq, Prod.mk.injEq] at pull
-      cases pull.1
+      cases Library.ok_inj (read.symm.trans arp)
+      have kept := (arp_scan_keeps_upper_queue trace).1
+      omega
+    · cases Library.ok_inj arp
+      exact none
 
 /-- The timer pass a pull runs first reads `s` into a state whose upper queue is in range and no shorter. -/
 private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -368,10 +341,9 @@ theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : ArrayLi
     (inv : StateInv c s q) (hle : min now.val (U64.max - 1) ≤ s.now.val)
     (hpull : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Nothing, s')) :
     s.owed_up_len = 0#usize := by
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull
-  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
-  · simp only [Bool.and_eq_true, decide_eq_true_eq] at fast; exact fast.1.1
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false fast)] at hpull
+  by_cases quiet : LinkEffect.Quiet s now
+  · simp only [LinkEffect.Quiet, Bool.and_eq_true, decide_eq_true_eq] at quiet; exact quiet.1.1
+  · rw [LinkEffect.pull_busy Mem quiet] at hpull
     obtain ⟨swept, read, start, capacity, queue, _, _⟩ := pull_timers_read inv
     have empty := pull_nothing_after_timers hle read start capacity hpull
     exact UScalar.eq_of_val_eq (Nat.eq_zero_of_le_zero (empty ▸ queue))
@@ -381,16 +353,11 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {now : U64}
     (inv : StateInv c s q) (hle : min now.val (U64.max - 1) ≤ s.now.val) (hpos : 0 < s.owed_up_len.val) :
     ∃ x s', Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Up x, s') := by
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
   have hne : s.owed_up_len ≠ 0#usize := fun h => by rw [h] at hpos; simp at hpos
-  have fast : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = false := by simp [hne]
-  rw [ite_eq_right_of_eq_false _ _ (eq_false (Bool.eq_false_iff.mp fast))]
-  unfold Link.pull_owed
-  rw [advance_spec, Std.bind_ok]
-  have clock : ¬ (callNow now > s.now) := not_callNow_gt hle
-  rw [ite_eq_right clock]
+  rw [LinkEffect.pull_busy Mem (by simp [LinkEffect.Quiet, hne])]
+  have still : LinkEffect.advancedLink s now = s := by
+    simp [LinkEffect.advancedLink, LinkEffect.advancedNow, not_callNow_gt hle]
   obtain ⟨swept, read, start, capacity, queue, limit, medium, sweptNext⟩ := pull_timers_read inv
-  rw [read, Std.bind_ok]
   obtain ⟨scanned, read2, queue2, offset, scanLimit, scanMedium, scanNext⟩ :
       ∃ scanned,
         (if s.now ≥ swept.arp_due then Link.fail_due_arp Mem swept s.now else ok swept) = ok scanned ∧
@@ -404,11 +371,7 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
       exact ⟨scanned, read, kept.1, kept.2.1, by rw [trace.frame]; exact limit, by rw [trace.frame]; exact medium,
         by rw [trace.frame]; exact sweptNext⟩
     · exact ⟨swept, by rw [ite_eq_right due], le_refl _, rfl, limit, medium, sweptNext⟩
-  rw [read2, Std.bind_ok]
-  have hne3 : scanned.owed_up_len ≠ 0#usize := fun h => by
-    have : scanned.owed_up_len.val = 0 := by rw [h]; rfl
-    omega
-  rw [ite_eq_right hne3]
+  have passes : LinkEffect.Swept Mem s now swept scanned := ⟨by rw [still]; exact read, by rw [still]; exact read2⟩
   have inside : scanned.owed_up_start.val < 32 := by rw [offset]; exact start
   obtain ⟨item, itemRead, -⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec scanned.owed_up.to_slice scanned.owed_up_start
@@ -418,7 +381,6 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have positive : 0 < scanned.owed_up_len.val := by omega
   obtain ⟨remaining, remainingRead, remainingVal⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
-  rw [mem_owed_up_ref, Std.bind_ok, itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok]
   let popped := { scanned with owed_up_start := next, owed_up_len := remaining }
   obtain ⟨final, retry⟩ : ∃ final,
       LinkEffect.retryAfterPop Mem scanned popped = ok final := by
@@ -437,16 +399,8 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
         exact ⟨out, by simpa [changed] using run⟩
       · exact ⟨popped, by simp [Classical.not_not.mp changed]⟩
     · exact ⟨popped, by rw [ite_eq_right full]⟩
-  simp only [LinkEffect.retryAfterPop, scanMedium, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, popped] at retry ⊢
-  rw [retry, Std.bind_ok]
-  have packet :
-      core.array.Array.index
-        (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-        EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-  cases item with
-  | Address r => exact ⟨_, _, rfl⟩
-  | Parameters p => exact ⟨_, _, rfl⟩
-  | Unreachable hop => simp only [lift, Std.bind_ok, packet]; exact ⟨_, _, rfl⟩
-  | Unreachable4 hop => simp only [lift, Std.bind_ok, packet]; exact ⟨_, _, rfl⟩
+  rw [LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) itemRead (up_capacity_spec _) nextRead
+    (len := remaining) (by scalar_tac), retry, Std.bind_ok]
+  exact ⟨_, _, rfl⟩
 
 end LinkLayerNdCore

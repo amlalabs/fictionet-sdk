@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.RemoveRouter
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -9,6 +10,7 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -455,7 +457,7 @@ theorem routers_find?_remove (l : List nd.Router6) (router : U128) (l' : List nd
     · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp [hlen]; omega)]
   rw [hmap]
   clear hmap hgets hlen hlen' l'
-  have hnr0 : nd.NO_ROUTER6.address = 0#u128 := by simp [nd.NO_ROUTER6]
+  have hnr0 : nd.NO_ROUTER6.address = 0#u128 := by simp [LinkEffect.no_router6_eq]
   induction l with
   | nil => simp
   | cons r rs ih =>
@@ -505,7 +507,7 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
     (limit : s.upward_notices.val ≤ 32) (next : s.nd.router_next.val < 2) :
     ∃ s', RemoveRouterSpecPost s router s' := by
   by_cases hz : router = 0#u128
-  · exact ⟨s, { run := (by unfold discovery.Link.remove_router; rw [ite_eq_left_of_eq_true _ _ (eq_true hz)]),
+  · exact ⟨s, { run := (LinkEffect.remove_router_effect Mem _ _ _).mpr (.none hz),
                 frame := rfl, len_le := length
                 zero := fun _ => rfl
                 changed := fun h => absurd hz h
@@ -533,17 +535,8 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
     have told : n1.router_told = s.nd.router_told := by rw [hn1_eq]
     have nonzero : (router ≠ 0#u128) ↔ True := iff_true_intro hz
     refine ⟨s', ⟨?_, ?_, changed.len_le, ?_, ?_, fun j hj => ?_, fun j hj => ?_⟩⟩
-    · unfold discovery.Link.remove_router
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
-      simp only [array_as_mut_eq, Std.bind_ok]
-      change (do
-        let (routers1, removed) ← discovery.Link.remove_router_loop router s.nd.routers.to_slice 0#u64 0#usize
-        let n ← nd.Nd.drop_router Mem { s.nd with routers := arrayMutBack s.nd.routers routers1 } router
-        discovery.Link.routers_changed Mem { s with nd := n } removed) = ok s'
-      rw [hloop, Std.bind_ok]
-      change (do let n ← nd.Nd.drop_router Mem n0 router; discovery.Link.routers_changed Mem { s with nd := n } rem') = ok s'
-      rw [hdrop, Std.bind_ok]
-      exact changed.run
+    · exact (LinkEffect.remove_router_effect Mem _ _ _).mpr
+        (.removed hz (array_as_mut_eq _) hloop hdrop ((LinkEffect.routers_changed_effect Mem _ _ _).mp changed.run))
     · conv_lhs => rw [changed.frame]
       generalize s'.nd.router_told = told
       generalize s'.owed_up = owed

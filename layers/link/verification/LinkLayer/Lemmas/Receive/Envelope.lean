@@ -1,6 +1,8 @@
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Receive.Octets
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Constants
+import LinkWire.Constants
 
 /-! # Link layer receive: Ethernet framing, `ndwire.envelope`, and `ndwire.read`
 
@@ -150,7 +152,7 @@ theorem envelope_spec (p : Slice U8) :
     simp [List.length_take, List.length_append, hhlen] at hl
     omega
   unfold ndwire.envelope
-  simp only [ndwire.IPV6_HEADER, ndwire.ICMP6, ndwire.HOP_BY_HOP, ndwire.DESTINATION, ndwire.ROUTING]
+  simp only [LinkEffect.ipv6_header_eq, LinkEffect.icmp6_eq, LinkEffect.hop_by_hop_eq, LinkEffect.destination_eq, LinkEffect.routing_eq]
   by_cases h40 : Slice.len p < 40#usize
   · simp only [h40, ↓reduceIte]
     exact ⟨none, rfl, hno_short (by scalar_tac)⟩
@@ -394,9 +396,9 @@ theorem envelope_spec (p : Slice U8) :
                 kind > fictionet_proto_link.ndp.kind.REDIRECT) =
                 !(_root_.Link.Nd.kindOf kind.val).isSome := by
               have h133 : fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION = 133#u8 := by
-                simp [fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION]
+                simp [LinkWire.kind_router_solicitation_eq]
               have h137 : fictionet_proto_link.ndp.kind.REDIRECT = 137#u8 := by
-                simp [fictionet_proto_link.ndp.kind.REDIRECT]
+                simp [LinkWire.kind_redirect_eq]
               rw [h133, h137]
               unfold _root_.Link.Nd.kindOf
               by_cases h1 : kind.val < 133

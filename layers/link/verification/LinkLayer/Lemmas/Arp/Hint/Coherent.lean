@@ -1,5 +1,5 @@
 import LinkLayer.Effect.New
-import LinkLayer.Effect.NoNeighbour
+import LinkLayer.Effect.Constants
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Arp.Ring
@@ -130,9 +130,9 @@ theorem link_new_coherent (config : memory.Config) (arenas : ArrayArenas)
       rw [slice_getElem_eq_array, hnb_val] at hn
       have hmem := List.mem_of_getElem? hn
       obtain ⟨-, rfl⟩ := List.mem_replicate.mp hmem
-      exact ⟨no_neighbour_kept, no_neighbour_until⟩
+      exact ⟨by simp [LinkEffect.no_neighbour_eq], by simp [LinkEffect.no_neighbour_eq]⟩
     · intro hnz
       rw [fields.neighbourHintEq] at hnz
-      exact absurd empty_hint_until hnz
+      exact absurd (show NeighbourHint.EMPTY.until = 0#u64 by simp [LinkEffect.empty_hint_eq]) hnz
 
 end LinkLayerArp

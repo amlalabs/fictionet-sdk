@@ -1,5 +1,6 @@
 import LinkLayer.Effect.Arrive
 import LinkLayer.Lemmas.Eth.Arrive
+import LinkLayer.Effect.Constants
 
 /-! # Ethernet receive through the decoder, IPv4 fast path, and short frames -/
 
@@ -31,9 +32,9 @@ private theorem unicast4_here_spec (s : ArrayLink) (b : Slice U8) :
         b.val[4]! = s.address.val[4]! ∧ b.val[5]! = s.address.val[5]!)) := by
   unfold Link.unicast4_here
   by_cases length : 60 ≤ b.val.length
-  · have min : Slice.len b ≥ MIN_FRAME := by simpa [MIN_FRAME] using length
+  · have min : Slice.len b ≥ MIN_FRAME := by simpa [LinkEffect.min_frame_eq] using length
     by_cases envelope : b.val.length ≤ 1996
-    · have max : Slice.len b ≤ ENVELOPE := by simpa [ENVELOPE] using envelope
+    · have max : Slice.len b ≤ ENVELOPE := by simpa [LinkEffect.envelope_eq] using envelope
       rw [ite_eq_left min, ite_eq_left max]
       have index (i : Usize) (di : i.val < 14) := slice_index_eq b i (by omega)
       simp (disch := decide) only [index, array_index_eq, Std.bind_ok, lift, length, envelope,
@@ -41,9 +42,9 @@ private theorem unicast4_here_spec (s : ArrayLink) (b : Slice U8) :
       apply Bool.eq_iff_iff.mpr
       simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
       rfl
-    · have max : ¬ Slice.len b ≤ ENVELOPE := by simpa [ENVELOPE] using envelope
+    · have max : ¬ Slice.len b ≤ ENVELOPE := by simpa [LinkEffect.envelope_eq] using envelope
       simp [min, max, length, envelope]
-  · have min : ¬ Slice.len b ≥ MIN_FRAME := by simpa [MIN_FRAME] using length
+  · have min : ¬ Slice.len b ≥ MIN_FRAME := by simpa [LinkEffect.min_frame_eq] using length
     simp [min, length]
 
 private theorem unicast4_here_decode (s : ArrayLink) (b : Slice U8) (limit : Usize)
@@ -72,7 +73,7 @@ private theorem unicast4_here_decode (s : ArrayLink) (b : Slice U8) (limit : Usi
     simp only [LinkEthRead.headerValue, h12, h13]
     apply UScalar.eq_of_val_eq
     rw [LinkPz.num16_val]
-    simp [IPV4, Wire.beNat, Std.Array.make]
+    simp [LinkEffect.ipv4_eq, Wire.beNat, Std.Array.make]
   have hshort : ¬ Slice.len b < 60#usize := by
     exact Nat.not_lt.mpr lo
   have hlong : ¬ Slice.len b > limit := by
@@ -94,7 +95,7 @@ private theorem unicast4_here_decode (s : ArrayLink) (b : Slice U8) (limit : Usi
   simp only [fictionet_proto_link.ethernet.decode_up_to, hshort, hlong, ↓reduceIte,
     LinkEthRead.header_spec b (by omega), Std.bind_ok, Pz.u16_get,
     core.result.Result.Insts.CoreOpsTry.branch, kind, dst]
-  simp [fictionet_proto_link.ethernet.payload, hshort, IPV4, HEADER]
+  simp [fictionet_proto_link.ethernet.payload, hshort, LinkEffect.ipv4_eq, LinkEffect.header_eq]
 
 private theorem short_be16_shift (hi lo : U8) :
     ∃ sh : U16, (UScalar.cast .U16 hi) <<< 8#i32 = ok sh ∧
@@ -206,7 +207,7 @@ private theorem complete_short_total (b : Slice U8) :
   · exact ⟨false, by simp only [complete_short, fit, ↓reduceIte], by simp⟩
   have room : 14 ≤ b.val.length := by
     by_contra! short
-    have h : Slice.len b < HEADER := by simpa [HEADER] using short
+    have h : Slice.len b < HEADER := by simpa [LinkEffect.header_eq] using short
     exact fit (by simp [h])
   have h12 : Slice.index_usize b 12#usize = ok b.val[12]! :=
         slice_index_eq b 12#usize (show 12 < b.val.length by omega)
@@ -234,7 +235,7 @@ private theorem complete_short_total (b : Slice U8) :
         (fun _ => ⟨room, Or.inl trivial⟩), (fun _ => ⟨room, Or.inl trivial⟩),
         (fun _ => ⟨room, Or.inl trivial⟩)
   · simp only [tag, ↓reduceIte]
-    solve_short_payload b, HEADER, (by simp [HEADER]), kind,
+    solve_short_payload b, HEADER, (by simp [LinkEffect.header_eq]), kind,
       (fun _ => ⟨room, Or.inr (Or.inl trivial)⟩), (fun _ => ⟨room, Or.inr (Or.inr (Or.inl trivial))⟩),
       (fun _ => ⟨room, Or.inr (Or.inr (Or.inr trivial))⟩)
 
@@ -337,9 +338,9 @@ private theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.v
         change (_ = _ ∨ kind = ARP ∨ kind = IPV4 ∨ kind = IPV6) at validType
         rcases validType with bad | arp | ip4 | ip6
         · exact absurd bad tag
-        · simp [arp, ARP]
-        · simp [ip4, IPV4]
-        · simp [ip6, IPV6]
+        · simp [arp, LinkEffect.arp_eq]
+        · simp [ip4, LinkEffect.ipv4_eq]
+        · simp [ip6, LinkEffect.ipv6_eq]
       let frame : fictionet_proto_link.ethernet.Frame :=
         ⟨hdr.destination, hdr.source, none, .Typed kind ⟨HEADER, Slice.len b⟩⟩
       refine ⟨.Ok frame, ?_, ?_, ?_⟩
@@ -347,7 +348,7 @@ private theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.v
         simp (disch := decide) only [rd 0#usize 0 rfl, rd 1#usize 1 rfl, rd 2#usize 2 rfl,
           rd 3#usize 3 rfl, rd 4#usize 4 rfl, rd 5#usize 5 rfl, rd 6#usize 6 rfl,
           rd 7#usize 7 rfl, rd 8#usize 8 rfl, rd 9#usize 9 rfl, rd 10#usize 10 rfl,
-          rd 11#usize 11 rfl, Std.bind_ok, rangeToEnd b HEADER (by simpa [HEADER] using room)]
+          rd 11#usize 11 rfl, Std.bind_ok, rangeToEnd b HEADER (by simpa [LinkEffect.header_eq] using room)]
         rw [show Std.Array.make 6#usize [b.val[0]!, b.val[1]!, b.val[2]!, b.val[3]!, b.val[4]!, b.val[5]!]
             (by simp) = frame.destination from rfl,
           show Std.Array.make 6#usize [b.val[6]!, b.val[7]!, b.val[8]!, b.val[9]!, b.val[10]!, b.val[11]!]
@@ -372,7 +373,7 @@ private theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.v
         simp only [_root_.Link.Eth.headerSize, ↓reduceIte, _root_.Link.Eth.decodeLeast, List.length_map,
           h1, Bool.false_eq_true, false_and, Option.map_none,
           reduceCtorEq, show 14 - 2 = 12 from rfl, ← readKind, kindNotTag, h2, h3, LinkEthDecode.resultOf,
-          LinkEthDecode.frameOf, frame, hdr, dst, src, LinkEthDecode.payloadOf, LinkEthDecode.span, HEADER]
+          LinkEthDecode.frameOf, frame, hdr, dst, src, LinkEthDecode.payloadOf, LinkEthDecode.span, LinkEffect.header_eq]
         rw [← List.map_drop]
         have endVal : (Slice.len b).val = b.val.length := rfl
         rw [endVal, show (14#usize).val = 14 from rfl, ← List.length_drop, List.take_length]
@@ -381,7 +382,7 @@ private theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.v
         have same : (⟨HEADER, Slice.len b⟩ : fictionet_codec.parse.Span) = span :=
           (fictionet_proto_link.ethernet.Payload.Typed.inj payload).2
         subst span
-        exact ⟨by simpa [HEADER] using room, le_refl _⟩
+        exact ⟨by simpa [LinkEffect.header_eq] using room, le_refl _⟩
 
 theorem arrive_decoded
     (s s1 : ArrayLink) (now now1 : U64) (below : fictionet_interface_frames.Wire (Slice U8))
@@ -401,7 +402,7 @@ theorem arrive_decoded
     unfold longest
     split
     · exact wide
-    · simp [ENVELOPE]
+    · simp [LinkEffect.envelope_eq]
   obtain ⟨out, decoded, received⟩ := LinkEthDecode.ethDecodeUpTo b longest longestWide
   have bounds : ∀ f kind span, out = .Ok f → f.payload = .Typed kind span →
       span.start.val ≤ span.end.val ∧ span.end.val ≤ b.val.length := by
@@ -421,7 +422,7 @@ theorem arrive_decoded
   · rw [ite_eq_right Bool.false_ne_true]
     by_cases short : Slice.len b < MIN_FRAME
     · rw [ite_eq_left short]
-      exact short_arrive_decoded s1 b (by simpa [MIN_FRAME] using short)
+      exact short_arrive_decoded s1 b (by simpa [LinkEffect.min_frame_eq] using short)
     · rw [ite_eq_right short]
       have readMax : (if Slice.len below.bytes > ENVELOPE then Link.longest_frame Mem s1 else ok ENVELOPE) =
           ok longest := by
@@ -446,8 +447,8 @@ theorem arrive_decoded
     have client : ∀ sub, Link.client Mem s1 (LinkEthRead.headerValue b.val).source IPV4 .Unicast sub =
         ok (.Up (.Packet (.Ipv4 sub .Unicast)), s1) := by
       intro sub
-      simp [Link.client, Link.sent_here, input_of, IPV4, IPV6]
-    rw [rangeToEnd b HEADER (by simp [HEADER]; omega)]
+      simp [Link.client, Link.sent_here, input_of, LinkEffect.ipv4_eq, LinkEffect.ipv6_eq]
+    rw [rangeToEnd b HEADER (by simp [LinkEffect.header_eq]; omega)]
     simp only [← client]
     refine Dispatched.typed (span := ⟨HEADER, Slice.len b⟩) ?_ cast (fun _ => rfl) ?_ <;> rfl
 

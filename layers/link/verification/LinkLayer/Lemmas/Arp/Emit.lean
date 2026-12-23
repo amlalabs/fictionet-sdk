@@ -5,6 +5,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Receive.Read
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Constants
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -26,7 +27,7 @@ attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 theorem arp_header_bytes (dst src : _root_.Link.Eth.Mac) (d : _root_.Link.Bytes) :
     _root_.Link.Eth.header ⟨dst, src, none, .typed _root_.Link.Eth.etherTypeArp d⟩ =
       dst.toList ++ src.toList ++ (core.num.U16.to_be_bytes ARP).val.map _root_.Link.ofWire := by
-  have e : (ARP : U16).val = _root_.Link.Eth.etherTypeArp := by simp [ARP, _root_.Link.Eth.etherTypeArp]
+  have e : (ARP : U16).val = _root_.Link.Eth.etherTypeArp := by simp [LinkEffect.arp_eq, _root_.Link.Eth.etherTypeArp]
   simp only [_root_.Link.Eth.header, _root_.Link.Eth.Client.lengthType, List.append_nil,
     _root_.Link.u16, LinkStationSend.to_be16, e]
 
@@ -62,7 +63,7 @@ theorem write_arp_spec (s : ArrayLink) (arp : ArpOut) (out : Slice U8)
       req.sender_protocol.val.map _root_.Link.ofWire,
       req.target_hardware.val.map _root_.Link.ofWire,
       req.target_protocol.val.map _root_.Link.ofWire⟩ : _root_.Link.Arp.Packet) = pkt := by
-    simp only [req, pkt, IPV4, Array.val_to_slice, spa, tpa, to_be_bytes4_eq]; rfl
+    simp only [req, pkt, LinkEffect.ipv4_eq, Array.val_to_slice, spa, tpa, to_be_bytes4_eq]; rfl
   have hwf : _root_.Link.Arp.WellFormed pkt := by
     refine ⟨?_, ?_, ?_, ?_, by simp [pkt], by simp [pkt], ?_⟩
     · simp [pkt, s.address.property, arp.target_link.property]
@@ -79,19 +80,19 @@ theorem write_arp_spec (s : ArrayLink) (arp : ArpOut) (out : Slice U8)
   | some emitter =>
     obtain ⟨b, ⟨-, rfl⟩, R, hR0, hRstep⟩ := henc_spec
     obtain ⟨i42, hha, hi42v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := HEADER) (y := ARP_LEN) (by simp [HEADER, ARP_LEN]; scalar_tac))
-    have hi42 : i42.val = 42 := by simp [HEADER, ARP_LEN] at hi42v; exact hi42v
+      (Usize.add_spec (x := HEADER) (y := ARP_LEN) (by simp [LinkEffect.header_eq, ARP_LEN]; scalar_tac))
+    have hi42 : i42.val = 42 := by simp [LinkEffect.header_eq, ARP_LEN] at hi42v; exact hi42v
     have hout1_len : out1.val.length = 60 := by
       rw [hout1v]; simp [toArr.property, s.address.property, (core.num.U16.to_be_bytes ARP).property, hlen]
     obtain ⟨⟨s5, back1⟩, hidx1, hs5v, hs5_len_eq, hback1⟩ := LinkStationSend.ok_of_spec
       (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
         { start := HEADER, «end» := i42 } out1
-        (by simp [HEADER]; omega) (by simp [Slice.length, hout1_len]; omega))
+        (by simp [LinkEffect.header_eq]; omega) (by simp [Slice.length, hout1_len]; omega))
     obtain ⟨n, done, e2, s6, hemit, hn, hs6v, -, -⟩ := hRstep emitter _ hR0 s5
     have hbs_len : (_root_.Link.Arp.bytes pkt).length = 28 := by
       simp [_root_.Link.Arp.bytes, pkt, s.address.property, arp.target_link.property, bytes4_length, _root_.Link.u16]
     have hs5_len : s5.val.length = 28 := by
-      have : s5.length = 28 := by simp [HEADER, hi42] at hs5_len_eq; exact hs5_len_eq
+      have : s5.length = 28 := by simp [LinkEffect.header_eq, hi42] at hs5_len_eq; exact hs5_len_eq
       simpa [Slice.length] using this
     have hn28 : n.val = 28 := by rw [hn, hs5_len, List.length_map, hbs_len]; decide
     have hs6_eq : s6.val = (_root_.Link.Arp.bytes pkt).map _root_.Link.toWire := by
@@ -101,8 +102,8 @@ theorem write_arp_spec (s : ArrayLink) (arp : ArpOut) (out : Slice U8)
       rw [hback1 s6]
       have hss : (out1.setSlice! HEADER.val s6).val = out1.val.setSlice! HEADER.val s6.val := by
         simp [Slice.setSlice!]
-      rw [hss, LinkStationSend.setSlice_eq out1.val s6.val HEADER.val (by simp [HEADER, hs6_eq, hbs_len, hout1_len])]
-      simp [HEADER, hs6_eq, hbs_len]
+      rw [hss, LinkStationSend.setSlice_eq out1.val s6.val HEADER.val (by simp [LinkEffect.header_eq, hs6_eq, hbs_len, hout1_len])]
+      simp [LinkEffect.header_eq, hs6_eq, hbs_len]
     have hout2_len : (back1 s6).val.length = 60 := by
       rw [hback1_val, hs6_eq]; simp [hout1_len, hbs_len]
     obtain ⟨⟨s4, back2⟩, hidx2, hs4v, hs4_len_eq, hback2⟩ := LinkStationSend.ok_of_spec
@@ -296,7 +297,7 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
   | @expire i s updated final row tail update _ ih =>
     intro q inv clock
     have member := List.mem_of_getElem? update.entry
-    have three : row.sent.val = 3 := by rw [update.due.2.1]; unfold ARP_ATTEMPTS; rfl
+    have three : row.sent.val = 3 := by rw [update.due.2.1]; simp [LinkEffect.arp_attempts_eq]
     have attempted : 0 < row.sent.val := by omega
     obtain ⟨flush, q0, flushRun, quietFlush, _, inv0, fresh, ndFlush⟩ := inv.flush_expired_with_nd
     have absent : ¬ ∃ ea ∈ q0.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = bytes4 row.address := by

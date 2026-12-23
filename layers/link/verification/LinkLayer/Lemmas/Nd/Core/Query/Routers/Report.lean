@@ -1,4 +1,5 @@
 import LinkLayer.Lemmas.Nd.Core.Query.Routers.Select
+import LinkLayer.Effect.Discovery.RoutersChanged
 
 /-! # Neighbor Discovery router-change parameter reports and notice-ring retries -/
 
@@ -94,11 +95,7 @@ theorem owe_parameters_spec (s : ArrayLink)
   let out := if accepted then { queued with nd := { queued.nd with router_told := router } } else queued
   refine ⟨out, ?_, ?_, ?_, ?_, ?_⟩
   · have chosen : nd.Nd.default_router Mem s.nd = ok router := default_router_eq s.nd next
-    have write := post.run
-    dsimp only [parameters] at write
-    unfold discovery.Link.owe_parameters discovery.Link.parameters
-    simp only [chosen, Std.bind_ok, write, uncurry_apply_pair, out]
-    cases accepted <;> rfl
+    exact LinkEffect.owe_parameters_run Mem chosen post.run
   · have frame := post.frame
     cases accepted <;> simp only [out, Bool.false_eq_true, ↓reduceIte]
     all_goals
@@ -115,8 +112,8 @@ theorem owe_parameters_spec (s : ArrayLink)
       rfl
     · have notRoom : ¬ s.owed_up_len < s.upward_notices := room
       have reported := post.run
-      unfold Link.owe_up Link.queue_up at reported
-      rw [ite_eq_right notRoom, ok.injEq, Prod.mk.injEq] at reported
+      rw [(LinkEffect.owe_up_effect Mem _ _ _ _).mpr (.full (Nat.le_of_not_lt notRoom)), ok.injEq,
+        Prod.mk.injEq] at reported
       rw [ite_eq_right room]
       simp only [out, ← reported.1, ← reported.2, Bool.false_eq_true, ↓reduceIte]
   · cases accepted <;> exact post.ring
@@ -221,11 +218,8 @@ theorem routers_changed_spec (s : ArrayLink) (count : U64)
   by_cases changed : router ≠ s.nd.router_told
   · obtain ⟨out, wrote, frame, len, told, ring⟩ := owe_parameters_spec base head length limit next
     refine ⟨out, ⟨?_, ?_, len, ?_, ?_⟩⟩
-    · have active : (router != s.nd.router_told) = true := bne_iff_ne.mpr changed
-      dsimp only [base] at choose
-      unfold discovery.Link.routers_changed
-      simp only [lift, Std.bind_ok, choose, active, ↓reduceIte]
-      exact wrote
+    · exact (LinkEffect.routers_changed_effect Mem _ _ _).mpr
+        (.moved choose changed ((LinkEffect.owe_parameters_effect Mem _ _).mp wrote))
     · exact frame
     · change out.nd.router_told =
         (if s.owed_up_len.val < s.upward_notices.val then router else s.nd.router_told) at told
@@ -246,9 +240,8 @@ theorem routers_changed_spec (s : ArrayLink) (count : U64)
       rw [ite_eq_left changed]
       exact ring
   · refine ⟨base, ⟨?_, rfl, length, ?_, ?_⟩⟩
-    · dsimp only [base] at choose
-      unfold discovery.Link.routers_changed
-      simp only [lift, Std.bind_ok, choose, bne_iff_ne, changed, ↓reduceIte, base]
+    · exact (LinkEffect.routers_changed_effect Mem _ _ _).mpr
+        (.same (choose.trans (congrArg ok (not_not.mp changed))))
     · change s.nd.router_told = if router ≠ s.nd.router_told ∧ s.owed_up_len.val < s.upward_notices.val then router else _
       rw [ite_eq_right (fun candidate => changed candidate.1)]
     · change (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp =

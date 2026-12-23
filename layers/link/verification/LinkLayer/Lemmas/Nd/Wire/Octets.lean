@@ -4,6 +4,8 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.Receive.Octets
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Constants
+import LinkWire.Constants
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -138,7 +140,7 @@ theorem ipv6_header_bytes (dst src : _root_.Link.Eth.Mac) (d : _root_.Link.Bytes
     _root_.Link.Eth.header ⟨dst, src, none, .typed _root_.Link.Eth.etherTypeIPv6 d⟩ =
       dst.toList ++ src.toList ++ (core.num.U16.to_be_bytes IPV6).val.map _root_.Link.ofWire := by
   have e : (IPV6 : U16).val = _root_.Link.Eth.etherTypeIPv6 := by
-    simp [IPV6, _root_.Link.Eth.etherTypeIPv6]
+    simp [LinkEffect.ipv6_eq, _root_.Link.Eth.etherTypeIPv6]
   simp only [_root_.Link.Eth.header, _root_.Link.Eth.Client.lengthType, List.append_nil,
     _root_.Link.u16, LinkStationSend.to_be16, e]
 
@@ -214,7 +216,7 @@ theorem ndwire_packet_len_spec (out : ndwire.NdOut) :
   have hfl8 : 8 ≤ fl.val := by
     rw [hflv]
     cases out.header <;> simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen]
-  have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [ndwire.IPV6_HEADER]
+  have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [LinkEffect.ipv6_header_eq]
   obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := ndwire.IPV6_HEADER) (y := fl) (by scalar_tac))
   have hi1_eq : i1.val = 40 + fl.val := by omega
@@ -294,7 +296,7 @@ theorem owed_len_of_spec (owed : Owed) :
     ∃ n, OwedLenOfSpecPost owed n := by
   cases owed with
   | Arp a =>
-    have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
+    have h60 : MIN_FRAME.val = 60 := by simp [LinkEffect.min_frame_eq]
     exact ⟨MIN_FRAME, { run := rfl, len_ge := (by omega), len_le := (by omega),
                         arp_len := (fun _ _ => rfl), nd_len := (fun _ h => by cases h) }⟩
   | Nd out =>
@@ -302,7 +304,7 @@ theorem owed_len_of_spec (owed : Owed) :
     have hpl := pl_post.run
     have hpl48 := pl_post.len_ge
     have hpl88 := pl_post.len_le
-    have h14 : HEADER.val = 14 := by simp [HEADER]
+    have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := HEADER) (y := pl) (by scalar_tac))
     have hn_eq : n.val = 14 + pl.val := by omega
@@ -572,15 +574,15 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
   | Source =>
     exact six fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER
       (fun _ h => by simp [ndwire.option_octets, ho, h])
-      (by simp [optBytes, ho, fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER])
+      (by simp [optBytes, ho, LinkWire.option_source_link_layer_eq])
   | Target =>
     exact six fictionet_proto_link.ndp.option.TARGET_LINK_LAYER
       (fun _ h => by simp [ndwire.option_octets, ho, h])
-      (by simp [optBytes, ho, fictionet_proto_link.ndp.option.TARGET_LINK_LAYER])
+      (by simp [optBytes, ho, LinkWire.option_target_link_layer_eq])
   | Nonce =>
     exact six fictionet_proto_link.ndp.option.NONCE
       (fun _ h => by simp [ndwire.option_octets, ho, h])
-      (by simp [optBytes, ho, fictionet_proto_link.ndp.option.NONCE])
+      (by simp [optBytes, ho, LinkWire.option_nonce_eq])
 
 /-- `q.nd.sender c` is well-formed up to `c.station.deviceMtu` under `StateInv c s q`. -/
 theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -745,7 +747,7 @@ theorem ndwire_put_message_ok
       extension_length := 0#usize, security_overhead := 0#usize,
       checksum_destination := none }
   have hhop : ip.hopLimit = env.hop_limit.val := by
-    simp [ip, env, fictionet_proto_link.ndp.HOP_LIMIT]
+    simp [ip, env, LinkWire.hop_limit_eq]
   obtain ⟨r, hr, hrspec⟩ := LinkRfc.nd_put_message_rfc env out.header sl ip
     rfl rfl hhop rfl rfl
   have hkind_eq : (LinkNdEmitRfc.bodyOf out.header).kind = LinkNdEmitRfc.kindOf out.header := by

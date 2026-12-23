@@ -1,6 +1,8 @@
 import LinkLayer.Lemmas.Nd.Core.DropOwed
 import LinkLayer.Lemmas.Nd.Core.InstallEnable
 import LinkLayer.Lemmas.Nd.Core.InstallOwedNd
+import LinkLayer.Effect.Constants
+import LinkLayer.Effect.OweUp
 
 /-! # `discovery.Link.install`
 
@@ -280,7 +282,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hnd)] at hnew_spec
       obtain ⟨hown_eq, hs3_eq⟩ := hnew_spec
       exact ⟨(by subst hs3_eq; rfl), (by rw [hs3_eq]), (fun hst => by rw [hown_eq] at hst; cases hst),
-        (by rw [hs3_eq]; exact hs2_nonces), (by rw [hown_eq]; simp [nd.NO_OWN])⟩
+        (by rw [hs3_eq]; exact hs2_nonces), (by rw [hown_eq]; simp [LinkEffect.no_own_eq])⟩
   have hs3_own_len : s3.nd.own_len = s1.nd.own_len := by rw [hs3_eq_due.1]; exact hs2_nd_keep.2.1
   have hs3_own : s3.nd.own = s1.nd.own := by rw [hs3_eq_due.1]; exact hs2_nd_keep.1
   have hs3_own_len4 : s3.nd.own.val.length = 4 := s3.nd.own.property
@@ -313,7 +315,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     by_cases hnd : _root_.Link.Nd.Host.NeedsDad s2.nd.dad_transmits.val anycast = true
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hnd)] at hnew_spec
       obtain ⟨dl, nonce, nonces', hdlv, _, hown_eq, _⟩ := hnew_spec
-      rw [hown_eq]; constructor <;> simp [nd.NO_OWN, hnd_eq ▸ hnd, hdlv]
+      rw [hown_eq]; constructor <;> simp [LinkEffect.no_own_eq, hnd_eq ▸ hnd, hdlv]
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hnd)] at hnew_spec
       obtain ⟨hown_eq, _⟩ := hnew_spec
       have hnd_f : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = false := by
@@ -321,7 +323,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         cases h : _root_.Link.Nd.Host.NeedsDad s2.nd.dad_transmits.val anycast
         · rfl
         · exact absurd h hnd
-      rw [hown_eq]; constructor <;> simp [nd.NO_OWN, hnd_f]
+      rw [hown_eq]; constructor <;> simp [LinkEffect.no_own_eq, hnd_f]
   let entry_q : _root_.Link.Nd.Host.OwnStatus → _root_.Link.Nd.Host.OwnAddress := fun st =>
     ⟨ip6Of address, anycast, st, none, none⟩
   let own' : List _root_.Link.Nd.Host.OwnAddress :=
@@ -406,9 +408,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           have hlt : s4_pre.owed_up_len.val < s4_pre.upward_notices.val := h
           omega
         have howe_noop : Link.owe_up Mem s4_pre
-            (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address)) = ok (false, s4_pre) := by
-          unfold Link.owe_up Link.queue_up
-          rw [ite_eq_right_of_eq_false _ _ (eq_false hnot_lt)]
+            (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address)) = ok (false, s4_pre) :=
+          (LinkEffect.owe_up_effect Mem _ _ _ _).mpr (.full (Nat.le_of_not_lt hnot_lt))
         have hcap_up : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = true := by
           rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen, hs4_unot] at hulen_lt16; simp; omega
         refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust]; exact inv.owed_up_start_lt, by rw [hs4_ulen]; exact inv.owed_up_len_le, ?_⟩
@@ -423,12 +424,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
   have hcond_f : ¬ (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff)) = true) := by
     rw [decide_eq_false haddr_nz, decide_eq_false haddr_ne1, decide_eq_false haddr_nm]; decide
   have hinst_exec : discovery.Link.install Mem s s.now address anycast = ok s' := by
-    have hdis_f : Link.ipv6_disabled Mem s = ok false := by
-      unfold Link.ipv6_disabled
-      have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
-      have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
-        intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
-      simp [this]
+    have hdis_f : Link.ipv6_disabled Mem s = ok false :=
+      LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
     unfold discovery.Link.install
     rw [hdis_f, Std.bind_ok, hmc_exec, Std.bind_ok]
     simp only [Bool.false_or]

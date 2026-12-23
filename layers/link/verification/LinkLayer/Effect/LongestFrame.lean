@@ -1,5 +1,6 @@
 import FictionetLayerLink
 import Library
+import LinkLayer.Effect.Constants
 
 /-! # `Link::longest_frame` and the Ethernet decode `arrive` runs
 
@@ -48,8 +49,8 @@ theorem longest_frame_ok {M A N O N6 R6 D6 Ow OU : Type}
   unfold Link.longest_frame
   have hc : (UScalar.cast .Usize s.device_mtu).val = s.device_mtu.val :=
     UScalar.cast_val_mod_pow_of_inBounds_eq .Usize s.device_mtu (by scalar_tac)
-  have hHeader : HEADER.val = 14 := by simp [HEADER]
-  have hEnvelope : ENVELOPE.val = 1996 := by simp [ENVELOPE]
+  have hHeader : HEADER.val = 14 := by simp [LinkEffect.header_eq]
+  have hEnvelope : ENVELOPE.val = 1996 := by simp [LinkEffect.envelope_eq]
   obtain ⟨j, hj, hjv⟩ := Library.ok_of_spec
     (Usize.add_spec (x := HEADER) (y := UScalar.cast .Usize s.device_mtu)
       (by rw [hc, hHeader]; scalar_tac))
@@ -66,7 +67,7 @@ theorem longest_frame_ok {M A N O N6 R6 D6 Ow OU : Type}
 theorem longest_frame_envelope {M A N O N6 R6 D6 Ow OU : Type}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU) {l : Usize}
     (h : Link.longest_frame mem s = ok l) : 1996 ≤ l.val := by
-  have hEnvelope : ENVELOPE.val = 1996 := by simp [ENVELOPE]
+  have hEnvelope : ENVELOPE.val = 1996 := by simp [LinkEffect.envelope_eq]
   unfold Link.longest_frame at h
   simp only [lift, Std.bind_ok] at h
   obtain ⟨j, -, h⟩ := Library.bind_ok_inv h
@@ -95,7 +96,7 @@ theorem decode_up_to_within (bytes : Slice U8) (a b : Usize)
 theorem longestAt_envelope {M A N O N6 R6 D6 Ow OU : Type}
     {mem : memory.Memory M A N O N6 R6 D6 Ow OU} {s : Link M A N O N6 R6 D6 Ow OU}
     {bytes : Slice U8} {l : Usize} (h : longestAt mem s bytes = ok l) : 1996 ≤ l.val := by
-  have hEnvelope : ENVELOPE.val = 1996 := by simp [ENVELOPE]
+  have hEnvelope : ENVELOPE.val = 1996 := by simp [LinkEffect.envelope_eq]
   unfold longestAt at h
   split at h
   · exact longest_frame_envelope mem s h
@@ -107,7 +108,7 @@ theorem decodeAt_eq {M A N O N6 R6 D6 Ow OU : Type}
     {mem : memory.Memory M A N O N6 R6 D6 Ow OU} {s : Link M A N O N6 R6 D6 Ow OU}
     {bytes : Slice U8} {l : Usize} (hl : Link.longest_frame mem s = ok l) :
     decodeAt mem s bytes = fictionet_proto_link.ethernet.decode_up_to bytes l := by
-  have hEnvelope : ENVELOPE.val = 1996 := by simp [ENVELOPE]
+  have hEnvelope : ENVELOPE.val = 1996 := by simp [LinkEffect.envelope_eq]
   have hlv := longest_frame_envelope mem s hl
   unfold decodeAt longestAt
   by_cases hb : Slice.len bytes > ENVELOPE
@@ -161,7 +162,7 @@ theorem decodeAt_of_within {M A N O N6 R6 D6 Ow OU : Type}
     (within : bytes.val.length ≤ 1996)
     (h : fictionet_proto_link.ethernet.decode_up_to bytes ENVELOPE = ok r) :
     decodeAt mem s bytes = ok r := by
-  have hEnvelope : ENVELOPE.val = 1996 := by simp [ENVELOPE]
+  have hEnvelope : ENVELOPE.val = 1996 := by simp [LinkEffect.envelope_eq]
   have hb : ¬ Slice.len bytes > ENVELOPE := by
     show ¬ ENVELOPE.val < bytes.val.length
     omega

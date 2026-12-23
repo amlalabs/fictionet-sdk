@@ -5,7 +5,7 @@ import LinkLayer.Effect.MarkFree.FailResolution6
 import LinkLayer.Effect.MarkFree.FinishApply6
 import LinkLayer.Effect.MarkFree.GiveUpPlace
 import LinkLayer.Effect.MarkFree.NoteNsEvicted
-import LinkLayer.Effect.MarkFree.RemoveRouter
+import LinkLayer.Effect.Discovery.RemoveRouter
 
 /-! # `discovery.Link.apply6` reads no deferral mark
 

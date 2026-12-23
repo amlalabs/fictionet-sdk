@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Schedule
+import LinkLayer.Effect.Constants
 
 /-! # `discovery.Link.install`: enabling IPv6 on the first address
 
@@ -61,7 +62,7 @@ theorem install_enable
   cases hen : s1.nd.enabled with
   | No =>
     have h999 : nd.MAX_RTR_SOLICITATION_DELAY_MS - 1#u64 = ok 999#u64 := by
-      simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; rfl
+      simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; rfl
     obtain ⟨i2, random', hdraw, hrun⟩ := LinkEffect.Nd.draw_spec Mem
       { s1.nd with enabled := .Yes, enabled_at := s.now } 999#u64 hs1_rand
     have hi2le := hrun.le (by decide)

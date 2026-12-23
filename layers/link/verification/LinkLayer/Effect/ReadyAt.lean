@@ -1,6 +1,7 @@
 import Library
 import LinkLayer.Effect.WhenReadyAt
 import LinkLayer.Effect.SpacedFrom
+import LinkLayer.Effect.Constants
 
 /-! # `Link::ready_at`, the one place proofs read it
 
@@ -47,7 +48,7 @@ theorem ready_at_effect (s : Link M A N O N6 R6 D6 Ow OU) (at_ : Usize) (r : U64
     rw [asRef, Std.bind_ok, read, Std.bind_ok, LinkLayerArp.spaced_from_eq]
 
 theorem readyTime_val (n : Neighbour) : (readyTime n).val = whenReady n.asked 1000 := by
-  have retry : RETRY_MS.val = 1000 := by simp [RETRY_MS]
+  have retry : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
   unfold readyTime
   rw [whenReadyAt_val, retry]
 

@@ -6,6 +6,7 @@ import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.OweUp
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -75,8 +76,7 @@ theorem owe_up_any_spec (s : ArrayLink) (item : OwedUp)
                         owed_up_len_le := le_refl _,
                         frame := rfl,
                         ring := ?_ }⟩
-    · unfold fictionet_layer_link.Link.owe_up fictionet_layer_link.Link.queue_up
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
+    · exact (LinkEffect.owe_up_effect Mem _ _ _ _).mpr (.full (Nat.le_of_not_lt hnot))
     · have hrl :
           ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp).length =
             s.owed_up_len.val := by simp [ringElems]

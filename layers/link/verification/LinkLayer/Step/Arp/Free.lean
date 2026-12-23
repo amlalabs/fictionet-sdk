@@ -259,7 +259,8 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       bytes4 sender, (Std.Array.repeat 6#usize 0#u8).val.map _root_.Link.ofWire, bytes4 n0.address⟩
   let r : _root_.Link.Eth.Request :=
     ⟨macOf BROADCAST, macOf s.address, none, .typed _root_.Link.Eth.etherTypeArp (_root_.Link.Arp.bytes pkt)⟩
-  have hbc : macOf BROADCAST = _root_.Link.Eth.broadcast := by decide +kernel
+  have hbc : macOf BROADCAST = _root_.Link.Eth.broadcast := by
+    rw [LinkEffect.broadcast_eq]; decide +kernel
   have hsender_mem : sender ∈ s.addresses.val.take s.addresses_len.val := by
     have hget0 : (s.addresses.val.take s.addresses_len.val)[0]? = some sender := by
       rw [List.getElem?_take_of_lt hpos, List.getElem?_eq_getElem (by rw [addrs_len_4]; decide)]

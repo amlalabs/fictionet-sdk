@@ -1,4 +1,5 @@
 import LinkLayer.Effect.WhenReadyAt
+import LinkLayer.Effect.Constants
 
 /-! # `spaced_from`, the one place proofs read it
 
@@ -23,7 +24,7 @@ theorem spaced_from_spec (w : When) :
     ∃ r, spaced_from w = ok r ∧ r.val = whenReady w 1000 := by
   unfold spaced_from
   obtain ⟨r, hr, hrv⟩ := when_ready_at_spec w RETRY_MS
-  have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
+  have h1000 : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
   exact ⟨r, hr, by cases w <;> simp [whenReady, h1000] at hrv ⊢ <;> exact hrv⟩
 
 end LinkLayerArp

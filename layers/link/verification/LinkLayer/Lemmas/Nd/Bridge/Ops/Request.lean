@@ -16,8 +16,8 @@ import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Discovery.ResolutionSerial
-import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.NudStep
+import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -484,8 +484,8 @@ theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
       (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-        (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega))
-    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
+        (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega))
+    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
     rwa [this] at hr
   let sol3 : U64 :=
     if ((n3.nd.solicit_at ≤ s1.now) && (n3.nd.solicitations = 0#u8)) &&
