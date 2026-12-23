@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.Wire
-import IpLayer.Top.Routes.AnyIp
+import IpLayer.Effect.Host.AnyIp
 import IpLayer.Lemmas.Host.TakenSource4
 
 /-! # No static route: a host may use every source
