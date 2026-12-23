@@ -39,8 +39,8 @@ open TcpLayerAcceptable (ok_of_spec)
 
 /-! # The TCP layer in the call form
 
-The top theorems of `layers/tcp` against `rfc/tcp` (`TcpProtoSpec.HostCalls.form`)
-in the call form (`Machines.Calls.MeetsRfc`):
+Two theorems about TCP in the call form (`Machines.Calls.MeetsRfc`). The release theorem of the
+layer is another one, `TcpTop.tcp_meets_rfc`:
 
 * `pads_nothing`: TCP's `header` asks for no padding (`Machines.Calls.PadsNothing`),
   which the whole-stack joins require of every layer above the link.

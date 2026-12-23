@@ -196,7 +196,7 @@ The remaining 58 rules of `TcpProtoSpec` (`AckCountOk`, `AckDeadlinesOk`,
 `RetainOutOfOrderSendOk`, `RttmOk`) are host state-machine, connection-log,
 configuration, clock and liveness rules, not wire-codec rules: each takes
 state or history that a single segment's octets do not hold, and belongs to
-`layers/tcp/verification` (`TcpLayerTop.tcp_meets_rfc`,
+`layers/tcp/verification` (`TcpTop.tcp_meets_rfc`,
 `TcpLayerDispatch.closed_rfc`, `listen_rfc`, `write_reset_rfc`,
 `TcpLayerArrive.arrive_rfc`, `TcpLayerAcceptable.acceptable_rfc`,
 `TcpLayerIsn.isn_clock_ok`). -/

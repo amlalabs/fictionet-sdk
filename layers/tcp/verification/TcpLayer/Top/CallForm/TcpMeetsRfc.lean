@@ -75,7 +75,7 @@ private theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Sli
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-! ## The top theorem -/
+/-! ## A host with every row CLOSED and no API -/
 
 /-- TCP with no API, from closed rows, with its relation kept by clearing `too_big` (the Too Big
 lesson TCP took for IP): the relation does not read it. -/
@@ -777,11 +777,26 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
   · rintro s l h ⟨q, hc, hr, hd, qm, rest⟩
     exact ⟨q, hc, hr, hd, by cases qm; constructor <;> assumption, rest⟩
 
-/-- The translated TCP layer (`FictionetLayerTcp`) meets `rfc/tcp`
-(`TcpProtoSpec.HostCalls.form`) in the call form (`Machines.Calls.MeetsRfc`)
-from any valid initial state `s₀` with empty owed-reset queue and closed rows,
-whose clock is below the ceiling `FAR - 1` (`Tcp::new` starts it at `0`). It has no API: the release
-theorem of the layer, with its constructor and its calls, is `TcpTop.tcp_meets_rfc`. -/
+/-- **A TCP host that never opens a connection meets `rfc/tcp`**
+(`TcpProtoSpec.HostCalls.form`) in the call form (`Machines.Calls.MeetsRfc`). This is not the
+release theorem of the layer: that is `TcpTop.tcp_meets_rfc`.
+
+It covers any state `s₀` with every row CLOSED, no reset owed and a clock below `FAR - 1`, and
+what the layer's two traits do from there: arrivals, sending, timers. `s₀` need not come from
+`Tcp::new`, its device MTU may be any, and an IPv6 datagram may arrive on any device. The RFC's
+configuration (`cfgOf`, `secret`, `tolPpm`, `cfg`) is any, not the host's own.
+
+It does not cover:
+
+* a connection: there is no API (`Api.none`), so no OPEN, LISTEN, SEND, RECEIVE, CLOSE or ABORT;
+* the constructor;
+* a refusal from above of a record TCP handed up;
+* the form's rule on waits for an IPv6 next hop (`ResolutionTrace`), and events of SYN cookies.
+
+`TcpTop.tcp_meets_rfc` does not say all of this. It starts from the constructor's hosts, reads the
+host's own configuration, takes a device MTU of 0 or 68 to 65535 and an IPv6 datagram only on a
+device that carries IPv6, and asks more of the storage. Its form is another one; that it gives this
+one is not proved. -/
 theorem tcp_meets_rfc {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)

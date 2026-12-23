@@ -29,6 +29,8 @@ import LayerTcpAcceptance.DroppedArrival
 /-! # RFC acceptance: the cookie admission theorems of TCP, and TCP with no API
 
 The cookie admission theorems and `TcpLayerTop.tcp_meets_rfc`, each checked against the TCP spec.
+`TcpLayerTop.tcp_meets_rfc` is about a host that never opens a connection. The release theorem of
+the layer, `TcpTop.tcp_meets_rfc`, is checked in `LayerTcpAcceptanceRelease.lean`.
 The examples are in `LayerTcpAcceptance/Top.lean`. See
 `core/verification/README.md`, "The RFC acceptance test". -/
 

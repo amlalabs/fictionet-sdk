@@ -6,14 +6,15 @@ join. Net::poll runs the join in stack/src. The theorem about the running code
 is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 `net_runs_rfc`, is not proven yet.
 
-# Top-level `fictionet-net` stack theorems (`net_meets_rfc`, `net_on_time`)
+# The four layers joined, from the state `Stack.new` builds
 
 Plugs `LinkLayerNdBridge.link_meets_rfc` into `NetTopCore` (`Stack.new` ↔
-`Link.new` + `Ip.build`, `IpLayerTop.ip_meets_rfc`,
-`TcpLayerTopJoin.tcp_meets_open_resolution`,
-and `UdpLayerTop.udp_meets_rfc`) to discharge the top-level four-layer stack
-safety and timeliness theorems `net_meets_rfc`, `net_on_time`,
-`net_meets_rfc_open`, and `net_on_time_open`. -/
+`Link.new` + `Ip.build`, `IpLayerTop.ip_meets_rfc`, TCP, and `UdpLayerTop.udp_meets_rfc`):
+
+* `net_meets_rfc_open` and `net_on_time_open` have the user's calls of TCP
+  (`TcpLayerTopJoin.tcp_meets_open_resolution`);
+* `net_meets_rfc` and `net_on_time` have none: no TCP connection is ever opened
+  (`TcpLayerTop.tcp_meets_rfc_quiet_resolving`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -31,9 +32,16 @@ join. Net::poll runs the join in stack/src. The theorem about the running code
 is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 `net_runs_rfc`, is not proven yet.
 
-**Top safety theorem (`net_meets_rfc`)**: the four-layer network stack built
-from `Stack.new` (`link` + `ip`), `Tcp`, and `Udp.new` meets the composed RFC
-specifications of Link, IP, TCP, and UDP (`Machines.Calls.StackMeetsRfc`). -/
+**The join with no TCP connection (`net_meets_rfc`)**: the four layers built by `Stack.new`
+(`link` + `ip`), `Tcp.new` and `Udp.new` meet the RFC specifications of Link, IP, TCP and UDP
+joined (`Machines.Calls.StackMeetsRfcBelow`). It covers UDP's calls and what the four layers do on
+arrivals, sending and timers: every such call returns, at any time, and keeps each layer's log
+allowed. TCP's RFC configuration is any, not the host's own.
+
+It does not cover a TCP connection: TCP has no API here (`Api.none`), and no cookie key.
+`net_meets_rfc_open` has TCP's calls. It does not say all of this: it reads TCP's own
+configuration and asks more of TCP's storage, and its form of TCP is another one; that it gives
+this one is not proved. -/
 theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fictionet_layer_link.Medium}
     {address : Std.Array U8 6#usize} {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st : Stack R MB}
     {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow} (cfgOf : Secret → TcpProtoSpec.LocalConfig)
@@ -66,10 +74,16 @@ join. Net::poll runs the join in stack/src. The theorem about the running code
 is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 `net_runs_rfc`, is not proven yet.
 
-**Top driven-run liveness/timeliness theorem (`net_on_time`)**: on every
+**No deadline missed, with no TCP connection (`net_on_time`)**: on every
 `DrivenReach` run from `netStackOf st tcp₀ udp₀` to state `s` at time `T`, the
 stack satisfies `StackOnTime` (joined Link/IP/TCP/UDP logs with zero missed RFC
-deadlines, and every deferral in what crossed one the run made). -/
+deadlines, and every deferral in what crossed one the run made).
+
+It does not cover:
+
+* a TCP connection: TCP has no API here (`Api.none`). `net_on_time_open` has TCP's calls;
+* a run that calls later than the wake it was asked for;
+* that the next call returns: it is about calls that did. `net_meets_rfc` says that they do. -/
 theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fictionet_layer_link.Medium}
     {address : Std.Array U8 6#usize} {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st : Stack R MB}
     {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow} (cfgOf : Secret → TcpProtoSpec.LocalConfig)

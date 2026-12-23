@@ -12,8 +12,9 @@ import IpLayer.Top.Join.MeetsRfcJoin
 /-! # Headline whole-stack joins over the four real layer theorems
 
 The four layers' own theorems (`LinkLayerNdBridge.link_meets_rfc`,
-`IpLayerTop.ip_meets_rfc_join`, TCP's `TcpLayerTop.tcp_meets_rfc_quiet_of_rows` or
-`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus`, and
+`IpLayerTop.ip_meets_rfc_join`, for TCP a step of its release theorem
+(`TcpLayerTopJoin.tcp_meets_open_resolution`) or, where TCP has no API,
+`TcpLayerTop.tcp_meets_rfc_quiet_of_rows`, and
 `UdpLayerTop.udp_meets_rfc_with_relation`) joined in both shapes of the
 stack (`Machines.Calls.stack_reach_joined_below`,
 `Machines.Calls.iface_reach_joined_recorded`), with the joins' lessons
@@ -32,13 +33,19 @@ namespace StackHeadlineJoin
 
 open scoped TcpLayerTop
 
-/-- **Headline theorem (interface shape, TCP with no API).** The four layers
+/-- **The join with no TCP connection (interface shape).** The four layers
 just built, joined as the interface builds them (`Chain (Chain Link Ip)
 (Pair Tcp Udp)`), with TCP (`TcpLayerTop.tcp_meets_rfc_quiet_of_rows`): every state
 a run of the stack's calls reaches has each layer's log allowed by its own
 RFC spec on what crossed it, Link joined to IP, and IP joined to the pair on
 its history with its lesson events (the `pathTooBig` calls it was told as,
-`ipLessonCall`, and their answers) taken out. -/
+`ipLessonCall`, and their answers) taken out. TCP's RFC configuration is any, not the
+host's own.
+
+It does not cover a TCP connection: TCP has no API here (`Api.none`), and no cookie key.
+`iface_reach_joined_open_api` has TCP's calls; its form of TCP is another one, and that it
+gives this one is not proved. Nor does it say that a call returns, or that no deadline is
+missed. -/
 theorem iface_reach_joined_real
     (linkCfg : fictionet_layer_link.memory.Config)
     (linkArenas : ArrayLinkArenas)
@@ -237,8 +244,9 @@ theorem iface_reach_joined_real
       networkResolution transportResolution run.withScheduleCalls start₁ start₂ start₃ ⟨q₀, tagged₀, start₄⟩
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
-/-- **Headline theorem (the stack's own shape, TCP with no API).** As
-`iface_reach_joined_real`, over `Chain Link (Chain Ip (Pair Tcp Udp))`. -/
+/-- **The join with no TCP connection (the stack's own shape).** As
+`iface_reach_joined_real`, over `Chain Link (Chain Ip (Pair Tcp Udp))`, and it leaves out the
+same. `stack_reach_joined_open_api` has TCP's calls. -/
 theorem stack_reach_joined_real
     (linkCfg : fictionet_layer_link.memory.Config)
     (linkArenas : ArrayLinkArenas)
@@ -449,8 +457,8 @@ theorem stack_reach_joined_real
 /-- **Headline theorem (interface shape, open TCP API).** As
 `iface_reach_joined_real`, with TCP's open API on the link's device: TCP
 built (`Tcp.new`), its cookie key installed, and its device MTU set to the
-link's (`Tcp.set_device_mtu`), meeting `tcpHostForm` on that device
-(`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus`); TCP's arrival
+link's (`Tcp.set_device_mtu`), meeting `openResolutionForm` on that device
+(`TcpLayerTopJoin.tcp_meets_open_resolution`); TCP's arrival
 evidence (an IPv6 datagram only on a device of MTU 0 or at least 1280) is
 discharged by what came from below IP (`chainInv_handsOff`,
 `StackTcpHandOff.ip_hands_transport_evidence`). -/
