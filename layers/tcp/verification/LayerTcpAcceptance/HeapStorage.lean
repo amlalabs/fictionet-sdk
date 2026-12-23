@@ -97,11 +97,21 @@ theorem heap_fits : TcpTop.Fits heapMem heapInit.config heapInit.arenas := by
   have one : (Slice.len heapArenas.rows.slice).val = 1 := by
     rw [Slice.len_val, Slice.length, heapArenas, Slice.from_val]; rfl
   have half : 4096 ≤ Usize.max / 2 := by scalar_tac
+  have first : heapMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row heapArenas.rows
+      0#usize = ok (some heapRow) := by
+    have read : heapMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row heapArenas.rows
+        0#usize = ((alloc.vec.Vec.Insts.CoreConvertAsRefSlice HeapRow).as_ref heapArenas.rows >>=
+          fun s => core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice _) s 0#usize) := rfl
+    rw [read, show (alloc.vec.Vec.Insts.CoreConvertAsRefSlice HeapRow).as_ref heapArenas.rows =
+      ok heapArenas.rows.slice from rfl, bind_tc_ok]
+    show ok heapArenas.rows.slice[0#usize]? = ok (some heapRow)
+    rfl
   refine
     { receive_bytes := half
       send_bytes := half
       places := fun n read => ?_
       owed := fun o read => ?_
+      populated := fun n read i below => ?_
       rows := fun n read i below row found => ?_ }
   · obtain rfl := Library.ok_inj (counted.symm.trans read)
     rw [one]; decide
@@ -114,15 +124,12 @@ theorem heap_fits : TcpTop.Fits heapMem heapInit.config heapInit.arenas := by
     obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
       have zero : (0#usize : Usize).val = 0 := rfl
       omega)
-    have first : heapMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row heapArenas.rows
-        0#usize = ok (some heapRow) := by
-      have read : heapMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row heapArenas.rows
-          0#usize = ((alloc.vec.Vec.Insts.CoreConvertAsRefSlice HeapRow).as_ref heapArenas.rows >>=
-            fun s => core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice _) s 0#usize) := rfl
-      rw [read, show (alloc.vec.Vec.Insts.CoreConvertAsRefSlice HeapRow).as_ref heapArenas.rows =
-        ok heapArenas.rows.slice from rfl, bind_tc_ok]
-      show ok heapArenas.rows.slice[0#usize]? = ok (some heapRow)
-      rfl
+    exact ⟨heapRow, first⟩
+  · obtain rfl := Library.ok_inj (counted.symm.trans read)
+    rw [one] at below
+    obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
+      have zero : (0#usize : Usize).val = 0 := rfl
+      omega)
     obtain rfl := Option.some.inj (Library.ok_inj (first.symm.trans found))
     exact heapRow_fits
 

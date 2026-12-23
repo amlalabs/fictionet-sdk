@@ -50,12 +50,12 @@ structure Taken (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
     (arenas : memory.Arenas M Bf Rn Rw Ow) : Prop where
   receive_bytes : config.receive_bytes.val ≤ Usize.max / 2
   send_bytes : config.send_bytes.val ≤ Usize.max / 2
-  /-- A place for each connection, and every place that holds a row holds one that is taken. -/
+  /-- A place for each connection, and every place below the count holds a row that is taken. -/
   rows : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n ∧
     config.connections.val ≤ n.val ∧
-    ∀ i : Usize, i.val < n.val → ∀ row,
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row arenas.rows i = ok (some row) →
-      RowTaken mem config row
+    ∀ i : Usize, i.val < n.val →
+      ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row arenas.rows i = ok (some row) ∧
+        RowTaken mem config row
   /-- A place for each reset owed, at least one, and at most half of `usize::MAX`. -/
   resets : ∃ o, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref arenas.owed = ok o ∧
     config.resets.val ≤ o.length ∧ 0 < o.length ∧ o.length ≤ Usize.max / 2
@@ -111,15 +111,14 @@ theorem heap_taken : Taken heapMem heapInit.config heapInit.arenas := by
   refine
     { receive_bytes := half
       send_bytes := half
-      rows := ⟨1#usize, heap_count, by decide, fun i below row found => ?_⟩
+      rows := ⟨1#usize, heap_count, by decide, fun i below => ?_⟩
       resets := ⟨owed4, rfl, ?_⟩ }
   · obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (Nat.lt_one_iff.mp below)
-    obtain rfl := Option.some.inj (Library.ok_inj (heap_row.symm.trans found))
-    exact
+    exact ⟨heapRow, heap_row,
       { receive := ⟨buffer4096, rfl, buffer_length⟩
         send := ⟨buffer4096, rfl, buffer_length⟩
         early := ⟨noRuns.rows, rfl, runs⟩
-        sacked := ⟨noRuns.rows, rfl, runs⟩ }
+        sacked := ⟨noRuns.rows, rfl, runs⟩ }⟩
   · have four : owed4.length = 4 := by
       rw [Slice.length, owed4, Slice.from_val, List.length_replicate]
     rw [four]
@@ -134,7 +133,9 @@ theorem short_not_taken : ¬ Taken heapMem shortInit.config shortInit.arenas := 
   intro taken
   obtain ⟨n, count, -, rows⟩ := taken.rows
   obtain rfl := Library.ok_inj (heap_count.symm.trans count)
-  obtain ⟨b, read, same⟩ := (rows 0#usize (by decide) heapRow heap_row).receive
+  obtain ⟨row, found, rowTaken⟩ := rows 0#usize (by decide)
+  obtain rfl := Option.some.inj (Library.ok_inj (heap_row.symm.trans found))
+  obtain ⟨b, read, same⟩ := rowTaken.receive
   obtain rfl : buffer4096 = b := Library.ok_inj read
   rw [buffer_length] at same
   exact absurd same (by decide)

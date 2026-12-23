@@ -49,6 +49,10 @@ structure Fits (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
   /-- `owed < need.owed`, `owed == 0` and `owed > MAX_HALF` refuse. -/
   owed : ∀ o, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref arenas.owed = ok o →
     config.resets.val ≤ o.length ∧ 0 < o.length ∧ o.length ≤ Usize.max / 2
+  /-- `!memory::buffers_fit(&arenas.rows, &need)` refuses: every place below the count holds a row. -/
+  populated : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n →
+    ∀ i : Usize, i.val < n.val →
+      ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row arenas.rows i = ok (some row)
   /-- `!memory::buffers_fit(&arenas.rows, &need)` refuses: every row present fits. -/
   rows : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n →
     ∀ i : Usize, i.val < n.val → ∀ row,

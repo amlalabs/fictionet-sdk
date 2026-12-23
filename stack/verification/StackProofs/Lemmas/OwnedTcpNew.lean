@@ -35,11 +35,18 @@ theorem vec_tcp_fits {config : memory.Config} {row : VecTcpRow} (fresh : OnFresh
   · rintro ⟨receive, send, some_owed, half⟩
     refine
       { receive_bytes := receive, send_bytes := send
-        places := fun n counted => ?_, owed := fun o read => ?_, rows := fun _ _ i _ row' read => ?_ }
+        places := fun n counted => ?_, owed := fun o read => ?_,
+        populated := fun n counted i below => ?_,
+        rows := fun _ _ i _ row' read => ?_ }
     · obtain rfl := Library.ok_inj ((vec_count (same row config.connections)).symm.trans counted)
       rw [same_len]
     · obtain rfl : (same NO_RESET config.resets).slice = o := Library.ok_inj read
       omega
+    · obtain rfl := Library.ok_inj ((vec_count (same row config.connections)).symm.trans counted)
+      rw [same_len] at below
+      exact ⟨row, by
+        change (vecRows VecTcpRow).row (same row config.connections) i = ok (some row)
+        rw [vec_row, same_val, List.getElem?_replicate, ite_eq_left below]⟩
     · obtain rfl : row' = row := same_row read
       refine
         { receive := fun b read => ?_, send := fun b read => ?_

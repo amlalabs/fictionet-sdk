@@ -54,8 +54,8 @@ impl Memory for Set {
 
 const BYTES: usize = 4096;
 
-/// A host whose place 0 is empty and whose place 1 holds a row.
-fn first_place_empty() -> Tcp<Set> {
+/// A table whose place 0 is empty and whose place 1 holds a row.
+fn first_place_empty() -> Option<Tcp<Set>> {
     let config = Config {
         connections: 0,
         receive_bytes: BYTES,
@@ -77,7 +77,7 @@ fn first_place_empty() -> Tcp<Set> {
         },
         owed: vec![NO_RESET; need.owed],
     };
-    Tcp::new(&config, arenas, [7; 32]).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, [7; 32])
 }
 
 fn try_listen<M: Memory>(h: &mut Tcp<M>, at: usize, port: u16) -> TcpHostAnswer {
@@ -140,15 +140,18 @@ fn only_a_closed_row_settles() {
 }
 
 #[test]
-fn an_empty_place_neither_settles_nor_opens() {
-    let mut h = first_place_empty();
-    assert!(!h.settle(0), "an empty place settled");
-    assert!(!h.settle(2), "a place past the last settled");
+fn an_empty_place_is_refused_and_a_place_past_the_last_neither_settles_nor_opens() {
+    assert!(
+        first_place_empty().is_none(),
+        "a table with an empty place below count was accepted"
+    );
+    let mut h = made_rows(1, BYTES, 1);
+    assert!(!h.settle(1), "a place past the last settled");
     assert_eq!(
-        try_listen(&mut h, 0, 80),
+        try_listen(&mut h, 1, 80),
         TcpHostAnswer::Refused(TcpError::InsufficientResources)
     );
-    let n = listen(&mut h, 1, 80);
+    let n = listen(&mut h, 0, 80);
     assert!(matches!(
         h.host_call(2, TcpHostCall::Status { name: n }),
         TcpHostAnswer::Status(_)

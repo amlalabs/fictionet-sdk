@@ -35,9 +35,9 @@ pub trait Memory: Sized {
     type Runs: AsRef<[Run]> + AsMut<[Run]>;
     /// The connection rows: a table arena of one row per connection, each
     /// CLOSED, in LISTEN, or a connection, on two buffers and two run
-    /// tables of its own. A place may be empty ([`Rows::row`] answers
-    /// `None`): the host skips it and refuses an OPEN there. No call of the
-    /// host puts a row in or takes one out.
+    /// tables of its own. Every place below [`Rows::count`] holds a row;
+    /// [`Tcp::new`](crate::Tcp::new) refuses a table with an empty place.
+    /// No call of the host puts a row in or takes one out.
     type Rows: Places<Conn<Self::Buffer, Self::Runs>>;
     /// The resets owed: a table arena, a ring of the resets the host owes
     /// for segments no connection took (RFC 9293 section 3.10.7.1).
@@ -148,8 +148,9 @@ pub struct Arenas<M: Memory> {
     pub owed: M::Owed,
 }
 
-/// Whether every row of `rows` that holds one has buffers of exactly the
-/// lengths `layout` says, and run tables at least as large as `layout` says.
+/// Whether every place of `rows` below `count()` holds a row whose buffers
+/// have exactly the lengths `layout` says, and run tables at least as large
+/// as `layout` says.
 pub fn buffers_fit<B, E, R>(rows: &R, layout: &Layout) -> bool
 where
     B: AsRef<[u8]> + AsMut<[u8]>,
@@ -159,9 +160,10 @@ where
     let count = rows.count();
     let mut at = 0;
     while at < count {
-        if let Some(row) = rows.row(at)
-            && !row_fits(row, layout)
-        {
+        let Some(row) = rows.row(at) else {
+            return false;
+        };
+        if !row_fits(row, layout) {
             return false;
         }
         at += 1;

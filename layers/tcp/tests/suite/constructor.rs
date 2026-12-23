@@ -5,6 +5,7 @@
 //! of owed resets is never longer than half of `usize::MAX`.
 
 use fictionet_core::layer::{Places, Rows};
+use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{
     Arenas, BufferSizes, Config, Conn, MAX_HALF, Memory, NO_RESET, Owed, Run, Tcp,
 };
@@ -64,6 +65,7 @@ fn cause(c: &Config, rows: &[Option<Lengths>], owed: usize) -> Option<&'static s
         (rows.len() < c.connections, "too few places"),
         (owed < c.resets, "too few resets"),
         (owed == 0, "no reset"),
+        (rows.iter().any(Option::is_none), "an empty place"),
         (other(0, c.receive_bytes), "another receive buffer"),
         (other(1, c.send_bytes), "another send buffer"),
         (short(2, c.early_runs), "a short early table"),
@@ -161,7 +163,6 @@ fn a_host_is_given_exactly_when_the_arenas_fit() {
         assert_eq!(given, why.is_none(), "{config:?} {rows:?} {owed}: {why:?}");
         let arm = match why {
             Some(why) => why,
-            None if rows.iter().any(Option::is_none) => "given, with an empty place",
             None if rows.iter().any(Option::is_some) => "given",
             None => "given, with no place",
         };
@@ -171,4 +172,73 @@ fn a_host_is_given_exactly_when_the_arenas_fit() {
         println!("{n:>8} {what}");
     }
     assert_eq!(tally.len(), 12, "not every arm was reached");
+}
+
+fn sparse_host(cfg: &Config, rows: Vec<Option<Row>>) -> Option<Tcp<Sparse>> {
+    Tcp::<Sparse>::new(
+        cfg,
+        Arenas {
+            rows: Table(rows),
+            owed: vec![NO_RESET; cfg.resets],
+        },
+        [7; 32],
+    )
+}
+
+/// `Tcp::new` refuses storage that has any empty place below its `count()`,
+/// and accepts a custom table whose places are all populated.
+#[test]
+fn storage_with_an_empty_place_below_count_is_refused() {
+    let row = |cfg: &Config| {
+        Conn::closed(
+            vec![0; cfg.receive_bytes],
+            vec![0; cfg.send_bytes],
+            vec![Run::EMPTY; cfg.early_runs],
+            vec![Run::EMPTY; cfg.runs],
+        )
+    };
+    let two = Config {
+        connections: 2,
+        receive_bytes: 2048,
+        send_bytes: 2048,
+        runs: 4,
+        early_runs: 4,
+        resets: 4,
+    };
+    let one = Config {
+        connections: 1,
+        ..two
+    };
+    let zero = Config {
+        connections: 0,
+        ..two
+    };
+
+    assert!(sparse_host(&two, vec![None, Some(row(&two))]).is_none());
+    assert!(sparse_host(&two, vec![Some(row(&two)), None]).is_none());
+    assert!(sparse_host(&one, vec![None]).is_none());
+    assert!(sparse_host(&one, vec![None, Some(row(&one))]).is_none());
+    assert!(sparse_host(&one, vec![Some(row(&one)), None]).is_none());
+    assert!(sparse_host(&zero, vec![None, Some(row(&zero))]).is_none());
+
+    let mut host = sparse_host(&two, vec![Some(row(&two)), Some(row(&two))])
+        .expect("populated custom rows fit");
+    for (at, port) in [(0, 80), (1, 81)] {
+        let name = match host.host_call(
+            1,
+            TcpHostCall::OpenPassive {
+                row: at,
+                local_port: port,
+                bound: TcpBound::Any,
+            },
+        ) {
+            TcpHostAnswer::Named(n) => n,
+            other => panic!("passive open at row {at} answered {other:?}"),
+        };
+        assert_eq!(
+            host.host_call(2, TcpHostCall::Close { name }),
+            TcpHostAnswer::Taken
+        );
+        assert!(host.settle(at), "closed row {at} did not settle");
+    }
 }

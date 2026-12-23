@@ -694,8 +694,8 @@ const fn be32(bytes: &[u8], at: usize) -> u32 {
 impl<M: Memory> Tcp<M> {
     /// A host for `config` on the arenas `arenas`, the key of its ISNs
     /// `key`; `None` when an arena is smaller than `layout(config)` says,
-    /// or the owed arena has no place (a host that can hold no reset could
-    /// take no segment).
+    /// a place below `arenas.rows.count()` holds no row, or the owed arena
+    /// has no place (a host that can hold no reset could take no segment).
     ///
     /// An arena can also be too large. `config.receive_bytes`,
     /// `config.send_bytes` and the owed arena are each at most [`MAX_HALF`],

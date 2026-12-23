@@ -178,9 +178,6 @@ theorem buffers_fit_spec {B E R : Type}
     | none all =>
       intro i below row present
       match all i (Nat.zero_le _) below with
-      | .empty (read := read) =>
-        rw [present] at read
-        cases Library.ok_inj read
       | .fitting (read := read) (fits := fits) =>
         rw [present] at read
         obtain rfl := Option.some.inj (Library.ok_inj read)

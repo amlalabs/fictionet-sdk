@@ -54,8 +54,9 @@ theorem fits_iff_taken (laws : TcpStorageLaws mem) (counts : Counts mem) (config
     exact
       { receive_bytes := fits.receive_bytes
         send_bytes := fits.send_bytes
-        rows := ⟨places, counted, fits.places places counted, fun i below row read =>
-          (row_fits_iff_taken laws config row).mp (fits.rows places counted i below row read)⟩
+        rows := ⟨places, counted, fits.places places counted, fun i below =>
+          let ⟨row, read⟩ := fits.populated places counted i below
+          ⟨row, read, (row_fits_iff_taken laws config row).mp (fits.rows places counted i below row read)⟩⟩
         resets := ⟨owed, owedRead, fits.owed owed owedRead⟩ }
   · intro taken
     obtain ⟨_, taken_count, enough, rows⟩ := taken.rows
@@ -64,13 +65,20 @@ theorem fits_iff_taken (laws : TcpStorageLaws mem) (counts : Counts mem) (config
     obtain rfl := Library.ok_inj (owedRead.symm.trans taken_owed)
     refine
       { receive_bytes := taken.receive_bytes, send_bytes := taken.send_bytes
-        places := fun n read => ?_, owed := fun o read => ?_, rows := fun n read i below row found => ?_ }
+        places := fun n read => ?_, owed := fun o read => ?_,
+        populated := fun n read i below => ?_,
+        rows := fun n read i below row found => ?_ }
     · obtain rfl := Library.ok_inj (counted.symm.trans read)
       exact enough
     · obtain rfl := Library.ok_inj (owedRead.symm.trans read)
       exact resets
     · obtain rfl := Library.ok_inj (counted.symm.trans read)
-      exact (row_fits_iff_taken laws config row).mpr (rows i below row found)
+      obtain ⟨row, found, _⟩ := rows i below
+      exact ⟨row, found⟩
+    · obtain rfl := Library.ok_inj (counted.symm.trans read)
+      obtain ⟨row', found', takenRow⟩ := rows i below
+      obtain rfl := Option.some.inj (Library.ok_inj (found'.symm.trans found))
+      exact (row_fits_iff_taken laws config row').mpr takenRow
 
 /-- **The constructor returns on every input and gives a host exactly for what must be taken.** -/
 theorem startTcp_gives_hosts : GivesHosts startTcp := by

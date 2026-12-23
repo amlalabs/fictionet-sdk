@@ -30,12 +30,7 @@ def memory.buffers_fit_loop
     _root_.Counted.tick.{0}
     let o ← _root_.Counted.storage (fictionet_corelayerRowsRConnInst.row rows «at»)
     match o with
-    | none =>
-      let at1 ← _root_.Counted.lift («at» + 1#usize)
-      memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows
-        layout count at1
+    | none => _root_.Counted.C.pure false
     | some row =>
       let b ←
         memory.row_fits coreconvertAsRefBSliceU8Inst

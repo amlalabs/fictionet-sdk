@@ -3,8 +3,8 @@ import CoreProofs.Lemmas.Loop.For
 import Library
 import FictionetLayerTcp.Groups.memory_buffers_fit_loop
 
-/-! Each index in the row scan skips an empty or fitting row. The scan
-stops at the first row whose capacities do not fit. -/
+/-! Each index in the row scan skips a fitting row. The scan stops at the
+first empty place or row whose capacities do not fit. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -24,7 +24,6 @@ inductive BuffersFitSkip
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (rowsI : fictionet_core.layer.Rows R (conn.Conn B E))
     (rows : R) (lay : memory.Layout) (i : Usize) : Prop
-  | empty (read : rowsI.row rows i = ok none) : BuffersFitSkip bR bM eR eM rowsI rows lay i
   | fitting {row : conn.Conn B E} (read : rowsI.row rows i = ok (some row))
       (fits : memory.row_fits bR bM eR eM row lay = ok true) :
       BuffersFitSkip bR bM eR eM rowsI rows lay i
@@ -34,6 +33,8 @@ inductive BuffersFitStop
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (rowsI : fictionet_core.layer.Rows R (conn.Conn B E))
     (rows : R) (lay : memory.Layout) (i : Usize) : Bool → Prop
+  | empty (read : rowsI.row rows i = ok none) :
+      BuffersFitStop bR bM eR eM rowsI rows lay i false
   | refused {row : conn.Conn B E} (read : rowsI.row rows i = ok (some row))
       (fails : memory.row_fits bR bM eR eM row lay = ok false) :
       BuffersFitStop bR bM eR eM rowsI rows lay i false
@@ -64,8 +65,9 @@ theorem buffers_fit_loop_effect (rows : R) (lay : memory.Layout) (count start : 
       obtain ⟨row, read, run⟩ := Library.bind_ok_inv run
       cases row with
       | none =>
-        rw [inc, bind_ok] at run
-        exact Or.inr ⟨.empty (read := read), run⟩
+        have result : false = r := Library.ok_inj run
+        subst r
+        exact Or.inl (.empty (read := read))
       | some row =>
         obtain ⟨fits, checked, run⟩ := Library.bind_ok_inv run
         cases fits with
@@ -79,11 +81,11 @@ theorem buffers_fit_loop_effect (rows : R) (lay : memory.Layout) (count start : 
           exact Or.inr ⟨.fitting (read := read) (fits := checked), nextRun⟩
     · rintro (stop | ⟨skip, rest⟩)
       · match stop with
+        | .empty (read := read) =>
+          simp only [read, bind_ok]
         | .refused (read := read) (fails := fails) =>
           simp only [read, bind_ok, fails, Bool.false_eq_true, ↓reduceIte]
       · match skip with
-        | .empty (read := read) =>
-          simpa only [read, bind_ok, inc] using rest
         | .fitting (read := read) (fits := fits) =>
           simpa only [read, bind_ok, fits, ↓reduceIte, inc] using rest
 

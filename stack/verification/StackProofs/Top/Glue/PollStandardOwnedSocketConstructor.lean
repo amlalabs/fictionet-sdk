@@ -111,6 +111,7 @@ private theorem tcp_arenas_fit (row : Row)
       send_bytes := half
       places := fun n counted => ?_
       owed := fun places read => ?_
+      populated := fun n counted i inside => ?_
       rows := fun n counted i inside present found => ?_ }
   · obtain rfl := Library.ok_inj ((row_count_one row).symm.trans counted)
     exact le_rfl
@@ -120,6 +121,12 @@ private theorem tcp_arenas_fit (row : Row)
       rw [vecOf_length, List.length_replicate]
     rw [four]
     exact ⟨le_rfl, by decide, by scalar_tac⟩
+  · obtain rfl := Library.ok_inj ((row_count_one row).symm.trans counted)
+    obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
+      have inside : i.val < 1 := inside
+      change i.val = 0
+      omega)
+    exact ⟨row, row_at_zero row⟩
   · obtain rfl := Library.ok_inj ((row_count_one row).symm.trans counted)
     obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
       have inside : i.val < 1 := inside

@@ -59,10 +59,14 @@ theorem buffers_fit_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (config :
         mem.coreconvertAsMutSelf_RunsSliceRunInst
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst rows
         (TcpEffect.layoutOf config) = ok b ∧
-      (b = true ↔ ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows = ok n →
-        ∀ i : Usize, i.val < n.val → ∀ row,
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i = ok (some row) →
-          RowFits mem config row) := by
+      (b = true ↔
+        (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows = ok n →
+          ∀ i : Usize, i.val < n.val →
+            ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i = ok (some row)) ∧
+        ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows = ok n →
+          ∀ i : Usize, i.val < n.val → ∀ row,
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i = ok (some row) →
+            RowFits mem config row) := by
   obtain ⟨b, scan⟩ := Loop.LoopFirst.exists_of_step (n := n) (start := 0#usize) (dflt := true)
     (Skip := TcpEffect.BuffersFitSkip mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -77,7 +81,7 @@ theorem buffers_fit_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (config :
       intro j _ _
       obtain ⟨o, _, read, _⟩ := laws.rows.1 rows j
       cases o with
-      | none => exact .inl (.empty read)
+      | none => exact .inr ⟨false, .empty read⟩
       | some row =>
         obtain ⟨fits, checked, _⟩ := row_fits_answers laws config row
         cases fits with
@@ -87,22 +91,31 @@ theorem buffers_fit_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (config :
   cases scan with
   | hit from_ below before at_ =>
     cases at_ with
+    | empty read =>
+      refine ⟨nofun, fun ⟨pop, _⟩ => ?_⟩
+      obtain ⟨_, present⟩ := pop n counted _ below
+      rw [read] at present
+      cases Library.ok_inj present
     | refused read fails =>
-      refine ⟨nofun, fun all => ?_⟩
+      refine ⟨nofun, fun ⟨_, all⟩ => ?_⟩
       obtain ⟨_, checked, fitting⟩ := row_fits_answers laws config _
       obtain rfl := Library.ok_inj (checked.symm.trans fails)
       exact fitting.mpr (all n counted _ below _ read)
   | none all =>
-    refine ⟨fun _ m counted' i below row read => ?_, fun _ => rfl⟩
-    rw [counted] at counted'
-    obtain rfl := Library.ok_inj counted'
-    match all i (Nat.zero_le _) below with
-    | .empty read' => rw [read] at read'; cases Library.ok_inj read'
-    | .fitting read' fits =>
-      rw [read] at read'
-      obtain rfl := Option.some.inj (Library.ok_inj read')
-      obtain ⟨_, checked, fitting⟩ := row_fits_answers laws config row
-      exact fitting.mp (Library.ok_inj (checked.symm.trans fits))
+    refine ⟨fun _ => ⟨fun m counted' i below => ?_, fun m counted' i below row read => ?_⟩,
+      fun _ => rfl⟩
+    · rw [counted] at counted'
+      obtain rfl := Library.ok_inj counted'
+      match all i (Nat.zero_le _) below with
+      | .fitting read' _ => exact ⟨_, read'⟩
+    · rw [counted] at counted'
+      obtain rfl := Library.ok_inj counted'
+      match all i (Nat.zero_le _) below with
+      | .fitting read' fits =>
+        rw [read] at read'
+        obtain rfl := Option.some.inj (Library.ok_inj read')
+        obtain ⟨_, checked, fitting⟩ := row_fits_answers laws config row
+        exact fitting.mp (Library.ok_inj (checked.symm.trans fits))
 
 theorem reset_rows_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (counts : Counts mem)
     (rows : Rw) :
@@ -148,7 +161,8 @@ theorem new_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (counts : Counts 
     obtain rfl := Library.ok_inj owedRead'
     have enough : config.connections.val ≤ n.val := enough
     have least : config.resets.val ≤ (Slice.len owed).val := least
-    refine ⟨?_, ?_, ?_, ?_, fits.mp rfl⟩
+    obtain ⟨pop, all⟩ := fits.mp rfl
+    refine ⟨?_, ?_, ?_, ?_, pop, all⟩
     · scalar_tac
     · scalar_tac
     · intro m counted'
@@ -163,7 +177,7 @@ theorem new_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (counts : Counts 
     have := good.send_bytes
     have places := good.places n counted
     obtain ⟨least, some_, most⟩ := good.owed owed owedRead
-    obtain rfl : b = true := fits.mpr good.rows
+    obtain rfl : b = true := fits.mpr ⟨good.populated, good.rows⟩
     have host := (TcpEffect.Tcp.new_some mem config arenas key _).mpr
       { receive_le := show config.receive_bytes.val ≤ TcpEffect.maxHalf.val by scalar_tac
         send_le := show config.send_bytes.val ≤ TcpEffect.maxHalf.val by scalar_tac
