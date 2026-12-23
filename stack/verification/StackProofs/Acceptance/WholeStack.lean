@@ -276,6 +276,9 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   send it. -/
   late : ∀ t, msOf from_ ≤ t → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1)
   now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
+  /-- A packet that waits because no request for its hop may go yet is asked for as soon as one may. -/
+  spaced : ∀ hop, Wants o s r g (msOf from_) hop → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
+    ∀ t, msOf from_ < t → ¬ NoRequestYet s r t hop → Before from_ due (t + 1)
   later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
     ∀ at_, due = some at_ → msOf from_ < msOf at_
 
@@ -522,6 +525,9 @@ structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records
   out in that poll. -/
   messages : sends step.call = true → MessagesAnswered s g step
   stations : StationsRight s g step
+  /-- Link's record has a frame of its own as refused only when the device refused one in this call. So every address
+  that Link asked for on record it asked for on the device, or tried to. -/
+  refusedOwn : step.refused = [] → ∀ why frame, .rule (.deviceRefusedOwn why frame) ∉ more.linkLog
   clock : Clocked g step
   tcpClock : TcpClock g step tcpNow
   settings : SettingsAsked s g r step more
