@@ -27,6 +27,7 @@ structure RowsSame (a b : ArrayLink) : Prop where
 /-- `b` holds the rows of `a` but the one of `address`. -/
 structure Withdrawn (a : ArrayLink) (address : U128) (b : ArrayLink) : Prop where
   medium : b.medium = a.medium
+  device_mtu : b.device_mtu = a.device_mtu
   rows : b.nd.own.val.take b.nd.own_len.val =
     (a.nd.own.val.take a.nd.own_len.val).filter (fun row => row.address != address)
   ready : LinkReady b
@@ -49,7 +50,7 @@ theorem withdraw_own_rows {s : ArrayLink} (ready : LinkReady s) (address : U128)
     discovery.Link.withdraw_own Mem s address ⦃ s' => Withdrawn s address s' ⦄ := by
   obtain ⟨s', post⟩ := withdraw_own_pure s address ready.own_len ready.own_distinct
   rw [post.run, Std.WP.spec_ok]
-  refine ⟨by rw [post.frame], post.take_eq, ?_⟩
+  refine ⟨by rw [post.frame], by rw [post.frame], post.take_eq, ?_⟩
   have len : s'.nd.own_len.val ≤ 4 := by
     have := post.own_len
     have := ready.own_len
@@ -72,7 +73,7 @@ theorem withdraw_rows {s : ArrayLink} (ready : LinkReady s) (address : U128) :
   unfold discovery.Link.withdraw
   refine Std.WP.spec_bind (drop_owed_na_rows ready address) fun s1 same => ?_
   refine Std.WP.spec_mono (withdraw_own_rows same.ready address) fun s' gone => ?_
-  exact ⟨gone.medium.trans same.medium, by rw [gone.rows, same.own, same.own_len], gone.ready⟩
+  exact ⟨gone.medium.trans same.medium, gone.device_mtu.trans same.device_mtu, by rw [gone.rows, same.own, same.own_len], gone.ready⟩
 
 /-- Setting an alarm leaves the rows as they are. -/
 theorem schedule_rows {a s : ArrayLink} (same : RowsSame a s) (at_ : U64) :
@@ -141,11 +142,11 @@ theorem enable_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (start : B
 
 /-- A notice to the layer above leaves the rows as they are. -/
 theorem owe_up_rows {s : ArrayLink} (ready : LinkReady s) (item : OwedUp) :
-    Link.owe_up Mem s item ⦃ r => r.2.nd = s.nd ∧ LinkReady r.2 ⦄ := by
+    Link.owe_up Mem s item ⦃ r => r.2.nd = s.nd ∧ r.2.device_mtu = s.device_mtu ∧ LinkReady r.2 ⦄ := by
   obtain ⟨b, s', post⟩ := owe_up_any_spec s item ready.owed_up_start ready.owed_up_len
     (ready.upward_notices.trans (by decide))
   rw [post.run, Std.WP.spec_ok]
-  exact ⟨by rw [post.frame], (owe_up_step_kept post.run).ready ready⟩
+  exact ⟨by rw [post.frame], by rw [post.frame], (owe_up_step_kept post.run).ready ready⟩
 
 /-- A row put after the held ones. -/
 theorem append_row {s : ArrayLink} (ready : LinkReady s) (room : s.nd.own_len.val < 4) {row : nd.Own}
@@ -178,6 +179,7 @@ structure Installed (a : ArrayLink) (address : U128) (anycast : Bool) (b : Array
     (¬ (1280 ≤ a.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff) ∨
       4 ≤ ((a.nd.own.val.take a.nd.own_len.val).filter (fun row => row.address != address)).length) ∧
       b.nd.own.val.take b.nd.own_len.val = a.nd.own.val.take a.nd.own_len.val
+  device_mtu : b.device_mtu = a.device_mtu
   ready : LinkReady b
 
 /-- **An install puts the address's new row after the others, or leaves the rows as they were** when the
@@ -191,7 +193,7 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
   split
   · rename_i refused
     rw [Std.WP.spec_ok]
-    refine ⟨.inr ⟨.inl ?_, rfl⟩, ready⟩
+    refine ⟨.inr ⟨.inl ?_, rfl⟩, rfl, ready⟩
     rintro ⟨mtu, above, unicast⟩
     simp only [Bool.or_eq_true, decide_eq_true_eq] at refused
     rcases refused with ((small | zero) | one) | multicast
@@ -235,7 +237,7 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
   · rename_i full
     rw [Std.WP.spec_ok]
     have full : s2.nd.own_len.val = 4 := by rw [full]; rfl
-    refine ⟨.inr ⟨.inr (by omega), ?_⟩, gone.ready⟩
+    refine ⟨.inr ⟨.inr (by omega), ?_⟩, gone.device_mtu.trans same1.device_mtu, gone.ready⟩
     rw [rows2]
     refine List.filter_sublist.eq_of_length_le ?_
     rw [len2, ready.rows_length, full]
@@ -279,19 +281,20 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
   have medium : s3.medium = s.medium := same3.medium.trans (gone.medium.trans same1.medium)
   rw [medium] at new
   have result : ∀ {s' : ArrayLink}, s'.nd.own = arrayMutBack s4.nd.own (back own) → s'.nd.own_len = len →
-      LinkReady s' → Installed s address anycast s' := by
-    intro s' own' len' ready'
-    refine ⟨.inl ⟨usable, by omega, own, new, ?_⟩, ready'⟩
+      s'.device_mtu = s4.device_mtu → LinkReady s' → Installed s address anycast s' := by
+    intro s' own' len' mtu' ready'
+    refine ⟨.inl ⟨usable, by omega, own, new, ?_⟩, mtu'.trans (same4.device_mtu.trans (same3.device_mtu.trans
+      (gone.device_mtu.trans same1.device_mtu))), ready'⟩
     rw [own', len']
     exact rows
   simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, write, more, lift]
   split
-  · refine Std.WP.spec_bind (owe_up_rows done _) fun ⟨_, s5⟩ ⟨sameNd, ready5⟩ => ?_
+  · refine Std.WP.spec_bind (owe_up_rows done _) fun ⟨_, s5⟩ ⟨sameNd, mtu5, ready5⟩ => ?_
     change s5.nd = _ at sameNd
     rw [uncurry_apply_pair, Std.WP.spec_ok]
-    exact result (by rw [sameNd]) (by rw [sameNd]) ready5
+    exact result (by rw [sameNd]) (by rw [sameNd]) mtu5 ready5
   · rw [Std.WP.spec_ok]
-    exact result rfl rfl done
+    exact result rfl rfl rfl done
 
 /-- What a request for an address leaves of the rows. An install with a lifetime changes nothing
 (stateless autoconfiguration is outside the claim). -/

@@ -147,6 +147,7 @@ structure Started (s : LinkLayerState.ArrayLink) : Prop where
   receive_limit : s.receive_limit = core.num.Usize.MAX
   device_mtu : s.device_mtu = MTU
   address : s.address = defaultMac
+  addresses_len : s.addresses_len = 0#usize
   broadcasts_len : s.broadcasts_len = 0#usize
   neighbours : s.neighbours.val = List.replicate 8 NO_NEIGHBOUR
   hint : s.neighbour_hint = NeighbourHint.EMPTY
@@ -180,6 +181,7 @@ theorem started : ∃ s₀, Link.new Mem memory.Config.DEFAULT defaultArenas .Et
       receive_limit := fields.receiveLimitEq
       device_mtu := fields.deviceMtuEq
       address := fields.addressEq
+      addresses_len := fields.addressesLenEq
       broadcasts_len := fields.broadcastsLenEq
       neighbours := by
         rw [fields.neighboursEq, LinkLayerState.arrayMutBack_val _ _ (by rw [value]; simp)]

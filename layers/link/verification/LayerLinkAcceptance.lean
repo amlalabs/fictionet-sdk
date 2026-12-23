@@ -1,8 +1,10 @@
 import RfcAcceptance
 import LayerLinkAcceptance.InstallShipped
 import LayerLinkAcceptance.LearnShipped
+import LayerLinkAcceptance.RequestedFull
 import LayerLinkAcceptance.RequestedWrong
 import LayerLinkAcceptance.Start
+import LayerLinkAcceptance.TaughtEvicts
 import LayerLinkAcceptance.TaughtWrong
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.Nd.HostRfc

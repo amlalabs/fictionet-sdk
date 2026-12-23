@@ -7,7 +7,7 @@ use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest, Frame};
 use fictionet_layer_link::nd::OwnState;
 use fictionet_layer_link::{
-    Announced, Arenas, Arrays, Config, Insert, Kept, Link, Medium, Neighbour, OwedUp, When,
+    Announced, Arenas, Arrays, Config, Insert, Kept, Link, Medium, Neighbour, Origin, OwedUp, When,
 };
 
 type Net = Link<Arrays>;
@@ -72,17 +72,31 @@ fn learned(before: &[(u32, Mac, u64)], a: u32, mac: Mac, t: u64) -> Vec<(u32, Ma
     after
 }
 
+/// No request went for the address of `n` within the last second.
+fn spaced(n: &Neighbour, t: u64) -> bool {
+    match n.asked {
+        When::At(at) => at + 1000 <= t,
+        When::Never => true,
+    }
+}
+
 /// A place for `a`: its own, one never used, or one that holds nothing the link still needs.
 fn has_room(l: &Net, a: u32, t: u64) -> bool {
     rows(l).iter().any(|n| {
-        let spaced = match n.asked {
-            When::At(at) => at + 1000 <= t,
-            When::Never => true,
-        };
         (n.kept != Kept::Empty && n.address == a)
             || (n.kept == Kept::Empty && n.until == 0)
-            || (n.kept != Kept::Unresolved && n.until <= t && spaced)
+            || (n.kept != Kept::Unresolved && n.until <= t && spaced(n, t))
     })
+}
+
+/// The pairs in date at `t` that a peer made and that no request went for within the last second.
+fn give_way(l: &Net, t: u64) -> Vec<(u32, Mac, u64)> {
+    let gives = |n: &&Neighbour| {
+        n.kept == Kept::Resolved && t < n.until && n.origin == Origin::Peer && spaced(n, t)
+    };
+    let rows = rows(l);
+    let live = rows.iter().filter(gives);
+    live.map(|n| (n.address, n.link, n.updated)).collect()
 }
 
 fn arp_from(a: u32, mac: Mac, op: u8) -> Vec<u8> {
@@ -97,7 +111,7 @@ fn arp_from(a: u32, mac: Mac, op: u8) -> Vec<u8> {
 
 #[test]
 fn a_taught_pair_is_merged_as_rfc_826_says() {
-    let mut seen = [0; 8];
+    let mut seen = [0; 9];
     for seed in 1..400 {
         let mut d = Draw(seed);
         let mut l = made(Medium::Ethernet, 1500, seed);
@@ -178,7 +192,21 @@ fn a_taught_pair_is_merged_as_rfc_826_says() {
                     let lost = want.iter().filter(|&x| !new.contains(x));
                     let lost: Vec<_> = lost.collect();
                     let room = has_room(&before, a, t);
-                    assert!(lost.len() <= usize::from(!room), "lost {lost:?} at {t}");
+                    let give = give_way(&before, t);
+                    if room {
+                        assert!(lost.is_empty(), "lost {lost:?} at {t}");
+                    } else if let Some(oldest) = give.iter().map(|x| x.2).min() {
+                        assert!(lost.len() == 1 && give.contains(lost[0]));
+                        assert_eq!(lost[0].2, oldest);
+                        seen[8] += usize::from(rows(&before).iter().any(|n| {
+                            n.origin == Origin::Ours
+                                && old.contains(&(n.address, n.link, n.updated))
+                                && spaced(n, t)
+                                && n.updated < oldest
+                        }));
+                    } else {
+                        assert_eq!(lost, [&(a, mac, t)]);
+                    }
                     seen[1] += usize::from(!flag && room);
                     seen[2] += usize::from(flag && want == old);
                     seen[3] += usize::from(flag && want != old);
@@ -191,7 +219,7 @@ fn a_taught_pair_is_merged_as_rfc_826_says() {
         }
     }
     println!(
-        "group, added, locked, merged, another lost, not taken, asked within 1 s, full: {seen:?}"
+        "group, added, locked, merged, another lost, not taken, asked within 1 s, full, an older one of ours stayed: {seen:?}"
     );
     assert!(seen.iter().all(|&n| n > 20));
 }
@@ -295,9 +323,10 @@ fn a_request_for_an_address_does_what_rfc_4862_says() {
                         seen[7] += usize::from(valid_lifetime.is_some());
                     }
                     assert_eq!(own(&l), want);
-                    if old.owed_up_len < 16 {
-                        assert_eq!(reports(&l), told);
+                    if old.owed_up_len >= 16 {
+                        told = reports(&old);
                     }
+                    assert_eq!(reports(&l), told);
                 }
             }
         }

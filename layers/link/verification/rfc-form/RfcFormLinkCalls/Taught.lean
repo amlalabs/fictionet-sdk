@@ -4,8 +4,9 @@ import Link.Spec.ArpTable
 /-! # What teaching the link an ARP pair does
 
 `TaughtRule` says it with `Arp.learned`, `Arp.InDate`, `Arp.Remembers` (RFC 826; RFC 1122 2.3.2.1) and `Arp.Resolves`
-(RFC 826, Packet Generation). The table of this link has a fixed number of places: `HasPlace` and the entry that may be
-lost without one are its limit ("Bounded ARP table" in `rfc/link/DEVIATIONS.md`), as is what a group address gets. -/
+(RFC 826, Packet Generation). The table of this link has a fixed number of places: `HasPlace` says when there is one for
+the pair, and `GivenUp` which pair is given up without one ("Bounded ARP table" in `rfc/link/DEVIATIONS.md`). That a pair
+the user gives waits out the lock time, and what a group address gets, is our choice ("Taught ARP pairs" there). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -49,12 +50,22 @@ def HasPlace (s : LinkOfArrays) (t : Nat) (address : U32) : Prop :=
     (n.kept ≠ .Empty ∧ n.address = address) ∨ (n.kept = .Empty ∧ n.until.val = 0) ∨
       (n.kept ≠ .Unresolved ∧ n.until.val ≤ t ∧ ∀ asked, n.asked = .At asked → asked.val + 1000 ≤ t)
 
-/-- The table once `address` was taught at `mac` at `t`. With a place it is the one of RFC 826. Without one it holds
-nothing else, and lacks at most one pair of it. -/
+/-- `x` is a pair in date at `t` that a peer made, and no request for its address went within the last second. -/
+def GivesWay (s : LinkOfArrays) (t : Nat) (x : Arp.Entry × Nat) : Prop :=
+  ∃ n ∈ s.neighbours.val, pairAt t n = some x ∧ n.origin = .Peer ∧ ∀ asked, n.asked = .At asked → asked.val + 1000 ≤ t
+
+/-- `x` is the pair the table is without once it was taught the pair of `e` at `t` and had no place for it: of those that
+give way the least recently updated, and the taught pair itself when none does. A pair this host resolved never gives
+way to it. -/
+def GivenUp (s : LinkOfArrays) (t : Nat) (e : Arp.Entry) (x : Arp.Entry × Nat) : Prop :=
+  (GivesWay s t x ∧ ∀ y, GivesWay s t y → x.2 ≤ y.2) ∨ ((∀ y, ¬ GivesWay s t y) ∧ x = (e, t))
+
+/-- The table once `address` was taught at `mac` at `t`. With a place for the pair it is the one of RFC 826. Without one
+it is that table but for the pair given up. -/
 def TableTaught (s : LinkOfArrays) (t : Nat) (address : U32) (mac : Std.Array U8 6#usize) (after : Arp.TimedTable) : Prop :=
   let learned := Arp.learned LOCK_MS.val t (tableAt s t) (entryOf address mac)
-  (∀ x ∈ after, x ∈ learned) ∧ (HasPlace s t address → ∀ x ∈ learned, x ∈ after) ∧
-    ∃ lost, ∀ x ∈ learned, x ≠ lost → x ∈ after
+  (HasPlace s t address → ∀ x, x ∈ after ↔ x ∈ learned) ∧
+    (¬ HasPlace s t address → ∃ lost, GivenUp s t (entryOf address mac) lost ∧ ∀ x, x ∈ after ↔ x ∈ learned ∧ x ≠ lost)
 
 /-- `s'` is `s` after `address` was taught at `mac` at `t`, and `merged` is what the call answered. -/
 structure Taught (s : LinkOfArrays) (t : U64) (address : U32) (mac : Std.Array U8 6#usize) (merged : Bool)
@@ -77,7 +88,9 @@ structure Taught (s : LinkOfArrays) (t : U64) (address : U32) (mac : Std.Array U
       Arp.Resolves station ((tableAt s' t.val).map (·.1)) Eth.etherTypeIPv4 (linkBytes4 other) (.inl (link.val.map ofWire))
 
 /-- **What teaching the link an ARP pair does**, in every state public calls lead to. `t` is no earlier than the link's
-own clock, and not the last number, which stands for no time (`Machines.callNow`). -/
+own clock. It is not the last number either, which stands for no time: the link's other calls take that as the number
+before it (`Machines.callNow`), and `Link::learn` does not, so there it replaces a pair updated less than a second ago.
+That is a defect, open and named in `rfc/link/DEVIATIONS.md`, "Taught ARP pairs". -/
 def TaughtRule (learn : LinkOfArrays → U32 → Std.Array U8 6#usize → U64 → Insert → Announced → Result (Bool × LinkOfArrays)) :
     Prop :=
   ∀ (s : LinkOfArrays) (t : U64) (address : U32) (mac : Std.Array U8 6#usize), Reached s → s.now.val ≤ t.val →

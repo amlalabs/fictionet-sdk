@@ -73,8 +73,7 @@ theorem on_new_link {request : Request} (rule : RequestRule request) (address : 
     rw [start.owed_up_len, start.upward_notices]
     simp [memory.Config.DEFAULT, OWED_UP]
   rw [transmits, none_] at allowed
-  have told := told room
-  rw [owed, List.nil_append] at told
+  rw [ite_eq_left room, owed, List.nil_append] at told
   exact ⟨s, s', start, ran, reports, allowed, told⟩
 
 /-- An address that a host can have: its row, and what IP is told. -/

@@ -74,21 +74,14 @@ theorem has_place {s : LinkOfArrays} (start : LinkLayerAcceptance.Started s) : H
 theorem table_taught {s s' : LinkOfArrays} {merged : Bool} (start : LinkLayerAcceptance.Started s)
     (taught : Taught s 0#u64 neighbour neighbourMac merged s') :
     ∀ x, x ∈ tableAt s' 0 ↔ x = (entryOf neighbour neighbourMac, 0) := by
-  obtain ⟨sound, whole, _⟩ := taught.station (not_group start)
+  have whole := (taught.station (not_group start)).1 (has_place start)
   have is : Link.Arp.learned LOCK_MS.val 0 (tableAt s 0) (entryOf neighbour neighbourMac) =
       [(entryOf neighbour neighbourMac, 0)] := by
     rw [new_table start]
     simp [Link.Arp.learned]
   intro x
-  constructor
-  · intro mem
-    have mem := sound x mem
-    rw [show (0#u64 : U64).val = 0 from rfl, is] at mem
-    exact List.mem_singleton.mp mem
-  · rintro rfl
-    refine whole (has_place start) _ ?_
-    rw [show (0#u64 : U64).val = 0 from rfl, is]
-    exact List.mem_singleton.mpr rfl
+  rw [show (0#u64 : U64).val = 0 from rfl, is] at whole
+  exact (whole x).trans List.mem_singleton
 
 def deaf : Learn := fun s _ _ _ _ _ => ok (false, s)
 

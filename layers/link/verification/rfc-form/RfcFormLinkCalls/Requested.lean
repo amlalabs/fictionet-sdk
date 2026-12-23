@@ -4,8 +4,10 @@ import RfcFormLinkCalls.Reached
 
 `RequestRule` says it with `Nd.Host.AddressRequestAllowed` (RFC 4862 5.4; RFC 4291 2.5.2, 2.5.3 and 2.7): the addresses
 after the call and what the link tells IP are those the rule allows. The limits of this link are in `Carries`; no RFC asks
-for them, but for the first (RFC 8200 5), and `rfc/link/DEVIATIONS.md` names each. What becomes of a report when the
-queue to IP is full is not said here. -/
+for them, but for the first (RFC 8200 5), and `rfc/link/DEVIATIONS.md` names each. With the
+queue to IP full the link drops the report and IP never learns that it has the address. That is a defect, open and named
+in `rfc/link/DEVIATIONS.md`, "IP is not told of an address with 16 records waiting"; `Requested.carried` says what the
+link does. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -64,10 +66,11 @@ def Carries (s : LinkOfArrays) : fictionet_interface_packets.AddressRequest → 
 /-- `s'` is `s` after the request `asked` at `t`. -/
 structure Requested (s : LinkOfArrays) (t : U64) (asked : fictionet_interface_packets.AddressRequest) (s' : LinkOfArrays) :
     Prop where
-  /-- What the rule allows, and with room in the queue IP is told what the rule reports. -/
+  /-- What the rule allows. IP is told what the rule reports, after what waited already, when the queue has room; with
+  the queue full it is told nothing of the request (the defect named above), and what waited still waits. -/
   carried : Carries s asked → ∃ reports,
     AddressRequestAllowed (transmitsOf s) t.val (ownAddresses s) (addressRequestOf asked) (ownAddresses s') reports ∧
-    (s.owed_up_len.val < s.upward_notices.val → reportsOwed s' = reportsOwed s ++ reports)
+    reportsOwed s' = if s.owed_up_len.val < s.upward_notices.val then reportsOwed s ++ reports else reportsOwed s
   /-- A request that is not carried out changes nothing. -/
   ignored : ¬ Carries s asked → ownAddresses s' = ownAddresses s ∧ reportsOwed s' = reportsOwed s
 

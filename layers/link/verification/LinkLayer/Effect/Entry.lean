@@ -158,6 +158,15 @@ theorem want_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink
     · obtain ⟨_, -, h⟩ := bind_ok_elim h
       exact K.step coh1 (resolve6_step_kept h)
 
+/-- A datagram for an IPv4 next hop on Ethernet resolves its address, at the later of the two clocks. -/
+theorem want_v4_eq {s : ArrayLink} {now : U64} {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize}
+    (ethernet : s.medium = .Ethernet) (to_ : request.next_hop = .V4 hop) :
+    linkLayer.want s now request = Link.resolve4 Mem { s with now := LinkEffect.advancedNow s.now now }
+      (LinkEffect.advancedNow s.now now) (core.num.U32.from_be_bytes hop) := by
+  show Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now request = _
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+  simp [ethernet, to_, LinkEffect.advance_eq, LinkEffect.advancedLink, lift]
+
 theorem prepare_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (coh : P s)
