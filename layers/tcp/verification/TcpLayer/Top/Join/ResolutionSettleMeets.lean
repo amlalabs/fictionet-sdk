@@ -38,18 +38,50 @@ theorem OpenResolutionRelWithSettle.with_too_big {s : Tcp M Bf Rn Rw Ow}
   obtain ⟨hk, hBase, baseRel⟩ := related
   exact ⟨hk, hBase, baseRel.with_too_big next⟩
 
+/-- The one event a settlement of the place `at_` of the host `s` that answered `did` puts in the log.
+The row at the place decides which. -/
+inductive SettleEvent (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) :
+    Bool → TcpSettleEv → Prop
+  /-- It cleared nothing. -/
+  | noop : SettleEvent mem s at_ false (.settleNoop at_.val)
+  /-- It cleared a row that owed no reset. -/
+  | clean {row : conn.Conn Bf Rn}
+      (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+      (free : row.reset = .None) : SettleEvent mem s at_ true (.settleClean at_.val)
+  /-- It gave the reset the row owed to the host, and cleared the row. -/
+  | flush {row : conn.Conn Bf Rn}
+      (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+      (owes : row.reset ≠ .None) : SettleEvent mem s at_ true
+        (.settleFlush at_.val s.clock.val (tcpNameId { row := at_, generation := row.generation }))
+
+/-- The host and the answer decide the event. -/
+theorem SettleEvent.one {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {did : Bool} {e e' : TcpSettleEv}
+    (event : SettleEvent mem s at_ did e) (event' : SettleEvent mem s at_ did e') : e = e' := by
+  have same {row row' : conn.Conn Bf Rn}
+      (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+      (read' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row')) : row = row' :=
+    Option.some.inj (Library.ok_inj (read.symm.trans read'))
+  cases event with
+  | noop => cases event'; rfl
+  | clean read free => cases event' with
+    | clean => rfl
+    | flush read' owes => exact (owes (same read read' ▸ free)).elim
+  | flush read owes => cases event' with
+    | clean read' free => exact (owes ((same read read').symm ▸ free)).elim
+    | flush read' => rw [same read read']
+
 /-- In-place closed-row settlement (`Tcp::settle`) preserves
-`OpenResolutionRelWithSettle` at any call time `now`. -/
+`OpenResolutionRelWithSettle` at any call time `now`, with one event of its own. -/
 theorem tcp_settle_keeps_open_resolution
     {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle}
     (now : U64) (at_ : Usize)
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h) :
     let r := openResolutionFormWithSettle config deviceMtu key cookieKey
-    ∃ did next es, Tcp.settle mem s at_ = ok (did, next) ∧
+    ∃ did next e, Tcp.settle mem s at_ = ok (did, next) ∧ SettleEvent mem s at_ did e ∧
       OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next
-        (log ++ es) (h ++ [.above (.call (.inr (.inl at_))), .up (.answer (.inr (.inl did)))]) ∧
-      r.At (r.clock log now) es ∧
-      OnTime r log es (r.clock log now) (r.clock log now) := by
+        (log ++ [e]) (h ++ [.above (.call (.inr (.inl at_))), .up (.answer (.inr (.inl did)))]) ∧
+      r.At (r.clock log now) [e] ∧
+      OnTime r log [e] (r.clock log now) (r.clock log now) := by
   intro r
   obtain ⟨hk, hBase, baseRel⟩ := related
   obtain ⟨topInv, named, waits, trace, agrees, accounted, held⟩ := baseRel
@@ -82,26 +114,28 @@ theorem tcp_settle_keeps_open_resolution
       NamesOk mem (SettledBefore (log ++ [ev])) next (project log ++ es₀) :=
     (named.of_cleared (lasting_settledBefore log) topInv.kept topInv'.kept topInv'.only_logged
       numbered rows (named.opened.of_hostless hostless)).mono (settledBefore_of_clear cleared)
-  rcases hes with rfl | ⟨nm, rfl, rfl⟩
-  · have topInv0 : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (project log) hBase := by
-      simpa only [List.append_nil] using topInv'
-    cases did with
-    | false =>
-      obtain rfl := same rfl
-      refine ⟨false, next, [.settleNoop at_.val], hrun,
-        ⟨kept_append_settle_noop at_ hk, hBase, ?_⟩,
-        settle_at_settleNoop _ at_.val, settle_onTime_settleNoop hk.allowed.2 at_.val _⟩
-      rw [project_append, project_settleNoop, List.append_nil]
-      exact ⟨topInv0, named.mono (settledBefore_append _), waits, trace, agrees, hwaits', held⟩
-    | true =>
-      refine ⟨true, next, [.settleClean at_.val], hrun,
-        ⟨kept_append_settle_clean at_ hk, hBase, ?_⟩,
-        settle_at_settleClean _ at_.val, settle_onTime_settleClean hk.allowed.2 at_.val _⟩
-      rw [project_append, project_settleClean, List.append_nil]
-      refine ⟨topInv0, ?_, waits, trace, agrees, hwaits', by
-        simpa only [List.append_nil] using heldAfter (es := []) (by simp)⟩
-      simpa only [List.append_nil] using namesAfter (ev := .settleClean at_.val) rfl rfl
-  · let t₀ := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (project log)
+  have ofNil {l : List (CallsEv Msg)} (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (l ++ []) hBase) :
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu next l hBase := by
+    simpa only [List.append_nil] using inv
+  cases hes with
+  | stays =>
+    obtain rfl := same rfl
+    refine ⟨false, next, .settleNoop at_.val, hrun, .noop,
+      ⟨kept_append_settle_noop at_ hk, hBase, ?_⟩,
+      settle_at_settleNoop _ at_.val, settle_onTime_settleNoop hk.allowed.2 at_.val _⟩
+    rw [project_append, project_settleNoop, List.append_nil]
+    exact ⟨ofNil topInv', named.mono (settledBefore_append _), waits, trace, agrees, hwaits', held⟩
+  | clean read free =>
+    refine ⟨true, next, .settleClean at_.val, hrun, .clean read free,
+      ⟨kept_append_settle_clean at_ hk, hBase, ?_⟩,
+      settle_at_settleClean _ at_.val, settle_onTime_settleClean hk.allowed.2 at_.val _⟩
+    rw [project_append, project_settleClean, List.append_nil]
+    refine ⟨ofNil topInv', ?_, waits, trace, agrees, hwaits', by
+      simpa only [List.append_nil] using heldAfter (es := []) (by simp)⟩
+    simpa only [List.append_nil] using namesAfter (ev := .settleClean at_.val) rfl rfl
+  | @flush row read owes =>
+    let nm := slotRecordId at_ row
+    let t₀ := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (project log)
     have refused : HostReceiveRefusedOk (project log ++ [.flushAbort t₀ nm]) (SettledBefore log) :=
       hostReceiveRefusedOk_append named.refused fun e member => by
         obtain rfl := List.mem_singleton.mp member; rfl
@@ -116,7 +150,8 @@ theorem tcp_settle_keeps_open_resolution
       rintro ⟨suffix, own, fromNow, finished, _⟩
       exact recoverable_with_resolution trace'
         (onTime_strict refused (hOT (r.clock log now) hClockLe) ⟨suffix, own, fromNow, finished⟩)
-    refine ⟨true, next, [.settleFlush at_.val t₀ nm], hrun,
+    have now_ : s.clock.val = t₀ := topInv.clock_inv.clock_eq
+    refine ⟨true, next, .settleFlush at_.val t₀ nm, hrun, now_ ▸ .flush read owes,
       ⟨kept_append_settle_flush at_ t₀ nm hk
         ⟨form_allowed_strict topInv'.kept.allowed refused, waits, trace'⟩ tLe, hBase, ?_⟩,
       settle_at_settleFlush _ at_.val t₀ nm, settle_onTime_settleFlush hk.allowed.2 tLe hOT_res⟩
@@ -185,14 +220,14 @@ theorem tcp_meets_open_resolution_with_settle :
     | inr internal =>
       cases internal with
       | inl at_ =>
-        obtain ⟨did, next, es, hrun, nextRel, hat, hon⟩ :=
+        obtain ⟨did, next, e, hrun, -, nextRel, hat, hon⟩ :=
           tcp_settle_keeps_open_resolution now at_ rel
         have hcall : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inr (.inl at_)) =
             ok (.inr (.inl did), next) := by
           dsimp only [tcpHostApiWithSettleOn]
           rw [hrun, bind_ok]
           rfl
-        exact ⟨.inr (.inl did), next, es, hcall, nextRel, hat, hon⟩
+        exact ⟨.inr (.inl did), next, [e], hcall, nextRel, hat, hon⟩
       | inr request =>
         cases request
         obtain ⟨kept, prior, before⟩ := rel

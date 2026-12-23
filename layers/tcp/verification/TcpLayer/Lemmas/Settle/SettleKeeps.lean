@@ -151,6 +151,19 @@ private def clearedPrepared (prep : Prepared) (at_ : Usize) : Prepared :=
   | .Row p => if p = at_ then .Nothing else prep
   | p => p
 
+/-- What a settlement of the place `at_` of the host `s` that answered `did` puts in the log of calls,
+whose latest time is `latest`: the reset its row still owed, if any. -/
+inductive SettleAdds (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (latest : Nat) :
+    Bool → List (CallsEv Msg) → Prop
+  | stays : SettleAdds mem s at_ latest false []
+  | clean {row : conn.Conn Bf Rn}
+      (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+      (free : row.reset = .None) : SettleAdds mem s at_ latest true []
+  | flush {row : conn.Conn Bf Rn}
+      (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+      (owes : row.reset ≠ .None) :
+      SettleAdds mem s at_ latest true [.flushAbort latest (slotRecordId at_ row)]
+
 /-- Totality, `TcpTopInvPlus` preservation, exact clock frame, and arbitrary-`t`
 `OnTime` preservation for `Tcp::settle` under `RowsLawful` alone. -/
 theorem settle_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -160,19 +173,18 @@ theorem settle_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       Tcp.settle mem s at_ = ok (settled, s') ∧
       s'.clock = s.clock ∧
       (settled = false → s' = s) ∧
-      (es = [] ∨ ∃ nm, settled = true ∧
-        es = [.flushAbort
-          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) nm]) ∧
+      SettleAdds mem s at_
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) settled es ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (∀ t, s.clock.val ≤ t →
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   have unchanged :
       ∃ es,
-        (es = [] ∨ ∃ nm, false = true ∧ es = [.flushAbort (r.latest l) nm]) ∧
+        SettleAdds mem s at_ (r.latest l) false es ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu s (l ++ es) h ∧
         (∀ t, s.clock.val ≤ t → OnTime r l es t t) :=
-    ⟨[], Or.inl rfl, by rw [List.append_nil]; exact H,
+    ⟨[], .stays, by rw [List.append_nil]; exact H,
       fun _ _ hrec => by rw [List.append_nil]; exact hrec⟩
   obtain ⟨o0, back0, hrow0, hmut0⟩ := laws.rows.1 s.rows at_
   cases o0 with
@@ -232,7 +244,7 @@ theorem settle_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
                   hmut0, hres, s', p1, clearedPrepared, hsPrep]
           have hH' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h :=
             reset_in_place_keeps p1 H hslot ⟨hst, hrst, hpend⟩ hmut0 hres
-          exact ⟨true, s', [], hrun, rfl, (fun hc => by cases hc), Or.inl rfl,
+          exact ⟨true, s', [], hrun, rfl, (fun hc => by cases hc), .clean hrow0 hrst,
             (by rw [List.append_nil]; exact hH'),
             (fun _ _ hrec => by rw [List.append_nil]; exact hrec)⟩
         | Owed ends sq tos hop tp tv te =>
@@ -361,7 +373,7 @@ theorem settle_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
                     subst hx
                     simp [ev_fl, CallsEv.sizeQuiet]))
             exact ⟨true, s', [ev_fl], hrun, hclk', (fun hc => by cases hc),
-              Or.inr ⟨slotRecordId at_ row, rfl, rfl⟩, hH', hOT⟩
+              .flush hrow0 (by rw [hrst]; exact nofun), hH', hOT⟩
 
 /-- `Tcp::settle` preserves `TcpTopInvPlus`, `clock`, and arbitrary-`t` `OnTime`
 for any succeeding call. -/
@@ -372,9 +384,8 @@ theorem settle_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     s'.clock = s.clock ∧
     (settled = false → s' = s) ∧
     (∃ es,
-      (es = [] ∨ ∃ nm, settled = true ∧
-        es = [.flushAbort
-          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) nm]) ∧
+      SettleAdds mem s at_
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) settled es ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (∀ t, s.clock.val ≤ t →
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t)) := by
