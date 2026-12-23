@@ -90,6 +90,19 @@ theorem close_bootstrap_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     fictionet_net.net.error.Error.Insts.CoreConvertFromInvalidHandle.from, fictionet_net.net.error.SocketError.new]
 
+/-- So it is one public `remove_udp`, whose answer the user gets. -/
+theorem close_bootstrap {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
+    {socket : fictionet_net.net.handles.BootstrapSocket} {answer} (minted : socket.h.tag ≠ 0#u64)
+    (ran : fictionet_net.net.Net.close p.tcp p.udp
+      fictionet_net.net.handles.BootstrapSocket.Insts.Fictionet_netNetHandlesSocket n socket = ok (answer, n')) :
+    ∃ given next below, answer = closeAnswer socket given ∧
+      Leaves (before := stateOf n dev) (one (.removeUdp socket.h minted given next below)) (stateOf n' dev) := by
+  rw [close_bootstrap_eq] at ran
+  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
+  simp only [ok.injEq, Prod.mk.injEq] at rest
+  obtain ⟨rfl, rfl⟩ := rest
+  exact ⟨r.1, r.2, run, rfl, rfl⟩
+
 /-! ## A listener -/
 
 /-- What the native test for SYN-RECEIVED answers. -/

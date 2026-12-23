@@ -22,8 +22,8 @@ and `stackEndpoint`, `givenAddress`, `shownAddress` (the same address in the typ
 
 `poll_maintenance` is here too, since no other text has it. Not here: the calls that take a
 function (`bind_udp_with` and its kind), which are not translated. After a reset or a timeout that
-threw queued octets away `take_abandoned` does not count them: a fault of the stack's call, which this text does not
-say. -/
+threw queued octets away `take_abandoned` does not count them: a fault of the stack's call, which this text does
+not say. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
