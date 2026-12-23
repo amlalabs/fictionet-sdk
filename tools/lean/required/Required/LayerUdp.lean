@@ -4,6 +4,7 @@ import UdpLayer.Top.CallForm
 import UdpLayer.Top.SentSource
 import UdpLayer.Top.SentUnit
 import UdpLayer.Top.New
+import UdpLayer.Top.ReceiveOldest
 
 /-! The release theorems of the library `layerUdp`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/
@@ -17,3 +18,7 @@ foundations alone (`RestsOnFoundations`). -/
   UdpLayerSim.udp_new_answers
   UdpLayerSim.udp_new_tells_config
   UdpLayerTop.udp_bind_answers
+  UdpLayerTop.waiting_after
+  UdpLayerTop.port_queues_of_sim
+  UdpLayerTop.receive_gives_oldest
+  UdpLayerTop.receive_takes_oldest
