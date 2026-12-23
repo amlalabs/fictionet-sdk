@@ -53,6 +53,13 @@ namespace StackAccept
 /-- The clock in whole milliseconds. -/
 def msOf (now : Int) : Nat := min (now.toNat / 1000) (U64.max - 1)
 
+/-- The segment `x` is an ECN-Echo for which TCP would halve a window that is one segment already, as `EceTimerOk` of
+`rfc/tcp` reads it: "the sending TCP MUST reset the retransmit timer on receiving the ECN-Echo packet when the congestion
+window is one" (RFC 3168 6.1.2). -/
+def EchoAtOneSegment (a : Agreed) (before : List (Entry fictionet_interface_datagrams.IcmpMessage)) (x : Rx) : Prop :=
+  x.d.action = .process ∧ x.seg.header.flags.ece = true ∧ ecnMayMark (proj before) = true ∧
+    reducedThisWindow a before = false ∧ ∃ w, congestionNow before = some w ∧ w.cwnd ≤ w.smss
+
 /-! ## What the records say may wait -/
 
 noncomputable section

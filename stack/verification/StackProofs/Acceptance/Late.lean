@@ -45,7 +45,7 @@ variable (o : Offsets) (s : Settings) (r : Records) (noRoom : Prop)
 def startsTimer (a : Agreed) (before : TcpEntries) (y : UInt32) : Entry fictionet_interface_datagrams.IcmpMessage → Prop
   | .sent x _ => occupies x.seg y = true
   | .lowerDeferred _ seq _ => seq = y
-  | .received x _ => acksNew a (proj before) x = true
+  | .received x _ => acksNew a (proj before) x = true ∨ EchoAtOneSegment a before x
   | .timerExpired _ => True
   | _ => False
 
