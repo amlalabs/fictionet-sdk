@@ -32,6 +32,13 @@ def markSnd {M A N O N6 R6 D6 Ow OU : Type} {α : Type} (d : When) (p : α × Li
 abbrev Row (M A N O N6 R6 D6 Ow OU : Type) : Type :=
   (Medium) × (Usize) × (U32) × (Array U8 6#usize) × (A) × (Usize) × (A) × (Usize) × (Usize) × (N) × (Usize) × (NeighbourHint) × (U64) × (U64) × (U64) × (nd.Nd M A N O N6 R6 D6 Ow OU) × (Ow) × (Usize) × (Usize) × (OU) × (Usize) × (Usize) × (Usize) × (U64) × (U64) × (U64) × (When) × (When) × (When)
 
+/-- The fields of the link `s`, in the order the translated loops return them. -/
+def rowOf {M A N O N6 R6 D6 Ow OU : Type} (s : Link M A N O N6 R6 D6 Ow OU) : Row M A N O N6 R6 D6 Ow OU :=
+  (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts,
+    s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
+    s.unreachable_ms, s.resolution_serial, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start,
+    s.owed_up_len, s.upward_notices, s.now, s.due, s.arp_due, s.deferred, s.last_deferral, s.prior_deferral)
+
 /-- The mark `d` in a row. -/
 def markRow {M A N O N6 R6 D6 Ow OU : Type} (d : When) (t : Row M A N O N6 R6 D6 Ow OU) : Row M A N O N6 R6 D6 Ow OU :=
   let (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,

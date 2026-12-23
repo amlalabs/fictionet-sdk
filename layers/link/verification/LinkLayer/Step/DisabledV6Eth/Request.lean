@@ -1,3 +1,4 @@
+import LinkLayer.Step.DisabledV6Eth.AddressOff
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Step.DisabledV6Eth.Output
 import LinkLayer.Effect.Constants
@@ -135,80 +136,9 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         · simp at h2; subst h2; cases ht'),
       disabled_onTime hrun2 inv2 _ _⟩
   | Address rq =>
-    have hreq_run : discovery.Link.request Mem s1 s1.now rq = ok s1 := by
-      unfold discovery.Link.request
-      cases rq with
-      | Install addr anyc pref val =>
-        dsimp only
-        by_cases hlife : (core.option.Option.is_some pref || core.option.Option.is_some val) = true
-        · simp only [hlife, ↓reduceIte]
-        · have hlf : (core.option.Option.is_some pref || core.option.Option.is_some val) = false :=
-            Bool.eq_false_iff.mpr hlife
-          simp only [hlf, Bool.false_eq_true, ↓reduceIte]
-          unfold discovery.Link.install
-          obtain ⟨hmc, -⟩ := LinkLayerNdCore.is_multicast_spec addr
-          rw [inv1.ipv6_disabled_true, Std.bind_ok, hmc, Std.bind_ok]
-          simp only [Bool.true_or, ↓reduceIte]
-      | Withdraw addr =>
-        dsimp only
-        unfold discovery.Link.withdraw
-        -- `drop_owed_na` is a no-op since `owed_no_nd`, and `withdraw_own` is a no-op since `own_len = 0`
-        have hdrop : discovery.Link.drop_owed_na Mem s1 addr = ok s1 := by
-          have hloop : ∀ (m : Nat) (k : Usize), k.val ≤ s1.owed_len.val → s1.owed_len.val - k.val = m →
-              discovery.Link.drop_owed_na_loop Mem s1 addr 8#usize k =
-              ok (s1.medium, s1.receive_limit, s1.device_mtu, s1.address, s1.addresses, s1.addresses_len,
-                s1.ipv4_broadcasts, s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours,
-                s1.neighbours_used, s1.neighbour_hint, s1.keep_ms, s1.unreachable_ms, s1.resolution_serial, s1.nd, s1.owed,
-                s1.owed_start, s1.owed_len, s1.owed_up, s1.owed_up_start, s1.owed_up_len,
-                s1.upward_notices, s1.now, s1.due, s1.arp_due, s1.deferred, s1.last_deferral, s1.prior_deferral) := by
-            intro m; induction m with
-            | zero =>
-              intro k hk hm
-              have hge : ¬ (k < s1.owed_len) := fun hlt => by have : k.val < s1.owed_len.val := hlt; omega
-              rw [discovery.Link.drop_owed_na_loop.eq_1, ite_eq_right hge]
-            | succ m ih =>
-              intro k hk hm
-              have hklt : k.val < s1.owed_len.val := by omega
-              have hlt : k < s1.owed_len := hklt
-              have hlen_le : s1.owed_len.val ≤ 8 := inv1.shadow.owed_len_le
-              have hk8 : k.val < 8 := by omega
-              obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s1.owed_start k 8#usize inv1.shadow.owed_start_lt hk8 (by decide)
-              have hidx8 : idx.val < 8 := by have h8v : (8#usize).val = 8 := rfl; rw [h8v] at hidxv; omega
-              obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
-                (Slice.index_usize_spec s1.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, s1.owed.property]; exact hidx8))
-              have hmem : item ∈ ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8 := by
-                have hlt8 : (s1.owed_start.val + k.val) % 8 < s1.owed.val.length := by rw [owed_len_8]; exact Nat.mod_lt _ (by decide)
-                have hidx_eq : idx.val = (s1.owed_start.val + k.val) % 8 := by simpa using hidxv
-                have hget : (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8)[k.val]? = some item := by
-                  simp only [ringElems, List.getElem?_map, List.getElem?_range hklt, Option.map_some, List.getD_eq_getElem _ _ hlt8]
-                  simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, hidx_eq, List.getElem?_eq_getElem hlt8] at hitem
-                  rw [ok.injEq] at hitem; rw [hitem]
-                exact List.mem_of_getElem? hget
-              cases hitem_c : item with
-              | Nd out => rw [hitem_c] at hmem; exact absurd hmem (inv1.nd_empty.owed_no_nd out)
-              | Arp a =>
-                obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-                have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
-                rw [discovery.Link.drop_owed_na_loop.eq_1, ite_eq_left hlt, hidx, Std.bind_ok]
-                simp only [array_as_ref_eq, Std.bind_ok]
-                rw [hitem, Std.bind_ok, hitem_c]
-                simp only [Bool.false_eq_true, ↓reduceIte, hk1, Std.bind_ok]
-                exact ih k1 (by omega) (by omega)
-          have h8 : s1.owed.to_slice.len = 8#usize :=
-            UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s1.owed.property])
-          unfold discovery.Link.drop_owed_na
-          simp only [array_as_ref_eq, Std.bind_ok, h8]
-          rw [hloop s1.owed_len.val 0#usize (Nat.zero_le _) (by simp), Std.bind_ok]
-          simp only [uncurry_apply_pair]
-        have hwo : discovery.Link.withdraw_own Mem s1 addr = ok s1 := by
-          unfold discovery.Link.withdraw_own
-          obtain ⟨pl, post_pl⟩ := LinkLayerNdCore.own_place_spec s1.nd addr (by rw [inv1.nd_empty.own_len_zero]; decide)
-          have hpl_eq : pl = s1.nd.own_len := by
-            have hle : pl.val ≤ s1.nd.own_len.val := post_pl.le
-            have h0v : s1.nd.own_len.val = 0 := by rw [inv1.nd_empty.own_len_zero]; rfl
-            exact UScalar.eq_of_val_eq (by omega)
-          rw [post_pl.run, Std.bind_ok, ite_eq_left hpl_eq]
-        rw [hdrop, Std.bind_ok, hwo]
+    have hreq_run : discovery.Link.request Mem s1 s1.now rq = ok s1 :=
+      address_off s1 s1.now rq inv1.ipv6_disabled_true inv1.nd_empty.own_len_zero
+        inv1.shadow.owed_start_lt inv1.shadow.owed_len_le inv1.nd_empty.owed_no_nd
     have hst_req : _root_.Link.Calls.Step c q1 (.request now1.val (readAddressRequest rq) q1.nd.own []) q1 := by
       refine ⟨by rw [hclk1], false, missedAt_false_of_not_overdue inv1.q_missed_false (inv1.not_overdue_real now1.val), ?_⟩
       cases rq with

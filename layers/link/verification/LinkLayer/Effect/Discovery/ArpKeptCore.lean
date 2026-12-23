@@ -1,3 +1,5 @@
+import LinkLayer.Effect.Discovery.DropOwedNa
+import LinkLayer.Effect.Discovery.DropOwedNaTo
 import LinkLayer.Effect.Discovery.PassRouter
 import LinkLayer.Effect.Discovery.RemoveRouter
 import LinkLayer.Effect.Discovery.RoutersChanged
@@ -114,71 +116,13 @@ theorem remove_router_arp_unchanged {s s' : ArrayLink} {router : U128}
 
 theorem drop_owed_na_arp_unchanged {s s' : ArrayLink} {address : U128}
     (h : discovery.Link.drop_owed_na Mem s address = ok s') : ArpCacheUnchanged s s' := by
-  have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
-      discovery.Link.drop_owed_na_loop Mem st address size k = ok res →
-      tuple22Arp res = arpTriple st := by
-    intro size
-    delta discovery.Link.drop_owed_na_loop
-    unfold discovery.Link.drop_owed_na_loop.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple22Arp res = arpTriple st)
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple22Arp res = arpTriple st))
-      ?_
-    intro f ih st k res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      split at hres
-      · obtain ⟨_, st1, hpop, hres⟩ := bind_pair_ok_elim hres
-        exact (ih st1 k res hres).trans (triple_of_arpUnchanged (pop_owed_arp_unchanged hpop))
-      · obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-        exact ih st k1 res hres
-    · rw [ok.injEq] at hres; rw [← hres]; rfl
-  unfold discovery.Link.drop_owed_na at h
-  obtain ⟨sl, -, h⟩ := bind_ok_elim h
-  obtain ⟨res, hlp, h⟩ := bind_ok_elim h
-  have ht := hloop (Slice.len sl) s 0#usize res hlp
-  rw [← ok.injEq.mp h]
-  exact arpUnchanged_of_triple ht
+  have kept := LinkEffect.drop_owed_na_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.neighbours_used, kept.neighbour_hint⟩
 
 theorem drop_owed_na_to_arp_unchanged {s s' : ArrayLink} {destination : U128}
     (h : discovery.Link.drop_owed_na_to Mem s destination = ok s') : ArpCacheUnchanged s s' := by
-  have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
-      discovery.Link.drop_owed_na_to_loop Mem st destination size k = ok res →
-      tuple22Arp res = arpTriple st := by
-    intro size
-    delta discovery.Link.drop_owed_na_to_loop
-    unfold discovery.Link.drop_owed_na_to_loop.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple22Arp res = arpTriple st)
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple22Arp res = arpTriple st))
-      ?_
-    intro f ih st k res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      split at hres
-      · obtain ⟨_, st1, hpop, hres⟩ := bind_pair_ok_elim hres
-        exact (ih st1 k res hres).trans (triple_of_arpUnchanged (pop_owed_arp_unchanged hpop))
-      · obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-        exact ih st k1 res hres
-    · rw [ok.injEq] at hres; rw [← hres]; rfl
-  unfold discovery.Link.drop_owed_na_to at h
-  obtain ⟨sl, -, h⟩ := bind_ok_elim h
-  obtain ⟨res, hlp, h⟩ := bind_ok_elim h
-  have ht := hloop (Slice.len sl) s 0#usize res hlp
-  rw [← ok.injEq.mp h]
-  exact arpUnchanged_of_triple ht
+  have kept := LinkEffect.drop_owed_na_to_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.neighbours_used, kept.neighbour_hint⟩
 
 theorem fail_resolution6_arp_unchanged {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.fail_resolution6 Mem s now address = ok s') : ArpCacheUnchanged s s' := by

@@ -92,4 +92,31 @@ theorem pop_owed_len {s s' : Link M A N O N6 R6 D6 Ow OU} {offset : Usize} {item
     s'.owed_len.val + 1 = s.owed_len.val := by
   cases (pop_owed_effect mem s offset item s').mp run <;> assumption
 
+/-- What `pop_owed` reads and writes besides the count: the frame, the ring and its start. -/
+def popRing (s : Link M A N O N6 R6 D6 Ow OU) (offset : Usize) : Result (Owed × Ow × Usize) := do
+  let ring ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed
+  let place ← ring_at s.owed_start offset ring.len
+  let item ← Slice.index_usize ring place
+  let (owed, start) ←
+    if offset = 0#usize then do
+      let next ← after s.owed_start ring.len
+      ok (s.owed, next)
+    else do
+      let (places, back) ← mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed
+      let moved ← shift_owed places s.owed_start s.owed_len offset
+      ok (back moved, s.owed_start)
+  ok (item, owed, start)
+
+/-- `Link::pop_owed` with the new count known, whatever the memory answers. -/
+theorem pop_owed_split (s : Link M A N O N6 R6 D6 Ow OU) (offset len : Usize)
+    (less : s.owed_len - 1#usize = ok len) :
+    Link.pop_owed mem s offset = popRing mem s offset >>= fun p =>
+      ok (p.1, { s with owed := p.2.1, owed_start := p.2.2, owed_len := len }) := by
+  unfold Link.pop_owed popRing
+  simp only [less, Std.bind_assoc, Std.bind_ok, bind_tc_eq]
+  refine congrArg (Std.bind _) (funext fun ring => congrArg (Std.bind _) (funext fun place =>
+    congrArg (Std.bind _) (funext fun item => congrArg (Std.bind _) (funext fun moved => ?_))))
+  obtain ⟨owed, start⟩ := moved
+  simp only [Std.uncurry_apply_pair, Std.bind_ok]
+
 end LinkEffect

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Discovery.ArpKeptCore
 import LinkLayer.Effect.ArpKept
 import LinkLayer.Effect.Schedule
@@ -333,37 +334,8 @@ theorem resolve6_arp_unchanged {s s' : ArrayLink} {now : U64} {address : U128}
 
 theorem expire_anycast_owed_arp_unchanged {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.expire_anycast_owed Mem s now = ok s') : ArpCacheUnchanged s s' := by
-  have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
-      discovery.Link.expire_anycast_owed_loop Mem st now size k = ok res →
-      tuple22Arp res = arpTriple st := by
-    intro size
-    delta discovery.Link.expire_anycast_owed_loop
-    unfold discovery.Link.expire_anycast_owed_loop.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple22Arp res = arpTriple st)
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple22Arp res = arpTriple st))
-      ?_
-    intro f ih st k res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      split at hres
-      · obtain ⟨_, st1, hpop, hres⟩ := bind_pair_ok_elim hres
-        exact (ih st1 k res hres).trans (triple_of_arpUnchanged (pop_owed_arp_unchanged hpop))
-      · obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-        exact ih st k1 res hres
-    · rw [ok.injEq] at hres; rw [← hres]; rfl
-  unfold discovery.Link.expire_anycast_owed at h
-  obtain ⟨sl, -, h⟩ := bind_ok_elim h
-  obtain ⟨res, hlp, h⟩ := bind_ok_elim h
-  have ht := hloop (Slice.len sl) s 0#usize res hlp
-  rw [← ok.injEq.mp h]
-  exact arpUnchanged_of_triple ht
+  have kept := LinkEffect.expire_anycast_owed_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.neighbours_used, kept.neighbour_hint⟩
 
 theorem prune_owed_arp_unchanged {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.prune_owed Mem s now = ok s') : ArpCacheUnchanged s s' := by

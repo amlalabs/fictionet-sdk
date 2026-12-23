@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DropOwedNaTo
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
@@ -450,50 +451,8 @@ theorem pop_owed_preserves_nd_now {s s' : ArrayLink} {item : Owed} {k : Usize}
 theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
     (h : discovery.Link.drop_owed_na_to Mem s dst = ok s') :
     s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due := by
-  have hloop : ∀ (m : Nat) (x y : ArrayLink) (sz k : Usize),
-      k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
-      discovery.Link.drop_owed_na_to_loop Mem x dst sz k = ok
-        (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts,
-         y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.resolution_serial, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.upward_notices,
-         y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
-      y.nd = x.nd ∧ y.now = x.now ∧ y.due = x.due := by
-    intro m; induction m with
-    | zero =>
-      intro x y sz k hle hm hl
-      rw [discovery.Link.drop_owed_na_to_loop.eq_1, ite_eq_right (show ¬ (k < x.owed_len) by scalar_tac), ok.injEq] at hl
-      have same : x = y := congrArg LinkLayerNdCore.linkOfFields hl
-      subst y
-      exact ⟨rfl, rfl, rfl⟩
-    | succ m ih =>
-      intro x y sz k hle hm hl
-      have hlt : k < x.owed_len := by scalar_tac
-      rw [discovery.Link.drop_owed_na_to_loop.eq_1, ite_eq_left hlt] at hl
-      obtain ⟨idx, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨item, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨b, -, hl⟩ := result_bind_eq_ok hl
-      cases b with
-      | true =>
-        simp only [↓reduceIte] at hl
-        obtain ⟨⟨_, x1⟩, hpop, hl⟩ := result_bind_eq_ok hl
-        have hp := pop_owed_preserves_nd_now hpop
-        have hrec := ih x1 y sz k (by omega) (by omega) hl
-        exact ⟨hrec.1.trans hp.1, hrec.2.1.trans hp.2.1, hrec.2.2.trans hp.2.2.1⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hl
-        obtain ⟨k1, hk1, hl⟩ := result_bind_eq_ok hl
-        have hk1v : k1.val = k.val + 1 := by
-          obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-          rw [hr, ok.injEq] at hk1; subst hk1; simpa using hrv
-        exact ih x y sz k1 (by omega) (by omega) hl
-  unfold discovery.Link.drop_owed_na_to at h
-  obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, owedUpLen, unot, i6, i7, i8, dfr, ldf, pdf⟩
-  simp only [uncurry_apply_pair, ok.injEq] at h; subst h
-  exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
+  have kept := LinkEffect.drop_owed_na_to_keeps_parts Mem h
+  exact ⟨kept.nd, kept.now, kept.due⟩
 
 theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U128} {en : nd.Entry}
     (h : discovery.Link.resolve_owed_na Mem s now dst en = ok s') :

@@ -1,3 +1,5 @@
+import LinkLayer.Lemmas.Arp.AnycastOver
+import LinkLayer.Lemmas.Arp.SweepOwed
 import LinkLayer.Step.DisabledV6Eth.Tick
 import LinkLayer.Effect.QueueUp
 import LinkLayer.Effect.Lengths
@@ -88,53 +90,15 @@ theorem prune_owed_noop {s : ArrayLink} {now : U64}
     (hst : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8)
     (hno_nd : ∀ out, Owed.Nd out ∉ ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :
     discovery.Link.prune_owed Mem s now = ok s := by
-  have h8 : s.owed.to_slice.len = 8#usize :=
-    UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.owed.property])
-  have arpAt (k : Usize) (inRing : k.val < s.owed_len.val) :
-      ∃ idx a next,
-        ring_at s.owed_start k 8#usize = ok idx ∧
-        Slice.index_usize s.owed.to_slice idx = ok (Owed.Arp a) ∧
-        k + 1#usize = ok next ∧ next.val = k.val + 1 := by
-    have kBelowCapacity : k.val < 8 := by omega
-    obtain ⟨idx, index, indexVal⟩ := ring_at_spec s.owed_start k 8#usize hst kBelowCapacity (by decide)
-    have idxVal : idx.val = (s.owed_start.val + k.val) % 8 := by simpa using indexVal
-    have idxBelowCapacity : idx.val < 8 := by rw [idxVal]; exact Nat.mod_lt _ (by decide)
-    obtain ⟨item, read, -⟩ := Library.ok_of_spec
-      (Slice.index_usize_spec s.owed.to_slice idx (by simpa [Slice.length, Array.val_to_slice, s.owed.property] using idxBelowCapacity))
-    cases item with
-    | Nd out => exact (hno_nd out (ring_at_mem inRing idxVal read)).elim
-    | Arp a =>
-      obtain ⟨next, advance, advanceVal⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-      exact ⟨idx, a, next, index, read, advance, by simpa using advanceVal⟩
-  have hexp_loop : ∀ (m : Nat) (k : Usize),
-      k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
-      discovery.Link.expire_anycast_owed_loop Mem s now 8#usize k =
-        ok (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len,
-          s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours,
-          s.neighbours_used, s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.resolution_serial, s.nd, s.owed,
-          s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
-          s.upward_notices, s.now, s.due, s.arp_due, s.deferred, s.last_deferral, s.prior_deferral) := by
-    intro m; induction m with
-    | zero =>
-      intro k hk hm
-      have hge : ¬ (k < s.owed_len) := fun h => by have : k.val < s.owed_len.val := h; omega
-      rw [discovery.Link.expire_anycast_owed_loop.eq_1, ite_eq_right hge]
-    | succ m ih =>
-      intro k hk hm
-      have hklt : k.val < s.owed_len.val := by omega
-      have hlt : k < s.owed_len := hklt
-      obtain ⟨idx, a, next, index, read, advance, advanceVal⟩ := arpAt k hklt
-      rw [discovery.Link.expire_anycast_owed_loop.eq_1, ite_eq_left hlt, index, Std.bind_ok]
-      simp only [array_as_ref_eq, Std.bind_ok, read, Bool.false_eq_true, ↓reduceIte, advance]
-      exact ih next (by omega) (by omega)
-  have hexp : discovery.Link.expire_anycast_owed Mem s now = ok s := by
-    unfold discovery.Link.expire_anycast_owed
-    simp only [array_as_ref_eq, Std.bind_ok, h8]
-    rw [hexp_loop s.owed_len.val 0#usize (Nat.zero_le _) (by simp), Std.bind_ok]
-    rfl
   rw [LinkEffect.prune_owed_eq, ite_eq_right hnot_due, Std.bind_ok]
-  exact hexp
+  obtain ⟨final, sweep⟩ := sweep_total (gone := LinkEffect.anycastOver Mem now) (LinkEffect.anycastOver_total Mem now) _ s
+    0#usize hst hlen (le_refl _)
+  have same : final = s := sweep_none sweep hst hlen fun item owed => by
+    cases item with
+    | Arp _ => rfl
+    | Nd out => exact absurd owed (hno_nd out)
+  rw [same] at sweep
+  exact (LinkEffect.expire_anycast_owed_effect Mem _ _ _).mpr ⟨_, mem_owed_ref _, by rw [owed_slice_len]; exact sweep⟩
 
 theorem up_capacity_withMtu (mtu : U32) (s : ArrayLink) :
     Link.up_capacity Mem (withMtu mtu s) = Link.up_capacity Mem s :=

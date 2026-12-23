@@ -1,7 +1,7 @@
 import LinkLayer.Effect.MarkFree.Base
 import LinkLayer.Effect.MarkFree.UpCapacity
 import LinkLayer.Effect.QueueUp
-import LinkLayer.Effect.MarkFree.DropOwedNaTo
+import LinkLayer.Effect.Discovery.DropOwedNaTo
 import LinkLayer.Effect.MarkFree.Schedule
 import LinkLayer.Effect.Discovery.PassRouter
 

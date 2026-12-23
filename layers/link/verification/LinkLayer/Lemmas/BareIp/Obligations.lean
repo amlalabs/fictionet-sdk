@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DropOwedNa
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Header
@@ -787,20 +788,8 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) (addr : U128) :
-    discovery.Link.drop_owed_na Mem s addr = ok s := by
-  unfold discovery.Link.drop_owed_na
-  have hlen8 : Slice.len s.owed.to_slice = 8#usize :=
-    UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.owed.property])
-  rw [bare_owed_ref, Std.bind_ok]; dsimp only; rw [hlen8]
-  rw [discovery.Link.drop_owed_na_loop, inv.owed_len_zero, ite_eq_right (show ¬ (0#usize < 0#usize) by decide), Std.bind_ok]
-  have hs_mk : ({
-    medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
-    ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, resolution_serial := s.resolution_serial, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
-    owed_len := 0#usize, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
-    upward_notices := s.upward_notices,
-    now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred, last_deferral := s.last_deferral, prior_deferral := s.prior_deferral } : ArrayLink) = s := by
-    have h0 := inv.owed_len_zero; cases s; simp only at h0; subst h0; rfl
-  exact congrArg ok hs_mk
+    discovery.Link.drop_owed_na Mem s addr = ok s :=
+  (LinkEffect.drop_owed_na_effect Mem _ _ _).mpr ⟨_, bare_owed_ref _, .past (by rw [inv.owed_len_zero]; decide)⟩
 
 theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
     (rq : fictionet_interface_packets.Frame U32) (hrel : BareIpRel c s l h) :

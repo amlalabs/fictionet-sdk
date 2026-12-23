@@ -1,3 +1,5 @@
+import LinkLayer.Effect.Discovery.ExpireAnycastOwed
+import LinkLayer.Effect.Discovery.DropOwedNaTo
 import LinkLayer.Effect.Discovery.PassRouter
 import LinkLayer.Effect.Discovery.RemoveRouter
 import LinkLayer.Effect.Discovery.RoutersChanged
@@ -392,50 +394,8 @@ private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
     (h : discovery.Link.drop_owed_na_to Mem s dst = ok s') :
     s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len ∧
     s'.upward_notices = s.upward_notices := by
-  have hloop : ∀ (m : Nat) (x y : ArrayLink) (sz k : Usize),
-      k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
-      discovery.Link.drop_owed_na_to_loop Mem x dst sz k = ok
-        (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.resolution_serial, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.upward_notices,
-         y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
-      y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len ∧
-      y.upward_notices = x.upward_notices := by
-    intro m; induction m with
-    | zero =>
-      intro x y sz k hle hm hl
-      rw [discovery.Link.drop_owed_na_to_loop.eq_1, ite_eq_right (show ¬ (k < x.owed_len) by scalar_tac), ok.injEq] at hl
-      simp only [Prod.mk.injEq] at hl
-      rcases hl with ⟨_, _, _, _, _, _, _, _, _, hnb, _, _, _, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _, _⟩
-      exact ⟨hnb.symm, hnd.symm, houl.symm, hun.symm⟩
-    | succ m ih =>
-      intro x y sz k hle hm hl
-      have hlt : k < x.owed_len := by scalar_tac
-      rw [discovery.Link.drop_owed_na_to_loop.eq_1, ite_eq_left hlt] at hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨b, -, hl⟩ := result_bind_eq_ok hl
-      cases b with
-      | true =>
-        simp only [↓reduceIte] at hl
-        obtain ⟨⟨_, x1⟩, hpop, hl⟩ := result_bind_eq_ok hl
-        have hp := pop_owed_fields hpop
-        have hr := ih x1 y sz k (by omega) (by omega) hl
-        exact ⟨hr.1.trans hp.1, hr.2.1.trans hp.2.1, hr.2.2.1.trans hp.2.2.1, hr.2.2.2.trans hp.2.2.2.2⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hl
-        obtain ⟨k1, hk1, hl⟩ := result_bind_eq_ok hl
-        obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-        rw [hr, ok.injEq] at hk1; subst hk1
-        have h1v : (1#usize).val = 1 := rfl
-        exact ih x y sz r (by omega) (by omega) hl
-  unfold discovery.Link.drop_owed_na_to at h
-  obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, serial, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8, dfr, ldf, pdf⟩
-  simp only [uncurry_apply_pair, ok.injEq] at h; subst h
-  exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
+  have kept := LinkEffect.drop_owed_na_to_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.nd, kept.owed_up_len, kept.upward_notices⟩
 
 private theorem resolve_owed_na_fields {s s' : ArrayLink} {now : U64} {dst : U128} {en : nd.Entry}
     (h : discovery.Link.resolve_owed_na Mem s now dst en = ok s') :
@@ -515,51 +475,8 @@ theorem expire_anycast_owed_fields {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.expire_anycast_owed Mem s now = ok s') :
     s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len ∧
     s'.upward_notices = s.upward_notices := by
-  have hloop : ∀ (m : Nat) (x y : ArrayLink) (sz k : Usize),
-      k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
-      discovery.Link.expire_anycast_owed_loop Mem x now sz k = ok
-        (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.resolution_serial, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.upward_notices,
-         y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
-      y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len ∧
-      y.upward_notices = x.upward_notices := by
-    intro m; induction m with
-    | zero =>
-      intro x y sz k hle hm hl
-      rw [discovery.Link.expire_anycast_owed_loop.eq_1, ite_eq_right (show ¬ (k < x.owed_len) by scalar_tac), ok.injEq] at hl
-      simp only [Prod.mk.injEq] at hl
-      rcases hl with ⟨_, _, _, _, _, _, _, _, _, hnb, _, _, _, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _, _⟩
-      exact ⟨hnb.symm, hnd.symm, houl.symm, hun.symm⟩
-    | succ m ih =>
-      intro x y sz k hle hm hl
-      have hlt : k < x.owed_len := by scalar_tac
-      rw [discovery.Link.expire_anycast_owed_loop.eq_1, ite_eq_left hlt] at hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨be, -, hl⟩ := result_bind_eq_ok hl
-      cases be with
-      | true =>
-        simp only [↓reduceIte] at hl
-        obtain ⟨⟨_, x1⟩, hpop, hl⟩ := result_bind_eq_ok hl
-        have hp := pop_owed_fields hpop
-        have hr := ih x1 y sz k (by omega) (by omega) hl
-        exact ⟨hr.1.trans hp.1, hr.2.1.trans hp.2.1, hr.2.2.1.trans hp.2.2.1,
-          hr.2.2.2.trans hp.2.2.2.2⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hl
-        obtain ⟨k1, hk1, hl⟩ := result_bind_eq_ok hl
-        obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-        rw [hr, ok.injEq] at hk1; subst hk1
-        have h1v : (1#usize).val = 1 := rfl
-        exact ih x y sz r (by omega) (by omega) hl
-  unfold discovery.Link.expire_anycast_owed at h
-  obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, serial, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8, dfr, ldf, pdf⟩
-  simp only [uncurry_apply_pair, ok.injEq] at h; subst h
-  exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
+  have kept := LinkEffect.expire_anycast_owed_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.nd, kept.owed_up_len, kept.upward_notices⟩
 
 theorem give_up_place_fields {s s' : ArrayLink} {ev : nd.Neighbour6} {b : Bool}
     (h : discovery.Link.give_up_place Mem s ev = ok (b, s')) :

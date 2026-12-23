@@ -1,6 +1,6 @@
 import LinkLayer.Effect.MarkFree.Base
 import LinkLayer.Effect.MarkFree.Timers
-import LinkLayer.Effect.MarkFree.ExpireAnycastOwed
+import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 
 /-! # `discovery.Link.prune_owed` reads no deferral mark
 

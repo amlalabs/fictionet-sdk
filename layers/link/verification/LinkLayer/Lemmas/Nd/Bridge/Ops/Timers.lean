@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Discovery.RoutersChanged
 import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Prepare
@@ -228,49 +229,8 @@ theorem resolve6_now_eq_or_hole_inc {x y : ArrayLink} {now : U64} {addr : U128}
 private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64}
     (h : discovery.Link.expire_anycast_owed Mem x now = ok y) :
     y.nd = x.nd ∧ y.now = x.now ∧ y.due = x.due := by
-  have hloop : ∀ (m : Nat) (a b : ArrayLink) (sz k : Usize),
-      k.val ≤ a.owed_len.val → a.owed_len.val - k.val = m →
-      discovery.Link.expire_anycast_owed_loop Mem a now sz k = ok
-        (b.medium, b.receive_limit, b.device_mtu, b.address, b.addresses, b.addresses_len, b.ipv4_broadcasts, b.broadcasts_capacity, b.broadcasts_len, b.neighbours, b.neighbours_used, b.neighbour_hint, b.keep_ms,
-         b.unreachable_ms, b.resolution_serial, b.nd, b.owed, b.owed_start, b.owed_len, b.owed_up, b.owed_up_start, b.owed_up_len,
-         b.upward_notices,
-         b.now, b.due, b.arp_due, b.deferred, b.last_deferral, b.prior_deferral) →
-      b.nd = a.nd ∧ b.now = a.now ∧ b.due = a.due := by
-    intro m; induction m with
-    | zero =>
-      intro a b sz k hle hm hl
-      rw [discovery.Link.expire_anycast_owed_loop.eq_1, ite_eq_right (show ¬ (k < a.owed_len) by scalar_tac), ok.injEq] at hl
-      have same : a = b := congrArg LinkLayerNdCore.linkOfFields hl
-      subst b
-      exact ⟨rfl, rfl, rfl⟩
-    | succ m ih =>
-      intro a b sz k hle hm hl
-      have hlt : k < a.owed_len := by scalar_tac
-      rw [discovery.Link.expire_anycast_owed_loop.eq_1, ite_eq_left hlt] at hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨item, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨be, -, hl⟩ := result_bind_eq_ok hl
-      cases be with
-      | true =>
-        simp only [↓reduceIte] at hl
-        obtain ⟨⟨_, a1⟩, hpop, hl⟩ := result_bind_eq_ok hl
-        have hp := pop_owed_preserves_nd_now hpop
-        have hrec := ih a1 b sz k (by omega) (by omega) hl
-        exact ⟨hrec.1.trans hp.1, hrec.2.1.trans hp.2.1, hrec.2.2.trans hp.2.2.1⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hl
-        obtain ⟨k1, hk1, hl⟩ := result_bind_eq_ok hl
-        have hk1v : k1.val = k.val + 1 := by
-          obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-          rw [hr, ok.injEq] at hk1; subst hk1; simpa using hrv
-        exact ih a b sz k1 (by omega) (by omega) hl
-  unfold discovery.Link.expire_anycast_owed at h
-  obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, serial, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8, dfr, ldf, pdf⟩
-  simp only [uncurry_apply_pair, ok.injEq] at h; subst h
-  exact hloop x.owed_len.val x _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
+  have kept := LinkEffect.expire_anycast_owed_keeps_parts Mem h
+  exact ⟨kept.nd, kept.now, kept.due⟩
 
 private theorem fail_due_arp_loop_preserves_nd_now_due :
     ∀ (m : Nat) (x y : ArrayLink) (now : U64) (i : Usize),

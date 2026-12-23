@@ -1,3 +1,5 @@
+import LinkLayer.Lemmas.Arp.AnycastOver
+import LinkLayer.Lemmas.Arp.SweepOwed
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.DeferredNowFresh
@@ -42,7 +44,7 @@ def AnycastOwedFresh (s : ArrayLink) : Prop :=
   ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
     ∀ t : U64, out.anycast_at = .At t → s.now.val < t.val + 1001
 
-/-- Loop invariant for `discovery.Link.expire_anycast_owed_loop`:
+/-- Loop invariant for the pass of `discovery.Link.expire_anycast_owed`:
 pops anycast NAs older than `MAX_RTR_SOLICITATION_DELAY_MS` (1000 ms) from `s.owed`,
 emitting silent `.expireUnresolvedAnycastNa` when unresolved or moving ready ones into `dropped`
 (which is impossible when `¬ q.nd.Overdue c s.now.val`), leaving all other fields of `s` unchanged
@@ -54,12 +56,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
         ∀ t0 : U64, out.anycast_at = .At t0 →
           s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true) →
       ∃ s' es q',
-        discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k = ok
-          (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-           s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd, s'.owed, s'.owed_start,
-           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-           s'.upward_notices,
-           s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
+        LinkEffect.SweepOwed Mem (LinkEffect.anycastOver Mem s.now) 8#usize s k s' ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
         (∀ e ∈ es, SilentAt c s.now.val e) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
@@ -79,22 +76,14 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
     have htake : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k.val =
         ringElems s.owed.val s.owed_start.val s.owed_len.val 8 := by
       rw [List.take_of_length_le (by simp [ringElems, hk_eq])]
-    refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, fun _ => rfl, htake ▸ hpre, fun h1 h2 => ⟨h1, h2⟩, inv⟩
-    rw [discovery.Link.expire_anycast_owed_loop, ite_eq_right hge]
+    exact ⟨s, [], q, .past hge, .nil rfl, by simp, rfl, le_refl _, fun _ => rfl, htake ▸ hpre, fun h1 h2 => ⟨h1, h2⟩, inv⟩
   | succ m ih =>
     intro s q inv k hk hm hpre
     by_cases hlt : k < s.owed_len
     · have hk_lt : k.val < s.owed_len.val := hlt
       have hk8 : k.val < 8 := by have := inv.owed_len_le; omega
-      obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize inv.owed_start_lt hk8 (by decide)
-      have hidx_val : idx.val = (s.owed_start.val + k.val) % 8 := by simpa using hidxv
-      have hidx8 : idx.val < 8 := by rw [hidx_val]; omega
-      have howed8 : s.owed.val.length = 8 := owed_len_8 s
-      obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, howed8]; exact hidx8))
-      have hitem_eq : item = s.owed.val.getD ((s.owed_start.val + k.val) % 8) NOTHING_OWED := by
-        simp only [Array.val_to_slice] at hitemv
-        rw [hitemv, ← hidx_val, LinkStationSend.getD_eq _ _ _ (by rw [howed8]; exact hidx8)]
+      obtain ⟨item, at_⟩ := owedAt_exists inv.owed_start_lt inv.owed_len_le hlt
+      have hitem_eq := owedAt_eq inv.owed_start_lt inv.owed_len_le at_
       have hring_split : ringElems s.owed.val s.owed_start.val s.owed_len.val 8 =
           (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k.val ++
             item :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (k.val + 1) := by
@@ -124,39 +113,9 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
         obtain ⟨s', es, q', hloop, hruns, hsil, hs'_eq, hs'_len, hkept, hpost_exp, hclean, hinv'⟩ :=
           ih inv k1 (by omega) (by omega) hpre1
         refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hs'_len, hkept, hpost_exp, hclean, hinv'⟩
-        rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
-        simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, Bool.false_eq_true, ↓reduceIte, hk1]
-        exact hloop
+        exact .keep at_ (by rw [hitem_c]; rfl) hk1 hloop
       | Nd out =>
-        have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
-          have hsp := U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-            (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega)
-          obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec hsp
-          have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
-          rwa [this] at hr
-        have hexp_comp : ∃ expired : Bool,
-            (match out.anycast_at with
-             | .Never => ok false
-             | .At t => do
-                 let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-                 let b ← elapsed s.now t i
-                 if b then
-                   let b1 ← Link.deferred_before Mem s s.now
-                   ok (¬ b1)
-                 else ok false) =
-            ok expired ∧
-            (expired = true ↔ ∃ t0 : U64, out.anycast_at = .At t0 ∧ t0.val + 1001 ≤ s.now.val ∧
-              LinkEffect.deferredBefore s s.now = false) := by
-          cases ha : out.anycast_at with
-          | Never => exact ⟨false, rfl, by simp⟩
-          | At t =>
-            have hel : elapsed s.now t 1001#u64 = ok (decide (t.val + 1001 ≤ s.now.val)) := by
-              simpa using elapsed_spec s.now t 1001#u64
-            refine ⟨decide (t.val + 1001 ≤ s.now.val) && !LinkEffect.deferredBefore s s.now, ?_, by simp⟩
-            by_cases hle : t.val + 1001 ≤ s.now.val
-            · simp [h1001, hel, hle, LinkEffect.deferred_before_eq]
-            · simp [h1001, hel, hle]
-        obtain ⟨expired, hexp_exec, hexp_iff⟩ := hexp_comp
+        obtain ⟨expired, hexp_exec, hexp_iff⟩ := LinkEffect.anycastOver_spec Mem s.now s out
         by_cases hexp_t : expired = true
         · obtain ⟨t_a, hat_eq, ht_le, hdb⟩ := hexp_iff.mp hexp_t
           obtain ⟨popped, s1, pop_owed_post⟩ :=
@@ -337,23 +296,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                exact hpost_exp,
             fun hnm hno => let ⟨hnm1, hno1⟩ := hclean1 hnm hno; hs1_f.now ▸ hclean2 hnm1 (hs1_f.now.symm ▸ hno1),
             hinv'⟩
-          · rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
-            simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c]
-            have hstep_b : (do
-                let expired_ ← match out.anycast_at with
-                  | When.Never => ok false
-                  | When.At t => do
-                      let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-                      let b ← elapsed s.now t i
-                      if b then
-                        let b1 ← Link.deferred_before Mem s s.now
-                        ok (¬ b1)
-                      else ok false
-                if expired_ = true then do let (_, self1) ← Link.pop_owed Mem s k; discovery.Link.expire_anycast_owed_loop Mem self1 s.now 8#usize k
-                else do let k1 ← k + 1#usize; discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k1) =
-                discovery.Link.expire_anycast_owed_loop Mem s1 s.now 8#usize k := by
-              rw [hexp_exec, Std.bind_ok, ite_eq_left hexp_t, hpop, Std.bind_ok]; rfl
-            exact hstep_b.trans (by rw [← hs1_f.now]; exact hloop)
+          · exact .drop at_ (by rw [hitem_c, hexp_exec, hexp_t]) hpop (hs1_f.now ▸ hloop)
           · intro same
             rcases same with fresh | len
             · have member : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
@@ -386,30 +329,13 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
           obtain ⟨s', es, q', hloop, hruns, hsil, hs'_eq, hs'_len, hkept, hpost_exp, hclean, hinv'⟩ :=
             ih inv k1 (by omega) (by omega) hpre1
           refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hs'_len, hkept, hpost_exp, hclean, hinv'⟩
-          rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
-          simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c]
-          have hstep_b : (do
-              let expired_ ← match out.anycast_at with
-                | When.Never => ok false
-                | When.At t => do
-                    let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-                    let b ← elapsed s.now t i
-                    if b then
-                      let b1 ← Link.deferred_before Mem s s.now
-                      ok (¬ b1)
-                    else ok false
-              if expired_ = true then do let (_, self1) ← Link.pop_owed Mem s k; discovery.Link.expire_anycast_owed_loop Mem self1 s.now 8#usize k
-              else do let k1_ ← k + 1#usize; discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k1_) =
-              discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k1 := by
-            rw [hexp_exec, Std.bind_ok, hexp_f]; simp only [Bool.false_eq_true, ↓reduceIte, hk1, Std.bind_ok]
-          exact hstep_b.trans hloop
+          exact .keep at_ (by rw [hitem_c, hexp_exec, hexp_f]) hk1 hloop
     · have hge : ¬ (k < s.owed_len) := hlt
       have hk_eq : k.val = s.owed_len.val := by have : ¬ (k.val < s.owed_len.val) := hlt; omega
       have htake : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k.val =
           ringElems s.owed.val s.owed_start.val s.owed_len.val 8 := by
         rw [List.take_of_length_le (by simp [ringElems, hk_eq])]
-      refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, fun _ => rfl, htake ▸ hpre, fun h1 h2 => ⟨h1, h2⟩, inv⟩
-      rw [discovery.Link.expire_anycast_owed_loop, ite_eq_right hge]
+      exact ⟨s, [], q, .past hge, .nil rfl, by simp, rfl, le_refl _, fun _ => rfl, htake ▸ hpre, fun h1 h2 => ⟨h1, h2⟩, inv⟩
 
 /-- What `expire_anycast_owed_spec` gives about `s'`, `es`, `q'`. -/
 structure ExpireAnycastOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
@@ -447,8 +373,7 @@ theorem expire_anycast_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       let ⟨hnm', hno'⟩ := hclean hnm hno
       ⟨hnm', hno', clean_owedNa_of_not_overdue hinv' hnm' (hs'_now.symm ▸ hno')⟩,
     hinv'⟩
-  unfold discovery.Link.expire_anycast_owed
-  simp only [array_as_ref_eq, Std.bind_ok, hlen8, hloop, uncurry_apply_pair]
+  exact (LinkEffect.expire_anycast_owed_effect Mem _ _ _).mpr ⟨_, mem_owed_ref _, by rw [hlen8]; exact hloop⟩
 
 /-- If `expire_anycast_owed` preserves `owed_len`, no entry was popped, so the state is unchanged. -/
 theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
