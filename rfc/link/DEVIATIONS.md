@@ -70,7 +70,11 @@ is, why, and whether it is meant to go away. Kinds are as in
 - **Does:** a user of the link can teach it an IPv4 pair (`Link::learn`). The
   pair is merged as one from an ARP reply is (`Arp.learned`), the lock time
   included, so within `LOCK_MS` of the entry's last update another hardware
-  address is not taken. It counts as a peer's pair in the bounded table (above).
+  address is not taken. It counts as a peer's pair in the bounded table (above):
+  with no place for it, it takes that of the peer's pair updated least recently,
+  and where none gives way it is itself not taken. At the last number of the
+  clock, which stands for no time, the lock time does not hold: the pair
+  replaces one updated less than a second ago. That is a defect (#1330).
   A pair for a multicast address, the limited broadcast address or a directed
   broadcast address of the interface is not taken. The sender filter below is
   not applied to it.
@@ -78,7 +82,11 @@ is, why, and whether it is meant to go away. Kinds are as in
   source and no group addresses.
 - **Kind:** Chooses.
 - **Why:** a DHCP server answers a client that cannot answer ARP yet at the
-  hardware address the client gave (RFC 2131 section 4.1). Linux `arp_constructor`
+  hardware address the client gave (RFC 2131 section 4.1). That a user's pair
+  waits out the lock time is this link's own choice, not Linux's: there a pair
+  the user sets replaces the held one at once (`arp_req_set` in
+  `net/ipv4/arp.c`, `neigh_add` in `net/core/neighbour.c` with a replace). So is
+  its rank in the bounded table. Linux `arp_constructor`
   (`net/ipv4/arp.c`) gives a multicast or broadcast address its fixed hardware
   address and asks no ARP for it.
 - **Goes away:** no.
@@ -212,7 +220,8 @@ is, why, and whether it is meant to go away. Kinds are as in
 
 - **Does:** the link holds a fixed number of IPv6 addresses (`Config::addresses6`, 4 by
   default), a duplicate that was not withdrawn included. With no place left,
-  another address is not installed and nothing is reported.
+  another address is not installed and nothing is reported. The caller is not
+  told.
 - **RFC 4862 section 5.4, RFC 4861 section 5.1:** name no limit on the addresses
   of an interface.
 - **Kind:** Adds a limit.
@@ -225,10 +234,25 @@ is, why, and whether it is meant to go away. Kinds are as in
   changes nothing.
 - **RFC 4862 section 5.5.4:** an address with a lifetime is deprecated and then
   invalid when its lifetimes end.
-- **Kind:** Adds a limit.
+- **Kind:** Adds a limit. It departs from Linux, which installs an address with
+  the lifetimes the user gives (`inet6_addr_add`, `net/ipv6/addrconf.c`).
 - **Why:** lifetimes come with stateless autoconfiguration, which the link does
-  not do.
+  not do. The caller is not told that the address was not installed.
 - **Goes away:** with stateless autoconfiguration.
+
+## IP is not told of an address with 16 records waiting
+
+- **Does:** the link tells IP that an address is assigned with a record in a
+  queue (`Config::upward_notices`, 16 by default). When a request for an address
+  that needs no test meets a full queue, the address is assigned and its record
+  is dropped. What waited in the queue still waits. IP never learns that it has
+  the address, so the host neither answers for it nor sends from it. A user who
+  withdraws the address and installs it again, with room in the queue, is told.
+- **RFC 4862 section 5.4:** an address that needs no test, or passed it, is
+  assigned to the interface.
+- **Kind:** Departs. It is a defect (#555).
+- **Why:** the link ignores that its queue took no record.
+- **Goes away:** yes, with the fix of #555.
 
 ## Enhanced duplicate address detection nonce reuse
 
