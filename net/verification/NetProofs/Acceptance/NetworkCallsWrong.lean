@@ -29,6 +29,7 @@ import StackProofs.Top.Glue.PollReturnsWake
 * `sameList`: `set_ip_addrs` answers Ok, and the list stays as it was.
 * `crowds`: `set_ip_addrs` answers Ok to five IPv4 addresses, and keeps the old list.
 * `late`: `set_ip_addrs` leaves what the link has for IP to the next poll.
+* `leavesRecord`: `set_ip_addrs` leaves a record of the link for IP.
 * `untold`: `learn_neighbour4` tells the link alone, and no socket that it may send.
 
 Each runs on a network the constructors make, over a bare-IP loopback, with a datagram from one of its
@@ -74,6 +75,12 @@ def late : NetworkCalls :=
 def crowds : NetworkCalls :=
   { nativeNetwork with
     setIpAddrs := fun p n cidrs => if 4 < cidrs.length then ok (.Ok (), n) else nativeNetwork.setIpAddrs p n cidrs }
+def leavesRecord : NetworkCalls :=
+  { nativeNetwork with
+    setIpAddrs := fun p n cidrs => do
+      let (answer, next) ← nativeNetwork.setIpAddrs p n cidrs
+      let core := next.iface.core
+      ok (answer, withStack next { core.stack with link := { core.stack.link with owed_up_len := 1#usize } }) }
 def untold : NetworkCalls :=
   { nativeNetwork with
     learnNeighbour4 := fun p n address link => do
@@ -364,6 +371,32 @@ theorem late_refuted : ¬ NetworkCallsMeet late := by
     exact clock
   cases (at_ 1#u64).trans (at_ 2#u64).symm
 
+theorem leavesRecord_refuted : ¬ NetworkCallsMeet leavesRecord := by
+  intro meets
+  obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
+  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
+  let octets : Std.Array U8 4#usize := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
+  let mine : Slice IpCidr := Slice.from [{ address := .Ipv4 { octets }, prefix_len := 32#u8 }] (by scalar_tac)
+  let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
+  have given : (givenCidrs mine) = bareIpLoopbackCidrs := by
+    apply Slice.ext
+    rw [givenCidrs_whole (by simp [mine])]
+    simp [mine, bareIpLoopbackCidrs, givenCidr, givenAddress, octets]
+  obtain ⟨_, reached, _⟩ := (PublicTrace.cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs)
+    (.nil _)).tablesKept first (start.tablesKept first)
+  obtain ⟨core, sockets, ran⟩ := reached.pollMaintenance_returns (fun reached => reached.routes_due_returns) ⟨0#i64⟩
+  have run : ∃ next : NetOf Lo, nativeNetwork.setIpAddrs Lo n mine = ok (.Ok (), next) := by
+    refine ⟨{ iface := { core }, sockets }, (set_ip_addrs_eq n mine).trans ?_⟩
+    rw [given, show iface.InterfaceOf.set_ip_addrs n.iface.core bareIpLoopbackCidrs = _ from e.setIpAddrs, Std.bind_ok]
+    simp only [↓reduceIte]
+    rw [show iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 ⟨0#i64⟩ n.sockets = _ from ran, Std.bind_ok]
+  obtain ⟨next, run⟩ := run
+  have none_ := meets.2.2.2.2.1.told Lo n _ mine ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩ (by
+    change (nativeNetwork.setIpAddrs Lo n mine >>= _) = _
+    rw [run]
+    exact Std.bind_ok _ _)
+  cases none_
+
 theorem untold_refuted : ¬ NetworkCallsMeet untold := by
   intro meets
   obtain ⟨iface0, ss, start, _⟩ := some_exchange
@@ -414,6 +447,7 @@ theorem real_use : ∃ (initial : Lo.State) (fresh ready sent : NetOf Lo) (pkt :
 #print axioms sameList_refuted
 #print axioms crowds_refuted
 #print axioms late_refuted
+#print axioms leavesRecord_refuted
 #print axioms untold_refuted
 #print axioms real_use
 

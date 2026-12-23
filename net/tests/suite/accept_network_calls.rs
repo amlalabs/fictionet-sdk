@@ -472,3 +472,28 @@ fn accept_network_calls_a_taught_neighbour_is_asked_nothing() {
         assert_eq!(arp(&wire), 0);
     }
 }
+
+/// The same of a SYN that waits: `poll_at` says now, and the next poll sends it to the neighbour named.
+#[test]
+fn accept_network_calls_a_taught_neighbour_gets_the_waiting_syn() {
+    let (mut net, mut wire) = blank::<Link>(station(1));
+    net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
+    let stream = net.connect(IpEndpoint::new(v4(9), 80), 4000).unwrap();
+    net.poll(ms(5), &mut wire);
+    assert!(
+        wire.0.tx.iter().all(|f| f[12..14] == [8, 6]),
+        "it asks, and the SYN waits"
+    );
+    assert!(net.poll_at(ms(5)).is_none_or(|at| at > ms(5)));
+    net.learn_neighbour4(
+        Ipv4Address::new(10, 0, 0, 9),
+        EthernetAddress([2, 0, 0, 0, 0, 9]),
+    );
+    assert_eq!(net.poll_at(ms(5)), Some(ms(5)));
+    wire.0.tx.clear();
+    net.poll(ms(5), &mut wire);
+    assert_eq!(wire.0.tx.len(), 1);
+    assert_eq!(wire.0.tx[0][..6], [2, 0, 0, 0, 0, 9]);
+    assert_eq!(wire.0.tx[0][12..14], [8, 0]);
+    net.close(stream).unwrap();
+}

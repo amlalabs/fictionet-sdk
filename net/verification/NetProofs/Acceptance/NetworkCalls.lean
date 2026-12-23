@@ -1,3 +1,5 @@
+import IpLayer.Top.AddressesTaken
+import IpLayer.Top.Given.Split
 import NetProofs.Acceptance.Reached
 import NetProofs.Lemmas.Calls.GivenList
 import NetProofs.Lemmas.Calls.ShownList
@@ -18,7 +20,7 @@ wire is `ProgramMeetsRfc`.
   each IPv6 one on a link with no address test. On a link with the test it can do neither from a new IPv6 address,
   and on no link from an address left out;
 * a send to the neighbour finds its link address, with no ARP request. Nothing waits for a link address any more, and
-  with a datagram queued `poll_at` says now.
+  with a datagram queued or a segment that waited `poll_at` says now.
 
 The program gives a list of addresses or routes; the stack gets that whole list, in order, each entry
 the same in the stack's type. The stack holds four addresses of a family and eight routes. A list it has no place
@@ -239,6 +241,14 @@ def Fits (n : NetOf p) (cidrs : Slice IpCidr) : Prop :=
     (cidrs.val.filter fun c => ¬ IsIpv4 c.address).length ≤ 4 ∧
     ((∃ c ∈ cidrs.val, ¬ IsIpv4 c.address) → 1280 ≤ n.iface.core.stack.link.device_mtu.val)
 
+/-- A host may have the addresses of the list: the rules of `rfc/ip` for an address of an interface, over the list as
+the stack holds it (`IpLayerHost.AddressesTaken`, which names the one limit that is the stack's own). -/
+def HostMayHold (cidrs : Slice IpCidr) : Prop :=
+  let given := cidrs.val.map givenCidr
+  ∀ (config : fictionet_layer_ip.Config) (groups4 : List U32) (groups6 : List U128),
+    IpLayerHost.AddressesTaken (IpLayerHost.hostOf config (IpGiven.fours given) (IpGiven.sixes given) groups4 groups6)
+      (IpGiven.fours given) (IpGiven.sixes given)
+
 end
 
 /-- "Replaces the addresses with `cidrs`": `next` is the network after the call was taken. -/
@@ -247,6 +257,9 @@ structure AddressesMeetTheirUse (calls : NetworkCalls) : Prop where
   IPv6 address on a link whose IP MTU is under 1280". -/
   fits : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), Reached n → ¬ Fits n cidrs →
     calls.setIpAddrs p n cidrs = ok (.Err .Address, n)
+  /-- A list that fits, of addresses a host may have, is taken. -/
+  taken : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), Reached n → Fits n cidrs → HostMayHold cidrs →
+    ∃ next, calls.setIpAddrs p n cidrs = ok (.Ok (), next)
   /-- The program reads the list it gave, in its order. -/
   shown : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), calls.setIpAddrs p n cidrs = ok (.Ok (), next) →
     ∃ shown, calls.ipAddrs p next = ok shown ∧ shown.val = cidrs.val
@@ -314,6 +327,17 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
     (link : fictionet_net.wire.EthernetAddress) (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) (now : Instant),
     Reached n → calls.learnNeighbour4 p n address link = ok next →
       sockets.udp_calls.UdpSockets.status p.udp next.sockets.udp h = ok (.Ok status) → 0 < status.send_queue.val →
+      next.iface.core.now.micros.val ≤ now.micros.val →
+      ∃ due after, calls.pollAt p next now = ok (some due, after) ∧ due.micros.val ≤ now.micros.val
+
+  /-- And with a segment that waited: when TCP, told that it may send (`heard`), has a segment to send, the next poll is
+  due at once. -/
+  segment : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
+    (link : fictionet_net.wire.EthernetAddress) (now : Instant), Reached n → calls.learnNeighbour4 p n address link = ok next →
+      (∃ heard unit left, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+          p.tcp.fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host = ok heard ∧
+        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+          p.tcp.fictionet_layer_tcpmemoryMemoryInst heard n.iface.core.stack.last_now = ok (some unit, left)) →
       next.iface.core.now.micros.val ≤ now.micros.val →
       ∃ due after, calls.pollAt p next now = ok (some due, after) ∧ due.micros.val ≤ now.micros.val
 
