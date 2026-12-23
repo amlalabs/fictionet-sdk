@@ -107,14 +107,14 @@ theorem PlainPacket.straight {c : Nat × Nat} {most : Nat} {p : List U8} (plain 
   exact ⟨_, .inl ⟨.inr (.inr ⟨b, mem, (List.mem_singleton.mp ours).symm, shares⟩), rfl⟩⟩
 
 /-- The stack that runs, with `frames` of what it read for what goes out. -/
-def answering (frames : List (List U8) → List (List U8)) (step : Step) : Step :=
+def reframed (frames : List (List U8) → List (List U8)) (step : Step) : Step :=
   { step with call := obliging step.call, wrote := frames step.read }
 
 open Classical in
 /-- A program with no socket sets the address and polls twice; `asks` come in the second poll, in which the device
 takes no frame of more than `most` octets. What the stack sends in it answers them. -/
 theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (none_ : frames [] = [])
-    (meets : MeetsRfc (changed (answering frames))) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (meets : MeetsRfc (changed (reframed frames))) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
     (asks : List (Slice U8)) (few : asks.length ≤ 4) (plain : ∀ p ∈ asks, PlainEcho [(3221225985, 24)] 1500 p.val ∨
       (∀ g : Program, g.udps = [] → NoReceiver g [(3221225985, 24)] 1500 p.val) ∨ NoProtocol [(3221225985, 24)] 1500 p.val) :
     Replies (most < ·) false (asks.map (·.val)) ((frames (asks.map (·.val))).filter isIcmp4) := by
@@ -145,12 +145,12 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
     rw [mtu, bare]
     decide
   have zero : s.started = 0 := by rw [asked.started]; show old.now.micros.val = 0; rw [began.now]; rfl
-  have callA : (answering frames a).call = .addresses hereCidrs.val true := by simp only [answering]; rw [isA.said]; rfl
-  have callB : (answering frames b).call = .poll ⟨0#i64⟩ said₁ := by simp only [answering]; rw [isB.said]; rfl
-  have callC : (answering frames c).call = .poll ⟨1000#i64⟩ said₂ := by simp only [answering]; rw [isC.said]; rfl
+  have callA : (reframed frames a).call = .addresses hereCidrs.val true := by simp only [reframed]; rw [isA.said]; rfl
+  have callB : (reframed frames b).call = .poll ⟨0#i64⟩ said₁ := by simp only [reframed]; rw [isB.said]; rfl
+  have callC : (reframed frames c).call = .poll ⟨1000#i64⟩ said₂ := by simp only [reframed]; rw [isC.said]; rfl
   obtain ⟨g₂, r₂, more₃, told₃, n₃, before₂, -, -, -, shown₃, -, -⟩ :=
-    Replay.last (steps := [answering frames a, answering frames b]) replay
-  obtain ⟨g₁, r₁, more₂, told₂, n₂, before₁, -, rfl, -, shown₂, tells₂, -⟩ := Replay.last (steps := [answering frames a]) before₂
+    Replay.last (steps := [reframed frames a, reframed frames b]) replay
+  obtain ⟨g₁, r₁, more₂, told₂, n₂, before₁, -, rfl, -, shown₂, tells₂, -⟩ := Replay.last (steps := [reframed frames a]) before₂
   obtain ⟨g₀, r₀, more₁, told₁, n₁, before₀, -, rfl, -, shown₁, tells₁, -⟩ := Replay.last (steps := []) before₁
   obtain ⟨rfl, rfl⟩ := replay_nil before₀
   obtain rfl := tells₁.2.2 (by rw [callA]; rfl)
@@ -183,7 +183,7 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
   have readC := later_read readsC
   rw [ite_eq_left (by omega), show next₁.dev = asks from atB.trans kept] at readC
   obtain ⟨refusedC, _⟩ := later_wrote sendsC
-  have held : ∀ v6, heldBy (answering frames c).addressing v6 = askedOf hereCidrs.val v6 := fun v6 => by
+  have held : ∀ v6, heldBy (reframed frames c).addressing v6 = askedOf hereCidrs.val v6 := fun v6 => by
     have h₁ := shown₁.settings.addresses v6
     have h₂ := shown₂.settings.addresses v6
     have h₃ := shown₃.settings.addresses v6
@@ -194,7 +194,7 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
   have six : askedOf hereCidrs.val true = [] := by simp [hereCidrs, askedOf, isV6]
   have quiet : frames b.read = [] := by rw [readB]; exact none_
   have clause := shown₃.messages (by rw [callC]; rfl) bare
-    (by simp only [Program.after, callB]; simp [answering, readB, none_, refusedB])
+    (by simp only [Program.after, callB]; simp [reframed, readB, none_, refusedB])
     (by simp only [Program.after, callA, callB]; rfl)
     (by
       have h₁ := shown₁.settings.addresses true
@@ -213,8 +213,8 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
       rw [readC] at mem
       obtain ⟨x, inside, rfl⟩ := List.mem_map.mp mem
       rw [held false, asked_here, mtu]
-      have limit : (Program.after o s (Program.after o s { limit := s.receiveLimit, now := s.started } (answering frames a)
-          (Records.and {} more₁) more₁ n₁) (answering frames b) (r₁.and more₂) more₂ n₂).limit.val = 1514 := by
+      have limit : (Program.after o s (Program.after o s { limit := s.receiveLimit, now := s.started } (reframed frames a)
+          (Records.and {} more₁) more₁ n₁) (reframed frames b) (r₁.and more₂) more₂ n₂).limit.val = 1514 := by
         simp only [Program.after, callA, callB]
         rw [asked.receiveLimit]
         rfl
@@ -242,7 +242,7 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
   exact answers
 
 /-- It sends `wrong` in a poll that read something, and nothing in another. -/
-def answersWith (wrong : List (List U8)) : Step → Step := answering fun read => if read = [] then [] else wrong
+def answersWith (wrong : List (List U8)) : Step → Step := reframed fun read => if read = [] then [] else wrong
 
 instance (held : List (Nat × Nat)) (a : Nat) : Decidable (Neighbour held a) := by
   unfold Neighbour Shares; infer_instance

@@ -131,7 +131,7 @@ theorem blames_answers : Replies (40 < ·) false [asks₁, asks₂] ((blames [as
 
 /-- The short reply stands before the one that the device refuses. -/
 theorem blames_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answering blames)) := fun meets => by
+    ¬ MeetsRfc (changed (reframed blames)) := fun meets => by
   have replies : Replies (40 < ·) false [asks₂, asksLong] ((blames [asks₂, asksLong]).filter isIcmp4) :=
     messages_run 40 rfl meets sources ports ofLong (by decide)
       (List.forall_mem_cons.mpr ⟨.inl (asks_plain _ (by simp)), List.forall_mem_singleton.mpr (.inl (asks_plain _ (by simp)))⟩)
