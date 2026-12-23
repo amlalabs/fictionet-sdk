@@ -75,7 +75,7 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
     have error : u'.send_error = some why := by rw [write.frame]
     have owedRow : u'.send_error_at = u.chosen := by rw [write.frame]
     refine ⟨after, _, _, next', [], some id, rfl, rfl, fun {l crossed} crossing => ?_, .nil, ?_⟩
-    · have whole := crossing.items ([.down (.request unit.requested), .unsent why] : List PublicUdpHistoryItem)
+    · have whole := crossing.items ([.down (.request unit.requested), .unsent why] : List PublicUdpHistoryItem) (by simp)
       exact whole
     · refine ⟨ledger, ⟨by rw [error]; rfl, fun j some_ => ?_⟩, ?_,
         udpRunRefused q (earlier ++ later) why, earlier ++ later, ?_, aligned⟩

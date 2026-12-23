@@ -95,7 +95,7 @@ theorem UdpCarried.deferred {u : UdpState} (storage : UdpStorageLaws mem)
       (by simp [after, PublicSourceHistory.next, publicLayerLog]; rfl)
     refine ⟨after, [], publicLayerLog [.deferred (callTime now)],
       accepted.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled), [], none, rfl, rfl,
-      fun {l crossed} crossing => crossing.model (PublicUdpHistoryItem.layerEvent (.deferred (callTime now))), .nil, ?_⟩
+      fun {l crossed} crossing => crossing.model (PublicUdpHistoryItem.layerEvent (.deferred (callTime now))) nofun, .nil, ?_⟩
     refine ⟨by rw [List.append_nil]; exact carried.ledger.settled,
       ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_, q, tagged, ?_, aligned⟩
     · change PublicSourceLookupsLogged _ _ (PublicUdpLog.lookups (next.log ++ _))
@@ -151,7 +151,7 @@ theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
         obtain rfl := Option.some.inj readB
         exact .mapSource a fun e => e.settled_occ
     refine ⟨after, _, publicLayerLog items, next', [], none, rfl, rfl,
-      fun {l crossed} crossing => crossing.items [.waiting hop.val, .deferred (callTime now)], .nil, ?_⟩
+      fun {l crossed} crossing => crossing.items [.waiting hop.val, .deferred (callTime now)] (by simp), .nil, ?_⟩
     refine ⟨by rw [List.append_nil]; exact ledger,
       ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_,
       udpRunWaiting q (earlier ++ (u.chosen, udpPacketWaiting packet hop) :: later), _, ?_, aligned⟩

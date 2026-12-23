@@ -100,6 +100,7 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
     exact ⟨entry.mapSource g, (List.getElem?_map ..).trans (congrArg _ read), slot.2.trans row⟩
   · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge⟩ := reached.crossed
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
+      (udpRan_host_items_taken host)
     rw [List.map_map] at through
     refine ⟨lower, ip, tcp, st'.kept, _, _, through, (written.kept numbers).quiet (fun item here => by
         obtain ⟨_, at_, rfl⟩ := List.mem_map.mp here

@@ -15,7 +15,7 @@ theorem PublicUdpCrossing.append {log more : PublicUdpLog} {crossed added : List
     PublicUdpCrossing (log ++ more) (crossed ++ added) := by
   induction next with
   | nil => simpa using first
-  | model item _ ih => simpa only [List.append_assoc] using ih.model item
+  | model item taken _ ih => simpa only [List.append_assoc] using ih.model item taken
   | wrote reads asks length _ ih => simpa only [List.append_assoc] using ih.wrote reads asks length
   | refused selects reads asks _ ih => simpa only [List.append_assoc] using ih.refused selects reads asks
   | later _ ih => simpa only [List.append_assoc] using ih.later

@@ -117,7 +117,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
       (publicLayerLog [.down (.unit unit.requested wire.val)])
       (publicSourceLeft (next.entries.map (·.settled)) u.chosen) none next.lookups, _,
       publicLayerLog [.down (.unit unit.requested wire.val)], next', [(id, .sent wire.val)], none, rfl, rfl, fun {l crossed} crossing =>
-      crossing.model (PublicUdpHistoryItem.layerEvent (.down (.unit unit.requested wire.val))),
+      crossing.model (PublicUdpHistoryItem.layerEvent (.down (.unit unit.requested wire.val))) nofun,
       .cons ⟨_, gone, ordinary_shown ready selected held emitted.encodes⟩ .nil, ?_⟩
     refine ⟨ledger, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_, _, _, state, aligned⟩
     have logged := carried.logged.settled.left u.chosen

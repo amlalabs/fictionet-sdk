@@ -230,7 +230,7 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
         at_.aligned.packet_leaves (after := mid) front split first_ rfl rfl sends
       refine at_.refuses (after := after) (added := added) free (left.map g fun e => (keeps e).1) rfl rfl ?_
         emptied ?_ (q' := q') ?_ (aligned.of_source_map (after := after) g rfl rfl rfl)
-      · have crossed := (at_.crossing.layer items).rechecks c 1 (publicSourceBehind next.entries i)
+      · have crossed := (at_.crossing.layer items (by simp [items, pulled])).rechecks c 1 (publicSourceBehind next.entries i)
         rw [List.append_assoc] at crossed
         exact crossed
       · have dropped := (at_.lookups.settled.left i).map g keeps

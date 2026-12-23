@@ -205,7 +205,7 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
       change next.ordinary ++ _ = _; rw [ran, List.append_assoc]⟩
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     crossing := by
-      have crossed := ((at_.crossing.layer [.failed token.val]).lookupFailures next.entries next.lookups
+      have crossed := ((at_.crossing.layer [.failed token.val] (by simp)).lookupFailures next.entries next.lookups
         token).expiredDrops scan causes
       rw [List.append_assoc, List.append_assoc] at crossed
       change PublicUdpCrossing (log ++ added) _

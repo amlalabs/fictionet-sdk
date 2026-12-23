@@ -399,6 +399,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
   · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge⟩ := reached.crossed
     obtain ⟨_, _, state, _⟩ := udp.aligned
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
+      (udpRan_host_items_taken host)
     rw [List.map_map] at through
     refine ⟨lower, ip, tcp, state.kept, _, _, ?_, terminal written, ?_,
       .second (items.map PublicUdpHistoryItem.layerEvent) merge

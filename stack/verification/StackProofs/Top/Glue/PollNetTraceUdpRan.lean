@@ -67,6 +67,12 @@ theorem udpRan_host_items_below {items : List UdpPullHistoryItem} (host : UdpHos
     have tail := ih fun item here => host item (.tail _ here)
     rcases host head (.head _) with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact tail
 
+theorem udpRan_host_items_taken {items : List UdpPullHistoryItem} (host : UdpHostItems items) (b : Bl) :
+    .offered b ∉ items.map PublicUdpHistoryItem.layerEvent := by
+  intro here
+  obtain ⟨item, mem, is⟩ := List.mem_map.mp here
+  rcases host item mem with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases is
+
 /-- They finish no datagram. -/
 def UdpFinishNothing (items : List UdpPullHistoryItem) : Prop :=
   ∀ item ∈ items, (PublicUdpHistoryItem.layerEvent item).finish = none
@@ -125,6 +131,7 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
   · intro _ here; rw [over] at here; cases here
   · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge⟩ := reached.crossed
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
+      (udpRan_host_items_taken host)
     rw [List.map_map] at through
     refine ⟨lower, ip, tcp, st'.kept, _, _, through, written.quiet (fun item here => by
         obtain ⟨_, at_, rfl⟩ := List.mem_map.mp here

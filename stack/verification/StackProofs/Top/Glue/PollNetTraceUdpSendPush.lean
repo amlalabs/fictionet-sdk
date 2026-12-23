@@ -226,6 +226,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
         .ordinary s.slot es.length s.packet, ⟨rfl, rfl, .inr model, fun below => ?_⟩, rfl, rfl, ⟨rfl, rfl, rfl, check, zero⟩,
         { q with res := udpRunTaken q.res s.packet }, ?_⟩
       · have through := (below.inside (event := .send s) trivial).items (publicUdpReadySendItems s.packet)
+          (by simp [publicUdpReadySendItems])
         simpa [model] using through
       have entries : history.entries ++ (PublicUdpOrdinalPosition.ordinary s.slot es.length s.packet).sourceEntry.toList =
           history.entries := List.append_nil _

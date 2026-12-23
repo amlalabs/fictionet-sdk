@@ -105,7 +105,8 @@ theorem PublicUdpAt.sync_start {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
         fun j other there some_ => absurd (List.filterMap_eq_nil_iff.mp nobody other (List.mem_of_getElem? there)) some_
       refine ⟨_, q₀, _, [(id, .reported why)], _, ⟨⟨out.base, out.near, out.body, out.checks⟩, sources.trans at_.aligned.sources,
         ordinary.trans at_.aligned.ordinary, owed, sent, ledger⟩, live,
-        ⟨.layer .nil (pullHistoryOfReports [.IpResult (some u.send_error_at) (.Refused why)]), fun e here => ?_,
+        ⟨.layer .nil (pullHistoryOfReports [.IpResult (some u.send_error_at) (.Refused why)])
+          (by simp [pullHistoryOfReports]), fun e here => ?_,
           publicLayerLog_sends _, UdpSyncShown.one read (finish := .result u.send_error_at why) ?_ rfl⟩,
         List.forall_mem_cons.mpr ⟨.pull, List.forall_mem_singleton.mpr (.handUp _)⟩⟩
       · rcases List.mem_cons.mp here with rfl | here

@@ -120,7 +120,8 @@ theorem PublicSourceHeadDrop.crossing {mem : memory.Memory UM U P Rows Addr} {n 
   obtain ⟨slot, pos, entry, occ, reason⟩ := d
   cases occ with
   | none =>
-    refine ⟨_, .layer .nil (pullHistoryOfReports [PublicSourceDrop.report ⟨slot, pos, entry, none, reason⟩]),
+    refine ⟨_, .layer .nil (pullHistoryOfReports [PublicSourceDrop.report ⟨slot, pos, entry, none, reason⟩])
+      (by simp [pullHistoryOfReports]),
       fun e here => ?_, publicLayerLog_sends _, by cases reason <;> rfl⟩
     rcases List.mem_cons.mp here with rfl | here
     · trivial
