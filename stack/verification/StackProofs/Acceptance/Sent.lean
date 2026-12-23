@@ -1,0 +1,219 @@
+import StackProofs.Acceptance.ControlOwed
+import StackProofs.Acceptance.Tells
+
+/-! # What may go has gone
+
+RFC 9293 sets no time for a SYN of an OPEN, for data that the window lets go, or for a FIN. So a
+stack that never sent any of them would miss no deadline. `NothingLeft` says what must be true
+after a poll that sends:
+
+* the SYN of each connection the program dialled is among the frames that went out after the dial,
+  with the sequence number of that connection (`SynGone`, read from the octets of the frames; RFC
+  9293 3.10.1: "a SYN segment of the form <SEQ=ISS><CTL=SYN> is sent"), and it went again each time
+  RFC 6298 asks while nothing comes back (`SynAgain`);
+* a connection that has nothing in flight has no data that RFC 9293 3.8.6.2.1 lets go, no FIN to
+  send and no SYN+ACK to send (3.10.4; 3.10.7.2). The data rules are "Send data: (1) if a
+  maximum-sized segment can be sent, i.e., if: min(D,U) >= Eff.snd.MSS; (2) or if the data is
+  pushed and all queued data can be sent now, i.e., if: [SND.NXT = SND.UNA and] PUSHed and D <= U;
+  (3) or if at least a fraction Fs of the maximum window can be sent, i.e., if: [SND.NXT = SND.UNA
+  and] min(D,U) >= Fs * Max(SND.WND)", where "Fs is a fraction whose recommended value is 1/2";
+* the first octets the program sent on a connection it dialled are among those frames, once the peer's
+  answer to the SYN came and let them go (`StreamGone`, read from the octets of the frames);
+* no reset, no queued datagram, no ARP reply and no Neighbor Advertisement is left, and no message
+  of IP.
+
+What is left has its own reason: the host does not hold the source any more, has no first hop to
+the destination, waits for the link address of that very hop, or the device refused a frame in the very
+call (`Step.noRoom`). The frames go in the order the stack has them, and the one refused ends the poll: what
+stands behind it may stay until the next one, also a shorter frame that the device would have taken. No RFC
+asks for the shorter one to go first, and Linux does the same: a driver
+with no room stops the queue as a whole ("Stop upper layers calling the device hard_start_xmit routine. Used
+for flow control when transmit resources are unavailable", `netif_stop_queue`, include/linux/netdevice.h,
+v6.12), and `sch_direct_xmit` (net/sched/sch_generic.c) then puts the packet back and sends no other. A poll
+in which the device refused nothing has no such reason, whatever room the device had. Nor has one after a poll
+in which it refused a frame: the refusal counts in its own poll alone (`WrongRefusal.lean`), and never for the
+answer of `poll_at` (`WakesFor`).
+
+These are duties of one poll. That what waits goes in the end is not said, and it is not so under one
+condition of the program and its network, which no answer of the device is: the device takes one frame a
+poll, and IP owes a message at every poll, as when the program joins or leaves a group before each. IP's
+messages go before those of the transports, and one UDP datagram had not gone after 5,000 polls.
+In the same way IP's other messages wait behind the reports of groups. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_interface_streams.tcp (TcpName)
+open IpLayerHost IpLayerTop
+open FictionetSpec.Ip FictionetSpec.Ip.Host
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+/-- The clock in whole milliseconds. -/
+def msOf (now : Int) : Nat := min (now.toNat / 1000) (U64.max - 1)
+
+/-! ## What the records say may wait -/
+
+noncomputable section
+
+variable (o : Offsets) (s : Settings) (r : Records) (g : Program) (noRoom : Prop)
+
+/-- Link's state, as its record gives it. -/
+def LinkNow (P : LinkHost → Prop) : Prop :=
+  ∃ q, Machines.Rfc.Runs (· = LinkHost.first s.link) (LinkStep s.link) r.linkLog q ∧ P q
+
+/-- Link waits for the address of the next hop `hop`. -/
+def LinkWaits (hop : List UInt8) : Prop := LinkNow s r fun q => Resolving q.state hop
+
+/-- Link said, after the first `since` events of its record, that nobody answered for `hop`. On bare
+IP no hop is asked for. -/
+def Unanswered (since : Nat) (hop : List UInt8) : Prop :=
+  s.medium = .Ethernet ∧ ∃ e ∈ r.linkLog.drop since, .unreachable hop ∈ (linkRules s).up e
+
+def pathOf (from_ to_ : List UInt8) (tos : Nat) : PathKey := ⟨to_.length = 16, from_, to_, tos⟩
+
+/-- `hop` is where a packet of this path goes first. -/
+def GoesTo (now : Nat) (path : PathKey) (hop : List UInt8) : Prop :=
+  IpNow s r fun st => OrderedFirstHopWithStatic (st.hostConfig s.ip) st.routes4 st.routes6 st.q.paths now path hop
+
+/-- The path's own next hop has no link address yet. -/
+def WaitsForHop (now : Nat) (path : PathKey) : Prop := ∃ hop, GoesTo s r now path hop ∧ LinkWaits s r hop
+
+/-- Why a packet of this path is not sent now. -/
+inductive Held (now : Nat) (path : PathKey) : Prop where
+  | source (no : NotHeld s r path.source)
+  | noHop (no : ¬ ∃ hop, GoesTo s r now path hop)
+  | waits (no : WaitsForHop s r now path)
+  | refused (no : noRoom)
+
+/-- The path of the connection a program dialled. -/
+def Dial.path (d : Dial) : PathKey :=
+  pathOf (RfcFormIpReading.ipAddrOf d.source) (RfcFormIpReading.ipAddrOf d.remote.address)
+    (settingNow (userCalls r.tcpEvents) d.nm (fun | .Tos v => some v | _ => none) 0#u8).val
+
+/-- Why a segment of `d` is not among the frames that went out, by what the program knows of its addresses
+and of the frames. -/
+inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop where
+  | source (gone : ¬ HoldsNow addressing d.source)
+  /-- Duplicate Address Detection has not ended for the IPv6 source, or found a duplicate. -/
+  | tentative (no : Tentative s r addressing d.source)
+  | noRoute (far : ¬ OnNetwork addressing d.remote.address) (no : ¬ ∃ hop, GoesTo s r (msOf clock) (d.path r) hop)
+  /-- The host asked for the link address of the next hop, on the device, and waits for the answer
+  or had none since the dial. -/
+  | asked (hop : List UInt8) (goes : GoesTo s r (msOf clock) (d.path r) hop)
+      (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : LinkWaits s r hop ∨ Unanswered s r d.link hop)
+  | refused (no : noRoom)
+
+/-- Why the SYN of `d` is not among the frames that went out, or did not go again. -/
+inductive NoSyn (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop where
+  /-- TCP's record ends the connection, and there is a cause: a frame came since the dial, nobody
+  answered for a hop since, three minutes passed (RFC 9293 3.8.3: "R2 for a SYN segment MUST be set
+  large enough to provide retransmission of the segment for at least 3 minutes"), or the time the
+  program itself set for the connection. -/
+  | over (over : Over o s r d.nm) (cause : g.got.length ≠ d.got ∨ (∃ hop, Unanswered s r d.link hop) ∨
+      d.now + 180000000 ≤ clock ∨ ∃ wait, (g.options d.handle).timeout = some wait ∧ d.now + wait.micros.val ≤ clock) :
+      NoSyn addressing clock d
+  | unsent (why : Unsent s r g noRoom addressing clock d) : NoSyn addressing clock d
+
+/-- The SYN of this very connection went, after the dial: it has the connection's own ISS. -/
+def SynGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
+  (∃ at_ seq window, SynOf s.medium g d at_ seq window ∧ ConnectionNow o s r d.nm fun _ log =>
+    ∃ syn ∈ ourSyns (proj (entries log)), syn.header.seq.toNat = seq) ∨ NoSyn o s r g noRoom addressing clock d
+
+open Classical in
+/-- When the SYNs of `d` went out. -/
+def synTimes (medium : fictionet_layer_link.Medium) (d : Dial) : List Int :=
+  ((g.sent.drop d.sent).filter fun sent => ∃ seq, CarriesSyn medium sent.2 d.toFlow seq).map Prod.fst
+
+/-- The SYN goes again while nothing comes back: a second after the first, then after twice the time
+each round ("Until a round-trip time (RTT) measurement has been made ... the sender SHOULD set RTO <-
+1 second", "The host MUST set RTO <- RTO * 2 ("back off the timer")", RFC 6298 2.1, 5.5). On bare IP,
+where no hop is asked for. -/
+def SynAgain (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
+  s.medium = .Ip → g.got.length = d.got → ∀ last, (synTimes g s.medium d).getLast? = some last →
+    clock < last + 1000 * (1000 * 2 ^ ((synTimes g s.medium d).length - 1) + 1) ∨ NoSyn o s r g noRoom addressing clock d
+
+/-- Once the answer to the SYN of `d` came with an open window, and no frame after it, the first octets that
+the program sent on the connection are among the frames that went out after the dial. With nothing in flight
+the rules below always let some go: all of them, or as many as the window or a segment takes. The answer
+had no MSS option, so "TCP implementations MUST assume a default send MSS of 536 for IPv4" (RFC 9293 3.7.1). -/
+def StreamGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
+  ∀ window, g.answered d.handle = some window → 0 < window → g.gave d.handle ≠ [] → (g.got.drop d.got).length = 1 →
+    (∃ syn ∈ g.sent.drop d.sent, ∃ data ∈ g.sent.drop d.sent, ∃ seq, CarriesSyn s.medium syn.2 d.toFlow seq ∧
+      CarriesFirst s.medium data.2 d.toFlow ((seq + 1) % 2 ^ 32) (g.gave d.handle)) ∨
+    Unsent s r g noRoom addressing clock d
+
+/-- The user closed the connection. -/
+def closed (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=
+  (entries log).any fun
+    | .user _ .close => true
+    | _ => false
+
+/-- A connection may send at once, when nothing of it is in flight and its peer let it send `window`:
+data by one of the three rules above, or the FIN after the data. SendMSS stands for Eff.snd.MSS in
+rule (1): it is never smaller. -/
+inductive MaySend (c : Inc fictionet_interface_datagrams.IcmpMessage)
+    (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) (mss window : Nat) : Prop where
+  | data (waits : 0 < queued c.agreed (entries log))
+      (rule : mss ≤ min (queued c.agreed (entries log)) window ∨ queued c.agreed (entries log) ≤ window ∨
+        (sndState c.agreed (proj (entries log))).maxWnd ≤ 2 * min (queued c.agreed (entries log)) window) :
+      MaySend c log mss window
+  | fin (none_ : queued c.agreed (entries log) = 0) (room : 0 < window) (asked : closed log = true)
+      (unsent : ourFinSeq (proj (entries log)) = none) : MaySend c log mss window
+
+/-- The connection has something its rules let go at once: a SYN+ACK, or what `MaySend` says. -/
+def MayGo (c : Inc fictionet_interface_datagrams.IcmpMessage)
+    (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Prop :=
+  let trace := proj (entries log)
+  let snd := sndState c.agreed trace
+  ended trace = false ∧
+    ((phase c.agreed trace = .synReceived ∧ ourSyns trace = []) ∨
+      (established c.agreed trace = true ∧ snd.una = snd.nxt ∧
+        ∃ net base window, network c.pair = some net ∧ ¬ sendHeld net c.agreed trace ∧
+          peerAckWindow c.agreed trace = some (base, window) ∧
+          MaySend c log (sendMssNow net.version c.agreed trace) window))
+
+/-- An address of TCP's rules, by its octets. -/
+def wireOf : TcpProtoSpec.HostForm.Address → List UInt8
+  | .v4 a => FictionetSpec.Ip.natBytes 4 a.toNat
+  | .v6 a => FictionetSpec.Ip.natBytes 16 a.toNat
+
+/-- The path of the connection `nm`. -/
+def connectionPath (nm : TcpName) (c : Inc fictionet_interface_datagrams.IcmpMessage) : PathKey :=
+  pathOf (wireOf c.pair.localSocket.address) (wireOf c.pair.remoteSocket.address)
+    (settingNow (userCalls r.tcpEvents) nm (fun | .Tos v => some v | _ => none) 0#u8).val
+
+/-- The ends of a reset that waits: ours, then the peer's. -/
+def endsOf : QueuedReply → List UInt8 × List UInt8
+  | .reply a _ _ => (wireOf a.destination, wireOf a.source)
+  | .conn source destination _ _ => (wireOf source, wireOf destination)
+
+/-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
+structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
+  syns : ∀ d ∈ g.dials, SynGone o s r g noRoom addressing clock d ∧ SynAgain o s r g noRoom addressing clock d
+  stream : ∀ d ∈ g.dials, StreamGone s r g noRoom addressing clock d
+  connections : ∀ nm, ¬ ConnectionNow o s r nm fun c log => MayGo c log ∧
+    ¬ Held s r noRoom (msOf clock) (connectionPath r nm c)
+  /-- Resets leave in order: the first one left cannot go. -/
+  resets : ∀ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st →
+    ∀ q rest, st.replies ++ st.aborts.map Prod.snd = q :: rest →
+      Held s r noRoom (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 0)
+  /-- So do the datagrams of a socket. One waits while its source is under test, or every IPv6
+  address of the interface when the source was left to it. One whose source the host lost is
+  refused, and does not wait. It is a duty of one poll: under the condition at the head of this file (one frame a poll, and
+  IP owes a message at every poll) a datagram may wait for ever. -/
+  datagrams : ∀ slot x rest, waiting r slot = x :: rest →
+    let path := pathOf (RfcFormIpReading.ipAddrOf x.2.source) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0
+    WaitsForHop s r (msOf clock) path ∨ noRoom ∨ Tentative s r addressing x.2.source ∨
+      (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy addressing true) ≠ [] ∧
+        ∀ c ∈ heldBy addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1))
+  /-- And the messages of IP. -/
+  messages : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
+    LinkWaits s r f.nextHop ∨ noRoom
+  /-- No ARP reply and no Neighbor Advertisement is owed. -/
+  answers : LinkNow s r fun q => (q.state.arp.owed = [] ∨ noRoom) ∧ (q.state.nd.owedNa = [] ∨ noRoom)
+
+end
+
+end StackAccept

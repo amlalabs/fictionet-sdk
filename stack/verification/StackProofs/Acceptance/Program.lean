@@ -1,0 +1,436 @@
+import StackProofs.Acceptance.Rules
+import StackProofs.Acceptance.Wire
+
+/-! # What a program knows, and what TCP's record says of its connection
+
+`Program` is what a program knows from its own calls and their answers alone: which
+connection each handle opened, the octets it wrote where it was told to, the octets it
+was shown and has not taken, and the options it set. It also keeps what the text needs of the
+past: the frames that went out, the connections dialled, the places given up, and the errors
+that came and were not taken. The proofs do not choose any of it: `TellsTcp`, `TellsUdp` and
+`Program.after` say how each call changes it. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_interface_streams.tcp (TcpName TcpSetting TcpHopLimit TcpError)
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+/-- The options of a new TCP socket: ACKs delayed by 10 ms, Nagle's algorithm on, Reno,
+and everything else off. -/
+def newTcpOptions : sockets.tcp.TcpOptions where
+  timeout := none
+  keep_alive := none
+  ack_delay := some ⟨10000#u64⟩
+  nagle_enabled := true
+  hop_limit := none
+  tos := 0#u8
+  congestion_control := .Reno
+  timestamps := false
+
+def newUdpOptions : sockets.udp.UdpOptions where
+  hop_limit := none
+  df_mode := .Want
+
+/-- A connection the program dialled, with what was then: the clock, in microseconds, how many frames
+had gone out and come in, and how long Link's record was. -/
+structure Dial extends Flow where
+  handle : sockets.TcpHandle
+  nm : TcpName
+  now : Int
+  sent : Nat
+  got : Nat
+  link : Nat
+
+/-- How the connection of a handle ended, as far as the program can tell: it closed or aborted it, or
+the peer's reset came. -/
+inductive Ending where
+  | closing
+  | aborted
+  | reset
+
+structure Program where
+  /-- The TCP sockets it has: added and not yet given up. -/
+  tcps : List sockets.TcpHandle := []
+  /-- The connection it last opened on a handle. -/
+  nm : sockets.TcpHandle → Option TcpName := fun _ => none
+  /-- That OPEN was a LISTEN, on this. -/
+  listens : sockets.TcpHandle → Option sockets.ListenEndpoint := fun _ => none
+  /-- What it wrote in the room it was last given. -/
+  room : sockets.TcpHandle → List U8 := fun _ => []
+  /-- What the stack took from it to send since that OPEN. -/
+  gave : sockets.TcpHandle → List U8 := fun _ => []
+  /-- The window that came with the answer to the connection's SYN (`AnswerCame`), till the program sets
+  options. -/
+  answered : sockets.TcpHandle → Option Nat := fun _ => none
+  /-- What it was shown of the stream and has not taken. -/
+  shown : sockets.TcpHandle → List U8 := fun _ => []
+  options : sockets.TcpHandle → sockets.tcp.TcpOptions := fun _ => newTcpOptions
+  udps : List sockets.UdpHandle := []
+  /-- The slot and the port a handle is bound to. -/
+  port : sockets.UdpHandle → Option (Usize × U16) := fun _ => none
+  /-- The address it is bound to, if it named one. -/
+  bound : sockets.UdpHandle → Option addresses.Address := fun _ => none
+  /-- The datagram it wrote where it was told to. -/
+  draft : sockets.UdpHandle → Option (List U8 × sockets.udp.UdpTo) := fun _ => none
+  /-- How many datagrams had ended by then. -/
+  drafted : sockets.UdpHandle → Nat := fun _ => 0
+  /-- The datagram it was shown and has not taken. -/
+  next : sockets.UdpHandle → Option (List U8 × sockets.udp.UdpTo) := fun _ => none
+  udpOptions : sockets.UdpHandle → sockets.udp.UdpOptions := fun _ => newUdpOptions
+  /-- The connections it dialled and has not ended. -/
+  dials : List Dial := []
+  /-- The rows of the TCP sockets it gave up, each with its connection, till a poll finds that one
+  over. -/
+  leaving : List (U32 × TcpName) := []
+  /-- The rows of all TCP and of all UDP sockets it was ever given. -/
+  tcpRows : List U32 := []
+  udpRows : List U32 := []
+  /-- Every frame that went out and every one that came, each with the clock of its call. -/
+  sent : List (Int × List U8) := []
+  got : List (Int × List U8) := []
+  /-- How many frames had gone out when it last set the hardware address. -/
+  moved : Nat := 0
+  /-- The end of the connection of a handle. -/
+  over : sockets.TcpHandle → Option Ending := fun _ => none
+  /-- The errors that came and were not taken yet. -/
+  icmp : sockets.TcpHandle → Option fictionet_interface_datagrams.IcmpMessage := fun _ => none
+  abandoned : sockets.TcpHandle → Nat := fun _ => 0
+  udpError : sockets.UdpHandle → Option sockets.udp.UdpError := fun _ => none
+  /-- The socket may send from 0.0.0.0. -/
+  permitted : sockets.UdpHandle → Bool := fun _ => false
+  /-- The datagrams that waited to go from 0.0.0.0 when that permission ended, by their numbers. -/
+  stale : List Nat := []
+  /-- It set routes, and no poll came since. -/
+  routesSet : Bool := false
+  /-- The clock of the last poll that sends, if the device took all it was given and nothing was done
+  since. -/
+  settledAt : Option Int := none
+  /-- The last call that is more than a question was a poll that sends, in which no frame came or went and the
+  device refused none: the host owes nothing. -/
+  idle : Bool := false
+  /-- The longest frame it takes from the device. -/
+  limit : Usize
+  /-- The interface's clock, in microseconds. -/
+  now : Int
+  /-- The addresses of the interface: IPv6 (`true`) and IPv4, each with its prefix length. -/
+  addrs : Bool → List (Nat × Nat) := fun _ => []
+  /-- The addresses and the routes it gave the interface last. -/
+  asked : List fictionet_layer_ip.given.GivenCidr := []
+  routes : List fictionet_layer_ip.given.GivenRoute := []
+  /-- The neighbours it named, each with its IPv4 address and its hardware address. -/
+  named : List (Nat × List U8) := []
+  /-- It holds every address there is (`any_ip`). -/
+  anyIp : Bool := false
+  /-- The groups it joined: IPv6 (`true`) and IPv4. -/
+  groups : List (Bool × Nat) := []
+  /-- The time in milliseconds that TCP has: that of the last poll that reached it. -/
+  tcpNow : Nat := 0
+
+noncomputable section
+
+open Classical in
+/-- `f` with `v` at `a`. -/
+def put {A B : Type} (f : A → B) (a : A) (v : B) : A → B := fun x => if x = a then v else f x
+
+open Classical in
+/-- The program after an OPEN on `h` that made the connection `nm`. -/
+def Program.opened (g : Program) (h : sockets.TcpHandle) (nm : TcpName) (listens : Option sockets.ListenEndpoint) : Program :=
+  { g with
+    nm := put g.nm h (some nm), listens := put g.listens h listens
+    gave := put g.gave h [], answered := put g.answered h none
+    room := put g.room h [], shown := put g.shown h []
+    over := put g.over h none
+    dials := g.dials.filter (g.nm h ≠ some ·.nm), icmp := put g.icmp h none, abandoned := put g.abandoned h 0 }
+
+open Classical in
+/-- The program after it gave the TCP socket up. -/
+def Program.withoutTcp (g : Program) (h : sockets.TcpHandle) : Program :=
+  { g with
+    tcps := g.tcps.filter (· ≠ h), nm := put g.nm h none, listens := put g.listens h none
+    gave := put g.gave h [], answered := put g.answered h none
+    room := put g.room h [], shown := put g.shown h [], options := put g.options h newTcpOptions
+    over := put g.over h none
+    dials := g.dials.filter (g.nm h ≠ some ·.nm), icmp := put g.icmp h none, abandoned := put g.abandoned h 0
+    leaving := g.leaving ++ ((g.nm h).map (h.row, ·)).toList }
+
+open Classical in
+def Program.withoutUdp (g : Program) (h : sockets.UdpHandle) : Program :=
+  { g with
+    udps := g.udps.filter (· ≠ h), port := put g.port h none, bound := put g.bound h none, draft := put g.draft h none
+    next := put g.next h none, udpOptions := put g.udpOptions h newUdpOptions
+    udpError := put g.udpError h none, permitted := put g.permitted h false }
+
+open Classical in
+/-- The program after it closed or aborted the connection on `h`: no SYN of its need go now, and
+the room it was given is gone. -/
+def Program.ending (g : Program) (h : sockets.TcpHandle) (how : Option Ending) : Program :=
+  { g with
+    room := put g.room h [], dials := g.dials.filter (g.nm h ≠ some ·.nm), over := put g.over h (how.orElse fun _ => g.over h) }
+
+/-- The interface's addresses of one family, each with its prefix length. -/
+def heldBy (addressing : iface.Addressing) (v6 : Bool) : List (Nat × Nat) :=
+  if v6 then (addressing.v6.val.take addressing.n6.val).map fun c => (c.address.val, c.«prefix».val)
+  else (addressing.v4.val.take addressing.n4.val).map fun c => (c.address.val, c.«prefix».val)
+
+/-! ## What TCP's record says of a connection -/
+
+variable {o : Offsets} {s : Settings}
+
+/-- The RFC's reading of TCP's record gives the connection `nm` this log now: `P` holds
+of the connection, its ends and what they agreed, and of its log. -/
+def ConnectionNow (o : Offsets) (s : Settings) (r : Records) (nm : TcpName)
+    (P : Inc fictionet_interface_datagrams.IcmpMessage →
+      List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop) : Prop :=
+  ∃ cs c log,
+    let whole := toHostLog (TcpLayerTopJoin.project r.tcpLog)
+    HostReads (tcpHost o s) s.tcpKey 0 tcpEndpointConfig whole cs (s.cookieKey.map o.cookie) ∧
+    current (cs (tcpNameId nm)) (subLog (tcpNameId nm) whole).length = some (c, log) ∧
+    P c log
+
+/-- The user closed or aborted the connection. -/
+def userEnded (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=
+  (entries log).any fun
+    | .user _ .close | .user _ .abort | .user _ .release => true
+    | _ => false
+
+/-- The handshake is done (RFC 9293 3.10.7.4, "enter ESTABLISHED state"). -/
+def handshakeDone (a : Agreed) (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=
+  established a (proj (entries log))
+
+/-- The user asked for the connection itself, or the peer's SYN has come: it is past LISTEN. -/
+def pastListen (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=
+  (peerSyn (proj (entries log))).isSome || (entries log).any fun
+    | .user _ (.openActive _ _ _) => true
+    | _ => false
+
+/-- The connection takes data from its user: SYN-SENT and SYN-RECEIVED ("Queue the data for
+transmission after entering ESTABLISHED state"), ESTABLISHED and CLOSE-WAIT (RFC 9293
+3.10.2). -/
+def takesData (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Prop :=
+  pastListen log = true ∧ ended (proj (entries log)) = false ∧ userEnded log = false
+
+/-- The connection is over (`Except TIME-WAIT`): nothing more is sent or taken on it. -/
+def Over (o : Offsets) (s : Settings) (r : Records) (nm : TcpName) : Prop :=
+  ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true
+
+/-- TCP owes a reset that has not gone. -/
+def OwesReset (r : Records) : Prop :=
+  ∃ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st ∧ st ≠ OwedState.empty
+
+/-- TCP's rules allow this answer to a RECEIVE of `count` octets on `nm`, after what is on record. -/
+def Answers (o : Offsets) (s : Settings) (r : Records) (nm : TcpName) (count : Usize)
+    (answer : fictionet_interface_streams.tcp.TcpHostAnswer) (octets : List U8) : Prop :=
+  ∃ steps data out, out.take octets.length = octets ∧
+    Machines.Calls.Kept (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle (r.tcpLog ++ steps)
+      (r.tcpEvents ++ [.above (.call (.inl (.ReceiveRead nm count, data))), .up (.answer (.inl (answer, out)))])
+
+/-- TCP's rules allow a RECEIVE on `nm` that gives exactly `octets`, after what is on
+record: they are the next octets of the peer's stream. -/
+def Receivable (o : Offsets) (s : Settings) (r : Records) (nm : TcpName) (octets : List U8) : Prop :=
+  ∃ count : Usize, count.val = octets.length ∧ Answers o s r nm count (.Received count) octets
+
+/-- No octet waits to be read. -/
+def NoneWaits (o : Offsets) (s : Settings) (r : Records) (nm : TcpName) : Prop :=
+  ∀ octets, octets ≠ [] → ¬ Receivable o s r nm octets
+
+/-- UDP's rules allow a RECEIVE on the slot that gives this datagram: it is the next one. -/
+def ReceivableDatagram (s : Settings) (r : Records) (slot : Usize) (octets : List U8) (from_ : sockets.udp.UdpTo) : Prop :=
+  ∃ steps items held, udpCalls items = [.received slot held octets] ∧ items.length = 2 ∧
+    held.datagram.addrs.src = from_.remote.address ∧ held.datagram.src_port.getD 0#u16 = from_.remote.port ∧
+    some held.datagram.addrs.dst = from_.«local» ∧ held.datagram.data.val = octets.length ∧
+    Machines.Calls.Kept (udpRules s) udpReading (r.udpRun ++ steps) (ordinaryIn r.udpLog ++ items)
+
+/-! ## What the records say to the program without a call of its own -/
+
+open Classical in
+/-- The reports TCP handed up on the connection `nm`. -/
+def reportsOn (nm : TcpName) (events : List TcpLayerTopJoin.LayerEvSettle) :
+    List fictionet_interface_streams.tcp.TcpReport :=
+  events.filterMap fun
+    | .up (.record (.Report report)) | .up (.answer (.inr (.inr (.Up (.Report report))))) =>
+      if report.«name» = nm then some report.report else none
+    | _ => none
+
+/-- The ICMP message of a report. -/
+def icmpOf : fictionet_interface_streams.tcp.TcpReport → Option fictionet_interface_datagrams.IcmpMessage
+  | .Icmp _ kind code => some { kind, code, rest := Std.Array.repeat 4#usize 0#u8 }
+  | _ => none
+
+def abandonedOf : fictionet_interface_streams.tcp.TcpReport → Nat
+  | .Abandoned octets => octets.val
+  | _ => 0
+
+/-- The errors UDP handed up for the socket in `slot`: an ICMP error about a datagram it sent, or
+the refusal of one it queued. A failed address lookup reads as the ICMPv6 message that says so
+(RFC 4861 7.2.2: "address unreachable", type 1 code 3). -/
+def errorsOn (slot : Usize) (items : List UdpEv) : List sockets.udp.UdpError :=
+  items.filterMap fun
+    | .up (.record report) | .up (.answer (.inl (.inr (.Up report)))) => match report with
+      | .Icmp row _ e => if row = slot then some (.Icmp e.message) else none
+      | .IpResult (some row) (.Refused why) =>
+        if row = slot then some (match why with
+          | .AddressUnreachable6 => .Icmp { kind := 1#u8, code := 3#u8, rest := Std.Array.repeat 4#usize 0#u8 }
+          | why => .Refused why) else none
+      | _ => none
+    | _ => none
+
+/-- A SYN of `d` that went out, with its time, its sequence number and its window, in order. -/
+def SynOf (medium : fictionet_layer_link.Medium) (g : Program) (d : Dial) (at_ : Int) (seq window : Nat) : Prop :=
+  ∃ frame, (at_, frame) ∈ g.sent.drop d.sent ∧ CarriesSyn medium frame d.toFlow seq ∧
+    window = word (segmentIn (isV6 d.remote.address) (packetIn medium frame)) 14
+
+/-- The interface holds the address. -/
+def HoldsNow (addressing : iface.Addressing) (a : addresses.Address) : Prop :=
+  ∃ c ∈ heldBy addressing (isV6 a), c.1 = valueOf a
+
+def widthOf (v6 : Bool) : Nat := if v6 then 128 else 32
+
+/-- `a` is on the network of the held address `c`. -/
+def Shares (v6 : Bool) (c : Nat × Nat) (a : Nat) : Prop :=
+  a / 2 ^ (widthOf v6 - c.2) = c.1 / 2 ^ (widthOf v6 - c.2)
+
+/-- `a` is on a network of the interface: it needs no router. -/
+def OnNetwork (addressing : iface.Addressing) (a : addresses.Address) : Prop :=
+  ∃ c ∈ heldBy addressing (isV6 a), Shares (isV6 a) c (valueOf a)
+
+/-- The broadcast address of a network the interface is on (RFC 1122 3.2.1.3 (d)); a prefix of 31
+or 32 has none (RFC 3021). -/
+def DirectedBroadcast (addressing : iface.Addressing) (a : addresses.Address) : Prop :=
+  isV6 a = false ∧ ∃ c ∈ heldBy addressing false, c.2 < 31 ∧ Shares false c (valueOf a) ∧
+    valueOf a % 2 ^ (32 - c.2) = 2 ^ (32 - c.2) - 1
+
+/-- The first frame since the dial, on bare IPv4, resets it, and came in this call. -/
+def ResetCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
+  s.medium = .Ip ∧ HoldsNow step.addressing d.source ∧ g.got.drop d.got = [] ∧
+  ∃ at_ seq window frame more, SynOf s.medium g d at_ seq window ∧ step.read = frame :: more ∧
+    frame.length ≤ min g.limit.val s.mtu.val ∧ ResetsSyn d.toFlow seq frame
+
+/-- The frames since the dial, on bare IPv4, are the answer to its SYN and the first octets of the
+stream, and the last came in this call. The octets are what follows the 40 of the two headers. -/
+def OctetsCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
+  s.medium = .Ip ∧ HoldsNow step.addressing d.source ∧ step.read ≠ [] ∧
+  ∃ at_ seq window theirs answer data, SynOf s.medium g d at_ seq window ∧ (g.got.drop d.got).map Prod.snd ++ step.read = [answer, data] ∧
+    answer.length ≤ min g.limit.val s.mtu.val ∧ data.length ≤ min g.limit.val s.mtu.val ∧
+    AnswersSyn d.toFlow seq theirs answer ∧ FirstOctets d.toFlow seq theirs window data
+
+/-- The one frame since the dial came in this call, and it is the peer's answer to the SYN over IPv4: a
+SYN+ACK without options. On Ethernet it is padded, and goes to the station that the SYN came from. The peer
+is on a network of the interface, and the program set the connection no time after which it ends. -/
+def AnswerCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
+  HoldsNow step.addressing d.source ∧ OnNetwork step.addressing d.remote.address ∧
+  ¬ HoldsNow step.addressing d.remote.address ∧ ¬ DirectedBroadcast step.addressing d.remote.address ∧
+  (g.options d.handle).timeout = none ∧ (g.options d.handle).keep_alive = none ∧ g.got.drop d.got = [] ∧
+  ∃ syn ∈ g.sent.drop (max d.sent g.moved), ∃ seq theirs frame, CarriesSyn s.medium syn.2 d.toFlow seq ∧
+    step.read = [frame] ∧ frame.length = frameOf s.medium 40 ∧
+    frame.length ≤ min g.limit.val (linkHeader s.medium + s.mtu.val) ∧
+    (s.medium = .Ethernet → word frame 12 = 0x0800 ∧ frame.take 6 = (syn.2.drop 6).take 6 ∧ octet frame 6 % 2 = 0) ∧
+    AnswersSyn d.toFlow seq theirs ((packetIn s.medium frame).take 40)
+
+/-- The groups after a call that joined or left one. -/
+def groupsAfter (groups : List (Bool × Nat)) : ProgramCall → List (Bool × Nat)
+  | .group (.join4 group) true => (false, group.val) :: groups.filter (· ≠ (false, group.val))
+  | .group (.join6 group) true => (true, group.val) :: groups.filter (· ≠ (true, group.val))
+  | .group (.leave4 group) true => groups.filter (· ≠ (false, group.val))
+  | .group (.leave6 group) true => groups.filter (· ≠ (true, group.val))
+  | _ => groups
+
+open Classical in
+/-- The program after a call in which `more` came on record; `r` is the record with it. -/
+def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records) (tcpNow : Nat) : Program :=
+  let polled := match step.call with
+    | .poll .. | .pollEgress .. | .pollOne .. => true
+    | _ => false
+  { g with
+    sent := g.sent ++ step.wrote.map (step.now, ·), got := g.got ++ step.read.map (step.now, ·)
+    over := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step d then some .reset else g.over h
+    shown := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step d then (step.read.getLast?.getD []).drop 40
+      else g.shown h
+    answered := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ AnswerCame s g step d then
+        some (word (segmentIn false (packetIn s.medium (step.read.headD []))) 14)
+      else g.answered h
+    moved := match step.call with
+      | .hardware _ true => g.sent.length
+      | _ => g.moved
+    room := if polled then fun _ => [] else g.room
+    leaving := if polled then g.leaving.filter fun x => ¬ (Over o s r x.2 ∧ ¬ OwesReset r) else g.leaving
+    icmp := fun h => ((g.nm h).bind fun nm => ((reportsOn nm more.tcpEvents).filterMap icmpOf).getLast?).orElse
+      fun _ => g.icmp h
+    abandoned := fun h => g.abandoned h +
+      ((g.nm h).elim 0 fun nm => ((reportsOn nm more.tcpEvents).map abandonedOf).sum)
+    udpError := fun h => ((g.port h).bind fun at_ => (errorsOn at_.1 (passedIn more.udpLog)).getLast?).orElse
+      fun _ => g.udpError h
+    limit := match step.call with
+      | .receiveLimit limit => limit
+      | _ => g.limit
+    anyIp := match step.call with
+      | .anyIp on => on
+      | _ => g.anyIp
+    groups := groupsAfter g.groups step.call
+    asked := match step.call with
+      | .addresses asked true => asked
+      | _ => g.asked
+    routes := match step.call with
+      | .routes asked true => asked
+      | _ => g.routes
+    named := match step.call with
+      | .learn4 a m => g.named ++ [(a.val, m.val)]
+      | _ => g.named
+    routesSet := match step.call with
+      | .routes _ true => true
+      | .addresses _ true => false
+      | _ => if polled then false else g.routesSet
+    settledAt := match step.call with
+      | .poll .. | .pollEgress .. => if step.refused = [] then some step.now else none
+      | .wakeAt .. | .wakeIn .. | .reads _ | .other => g.settledAt
+      | _ => none
+    idle := match step.call with
+      | .poll .. | .pollEgress .. => step.read = [] ∧ step.wrote = [] ∧ step.refused = []
+      | .wakeAt .. | .wakeIn .. | .reads _ | .other => g.idle
+      | _ => false
+    addrs := heldBy step.addressing, now := step.now
+    tcpNow }
+
+/-! ## The options of a connection -/
+
+open Classical in
+/-- The last setting of this kind that `calls` gave `nm`; `start` when they gave none.
+A setting refused because the connection is gone counts as given. -/
+def settingNow {A : Type} (calls : List UserCall) (nm : TcpName) (kind : TcpSetting → Option A) (start : A) : A :=
+  ((calls.filterMap fun
+    | .set n s | .refused (.Set n s) .ConnectionDoesNotExist => if n = nm then kind s else none
+    | _ => none).getLast?).getD start
+
+/-- A hop limit set: none is the interface's own. -/
+def hopLimitOf : TcpSetting → Option (Option U8)
+  | .HopLimit limit => some (match limit with
+    | .Set v => some v
+    | .Default => none)
+  | _ => none
+
+/-- Whole milliseconds; none is a time that never comes. -/
+def millisOf : Option time.Duration → Nat
+  | some d => d.micros.val / 1000
+  | none => U64.max
+
+/-- The connection `nm` runs with the options `o`. A new connection starts with ACKs at
+once, Nagle's algorithm on, Reno, and everything else off. -/
+structure RunsWith (calls : List UserCall) (nm : TcpName) (o : sockets.tcp.TcpOptions) : Prop where
+  ackDelay : settingNow calls nm (fun | .AckDelayMs v => some v.val | _ => none) 0 =
+    min 200 (match o.ack_delay with | some d => d.micros.val / 1000 | none => 0)
+  timestamps : settingNow calls nm (fun | .Timestamps b => some b | _ => none) false = o.timestamps
+  nagle : settingNow calls nm (fun | .Nagle b => some b | _ => none) true = o.nagle_enabled
+  hopLimit : settingNow calls nm hopLimitOf none = o.hop_limit
+  tos : settingNow calls nm (fun | .Tos v => some v | _ => none) 0#u8 = o.tos
+  cubic : settingNow calls nm (fun | .Cubic b => some b | _ => none) false =
+    (match o.congestion_control with | .Cubic => true | .Reno => false)
+  userTimeout : settingNow calls nm (fun | .UserTimeoutMs v => some v.val | _ => none) U64.max = millisOf o.timeout
+  keepAlive : settingNow calls nm (fun | .KeepAliveMs v => some v.val | _ => none) U64.max = millisOf o.keep_alive
+
+end
+
+end StackAccept

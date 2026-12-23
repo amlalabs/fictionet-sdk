@@ -80,6 +80,21 @@
   the MTU. Sections 3.2.2.1 and 3.3.2 ask for the messages.
 - **Goes away** No.
 
+## An ICMPv6 error that has no place, no first hop or no source is not sent
+
+- **Does** The host owes no ICMPv6 error, Time Exceeded for a reassembly
+  included, in three cases: every place for an owed ICMP message is taken,
+  there is no first hop to the source of the packet, or the host holds no
+  IPv6 address to send from. A reassembly still ends at its deadline.
+- **RFC 8200 section 4.5** "If the first fragment (i.e., the one with a
+  Fragment Offset of zero) has been received, an ICMP Time Exceeded --
+  Fragment Reassembly Time Exceeded message should be sent to the source of
+  that fragment."
+- **Kind** Adds a limit.
+- **Why** The memory for owed messages is fixed, and a message with no first
+  hop or no source address cannot be sent.
+- **Goes away** No.
+
 ## A partial IPv4 fragment overlap discards the datagram
 
 - **Does** A fragment that overlaps stored octets and also supplies new

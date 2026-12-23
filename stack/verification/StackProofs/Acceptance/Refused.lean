@@ -1,0 +1,220 @@
+import StackProofs.Acceptance.ControlOwed
+import StackProofs.Acceptance.Program
+
+/-! # When a call may be refused
+
+A call is refused only for a reason named here. The reasons are those the public documentation of
+the call gives and the RFC allows, said of what the program did, of the addresses the interface
+shows, and of the records. A handle is unknown only when the program does not have the socket. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_interface_streams.tcp (TcpName TcpError)
+open IpLayerHost IpLayerTop
+open FictionetSpec.Ip
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+/-! ## Addresses, as the interface shows them -/
+
+def Unspecified (a : addresses.Address) : Prop := valueOf a = 0
+
+/-- No connection goes to it: unspecified, multicast or the limited broadcast address
+(RFC 9293 3.9.2.3: "A TCP implementation MUST reject as an error a local OPEN call for an invalid
+remote IP address"). -/
+def NoRemote : addresses.Address → Prop
+  | .V4 octets => let a := (core.num.U32.from_be_bytes octets).val
+      a = 0 ∨ a / 2 ^ 28 = 14 ∨ a = 2 ^ 32 - 1
+  | .V6 octets => let a := (core.num.U128.from_be_bytes octets).val
+      a = 0 ∨ a / 2 ^ 120 = 255
+
+/-- An ephemeral port (RFC 6335 6). -/
+def Ephemeral (port : U16) : Prop := 49152 ≤ port.val
+
+section
+
+variable (o : Offsets) (s : Settings) (r : Records) (g : Program) (addressing : iface.Addressing)
+
+/-! ## Addresses under test -/
+
+/-- IP's state, as its record gives it. -/
+def IpNow (P : IpEvolvedState → Prop) : Prop := ∃ st, ControlRun s.ip (ipStart s) r.ipLog st ∧ P st
+
+/-- The host does not hold this address, or not yet. -/
+def NotHeld (a : List UInt8) : Prop :=
+  IpNow s r fun st => (if a.length = 16 then (st.hostConfig s.ip).own6 a else (st.hostConfig s.ip).local4 a) = false
+
+/-- The interface was given the IPv6 address, and the host does not have it yet: "an address on which
+the Duplicate Address Detection procedure is applied is said to be tentative until the procedure
+has completed successfully" (RFC 4862 5.4). -/
+def Tentative (a : addresses.Address) : Prop :=
+  isV6 a = true ∧ HoldsNow addressing a ∧ NotHeld s r (RfcFormIpReading.ipAddrOf a)
+
+/-! ## Sockets -/
+
+/-- Every place for a TCP socket is taken: by a socket the program has, by the connection of one
+it gave up that is not over, or because it was given out as often as a handle can count. -/
+def NoTcpPlace : Prop :=
+  ∀ row : U32, row.val < s.tcpPlaces →
+    (∃ h ∈ g.tcps, h.row = row) ∨ (∃ x ∈ g.leaving, x.1 = row) ∨ U32.max ≤ g.tcpRows.count row
+
+/-- The accepted datagrams of a slot that have not ended, each with its number, in order. -/
+def waiting (slot : Usize) : List (Nat × Datagram) :=
+  ((acceptedIn r.udpLog).zipIdx.map fun x => (x.2, x.1)).filter fun x =>
+    x.2.slot = slot ∧ x.1 ∉ r.ended.map Prod.fst
+
+/-- Every place for a UDP socket is taken: by a socket the program has, by a queued datagram of one
+it closed, or for good. -/
+def NoUdpPlace : Prop :=
+  ∀ row : U32, row.val < s.udpPlaces →
+    (∃ h ∈ g.udps, h.row = row) ∨ (∃ slot : Usize, slot.val = row.val ∧ waiting r slot ≠ []) ∨
+      U32.max ≤ g.udpRows.count row
+
+/-! ## TCP -/
+
+/-- The socket has a connection that is not over. -/
+def HasConnection (h : sockets.TcpHandle) : Prop :=
+  ∃ nm, g.nm h = some nm ∧ ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = false
+
+inductive ListenRefused (h : sockets.TcpHandle) (at_ : sockets.ListenEndpoint) : sockets.tcp.ListenError → Prop where
+  | handle (unknown : h ∉ g.tcps) : ListenRefused h at_ .InvalidHandle
+  | port (zero : at_.port = 0#u16) : ListenRefused h at_ .Unaddressable
+  | busy (has : HasConnection o s r g h) : ListenRefused h at_ .InvalidState
+
+/-- A connection of the host, not over, has these ends. -/
+def EndsTaken (remote : sockets.Endpoint) (port : U16) : Prop :=
+  ∃ nm, ConnectionNow o s r nm fun c log => ended (proj (entries log)) = false ∧
+    c.pair.localSocket.port.toNat = port.val ∧ c.pair.remoteSocket.port.toNat = remote.port.val ∧
+    (match c.pair.remoteSocket.address with
+      | .v4 a => isV6 remote.address = false ∧ a.toNat = valueOf remote.address
+      | .v6 a => isV6 remote.address = true ∧ a.toNat = valueOf remote.address)
+
+inductive ConnectRefused (h : sockets.TcpHandle) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) :
+    sockets.tcp.ConnectError → Prop where
+  | handle (unknown : h ∉ g.tcps) : ConnectRefused h remote from_ .InvalidHandle
+  /-- It has a connection past LISTEN: "error: connection already exists" (RFC 9293 3.10.1). -/
+  | busy (nm : TcpName) (has : g.nm h = some nm) (live : ConnectionNow o s r nm fun _ log =>
+      ended (proj (entries log)) = false ∧ pastListen log = true) : ConnectRefused h remote from_ .InvalidState
+  /-- The port asked for, or every one it could draw, is in use to that remote. -/
+  | ends (taken : ∀ port : U16, (if from_.port = 0#u16 then Ephemeral port else port = from_.port) →
+      EndsTaken o s r remote port) : ConnectRefused h remote from_ .InvalidState
+  /-- A reset has not gone yet: "insufficient resources" (RFC 9293 3.10.1). -/
+  | reset (owes : OwesReset r) : ConnectRefused h remote from_ .InvalidState
+  | remote (bad : NoRemote remote.address ∨ DirectedBroadcast addressing remote.address ∨ remote.port = 0#u16) :
+      ConnectRefused h remote from_ .Unaddressable
+  | source (bad : ∃ a, from_.address = some a ∧ (Unspecified a ∨ isV6 a ≠ isV6 remote.address)) :
+      ConnectRefused h remote from_ .Unaddressable
+  | noSource (unnamed : from_.address = none) (none_ : heldBy addressing (isV6 remote.address) = []) :
+      ConnectRefused h remote from_ .Unaddressable
+  /-- "IPv6 requires that every link in the Internet have an MTU of 1280 octets or greater"
+  (RFC 8200 5). -/
+  | narrow (v6 : isV6 remote.address = true) (small : s.mtu.val < 1280) : ConnectRefused h remote from_ .Unaddressable
+
+/-- The socket has no connection that takes data. -/
+def TakesNoData (h : sockets.TcpHandle) : Prop :=
+  ∀ nm, g.nm h = some nm → ConnectionNow o s r nm fun _ log => ¬ takesData log
+
+/-- The send buffer is full: it holds the octets written and not acknowledged. -/
+def BufferFull (h : sockets.TcpHandle) : Prop :=
+  ∃ nm, g.nm h = some nm ∧ ConnectionNow o s r nm fun c log =>
+    s.tcp.send_bytes.val + ackedStreamOffset c.agreed (proj (entries log)) ≤ written (entries log)
+
+/-- Which reason a send may have; `count` is what was said written, if it was. -/
+inductive SendRefused (h : sockets.TcpHandle) (count : Option Usize) : sockets.tcp.SendError → Prop where
+  | handle (unknown : h ∉ g.tcps) : SendRefused h count .InvalidHandle
+  | state (no : TakesNoData o s r g h) : SendRefused h count .InvalidState
+  | full (no : BufferFull o s r g h) (room : count = none) : SendRefused h count .WouldBlock
+  | count (n : Usize) (said : count = some n) (more : (g.room h).length < n.val) : SendRefused h count .InvalidCount
+
+/-- What the end of a connection reads as. -/
+def endOf : sockets.tcp.RecvError → TcpError → Prop
+  | .Finished, .ConnectionClosing | .Reset, .ConnectionReset | .Refused, .ConnectionRefused
+  | .TimedOut, .ConnectionTimedOut => True
+  | .InvalidState, e => e ≠ .ConnectionClosing ∧ e ≠ .ConnectionReset ∧ e ≠ .ConnectionRefused ∧ e ≠ .ConnectionTimedOut
+  | _, _ => False
+
+/-- The connection of the handle may still give octets, and has none now: it is not over, the peer's
+FIN did not come, and the program saw none that it did not take. -/
+def NoneYet (h : sockets.TcpHandle) (nm : TcpName) : Prop :=
+  g.shown h = [] ∧ NoneWaits o s r nm ∧ ConnectionNow o s r nm fun c log =>
+    ended (proj (entries log)) = false ∧ peerFinSeq c.agreed (proj (entries log)) = none
+
+/-- Which reason a read may have; `count` is what was said read, if it was. -/
+inductive ReceiveRefused (h : sockets.TcpHandle) (count : Option Usize) : sockets.tcp.RecvError → Prop where
+  | handle (unknown : h ∉ g.tcps) : ReceiveRefused h count .InvalidHandle
+  | never (no : g.nm h = none) : ReceiveRefused h count .InvalidState
+  /-- TCP's record gives this end, after all that was received was read. -/
+  | over (e : sockets.tcp.RecvError) (nm : TcpName) (why : TcpError) (has : g.nm h = some nm) (none_ : NoneWaits o s r nm)
+      (gives : ∃ n : Usize, 0 < n.val ∧ Answers o s r nm n (.Refused why) []) (reads : endOf e why) : ReceiveRefused h count e
+  | none_ (nm : TcpName) (has : g.nm h = some nm) (no : NoneYet o s r g h nm) : ReceiveRefused h count .WouldBlock
+  | count (n : Usize) (said : count = some n) (more : ∀ nm, g.nm h = some nm →
+      ∀ octets : List U8, octets.length = n.val → ¬ Receivable o s r nm octets ∨ ¬ octets <+: g.shown h) :
+      ReceiveRefused h count .InvalidCount
+
+/-! ## UDP -/
+
+inductive BindRefused (h : sockets.UdpHandle) (at_ : sockets.ListenEndpoint) : sockets.udp.BindError → Prop where
+  | handle (unknown : h ∉ g.udps) : BindRefused h at_ .InvalidHandle
+  | bound (has : (g.port h).isSome) : BindRefused h at_ .InvalidState
+  /-- Another socket holds the port for the address. -/
+  | inUse (other : sockets.UdpHandle) (slot : Usize) (held : g.port other = some (slot, at_.port))
+      (overlaps : at_.address = none ∨ g.bound other = none ∨ g.bound other = at_.address) : BindRefused h at_ .InUse
+  | notLocal (a : addresses.Address) (named : at_.address = some a) (no : ¬ HoldsNow addressing a ∨ Tentative s r addressing a) :
+      BindRefused h at_ .NotLocal
+  | noPort (unnamed : at_.port = 0#u16)
+      (taken : ∀ port, Ephemeral port → ∃ other slot, g.port other = some (slot, port)) : BindRefused h at_ .Unaddressable
+
+/-- The octets of UDP's header and IP's. -/
+def headers (v6 : Bool) : Nat := if v6 then 48 else 28
+
+/-- The path takes no datagram of this length whole. -/
+def PathTakesLess (from_ to_ : addresses.Address) (len : Nat) : Prop :=
+  ∃ st, Machines.Rfc.Runs (ipStart s) (IpNativeRoutedStep s.ip) r.ipLog st ∧
+    st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig s.ip)) ⟨isV6 to_, RfcFormIpReading.ipAddrOf from_,
+      RfcFormIpReading.ipAddrOf to_, 0⟩ < headers (isV6 to_) + len
+
+inductive DatagramRefused (h : sockets.UdpHandle) (len : Nat) (to_ : sockets.udp.UdpTo) :
+    sockets.udp.UdpSendError → Prop where
+  | handle (unknown : h ∉ g.udps) : DatagramRefused h len to_ .InvalidHandle
+  | unbound (no : g.port h = none) : DatagramRefused h len to_ .Unaddressable
+  | remote (bad : Unspecified to_.remote.address ∨ to_.remote.port = 0#u16) : DatagramRefused h len to_ .Unaddressable
+  | source (a : addresses.Address) (named : to_.«local» = some a ∨ g.bound h = some a)
+      (bad : isV6 a ≠ isV6 to_.remote.address ∨ Unspecified a ∨ ¬ HoldsNow addressing a ∨ Tentative s r addressing a) :
+      DatagramRefused h len to_ .Unaddressable
+  | noSource (none_ : heldBy addressing (isV6 to_.remote.address) = []) : DatagramRefused h len to_ .Unaddressable
+  /-- IPv6 does not run on the link: "IPv6 requires that every link in the Internet have an MTU of
+  1280 octets or greater" (RFC 8200 5). -/
+  | narrow (v6 : isV6 to_.remote.address = true) (small : s.mtu.val < 1280) : DatagramRefused h len to_ .Unaddressable
+  | large (more : s.mtu.val < headers (isV6 to_.remote.address) + len ∨ 65535 < headers (isV6 to_.remote.address) + len) :
+      DatagramRefused h len to_ .TooLarge
+  /-- The datagram may not be fragmented and the path is known to take less (RFC 1191 6.1). -/
+  | whole (asked : (g.udpOptions h).df_mode = .Do) (from_ : addresses.Address)
+      (less : PathTakesLess s r from_ to_.remote.address len) : DatagramRefused h len to_ .TooLarge
+  /-- The queue holds as many datagrams as it can, or no run of octets as long as this one is free:
+  one is, when twice as many are. -/
+  | full (slot : Usize) (port : U16) (at_ : g.port h = some (slot, port))
+      (no : s.udp.entries.val ≤ (waiting r slot).length ∨ s.udp.payload_bytes.val < len ∨
+        (waiting r slot ≠ [] ∧
+          s.udp.payload_bytes.val < ((waiting r slot).map (·.2.data.length)).sum + 2 * len)) :
+      DatagramRefused h len to_ .WouldBlock
+
+/-- Which reason `send_written` may have. -/
+inductive WrittenRefused (h : sockets.UdpHandle) : sockets.udp.UdpSendError → Prop where
+  | handle (unknown : h ∉ g.udps) : WrittenRefused h .InvalidHandle
+  /-- No datagram was placed, or the queue moved since. -/
+  | none_ (no : g.draft h = none ∨ g.drafted h < r.ended.length) : WrittenRefused h .InvalidCount
+
+inductive ReadRefused (h : sockets.UdpHandle) (most : Nat) : sockets.udp.UdpRecvError → Prop where
+  | handle (unknown : h ∉ g.udps) : ReadRefused h most .InvalidHandle
+  | none_ (no : ∀ slot port, g.port h = some (slot, port) → ∀ octets from_, ¬ ReceivableDatagram s r slot octets from_) :
+      ReadRefused h most .WouldBlock
+  | short (slot : Usize) (port : U16) (at_ : g.port h = some (slot, port)) (octets : List U8) (from_ : sockets.udp.UdpTo)
+      (next : ReceivableDatagram s r slot octets from_) (more : most < octets.length) : ReadRefused h most .Truncated
+
+end
+
+end StackAccept

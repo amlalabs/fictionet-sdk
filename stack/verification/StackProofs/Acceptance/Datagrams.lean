@@ -1,0 +1,182 @@
+import FictionetStack
+import UdpLayer.Top.Form.Retained
+import UdpLayer.Top.Join.ReportPullForm
+
+/-! # The datagrams a program sends
+
+UDP's own form judges what UDP does with an ordinary datagram. A datagram also may wait: for the
+interface to have an address, for the link address of a neighbour, or for the host to hold the
+source it names; and it may go from 0.0.0.0 while the host acquires an address (RFC 1122
+3.2.1.3 (a)). `UdpItem` is UDP's record with these beside the ordinary ones.
+
+`DatagramsRead` ties every datagram that left, was refused or was reported to one the program
+sent: the same ports and data (RFC 768), the destination and the options asked for, and the source
+it named. RFC 1122 4.1.3.5: "An application program MUST be able to specify the IP source address
+to be used for sending a UDP datagram or to leave it unspecified (in which case the networking
+software will choose an appropriate source address)." -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
+open fictionet_interface_datagrams (IpSend DfMode)
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+/-- One item at UDP's sides. A public send is asked with the source UDP took for it. -/
+abbrev UdpEv := Ev Bl Ab layer.NoUnit Ur Rd Rf (Sum UdpPullCall Udp.Host.SendRequest)
+  (Sum UdpPullAnswer (Udp.Host.SendRequest × Option Udp.Host.Address)) Nr
+
+/-- What the program had heard without the answers to its public sends. -/
+def ordinaryTold : Told Ab (Sum UdpPullAnswer (Udp.Host.SendRequest × Option Udp.Host.Address)) Nr →
+    Option (Told Ab UdpPullAnswer Nr)
+  | .record report => some (.record report)
+  | .answer (.inl answer) => some (.answer answer)
+  | .answer (.inr _) => none
+  | .never why => some (.never why)
+
+/-- The items as `rfc/udp` reads them: a public send is a SEND, and its answer is the datagram
+taken, with its source. -/
+def udpReading : Reading (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput) (Sum (Udp.Host.Up Msg) Bool)
+    (Sum Udp.Host.Call Unit) Udp.Host.ToIp (Took Bl Nr)
+    (Told Ab (Sum UdpPullAnswer (Udp.Host.SendRequest × Option Udp.Host.Address)) Nr)
+    (Asked layer.NoUnit Ur (Sum UdpPullCall Udp.Host.SendRequest)) (Item Rd Rf) where
+  below := udpPullReading.below
+  above past
+    | .unit rq _ => nomatch rq
+    | .request rq => nomatch rq
+    | .call (.inl q) => udpPullReading.above (past.filterMap ordinaryTold) (.call q)
+    | .call (.inr request) => .inl (.send request)
+    | .refusal why => udpPullReading.above (past.filterMap ordinaryTold) (.refusal why)
+  up heard model :=
+    match heard with
+    | .answer (.inr (request, source)) => model = .inl (.taken request source)
+    | other =>
+      match ordinaryTold other with
+      | some ordinary => udpPullReading.up ordinary model
+      | none => False
+  down := udpPullReading.down
+  deferred := udpPullReading.deferred
+  failed := udpPullReading.failed
+  waiting := udpPullReading.waiting
+  released := udpPullReading.released
+
+/-- A datagram the program sent and UDP took. -/
+structure Datagram where
+  slot : Usize
+  to_ : sockets.udp.UdpTo
+  srcPort : U16
+  data : List U8
+  hop : Option U8
+  df : DfMode
+  /-- The source it goes from. Zero leaves it to the interface. -/
+  source : addresses.Address
+  /-- It goes from 0.0.0.0 by the socket's permission. -/
+  permitted : Bool
+
+inductive UdpItem where
+  | accepted (datagram : Datagram)
+  | ordinary (item : UdpEv)
+  /-- What passed for a datagram that waited, or went from 0.0.0.0. -/
+  | apart (item : UdpEv)
+
+def acceptedIn (log : List UdpItem) : List Datagram :=
+  log.filterMap fun
+    | .accepted d => some d
+    | _ => none
+
+def ordinaryIn (log : List UdpItem) : List UdpEv :=
+  log.filterMap fun
+    | .ordinary item => some item
+    | _ => none
+
+/-- All that passed UDP's sides, in order. -/
+def passedIn (log : List UdpItem) : List UdpEv :=
+  log.filterMap fun
+    | .ordinary item | .apart item => some item
+    | .accepted _ => none
+
+/-- How a datagram ended: it left as these octets, IP or Link refused it, or UDP did. -/
+inductive Outcome where
+  | sent (wire : List U8)
+  | reported (why : fictionet_interface_datagrams.SendRefusal)
+  | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal)
+
+def bytes (octets : List U8) : List UInt8 := octets.map fun b => ⟨b.bv⟩
+
+/-- `request` asks IP to send `d`: from the source it names, or from one the interface chose, or, by
+the permission, from 0.0.0.0. -/
+structure AsksIp (d : Datagram) (request : IpSend U32 Unit) : Prop where
+  destination : request.destination = d.to_.remote.address
+  source : (toAddress d.source).zero = false → request.source = d.source
+  permitted : request.initializing = d.permitted
+  zero : (toAddress request.source).zero = d.permitted
+  protocol : request.protocol = 17#u8
+  tos : request.tos = 0#u8
+  hop : request.hop_limit = d.hop
+  df : request.df_mode = d.df
+  long : request.payload.val = 8 + d.data.length
+  noLimit : request.receiver_limit = none
+
+/-- The end `outcome` of `d` is what this item shows. -/
+inductive Finishes (d : Datagram) : Outcome → UdpEv → Prop where
+  | sent {request : IpSend U32 Unit} {wire : List U8} {addrs : Udp.IpAddrs} (asks : AsksIp d request)
+      (ends : SameIp request.source request.destination addrs)
+      (octets : Udp.Encodes { addrs } ⟨d.srcPort.val, d.to_.remote.port.val, bytes d.data⟩ (bytes wire)) :
+      Finishes d (.sent wire) (.down (.unit request wire))
+  | reported (why : fictionet_interface_datagrams.SendRefusal) {report : Ab}
+      (is : report = .IpResult (some d.slot) (.Refused why)) (item : UdpEv)
+      (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.Up report))))) :
+      Finishes d (.reported why) item
+  | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal) {report : Ab}
+      (is : report = .Sent (.Refused why)) (item : UdpEv)
+      (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.Up report))))) :
+      Finishes d (.refused why) item
+
+/-- The item ends a datagram. -/
+def ends : UdpEv → Bool
+  | .down (.unit _ _) => true
+  | .up (.record (.IpResult (some _) (.Refused _))) | .up (.record (.Sent (.Refused _)))
+  | .up (.answer (.inl (.inr (.Up (.IpResult (some _) (.Refused _))))))
+  | .up (.answer (.inl (.inr (.Up (.Sent (.Refused _)))))) => true
+  | _ => false
+
+/-- What may pass beside the ordinary items: the end of a datagram, the request for one that IP did
+not take, IP's refusal or "later", and the link address it waits for. -/
+def MayPass (accepted : List Datagram) (item : UdpEv) : Prop :=
+  ends item = true ∨ match item with
+    | .down (.request request) => ∃ d ∈ accepted, AsksIp d request
+    | .unsent _ | .deferred _ | .waiting _ => True
+    | _ => False
+
+/-- Each end in the record is that of one accepted datagram, in order; `ended` has their numbers in
+the order of acceptance. A datagram ends once, and not before it was sent. -/
+structure DatagramsRead (log : List UdpItem) (ended : List (Nat × Outcome)) : Prop where
+  ends : List.Forall₂ (fun e item => ∃ d, (acceptedIn log)[e.1]? = some d ∧ Finishes d e.2 item) ended
+    ((passedIn log).filter ends)
+  once : (ended.map Prod.fst).Nodup
+  apart : ∀ before item after, log = before ++ .apart item :: after → MayPass (acceptedIn before) item
+
+/-- One call of UDP's user, as UDP's record has it with its answer. A send is not one of these: the
+record keeps an accepted datagram as an item of its own. -/
+inductive UdpCall where
+  | bound (request : fictionet_interface_datagrams_with_ports.BindRequest)
+      (port : fictionet_interface_datagrams_with_ports.ReceivePort) (slot : Usize)
+  | received (slot : Usize) (held : fictionet_interface_datagrams_with_ports.Held Usize) (octets : List U8)
+  | closed (slot : Usize)
+
+def udpCallOf (call : UdpLayerSim.Qy) (answer : UdpLayerSim.An) : Option UdpCall :=
+  match call, answer with
+  | (.Bind request, _), (some (.Bound (.Bound port) (some slot)), _) => some (.bound request port slot)
+  | (.Receive _, _), (some (.Received slot (some held)), out) =>
+    some (.received slot held (out.val.take held.datagram.data.val))
+  | (.Close _, _), (some (.Closed slot), _) => some (.closed slot)
+  | _, _ => none
+
+def udpCalls : List UdpEv → List UdpCall
+  | .above (.call (.inl (.inl call))) :: .up (.answer (.inl (.inl answer))) :: rest =>
+    (udpCallOf call answer).toList ++ udpCalls rest
+  | _ :: rest => udpCalls rest
+  | [] => []
+
+end StackAccept

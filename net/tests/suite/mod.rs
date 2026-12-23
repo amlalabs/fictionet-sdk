@@ -1,8 +1,16 @@
+mod accept_control;
 mod accept_control_owed;
+mod accept_echo;
+mod accept_messages;
 mod accept_new_network;
 mod accept_new_network_lent;
+mod accept_next_hop;
+mod accept_reads;
+mod accept_settings;
 mod accept_socket_calls;
 mod accept_wake_time;
+mod accept_whole_stack;
+mod accept_wire;
 mod ack_due_and_poll_at;
 mod any_ip;
 mod arp_wait_deferred;

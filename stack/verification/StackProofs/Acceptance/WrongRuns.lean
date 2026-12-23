@@ -1,0 +1,436 @@
+import StackProofs.Acceptance.WrongPeer
+
+/-! # Reading a run of a wrong stack
+
+A wrong stack is the one that runs, but for what it shows of a call (`changed`). In the runs here a
+program gives the interface one address, adds a socket and dials on it; `dialled` says what the
+statement then makes the program know, and `polled` what a poll adds. On bare IP, with the peer on
+the interface's own network, a SYN that did not go has no excuse (`no_excuse`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll StackGlue.Poll.TcpLoopback
+
+noncomputable section
+
+/-- The stack that runs, with each step shown as `change` makes it. -/
+def changed (change : Step → Step) (p : PublicProfile) : Shows p :=
+  fun _ _ call step => ∃ real, StepOf call real ∧ step = change real
+
+/-- The stack that runs, with each call shown as `say` makes it. -/
+def saying (say : ProgramCall → ProgramCall) : ∀ p, Shows p := changed fun step => { step with call := say step.call }
+
+/-- Addresses are taken and an OPEN succeeds. The stack does so in these runs; the proofs need not know. -/
+def obliging : ProgramCall → ProgramCall
+  | .addresses asked _ => .addresses asked true
+  | .tcpConnect h remote from_ _ => .tcpConnect h remote from_ (.Ok ())
+  | call => call
+
+/-! ## Taking a sequence of steps apart -/
+
+theorem steps_nil {p : PublicProfile} {shows : Shows p} {state : p.State} {steps : List Step}
+    (shown : StepsOf shows (.nil state) steps) : steps = [] := by cases shown; rfl
+
+theorem steps_cons {p : PublicProfile} {shows : Shows p} {before middle after : p.State}
+    {call : PublicCall p before middle} {rest : PublicTrace p middle after} {steps : List Step}
+    (shown : StepsOf shows (.cons call rest) steps) :
+    ∃ step more, steps = step :: more ∧ shows _ _ call step ∧ StepsOf shows rest more := by
+  cases shown with
+  | cons first more => exact ⟨_, _, rfl, first, more⟩
+
+theorem steps_join {p : PublicProfile} {shows : Shows p} {a b c : p.State} (first : PublicTrace p a b)
+    (next : PublicTrace p b c) : ∀ {steps : List Step}, StepsOf shows (join first next) steps →
+      ∃ x y, steps = x ++ y ∧ StepsOf shows first x ∧ StepsOf shows next y := by
+  induction first with
+  | nil state => exact @fun steps shown => ⟨[], steps, rfl, .nil state, shown⟩
+  | cons call rest ih =>
+    intro steps shown
+    obtain ⟨step, more, rfl, here, tail⟩ := steps_cons shown
+    obtain ⟨x, y, rfl, early, last⟩ := ih next tail
+    exact ⟨step :: x, y, rfl, .cons here early, last⟩
+
+theorem replay_nil {o : Offsets} {s : Settings} {g : Program} {r : Records} (replay : Replay o s [] g r) :
+    g = { limit := s.receiveLimit, now := s.started } ∧ r = {} := by
+  generalize none : ([] : List Step) = steps at replay
+  cases replay with
+  | nil => exact ⟨rfl, rfl⟩
+  | next => simp at none
+
+/-- A call that read no frame shows no octets by itself, and brings no reset. -/
+theorem after_shown {o : Offsets} {s : Settings} {g : Program} {step : Step} {r more : Records} {n : Nat}
+    (quiet : step.read = []) : (g.after o s step r more n).shown = g.shown := by
+  funext h
+  simp only [Program.after]
+  split
+  · rename_i came
+    obtain ⟨_, _, _, _, _, no, _⟩ := came
+    exact absurd quiet no
+  · rfl
+
+theorem after_over {o : Offsets} {s : Settings} {g : Program} {step : Step} {r more : Records} {n : Nat}
+    (quiet : step.read = []) : (g.after o s step r more n).over = g.over := by
+  funext h
+  simp only [Program.after]
+  split
+  · rename_i came
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, no, _⟩ := came
+    rw [quiet] at no; cases no
+  · rfl
+
+theorem after_answered {o : Offsets} {s : Settings} {g : Program} {step : Step} {r more : Records} {n : Nat}
+    (quiet : step.read = []) : (g.after o s step r more n).answered = g.answered := by
+  funext h
+  simp only [Program.after]
+  split
+  · rename_i came
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, no, _⟩ := came
+    rw [quiet] at no; cases no
+  · rfl
+
+/-! ## The addresses -/
+
+abbrev hereOctets : Std.Array U8 4#usize := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
+abbrev here : addresses.Address := .V4 hereOctets
+abbrev there : sockets.Endpoint := ⟨.V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 7#u8] (by decide)), 80#u16⟩
+
+/-- 192.0.2.1/24. -/
+def hereCidrs : Slice fictionet_layer_ip.given.GivenCidr := Slice.from [⟨here, 24#u8⟩] (by scalar_tac)
+
+theorem value_here : valueOf here = 3221225985 := by
+  simp only [valueOf]; rw [CodecMeaning.u32_from_be_bytes]; decide
+
+theorem value_there : valueOf there.address = 3221225991 := by
+  simp only [valueOf]; rw [CodecMeaning.u32_from_be_bytes]; decide
+
+theorem asked_here : askedOf hereCidrs.val false = [(3221225985, 24)] := by
+  simp only [hereCidrs, Slice.from_val, askedOf]
+  simp [isV6, value_here]
+
+/-! ## A socket that dials -/
+
+/-- The call took no frame and gave none. -/
+def Still (step : Step) : Prop := step.read = [] ∧ step.wrote = []
+
+/-- The program has the one address and nothing went either way. -/
+structure Fresh (g : Program) : Prop where
+  now : g.now = 0
+  sent : g.sent = []
+  got : g.got = []
+  addrs : g.addrs false = [(3221225985, 24)]
+
+/-- A call of a socket keeps it. -/
+theorem Fresh.next {o : Offsets} {s : Settings} {g told : Program} {r more : Records} {step : Step} {tcpNow : Nat}
+    (fresh : Fresh g) (shown : CallShows o s g r more step tcpNow) (still : Still step)
+    (sent : told.sent = g.sent) (got : told.got = g.got) (call : onInterface step.call = false) :
+    Fresh (told.after o s step (r.and more) more tcpNow) where
+  now := by
+    have clock := shown.clock
+    unfold Clocked at clock
+    refine (Eq.trans clock ?_).trans fresh.now
+    generalize step.call = c at call
+    cases c <;> first | rfl | cases call
+  sent := by show told.sent ++ step.wrote.map _ = []; rw [sent, still.2, fresh.sent]; rfl
+  got := by show told.got ++ step.read.map _ = []; rw [got, still.1, fresh.got]; rfl
+  addrs := by
+    show heldBy step.addressing false = _
+    rw [shown.settings.addresses false]
+    refine Eq.trans ?_ fresh.addrs
+    generalize step.call = c at call
+    cases c <;> first | rfl | cases call
+
+/-- What the program knows of the connection `d` it dialled on `h`. -/
+structure Dialled (g : Program) (h : sockets.TcpHandle) (at_ : sockets.ListenEndpoint) (d : Dial) : Prop where
+  fresh : Fresh g
+  has : h ∈ g.tcps
+  nm : g.nm h = some d.nm
+  dials : g.dials = [d]
+  options : g.options h = newTcpOptions
+  over : g.over h = none
+  shown : g.shown h = []
+  handle : d.handle = h
+  remote : d.remote = there
+  source4 : isV6 d.source = false
+  source : valueOf d.source = 3221225985
+  asked : ∀ a, at_.address = some a → d.source = a
+  port : at_.port ≠ 0#u16 → d.port = at_.port
+  now : d.now = 0
+  sent : d.sent = 0
+  got : d.got = 0
+  limit : g.limit = 1514#usize
+  moved : g.moved = 0
+  /-- It has no octets for a frame of more than a few headers. -/
+  short : g.udpRows = [] ∧ g.leaving = [] ∧ ∀ h, g.gave h = []
+
+open Classical in
+/-- After the address, the socket and the dial. -/
+theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : Records} {h : sockets.TcpHandle}
+    {at_ : sockets.ListenEndpoint} (replay : Replay o s [a, b, c] g r) (zero : s.started = 0) (limit : s.receiveLimit = 1514#usize)
+    (callA : a.call = .addresses hereCidrs.val true) (callB : b.call = .tcpAdd (.Ok h))
+    (callC : c.call = .tcpConnect h there at_ (.Ok ())) (stillA : Still a) (stillB : Still b) (stillC : Still c)
+    (named : ∀ a, at_.address = some a → a = here) : ∃ d, Dialled g h at_ d := by
+  obtain ⟨g₂, r₂, more₃, told₃, n₃, before₂, -, rfl, -, shown₃, tells₃, -⟩ := Replay.last (steps := [a, b]) replay
+  obtain ⟨g₁, r₁, more₂, told₂, n₂, before₁, -, rfl, -, shown₂, tells₂, -⟩ := Replay.last (steps := [a]) before₂
+  obtain ⟨g₀, r₀, more₁, told₁, n₁, before₀, -, rfl, -, shown₁, tells₁, -⟩ := Replay.last (steps := []) before₁
+  obtain ⟨rfl, rfl⟩ := replay_nil before₀
+  have same₁ : told₁ = _ := tells₁.2.2 (by rw [callA]; rfl)
+  subst same₁
+  have fresh₁ : Fresh (Program.after o s { limit := s.receiveLimit, now := s.started } a (Records.and {} more₁) more₁ n₁) := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · have clock := shown₁.clock
+      unfold Clocked at clock
+      rw [callA] at clock
+      exact clock.trans zero
+    · show [] ++ a.wrote.map _ = []; rw [stillA.2]; rfl
+    · show [] ++ a.read.map _ = []; rw [stillA.1]; rfl
+    · have held := shown₁.settings.addresses false
+      rw [callA] at held
+      exact held.trans asked_here
+  have tcp₂ := tells₂.1
+  rw [callB] at tcp₂
+  obtain ⟨_, _, _, _, is₂⟩ := tcp₂
+  have fresh₂ := fresh₁.next (told := told₂) shown₂ stillB (by rw [is₂]; rfl) (by rw [is₂]; rfl) (by rw [callB]; rfl)
+  have tcp₃ := tells₃.1
+  rw [callC] at tcp₃
+  obtain ⟨has, call, nm, source, port, _, ⟨_, address, port', ports, addr, family, some_, fixed⟩, ⟨_, is⟩, is₃, _⟩ := tcp₃
+  rw [ports] at is
+  injection is with _ sameA sameP
+  subst sameA sameP
+  have fresh₃ := fresh₂.next (told := told₃) shown₃ stillC (by rw [is₃]; rfl) (by rw [is₃]; rfl) (by rw [callC]; rfl)
+  have held : heldBy c.addressing false = [(3221225985, 24)] := fresh₃.addrs
+  have v4 : isV6 address = false := family
+  have value : valueOf address = 3221225985 := by
+    cases which : at_.address with
+    | some a =>
+      rw [which] at addr
+      obtain rfl : address = a := addr
+      rw [named _ which]
+      exact value_here
+    | none =>
+      rw [which] at addr
+      obtain ⟨x, mem, eq⟩ : HoldsNow c.addressing address := addr
+      rw [v4, held, List.mem_singleton] at mem
+      rw [← eq, mem]
+  have noFrame : ∀ {g : Program}, (¬ ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g c d) ∧
+      ¬ ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g c d := by
+    refine ⟨?_, ?_⟩
+    · rintro ⟨_, _, _, _, _, _, _, _, _, _, _, _, read, _⟩
+      rw [stillC.1] at read; cases read
+    · rintro ⟨_, _, _, _, _, read, _⟩
+      exact read stillC.1
+  have now₂ : c.now = 0 := fresh₃.now
+  refine ⟨⟨⟨address, port', there⟩, h, nm, c.now, (Program.after o s told₂ b (r₁.and more₂) more₂ n₂).sent.length,
+    (Program.after o s told₂ b (r₁.and more₂) more₂ n₂).got.length, (r₂.and more₃).linkLog.length⟩, fresh₃, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl, v4, value, ?_, fixed, now₂, ?_, ?_, ?_, ?_, ?_⟩
+  · show h ∈ told₃.tcps; rw [is₃]; exact has
+  · show told₃.nm h = _; rw [is₃]; simp [Program.opened, put]
+  · show told₃.dials = _; rw [is₃]; simp only [Program.opened]
+    show List.filter _ (told₂.dials) ++ _ = _
+    rw [is₂]; rfl
+  · show told₃.options h = _; rw [is₃]; show told₂.options h = _; rw [is₂]; simp [Program.withoutTcp, put]
+  · show (if _ then _ else told₃.over h) = _; rw [ite_eq_right noFrame.1, is₃]; simp [Program.opened, put]
+  · show (if _ then _ else told₃.shown h) = _; rw [ite_eq_right noFrame.2, is₃]; simp [Program.opened, put]
+  · intro a which
+    rw [which] at addr
+    exact addr
+  · show (Program.after o s told₂ _ _ _ _).sent.length = 0; rw [fresh₂.sent]; rfl
+  · show (Program.after o s told₂ _ _ _ _).got.length = 0; rw [fresh₂.got]; rfl
+  · simp only [Program.after, callC, is₃, Program.opened, callB, is₂, Program.withoutTcp, callA]
+    exact limit
+  · simp only [Program.after, callC, is₃, Program.opened, callB, is₂, Program.withoutTcp, callA]
+  · refine ⟨?_, ?_, fun k => ?_⟩
+    · simp only [Program.after, is₃, Program.opened, is₂, Program.withoutTcp]
+    · simp [Program.after, callC, is₃, Program.opened, callB, is₂, Program.withoutTcp, callA]
+    · simp [Program.after, is₃, Program.opened, is₂, Program.withoutTcp, put]
+
+/-! ## Polls -/
+
+/-- What a poll that sends adds to what the program knows. -/
+theorem polled {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {g : Program} {r : Records}
+    {t : time.Instant} {answer : iface.PollResult} (replay : Replay o s (steps ++ [step]) g r)
+    (call : step.call = .poll t answer) :
+    ∃ g₀ r₀ more n, Replay o s steps g₀ r₀ ∧ g = g₀.after o s step r more n ∧ step.now = max g₀.now t.micros.val ∧
+      heldBy step.addressing false = g₀.addrs false ∧ PollDoes o s g r₀ more step ∧ r = r₀.and more := by
+  obtain ⟨g₀, r₀, more, told, n, before, is, now, -, shown, tells, does⟩ := Replay.last replay
+  obtain rfl : told = g₀ := tells.2.2 (by rw [call]; rfl)
+  refine ⟨_, r₀, more, n, before, by rw [now, is], ?_, ?_, does (by rw [call]; rfl), is⟩
+  · have clock := shown.clock
+    unfold Clocked at clock
+    rw [call] at clock
+    exact clock
+  · have held := shown.settings.addresses false
+    rw [call] at held
+    exact held
+
+/-- On the network of the address, with no question for the next hop on the device, only a refusal explains
+a segment that did not go. -/
+theorem no_unsent {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
+    {addressing : iface.Addressing} {clock : Int} {d : Dial}
+    (quiet : ∀ hop, ¬ ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (took : ¬ noRoom) (held : heldBy addressing false = [(3221225985, 24)])
+    (remote : d.remote = there) (source4 : isV6 d.source = false) (source : valueOf d.source = 3221225985) :
+    ¬ Unsent s r g noRoom addressing clock d := by
+  intro why
+  cases why with
+  | source gone => exact gone ⟨_, by rw [source4, held]; exact List.mem_singleton.mpr rfl, source.symm⟩
+  | tentative v6 => have v6 := v6.1; rw [source4] at v6; cases v6
+  | noRoute far =>
+    refine far ⟨(3221225985, 24), ?_, ?_⟩
+    · rw [remote, show isV6 there.address = false from rfl, held]; exact List.mem_singleton.mpr rfl
+    · rw [remote, show isV6 there.address = false from rfl]
+      unfold Shares widthOf
+      rw [value_there]
+      decide
+  | asked hop _ went => exact quiet hop went
+  | refused no => exact took no
+
+/-- On bare IP, on the network of the address, with no frame come, no refusal and less than three
+minutes gone, nothing explains a missing SYN. -/
+theorem no_excuse {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
+    {addressing : iface.Addressing} {clock : Int} {d : Dial} (bare : s.medium = .Ip)
+    (took : ¬ noRoom) (held : heldBy addressing false = [(3221225985, 24)]) (remote : d.remote = there)
+    (source4 : isV6 d.source = false) (source : valueOf d.source = 3221225985) (got : g.got.length = d.got)
+    (soon : clock < d.now + 180000000) (options : g.options d.handle = newTcpOptions) :
+    ¬ NoSyn o s r g noRoom addressing clock d := by
+  intro why
+  rcases why with ⟨_, cause⟩ | why
+  · rcases cause with came | ⟨_, no, _⟩ | passed | ⟨_, set, _⟩
+    · exact came got
+    · rw [bare] at no; cases no
+    · omega
+    · rw [options] at set; cases set
+  · refine no_unsent ?_ took held remote source4 source why
+    rintro _ ⟨_, _, no, _⟩; rw [bare] at no; cases no
+
+/-- The dial `d` is open and no frame came since. -/
+structure Waiting (g : Program) (d : Dial) : Prop where
+  dials : g.dials = [d]
+  options : g.options d.handle = newTcpOptions
+  addrs : g.addrs false = [(3221225985, 24)]
+  got : g.got.length = d.got
+  remote : d.remote = there
+  source4 : isV6 d.source = false
+  source : valueOf d.source = 3221225985
+
+theorem Dialled.waiting {g : Program} {h : sockets.TcpHandle} {at_ : sockets.ListenEndpoint} {d : Dial}
+    (k : Dialled g h at_ d) : Waiting g d :=
+  ⟨k.dials, by rw [k.handle]; exact k.options, k.fresh.addrs, by rw [k.fresh.got, k.got]; rfl, k.remote, k.source4, k.source⟩
+
+/-- It waits still after a poll that read nothing. -/
+theorem Waiting.next {o : Offsets} {s : Settings} {g : Program} {d : Dial} {step : Step} {r more : Records} {n : Nat}
+    (w : Waiting g d) (quiet : step.read = []) (held : heldBy step.addressing false = g.addrs false) :
+    Waiting (g.after o s step r more n) d where
+  dials := w.dials
+  options := w.options
+  addrs := held.trans w.addrs
+  got := by show (g.got ++ step.read.map _).length = _; rw [quiet, List.map_nil, List.append_nil]; exact w.got
+  remote := w.remote
+  source4 := w.source4
+  source := w.source
+
+theorem Waiting.no_excuse {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
+    {addressing : iface.Addressing} {clock : Int} {d : Dial} (w : Waiting g d) (bare : s.medium = .Ip)
+    (held : heldBy addressing false = g.addrs false) (took : ¬ noRoom) (soon : clock < d.now + 180000000) :
+    ¬ NoSyn o s r g noRoom addressing clock d :=
+  StackAccept.no_excuse bare took (held.trans w.addrs) w.remote w.source4 w.source w.got soon w.options
+
+/-- The medium is the device's. -/
+theorem made_bare {p : PublicProfile} {state : p.State} {o : Offsets} {start : PublicNetStart p state} {s : Settings}
+    (made : MadeAsAsked o start s) {caps : device.DeviceCapabilities} (says_ : p.driver.capabilities start.device = ok caps)
+    (bare : caps.medium = .Ip) : s.medium = .Ip := by
+  obtain ⟨caps', _, run, medium, _⟩ := made.device
+  obtain rfl := Result.ok_injective (says_.symm.trans run)
+  rw [medium, bare]
+
+theorem made_mtu {answer : List U8 → List (Slice U8)} {state : (PeerNet bareIp answer).State} {o : Offsets}
+    {start : PublicNetStart (PeerNet bareIp answer) state} {s : Settings} (made : MadeAsAsked o start s)
+    (bare : s.medium = .Ip) : s.mtu.val = 1500 := by
+  obtain ⟨caps, most, run, _, arena, mtu, _⟩ := made.device
+  obtain rfl := Result.ok_injective (show ok bareIp = ok caps from run)
+  obtain rfl := Result.ok_injective (compile_time_applications_standard_arenas.1.symm.trans arena)
+  rw [mtu, bare]
+  decide
+
+/-! ## The run up to the dial -/
+
+/-- The stack shows an address taken, a socket added and an OPEN that succeeded, and no frame in a call
+that moved none. -/
+structure Obliges (change : Step → Step) : Prop where
+  addresses : ∀ {step asked answer}, step.call = .addresses asked answer → (change step).call = .addresses asked true
+  add : ∀ {step answer}, step.call = .tcpAdd answer → (change step).call = .tcpAdd answer
+  connect : ∀ {step h remote from_ answer}, step.call = .tcpConnect h remote from_ answer →
+    (change step).call = .tcpConnect h remote from_ (.Ok ())
+  still : ∀ {step}, sends step.call = false → Still step → Still (change step)
+
+/-- With the device `dev`, a program sets the address, adds a socket and dials. -/
+theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : Option (Std.Array U8 6#usize))
+    (makes : ∀ sources ports now, ∃ fresh, iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports dev now =
+      ok (some fresh, dev))
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (at_ : sockets.ListenEndpoint)
+    (port : at_.port ≠ 0#u16) (named : ∀ a, at_.address = some a → a = here) :
+    ∃ (initial middle : (OnNet driver).State) (start : PublicNetStart _ initial) (h : sockets.TcpHandle)
+      (_ : h.tag ≠ 0#u64) (dial : PublicTrace _ initial middle), middle.dev = dev ∧ start.device = dev ∧ start.address = address ∧
+      ∀ {change : Step → Step}, Obliges change → ∀ {o s}, MadeAsAsked o start s → s.started = 0 ∧
+        ∀ {x g r}, StepsOf (changed change _) dial x → Replay o s x g r → ∃ d, Dialled g h at_ d := by
+  obtain ⟨i, ss, old, run, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports 1#u32
+    (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
+  obtain ⟨fresh, made⟩ := makes old.linkSources old.ports old.now
+  let start := onNet old dev address made
+  obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
+  let add : PublicTrace (OnNet driver) _ _ :=
+    .cons (.setIpAddrs hereCidrs taken set ranSet) <| .cons (.addTcp (p := OnNet driver) (.Ok run.server) run.added₁ run.addServer) <| .nil _
+  obtain ⟨opened, table, context, ranDial⟩ := public_net_calls_return start add
+    (.connect run.server run.mintedServer there at_) (fun zero => absurd zero port)
+  refine ⟨_, _, start, run.server, run.mintedServer,
+    .cons (.setIpAddrs hereCidrs taken set ranSet) <| .cons (.addTcp (p := OnNet driver) (.Ok run.server) run.added₁ run.addServer) <|
+    .cons (.connect run.server run.mintedServer there at_ opened table context ranDial) <| .nil _, rfl, rfl, rfl, ?_⟩
+  intro change ob o s asked
+  have zero : s.started = 0 := by rw [asked.started]; show old.now.micros.val = 0; rw [began.now]; rfl
+  refine ⟨zero, ?_⟩
+  intro x g r all replay
+  obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₁⟩ := steps_cons all
+  obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
+  obtain ⟨_, _, rfl, ⟨c, isC, rfl⟩, all₃⟩ := steps_cons all₂
+  obtain rfl := steps_nil all₃
+  refine dialled replay zero asked.receiveLimit (ob.addresses isA.said) (ob.add isB.said) (ob.connect isC.said)
+    (ob.still (congrArg sends isA.said) ?_) (ob.still (congrArg sends isB.said) ?_) (ob.still (congrArg sends isC.said) ?_) named
+  · obtain ⟨_, _, _, device⟩ := isA.device; exact ⟨device.1, device.2.2⟩
+  · obtain ⟨_, _, _, device⟩ := isB.device; exact ⟨device.1, device.2.2⟩
+  · obtain ⟨_, _, _, device⟩ := isC.device; exact ⟨device.1, device.2.2⟩
+
+/-- The same on bare IP with the peer `dev`. -/
+theorem dial_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (answer : List U8 → List (Slice U8)) (dev : PeerState) (at_ : sockets.ListenEndpoint) (port : at_.port ≠ 0#u16)
+    (named : ∀ a, at_.address = some a → a = here) :
+    ∃ (initial middle : (PeerNet bareIp answer).State) (start : PublicNetStart _ initial) (h : sockets.TcpHandle)
+      (_ : h.tag ≠ 0#u64) (dial : PublicTrace _ initial middle), middle.dev = dev ∧
+      ∀ {change : Step → Step}, Obliges change → ∀ {o s}, MadeAsAsked o start s → s.medium = .Ip ∧ s.started = 0 ∧
+        ∀ {x g r}, StepsOf (changed change _) dial x → Replay o s x g r → ∃ d, Dialled g h at_ d := by
+  obtain ⟨initial, middle, start, h, minted, dial, at_dev, _, _, reads⟩ := dial_run_on (peer bareIp answer) dev none
+    (fun links ports now => (standard_bare_ip_interface_constructor (peer bareIp answer) dev false links ports now rfl).imp fun _ => And.left)
+    sources ports at_ port named
+  exact ⟨initial, middle, start, h, minted, dial, at_dev, fun ob _ _ asked => ⟨made_bare asked rfl rfl, reads ob asked⟩⟩
+
+/-- The peer that says nothing. -/
+abbrev silent : List U8 → List (Slice U8) := fun _ => []
+abbrev idle : PeerState := ⟨[], false, none⟩
+
+abbrev fromHere : sockets.ListenEndpoint := ⟨some here, 1024#u16⟩
+
+theorem fromHere_named : ∀ a, fromHere.address = some a → a = here := fun _ is => (Option.some.inj is).symm
+
+/-- A poll reads what the peer sent, and refuses no length. -/
+theorem peer_poll {caps : device.DeviceCapabilities} {answer : List U8 → List (Slice U8)}
+    {before next : (PeerNet caps answer).State} {t : time.Instant} {said : iface.PollResult}
+    {ran} {step : Step} (is : StepOf (p := PeerNet caps answer) (.poll (before := before) t said next ran) step) :
+    step.call = .poll t said ∧ step.read = before.dev.queue.map (·.val) ∧ step.refused = [] ∧
+      next.dev = ({ before.dev with queue := [] } : PeerState).tookAll answer step.wrote := by
+  obtain ⟨_, _, _, middle, reads, sends⟩ := is.device
+  obtain ⟨read, rfl⟩ := peer_read reads
+  obtain ⟨refused, after⟩ := peer_wrote sends
+  exact ⟨is.said, read, refused, after⟩
+
+end
+
+end StackAccept
