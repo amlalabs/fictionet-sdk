@@ -1,16 +1,18 @@
-import StackProofs.Top.Glue.PollEntryIpTaken
 import IpLayer.Lemmas.Runs
+import IpLayer.Top.Form.Taken
 
 /-! What a step with an address only taken in does to the reassemblies: what every step of
 the RFC host does. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
+open fictionet_core fictionet_layer_ip
+open IpLayerWire IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open Machines Machines.Calls
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace IpLayerTop
 
 variable {wide cfg : HostConfig} {ch : Whole.Choices}
 
@@ -113,4 +115,4 @@ theorem takenStep_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r :
 #print axioms takenStep_overdue
 #print axioms takenStep_keeps_entry
 
-end StackGlue.Poll
+end IpLayerTop

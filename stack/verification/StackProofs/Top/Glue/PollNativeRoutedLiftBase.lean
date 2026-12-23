@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.PollIpv6StaticCacheObligations
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
 import StackProofs.Top.Glue.PollEntryIpTimeoutRuns
 import StackProofs.Top.Glue.PollEntryIpEndOwes4
-import IpLayer.Top.Form.Rfc
+import IpLayer.Top.Runs.EndOwes4
 
 /-! Base routed-Redirect invariant lift on `IpNativeRoutedInv`:
 1. `ConfiguredPaths` counterparts for static-route path isolation, Redirect
@@ -169,24 +169,6 @@ theorem _root_.IpLayerTop.IpEvolvedState.hostConfig_of_now {c₀ : Config} {st :
     ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = ({ st with q := q } : IpEvolvedState).hostConfig c₀ := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts Whole.Hosts.now
   rw [six, loopback, timeout, gateway]
-
-/-- The end of an IPv4 reassembly, about an address taken in or not. -/
-def _root_.IpLayerTop.IpEvolvedEv.endsReasm4 : IpEvolvedEv → Bool
-  | .configuredExpire4 .. => true
-  | .normal ev | .routed ev .. | .routedWrap4 ev .. | .routedWrap6 ev .. | .configuredReconfig6 ev ..
-  | .taken ev .. => IpLayerTop.endsReasm4 ev
-  | _ => false
-
-/-- Both conditions of the routed rule hold for an event that ends no IPv4 reassembly. -/
-theorem _root_.IpLayerTop.IpEvolvedEv.noEnd4 {c₀ : Config} {st : IpEvolvedState} {ev : IpEvolvedEv} (other : ev.endsReasm4 = false) :
-    ev.byTimeout4 = false ∧ ev.EndNamed c₀ st := by
-  cases ev with
-  | configuredExpire4 => cases other
-  | taken ev =>
-    refine ⟨rfl, st.namesEnd4_of_other (fun now k owe is => ?_) _ _ _⟩
-    subst is; cases other
-  | normal | routed | routedWrap4 | routedWrap6 | configuredReconfig6 => exact ⟨other, trivial⟩
-  | commit | setting | configuredOut | configuredOutUnsent => exact ⟨rfl, trivial⟩
 
 /-- An event that shows something above is no end of an IPv4 reassembly. -/
 theorem _root_.IpLayerTop.IpEvolvedEv.endsReasm4_of_above {c₀ : Config} {ev : IpEvolvedEv} {shown : Whole.FromTransport}

@@ -78,23 +78,4 @@ theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmem
 
-/-- A list that is not empty has an entry that is due first. -/
-theorem min_deadline_entry (due : Key × Reassembly → Nat) :
-    ∀ (l : List (Key × Reassembly)), l ≠ [] →
-      ∃ e ∈ l, ∀ x ∈ l, due e ≤ due x
-  | [], h => absurd rfl h
-  | [a], _ => ⟨a, by simp, fun x hx => by simp at hx; subst hx; exact le_refl _⟩
-  | a :: b :: rest, _ => by
-    obtain ⟨m, hm, hmin⟩ := min_deadline_entry due (b :: rest) (by simp)
-    by_cases hle : due a ≤ due m
-    · refine ⟨a, by simp, fun x hx => ?_⟩
-      rcases List.mem_cons.mp hx with rfl | hx'
-      · exact le_refl _
-      · exact le_trans hle (hmin x hx')
-    · refine ⟨m, List.mem_cons_of_mem _ hm, fun x hx => ?_⟩
-      rcases List.mem_cons.mp hx with rfl | hx'
-      · omega
-      · exact hmin x hx'
-
-
 end StackGlue.Poll

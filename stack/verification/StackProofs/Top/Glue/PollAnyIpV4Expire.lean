@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
 import StackProofs.Top.Glue.PollAnyIpNextHop4
 import StackProofs.Top.Glue.PollNativeTimeExceeded4
-import StackProofs.Top.Glue.PollNativeRoutedEndOwes4
+import IpLayer.Top.Runs.EndOwes4
 import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
 import StackProofs.Effect.CutEnds
 

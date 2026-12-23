@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollAnyIpSender4Native
-import StackProofs.Top.Glue.PollEntryIpTakenRuns
+import IpLayer.Top.Runs.TakenStep
 import StackProofs.Top.Glue.PollEntryIpNativeCapPrepared
 
 /-! The event of a send, or of its refusal, under a static route, with `any_ip` on or off: the one

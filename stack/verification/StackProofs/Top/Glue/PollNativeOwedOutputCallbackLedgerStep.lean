@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeOwedOutputCallbackLedger
-import StackProofs.Top.Glue.PollEntryIpTakenRuns
+import IpLayer.Top.Runs.TakenStep
 
 /-! One event sends only the head of the owed queue, and what stays owed is
 what was owed or is made by this event. -/

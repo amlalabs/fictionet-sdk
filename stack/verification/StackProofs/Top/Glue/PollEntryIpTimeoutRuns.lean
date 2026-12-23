@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpTakenRuns
+import IpLayer.Top.Runs.TakenStep
 import StackProofs.Top.Glue.PollEntryIpTaken
 
 /-! Where an open reassembly comes from, whatever its timeout: after a step of the RFC host
