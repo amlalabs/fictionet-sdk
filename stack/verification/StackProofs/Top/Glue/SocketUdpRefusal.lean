@@ -66,7 +66,7 @@ theorem udp_refusal_taken_once
   obtain ⟨entries, back, read, note, view⟩ := socket_note_error_eq udp law { s with udp := u } row (udpRefusalError why)
   obtain ⟨rfl, ⟨entries', read', hit⟩, tag, named⟩ := at_
   obtain rfl := Library.ok_inj (read'.symm.trans read)
-  have written : pulled = _ := Library.ok_inj ((by simpa [UdpSetAfter, udpNoted, udpReportNotes, pulledReports] using noted :
+  have written : pulled = _ := Library.ok_inj ((by simpa [udpNoted, udpReportNotes, pulledReports] using noted.run :
     sockets.udp.UdpSockets.note_error udp { s with udp := u } (UScalar.cast .Usize h.row) (udpRefusalError why) =
       ok pulled).symm.trans note)
   have at_' : UdpRowNamed udp pulled h (UScalar.cast .Usize h.row) { entry with error := some (udpRefusalError why) } := by

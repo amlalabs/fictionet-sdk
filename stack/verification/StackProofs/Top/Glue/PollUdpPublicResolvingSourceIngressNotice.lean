@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressSocket
-import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingPublicIngressNotice
 
 /-! # The native lower-link notice loop on the public history
 

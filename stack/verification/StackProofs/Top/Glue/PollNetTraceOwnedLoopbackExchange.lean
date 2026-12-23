@@ -210,7 +210,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     rw [AddressOctets.u32_from_to]
     decide
   obtain ⟨_, _, _, aRow, bRow, m₀, met₀, pay₀, _, bindA', bindB', send', rowsQ, _, _, view₀, loc₀, remote₀, _, _, _, _, _,
-    emptyA, _, _, _, lookupA, lookupB, wildA, wildB, outbound, len₀, idle, count, remoteA, spaceB⟩ :=
+    emptyA, _, _, _, lookupA, lookupB, wildA, wildB, outbound, _, idle, count, remoteA, spaceB⟩ :=
     standard_owned_udp_pair_send start pair portA portB nonzeroA nonzeroB distinctPorts bareIpLoopbackOctets destination
       data nonempty fits
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindA.symm.trans bindA'))).2
@@ -220,15 +220,11 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   have bootOff : facade.has_aux_flag queued.config_gen = ok false := by
     rw [idle.generation]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
-  have length₀ : m₀.len.val ≤ 1472 := by
-    rw [len₀]
-    change data.length ≤ 1472
-    omega
   obtain ⟨_, rowA', rowB', _, sync', rows', _, _, _, keptQ, _, _, _, rxB, _, _, _, frameA, frameB, native, _, _, reports,
     syncedCount, syncedTcp⟩ :=
-    bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m₀ met₀ pay₀ source limits rowsQ idle.udpError
+    bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m₀ met₀ pay₀ source limits rowsQ
       idle.tcpDeferred idle.udpDeferred bootOff wildA wildB (by assumption) view₀ portA 0#u8 none .Want
-      outbound loc₀ bareIpLoopbackOctets remote₀ length₀
+      outbound loc₀ bareIpLoopbackOctets remote₀
   obtain rfl := Library.ok_inj (sync.symm.trans sync')
   obtain ⟨rfl, rfl⟩ : rowA = rowA' ∧ rowB = rowB' := by simpa using rows.symm.trans rows'
   have noError : synced.udp.udp.send_error = none := (congrArg Udp.send_error native).trans idle.udpError

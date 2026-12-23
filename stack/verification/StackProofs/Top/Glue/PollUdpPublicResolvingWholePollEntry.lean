@@ -66,10 +66,10 @@ theorem public_resolving_poll_entered
       simp only [marked, ↓reduceIte] at routes
       exact configured advance marked routes timedLower timedValid timedReady
   obtain ⟨cfgTarget, le, lhe, ie, ihe, cfgLower, noFrame, noUnit⟩ := reached.lower
-  obtain ⟨first, firstReports, call⟩ :=
+  obtain ⟨first, call⟩ :=
     FirstSocketSync.resolving (before := clockedSockets start.sockets timed.stack.last_now)
-      storage addresses layerFacts.send_facts reached.sources stage.sockets sync
-  obtain ⟨firstFollows, atFirst⟩ := call.followedBy stage.sockets
+      storage addresses reached.sources stage.sockets sync
+  obtain ⟨firstFollows, atFirst⟩ := call.followedBy
   have medium : input.isIp = isIpMediumBool cfg.stack.link.medium := by rw [reached.medium, stack]; exact selected
   obtain ⟨entry, reports, frames, le', lhe', ie', ihe', path, trace, flag, device, quiet, lower', valid', ready'⟩ :=
     coldWildcardResolving_first_sync_to_egress storage entries addresses layerFacts hands ipMtu medium cfgLower
@@ -78,7 +78,7 @@ theorem public_resolving_poll_entered
   obtain ⟨added, lookupAdded, follows⟩ := firstFollows.trans follows
   have now : input.now = eff := by cases next <;> rfl
   refine ⟨{
-    eff, timed, cfg, synced, input, mid := input.state, first, entry, last := entry, firstReports
+    eff, timed, cfg, synced, input, mid := input.state, first, entry, last := entry
     entryReports := reports, added, lookupAdded, received := frames, target := cfgTarget
     linkLog := le ++ le', linkEvents := lhe ++ lhe', ipLog := ie ++ ie', ipEvents := ihe ++ ihe', tcpIdle := false
     calls := [], changed := false, swept := false, sent := [], endTarget := target, sentLinkLog := []

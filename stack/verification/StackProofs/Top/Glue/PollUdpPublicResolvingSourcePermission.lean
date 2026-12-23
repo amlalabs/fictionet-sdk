@@ -290,7 +290,7 @@ theorem PublicSourceState.permission {mem : memory.Memory UM U P Rows Addr} (sto
   have ports : publicUdpPortHistory (h ++ (udpPermitItems slot o out).map PublicUdpHistoryItem.layerEvent) =
       publicUdpPortHistory h ++ [.answer (some (.Bootstrap slot o), out)] := by
     rw [publicUdpPortHistory_append_layer, projectUdpHistory_append, ups_append, ← publicUdpPortHistory_eq]; rfl
-  refine ⟨{ q with res := { q.res with udp := udp' } }, rfl, runs, ?_, by rw [error.1, error.2]; exact st.notUnfit, ?_,
+  refine ⟨{ q with res := { q.res with udp := udp' } }, rfl, runs, ?_, ?_,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep (by simp),
     fun empty => st.lookupSound (error.1.symm.trans empty), ?_⟩
   · refine publicUdp_append_base_events (events := [.ordinary (.step e r)])

@@ -176,9 +176,9 @@ theorem bare_ip_loopback_owned_send_and_sync
     omega
   obtain ⟨synced, rowA, rowB, met', sync, syncedRows, source4, _, _, kept, _, _, rxA, rxB,
       txB, _, syncedView, frameA, frameB, native, auxFlag, genCall, reports, syncedCount, syncedTcp⟩ :=
-    bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m met pay source limits rows idle.udpError
+    bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m met pay source limits rows
       idle.tcpDeferred idle.udpDeferred bootOff wildA wildB emptySendB view portA 0#u8 none .Want
-      outbound loc bareIpLoopbackOctets remote length
+      outbound loc bareIpLoopbackOctets remote
   have readA : queued.udp.udp.rows.slice.val[(0#usize : Usize).val]? = some aRow := by rw [rows]; rfl
   have readB : queued.udp.udp.rows.slice.val[(1#usize : Usize).val]? = some bRow := by rw [rows]; rfl
   have missingPoll (out : Slice U8) :

@@ -116,7 +116,7 @@ theorem PublicSourceState.upper_refusal {mem : memory.Memory UM U P Rows Addr} {
     (show RetainedUdpEvent.step facts₀ c₀ q (.configured (.pull (.base (.ordinary .upperRefusal)))) q
       from ⟨rfl, step⟩)
   exact ⟨ran, publicUdpReading_append_layer (step := [.above (.refusal why)]) st.kept ⟨_, ran⟩ rfl rfl .nil .nil,
-    st.notUnfit, st.body.with_ups (handlePort_layer_quiet h (step := [.above (.refusal why)]) rfl), st.slotSound,
+    st.body.with_ups (handlePort_layer_quiet h (step := [.above (.refusal why)]) rfl), st.slotSound,
     st.lookupSound, st.checks⟩
 
 end Native

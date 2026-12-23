@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceSettings
 /-! # The law of `sync_sockets_slow`
 
 TCP gets the device MTU and may send again. UDP takes the interface's sources and
-sizes, and every datagram that cannot go any more is reported. -/
+sizes. Its datagrams stay queued: the pull at a socket's turn refuses one that cannot go. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -20,8 +20,8 @@ variable {p : PublicProfile}
 
 /-- TCP after the sync: the interface's device MTU, and what `unblocked` leaves. -/
 theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicModel p}
-    (tcp : PublicTcpReached p ss.tcp m) (mtu : s.cx.device_ip_mtu = m.base.mtu) {addrs' uPre uSized uDrained uChecked tMtu}
-    (steps : SyncSocketsSlowSteps p.tcp p.udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu) :
+    (tcp : PublicTcpReached p ss.tcp m) (mtu : s.cx.device_ip_mtu = m.base.mtu) {addrs' uChecked tMtu}
+    (steps : SyncSocketsSlowSteps p.tcp p.udp s ss ss' addrs' uChecked tMtu) :
     ∃ more, TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu ss'.tcp.host (m.tcpLog ++ more) (m.tcpEvents ++ []) := by
   unfold PublicTcpReached at tcp
@@ -49,7 +49,7 @@ theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicMo
 
 theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   intro before next run m at_
-  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨_, _, _, steps⟩ := sync_sockets_slow_factor run
   obtain ⟨_, live⟩ := at_.tcp.synced at_.lower.deviceMtu steps
   have nothing {a b c : p.State} (first : b.dev = a.dev) (second : c.dev = b.dev) (x y : List (PublicDeviceEvent p.D))
       (left : PublicNoDevice a b x) (right : PublicNoDevice b c y) : PublicNoDevice a c (x ++ y) :=
@@ -60,11 +60,12 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) live
   refine tcp.then (fun m₁ at₁ ⟨synced₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
-  obtain ⟨items, _, _, _, _, _, _, _, _, above, done, logged, shown⟩ := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
-  refine (at₁.udpStep (next := next.udp) synced₁ above (by simpa using done) logged ?_ ?_).then (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)
+  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown⟩ := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
+  refine (at₁.udpStep (next := next.udp) synced₁ (items := []) (fun _ no => nomatch no) done logged ?_ ?_).then
+      (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)
     (nothing (b := (before.withTcp next.tcp).withUdp next.udp) rfl rfl)
-  · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
-  · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at₁.udp.rooms
+  · exact (udpSyncSlow_aged p.storage.udpLayer run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
+  · exact (udpSyncSlow_aged p.storage.udpLayer run).rooms p.storage.udpEntries at₁.udp.rooms
   · refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
       .of_empty rfl rfl rfl rfl, at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, alone₁.trans alone₂, shown⟩
 

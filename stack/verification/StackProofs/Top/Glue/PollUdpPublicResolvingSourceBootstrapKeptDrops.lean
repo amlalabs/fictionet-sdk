@@ -2,12 +2,11 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEgressCheck
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupScan
 
-/-! # Datagrams that leave because they do not fit or their lookup failed
+/-! # Datagrams that leave because their lookup failed
 
-A size change, a failed lookup and the pull of an owed report each take at most one
-first datagram a scan, from any row, whoever queued it. `bootstrapUdpGone rows` are the
-records after the first datagrams of `rows` left, in that order. A datagram from 0.0.0.0
-leaves here only because it does not fit: it never has a lookup. -/
+A failed lookup and the pull of an owed report each take at most one first datagram, from any
+row, whoever queued it. `bootstrapUdpGone rows` are the records after the first datagrams of
+`rows` left, in that order. A datagram from 0.0.0.0 never leaves here: it has no lookup. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -73,39 +72,6 @@ theorem bootstrapUdp_refuse (storage : UdpStorageLaws mem) (table : BootstrapUdp
       exact bootstrapUdp_left table plain (new := { row with tx := tx', wait_v6 := .None }) taken.count read taken.rowAt
         taken.rowOther (by rw [taken.frame]) ⟨rfl, rfl, rfl, rfl⟩ (table.checks i row read) rfl view taken.view
         (udpMetas_settled_refl rest)
-
-/-- One look at the size limits. What it took is owed as a report of no row. -/
-theorem bootstrapUdp_drop_unfit (storage : UdpStorageLaws mem) (table : BootstrapUdpTable mem n u entries)
-    (plain : UdpTxPlain mem u) (run : Udp.drop_unfit mem u = ok u') :
-    ∃ gone : List Usize, BootstrapUdpTable mem n u' (bootstrapUdpGone gone entries) ∧ UdpTxPlain mem u' ∧
-      ((gone = [] ∧ u' = u) ∨ ∃ i limit, gone = [i] ∧ u'.send_error = some (.TooLarge limit) ∧
-        u'.send_error_at = UNFIT) := by
-  rcases udp_drop_unfit_case mem run with rfl | ⟨i, dropped, limit, refuse, rfl⟩
-  · exact ⟨[], table, plain, .inl ⟨rfl, rfl⟩⟩
-  · obtain ⟨table', plain'⟩ := bootstrapUdp_refuse storage table plain refuse
-    obtain ⟨table₂, plain₂⟩ := bootstrapUdp_same storage.rows table' plain'
-      (u' := { dropped with send_error := some (.TooLarge limit), send_error_at := UNFIT }) rfl rfl
-    exact ⟨[i], table₂, plain₂, .inr ⟨i, limit, rfl, rfl, rfl⟩⟩
-
-/-- New limits. While a report is owed no row is looked at. -/
-theorem bootstrapUdp_set_sizes (storage : UdpStorageLaws mem) (table : BootstrapUdpTable mem n u entries)
-    (plain : UdpTxPlain mem u) {size4 size6 : Usize} (run : Udp.set_sizes mem u size4 size6 = ok u') :
-    ∃ gone : List Usize, gone.length ≤ 1 ∧ BootstrapUdpTable mem n u' (bootstrapUdpGone gone entries) ∧
-      UdpTxPlain mem u' ∧ (u.send_error ≠ none → gone = []) := by
-  unfold Udp.set_sizes at run
-  obtain ⟨table₁, plain₁⟩ := bootstrapUdp_same storage.rows table plain
-    (u' := { u with size4_max := size4, size6_max := size6 }) rfl rfl
-  cases owed : u.send_error with
-  | none =>
-    simp only [owed, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at run
-    rw [← owed] at run
-    obtain ⟨gone, table', plain', case_⟩ := bootstrapUdp_drop_unfit storage table₁ plain₁ run
-    exact ⟨gone, by rcases case_ with ⟨rfl, _⟩ | ⟨_, _, rfl, _⟩ <;> simp, table', plain', fun no => (no rfl).elim⟩
-  | some _ =>
-    simp only [owed, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at run
-    rw [← owed] at run
-    obtain rfl := Library.ok_inj run
-    exact ⟨[], by simp, table₁, plain₁, fun _ => rfl⟩
 
 /-- One look for a first datagram whose lookup failed. It is never a record. -/
 theorem bootstrapUdp_queue_failed (storage : UdpStorageLaws mem) (table : BootstrapUdpTable mem n u entries)
@@ -175,25 +141,13 @@ whose report is then owed in its place. -/
 theorem bootstrapUdp_pull_owed (storage : UdpStorageLaws mem) (table : BootstrapUdpTable mem n u entries)
     (plain : UdpTxPlain mem u) {why : fictionet_interface_datagrams.SendRefusal} (owed : u.send_error = some why)
     {now : U64} {p : Answer} (run : udpPull mem u now = ok (p, u')) :
-    p = (if u.send_error_at = UNFIT then .Up (.Sent (.Refused .DoesNotFit))
-        else .Up (.IpResult (some u.send_error_at) (.Refused why))) ∧
+    p = .Up (.IpResult (some u.send_error_at) (.Refused why)) ∧
       ∃ gone : List Usize, gone.length ≤ 1 ∧ BootstrapUdpTable mem n u' (bootstrapUdpGone gone entries) ∧
-        UdpTxPlain mem u' ∧
-        (u.send_error_at ≠ UNFIT → ∀ i ∈ gone, ∀ t ∈ entries, t.occ.slot = i → t.pos ≠ 0) := by
+        UdpTxPlain mem u' ∧ ∀ i ∈ gone, ∀ t ∈ entries, t.occ.slot = i → t.pos ≠ 0 := by
   obtain ⟨table₁, plain₁⟩ := bootstrapUdp_same storage.rows table plain (u' := { u with send_error := none }) rfl rfl
-  by_cases unfit : u.send_error_at = UNFIT
-  · obtain ⟨rfl, mid, drop, _, failed, full⟩ := pull_unfit_exact mem owed unfit table.count run
-    refine ⟨by rw [ite_eq_left unfit], ?_⟩
-    obtain ⟨gone, table₂, plain₂, case_⟩ := bootstrapUdp_drop_unfit storage table₁ plain₁ drop
-    rcases case_ with ⟨rfl, rfl⟩ | ⟨i, limit, rfl, error, _⟩
-    · obtain ⟨gone, short, table', plain', _⟩ := bootstrapUdp_queue_failed storage table₂ plain₂ failed
-      exact ⟨gone, short, table', plain', fun no => (no unfit).elim⟩
-    · obtain rfl := full (by rw [error]; simp)
-      exact ⟨[i], by simp, table₂, plain₂, fun no => (no unfit).elim⟩
-  · have ran := (pull_ip_refusal_effect mem u now owed unfit).symm.trans run
-    obtain ⟨_, failed, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-    obtain ⟨gone, short, table', plain', never⟩ := bootstrapUdp_queue_failed storage table₁ plain₁ failed
-    exact ⟨by rw [ite_eq_right unfit], gone, short, table', plain', fun _ => never⟩
+  have ran := (pull_ip_refusal_effect mem u now owed).symm.trans run
+  obtain ⟨_, failed, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+  exact ⟨rfl, bootstrapUdp_queue_failed storage table₁ plain₁ failed⟩
 
 end StackGlue.Poll

@@ -31,16 +31,18 @@ inductive ColdWildcardPulledState (mem : memory.Memory UM U P Rows Addr)
       ColdWildcardPulledState mem cfg facts n occ wcLog u l h true
 
 /-- The observations are the native pull answers in order. The Boolean mark
-identifies the one answer carried separately from the ordinary model history. -/
-inductive ColdWildcardPullObservations (mem : memory.Memory UM U P Rows Addr) (now : U64) :
+identifies the one answer carried separately from the ordinary model history: the
+wildcard's refusal, which names its row and its destination. -/
+inductive ColdWildcardPullObservations (mem : memory.Memory UM U P Rows Addr)
+    (occ : ColdWildcardOccurrence) (now : U64) :
     UdpState → Bool → UdpState → Bool → List (layer.Pulled Ab × Bool) → Prop where
-  | done {u marked} : ColdWildcardPullObservations mem now u marked u marked []
+  | done {u marked} : ColdWildcardPullObservations mem occ now u marked u marked []
   | step {u mid out before after marked p rest}
       (run : (UdpTakes mem).pull u now = ok (p, mid))
       (mark : before = after ∨
-        (before = false ∧ after = true ∧ p = .Up (.Sent (.Refused .DoesNotFit))))
-      (tail : ColdWildcardPullObservations mem now mid after out marked rest) :
-      ColdWildcardPullObservations mem now u before out marked ((p, before != after) :: rest)
+        (before = false ∧ after = true ∧ p = .Up (.Unsent occ.slot .DoesNotFit occ.remote)))
+      (tail : ColdWildcardPullObservations mem occ now mid after out marked rest) :
+      ColdWildcardPullObservations mem occ now u before out marked ((p, before != after) :: rest)
 
 private theorem ColdWildcardPulledState.step
     {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
@@ -53,7 +55,7 @@ private theorem ColdWildcardPulledState.step
     ∃ el eh marked',
       ColdWildcardPulledState mem cfg facts n occ wcLog u' (l ++ el) (h ++ eh) marked' ∧
       (marked = marked' ∨
-        (marked = false ∧ marked' = true ∧ p = .Up (.Sent (.Refused .DoesNotFit)))) := by
+        (marked = false ∧ marked' = true ∧ p = .Up (.Unsent occ.slot .DoesNotFit occ.remote))) := by
   cases state with
   | queued state phaseReady idle =>
     cases coldWildcardAdmission_pull_no_send_error_of_run storage sendFacts state phaseReady idle run with
@@ -94,7 +96,7 @@ theorem ColdWildcardPulledState.follow
     (run : UdpPullRun mem now u u') :
     ∃ el eh marked' observations,
       ColdWildcardPulledState mem cfg facts n occ wcLog u' (l ++ el) (h ++ eh) marked' ∧
-      ColdWildcardPullObservations mem now u marked u' marked' observations := by
+      ColdWildcardPullObservations mem occ now u marked u' marked' observations := by
   induction run generalizing l h marked with
   | nil =>
     exact ⟨[], [], marked, [], by simpa using state, .done⟩
@@ -147,7 +149,7 @@ theorem ColdWildcardPulledState.follow_transports
     ∃ el eh marked' observations,
       ColdWildcardPulledState udp.fictionet_layer_udpmemoryMemoryInst cfg facts n occ wcLog
         after.udp.udp (l ++ el) (h ++ eh) marked' ∧
-      ColdWildcardPullObservations udp.fictionet_layer_udpmemoryMemoryInst now
+      ColdWildcardPullObservations udp.fictionet_layer_udpmemoryMemoryInst occ now
         before.udp.udp marked after.udp.udp marked' observations := by
   rcases socket_pull_transports_udp_run tcp udp run with ⟨_, keptUdp⟩ | ⟨_, drain⟩
   · rw [keptUdp]

@@ -431,7 +431,7 @@ theorem public_full_range_deferred_route_sequence_zero_udp_native_tx
   public_full_range_deferred_route_sequence_core tcpLaws udpLaws entries
     udpCountInvariant_zero_named (socket_set_new_fields sockNew).udpCount
     ifaceNew startTcp installed onDevice startUdp sockNew routeObligations
-    (fun _ _ _ facts _ => stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses facts) seq
+    (fun _ _ _ _ _ => stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses) seq
 
 /-- Full-range (`68..65535`) deferred-route sequence headline (exact-TX, zero
 named UDP sockets, zero UDP survivor premise, all three link media). -/
@@ -532,7 +532,7 @@ theorem public_full_range_consecutive_set_addressing_then_poll_zero_udp_native_t
     public_full_range_deferred_route_then_poll_core tcpLaws udpLaws entries
       udpCountInvariant_zero_named (socket_set_new_fields sockNew).udpCount
       ifaceNew startTcp installed onDevice startUdp sockNew routeObligations
-      (fun _ _ _ facts _ => stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses facts)
+      (fun _ _ _ facts _ => stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses)
       (PublicDeferredRouteSequence.of_consecutive_set_addressing staging) polled
   exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
     h1, h2, h3, h4, h5, bundle, cOut, fin, hDev, hLastObs, hPred, hRows, hReach, hLive, hHist⟩
@@ -582,7 +582,7 @@ theorem public_full_range_deferred_route_then_poll_zero_udp_exact_tx
     public_full_range_deferred_route_then_poll_core tcpLaws udpLaws entries
       udpCountInvariant_zero_named (socket_set_new_fields sockNew).udpCount
       ifaceNew startTcp installed onDevice startUdp sockNew routeObligations
-      (fun _ _ _ facts _ => stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses facts)
+      (fun _ _ _ facts _ => stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses)
       seq polled
   exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
     h1, h2, h3, h4, h5, bundle, cOut, fin, hDev,

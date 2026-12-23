@@ -217,14 +217,14 @@ theorem PublicSourceBody.with_owed {mem : memory.Memory UM U P Rows Addr} {c : C
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal)
     (settled : entries.map (·.settled) = entries) (turn chosen at_ : Usize)
-    (err : Option fictionet_interface_datagrams.SendRefusal) (atRow : err = none ∨ at_ ≠ UNFIT)
+    (err : Option fictionet_interface_datagrams.SendRefusal)
     {errors : List StackBoundary.SendRefusal} {sent : Nat} (bound : errors.length ≤ sent)
     (owed : errors = (err.map ipSendRefusalOf).toList) :
     PublicSourceBody mem c { s with turn := turn, chosen := chosen, send_error := err, send_error_at := at_ }
       { q with udp := { q.udp with host := { q.udp.host with sent := sent }, errors := errors } } ups n tagged
       entries lookups none :=
   { b with
-    config := { b.config with send_error := atRow }
+    config := b.config
     report := by cases err <;> exact owed
     sentBound := bound
     fifo := fun i sock inside read => let old := b.fifo i sock inside read; ⟨old.handle, old.rx, old.tx⟩

@@ -87,8 +87,7 @@ theorem publicSource_pull_reports_entry_ordinal
         fictionet_interface_datagrams.SendRefusal), ledger[j]? = some other → other.reportOwed = some owed' → id = j := by
   have slot := initial.body.report
   rw [owed] at slot
-  have notUnfit := initial.notUnfit.resolve_left (by rw [slot.1]; simp)
-  rw [pull_ip_refusal_effect mem before now slot.1 notUnfit] at pull
+  rw [pull_ip_refusal_effect mem before now slot.1] at pull
   obtain ⟨_, scan, ran⟩ := Library.bind_ok_inv pull
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   exact ⟨by rw [slot.2.1], scan, aligned.owed_id owed⟩

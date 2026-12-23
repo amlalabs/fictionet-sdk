@@ -199,7 +199,7 @@ theorem retainedUdpBundleRel_of_send_slice_refused
       tagPresent := fun e he => by
         obtain ⟨hi, sk, hSk⟩ := b0.tagPresent e he; exact ⟨hi, sk, (hRows e.1).trans hSk⟩,
       emptyReady := fun i sk hi hRi => b0.emptyReady i sk hi (hRows i ▸ hRi) }
-  exact ⟨⟨q0, tagged0, ⟨st0.run, st0.kept, by rw [hUdpEq]; exact st0.notUnfit, b', st0.slotSound⟩⟩, hStage⟩
+  exact ⟨⟨q0, tagged0, ⟨st0.run, st0.kept, b', st0.slotSound⟩⟩, hStage⟩
 
 /-- Transfer `ColdWildcardAdmissionRel` across any refused `UdpSockets.send_slice`. -/
 theorem coldWildcardAdmission_of_send_slice_refused
@@ -269,7 +269,7 @@ theorem coldWildcardAdmission_of_send_slice_refused
       tagPresent := fun e he => by
         obtain ⟨hi, sk, hSk⟩ := b0.tagPresent e he; exact ⟨hi, sk, (hRows e.1).trans hSk⟩,
       emptyReady := fun i sk hi hRi => b0.emptyReady i sk hi (hRows i ▸ hRi) }
-  exact ⟨⟨q0, tagged0, ⟨st0.run, st0.kept, by rw [hUdpEq]; exact st0.notUnfit, b', st0.slotSound⟩⟩, hStage⟩
+  exact ⟨⟨q0, tagged0, ⟨st0.run, st0.kept, b', st0.slotSound⟩⟩, hStage⟩
 
 end ColdWildcardRefusal
 

@@ -73,7 +73,11 @@ theorem RetainedUdpBundleState.host_call_shadow {mem : memory.Memory UM U P Rows
     RetainedUdpBundleState mem c₀ facts₀ n next
       (l ++ [.configured (.pull (.base (.ordinary (.step event reply))))])
       (h ++ [.above (.call (.inl request)), .up (.answer (.inl answer))])
-      { q with res := { q.res with udp := { after0 with sending := q.res.udp.sending } } } tagged := by
+      { q with res := { q.res with udp := { after0 with sending := q.res.udp.sending } } } tagged ∧
+    ({ q with res := { q.res with udp := { after0 with sending := q.res.udp.sending } } } : RunWithConfig).live = q.live ∧
+    Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) [.configured (.pull (.base (.ordinary (.step event reply))))]
+      { q with res := { q.res with udp := { after0 with sending := q.res.udp.sending } } } ∧
+    ∀ e ∈ [RetainedUdpEvent.configured (.pull (.base (.ordinary (.step event reply))))], e.Plain := by
   let after : Udp.Host.Run := { after0 with sending := q.res.udp.sending }
   have ordinary : Udp.Host.RunStep (Message := Msg) q.res.udp (.step event reply) after :=
     Udp.Host.runStep_step_iff.mpr
@@ -109,7 +113,8 @@ theorem RetainedUdpBundleState.host_call_shadow {mem : memory.Memory UM U P Rows
       cases after0; simp only [after] at *; simp only [Udp.Host.Run.mk.injEq, true_and, and_true]; exact sending0.symm
     rw [hEq, projectUdpHistory_append, ups_append]; exact effect.sim
   have body' := st.body.of_nonTxSim rows sim0' hSame hSendQ rfl hCfg
-  exact ⟨run', kept', body'.config.send_error, body', st.slotSound.ordinary step (fun _ hc => by cases hc)⟩
+  exact ⟨⟨run', kept', body', st.slotSound.ordinary step (fun _ hc => by cases hc)⟩, rfl,
+    RetainedUdpEvent.went_one ⟨rfl, step⟩ trivial⟩
 
 /-- `ToUdp.Query` on `RetainedUdpBundleState`. -/
 theorem RetainedUdpBundleState.query {mem : memory.Memory UM U P Rows Addr}
@@ -123,7 +128,8 @@ theorem RetainedUdpBundleState.query {mem : memory.Memory UM U P Rows Addr}
       Udp.call mem s now (.Query query) out = ok (x, next, out) ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
         (h ++ [.above (.call (.inl (.Query query, out))), .up (.answer (.inl (x, out)))]) q' tagged ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
   have lfLive := layerFactsOf_effective lf q.live
   obtain ⟨r0, hSame0, sim0⟩ := st.body.toEmptyTxSim rows
   obtain ⟨x, next0, native⟩ := query_sim mem st.body.config.cfg_ok sim0 now query out
@@ -142,7 +148,7 @@ theorem RetainedUdpBundleState.query {mem : memory.Memory UM U P Rows Addr}
   exact ⟨some (.Reply rAns), s, _, _, hCall,
     st.host_call_shadow rows effect (fun _ hc _ => by cases hc) lfLive.host.symm
       rfl rfl rfl rfl rfl rfl rfl hSame0 (SameSendQueues.refl rows s.rows)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- `ToUdp.Close` on `RetainedUdpBundleState`. -/
 theorem RetainedUdpBundleState.close {mem : memory.Memory UM U P Rows Addr}
@@ -155,7 +161,8 @@ theorem RetainedUdpBundleState.close {mem : memory.Memory UM U P Rows Addr}
       Udp.call mem s now (.Close hd) out = ok (x, next, out) ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
         (h ++ [.above (.call (.inl (.Close hd, out))), .up (.answer (.inl (x, out)))]) q' tagged ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
   obtain ⟨r0, hSame0, sim0⟩ := st.body.toEmptyTxSim rows
   obtain ⟨x, next0, native⟩ := close_sim mem rows sim0 now hd out
   obtain ⟨host, effect⟩ := native.after
@@ -176,7 +183,7 @@ theorem RetainedUdpBundleState.close {mem : memory.Memory UM U P Rows Addr}
       st.host_call_shadow rows (event := .close (handlePort (ups (projectUdpHistory h)) hd))
         (reply := .closed) (after0 := { q.res.udp with host, sending := [] }) effect
         (fun _ hc _ => by cases hc) trivial rfl rfl rfl rfl rfl rfl rfl hSame0
-        (SameSendQueues.refl rows s.rows) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        (SameSendQueues.refl rows s.rows) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   | some s2 =>
     obtain ⟨hLt, s1, h1, hEq⟩ := sameNonTx_some_any_right rows hSame0 acc0.row
     rw [acc1.row] at h1; obtain rfl := Library.ok_inj h1
@@ -208,7 +215,7 @@ theorem RetainedUdpBundleState.close {mem : memory.Memory UM U P Rows Addr}
         (reply := .closed) (after0 := { q.res.udp with host, sending := [] }) effect
         (fun _ hc _ => by cases hc) trivial rfl rfl rfl rfl rfl rfl rfl hSame'
         (SameSendQueues.write rows acc1.row acc1.row_mut rfl rfl)
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 private theorem socket_receive_sameNonTx {mem : memory.Memory UM U P Rows Addr}
     {s1 s2 s2' : Socket U P} {hd : Usize} {out out' : Slice U8}
@@ -275,7 +282,8 @@ theorem RetainedUdpBundleState.receive {mem : memory.Memory UM U P Rows Addr}
       Udp.call mem s now (.Receive hd) out = ok (x, next, out') ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
         (h ++ [.above (.call (.inl (.Receive hd, out))), .up (.answer (.inl (x, out')))]) q' tagged ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
   obtain ⟨r0, hSame0, sim0⟩ := st.body.toEmptyTxSim rows
   obtain ⟨x, next0, out', native⟩ := receive_sim mem rows sim0 now hd out
   obtain ⟨reply, host, effect, _⟩ := native.after
@@ -296,7 +304,7 @@ theorem RetainedUdpBundleState.receive {mem : memory.Memory UM U P Rows Addr}
       st.host_call_shadow rows (event := .receive (handlePort (ups (projectUdpHistory h)) hd) (some out.length))
         (reply := reply) (after0 := { q.res.udp with host, sending := [] }) effect
         (fun _ hc _ => by cases hc) trivial rfl rfl rfl rfl rfl rfl rfl hSame0
-        (SameSendQueues.refl rows s.rows) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        (SameSendQueues.refl rows s.rows) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   | some s2 =>
     obtain ⟨hLt, s1, h1, hEq⟩ := sameNonTx_some_any_right rows hSame0 acc0.row
     rw [acc1.row] at h1; obtain rfl := Library.ok_inj h1
@@ -327,7 +335,7 @@ theorem RetainedUdpBundleState.receive {mem : memory.Memory UM U P Rows Addr}
         (reply := reply) (after0 := { q.res.udp with host, sending := [] }) effect
         (fun _ hc _ => by cases hc) trivial rfl rfl rfl rfl rfl rfl rfl hSame'
         (SameSendQueues.write rows acc1.row acc1.row_mut hTxEq hW6Eq)
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- `ToUdp.EndBootstrap` on `RetainedUdpBundleState`. -/
 theorem RetainedUdpBundleState.end_bootstrap {mem : memory.Memory UM U P Rows Addr}
@@ -340,7 +348,8 @@ theorem RetainedUdpBundleState.end_bootstrap {mem : memory.Memory UM U P Rows Ad
       Udp.call mem s now (.EndBootstrap hd) out = ok (x, next, out) ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
         (h ++ [.above (.call (.inl (.EndBootstrap hd, out))), .up (.answer (.inl (x, out)))]) q' tagged ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
   obtain ⟨r0, hSame0, sim0⟩ := st.body.toEmptyTxSim rows
   obtain ⟨x, next0, native⟩ := end_sim mem rows sim0 now hd out
   obtain ⟨host, effect, _⟩ := native.after
@@ -361,7 +370,7 @@ theorem RetainedUdpBundleState.end_bootstrap {mem : memory.Memory UM U P Rows Ad
       st.host_call_shadow rows (event := .endBootstrap (handlePort (ups (projectUdpHistory h)) hd))
         (reply := .bootstrap .ended) (after0 := { q.res.udp with host, sending := [] }) effect
         (fun _ hc _ => by cases hc) trivial rfl rfl rfl rfl rfl rfl rfl hSame0
-        (SameSendQueues.refl rows s.rows) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        (SameSendQueues.refl rows s.rows) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   | some s2 =>
     obtain ⟨hLt, s1, h1, hEq⟩ := sameNonTx_some_any_right rows hSame0 acc0.row
     rw [acc1.row] at h1; obtain rfl := Library.ok_inj h1
@@ -395,7 +404,7 @@ theorem RetainedUdpBundleState.end_bootstrap {mem : memory.Memory UM U P Rows Ad
         (reply := .bootstrap .ended) (after0 := { q.res.udp with host, sending := [] }) effect
         (fun _ hc _ => by cases hc) trivial rfl rfl rfl rfl rfl rfl rfl hSame'
         (SameSendQueues.write rows acc1.row acc1.row_mut rfl rfl)
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 
 end RetainedOrdinaryCalls

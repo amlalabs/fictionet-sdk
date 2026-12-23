@@ -63,6 +63,8 @@ def Udp.report_taken
       ok (a, { self with too_big := o })
     | fictionet_interface_datagrams_with_ports.FromUdp.IpResult _ _ =>
       ok (a, self)
+    | fictionet_interface_datagrams_with_ports.FromUdp.Unsent _ _ _ =>
+      ok (a, self)
     | fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall _ _ =>
       ok (a, self)
     | fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap _ _ =>

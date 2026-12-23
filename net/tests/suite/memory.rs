@@ -60,12 +60,14 @@ impl<'a> Memory<'a> {
 
 type Queue = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
-/// One end of a bare-IP link in memory; `short` lends one octet fewer
-/// than asked, as a faulty device might.
+/// One end of a link in memory, bare IP unless a test sets another
+/// `medium`; `short` lends one octet fewer than asked, as a faulty device
+/// might.
 pub struct Link {
     rx: Queue,
     tx: Queue,
     frame: Vec<u8>,
+    pub medium: Medium,
     pub short: bool,
     pub sent: usize,
 }
@@ -92,7 +94,7 @@ impl Device for Link {
     }
     fn capabilities(&self) -> DeviceCapabilities {
         DeviceCapabilities {
-            medium: Medium::Ip,
+            medium: self.medium,
             max_transmission_unit: 1500,
             loopback: false,
         }
@@ -106,6 +108,7 @@ pub fn links() -> (Link, Link) {
         rx: ba.clone(),
         tx: ab.clone(),
         frame: Vec::new(),
+        medium: Medium::Ip,
         short: false,
         sent: 0,
     };
@@ -113,6 +116,7 @@ pub fn links() -> (Link, Link) {
         rx: ab,
         tx: ba,
         frame: Vec::new(),
+        medium: Medium::Ip,
         short: false,
         sent: 0,
     };

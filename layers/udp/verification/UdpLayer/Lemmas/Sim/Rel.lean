@@ -36,6 +36,7 @@ def upRel : Up' → Udp.Host.Up Msg → Prop
   | .record (.Icmp _ rp e), u => u = .result (.icmp (.passedUp (portOfRec rp) (icmpOf e)))
   | .record (.IpResult _ (.Refused f)), u => u = .result (.sendError (.passedUp (ipSendRefusalOf f)))
   | .record (.Sent (.Refused r)), u => u = .result (.send (.refused (udpSendRefusalOf r)))
+  | .record (.Unsent _ r _), u => u = .result (.send (.refused (udpSendRefusalOf r)))
   | .answer a, u => answerUp a u
   | _, _ => False
 

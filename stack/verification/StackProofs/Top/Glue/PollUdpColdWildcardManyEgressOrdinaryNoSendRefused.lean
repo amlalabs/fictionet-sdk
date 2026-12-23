@@ -111,7 +111,7 @@ theorem coldWildcardMany_unsent_ordinary_state {mem : memory.Memory UM U P Rows 
     ⟨rfl, view', refused.count, hAt, refused.other⟩
   obtain ⟨earlier', packet', behind', split', first', _, _, taken⟩ :=
     b.pop_ordinary lt hRow tx ordinary left (some why) s.chosen (q.res.udp.host.sent + 1)
-      [ipSendRefusalOf why] rfl (by simp) (Or.inr (ne_unfit lt)) (Or.inr settled)
+      [ipSendRefusalOf why] rfl (by simp) (Or.inr settled)
   obtain ⟨rfl, rfl, rfl⟩ := udp_first_at_row_unique (split'.symm.trans sel.split) first' sel.first
   rw [coldWildcardAfterDrops_ordinary behindHead] at taken
   have phases : ∀ t ∈ tracked.map (·.behindHead s.chosen),
@@ -146,8 +146,7 @@ theorem coldWildcardMany_unsent_ordinary_state {mem : memory.Memory UM U P Rows 
         [Sum.inl (Udp.Host.udpReading.below (downs (h ++ [.down (.request header.requested)])) (.never why))]
       rw [udpReading_below_eq])
     rfl .nil (.cons ((udpReading_down_iff (.request header.requested) (.send sent)).2 sel.request) .nil),
-    ?_, ?_, fun empty => by cases empty⟩
-  · rw [refused.frame]; exact Or.inr (ne_unfit lt)
+    ?_, fun empty => by cases empty⟩
   · rw [refused.frame]
     refine (taken.with_selection (turn := s'.turn) (List.forall₂_same.mpr fun t _ => .refl t) phases).with_ups
       fun i => ?_
@@ -170,9 +169,8 @@ theorem coldWildcardMany_pull_ordinary_refusal {mem : memory.Memory UM U P Rows 
     ColdWildcardOwedOrigin c₀ facts₀ l q (ipSendRefusalOf why) ∧
     ColdWildcardManyTableState mem c₀ facts₀ n s' (l ++ [coldWildcardDeliverEvent (ipSendRefusalOf why)])
       (h ++ pulled p) (coldWildcardDelivered q) tagged tracked none wcLog := by
-  have atRow : s.send_error_at ≠ UNFIT := st.notUnfit.resolve_left (by rw [owed]; simp)
   obtain ⟨answer, _, l₁, h₁, q₁, wcLog₁, taken, refill⟩ :=
-    st.body.pull_send_error (udpRowsOkOfLawful storage.rows) wcLog st.run st.kept atRow owed run
+    st.body.pull_send_error (udpRowsOkOfLawful storage.rows) wcLog st.run st.kept owed run
   cases taken with
   | ordinary _ origin =>
     cases refill with

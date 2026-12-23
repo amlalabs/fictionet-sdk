@@ -122,7 +122,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     have ordinary : tagged ++ (PublicUdpOrdinalPosition.source e).ordinaryEntry.toList = tagged := List.append_nil _
     rw [model, List.append_nil, ordinary]
     rw [← slot] at inside w
-    exact ⟨st.run, st.kept, by rw [w.fields]; exact st.notUnfit, st.body.append_entry inside w p pos phase entry,
+    exact ⟨st.run, st.kept, st.body.append_entry inside w p pos phase entry,
       fun free => st.slotSound (error.symm.trans free), fun free => st.lookupSound (error.symm.trans free),
       checks_pushed st.checks w⟩
   rcases (or_assoc.mpr checked : (s.check = .Unchecked ∨ s.check = .Held ∧ _) ∨ _) with current | from_
@@ -222,7 +222,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
           history.entries := List.append_nil _
       rw [model, entries]
       refine ⟨st.run.snoc step, st.kept.ready_send st.run step,
-        by rw [w.fields]; exact st.notUnfit, ?_,
+        ?_,
         fun free none_ x hx => ?_, fun free => st.lookupSound (error.symm.trans free), checks_pushed st.checks w⟩
       · rw [ports]
         exact st.body.append_ready inside w p sent rfl (entry.not_bootstrap (.inr (.inl rfl)))

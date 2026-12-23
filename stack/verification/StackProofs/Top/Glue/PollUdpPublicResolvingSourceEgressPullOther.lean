@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressPull
+import UdpLayer.Top.UnsendableDropped
 
 /-! # Native `pull` on a head from 0.0.0.0
 
@@ -17,10 +18,6 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsPo (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-theorem answerOf_dropped (notLocal : Bool) :
-    answerOf false notLocal = .Up (.Sent (.Refused (if notLocal then .SourceNotLocal else .DoesNotFit))) := by
-  cases notLocal <;> rfl
 
 /-- The first entry of the row, one of the history's, left by a native refusal. -/
 theorem PublicSourceState.head_dropped {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
@@ -41,12 +38,12 @@ theorem PublicSourceState.head_dropped {mem : memory.Memory UM U P Rows Addr} (s
   have w : UdpSendRowWritten mem s mid i sock { sock with tx := tx', wait_v6 := .None } :=
     ⟨taken.frame, taken.count, read, taken.rowAt, taken.rowOther, rfl, rfl, rfl, rfl, rfl⟩
   have st2 := st.moved (st.body.entry_left inside top w rfl view taken.view) (by rw [taken.frame])
-    (by rw [taken.frame]) (fun _ _ => set_none_failed)
+    (fun _ _ => set_none_failed)
     (st.checks.written w (show UdpRowChecksTrue _ sock from st.checks _ _ read))
   have config := st2.body.config
   obtain ⟨sock', es', met', w', wait, checks, view', checked⟩ := udp_row_rechecked (Lawful.of_chain storage.metas) laws
     config.source4 config.source6 config.addresses taken.rowAt taken.view recheck
-  exact st2.moved (st2.body.row_rechecked inside w' wait taken.view view' checked) rfl rfl (fun _ _ h => h)
+  exact st2.moved (st2.body.row_rechecked inside w' wait taken.view view' checked) rfl (fun _ _ h => h)
     (st2.checks.written w' (checks (st.checks _ _ read).1))
 
 /-- The row native code chose, its first entry `e`, and the two things it can do. -/
@@ -63,7 +60,7 @@ private theorem other_head {mem : memory.Memory UM U P Rows Addr}
         sock.tx (m :: rest) met pay ∧
       e.Match pay.val m ∧ (∃ check, PublicSourceWire e.settled check pay.val m) ∧ Udp.first mem s1 e.slot = ok (some m) ∧
       ((p = .Nothing ∧ u' = s1) ∨ (unspecified_source mem m s1.bootstrap = ok false → Udp.sendable mem s1 m = ok false) ∧
-        UnsendableRun mem s1 e.slot now p u') := by
+        Udp.unsendable mem s1 e.slot now = ok (p, u')) := by
   have b := st1.body
   have member : e.settled ∈ entries.map (·.settled) := List.mem_map_of_mem queued
   obtain ⟨inside, sock, read, live⟩ := select.chosen _ rfl
@@ -95,7 +92,7 @@ theorem PublicSourceState.pull_bootstrap {mem : memory.Memory UM U P Rows Addr} 
     (queued : .bootstrap t ∈ entries) (head : t.pos = 0) (select : UdpSelectRun mem n u now s1 (some t.occ.slot))
     (run : udpPull mem u now = ok (p, u')) :
     (p = .Nothing ∧ PublicSourceState mem c₀ facts₀ n u' l h q tagged (entries.map (·.settled)) lookups none) ∨
-    ∃ fits : Bool, p = .Up (.Sent (.Refused (if fits then .SourceNotLocal else .DoesNotFit))) ∧
+    ∃ fits : Bool, p = .Up (.Unsent t.occ.slot (if fits then .SourceNotLocal else .DoesNotFit) (.V4 t.occ.remote)) ∧
       (∀ len : Usize, len.val = t.occ.payload.length →
         fits_family (.V4 t.occ.remote) len u.size4_max u.size6_max = ok fits) ∧
       PublicSourceState mem c₀ facts₀ n u' l h q tagged
@@ -117,18 +114,14 @@ theorem PublicSourceState.pull_bootstrap {mem : memory.Memory UM U P Rows Addr} 
     rw [entry.entryEq]
     rcases entry.checkOf with check | check <;> simp [check, acquiring]
   obtain ⟨fits, size, _⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
-  have verdict : Verdict mem s1 t.occ.slot false false fits :=
+  have verdict : Verdict mem s1 t.occ.slot m false false fits :=
     .unspecified ((first_copy_ok mem _ _ _).mpr first) unspecified size
-  refine .inr ⟨fits, ?_⟩
-  cases ran with
-  | deferred other _ => cases (udpVerdict_unique verdict other).2.1
-  | checked other drop recheck =>
-    obtain ⟨rfl, _, rfl⟩ := udpVerdict_unique verdict other
-    cases drop with
-    | dropped refuse =>
-      refine ⟨answerOf_dropped _, fun len lenEq => ?_, st1.head_dropped storage inside top read view refuse recheck⟩
-      rw [show u.size4_max = s1.size4_max by rw [select.frame], show u.size6_max = s1.size6_max by rw [select.frame],
-        ← entry.remoteEq, show len = m.len from UScalar.eq_of_val_eq (lenEq.trans wire.lenEq.symm)]
-      exact size
+  obtain ⟨answer, mid, rows', refuse, recheck, rfl⟩ :=
+    udp_unsendable_dropped verdict ran
+  refine .inr ⟨fits, by rw [answer, ← entry.remoteEq]; rfl, fun len lenEq => ?_,
+    st1.head_dropped storage inside top read view refuse recheck⟩
+  rw [show u.size4_max = s1.size4_max by rw [select.frame], show u.size6_max = s1.size6_max by rw [select.frame],
+    ← entry.remoteEq, show len = m.len from UScalar.eq_of_val_eq (lenEq.trans wire.lenEq.symm)]
+  exact size
 
 end StackGlue.Poll

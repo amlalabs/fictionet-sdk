@@ -30,7 +30,7 @@ theorem ColdWildcardManyOwingState.toTable {mem : memory.Memory UM U P Rows Addr
     (st : ColdWildcardManyOwingState mem c₀ facts₀ n u l h q tagged tracked none)
     (wcLog : List ColdWildcardEvent) :
     ColdWildcardManyTableState mem c₀ facts₀ n u l h q tagged tracked none wcLog := by
-  refine ⟨st.run, st.kept, st.notUnfit, st.body, ?_⟩
+  refine ⟨st.run, st.kept, st.body, ?_⟩
   cases free : u.send_error with
   | none => exact st.slotSound free
   | some r =>
@@ -92,7 +92,7 @@ theorem ColdWildcardManyOwingState.failed_v6 {mem : memory.Memory UM U P Rows Ad
       | none => exact (free slot).elim
       | some _ => simp [Udp.queue_failed_v6, core.option.Option.is_some]
     obtain rfl := Library.ok_inj (stays.symm.trans scan)
-    exact .marked (.inl free) rfl all ⟨ran, kept, st.notUnfit, body, fun empty => (free empty).elim⟩
+    exact .marked (.inl free) rfl all ⟨ran, kept, body, fun empty => (free empty).elim⟩
   obtain rfl : refusal = none := by
     cases refusal with
     | none => rfl
@@ -121,7 +121,7 @@ theorem ColdWildcardManyOwingState.failed_v6 {mem : memory.Memory UM U P Rows Ad
     exact .marked (.inr fun i sock read waits =>
         let ⟨nonempty, failed⟩ := waits_marked read waits
         clean i _ (inTable read) (all.fwd read) nonempty failed)
-      rfl all ⟨ran, kept, .inl free, body, fun _ => body.slotSound clean⟩
+      rfl all ⟨ran, kept, body, fun _ => body.slotSound clean⟩
   | @queued i sockM popped inside readM failed nonempty refuse =>
     obtain ⟨sock, read, rfl⟩ := all.back readM
     have waits : sock.wait_v6 = .Resolving token :=
@@ -137,7 +137,7 @@ theorem ColdWildcardManyOwingState.failed_v6 {mem : memory.Memory UM U P Rows Ad
       cases head
     obtain ⟨earlierM, packetM, laterM, splitM, noEarlierM, status, sentM, popBody⟩ :=
       settled.pop_ordinary inside readM queue top taken (some .AddressUnreachable6) i
-        (q.res.udp.host.sent + 1) [.addressUnreachable6] rfl (by simp) (.inr (ne_unfit inside))
+        (q.res.udp.host.sent + 1) [.addressUnreachable6] rfl (by simp)
         (.inr fun t member => by
           obtain ⟨old, here, rfl⟩ := List.mem_map.mp member
           have phase := body.queuedPhase old here
@@ -196,7 +196,7 @@ theorem ColdWildcardManyOwingState.failed_v6 {mem : memory.Memory UM U P Rows Ad
       (fun j sk before readJ waitsJ => ?_) split head waiting
       (sentM.with_resolution packet.resolution) (fun t member slot => ?_) queue.view taken.view ?_
       (taken.count.trans all.count) taken.rowAt (fun j other => (taken.rowOther j other).trans (all.row j))
-      ⟨ran', kept', .inr (ne_unfit inside), popBody, fun empty => by cases empty⟩
+      ⟨ran', kept', popBody, fun empty => by cases empty⟩
     · obtain ⟨nonemptyJ, failedJ⟩ := waits_marked readJ waitsJ
       exact udp_queue_failed_v6_first body.count free scan (by simp) before (all.fwd readJ)
         nonemptyJ failedJ
@@ -227,13 +227,13 @@ theorem coldWildcardMany_failed_v6_of_run {mem : memory.Memory UM U P Rows Addr}
         (h ++ [.failed token.val]) tracked' refusal wcLog) := by
   obtain ⟨q, tagged, st⟩ := rel
   have outcome := ColdWildcardManyOwingState.failed_v6 law
-    ⟨st.run, st.kept, st.notUnfit, st.body, fun _ => st.slotSound⟩ run
+    ⟨st.run, st.kept, st.body, fun _ => st.slotSound⟩ run
   refine ⟨⟨q, tagged, st, outcome⟩, fun clean => ?_⟩
   cases outcome with
   | marked stays fields rows state =>
     rcases clean with rfl | clean
     · exact ⟨[], tracked, _, _, state.toTable wcLog⟩
-    · refine ⟨[], tracked, _, _, state.run, state.kept, state.notUnfit, state.body, ?_⟩
+    · refine ⟨[], tracked, _, _, state.run, state.kept, state.body, ?_⟩
       exact fun empty => state.body.slotSound (fun i sock inside read _ failed => by
         obtain ⟨old, here, rfl⟩ := rows.back read
         rcases markResolutionFailed_eq_failed.mp failed with before | waits

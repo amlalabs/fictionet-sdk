@@ -129,8 +129,7 @@ theorem coldWildcardResolving_send_ready_of_run {udp : sockets.UdpMemory UM UE U
       (history.base.events.ordinary ++ [nativeReadyTake facts₀ c₀ q packet]) (history.base.events.pulls ++ hs)
       (readyEnqueued q packet) (tagged ++ [(slot, packet)]) history.base.tracked history.lookups
       history.base.refusal := by
-    refine ⟨runs, given.history.kept st.kept runs, by rw [wrote.udpFrame]; exact st.notUnfit,
-      body.with_ups given.history.handles, fun free none_ p hp => ?_, fun free => st.lookupSound
+    refine ⟨runs, given.history.kept st.kept runs, body.with_ups given.history.handles, fun free none_ p hp => ?_, fun free => st.lookupSound
         (error.symm.trans free)⟩
     rcases List.mem_append.mp hp with old | new
     · exact st.slotSound (error.symm.trans free) none_ p old

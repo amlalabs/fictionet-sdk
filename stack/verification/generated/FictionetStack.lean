@@ -114,6 +114,7 @@ public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 public import FictionetStack.Groups.Stack_impl_last_now
 public import FictionetStack.Groups.tx_Stack_tcp_first
+public import FictionetStack.Groups.sockets_udp_UdpSockets_unsent_error
 public import FictionetStack.Groups.sockets_udp_UdpSockets_note_error
 public import FictionetStack.Groups.sockets_udp_error_of
 public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_once
@@ -151,7 +152,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_upper_SocketSet_unblocked_cold
 public import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
 public import FictionetStack.Groups.sockets_udp_payload_max
-public import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes_loop0
+public import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes
 public import FictionetStack.Groups.Stack_impl_sizes
 public import FictionetStack.Groups.Stack_impl_addresses
 public import FictionetStack.Groups.Stack_impl_sources

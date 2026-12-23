@@ -179,10 +179,10 @@ theorem stagedOuter_pull_phase
       obtain ⟨final, finalReach, finalRows, stFinal⟩ :=
         stagedOuter_sync_sockets_slow_atomic laws tcpRows phaseReach maintainedRows
           readyStackAfter readyMiddle contextMtu stMaint synced
-      obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
+      obtain ⟨_, _, _, error, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
       refine ⟨final, finalReach, finalRows, readyAfter, rfl, rfl, rfl,
         clock, turn, medium, due, syncReports.trans reports, syncTcp.trans tcpNotice,
-        syncUdp.trans udpNotice, fun quiet => ⟨empty, ?_⟩, stFinal⟩
+        syncUdp.trans udpNotice, fun quiet => ⟨error.trans (udpQuiet quiet).1, ?_⟩, stFinal⟩
       exact sync_preserves_waiting_false udpRows readyMiddle synced (udpQuiet quiet).2
 
 /-- Complete native `pollBeforeEgress` staged entry replay using ONLY

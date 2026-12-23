@@ -19,8 +19,7 @@ def ColdWildcardLedgerEntry.owed (entry : ColdWildcardLedgerEntry) :
   | _ => none
 
 /-- The ledger erases to the native tracker in order. A live refusal occupies
-the same single native report slot. Temporary size drains carry their own
-intermediate state until the native size answer is handed up. -/
+the same single native report slot. -/
 structure ColdWildcardLedgerAlignment (ledger : List ColdWildcardLedgerEntry)
     (tracked : List ColdWildcardTracked) (owed : Option (ColdWildcardOccurrence × SendRefusal)) :
     Prop where

@@ -119,7 +119,7 @@ theorem ColdWildcardManyResolvingState.failed_v6 {mem : memory.Memory UM U P Row
       | none => exact (free slot).elim
       | some _ => simp [Udp.queue_failed_v6, core.option.Option.is_some]
     obtain rfl := Library.ok_inj (stays.symm.trans scan)
-    exact .owed free rfl all ⟨ran, kept, st.notUnfit, bodyP.of_ready rows cleared' heads,
+    exact .owed free rfl all ⟨ran, kept, bodyP.of_ready rows cleared' heads,
       fun empty => (free empty).elim, fun empty => (free empty).elim⟩
   obtain rfl : refusal = none := by
     cases refusal with

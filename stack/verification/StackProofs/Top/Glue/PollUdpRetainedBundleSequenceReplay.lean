@@ -3,16 +3,14 @@ import StackProofs.Top.Glue.PollPublicBuilderRoutedApplication
 
 /-! Reached-clock sequence, deferred-call, and cold/warm routed application
 wiring for live retained UDP bundles (`RetainedUdpBundleRel`):
-1. Lifts `stagedUdpSyncBatchStep_of_retained` to arbitrary socket predicates
-   (`stagedUdpSyncBatchStepWhenSocket_of_retained_pred`) and constructs
+1. Constructs
    `RouteLifecycleBatchLaws` directly (`retainedUdpRouteLifecycleBatchLaws`,
    `retainedUdpRouteLifecycleBatchLaws_openTcp`) with zero `AllFrontsFitBelow`,
    zero `QueueSourcesCompatible`, and zero source-exclusion premise.
 2. Wires `RetainedUdpBundleRel` into `admitted_mixed_deferred_sequence_at_reached_clock`,
    `admitted_recorded_mixed_deferred_calls_at_reached_clock`, and
-   `admitted_recorded_mixed_deferred_calls_then_poll_at_reached_clock` with
-   unconditional poll admission (`fun _ _ => True`), eliminating
-   `MixedPollSyncAdmission` completely.
+   `admitted_recorded_mixed_deferred_calls_then_poll_at_reached_clock`, with no
+   premise on what is queued at a poll.
 3. Wires any `UdpBundlePack` over `RetainedUdpBundleRel` (and any constructor
    builder `RetainedUdpPackFromNew`) directly into
    `admitted_cold_recorded_routed_application` and
@@ -67,25 +65,8 @@ local notation "UdpMem" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- Unconditional `StagedUdpSyncBatchStepWhenSocket` over `RetainedUdpBundleRel`
-for any socket-set predicate `socketPred` (such as `UdpSocketTableInv`):
-needs only `StackUdpSourcesValid` and discharges all slow-sync locations with
-zero `AllFrontsFitBelow`, zero `QueueSourcesCompatible`, and zero source exclusion. -/
-theorem stagedUdpSyncBatchStepWhenSocket_of_retained_pred
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    (storage : UdpStorageLaws UdpMem)
-    (addresses : UdpAddressesLawful udp)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
-    (socketPred : Socks → Prop) :
-    StagedUdpSyncBatchStepWhenSocket (R := R) (MB := MB) tcp udp
-      (fun st ss => StackUdpSourcesValid st ∧ socketPred ss)
-      (RetainedUdpBundleRel UdpMem c₀ facts₀ n) := by
-  intro s ss ss' history hLower hSocket hCond hRel ran
-  exact stagedUdpSyncBatchStep_of_retained storage addresses hSendFacts hLower hSocket hCond.1 hRel ran
-
 /-- Direct `RouteLifecycleBatchLaws` constructor for `RetainedUdpBundleRel`,
-discharging `udpSyncBatch` unconditionally from `storage`, `addresses`, and
-`hSendFacts`. -/
+discharging `udpSyncBatch` unconditionally from `storage` and `addresses`. -/
 def retainedUdpRouteLifecycleBatchLaws
     {deviceMtu : U32} {allowTcp : Bool} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {socketPred : Socks → Prop}
@@ -103,8 +84,7 @@ def retainedUdpRouteLifecycleBatchLaws
     (fixedTcp : allowTcp = false → ∀ {state log history}, Rel₃ state log history → state.device_mtu = deviceMtu)
     (tcpSync : allowTcp = true → TcpSyncStep TcpMem (fun state history => ∃ log, Rel₃ state log history))
     (udpLaws : UdpStorageLaws UdpMem)
-    (udpAddresses : UdpAddressesLawful udp)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀) :
+    (udpAddresses : UdpAddressesLawful udp) :
     RouteLifecycleBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃
       (RetainedUdpBundleRel UdpMem c₀ facts₀ n) socketPred where
   event := acquireEvent
@@ -112,7 +92,7 @@ def retainedUdpRouteLifecycleBatchLaws
   ipConfigure := ipConfigure
   ipCommitReadback := ipCommitReadback
   linkLaws := linkLaws
-  udpSyncBatch := stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses hSendFacts socketPred
+  udpSyncBatch := stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses socketPred
   fixedTcp := fixedTcp
   tcpSync := tcpSync
 
@@ -134,17 +114,15 @@ def retainedUdpRouteLifecycleBatchLaws_openTcp
     (ipCommitReadback : ∀ {ip log history}, Rel₂ ip log history →
       IpNativeLiveBounds ip ∧ ∃ frames, IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp frames)
     (udpLaws : UdpStorageLaws UdpMem)
-    (udpAddresses : UdpAddressesLawful udp)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀) :
+    (udpAddresses : UdpAddressesLawful udp) :
     RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
       (RetainedUdpBundleRel UdpMem c₀ facts₀ n) (fun sk => UdpSocketTableInv udp sk.udp) :=
   retainedUdpRouteLifecycleBatchLaws acquireEvent ipAcquire ipConfigure ipCommitReadback linkLaws
-    (fun _ _ _ _ h => open_resolution_device_mtu h) (by simp) udpLaws udpAddresses hSendFacts
+    (fun _ _ _ _ h => open_resolution_device_mtu h) (by simp) udpLaws udpAddresses
 
-/-- Unconditional reached-clock replay of `PublicMixedDeferredSequence.WithPollAdmission`
-(with `pollAdmission := fun _ _ => True`, eliminating `MixedPollSyncAdmission`,
-`AllFrontsFitBelow`, and source exclusion) using `RetainedUdpBundleRel`. -/
+/-- Reached-clock replay of `PublicMixedDeferredSequence`, with no
+`AllFrontsFitBelow` and no source exclusion, using `RetainedUdpBundleRel`. -/
 theorem admitted_mixed_deferred_sequence_retained_at_reached_clock
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {bundleInitial initial : Layers} {deviceMtu : U32}
@@ -155,7 +133,6 @@ theorem admitted_mixed_deferred_sequence_retained_at_reached_clock
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ (RetainedUdpBundleRel UdpMem c₀ facts₀ n) al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (udpAddresses : UdpAddressesLawful udp)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     (tcpBufLw : PoolProofs.Lawful
@@ -199,7 +176,7 @@ theorem admitted_mixed_deferred_sequence_retained_at_reached_clock
       (AdmittedRouteLifecycleStagedLive bundle linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
       initial before.ifaceState before.sockets ctrl j)
     (installedBefore : InstalledRoutesFrom before.ifaceState applied)
-    (calls : PublicMixedDeferredSequence.WithPollAdmission driver tcp udp deviceMtu (fun _ _ => True) before after) :
+    (calls : PublicMixedDeferredSequence driver tcp udp deviceMtu before after) :
     ∃ ctrlOut final appliedAfter,
       PublicMixedDeferredObservations driver tcp udp before after ∧
       AppliedRoutesHistory (driver := driver) (tcp := tcp) (udp := udp) before applied after appliedAfter ∧
@@ -210,7 +187,7 @@ theorem admitted_mixed_deferred_sequence_retained_at_reached_clock
   admitted_mixed_deferred_sequence_at_reached_clock tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj
     tcpRingWf
     (retainedUdpRouteLifecycleBatchLaws acquireEvent ipAcquire ipConfigure ipCommitReadback linkLaws
-      (fun _ => fixedTcp) (by simp) udpLaws udpAddresses hSendFacts)
+      (fun _ => fixedTcp) (by simp) udpLaws udpAddresses)
     entries copyValid sizeBound ipHeaderBound linkMediumStable ipPayloadFits bareIpMtus ethCoherent
     stateInv installedBefore calls
 
@@ -226,7 +203,6 @@ theorem admitted_recorded_mixed_deferred_calls_retained_at_reached_clock
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ (RetainedUdpBundleRel UdpMem c₀ facts₀ n) al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (udpAddresses : UdpAddressesLawful udp)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     (tcpBufLw : PoolProofs.Lawful
@@ -281,13 +257,13 @@ theorem admitted_recorded_mixed_deferred_calls_retained_at_reached_clock
   admitted_recorded_mixed_deferred_calls_at_reached_clock tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj
     tcpRingWf
     (retainedUdpRouteLifecycleBatchLaws acquireEvent ipAcquire ipConfigure ipCommitReadback linkLaws
-      (fun _ => fixedTcp) (by simp) udpLaws udpAddresses hSendFacts)
+      (fun _ => fixedTcp) (by simp) udpLaws udpAddresses)
     entries copyValid sizeBound ipHeaderBound linkMediumStable ipPayloadFits bareIpMtus ethCoherent
     stateInv installedBefore calls
 
 /-- Reached-clock replay of `NativeMixedDeferredCalls` followed by a completed
 native closing poll over `RetainedUdpBundleRel`, discharging UDP slow-sync
-unconditionally (zero `MixedPollSyncAdmission`, zero `AllFrontsFitBelow`, zero
+unconditionally (zero `AllFrontsFitBelow`, zero
 source exclusion). -/
 theorem admitted_recorded_mixed_deferred_calls_then_poll_retained_at_reached_clock
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
@@ -299,7 +275,6 @@ theorem admitted_recorded_mixed_deferred_calls_then_poll_retained_at_reached_clo
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ (RetainedUdpBundleRel UdpMem c₀ facts₀ n) al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (udpAddresses : UdpAddressesLawful udp)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     (tcpBufLw : PoolProofs.Lawful
@@ -359,7 +334,7 @@ theorem admitted_recorded_mixed_deferred_calls_then_poll_retained_at_reached_clo
   admitted_recorded_mixed_deferred_calls_then_poll_at_reached_clock tcpRows udpLaws tcpEntriesLaw tcpBufLw
     tcpBufInj tcpRingWf
     (retainedUdpRouteLifecycleBatchLaws acquireEvent ipAcquire ipConfigure ipCommitReadback linkLaws
-      (fun _ => fixedTcp) (by simp) udpLaws udpAddresses hSendFacts)
+      (fun _ => fixedTcp) (by simp) udpLaws udpAddresses)
     entries copyValid sizeBound ipHeaderBound linkMediumStable ipPayloadFits bareIpMtus ethCoherent
     stateInv installedBefore calls returned
 
@@ -410,7 +385,6 @@ theorem admitted_cold_recorded_routed_application_retained
         ∃ bytes mc, (Ev.below (.Packet (.Ipv6 bytes mc)) : PollIpEv) ∈ h)
     (udpPack : UdpBundlePack UdpMem udpState RetainedUdpEvent)
     (hRel₄ : udpPack.Rel₄ = RetainedUdpBundleRel UdpMem c₀ facts₀ n)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (acquireEvent : Bool → IpEvent)
     (ipAcquire : IpAcquireStep
       (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
@@ -467,7 +441,7 @@ theorem admitted_cold_recorded_routed_application_retained
   admitted_cold_recorded_routed_application tcpLaws udpLaws tcpEntriesLaw tcpBufInj entries cold
     linkHands ipSpec ipStart ipBoundary v6FromBelow udpPack acquireEvent ipAcquire ipConfigure
     ipCommitReadback
-    (hRel₄.symm ▸ stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses hSendFacts
+    (hRel₄.symm ▸ stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
       (fun sk => UdpSocketTableInv udp sk.udp))
     copyValid ipPayload ipMtu startup startupShape first calls finalPoll
 
@@ -520,7 +494,6 @@ theorem admitted_warm_recorded_routed_application_retained
         ∃ bytes mc, (Ev.below (.Packet (.Ipv6 bytes mc)) : PollIpEv) ∈ h)
     (udpPack : UdpBundlePack UdpMem udpState RetainedUdpEvent)
     (hRel₄ : udpPack.Rel₄ = RetainedUdpBundleRel UdpMem c₀ facts₀ n)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (acquireEvent : Bool → IpEvent)
     (ipAcquire : IpAcquireStep
       (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
@@ -572,13 +545,12 @@ theorem admitted_warm_recorded_routed_application_retained
     ifaceNew startTcp installed onDevice startUdp sockNew
     linkHands ipSpec ipStart ipBoundary v6FromBelow udpPack acquireEvent ipAcquire ipConfigure
     ipCommitReadback
-    (hRel₄.symm ▸ stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses hSendFacts
+    (hRel₄.symm ▸ stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
       (fun sk => UdpSocketTableInv udp sk.udp))
     copyValid ipPayload ipMtu calls finalPoll
 
 end RetainedUdpBundleSequence
 
-#print axioms stagedUdpSyncBatchStepWhenSocket_of_retained_pred
 #print axioms retainedUdpRouteLifecycleBatchLaws
 #print axioms retainedUdpRouteLifecycleBatchLaws_openTcp
 #print axioms admitted_mixed_deferred_sequence_retained_at_reached_clock

@@ -1,12 +1,12 @@
-import StackProofs.Top.Glue.PollPublicMixedLifecycleStep
+import StackProofs.Top.Glue.PollPublicMixedLifecycleOutcome
+import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedSequence
 
 /-! # Interleaved mixed TCP + UDP + `configure` + `poll` lifecycle sequences
 
 Defines `PublicMixedLifecycleStep` and `PublicMixedLifecycleSequence`, unifying:
 - accepted and refused `InterfaceOf.configure` (`applied = true → EmptySixFitAddressing`),
-- native `InterfaceOf.poll` with step-local `MixedPollSyncAdmission`
-  (`zeroNamed`, `emptyTx`, `noSyncTriggered`, `retainedSourceCompatible`),
+- native `InterfaceOf.poll`, whatever is queued,
 - all 12 public TCP socket lifecycle operations (`add_tcp`, `listen`, `connect`,
   `set_options`, `send_inplace`, `consume`, `send_slice`, `recv_slice`, `close`,
   `abort`, `remove_tcp`, `release_tcp`), and
@@ -17,8 +17,7 @@ Defines `PublicMixedLifecycleStep` and `PublicMixedLifecycleSequence`, unifying:
 
 preserving `AdmittedEmptySixFitStagedLive`, `EmptySixFitContext`,
 `UdpSocketTableInv`, `RelatedByRows`, and `PollReach` across arbitrary
-interleaved sequences, followed by a final `InterfaceOf.poll` carrying the same
-step-local `MixedPollSyncAdmission` witness. -/
+interleaved sequences, followed by a final `InterfaceOf.poll`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip fictionet_layer_udp
@@ -59,7 +58,6 @@ inductive PublicMixedLifecycleStep
       (devEq : after.dev = before.dev) (sockEq : after.sockets = before.sockets) :
       PublicMixedLifecycleStep driver tcp udp deviceMtu before after
   | poll {before after : State} (timestamp : time.Instant) (answer : iface.PollResult)
-      (syncAdm : MixedPollSyncAdmission driver tcp udp before timestamp)
       (ran : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, after.toTuple)) :
       PublicMixedLifecycleStep driver tcp udp deviceMtu before after
@@ -339,18 +337,15 @@ theorem PublicMixedLifecycleStep.of_udp_take_error {deviceMtu : U32}
   exact .udp_facade_stutter rfl hU
     (fun inv => (udpSockets_take_error_preserves_tableInv entries inv hNz hTake).2.2) rfl rfl
 
-/-- Embed any `PublicTcpSixFitStep` into `PublicMixedLifecycleStep` whenever
-`before.sockets.udp.count = 0#usize` (using `MixedPollSyncAdmission.zeroNamed`
-for `poll` steps). -/
+/-- Embed any `PublicTcpSixFitStep` into `PublicMixedLifecycleStep`. -/
 theorem PublicMixedLifecycleStep.of_tcp_six_fit_step {deviceMtu : U32} {before after : State}
-    (hZero : before.sockets.udp.count = 0#usize)
     (step : PublicTcpSixFitStep driver tcp udp deviceMtu before after) :
     PublicMixedLifecycleStep driver tcp udp deviceMtu before after := by
   cases step with
   | configure addressing applied sixFit ran devEq sockEq =>
     exact .configure addressing applied sixFit ran devEq sockEq
   | poll timestamp answer ran =>
-    exact .poll timestamp answer (.zeroNamed hZero) ran
+    exact .poll timestamp answer ran
   | add_tcp res ran ifaceEq devEq =>
     exact .add_tcp res ran ifaceEq devEq
   | listen h ep res ts' ran ifaceEq devEq sockEq =>

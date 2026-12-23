@@ -63,8 +63,7 @@ theorem PublicSourceHistory.entry_appended {udp : sockets.UdpMemory UM UE U P Ro
       q tagged _
       history.lookups history.refusal
     rw [model, List.append_nil]
-    exact ⟨st.run, st.kept, by rw [w.fields]; exact st.notUnfit,
-      st.body.append_entry slotLt w p last phase entry, fun free => st.slotSound (error.symm.trans free),
+    exact ⟨st.run, st.kept, st.body.append_entry slotLt w p last phase entry, fun free => st.slotSound (error.symm.trans free),
       fun free => st.lookupSound (error.symm.trans free), checks_written st.checks w⟩
 
 /-- The history after an ordinary packet was pushed last on row `slot`. -/
@@ -104,7 +103,7 @@ theorem PublicSourceHistory.ready_appended {udp : sockets.UdpMemory UM UE U P Ro
       history.lookups history.refusal
     rw [model]
     refine ⟨st.run.snoc step, st.kept.ready_send st.run step,
-      by rw [w.fields]; exact st.notUnfit, by rw [ports]; exact st.body.append_ready slotLt w p sent rfl other,
+      by rw [ports]; exact st.body.append_ready slotLt w p sent rfl other,
       fun free none_ x hx => ?_, fun free => st.lookupSound (error.symm.trans free), checks_written st.checks w⟩
     rcases List.mem_append.mp hx with old | new
     · exact st.slotSound (error.symm.trans free) none_ x old

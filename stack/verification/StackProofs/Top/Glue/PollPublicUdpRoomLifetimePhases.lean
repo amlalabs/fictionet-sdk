@@ -87,7 +87,7 @@ theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : E
       obtain ⟨_, synced, run⟩ := Library.bind_ok_inv run
       simp only [ok.injEq, Prod.mk.injEq] at run
       obtain ⟨_, _, rfl⟩ := run
-      exact first.trans (udpSyncSlow_aged storage entriesLaw synced)
+      exact first.trans (udpSyncSlow_aged storage synced)
 
 variable {driver : device.Device D} {now : time.Instant}
 

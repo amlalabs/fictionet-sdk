@@ -63,7 +63,7 @@ theorem retained_selectedHead_lost_refusal_replay
     (hCheck : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m'.local = .Unchecked)
     (hSource : source_ok m'.local m'.remote cNew.s4 cNew.s6 = ok false)
     (hFits : fits_family m'.remote m'.len s.size4_max s.size6_max = ok true) :
-    (∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull)) ∧
+    (∃ sPull, udpPull mem s0 now = ok (.Up (.Unsent at_ .SourceNotLocal m'.remote), sPull)) ∧
     ∀ (q : Udp.Host.Run),
       RetainedSendAllowed (sendFactsOf cNew q.host.ports q.host.bootstrap ps.request) ps.taken
         (.refused .sourceNotLocal) := by
@@ -109,7 +109,7 @@ theorem retained_selectedHead_unfit_refusal_replay
     {q : Udp.Host.Run} {pre post : List Udp.Host.Taken}
     (hQueue : q.sending = pre ++ ps.taken :: post) :
     (udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-      ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull) ∧
+      ∃ sPull, udpPull mem s0 now = ok (.Up (.Unsent at_ .DoesNotFit m'.remote), sPull) ∧
         ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
           sPull = { sPop with rows := t' }) ∧
     Udp.Host.RunStep (Message := Msg) q
@@ -151,7 +151,7 @@ theorem retained_selectedHead_revoked_refusal_replay
     {q : Udp.Host.Run} {pre post : List Udp.Host.Taken}
     (hQueue : q.sending = pre ++ ps.taken :: post) :
     (udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-      ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
+      ∃ sPull, udpPull mem s0 now = ok (.Up (.Unsent at_ .SourceNotLocal m'.remote), sPull) ∧
         ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
           sPull = { sPop with rows := t' }) ∧
     Udp.Host.RunStep (Message := Msg) q
@@ -181,14 +181,14 @@ private theorem retained_selectedHead_refusal_resolution_step
       facts.sendFacts q.udp.host.ports q.udp.host.bootstrap ps.request)
     {why : fictionet_interface_datagrams_with_ports.SendRefusal} {reason : Udp.Host.SendRefusal}
     (refuse : ∀ {pre post}, q.udp.sending = pre ++ ps.taken :: post →
-      ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused why)), sPull) ∧
+      ∃ sPull, udpPull mem s0 now = ok (.Up (.Unsent at_ why m'.remote), sPull) ∧
         Udp.Host.RunStep (Message := Msg) q.udp
           (refuseEv (sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request)
             ps.request ps.taken.source ps.taken.ended reason)
           { q.udp with sending := pre ++ post }) :
     ∃ pre post sPull,
       tagged = pre ++ (at_, ps) :: post ∧ pendingAtRow at_ pre = [] ∧
-      udpPull mem s0 now = ok (.Up (.Sent (.Refused why)), sPull) ∧
+      udpPull mem s0 now = ok (.Up (.Unsent at_ why m'.remote), sPull) ∧
       (∀ j, pendingAtRow j (pre ++ post) =
         if j = at_ then (pendingAtRow j tagged).drop 1 else pendingAtRow j tagged) ∧
       let after : Udp.Host.RunWithResolution :=
@@ -233,7 +233,7 @@ theorem retained_selectedHead_unfit_resolution_replay
       facts.sendFacts q.udp.host.ports q.udp.host.bootstrap ps.request) :
     ∃ pre post sPull,
       tagged = pre ++ (at_, ps) :: post ∧ pendingAtRow at_ pre = [] ∧
-      udpPull mem s0 now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull) ∧
+      udpPull mem s0 now = ok (.Up (.Unsent at_ .DoesNotFit m'.remote), sPull) ∧
       (∀ j, pendingAtRow j (pre ++ post) =
         if j = at_ then (pendingAtRow j tagged).drop 1 else pendingAtRow j tagged) ∧
       let after : Udp.Host.RunWithResolution :=
@@ -267,7 +267,7 @@ theorem retained_selectedHead_revoked_resolution_replay
       facts.sendFacts q.udp.host.ports q.udp.host.bootstrap ps.request) :
     ∃ pre post sPull,
       tagged = pre ++ (at_, ps) :: post ∧ pendingAtRow at_ pre = [] ∧
-      udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
+      udpPull mem s0 now = ok (.Up (.Unsent at_ .SourceNotLocal m'.remote), sPull) ∧
       (∀ j, pendingAtRow j (pre ++ post) =
         if j = at_ then (pendingAtRow j tagged).drop 1 else pendingAtRow j tagged) ∧
       let after : Udp.Host.RunWithResolution :=

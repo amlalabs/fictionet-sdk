@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsUdpWork
+import UdpLayer.Top.PullIdle
+import UdpLayer.Top.UnsendableDropped
 
 /-! # One pull of UDP, from any table that reads back
 
@@ -99,7 +101,7 @@ theorem udp_pull_lowers (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaIn
       omega
     · omega
   | none =>
-    obtain ⟨p, next, pull⟩ := udp_pull_returns metas laws table (.inl owed) now
+    obtain ⟨p, next, pull⟩ := udp_pull_returns metas laws table now
     obtain ⟨s1, r, select⟩ := udp_select_run laws table.count now
     obtain ⟨turn, _⟩ := udp_select_keeps laws table.count select
     have table1 := udp_kept_reads laws table select.count select.frame select.rows
@@ -109,52 +111,35 @@ theorem udp_pull_lowers (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaIn
       unfold UdpPullFrame at frame
       rw [frame]; exact owed
     refine ⟨p, next, pull, ?_⟩
-    have quiet : ok ((layer.Pulled.Nothing : layer.Pulled Ab), s1) = ok (p, next) →
-        UdpPulledOnce mem n now u (pullAnswers p) next := by
-      intro equal
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj equal
-      exact ⟨table1, udp_select_work_le laws table owed select, .inr ⟨rfl, turn⟩⟩
-    change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-      mem u now = ok (p, next) at pull
-    unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at pull
-    simp only [owed] at pull
-    rw [select.run] at pull
-    simp only [Std.bind_ok, uncurry_apply_pair] at pull
-    cases r with
-    | none => exact quiet pull
-    | some i =>
-      obtain ⟨head, _, pull⟩ := Library.bind_ok_inv pull
-      cases head with
-      | none => exact quiet pull
-      | some m =>
-        obtain ⟨_, _, pull⟩ := Library.bind_ok_inv pull
-        obtain ⟨ready, _, pull⟩ := Library.bind_ok_inv pull
-        cases ready with
-        | true => exact quiet pull
-        | false =>
-          obtain ⟨inside, sock, read, queued⟩ := select.chosen i rfl
-          cases unsendable_to_run mem pull with
-          | deferred _ defer => exact deferral_keeps laws table select owed defer
-          | @checked held notLocal s2 t _ drop again =>
-            cases drop with
-            | kept =>
-              obtain ⟨rest, equal, fewer⟩ := rechecked_keeps metas laws table1 inside again
-              refine ⟨rest, Nat.le_trans ?_ (udp_select_work_le laws table owed select), .inr ⟨rfl, turn⟩⟩
-              unfold udpEgressWork
-              rw [equal]
-              exact Nat.add_le_add_left (fewer now) _
-            | dropped refuse =>
-              obtain ⟨rows', refused, after, fewer⟩ := udp_refuse_returns laws table1 inside read queued
-              obtain rfl := Library.ok_inj (refused.symm.trans refuse)
-              obtain ⟨rest, equal, _⟩ := rechecked_keeps metas laws after inside again
-              suffices less : udpEgressWork mem n now { s1 with rows := t } < udpEgressWork mem n now u from
-                ⟨rest, Nat.le_of_lt less, .inl less⟩
-              refine lex_lt ?_ (free_le mem n now _)
-              have zero : errs ({ s1 with rows := t } : UdpState) = 0 := by unfold errs; rw [none1]
-              have zero' : errs u = 0 := by unfold errs; rw [owed]
-              change 2 * burst mem n { s1 with rows := t } + errs ({ s1 with rows := t } : UdpState) < _
-              have equal' : burst mem n { s1 with rows := t } = burst mem n { s1 with rows := rows' } := equal
-              omega
+    have quiet : UdpPulledOnce mem n now u false s1 :=
+      ⟨table1, udp_select_work_le laws table owed select, .inr ⟨rfl, turn⟩⟩
+    obtain ⟨sel, turn', chose, left⟩ := udpPull_idle_cases (mem := mem) owed pull
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (select.run.symm.trans chose)
+    obtain ⟨rfl, rfl, _⟩ | ⟨i, m, rfl, first, _, verdict⟩ := left
+    · exact quiet
+    obtain ⟨inside, sock, read, queued⟩ := select.chosen i rfl
+    obtain ⟨rfl, _, _, _, defer⟩ | ⟨held, notLocal, s2, t, rfl, _, drop, again, rfl⟩ :=
+      udp_unsendable_head ((first_copy_ok mem _ _ _).mpr first) verdict
+    · exact deferral_keeps laws table select owed defer
+    cases drop with
+    | kept =>
+      obtain ⟨rest, equal, fewer⟩ := rechecked_keeps metas laws table1 inside again
+      refine ⟨rest, Nat.le_trans ?_ (udp_select_work_le laws table owed select), .inr ⟨rfl, turn⟩⟩
+      unfold udpEgressWork
+      rw [equal]
+      exact Nat.add_le_add_left (fewer now) _
+    | dropped refuse =>
+      obtain ⟨rows', refused, after, fewer⟩ := udp_refuse_returns laws table1 inside read queued
+      obtain rfl := Library.ok_inj (refused.symm.trans refuse)
+      obtain ⟨rest, equal, _⟩ := rechecked_keeps metas laws after inside again
+      suffices less : udpEgressWork mem n now { s1 with rows := t } < udpEgressWork mem n now u from
+        ⟨rest, Nat.le_of_lt less, .inl less⟩
+      refine lex_lt ?_ (free_le mem n now _)
+      have zero : errs ({ s1 with rows := t } : UdpState) = 0 := by unfold errs; rw [none1]
+      have zero' : errs u = 0 := by unfold errs; rw [owed]
+      change 2 * burst mem n { s1 with rows := t } + errs ({ s1 with rows := t } : UdpState) < _
+      have equal' : burst mem n { s1 with rows := t } = burst mem n { s1 with rows := rows' } := equal
+      omega
 
 /-- One pull of the socket set. -/
 theorem udp_pull_once_returns {UE : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}

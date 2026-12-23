@@ -123,8 +123,7 @@ private theorem bind_row_returns (storage : UdpStorageLaws mem) {host : Udp UM U
 /-- `bind_at` returns on any row, for any request. -/
 theorem udp_bind_at_returns (storage : UdpStorageLaws mem) {host : Udp UM U P Rows Addr} {count : Usize}
     (counts : layer.Rows.count rowsIn host.rows = ok count) (queues : SendsRead mem host.rows) {c : Cfg}
-    (config : SimConfig mem c host.source4 host.source6 host.size4_max host.size6_max host.addresses host.send_error
-      host.send_error_at) (at_ : Usize) (req : fictionet_interface_datagrams_with_ports.BindRequest) :
+    (config : SimConfig mem c host.source4 host.source6 host.size4_max host.size6_max host.addresses) (at_ : Usize) (req : fictionet_interface_datagrams_with_ports.BindRequest) :
     ∃ answer, Udp.bind_at mem host at_ req = ok answer := by
   obtain ⟨invalid, run, _⟩ :=
     bind_invalid_spec mem config.cfg_ok (s := host) config.source4 config.source6 config.addresses req

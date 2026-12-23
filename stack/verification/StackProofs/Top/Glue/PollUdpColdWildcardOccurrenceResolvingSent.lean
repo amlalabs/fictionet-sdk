@@ -95,8 +95,7 @@ theorem coldWildcardOccurrence_resolving_sent
       history.base.events.ordinary history.base.events.pulls (before ++ ⟨occ, 0, phase⟩ :: after) none
       (past.filterMap ColdWildcardOccurrenceAction.erase) := by
     rw [← eventEq, ← split, ← noOwed]
-    exact ⟨q, tagged, ordinaryState.run, ordinaryState.kept, ordinaryState.notUnfit,
-      ordinaryState.body, ordinaryState.slotSound free⟩
+    exact ⟨q, tagged, ordinaryState.run, ordinaryState.kept, ordinaryState.body, ordinaryState.slotSound free⟩
   have atChosen : pReady.chosen = occ.slot := by rw [afterStrip.frame]; exact head.selected
   have phaseFound := installed.body.queuedPhase ⟨occ, 0, phase⟩ (by rw [split]; simp)
   have originalLegal : coldWildcardFallbackOk occ.family set.udp.udp.source4 set.udp.udp.source6 = true := by

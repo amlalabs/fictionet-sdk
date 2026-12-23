@@ -383,7 +383,7 @@ theorem NativeUdpRoomCall.effect (storage : UdpStorageLaws (memOf udp)) (entries
   | poll timestamp answer ran => exact quiet (public_poll_udp_aged storage entriesLaw ran).steady
   | pollEgress timestamp answer ran => exact quiet (public_poll_egress_udp_aged storage entriesLaw ran).steady
   | pollIngress timestamp answer ran => exact quiet (public_poll_ingress_single_udp_aged storage entriesLaw ran).steady
-  | sync ran rest => exact quiet (public_sync_udp_aged storage entriesLaw ran).steady
+  | sync ran rest => exact quiet (public_sync_udp_aged storage ran).steady
   | maintenance timestamp ran rest =>
     obtain ⟨_, _, _, _, _, _, set⟩ := public_maintenance_iff.1 ran
     have same_ : after.sockets.udp = before.sockets.udp := by rw [set]

@@ -52,7 +52,7 @@ theorem ColdWildcardManyBody.owed_refill {mem : memory.Memory UM U P Rows Addr}
   cases readback.1 with
   | unchanged =>
     have noneFailed := readback.2 rfl
-    exact .empty noneFailed rfl ⟨ran, kept, .inl rfl, b, b.slotSound noneFailed⟩
+    exact .empty noneFailed rfl ⟨ran, kept, b, b.slotSound noneFailed⟩
   | @queued i sock popped inside hRow failed hLen refuse =>
     obtain ⟨m, es, met, pay, queue⟩ := b.head_queue inside hRow hLen
     obtain ⟨tx', taken⟩ := refuse_takes_head rows hRow queue.view refuse
@@ -68,8 +68,7 @@ theorem ColdWildcardManyBody.owed_refill {mem : memory.Memory UM U P Rows Addr}
         rw [untracked] at this; cases this
     obtain ⟨earlier, packet, later, split, noEarlier, status, sent, body⟩ :=
       b.pop_ordinary inside hRow queue untracked taken (some .AddressUnreachable6) i
-        (q.res.udp.host.sent + 1) [.addressUnreachable6] rfl (by simp) (.inr (ne_unfit inside))
-        (.inr phases)
+        (q.res.udp.host.sent + 1) [.addressUnreachable6] rfl (by simp) (.inr phases)
     rw [failed] at status
     obtain ⟨token, debt⟩ := status.failed_token
     rw [coldWildcardAfterDrops_behind behind] at body
@@ -95,9 +94,8 @@ theorem ColdWildcardManyBody.owed_refill {mem : memory.Memory UM U P Rows Addr}
     refine .lookupFailed ⟨i, m, none, .IpResult (some i) (.Refused .AddressUnreachable6)⟩ packet token
       earlier later inside (first (by simp)) ?_ rfl rfl behind split noEarlier debt
       ⟨sock, es, met, pay, hRow, queue.view, sent⟩ ?_
-      ⟨ran', kept', .inr (ne_unfit inside), body, fun h0 => by cases h0⟩
-    · exact ⟨⟨sock, tx', es, met, pay, hRow, taken.rowAt, .unresolved failed rfl rfl, queue.view, taken.view,
-        fun _ h => by cases h⟩, taken.rowOther, taken.count, hOcc.symm,
+      ⟨ran', kept', body, fun h0 => by cases h0⟩
+    · exact ⟨⟨sock, tx', es, met, pay, hRow, taken.rowAt, failed, queue.view, taken.view⟩, taken.rowOther, taken.count, hOcc.symm,
         (coldWildcardAfterDrops_behind behind).symm⟩
     · conv_lhs => rw [taken.frame]
 

@@ -274,7 +274,7 @@ theorem closed_full_range_net_listener_mixed_echo_release_reuse_native_tx
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩,
     closed_full_range_mixed_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj
       udpLaws entries udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew
-      tr.toPrefixSequence tr.syncFinal tr.hPollFinal⟩
+      tr.toPrefixSequence tr.hPollFinal⟩
 
 end ClosedNetListenerHeadlines
 

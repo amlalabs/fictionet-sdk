@@ -7,8 +7,7 @@ import StackProofs.Top.Glue.PollUdpRetainedReachability
 1. Proves that `UdpSocketTableInv` with `count = 0` forces an empty UDP
    sending queue in `UdpConfiguredStable`.
 2. Proves inductive preservation of empty-sending queues, explicit-source-only
-   queues, and host-address subset invariants across `Udp.Host.RunStep` and
-   survivor-monotone `sync_sockets_slow` drains.
+   queues, and host-address subset invariants across `Udp.Host.RunStep`.
 3. Explicitly proves the remaining implicit-source address-change boundary:
    an implicit-source ordinary send crossing default drift or host-address loss
    falsifies both `QueueSourcesCompatible` and `NoDriftOrLostOnReceipt`. -/
@@ -66,11 +65,11 @@ theorem udpConfiguredStable_empty_sending_of_tableInv_zero
     rw [← st.body.agrees, ← st.body.queueMap, List.map_map] at hMem
     obtain ⟨entry, hEntMem, _⟩ := List.mem_map.mp hMem
     obtain ⟨hLt, sock, hRow⟩ := st.body.tagPresent entry hEntMem
-    have hTxZero : sock.tx.len = 0#usize := hNoNamed n st.body.sim.count hZero entry.1 sock hLt hRow
+    have hTxZero : sock.tx.len = 0#usize := hNoNamed n st.body.count hZero entry.1 sock hLt hRow
     have hRowFifo := st.body.fifo entry.1 sock hLt hRow
     obtain ⟨_, _, _, tx⟩ := hRowFifo.tx
     have hLenEq : sock.tx.len.val = ((pendingAtRow entry.1 tagged).map Udp.Host.PendingSend.taken).length :=
-      tx.view.len.trans tx.sends.length_eq
+      (tx.view.len.trans tx.sends.length_eq).trans (List.length_map ..).symm
     have hInPend : entry.2 ∈ pendingAtRow entry.1 tagged := by
       unfold pendingAtRow
       exact List.mem_filterMap.mpr ⟨entry, hEntMem, by simp⟩
@@ -116,8 +115,7 @@ theorem append_explicit_send_preserves_disciplines
     · exact hQ x hOld a ha hNz
     · rw [List.mem_singleton.mp hNew] at ha; exact hSrc a ha hNz
 
-/-- Any survivor-monotone transition (including every drained `sync_sockets_slow`
-prefix) preserves `UdpEmptySending`, `UdpExplicitSourceOnly`, and
+/-- Any survivor-monotone transition preserves `UdpEmptySending`, `UdpExplicitSourceOnly`, and
 `UdpSourcesHeldIn S`. -/
 theorem survivor_monotone_preserves_disciplines
     {q q' : Udp.Host.Run} (hSub : ∀ p ∈ q'.sending, p ∈ q.sending)

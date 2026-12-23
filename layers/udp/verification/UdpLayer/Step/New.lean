@@ -136,7 +136,7 @@ theorem new_sim
   refine
     { config :=
         { source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl, addresses := had
-          send_error := Or.inl rfl, cfg_ok := hcfgok }
+          cfg_ok := hcfgok }
       ephemeral := ⟨rfl, rfl⟩
       count := hcnt'
       slots := hslots'

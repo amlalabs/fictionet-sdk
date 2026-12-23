@@ -74,7 +74,7 @@ theorem bootstrapUdp_refused_retires_ordinal {UM U P Rows Addr : Type}
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before.rows t.occ.slot = ok (some row) ∧
       UdpTxView mem row.tx es met pay ∧ es[0]? = some m ∧ BootstrapUdpEntry t.occ t.check pay.val m ∧
       fits_family m.remote m.len before.size4_max before.size6_max = ok fits ∧
-      report = .Up (.Sent (.Refused (if fits then .SourceNotLocal else .DoesNotFit))) ∧
+      report = .Up (.Unsent t.occ.slot (if fits then .SourceNotLocal else .DoesNotFit) (.V4 t.occ.remote)) ∧
       after = { before with rows := after.rows } ∧ BootstrapUdpTable mem n after (bootstrapUdpPopped t.occ.slot entries) ∧
       positions[id]? = some (some (t.occ, 0)) ∧
       (∀ (j : Nat) (occ : BootstrapUdpOccurrence), positions[j]? = some (some (occ, 0)) → occ.slot = t.occ.slot → id = j) ∧
