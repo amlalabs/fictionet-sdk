@@ -123,28 +123,21 @@ theorem wake_sim
             rcases hall at' sock hatn hsock with h0 | ⟨hdne, -⟩
             · exact absurd h0 hne
             · exact absurd hdef hdne }⟩
-  · obtain ⟨w, hwd'⟩ := wake_deferred_loop_spec (X := X) mem
-      s.rows n hrow n.val 0#usize false (by simp) (by simp)
-    have hw := hwd'.loop
-    have h1 := hwd'.idle
-    have h2 := hwd'.idle_of
-    have h3 := hwd'.deferred
-    have hwd : Udp.wake_deferred mem s = ok w := by
-      unfold Udp.wake_deferred; simp [hs.count, hw]
+  · obtain ⟨w, hwd, idle, marked⟩ := wake_deferred_spec mem hs.count hrow
     refine ⟨w,
       { call := (by
           unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
           simp [hdef, hwd]),
-        idle := ⟨fun hnil => h2 (fun i sock _ hi hsi => hall0_of_nil hnil i sock hi hsi) rfl,
-          fun hwm => hnil_of_all0 (fun i sock hi hsi => (h1 hwm).2 i sock (by simp) hi hsi)⟩,
+        idle := ⟨fun hnil => idle.mpr (hall0_of_nil hnil),
+          fun hwm => hnil_of_all0 (idle.mp hwm)⟩,
         deferred := fun hall hne => ?_ }⟩
     have hwval : w.val = U64.max - 1 :=
-      h3 (fun i sock _ hi hsi => (hall i sock hi hsi).imp id And.right) hne
+      marked (fun i sock hi hsi => (hall i sock hi hsi).imp id And.right) hne
     have hex : ∃ i sock, BusyRow mem s.rows n i sock := by
       by_contra hno
-      exact hne (h2 (fun i sock _ hi hsi => by
+      exact hne (idle.mpr fun i sock hi hsi => by
         by_contra hne0
-        exact hno ⟨i, sock, { lt := hi, row := hsi, nonempty := hne0 }⟩) rfl)
+        exact hno ⟨i, sock, { lt := hi, row := hsi, nonempty := hne0 }⟩)
     exact { at_deferral := hwval, deferred := hdef, busy := hex }
 
 end UdpLayerSim

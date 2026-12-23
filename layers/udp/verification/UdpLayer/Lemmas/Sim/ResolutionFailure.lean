@@ -1,6 +1,7 @@
 import UdpLayer.Effect.ResolutionFailure
 import UdpLayer.Effect.ResolutionWaiting
 import UdpLayer.Lemmas.Sim.Prepare
+import UdpLayer.Lemmas.Sim.QueueFailedV6
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
 open Machines.Calls UdpQueue
@@ -158,75 +159,11 @@ queue view discharges its pop, and the row count bounds the scan. -/
 theorem queue_failed_resolution_returns {c : Cfg} {s : Udp X M P R AD}
     {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (sim : Sim mem c s q ups n) :
-    ∃ s', Udp.queue_failed_v6 mem s = ok s' := by
-  have refuse : ∀ i sock, i.val < n.val →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      sock.tx.len ≠ 0#usize → ∃ dropped, Udp.refuse mem s i = ok dropped := by
-    intro i sock within read nonempty
-    obtain ⟨g, socket, _, _⟩ := sim.rows
-    obtain ⟨entries, met, pay, tx⟩ := (socket i sock within read).tx
-    cases entries with
-    | nil =>
-      have empty : sock.tx.len = 0#usize := by
-        apply UScalar.eq_of_val_eq
-        simpa using tx.view.len
-      exact False.elim (nonempty empty)
-    | cons head rest =>
-      obtain ⟨row, back, access⟩ := rows.law.agree s.rows i
-      have rowEq := Library.ok_inj (access.row.symm.trans read)
-      subst row
-      obtain ⟨queue, popped, _⟩ := pop_view
-        mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst tx.view
-      exact ⟨_, refuse_spec mem s i sock back access.row_mut queue popped⟩
-  have scan : ∀ (left : Nat) (i : Usize), n.val - i.val = left →
-      ∃ result, Udp.queue_failed_v6_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
-        s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key s.ephemeral_binds
-        s.deferred_at s.bootstrap s.too_big n i = ok result := by
-    intro left
-    induction left with
-    | zero =>
-      intro i done
-      have outside : ¬ i < n := by scalar_tac
-      rw [Udp.queue_failed_v6_loop.eq_1, ite_eq_right outside]
-      exact ⟨_, rfl⟩
-    | succ left ih =>
-      intro i more
-      have inside : i < n := by scalar_tac
-      obtain ⟨next, advance, value⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      obtain ⟨result, tail⟩ := ih next (by scalar_tac)
-      obtain ⟨row, _, access⟩ := rows.law.agree s.rows i
-      rw [Udp.queue_failed_v6_loop.eq_1, ite_eq_left inside, access.row, Std.bind_ok]
-      cases row with
-      | none => exact ⟨result, by simpa only [advance, Std.bind_ok] using tail⟩
-      | some sock =>
-        cases wait : sock.wait_v6 with
-        | None | Resolving _ =>
-          exact ⟨result, by simpa only [wait, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, advance] using tail⟩
-        | Failed =>
-          by_cases empty : sock.tx.len = 0#usize
-          · exact ⟨result, by
-              simpa only [wait, Std.bind_ok, ↓reduceIte, empty, bne_self_eq_false,
-                Bool.false_eq_true, advance] using tail⟩
-          · obtain ⟨dropped, droppedRun⟩ := refuse i sock inside access.row empty
-            have found : (sock.tx.len != 0#usize) = true := bne_iff_ne.mpr empty
-            simp only [wait, Std.bind_ok, ↓reduceIte, found, droppedRun]
-            exact ⟨_, rfl⟩
-  unfold Udp.queue_failed_v6
-  dsimp only
-  split
-  · exact ⟨s, rfl⟩
-  · obtain ⟨result, run⟩ := scan n.val 0#usize (by simp)
-    rw [sim.count, Std.bind_ok, run, Std.bind_ok]
-    exact ⟨_, rfl⟩
-
-/-- With a report waiting in the slot, `queue_failed_v6` changes nothing. -/
-theorem queue_failed_v6_full {s : Udp X M P R AD}
-    {reason : fictionet_interface_datagrams.SendRefusal} (slot : s.send_error = some reason) :
-    Udp.queue_failed_v6 mem s = ok s := by
-  unfold Udp.queue_failed_v6
-  simp [slot, core.option.Option.is_some]
+    ∃ s', Udp.queue_failed_v6 mem s = ok s' :=
+  queue_failed_v6_returns mem rows sim.count fun i sock within read =>
+    let ⟨_, socket, _, _⟩ := sim.rows
+    let ⟨entries, met, pay, tx⟩ := (socket i sock within read).tx
+    ⟨entries, met, pay, tx.view⟩
 
 /-- Read the callback's effect on the simulation. Marking waiters is silent.
 A refill removes one waiting send and records the corresponding error. -/

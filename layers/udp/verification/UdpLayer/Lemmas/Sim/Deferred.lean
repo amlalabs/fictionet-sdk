@@ -306,6 +306,43 @@ theorem next_sender_deferred_loop_spec
         · rw [ho, Result.ok.injEq, Option.some.injEq] at hs'; subst hs'
           exact Or.inl (UScalar.eq_of_val_eq (by rw [hlenv]; rfl))
 
+/-- `next_sender_deferred` answers a row with a queued datagram that is not
+deferred, or none when every send queue is empty or deferred. -/
+theorem next_sender_deferred_spec (s : Udp X M P R AD) (n : Usize)
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o) :
+    ∃ r, Udp.next_sender_deferred mem s = ok r ∧
+      match r with
+      | some j => j.val < n.val ∧ ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sock) ∧
+          sock.tx.len ≠ 0#usize ∧ sock.deferred = false
+      | none => ∀ (i : Usize) sock, i.val < n.val →
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+          sock.tx.len = 0#usize ∨ sock.deferred = true := by
+  set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
+  obtain ⟨r, hr, hm⟩ := next_sender_deferred_loop_spec (X := X) mem
+    s.rows n a0.val hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
+      simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
+      rw [Nat.mod_eq_of_lt]
+      rw [ha0]; split
+      · scalar_tac
+      · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
+  refine ⟨r, ?_, ?_⟩
+  · unfold Udp.next_sender_deferred
+    simp only [count, bind_ok]
+    rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
+      rw [ha0]; split <;> rfl, bind_ok, hr]
+  · rcases r with _ | j
+    · intro i sock hi hsi
+      obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
+      exact hm k (by simp) hk i hkv.symm sock hsi
+    · exact hm
+
+/-- `next_sender_deferred` reads the rows and the turn alone. -/
+theorem next_sender_deferred_congr {s u : Udp X M P R AD} (rows : u.rows = s.rows) (turn : u.turn = s.turn) :
+    Udp.next_sender_deferred mem u = Udp.next_sender_deferred mem s := by
+  unfold Udp.next_sender_deferred
+  rw [rows, turn]
+
 /-- What the sender selection at `now` leaves of the rows of `s` (the first
 `n`) and its `deferred_at`, in `s1`: both as they were, or, when `now` moved
 past a deferral, `deferred_at` cleared and each populated row's socket with
@@ -444,22 +481,10 @@ theorem select_sender_spec
   · by_cases hnow : now = s.deferred_at
     · have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
         obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
-      set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
-      obtain ⟨r, hr, hm⟩ := next_sender_deferred_loop_spec (X := X) mem
-        s.rows n a0.val hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
-          simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
-          rw [Nat.mod_eq_of_lt]
-          rw [ha0]; split
-          · scalar_tac
-          · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
+      obtain ⟨r, hr, hm⟩ := next_sender_deferred_spec mem s n hs.count hrow
       have hnsd : ∀ u' : Udp X M P R AD, u'.rows = s.rows → u'.turn = s.turn →
-          Udp.next_sender_deferred mem u' = ok r := by
-        intro u' hr' ht'
-        unfold Udp.next_sender_deferred
-        simp only [hr', ht', hs.count, bind_ok]
-        rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
-          rw [ha0]; split <;> rfl, bind_ok]
-        exact hr
+          Udp.next_sender_deferred mem u' = ok r :=
+        fun u' rows turn => (next_sender_deferred_congr mem rows turn).trans hr
       have hbne : (now != s.deferred_at) = false := by simp [hnow]
       refine ⟨s, r, { sel := ?_, sim := hs, send_error := rfl, send_error_at := rfl, turn := rfl, deferred_at := Or.inr hnow.symm, cleared := (fun _ hne => absurd hnow hne), idem := (fun u hr' ht' hd' => ?_), found := ?_, kept := Or.inl ⟨rfl, rfl⟩, fresh := ?_ }⟩
       · simp only [hdef, ↓reduceIte]
@@ -470,8 +495,7 @@ theorem select_sender_spec
         simp [hd', hbne, hnsd u hr' ht']
       · rcases r with _ | at'
         · intro i sock hi hsi
-          obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
-          rcases hm k (by simp) hk i hkv.symm sock hsi with h0 | hd
+          rcases hm i sock hi hsi with h0 | hd
           · exact Or.inl h0
           · exact Or.inr ⟨hnow.symm, hdef, hd⟩
         · exact ⟨hm.1, let ⟨sock, hsock, hne, _⟩ := hm.2; ⟨sock, hsock, hne⟩⟩
@@ -617,5 +641,24 @@ theorem wake_deferred_loop_spec
           exact h2 (fun i sock hi1 hi2 hsi => hall i sock (by omega) hi2 hsi) had
         · intro hall hne
           exact h3 (fun i sock hi1 hi2 hsi => hall i sock (by omega) hi2 hsi) hne
+
+/-- `wake_deferred` answers the maximum exactly when every send queue is empty,
+and one less when every queue that holds a send is deferred. -/
+theorem wake_deferred_spec {s : Udp X M P R AD} {n : Usize}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (reads : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o) :
+    ∃ w, Udp.wake_deferred mem s = ok w ∧
+      (w = core.num.U64.MAX ↔ ∀ (i : Usize) sock, i.val < n.val →
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) → sock.tx.len = 0#usize) ∧
+      ((∀ (i : Usize) sock, i.val < n.val →
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+        sock.tx.len = 0#usize ∨ sock.deferred = true) →
+        w ≠ core.num.U64.MAX → w.val = U64.max - 1) := by
+  obtain ⟨w, out⟩ := wake_deferred_loop_spec mem s.rows n reads n.val 0#usize false (by simp) (by simp)
+  refine ⟨w, ?_, ⟨fun top i sock inside read => (out.idle top).2 i sock (by simp) inside read,
+    fun empty => out.idle_of (fun i sock _ inside read => empty i sock inside read) rfl⟩,
+    fun marked => out.deferred fun i sock _ inside read => marked i sock inside read⟩
+  unfold Udp.wake_deferred
+  rw [count, bind_ok, out.loop]
 
 end UdpLayerSim
