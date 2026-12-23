@@ -99,10 +99,18 @@ theorem Replies.each {refused : Nat → Prop} {asked sent : List (List U8)} (rep
     obtain ⟨f, right, no⟩ := why.resolve_left Bool.false_ne_true
     exact absurd no ((List.forall_mem_cons.mp takes).1 f right)
 
+/-- A packet from a neighbour to the one address of the interface has a first hop: the neighbour itself. -/
+theorem PlainPacket.straight {c : Nat × Nat} {most : Nat} {p : List U8} (plain : PlainPacket [c] most p)
+    (routes : List fictionet_layer_ip.given.GivenRoute) (clock : Int) : ∃ hop, NextHop [c] routes clock (long p 16) (long p 12) hop := by
+  obtain ⟨-, -, -, -, -, -, -, -, ours, -, -, -, -, ⟨b, mem, shares⟩, -⟩ := plain
+  obtain rfl := List.mem_singleton.mp mem
+  exact ⟨_, .inl ⟨.inr (.inr ⟨b, mem, (List.mem_singleton.mp ours).symm, shares⟩), rfl⟩⟩
+
 /-- The stack that runs, with `frames` of what it read for what goes out. -/
 def answering (frames : List (List U8) → List (List U8)) (step : Step) : Step :=
   { step with call := obliging step.call, wrote := frames step.read }
 
+open Classical in
 /-- A program with no socket sets the address and polls twice; `asks` come in the second poll, in which the device
 takes no frame of more than `most` octets. What the stack sends in it answers them. -/
 theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (none_ : frames [] = [])
@@ -219,6 +227,15 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
         rw [List.length_map]
         omega
       · rfl)
+  rw [List.filter_eq_self.mpr fun p mem => decide_eq_true (by
+    have mem : p ∈ c.read := mem
+    rw [readC] at mem
+    obtain ⟨x, inside, rfl⟩ := List.mem_map.mp mem
+    rw [held false, asked_here]
+    rcases plain x inside with echo | no | no
+    · exact echo.1.straight _ _
+    · exact (no { limit := s.receiveLimit, now := s.started } rfl).1.straight _ _
+    · exact no.1.straight _ _)] at clause
   have answers := clause.mono fun len no => (refusedC len no).2
   have answers : Replies (most < ·) false c.read ((frames c.read).filter isIcmp4) := answers
   rw [readC] at answers
