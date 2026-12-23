@@ -4,6 +4,7 @@ import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
 import TcpSegment
+import TcpLayer.Lemmas.Data.Rfc.HandshakeKept
 import TcpProtoSpec.Cubic
 import TcpProtoSpec.SendStream
 import AddressOctets
@@ -95,7 +96,8 @@ theorem recvOk_go {B E : Type}
     rw [hseg]
     simp [hsyn]
   have hrttm : RttmOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
-    apply TcpLayerTopDataProcRecvOk.rttmOk_open net _ a p x (by rw [hseg]; exact hsyn)
+    apply TcpLayerTopDataProcRecvOk.rttmOk_open net _ a p x
+      (HandshakeKept.of_no_syn (by rw [hseg]; exact hsyn)).stamps
     intro sample hs
     obtain ⟨hts, han, v, hv, htv, hsv⟩ := hsamp sample hs
     exact ⟨rfl, hack, hrst, hts, han, v, hv, htv, hsv⟩

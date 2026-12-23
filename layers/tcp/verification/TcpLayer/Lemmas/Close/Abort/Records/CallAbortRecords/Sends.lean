@@ -300,10 +300,8 @@ theorem call_abort_sends_finish
     (hcs'_nm : cs' (slotRecordId nm.row r) = pre ++ [inc3])
     (hall_syns' : ∀ n ∈ names (toHostLog (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more])),
       ∀ c ∈ cs' n, TcpProtoSpec.crossingSyns c.proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns c.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+      ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hactBack : ∀ j r' c, ActiveRowInc deviceMtu mem laws { s with clock := now1, rows := t_rows, reports_owed := b } cs'
       (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more]) j r' c →
       j ≠ nm.row ∧ ActiveRowInc deviceMtu mem laws s cs l j r' c)

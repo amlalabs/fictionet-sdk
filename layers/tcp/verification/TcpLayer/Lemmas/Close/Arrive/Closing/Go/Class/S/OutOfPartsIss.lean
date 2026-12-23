@@ -192,7 +192,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
   obtain ⟨-, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     bR bM eR eM c sg sack sack_len ack hlift inside hns
   obtain ⟨wnd, hwnd, -⟩ :=
-    TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.agreed.send_shift hsh
+    TcpEffect.offered_by_val bR bM eR eM c sg hsh
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨hui, hadv⟩ wnd pos hpos hwnd
   rw [hrun] at hgo
   have h := TcpLayerTopHandshakeSynRecvGoCong.accept_ack_opened_cong lwB lwE hgo hsacked

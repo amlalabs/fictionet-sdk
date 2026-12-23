@@ -37,7 +37,7 @@ private theorem ack_opened_shift {row opening : LoopbackTcpRow} {seg : arrive.Se
     opening.incarnation.agreed.send_shift = row.incarnation.agreed.send_shift := by
   cases h with
   | kept => rfl
-  | ackOfSyn due run =>
+  | ackOfSyn _ _ run =>
       have e := TcpEffect.ack_of_syn_to_run bRef bMut eRef eMut run
       cases e <;> rename_i refresh
       all_goals exact (refreshed_shift refresh).trans rfl
@@ -129,10 +129,14 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
   have selected : tcpRows.row_mut host.rows 0#usize = ok (some row, back) := by
     rw [rows, loopback_vec_row_mut]
     cases extra <;> rfl
+  have noSyn : ((wire.seg.flags &&& arrive.SYN) != 0#u8) = false := by
+    rw [wire.segFlags]
+    unfold arrive.ACK arrive.SYN
+    decide
   obtain ⟨opening, advanced, finalRow, u, lifted, openRun, advance, wnd, after, unsent, finalEq,
     state, una, max, recv, noReport, quiet, wakeFar, retainedKeepAlive, data⟩ :=
     bare_ip_loopback_tcp_server_final_ack_tail_timer_frame pre fields
-      storage wire.seg wire.segSequence (by rw [wire.segAck]; exact ackEq) wire.segStamps
+      storage wire.seg noSyn wire.segSequence (by rw [wire.segAck]; exact ackEq) wire.segStamps
   have hClock : ({ row with now := if (0#u64 : U64) > row.now then 0#u64 else row.now } :
       LoopbackTcpRow) = row := by
     rw [ite_eq_right (by change ¬ (0#u64 : U64) > pre.serverAfter.now; rw [fields.now]; decide)]
@@ -158,7 +162,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
       host back 0#usize row opening advanced advanced advanced finalRow row.incarnation.state
       row.incarnation.idle row.incarnation.agreed 0#u64 pre.cliAck32 wire.seg.window
       pre.srvNext64 (core.convert.num.FromU64U16.from wire.seg.window) .Go wire.seg
-      rfl rfl rfl wire.segSequence rfl fresh openFromClock offered advance wnd after
+      rfl rfl rfl wire.segSequence rfl noSyn fresh openFromClock offered advance wnd after
       (.inl ⟨rfl, u, unsent, finalEq⟩)
   obtain ⟨pc, i17, i19, i22, i24, i26, i28, i30, total, sum, pseudo, addLocal, addRemote,
     h22, h24, h26, h28, h30, hTotal, hSum, hValue⟩ := final_ack_native_checksum wire

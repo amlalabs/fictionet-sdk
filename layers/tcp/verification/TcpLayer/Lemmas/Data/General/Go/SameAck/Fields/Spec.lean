@@ -180,12 +180,13 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_, ?_,
     ?_, ?_⟩
   · -- ECN-Echo owed
+    intro on
     rw [eEce, hece, hact]
     by_cases hce : x.d.ceHonored = true
     · simp [hce]
     · simp only [hce, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, Bool.and_true]
       cases hcwr : x.seg.header.flags.cwr
-      · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact o4
+      · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact o4 (.inl (on.resolve_right hsyn'))
       · cases hon : ecnOn c
         · have hoff' : c.agreed.ecn = .Off := by
             unfold ecnOn at hon; cases h : c.agreed.ecn <;> simp_all

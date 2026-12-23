@@ -270,7 +270,7 @@ theorem rxEffect_and_tsState_snoc_sync_tsOn (a : Agreed) (p : List Event) (x : R
       | none => false
       | some v => lt32 v tc.st.tsRecent && decide (x.t - tc.lastRecordMs ≤ tsIdleLimitMs)
     let records : Bool :=
-      x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack &&
+      x.d.action == .process && x.seg.header.flags.ack &&
       match x.d.tsVal with
       | none => false
       | some v =>
@@ -374,11 +374,11 @@ theorem rxEffect_and_tsState_snoc_sync_tsOn (a : Agreed) (p : List Event) (x : R
         cases hrec : ((decide (tsIdleLimitMs < x.t - tc.lastRecordMs) || le32 tc.st.tsRecent v) &&
             le32 x.seg.header.seq tc.st.lastAckSent) with
         | true =>
-          by_cases hcan : (x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack) = true
+          by_cases hcan : (x.d.action == .process && x.seg.header.flags.ack) = true
           · simp only [hcan, Bool.and_true, ↓reduceIte]
             refine ⟨by simp, _, rfl, by simp, by simp,
               fun _ => ⟨v, by simp, by simp, by simp, by simp⟩, fun h => by simp at h⟩
-          · have hcan_f : (x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack) = false :=
+          · have hcan_f : (x.d.action == .process && x.seg.header.flags.ack) = false :=
               Bool.eq_false_iff.mpr hcan
             simp only [hcan_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
             refine ⟨by simp, _, rfl, hst1_las, by simp, fun h => by simp at h,
@@ -391,7 +391,7 @@ theorem rxEffect_and_tsState_snoc_sync_tsOn (a : Agreed) (p : List Event) (x : R
           dsimp only at hval ⊢; rw [hst1_valid, decide_eq_false_iff_not] at hval; omega
 
 theorem rttmOk_open (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
-    (hno_syn : x.seg.header.flags.syn = false)
+    (stamps : tsOkNow a (p ++ [.received x]) = tsOkNow a p)
     (hsamp : ∀ sample, x.d.rttSampleTicks = some sample →
       x.d.action = .process ∧ x.seg.header.flags.ack = true ∧
       x.seg.header.flags.rst = false ∧ tsOkNow a p = true ∧
@@ -404,11 +404,7 @@ theorem rttmOk_open (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List E
   | none => trivial
   | some sample =>
     obtain ⟨hact, hack, hnrst, hts, han, hq⟩ := hsamp sample hs
-    have hts' : tsOkNow a (p ++ [.received x]) = tsOkNow a p := by
-      obtain ⟨hps, hpss, -, hos, -, -⟩ := nonSyn_observers_snoc_rx a p x hno_syn
-      unfold tsOkNow handshakeSeen
-      rw [hps, hpss, hos]
-    exact ⟨hact, hack, hnrst, by rw [hts']; exact hts, han, hq⟩
+    exact ⟨hact, hack, hnrst, stamps.trans hts, han, hq⟩
 
 #print axioms inWindowOk_of_remainingWindow_le
 #print axioms effectiveRcvWnd_eq_of_remainingWindow_le

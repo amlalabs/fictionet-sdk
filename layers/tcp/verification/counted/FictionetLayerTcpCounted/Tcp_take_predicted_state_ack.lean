@@ -220,6 +220,9 @@ def Tcp.take_predicted_state_ack
               let row1 ←
                 if b3 || (row.incarnation.send.una = row.incarnation.send.iss)
                 then
+                  counted_do
+                  let i34 ← _root_.Counted.lift (lift (core.convert.num.FromU64U16.from window))
+                  let i35 ← _root_.Counted.lift (i34 <<< a.send_shift)
                   arrive.Conn.ack_of_syn
                     memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -235,7 +238,7 @@ def Tcp.take_predicted_state_ack
                               state := s, idle := i14, agreed := a
                           },
                         now := i33
-                    } seq_wire window ack
+                    } seq_wire i35 ack
                 else
                   _root_.Counted.C.pure
                     {

@@ -94,7 +94,7 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
     wr hrw hnot env hnc hopen hce'1 hceOn hgen hverd hflags hact hstep hreply hseg
     ceHon q samp rest inc' urg hout
   have hag : inc'.agreed = inc.agreed := hout.agreed (peerSyn_of_synReceived env.phase)
-  obtain ⟨hsyn, timedSlot, hlo, hwnd, hruns, hroomR, hnotB, hgv, hrfin, hnoKept, hbytes,
+  obtain ⟨past, keeps, timedSlot, hlo, hwnd, hruns, hroomR, hnotB, hgv, hrfin, hnoKept, hbytes,
     ⟨c2a, hgoA⟩, hu1, hmx⟩ :=
     TcpLayerTopRowsInvPlusArriveSynRecvRowRecords.synRecvGo_ctx F hRel hR hRowsPlus hslot hsr
       hcs_nm hm env hgen hverd hflags hact hstep hseg
@@ -104,7 +104,7 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
   have oldReads := hRowsPlus.reads hslot hlastR
   have k := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo
-    hwnd hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept
+    hwnd hruns hroomR hnotB hseg hflags.1 past hflags.2 (fun _ => env.fin) hgv hrfin hnoKept
     hbytes hgoA hgen
   obtain ⟨es, hlog, hes⟩ := hout.burst
   have hui : row.send.una.val = row.send.iss.val := congrArg UScalar.val env.una_iss
@@ -125,8 +125,8 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
     rcases k.live_state with e | e | e | e | e <;> rw [e] <;> simp
     obtain ⟨at', h⟩ := k.fw2_sent e
     exact absurd h (by rcases env.fin with h' | h' <;> rw [h'] <;> intro c <;> cases c)
-  set x := openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
-    (arrOf srcA dstA segIn seg).arrival .process ceHon q samp with hx
+  set x := TcpLayerOldSyn.processedRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+    (arrOf srcA dstA segIn seg).arrival ceHon q samp with hx
   -- the old row read at the arrival's clock
   have hn : row.now.val ≤ eff.val := by
     rw [F.eff_eq]
@@ -143,34 +143,25 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
     hidleOff, hidleOn, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_tail_rows
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
-      hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen
+      hseg hflags.1 past hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen
   have ecnN := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_native
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
-    hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen
+    hseg hflags.1 past hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen
   have freshR := oldReads.syn_recv_fresh hsr
   have cg := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
-    hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept hbytes hgoA hgen freshR.not_fast
+    hseg hflags.1 past hflags.2 hgv hrfin hnoKept hbytes hgoA hgen freshR.not_fast
     freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr)
   have gk : TcpLayerTopOpenGoReads.GoKeeps ({ row with now := eff } : conn.Conn Bf Rn) c' :=
     { probes_on := fun h => (hidleOn h).1
       probes_off := hidleOff
       challenge := hch
       now := k.now
-      agreed := k.agreed
       iss := k.iss
       una_le := Nat.le_of_lt k.una_gt
       probe_seen := k.probe_seen
       answered := hpa
-      ece := fun h => by
-        rw [ecnN.1] at h
-        cases hon : ({ row with now := eff } : conn.Conn Bf Rn).agreed.ecn with
-        | On => exact Or.inr rfl
-        | Off =>
-          left
-          simp only [TcpLayerTopDataGeneralGoTextRecv.ecnOn, TcpLayerTopDataGeneralGo.ecnB, hon,
-            Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-          exact h }
+      ece := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ece_off k.settled ecnN.1 }
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ _ ++ _
     rw [hlog, TcpLayerTopDataRfc.proj_append, List.append_assoc]
@@ -203,7 +194,7 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
     have hcw : row.congestion.mss.val ≤ row.congestion.cwnd.val := fcw (Or.inl freshR.not_fast)
     obtain ⟨m', cw', ss'⟩ := TcpLayerTopRowIwAck.synRecv_go_floor
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
-      hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept hbytes hgoA hgen freshR.not_fast
+      hseg hflags.1 past hflags.2 hgv hrfin hnoKept hbytes hgoA hgen freshR.not_fast
       freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr) hcw fss
     have hpa : c'.retrans.probe_at = seq.FAR := by
       rw [k.probe_at]
@@ -222,18 +213,19 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
     exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by rw [cg.recovery_none]; intro h; cases h)
   case ecn_may_mark =>
     intro _ _ _ on
+    rw [k.settled] at on
+    obtain ⟨stays, same⟩ := TcpLayerOldSyn.agreedAfter_on on
+    rw [same] at on
     have old : TcpProtoSpec.ecnMayMark inc.proto = true :=
-      oldE.ecn_may_mark hftE hnssE (fun _ => show row.send.iss.val < row.send.max.val by omega) (by rw [← k.agreed]; exact on)
-    have hxs : x.seg.header.flags.syn = false := hsyn
+      oldE.ecn_may_mark hftE hnssE
+        (fun _ => show row.send.iss.val < row.send.max.val by omega) on
     have hcw := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
+    have after := (keeps x rfl rfl).2 stays old
     rw [hproto]
-    unfold TcpProtoSpec.ecnMayMark
+    unfold TcpProtoSpec.ecnMayMark at after ⊢
     rw [TcpLayerTopDataGeneralGoAckObs.txs_cwnd _ _ hcw,
-      TcpLayerTopCloseArriveClosingGoRest.peerSyns_cwnd _ _ hcw,
-      TcpLayerTopDataGeneralGoSameAckFields.txs_snoc_rx,
-      TcpLayerTopDataGeneralGoSameAckFields.peerSyns_snoc_nonsyn _ _ hxs]
-    unfold TcpProtoSpec.ecnMayMark at old
-    exact old
+      TcpLayerTopCloseArriveClosingGoRest.peerSyns_cwnd _ _ hcw]
+    exact after
   case shift_off =>
     intro _ _ off
     rw [k.agreed] at off ⊢

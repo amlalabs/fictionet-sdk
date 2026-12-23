@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Connected
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Inputs
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Selected
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Unsent.Arrive.SynRecvDueOutcomeOfDeferredR2

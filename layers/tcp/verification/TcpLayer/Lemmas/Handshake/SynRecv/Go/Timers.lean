@@ -158,7 +158,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (ownFin : seg.header.flags.fin = true → c.send.fin = .None ∨ c.send.fin = .Queued)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
@@ -389,17 +389,17 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       · rw [h]; exact Or.inr (Or.inr (by simp only [armed, TcpEffect.armedFinWait2]; split <;> rfl))
       · rw [h]; exact Or.inr (Or.inr (by simp only [armed, TcpEffect.armedFinWait2]; split <;> rfl))
     -- The receive tail, with or without <FIN>.
-    obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, -, -, -, -, keep, -, hst6, -, -, hfinal⟩ :=
+    obtain ⟨-, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, h5st, -, -, -, -, keep, -, hst6, -, -, hfinal⟩ :=
       TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot hseg
-        hrst hsyn hack ownFin hverd hrfin hnoKept hbytes (by rw [hacc]; exact hgo) hrun
+        hrst past hack ownFin hverd hrfin hnoKept hbytes (by rw [hacc]; exact hgo) hrun
     have hc' : c' = { c6 with
         incarnation.ack_owed := c'.incarnation.ack_owed
         incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
         owes := c'.owes } :=
       TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
     obtain ⟨hc5s, -, -, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on⟩ :=
-      TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-        (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+      TcpLayerOldSyn.entered_shape (c2 := c2)
+        (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
     have frame6 := keep.frame
     unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame6
     have t_rt' : c6.timers.retransmit = c5.timers.retransmit := keep.retransmit
@@ -407,7 +407,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     have t_per' : c6.timers.persist = c5.timers.persist := keep.persist
     have k52 : c5.now = c2.now ∧ c5.rtt = c2.rtt ∧ c5.retrans = c2.retrans ∧
         c5.outstanding_since = c2.outstanding_since ∧ c5.reopen = c2.reopen ∧ c5.send = c2.send ∧
-        c5.agreed = c2.agreed ∧ c5.idle = c2.idle ∧ c5.keep_alive_ms = c2.keep_alive_ms ∧
+        c5.agreed = TcpLayerOldSyn.agreedAfter sg c2.agreed ∧ c5.idle = c2.idle ∧ c5.keep_alive_ms = c2.keep_alive_ms ∧
         c5.user_timeout_ms = c2.user_timeout_ms ∧
         c5.incarnation.tw_at_far = c2.incarnation.tw_at_far ∧ c5.state = c2.state := by
       rw [hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -455,6 +455,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             split at hform' <;> rw [hform']
         · rw [hc4b (fun hA => by cases hs : c3.agreed.stamps; rfl; exact absurd ⟨hA, hs⟩ hAS)]
       have h5pr : c5.probes_unanswered = c4.probes_unanswered := by
+        rw [(TcpLayerOldSyn.settled_shape settled).1]
+        show p.probes_unanswered = c4.probes_unanswered
         by_cases hce : rxInWin c seg = true ∧ ce = true ∧ c4.agreed.ecn = .On
         · obtain ⟨_, hm5, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -628,7 +630,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
           rw [eq]; exact advancing
         simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte, hlt]
       · right
-        refine ⟨by rw [kAgr5, agr52, hagr2]; exact stamps, ?_⟩
+        refine ⟨by rw [kAgr5, agr52, hagr2, TcpLayerOldSyn.agreedAfter_ecn]; exact stamps, ?_⟩
         rw [kPer, r_pers]
         exact bound.trans (Nat.add_le_add_right hclk 1)
     case twOnly =>

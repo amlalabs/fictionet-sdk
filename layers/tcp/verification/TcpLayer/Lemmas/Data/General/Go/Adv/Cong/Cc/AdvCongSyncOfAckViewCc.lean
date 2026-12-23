@@ -300,7 +300,6 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
         ce.mss.val ≤ ce.cwnd.val ∧ ce.mss.val ≤ ce.ssthresh.val) := by
   have hmss : c.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := bind_ok_inv hgo

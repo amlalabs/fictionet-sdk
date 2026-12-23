@@ -298,12 +298,12 @@ theorem handoff_donor_inc_facts {inc : Inc Msg} (t : Nat)
 theorem handoff_opened_inc_facts {waiting : Inc Msg} (pair : Lookup.Pair AddressesRoutes.Address)
     (agreed : Agreed) (rx : Rx) (more : RecvMore)
     (before : TcpLayerTopTimersTickFrameRe.IncFacts waiting) (quiet : waiting.proto = [])
-    (initial : rx.seg.isInitialSyn = true) (process : rx.d.action = .process) :
+    (process : rx.d.action = .process) :
     TcpLayerTopTimersTickFrameRe.IncFacts
       { waiting with pair := pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] } :=
   TcpLayerTopTimersTickFrameRe.IncFacts.of_listener_receive
     (TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting pair agreed rx more quiet)
-    initial process before.1
+    process before.1
 
 /-- The final history adds exactly the reported donor and the accepted
 listener incarnations. Both earlier prefixes keep their record facts. -/

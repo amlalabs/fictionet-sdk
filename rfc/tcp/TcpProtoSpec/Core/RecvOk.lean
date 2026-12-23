@@ -254,13 +254,19 @@ def zeroWindowAllowed (x : Rx) : Bool :=
     ((s.header.seq == x.d.rcvNxt && (f.ack || f.urg)) ||
       (s.header.seq == x.d.rcvNxt + 1 && f.ack))
 
-/-- A duplicate of the passive opening SYN can request another SYN,ACK.
-The sequence equals IRS and the segment failed only the window test. -/
+/-- The passive opening SYN again, at IRS with no ACK: it can request another
+SYN,ACK (`DEVIATIONS.md`, the early SYN,ACK resend).
+Octets or a FIN on it can reach into the window; they are not read. A copy PAWS
+rejects is not one. -/
 def passiveSynRetry (a : Agreed) (p : List Event) (x : Rx) : Bool :=
   let f := x.seg.header.flags
-  relistens a p && !reopenedLog p && x.d.verdict == .outsideWindow &&
-    f.syn && !f.ack && !f.fin && !f.rst && !f.psh && !f.urg && x.seg.data.isEmpty &&
+  relistens a p && !reopenedLog p && (x.d.verdict == .outsideWindow || x.d.verdict == .accept) &&
+    f.syn && !f.ack && !f.rst &&
     (peerSyn p).any (fun syn => syn.seg.header.seq == x.seg.header.seq)
+
+theorem passiveSynRetry_of_no_syn {a : Agreed} {p : List Event} {x : Rx}
+    (noSyn : x.seg.header.flags.syn = false) : passiveSynRetry a p x = false := by
+  simp [passiveSynRetry, noSyn]
 
 /-- `x` occupies no sequence space and was processed under the zero-window
 allowance (RFC 9293 §3.10.7.4 first check): it is not acceptable, so a reply
@@ -388,8 +394,13 @@ and the synchronized states.
   SYN-RECEIVED to LISTEN).
 * Fourth check (`f.syn`): with RFC 5961 SYN mitigation outside a passively
   opened SYN-RECEIVED, a SYN draws a challenge ACK (`ChallengeOk`); otherwise
-  a SYN in passive SYN-RECEIVED returns to LISTEN, and a SYN in the window
-  resets the connection (`rstClose`).
+  the passive opening SYN again (`passiveSynRetry`) is dropped and its <SYN,ACK>
+  owed again, unless none has gone yet or the invalid-ACK pacing withholds it,
+  and a SYN in the window (`synInWindow`) returns a passive SYN-RECEIVED to
+  LISTEN and resets any other connection (`rstClose`). A SYN before the window
+  is trimmed off ("trimming off any portions that lie outside the window
+  (including SYN and FIN)", RFC 9293 §3.10.7.4 first check): the rest of its
+  segment goes on to the fifth check.
 * Fifth check, ACK (RFC 9293 §3.10.7.4 fifth check). "if the ACK bit is off, drop the segment and return".
   With the RFC 5961 ACK check: `((SND.UNA - MAX.SND.WND) =< SEG.ACK =< SND.NXT)`,
   "All incoming segments whose ACK value doesn't satisfy the above condition
@@ -415,7 +426,10 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
       then ChallengeOk cfg x.d.throttled act else act = .dropSilent
     else act = (if passiveRcvd then RxAction.toListen else RxAction.reset)
   else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then ChallengeOk cfg x.d.throttled act
-  else if f.syn = true ∧ (passiveRcvd = true ∨ synInWindow a p x = true) then
+  else if passiveSynRetry a p x = true then
+    act = (if (ourSyns p).isEmpty || invalidAckPaced cfg a p x.t then RxAction.dropSilent
+      else RxAction.replyAck)
+  else if f.syn = true ∧ synInWindow a p x = true then
     act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
   else if f.ack = false then act = .dropSilent
   else

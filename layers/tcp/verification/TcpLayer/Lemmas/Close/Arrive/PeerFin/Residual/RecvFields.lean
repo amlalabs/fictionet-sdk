@@ -237,7 +237,7 @@ theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨tc', htc', hsync', h4las, h4now⟩ := TcpLayerTopDataGeneralGo.tsSync_snoc_open_take
     inc.agreed inc.proto (c := c) (c3 := c3) (c4 := c4) (sg := sg) (x := x) (tc := tc0)
     env.peer_syn env.paws hrxTsOn (env.ts_now.trans hrxTsOn) htc0 ⟨h7a, h7b, h7c, h7d⟩
-    hseg hsyn hack hrst rfl rfl rfl rfl hin rfl env.next_lo env.next_lim env.wnd_le
+    hseg hack hrst rfl rfl rfl rfl hin rfl env.next_lo env.next_lim env.wnd_le
     hsegLen hle_rcv h7e h7f h3rec h3las h3at h3now h3nxt (hc4a hA (by rw [h3agr]; exact hon))
   have hbs : ∀ t, bytesSent (inc.proto ++ [.received x]) t = bytesSent inc.proto t := by
     intro t

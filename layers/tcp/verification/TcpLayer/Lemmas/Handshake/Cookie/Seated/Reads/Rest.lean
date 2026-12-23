@@ -142,9 +142,10 @@ theorem seated_awaited_open
 /-- `awaited_quiet` of the seated row. -/
 theorem seated_awaited_quiet
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
-      seatedRow sent) :
+      seatedRow sent)
+    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     AwaitedQuiet (TcpEffect.cookieSynAckSent seatedRow sent eff) (seatInc inc p a r rm s sm) :=
-  SeatedFacts.awaited_quiet (run.seatedFacts) _
+  SeatedFacts.awaited_quiet (run.seatedFacts) op.proto op.synAckEct
 
 /-- `syn_unseen` of the seated row. -/
 theorem seated_syn_unseen

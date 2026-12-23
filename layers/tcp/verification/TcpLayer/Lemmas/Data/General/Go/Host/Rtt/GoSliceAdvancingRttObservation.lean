@@ -89,7 +89,9 @@ theorem rttm_ok_open_native_timestamp {B E : Type}
     {tv value echo : U32}
     (decode : SegRel sg arv.segment) (stamps : sg.stamps = some (value, echo))
     (enabled : c.agreed.stamps = .On) (negotiated : tsOkNow a p = true)
-    (noSyn : arv.segment.header.flags.syn = false) (noRst : arv.segment.header.flags.rst = false)
+    (kept : ∀ x : Rx, x.arrival = arv → x.d.action = .process →
+      tsOkNow a (p ++ [.received x]) = tsOkNow a p)
+    (noRst : arv.segment.header.flags.rst = false)
     (isAck : arv.segment.header.flags.ack = true)
     (offset : c.send_cold.ts_offset.val =
       tcpTsOffset key net arv.segment.header.dstPort arv.segment.header.srcPort % 4294967296)
@@ -126,7 +128,8 @@ theorem rttm_ok_open_native_timestamp {B E : Type}
       UInt32.toNat_ofNat_of_lt' tvBound, UInt32.toNat_ofNat_of_lt' echoBound,
       core.num.U32.wrapping_sub_val_eq, period]
     omega
-  refine TcpLayerTopDataProcRecvOk.rttmOk_open net (tcpLocalConfigOf rb deviceMtu key) a p rx noSyn ?_
+  refine TcpLayerTopDataProcRecvOk.rttmOk_open net (tcpLocalConfigOf rb deviceMtu key) a p rx
+    (kept _ rfl rfl) ?_
   intro result observed
   change some ticks = some result at observed
   obtain rfl := Option.some.inj observed

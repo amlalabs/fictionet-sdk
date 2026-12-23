@@ -147,7 +147,7 @@ theorem RowsKept.of_take_predicted_state_ack
         PredictedOpened mem rowNow seqWire window ack row1 → Keeps row1 rowNow := by
       intro _ _ _ _ _ o
       cases o with
-      | ackOfSyn _ step => exact ack_of_syn_waiter step
+      | ackOfSyn _ _ step => exact ack_of_syn_waiter step
       | kept _ => exact .refl _
     cases (Tcp.take_predicted_state_ack_effect mem before i bytes now _).mp run with
     | bad_sum _ _ read => exact held.of_row_write laws read rfl (.of_waiter (.refl _))

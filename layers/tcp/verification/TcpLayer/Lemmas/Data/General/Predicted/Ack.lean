@@ -75,7 +75,9 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
     (hsw : c.send.window ≠ 0#u64) (hy0 : y.send.window ≠ 0#u64)
     (hyid : y.idle = .Off) (hyfin : y.send.fin = .None) :
     arrive.Conn.arrive_ack_with iR iM eR eM c seg sack 0#u8 = ok (.Go, y) := by
-  obtain ⟨-, -, hfin, -, hece, -, -⟩ := pred_has seg.flags hflg
+  obtain ⟨hsynbit, -, hfin, -, hece, -, -⟩ := pred_has seg.flags hflg
+  have offered := (TcpEffect.offeredBy_of_no_syn c seg
+    (ok_inj ((TcpLayerHas.has_eq seg.flags arrive.SYN).symm.trans hsynbit))).trans hoff
   have hst' : c.incarnation.state = .Established := hst
   have inside : TcpEffect.AckInside c c.send.una :=
     TcpEffect.AckInside.of_una_le (Nat.le_refl _) ((uscalar_le_iff _ _).mp huna)
@@ -110,7 +112,7 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
     exact take_window_same_ack iR iM eR eM _ y p c.send.una off seg.window hoff hsw hu
   subst hmw
   refine (TcpEffect.accept_ack_effect iR iM eR eM c seg sack 0#u8 c.incarnation.send.una (.Go, y)).mpr ?_
-  exact .active hoff hnot_tw (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
+  exact .active offered hnot_tw (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
     (.keep (Or.inl (Nat.le_refl _)) (Or.inr (Or.inl htz))) (.keep (Or.inl rfl))
     (.take (Nat.le_refl _) huna hpos htw) (.keep ⟨hsw, hy0⟩)
     (.off (idle_on_off iR iM eR eM y hyid)) (after_ack_none iR iM eR eM y hyfin)
@@ -140,7 +142,9 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
       alive.Conn.zwp_acked iR iM eR eM y = ok y)
     (hyid : y.idle = .Off) (hyfin : y.send.fin = .None) :
     arrive.Conn.arrive_ack_with iR iM eR eM c seg sack 0#u8 = ok (.Go, y) := by
-  obtain ⟨-, -, hfin, -, hece, -, -⟩ := pred_has seg.flags hflg
+  obtain ⟨hsynbit, -, hfin, -, hece, -, -⟩ := pred_has seg.flags hflg
+  have offered := (TcpEffect.offeredBy_of_no_syn c seg
+    (ok_inj ((TcpLayerHas.has_eq seg.flags arrive.SYN).symm.trans hsynbit))).trans hoff
   have hst' : c.incarnation.state = .Established := hst
   have inside : TcpEffect.AckInside c ack :=
     TcpEffect.AckInside.of_una_le (Nat.le_of_lt ((uscalar_lt_iff _ _).mp hlt)) ((uscalar_le_iff _ _).mp hle)
@@ -168,7 +172,7 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
     · exact .acked (Or.inr hyz) (hy0 hyz)
     · exact .keep ⟨hz0, hyz⟩
   refine (TcpEffect.accept_ack_effect iR iM eR eM c seg sack 0#u8 ack (.Go, y)).mpr ?_
-  exact .active hoff hnot_tw (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
+  exact .active offered hnot_tw (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
     (.advance hlt hle ha) (.keep (Or.inl rfl)) (.take hule hzmax hpos hu)
     hzwp (.off (idle_on_off iR iM eR eM y hyid)) (after_ack_none iR iM eR eM y hyfin)
 

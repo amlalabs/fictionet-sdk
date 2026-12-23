@@ -122,8 +122,8 @@ theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRo
       ok updated := by
     have base : arrive.Conn.update_window bRef bMut eRef eMut windowed pos ack seg.window = ok updated := by
       unfold arrive.Conn.update_window
-      simp only [lift, Std.bind_ok, TcpLayerTopCloseArriveAckOfSynSpec.cast_window_eq]
-      have sh : core.convert.num.FromU64U16.from seg.window <<< windowed.incarnation.agreed.send_shift =
+      simp only [lift, Std.bind_ok]
+      have sh : UScalar.cast .U64 seg.window <<< windowed.incarnation.agreed.send_shift =
           ok (UScalar.cast .U64 window) := shifted
       rw [sh, Std.bind_ok]
       exact windowRun
@@ -141,8 +141,13 @@ theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRo
       have afterAck : arrive.Conn.after_ack bRef bMut eRef eMut updated = ok (.Go, updated) := by
         apply after_ack_other_state_eq
         all_goals change row.incarnation.state ≠ _; rw [ready.state]; intro h; cases h
+      have offeredHere : (if ((seg.flags &&& arrive.SYN) != 0#u8) = true
+          then ok (UScalar.cast .U64 seg.window)
+          else UScalar.cast .U64 seg.window <<< row.incarnation.agreed.send_shift) = ok (UScalar.cast .U64 window) := by
+        rw [ite_eq_right (by rw [flags, arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]; decide)]
+        exact shifted
       refine (accept_ack_effect bRef bMut eRef eMut row seg sack 0#u8 ack _).2
-        (.active shifted notTw (.skip (Or.inl rfl)) (.plain (Or.inl ready.ecn))
+        (.active offeredHere notTw (.skip (Or.inl rfl)) (.plain (Or.inl ready.ecn))
           (.keep (Or.inl (le_refl _)) (Or.inr (Or.inr (Or.inr (Or.inl ?_)))))
           (.keep (Or.inl rfl)) (.take (le_refl _) ?_ posLift takeWindow)
           (.keep ⟨liveWin, liveWin'⟩) (.off ?_) afterAck)
@@ -227,7 +232,7 @@ theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRo
     have more : moreOwed after 0#u64 = true := by simp [moreOwed, ackOwed]
     rwa [more] at run
   have tail : GoTail bRef bMut eRef eMut updated seg bytes false true reads.length returned :=
-    .run heard (.kept (Or.inr ready.stamps)) noCwr mark textRun owes
+    .run heard (.kept (Or.inr ready.stamps)) noCwr mark noSyn rfl textRun owes
   have step := (arrive_open_general_with_effect bRef bMut eRef eMut row seg bytes sack 0#u8 false .None returned).2
     (.go checks rfl rfl rfl rfl ackStage tail)
   have kept : LoopbackReverseFinTimers row returned :=

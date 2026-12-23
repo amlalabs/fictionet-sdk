@@ -4,6 +4,7 @@ import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
 import TcpSegment
+import TcpLayer.Lemmas.Data.Rfc.HandshakeKept
 import TcpProtoSpec.SendStream
 import TcpProtoSpec.Cubic
 import AddressOctets
@@ -83,13 +84,8 @@ variable {Bf Rn : Type}
 section 3.1, `synLost`): it is neither an initial SYN nor a SYN,ACK, and it
 is not one of ours. -/
 theorem synLost_snoc_nonsyn (p : List Event) (x : Rx) (hsyn : x.seg.header.flags.syn = false) :
-    synLost (p ++ [.received x]) = synLost p := by
-  have hinit : x.seg.isInitialSyn = false := by simp [Segment.isInitialSyn, hsyn]
-  have hsa : x.seg.isSynAck = false := by simp [Segment.isSynAck, hsyn]
-  unfold synLost
-  rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received, TcpLayerTopDataRfcRx.rxs_snoc_received,
-    List.filter_append, List.filter_append]
-  simp [hinit, hsa]
+    synLost (p ++ [.received x]) = synLost p :=
+  (HandshakeKept.of_no_syn (a := { sendMss := 0, rcvShift := 0, sndShift := 0, tsOk := false }) hsyn).lost
 
 #print axioms synLost_snoc_nonsyn
 
@@ -123,7 +119,7 @@ is not established, so it holds no congestion record and no loss
 record `cv` is the first one (RFC 5681 section 3.1): the log is established
 after the arrival (`hest'`), `cv` within the initial window of its SMSS
 (`hiw`) and at one SMSS after a lost SYN or SYN,ACK (`hlost`; the arrival
-itself is no SYN, `synLost_snoc_nonsyn`), and its SMSS within the cap
+itself shows no lost SYN, `HandshakeKept.lost`), and its SMSS within the cap
 (`hcap`; the arrival and its RTT sample and urgent report keep the cap,
 `smssCap_snoc_received`, `smssCap_append_headEs`). `rttWitness` and
 `rttObligation` are `TcpLayerTopDataGeneralGoRttInputs.synRecv_rtt_inputs` and
@@ -138,7 +134,7 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
-    (hsynx : x.seg.header.flags.syn = false) (hroute : x.arrival.returnRoute = none)
+    (kept : HandshakeKept inc.agreed inc.proto x) (hroute : x.arrival.returnRoute = none)
     (hcap : cv.smss ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log))
     (hiw : cv.cwnd ≤ initialWindow cv.smss)
     (hlost : synLost inc.proto = true → cv.cwnd ≤ cv.smss)
@@ -182,14 +178,14 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
       (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg) =
       smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log) := by
     rw [hsplit, TcpLayerTopDataGeneralGoReactInputs.smssCap_append_headEs,
-      TcpLayerTopDataGeneralGoReactInputs.smssCap_snoc_received _ _ _ _ _ _ hsynx hroute]
+      TcpLayerTopDataGeneralGoReactInputs.smssCap_snoc_received _ _ _ _ _ _ kept hroute]
   refine TcpLayerTopDataGeneralGoReactInputs.adv_reaction_ok_initial (tcpLocalConfigOf rb deviceMtu key) net
     records hnest ?_ ?_ rttWitness rttObligation
   · refine ⟨?_, by rw [hcap3]; exact hcap, fun pc h => by rw [hcong3] at h; cases h⟩
     rw [hcong3]
     show established inc.agreed (proj _) = true ∧ cv.cwnd ≤ initialWindow cv.smss ∧
       (synLost (proj _) = true → cv.cwnd ≤ cv.smss)
-    rw [hproj3, synLost_snoc_nonsyn _ _ hsynx]
+    rw [hproj3, kept.lost]
     exact ⟨hest', hiw, hlost⟩
   · simp [repairs, TcpLayerTopHandshakeSynSentEstFields.lossEpisode_none_none _ _ noLoss]
 
@@ -235,7 +231,7 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hseg : SegRel sg seg) (hxseg : x.seg = seg)
-    (hsynx : x.seg.header.flags.syn = false) (hact : x.d.action = .process)
+    (kept : HandshakeKept inc.agreed inc.proto x) (hact : x.d.action = .process)
     (hroute : x.arrival.returnRoute = none)
     (hcap : c'.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log))
     (hiw : c'.congestion.cwnd.val ≤ initialWindow c'.congestion.mss.val)
@@ -260,7 +256,7 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
   have quiet := synRecv_adv_reaction_none rb key net (m := m) (optRtt := optRtt) (optUrg := optUrg)
     (cv := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-    htr hm hnest hest' hsynx hroute hcap hiw hlost rttWitness rttObligation
+    htr hm hnest hest' kept hroute hcap hiw hlost rttWitness rttObligation
   by_cases hc : eceCut c sg
   · rw [decide_eq_true hc]
     have hblock : (ecnOn c && ((sg.flags &&& arrive.ECE) != 0#u8)) = true := hc.1
@@ -308,7 +304,7 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hseg : SegRel sg seg) (hxseg : x.seg = seg)
-    (hsynx : x.seg.header.flags.syn = false) (hact : x.d.action = .process)
+    (kept : HandshakeKept inc.agreed inc.proto x) (hact : x.d.action = .process)
     (hroute : x.arrival.returnRoute = none)
     (rttWitness : ∀ r, optRtt = some r → TcpLayerTopDataProcBurst.ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (rttObligation : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
@@ -333,7 +329,7 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
   have hof : ourFinSeq (inc.proto ++ [Event.received x]) = none := by
     rw [TcpLayerTopCloseArriveRfc.ourFinSeq_snoc_received]
     exact (hm.fin_sent_iff hft).2 hfin0
-  refine first_adv_reaction rb key net htr hm hnest hest' hseg hxseg hsynx hact hroute
+  refine first_adv_reaction rb key net htr hm hnest hest' hseg hxseg kept hact hroute
     (by rw [hmss]; exact hcap0) first.1 first.2 (by simp [lastAck, hof]) (fun hc => ?_)
     rttWitness rttObligation hcut
   have hon : c.agreed.ecn = .On := by

@@ -146,9 +146,9 @@ private theorem opened_ready {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn
     · exact absurd (Or.inl h) notDue
     · exact absurd (Or.inr h) notDue
     · exact h
-  | ackOfSyn _ run =>
-    cases (TcpEffect.ack_of_syn_effect _ _ _ _ x seqWire window ack y).mp run with
-    | established _ _ shift _ refresh | finWait1 _ _ shift _ refresh | other _ shift _ refresh =>
+  | ackOfSyn _ shift run =>
+    cases (TcpEffect.ack_of_syn_effect _ _ _ _ x seqWire _ ack y).mp run with
+    | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
       obtain ⟨row, tx, rx, iw⟩ := refresh_plain _ _ _ _ refresh
         (off.frame rfl off.mask) stamps early (shifted_pos small positive shift)
       have kept : Kept x y := by rw [row]; kept_rfl

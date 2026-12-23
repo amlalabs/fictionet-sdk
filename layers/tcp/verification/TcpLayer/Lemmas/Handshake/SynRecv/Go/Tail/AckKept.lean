@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Retransmit
 import TcpLayer.Lemmas.Data.General.Go.Reply
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 
@@ -129,7 +130,7 @@ variable {B E : Type}
 /-- The first checks let a segment with `GoVerdict` through, and the native window
 test is `rxInWin`. -/
 theorem go_passed {c : conn.Conn B E} {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
-    (hsyn : s.header.flags.syn = false) (hverd : GoVerdict c s)
+    (hsyn : rxInWin c s = false → s.header.flags.syn = false) (hverd : GoVerdict c s)
     (hlo : 4294967296 ≤ c.recv.next.val) (hlim : c.recv.next.val < seq.LIMIT.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824) :
     TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg ∧
@@ -152,7 +153,7 @@ theorem go_passed {c : conn.Conn B E} {sg : arrive.Seg} {s : Segment} (hseg : Se
     obtain rfl := TcpLayerArrive.ok_inj hW'
     exact acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc
   refine ⟨⟨by rw [pawsRejects_eq c hseg]; exact hrej, fun L W isAcc ls hL hW hacc hls => ?_⟩, accepts⟩
-  rcases hverd with h0 | ⟨-, hw0, hseq⟩
+  rcases hverd with h0 | ⟨outside, hw0, hseq⟩
   · left
     rw [accepts L W isAcc hL hW hacc]
     cases h1 : rxInWin c s
@@ -162,7 +163,33 @@ theorem go_passed {c : conn.Conn B E} {sg : arrive.Seg} {s : Segment} (hseg : Se
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
     rw [hW] at hW'
     obtain rfl := TcpLayerArrive.ok_inj hW'
-    exact (zeroWindowAllow_iff c hseg hlo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
+    exact (zeroWindowAllow_iff c hseg hlo hB2 W ls hWv hls).mpr ⟨hw0, hsyn (by
+      cases h1 : rxInWin c s
+      · rfl
+      · simp [rxVerd, hrej, h1] at outside), hseq⟩
+
+/-- A segment with `GoVerdict`, without SYN or an old SYN, goes past the first four checks. -/
+theorem go_past {c : conn.Conn B E} {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
+    (past : TcpLayerOldSyn.PastSyn c sg s) (hverd : GoVerdict c s)
+    (hlo : 4294967296 ≤ c.recv.next.val) (hlim : c.recv.next.val < seq.LIMIT.val)
+    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824) :
+    ∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
+      r.rejected c.incarnation.recv.next = false ∧ r.synEnds c = false := by
+  intro r checks
+  refine ⟨TcpLayerTopDataGeneralOpenBranch.checks_accepted checks
+    (go_passed hseg past.no_syn hverd hlo hlim hwnd).1, ?_⟩
+  have read := TcpLayerTopDataGeneralOpenBranch.checks_syn checks
+  rw [← hseg.flags] at read
+  cases syn : s.header.flags.syn
+  · exact TcpEffect.OpenReads.synEnds_of_no_syn c (read.trans syn)
+  · have old := past syn
+    refine (TcpEffect.OpenReads.synEnds_false_iff (read.trans syn)).mpr ⟨?_, old.state, old.passive⟩
+    have limit : c.recv.next.val < 2 ^ 62 := by
+      rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at hlim
+      exact hlim
+    have value : r.lifted.val = _ := TcpLayerOldSyn.lift_seq_ok limit checks.liftSeq
+    rw [value]
+    exact old.old
 
 /-- The reply of a SYN-RECEIVED row to a processed arrival: the time of the last
 paced reply, and what a withheld reply leaves. -/
@@ -176,7 +203,7 @@ theorem synRecv_go_reply {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true) (hverd : GoVerdict c seg)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -191,12 +218,13 @@ theorem synRecv_go_reply {M B E Rw Ow : Type}
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := wf.connected connected
   have limit : c.recv.next.val < seq.LIMIT.val := by omega
-  obtain ⟨passed, accepts⟩ := go_passed (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+  obtain ⟨-, accepts⟩ := go_passed (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
-    (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) hseg hsyn hverd hlo limit hwnd
-  obtain ⟨stamp, -, withheld⟩ := go_reply _ _ _ _ hrun (by rw [← hseg.flags]; exact hrst) passed
-    (by rw [← hseg.flags]; exact hsyn) (by rw [← hseg.flags]; exact hack) hgo hseg accepts
+    (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) hseg past.no_syn hverd hlo limit hwnd
+  obtain ⟨stamp, -, withheld⟩ := go_reply _ _ _ _ hrun (by rw [← hseg.flags]; exact hrst)
+    (go_past hseg past hverd hlo limit hwnd)
+    (fun outside => by rw [← hseg.flags]; exact past.no_syn outside) (by rw [← hseg.flags]; exact hack) hgo hseg accepts
     (by rw [ackKept.recv_cold]) ackKept.clock (by
       rw [ackKept.recv]; exact limit) ackKept.synced live notListen
   exact ⟨stamp, fun paced => ackKept.bare.trans (withheld paced)⟩
@@ -256,7 +284,8 @@ theorem answered_outside {c c2 c6 c' : conn.Conn B E}
       c6.send.next.val - c6.send.una.val < c6.send_buffer.len.val) → c'.owes = true) :
     AnsweredOutside c s c6 c' := by
   have state : c'.state = c6.state := by rw [row]
-  obtain ⟨stamp, raised, withheld⟩ := go_reply iR iM eR eM run noRst passed noSyn ack go seg accepts
+  obtain ⟨stamp, raised, withheld⟩ := go_reply iR iM eR eM run noRst
+    (TcpLayerTopDataGeneralOpenBranch.passed_of_no_syn passed noSyn) (fun _ => noSyn) ack go seg accepts
     (by rw [ackKept.recv_cold]) ackKept.clock (by
       rw [ackKept.recv]; exact bounded) ackKept.synced
     (by rw [state]; exact live) (by rw [state]; exact notListen)

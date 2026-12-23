@@ -82,10 +82,8 @@ theorem lastAck_close_step
     (hfa1 : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true)
     (htw1 : timeWait inc.agreed (inc.proto ++ [.received x]) = false)
     (hws1 : crossingSyns (inc.proto ++ [.received x]) = false →
-      (∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns (inc.proto ++ [.received x]), ∀ s2 ∈ peerSyns (inc.proto ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+      ∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
@@ -533,8 +531,7 @@ theorem lastAck_close_step
       exact hRows.reopen_no_syn_data nm (hnames_sub nm hnm) inc0 hinc0 y0 m0 hcar
   have hall_ws' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
       crossingSyns inc0.proto = false →
-      (∀ s1 ∈ ourSyns inc0.proto, ∀ s2 ∈ ourSyns inc0.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns inc0.proto, ∀ s2 ∈ peerSyns inc0.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns inc0.proto, ∀ s2 ∈ ourSyns inc0.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     intro nm hnm inc0 hinc0 hnc
     by_cases hnn : nm = nmId
     · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hinc0
@@ -542,11 +539,9 @@ theorem lastAck_close_step
       · exact hRows.all_syns_ws _ hrmi.in_names inc0 (by rw [hcs_eq]; exact List.mem_append_left _ hpre) hnc
       · have hos : ourSyns incF.proto = ourSyns (inc.proto ++ [.received x]) := by
           rw [hincF_proto, TcpLayerTopHandshakeReclaim.ourSyns_snoc_closed]
-        have hps : peerSyns incF.proto = peerSyns (inc.proto ++ [.received x]) := by
-          rw [hincF_proto, peerSyns_snoc_closed]
         have hcr : crossingSyns incF.proto = crossingSyns (inc.proto ++ [.received x]) := by
           unfold crossingSyns; rw [hos, hincF_proto, TcpLayerTopHandshakeReclaim.rxs_snoc_closed]
-        rw [hcr] at hnc; rw [hos, hps]; exact hws1 hnc
+        rw [hcr] at hnc; rw [hos]; exact hws1 hnc
     · rw [hcs'_ne nm hnn] at hinc0
       exact hRows.all_syns_ws nm (hnames_sub nm hnm) inc0 hinc0 hnc
   have hls' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,

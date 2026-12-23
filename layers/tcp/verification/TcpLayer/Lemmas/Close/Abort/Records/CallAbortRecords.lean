@@ -776,10 +776,8 @@ theorem call_abort_records
         simp [cs', TcpLayerTopRecoverable.csSnoc, inc3]
       have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
           TcpProtoSpec.crossingSyns c.proto = false →
-          (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
-            s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-          (∀ s1 ∈ TcpProtoSpec.peerSyns c.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns c.proto,
-            s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+          ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
+            s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
         intro n hn c hc' hnc
         have hn0 : n ∈ names (toHostLog l) := by
           rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hn
@@ -796,15 +794,12 @@ theorem call_abort_records
               rw [show txs (inc.proto ++ [.sent tx]) = txs inc.proto ++ [tx] by simp [txs, List.filterMap_append, Event.tx?]]
               have his : tx.seg.isSyn = false := by unfold Segment.isSyn; exact hsyn_tx
               simp [List.filter_append, List.map_append, his]
-            have hps : peerSyns inc3.proto = peerSyns inc.proto := by
-              rw [hinc3_proto, hinc2_proto, peerSyns_snoc_nonrx _ _ (fun _ h => by cases h),
-                peerSyns_snoc_nonrx _ _ (fun _ h => by cases h)]
             have hrxs3 : rxs inc3.proto = rxs inc.proto := by
               rw [hinc3_proto, hinc2_proto]
               simp [rxs, List.filterMap_append, Event.rx?]
             have hcr : crossingSyns inc3.proto = crossingSyns inc.proto := by
               unfold crossingSyns; rw [hos, hrxs3]
-            rw [hcr] at hnc; rw [hos, hps]
+            rw [hcr] at hnc; rw [hos]
             exact hrows.all_syns_ws nmId hm.in_names inc hinc_mem hnc
         · rw [hcs'_ne n hnn] at hc'
           exact hrows.all_syns_ws n hn0 c hc' hnc

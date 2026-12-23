@@ -265,7 +265,6 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     iR iM eR eM c seg sack sack_len c.send.una hlift inside notSynReceived
   rw [wrapper.1 (fun ⟨_, lt⟩ => Nat.lt_irrefl _ lt)] at hgo
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := bind_ok_inv hgo

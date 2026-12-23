@@ -555,7 +555,7 @@ the data end, which is at least ISS + 1 (`hcut`). -/
 theorem adv_reduction_marker_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)} {red : Bool} {t0 : Nat}
     (hes0 : ∀ e ∈ es0, AdvQuiet e)
-    (hagr : c'.agreed = c.agreed) (hsyn' : c'.state ≠ .SynSent)
+    (hagr : c'.agreed.ecn = .On → c.agreed.ecn = .On) (hsyn' : c'.state ≠ .SynSent)
     (hiss : c'.send.iss = c.send.iss)
     (hmax : c'.send.max = c.send.max) (hfin : c'.send.fin = c.send.fin)
     (hcase : (red = false ∧ c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
@@ -575,7 +575,7 @@ theorem adv_reduction_marker_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
   intro g off hoff
   have g0 : c.agreed.ecn = .On ∨ c.state = .SynSent := by
     rcases g with h | h
-    · left; rw [← hagr]; exact h
+    · exact .inl (hagr h)
     · exact absurd h hsyn'
   have hent : entries (procInc inc (Entry.received x m :: (es0 ++ optCwnd red t0))).log =
       entries inc.log ++ Entry.received x m :: (es0 ++ optCwnd red t0) := procInc_entries _ _

@@ -170,6 +170,7 @@ theorem tw_branch_ack
         apply hgate
         unfold SyncedActionOk
         simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hrst_s, hsyn_s, hack_s,
+          TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.hph_sync,
           Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true, ↓reduceIte]
       have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .dropSilent) = false := by
         unfold restartsTimeWait; dsimp only [twMkRx]; simp
@@ -180,7 +181,7 @@ theorem tw_branch_ack
         (by rw [env.hc1_pres.send]; exact env.hmaxw_le)
         (by rw [env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
         rfl
-        (fun hce' hece => by rw [env.hc1_pres.ecn_ece]; exact env.hece_non_proc .dropSilent (by decide) hce' hece)
+        (fun hce' on hece => by rw [env.hc1_pres.ecn_ece]; exact env.hece_non_proc .dropSilent (by decide) hce' on hece)
         (hts_c1 .dropSilent (by decide)) id
         (env.howed_of_dropSilent (fun h => env.hc1_step.owes_mono h) env.hc1_def)
         id (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
@@ -335,7 +336,7 @@ theorem tw_branch_ack
       (by rw [hc2_mw, env.hc1_pres.send]; exact env.hmaxw_le)
       (by rw [hc2_ch, hc2_core.settings]; exact hch_bound)
       hc2_ece
-      (fun hce hece => by rw [hc2_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actCh hact_ne_proc hce hece)
+      (fun hce on hece => by rw [hc2_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actCh hact_ne_proc hce on hece)
       (fun hst tc htc => by
         rw [hc2_core.agreed] at hst
         have h := hts_c1 actCh hact_ne_proc hst tc htc

@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.OfferedBy
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Lemmas.Acceptable
@@ -124,9 +125,10 @@ def AckOfSynDue (x : conn.Conn B E) (ack : U64) : Prop :=
 /-- The row `accept_ack` reads: after `ack_of_syn` when it is due, else the row as it came. -/
 inductive ArriveAckWithOpened (x : conn.Conn B E) (seg : arrive.Seg) (ack : U64) :
     conn.Conn B E → Prop
-  /-- The ACK of our SYN is taken first. -/
-  | ackOfSyn {opened : conn.Conn B E} (due : AckOfSynDue x ack)
-      (run : arrive.Conn.ack_of_syn iR iM eR eM x seg.seq seg.window ack = ok opened) :
+  /-- The ACK of our SYN is taken first, with the window `seg` offers. -/
+  | ackOfSyn {offered : U64} {opened : conn.Conn B E} (due : AckOfSynDue x ack)
+      (offered_ok : offeredBy x seg = ok offered)
+      (run : arrive.Conn.ack_of_syn iR iM eR eM x seg.seq offered ack = ok opened) :
       ArriveAckWithOpened x seg ack opened
   /-- Nothing to take first. -/
   | kept (notDue : ¬ AckOfSynDue x ack) : ArriveAckWithOpened x seg ack x
@@ -277,7 +279,9 @@ theorem arrive_ack_with_to_run {x : conn.Conn B E} {seg : arrive.Seg}
       have hOpen : ArriveAckWithOpened iR iM eR eM x seg ack opened := by
         split at hopened
         · rename_i hcond
-          exact .ackOfSyn ((ack_of_syn_cond_iff x ack).mp hcond) hopened
+          obtain ⟨offered, offered_ok, hopened⟩ := bind_ok_inv hopened
+          exact .ackOfSyn ((ack_of_syn_cond_iff x ack).mp hcond)
+            ((offered_by_eq iR iM eR eM x seg).symm.trans offered_ok) hopened
         · rename_i hcond
           rw [← Result.ok_injective hopened]
           exact .kept (fun due => hcond ((ack_of_syn_cond_iff x ack).mpr due))
@@ -339,8 +343,8 @@ theorem arrive_ack_with_of_run {x : conn.Conn B E} {seg : arrive.Seg}
         intro hr; exact fresh ⟨hr.1, by have := hr.2; scalar_tac⟩
       rw [ite_no hr]
       cases opening with
-      | ackOfSyn due run =>
-        rw [ite_yes ((ack_of_syn_cond_iff x ack).mpr due), run, bind_ok]
+      | ackOfSyn due offered_ok run =>
+        rw [ite_yes ((ack_of_syn_cond_iff x ack).mpr due), offered_by_eq, offered_ok, bind_ok, run, bind_ok]
         exact accept
       | kept notDue =>
         rw [ite_no (fun hc => notDue ((ack_of_syn_cond_iff x ack).mp hc)), bind_ok]
@@ -378,7 +382,7 @@ theorem accept_of_go_not_due {x : conn.Conn B E} {seg : arrive.Seg}
   | @accept ack opened _ lift' inside _ opening accept =>
     cases Result.ok_injective (lift.symm.trans lift')
     cases opening with
-    | ackOfSyn due _ => exact absurd due notDue
+    | ackOfSyn due _ _ => exact absurd due notDue
     | kept _ => exact ⟨accept, inside⟩
 
 /-- With SEG.ACK lifted to `ack`, in range, not a SYN-RECEIVED reset, and the ACK of our
@@ -392,7 +396,8 @@ theorem arrive_ack_with_accept_due (x : conn.Conn B E) (seg : arrive.Seg)
     (due : AckOfSynDue x ack) :
     arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len =
       (do
-        let opened ← arrive.Conn.ack_of_syn iR iM eR eM x seg.seq seg.window ack
+        let offered ← arrive.Conn.offered_by iR iM eR eM x seg
+        let opened ← arrive.Conn.ack_of_syn iR iM eR eM x seg.seq offered ack
         arrive.Conn.accept_ack iR iM eR eM opened seg sack sack_len ack) := by
   unfold arrive.Conn.arrive_ack_with
   rw [lift, bind_ok]
@@ -415,7 +420,7 @@ theorem arrive_ack_with_accept_due (x : conn.Conn B E) (seg : arrive.Seg)
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       intro hr; exact fresh ⟨hr.1, by have := hr.2; scalar_tac⟩
     rw [ite_no hr]
-    rw [ite_yes ((ack_of_syn_cond_iff x ack).mpr due)]
+    rw [ite_yes ((ack_of_syn_cond_iff x ack).mpr due), Std.bind_assoc]
 
 /-- The same with nothing to take first: `arrive_ack_with` is `accept_ack` of the row as
 it came, failures included. -/

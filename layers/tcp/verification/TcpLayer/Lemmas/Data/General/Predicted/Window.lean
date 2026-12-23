@@ -80,7 +80,8 @@ theorem take_window_same_ack (x y : conn.Conn B E) (p a off : U64) (f : U16)
     arrive.Conn.take_window iR iM eR eM x p a a off = ok y := by
   have hu : arrive.Conn.update_window_scaled iR iM eR eM x p a off = ok y := by
     unfold arrive.Conn.update_window at h
-    simp only [lift, bind_ok, TcpLayerTopCloseArriveAckOfSynSpec.cast_window_eq, hoff] at h
+    have cast_eq : UScalar.cast .U64 f = core.convert.num.FromU64U16.from f := rfl
+    simp only [lift, bind_ok, cast_eq, hoff] at h
     exact h
   have hsub : a - a = ok 0#u64 := by
     obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := a) (Nat.le_refl _))

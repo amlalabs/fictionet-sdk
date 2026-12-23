@@ -25,7 +25,7 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Unsent.Steps
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynRecv.Open

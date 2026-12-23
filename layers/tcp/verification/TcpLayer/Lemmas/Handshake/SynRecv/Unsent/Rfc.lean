@@ -32,8 +32,8 @@ section 5.2 ACK test (`ackAction`) answers SEG.ACK = 0 with
 `<SEQ=SEG.ACK><CTL=RST>` and every other SEG.ACK with an ACK
 (`ackAction_unsent`), as the native `ack_before_syn_ack` does
 (`TcpLayerTopHandshakeSynRecvUnsentRun.ack_before_syn_ack_eq`).
-`syncedActionOk_unsent_ack` is that decision for an `<ACK>` with no RST and
-no SYN.
+`syncedActionOk_unsent_ack` is that decision for an `<ACK>` with no RST that
+is past the fourth check (`PastSynCheck`).
 
 With no SYN of ours the handshake has not been seen (`handshakeSeen_unsent`):
 Timestamps are not in force (`tsOkNow_unsent`) and no window scaling is
@@ -91,13 +91,14 @@ theorem ackAction_unsent (ack : UInt32) :
     unfold ackAction
     rw [ite_eq_left ⟨rfl, notBoth⟩, ite_eq_right h0]
 
-/-- An `<ACK>` with no RST and no SYN on a SYN-RECEIVED log with no SYN of
+/-- An `<ACK>` with no RST, past the SYN check, on a SYN-RECEIVED log with no SYN of
 ours: the decision is `<SEQ=SEG.ACK><CTL=RST>` for SEG.ACK = 0 and an ACK
 otherwise (bad-ACK pacing does not apply before our SYN is sent). -/
 theorem syncedActionOk_unsent_ack (rb : Aeneas.Std.Usize) (key : Aeneas.Std.Array Aeneas.Std.U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hph : phase a p = .synReceived) (hsyns : ourSyns p = [])
-    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
+    (hrst : x.seg.header.flags.rst = false)
+    (past : TcpLayerTopHandshakeSynRecvClassifyRfc.PastSynCheck a p x)
     (hack : x.seg.header.flags.ack = true) :
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act ↔
       act = if x.seg.header.ack = 0 then .replyRst else .replyAck := by
@@ -110,7 +111,12 @@ theorem syncedActionOk_unsent_ack (rb : Aeneas.Std.Usize) (key : Aeneas.Std.Arra
     rw [hst, hph]
     exact ackAction_unsent _
   unfold SyncedActionOk
-  simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, false_and, ↓reduceIte,
+  have active : ¬(x.seg.header.flags.syn = true ∧ relistens a p = false ∧
+      (tcpLocalConfigOf rb deviceMtu key).rfc5961Syn = true) := by
+    rcases past with syn | ⟨listens, -, -⟩ <;> simp [*]
+  have window : ¬(x.seg.header.flags.syn = true ∧ synInWindow a p x = true) := by
+    rcases past with syn | ⟨-, -, before⟩ <;> simp [*]
+  simp only [hrst, active, window, hack, past.no_retry, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
     hsyns, List.isEmpty_nil, Bool.not_true, Bool.and_false, Bool.false_and]
   rw [e]
 

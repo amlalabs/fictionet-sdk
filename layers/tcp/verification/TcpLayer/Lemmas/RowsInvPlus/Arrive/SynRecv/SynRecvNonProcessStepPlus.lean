@@ -147,7 +147,8 @@ theorem synRecv_nonProcess_step_plus
           TcpProtoSpec.tsIdleLimitMs < eff.val - row.recv_cold.ts_recent_at.val) ∧
         row.last_ack_sent.val ≤ row.recv.next.val ∧
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ ece = true)
+    (hece_sync' : row.agreed.ecn = .On ∨ row.state = .SynSent →
+      (eceOn (inc.proto ++ [.received x]) = true ↔ ece = true))
     (hextra : NonProcExtra deviceMtu { row with now := eff }
       (owing { row with now := eff } ak ow ch ece cm invAt) inc.agreed (entries inc.log) x m)
     (hlim' : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
@@ -323,13 +324,10 @@ theorem synRecv_nonProcess_step_plus
       clk_le := by rw [hs'_clk]; exact Nat.le_max_right _ _,
       reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }
   have hsyns : crossingSyns inc'.proto = false →
-      (∀ s1 ∈ ourSyns inc'.proto, ∀ s2 ∈ ourSyns inc'.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns inc'.proto, ∀ s2 ∈ peerSyns inc'.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns inc'.proto, ∀ s2 ∈ ourSyns inc'.proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     rw [hproto_inc', TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne,
-      TcpLayerTopDataRfcRx.ourSyns_snoc_received,
-      TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
+      TcpLayerTopDataRfcRx.ourSyns_snoc_received]
     exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
   have hC : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) at_ row' inc' := by
     refine

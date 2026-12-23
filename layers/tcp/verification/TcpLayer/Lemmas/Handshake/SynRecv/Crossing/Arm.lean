@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Arrive.CrossingSynAck
 import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # The SYN-RECEIVED crossing SYN,ACK (`SynRecvCrossingArm`)
@@ -123,25 +124,24 @@ theorem refresh_frame (x c' : conn.Conn B E)
   subst e
   exact ⟨rfl, sound, deferred⟩
 
-/-- The ECN choice `crossing_syn_ack` makes on a row marked `Arrived` (RFC 3168
-section 6.1.1: a host that received a non-ECN-setup SYN,ACK does not set ECT):
-when its test holds ECN goes off and no ECN-Echo is owed, otherwise both stay.
-Either way the Agreed changes only in its ECN field and the ECN state only in
-its owed ECN-Echo. -/
-theorem crossing_ecn_choice {p : Prop} [Decidable p] {ag a : conn.Agreed} {e es : conn.EcnState}
-    (h : (if p then (ok ({ ag with ecn := conn.Ecn.Off }, { e with ece_owed := false }) :
-        Result (conn.Agreed × conn.EcnState)) else ok (ag, e)) = ok (a, es)) :
-    a = { ag with ecn := a.ecn } ∧ es = { e with ece_owed := es.ece_owed } ∧
-      (p → a.ecn = .Off ∧ es.ece_owed = false) ∧ (¬p → a = ag ∧ es = e) := by
-  by_cases hp : p
-  · simp only [hp, ↓reduceIte] at h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun hn => absurd hp hn⟩
-  · simp only [hp, ↓reduceIte] at h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨rfl, rfl, fun hp' => absurd hp' hp, fun _ => ⟨rfl, rfl⟩⟩
+/-- The ECN choice of a settled crossing (RFC 3168 section 6.1.1: a host that
+received a non-ECN-setup SYN,ACK does not set ECT): when its test holds ECN goes
+off and no ECN-Echo is owed, otherwise both stay. Either way the Agreed changes
+only in its ECN field and the ECN state only in its owed ECN-Echo. -/
+theorem crossingSettled_ecn {B E : Type} (c : conn.Conn B E) (syn ece cwr : Bool) :
+    let next := (TcpEffect.crossingSettled c syn ece cwr).incarnation
+    next.agreed = { c.incarnation.agreed with ecn := next.agreed.ecn } ∧
+      next.ecn = { c.incarnation.ecn with ece_owed := next.ecn.ece_owed } ∧
+      (TcpEffect.crossingEcnOff syn ece cwr = true →
+        next.agreed.ecn = .Off ∧ next.ecn.ece_owed = false) ∧
+      (TcpEffect.crossingEcnOff syn ece cwr = false →
+        next.agreed = c.incarnation.agreed ∧ next.ecn = c.incarnation.ecn) := by
+  unfold TcpEffect.crossingSettled
+  cases TcpEffect.crossingEcnOff syn ece cwr
+  · exact ⟨rfl, rfl, nofun, fun _ => ⟨rfl, rfl⟩⟩
+  · exact ⟨rfl, rfl, fun _ => ⟨rfl, rfl⟩, nofun⟩
 
-#print axioms crossing_ecn_choice
+#print axioms crossingSettled_ecn
 
 /-- `crossing_syn_ack` settles the crossing and updates ECN and the cold mask (a Window Scale
 option on the crossed SYN,ACK is not taken: rfc/tcp/DEVIATIONS.md). The cold mask keeps its deferred bits and stays
@@ -154,14 +154,9 @@ theorem crossing_syn_ack_arrived_frame (c c' : conn.Conn B E) (sg : arrive.Seg)
       c'.ack_owed = c.ack_owed ∧ c'.reopen = c.reopen ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound c' ∧ c'.incarnation.send_cold.crossing = .Settled := by
-  unfold arrive.Conn.crossing_syn_ack at h
-  rw [arrived] at h
-  simp only [bind_ok] at h
-  obtain ⟨b1, -, h⟩ := bind_ok_inv h
-  obtain ⟨b2, -, h⟩ := bind_ok_inv h
-  obtain ⟨b3, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨a, es⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨e, sound, deferred⟩ := refresh_frame iR iM eR eM _ _ h
+  obtain ⟨syn, ece, cwr, -, -, -, refresh⟩ :=
+    TcpEffect.crossing_syn_ack_settled iR iM eR eM arrived h
+  obtain ⟨e, sound, deferred⟩ := refresh_frame iR iM eR eM _ _ refresh
   exact ⟨(congrArg (·.generation) e).trans rfl, (congrArg (·.ends) e).trans rfl,
     (congrArg (·.state) e).trans rfl, (congrArg (·.now) e).trans rfl,
     (congrArg (·.reports) e).trans rfl, (congrArg (·.retrans) e).trans rfl,
@@ -236,10 +231,8 @@ structure SynRecvCrossingLog (mem : memory.Memory M Bf Rn Rw Ow)
     (toHostLog (l ++ [procEv nm inc.pair x m])) (Function.update cs nm (init ++ [inc']))
     (tcpCookieTags cookieKey)
   syns : TcpProtoSpec.crossingSyns inc'.proto = false →
-    (∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ TcpProtoSpec.peerSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc'.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+    ∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty
   acks : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
     AckDeadlinesOkCalls (l ++ [procEv nm inc.pair x m]) nm inc'.agreed inc'.proto ∧

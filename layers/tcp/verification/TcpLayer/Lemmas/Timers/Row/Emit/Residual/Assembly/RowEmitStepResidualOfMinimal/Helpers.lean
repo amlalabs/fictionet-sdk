@@ -172,7 +172,7 @@ theorem emit_agreedOk_after
         refine ⟨?_, ?_⟩
         · rw [hrs]
           exact (rshift_on_off hrsync hss).1 hsc
-        · obtain ⟨ps, hps, sc, hsc', he⟩ := hshift hsc
+        · obtain ⟨ps, hps, -, sc, hsc', he⟩ := hshift hsc
           exact ⟨ps, hps, sc, hsc', by rw [hss2]; exact he⟩
       · intro hoff
         have hsc : row.agreed.scaling = .Off := by

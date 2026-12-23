@@ -390,8 +390,8 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       · obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
           (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq
             (by have := henv.next_lim; have := seq.LIMIT_val; omega))
-        obtain ⟨wnd, hwnd, -⟩ := TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec
-          sg.window c.agreed.send_shift henv.send_shift
+        obtain ⟨wnd, hwnd, -⟩ := TcpEffect.offered_by_val
+          _ _ _ _ c sg henv.send_shift
         obtain ⟨cm, -, -, hcms0, hacc0⟩ := hinit hsyn0 wnd pos hpos hwnd
         rw [hacc0] at hack
         exact ⟨{ c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } },

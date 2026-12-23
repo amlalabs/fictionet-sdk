@@ -326,7 +326,7 @@ theorem tw_branch_rej
         (by dsimp only; rw [hnr1_mw, env.hc1_pres.send]; exact env.hmaxw_le)
         (by dsimp only; rw [hnr1_ch, env.hc1_pres.challenge, hnr1_core.settings, env.hc1_pres.settings]; exact env.hch_le0)
         (by dsimp only; exact hnr1_ece)
-        (fun hce hece => by dsimp only; rw [hnr1_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actRej hact_ne_proc hce hece)
+        (fun hce on hece => by dsimp only; rw [hnr1_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actRej hact_ne_proc hce on hece)
         (fun hst tc htc => by
           have hst0 : row.agreed.stamps = conn.Stamps.On := by rw [hcore.agreed, env.hc1_pres.agreed] at hst; exact hst
           have h := env.hts_unchanged actRej hact_ne_proc hst0 tc htc
@@ -355,7 +355,7 @@ theorem tw_branch_rej
         (by rw [hnr1_mw, env.hc1_pres.send]; exact env.hmaxw_le)
         (by rw [hnr1_ch, env.hc1_pres.challenge, hnr1_core.settings, env.hc1_pres.settings]; exact env.hch_le0)
         hnr1_ece
-        (fun hce hece => by rw [hnr1_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actRej hact_ne_proc hce hece)
+        (fun hce on hece => by rw [hnr1_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actRej hact_ne_proc hce on hece)
         (fun hst tc htc => by
           have hst0 : row.agreed.stamps = conn.Stamps.On := by rw [hnr1_core.agreed, env.hc1_pres.agreed] at hst; exact hst
           have h := env.hts_unchanged actRej hact_ne_proc hst0 tc htc
@@ -424,7 +424,7 @@ theorem tw_branch_rej
       (by rw [hnr1_mw, env.hc1_pres.send]; exact env.hmaxw_le)
       (by rw [hnr1_ch, env.hc1_pres.challenge, hnr1_core.settings, env.hc1_pres.settings]; exact env.hch_le0)
       hnr1_ece
-      (fun hce hece => by rw [hnr1_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actRej hact_ne_proc hce hece)
+      (fun hce on hece => by rw [hnr1_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actRej hact_ne_proc hce on hece)
       (fun hst tc htc => by
         have hst0 : row.agreed.stamps = conn.Stamps.On := by rw [hnr1_core.agreed, env.hc1_pres.agreed] at hst; exact hst
         have h := env.hts_unchanged actRej hact_ne_proc hst0 tc htc

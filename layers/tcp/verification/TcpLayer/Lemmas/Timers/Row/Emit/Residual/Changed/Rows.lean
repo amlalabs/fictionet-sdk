@@ -594,19 +594,7 @@ theorem changedRows_after_emit
       reopen_no_syn_data := fun y m h =>
         hRows.reopen_no_syn_data nm hrm0.in_names inc (by rw [hcs_nm]; simp) y m h
       listen_start_clean := fun hls => absurd hls (nextStart_ne_listen inc2 hrm'.not_ended)
-      all_syns_ws := fun hncr => by
-        refine ⟨hrm'.our_syns_ws hncr, ?_⟩
-        rw [hproto', TcpLayerTopTimersSendRfc.peerSyns_snoc_sent]
-        have hncr0 : crossingSyns inc.proto = false := by
-          cases hc : crossingSyns inc.proto with
-          | false => rfl
-          | true =>
-            exfalso
-            unfold crossingSyns at hc hncr
-            rw [hproto', TcpLayerTopTimersSendRfc.rxs_snoc_sent, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent] at hncr
-            simp only [Bool.and_eq_true] at hc
-            cases hsyn : tx.seg.isSyn <;> simp [hsyn, hc.1, hc.2] at hncr
-        exact (hRows.all_syns_ws nm hrm0.in_names inc (by rw [hcs_nm]; simp) hncr0).2
+      all_syns_ws := hrm'.our_syns_ws
       slot_wf := by
         refine ⟨by rw [hcore.recv_buffer_eq]; exact w_rb,
           by rw [hcore.send_buffer_eq]; exact w_sb,

@@ -219,7 +219,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
       config.receive_bytes key net H.net_eq
   have quiet := TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction_none config.receive_bytes
     key net (m := m) (optRtt := rttOf c sg.stamps ack tv) (optUrg := none) (cv := congOf c')
-    htr H.match0 hnest hest' H.syn H.ret
+    htr H.match0 hnest hest' (.of_no_syn H.syn) H.ret
     (by show c'.congestion.mss.val ≤ _; rw [hkeepC, n_mss]; exact hcap0)
     (by
       show c'.congestion.cwnd.val ≤ initialWindow c'.congestion.mss.val
@@ -260,7 +260,9 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
     exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync H.match0.butKarn hrec.1.rto_sync hft hnss
       hcong0.mss_eq hcong0.prev_loss_zero noLoss noCong hS
       (by have := H.env.flight_le; omega) rfl H.ackf hnew (by rw [hc'una]; exact hunaq)
-      (by rw [hc'una]; exact hadv) (by rw [hc'una, hc'max]; exact hack_le) hc'max hc'agr hc'ends
+      (by rw [hc'una]; exact hadv) (by rw [hc'una, hc'max]; exact hack_le) hc'max
+      (congrArg conn.Agreed.send_mss hc'agr)
+      (congrArg conn.Agreed.stamps hc'agr) hc'ends
       (by rw [hkeepC]; exact n_mss) (by rw [hkeepC]; exact n_dup) (by rw [hkeepC]; exact n_nf)
       (by rw [hc'cold, n_prev])
       (fun _ => by rw [hkeepC]; exact n_rec) hc'has hlastw

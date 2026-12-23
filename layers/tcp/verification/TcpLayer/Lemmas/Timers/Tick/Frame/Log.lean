@@ -170,10 +170,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           TcpProtoSpec.proj (TcpProtoSpec.entries
             (TcpProtoSpec.startPrefix inc'.agreed inc'.log)) = []) ∧
         (TcpProtoSpec.crossingSyns inc'.proto = false →
-          (∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
+          ∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
             s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-          (∀ s1 ∈ TcpProtoSpec.peerSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc'.proto,
-            s1.wsValues.isEmpty = s2.wsValues.isEmpty)) ∧
         SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
         (row'.state = .Closed →
           (ended inc'.proto = true →

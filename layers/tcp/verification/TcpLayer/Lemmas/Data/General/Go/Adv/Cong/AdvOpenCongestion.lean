@@ -139,7 +139,6 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
     iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   rw [show c.incarnation.state = .Established from hest] at hgo

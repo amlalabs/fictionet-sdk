@@ -582,7 +582,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
   have hwit := (TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs hRows hslot hmatch0 env hseg hrst
     hsyn hack hnet hdst hsrc hgo hlift htv).2 bts ceHon q
   exact TcpLayerTopHandshakeSynRecvGoReact.first_adv_reaction config.receive_bytes key net htr hmatch0
-    hnest hest' hseg rfl hsyn rfl hrr (by rw [hmssv]; exact hcap)
+    hnest hest' hseg rfl (.of_no_syn hsyn) rfl hrr (by rw [hmssv]; exact hcap)
     (by rw [hmssv]; exact Nat.le_trans hcw hcong.1.iw_cap)
     (fun hl => by rw [hmssv]; exact Nat.le_trans hcw (hcong.2 hl))
     (peerFin_lastAck_of_closed_first hmatch0 (Or.inl hfw1) hfresh) hrb.ecn_may_mark

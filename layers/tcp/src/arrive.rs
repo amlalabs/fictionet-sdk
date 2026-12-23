@@ -1185,9 +1185,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// marks the crossing `Arrived`. The peer's initial SYN decides Window
     /// Scale and Timestamps: neither is taken from the crossed SYN,ACK
     /// (Linux `tcp_parse_options` reads Window Scale only from a SYN taken
-    /// before the connection is synchronized; rfc/tcp/DEVIATIONS.md). A
-    /// SYN,ACK without ECE set and CWR clear turns ECN off (RFC 3168
-    /// section 6.1.1).
+    /// before the connection is synchronized; rfc/tcp/DEVIATIONS.md).
     #[cold]
     #[inline(never)]
     const fn crossing_syn_ack(&mut self, seg: &Seg) {
@@ -1195,16 +1193,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         self.incarnation.send_cold.crossing = Crossing::Settled;
-        if has(seg.flags, SYN) & !(has(seg.flags, ECE) & !has(seg.flags, CWR)) {
-            self.incarnation.agreed.ecn = Ecn::Off;
-            self.incarnation.ecn.ece_owed = false;
+        if has(seg.flags, SYN) {
+            self.syn_ack_ecn(seg);
         }
         self.refresh_cold_mask();
     }
 
+    /// The ECN setting of a SYN,ACK taken after the peer's initial SYN: one
+    /// without ECE set and CWR clear turns ECN off (RFC 3168 section 6.1.1).
+    const fn syn_ack_ecn(&mut self, seg: &Seg) {
+        if !(has(seg.flags, ECE) & !has(seg.flags, CWR)) {
+            self.incarnation.agreed.ecn = Ecn::Off;
+            self.incarnation.ecn.ece_owed = false;
+        }
+    }
+
     /// Handles a repeated passive SYN at IRS while the SYN,ACK timer runs:
     /// the arrival's reply when it does (`Reply::Advise` when the SYN,ACK
-    /// goes again past R1), `None` when the segment is not such a SYN.
+    /// goes again past R1), `None` when the segment is not such a SYN. Only
+    /// SYN and ACK are read; octets on it are dropped, and the peer sends them
+    /// again (Linux `tcp_check_req`, "Check for pure retransmitted SYN").
     const fn retry_passive_syn(
         &mut self,
         seg: &Seg,
@@ -1213,8 +1221,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         unsent: bool,
     ) -> Option<Reply> {
         if !paws
-            && (seg.flags & !(ECE | CWR)) == SYN
-            && seg.text == 0
+            && (seg.flags & (SYN | ACK)) == SYN
             && lifted_seq == self.incarnation.recv.irs
             && matches!(self.incarnation.state, State::SynReceived)
             && self.returns_to_listen()
@@ -1277,10 +1284,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & (has(seg.flags, ACK) | has(seg.flags, URG)))
                 | ((lifted_seq == self.incarnation.recv.next.saturating_add(1))
                     & has(seg.flags, ACK)));
+        if let Some(reply) = self.retry_passive_syn(seg, lifted_seq, paws, unsent) {
+            return reply;
+        }
         if paws | (!is_acc & !zw_allow) {
-            if let Some(reply) = self.retry_passive_syn(seg, lifted_seq, paws, unsent) {
-                return reply;
-            }
             // A SYN on a synchronized connection gets the challenge ACK
             // (RFC 5961 section 4.2), paced as the ACKs of the other
             // unacceptable segments (section 7; Linux `syn_challenge`, whose
@@ -1311,7 +1318,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             return Reply::None;
         }
-        if has(seg.flags, SYN) {
+        // A SYN below RCV.NXT lies outside the window (RFC 9293 section
+        // 3.10.7.4: "trimming off any portions that lie outside the window
+        // (including SYN and FIN)"): it does not send a passive open back to
+        // LISTEN, and the ACK and the octets after it count. Linux does not
+        // open on such a segment (rfc/tcp/DEVIATIONS.md).
+        let old_syn = (lifted_seq < self.incarnation.recv.next)
+            & matches!(self.incarnation.state, State::SynReceived)
+            & self.returns_to_listen();
+        if has(seg.flags, SYN) & !old_syn {
             self.arrive_open_syn(seg);
             return Reply::None;
         }
@@ -1340,6 +1355,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if ce & is_acc & matches!(self.incarnation.agreed.ecn, Ecn::On) {
             self.incarnation.ecn.ece_owed = true;
+            self.refresh_cold_mask();
+        }
+        // Past the checks above a SYN is that of an old SYN,ACK.
+        if has(seg.flags, SYN) {
+            self.syn_ack_ecn(seg);
             self.refresh_cold_mask();
         }
         self.arrive_text(seg, bytes);
@@ -1493,7 +1513,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (syn_received | (self.incarnation.send.una == self.incarnation.send.iss))
             & (self.incarnation.send.una < ack)
         {
-            self.ack_of_syn(seg.seq, seg.window, ack);
+            self.ack_of_syn(seg.seq, self.offered_by(seg), ack);
         }
         self.accept_ack(seg, sack, sack_len, ack)
     }
@@ -1511,7 +1531,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // MAX.SND.WND: "the largest window that the local sender has ever
         // received from its peer" (RFC 5961 section 5.2), from every ACK
         // processed, newer than the last window update or not.
-        let offered = u64::from(seg.window) << self.incarnation.agreed.send_shift;
+        let offered = self.offered_by(seg);
         if offered > self.incarnation.send.max_window {
             self.incarnation.send.max_window = offered;
         }
@@ -1567,12 +1587,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.after_ack()
     }
 
+    /// The send window `seg` offers. RFC 7323 section 2.2: "The window field in
+    /// a segment where the SYN bit is set (i.e., a <SYN> or <SYN,ACK>) MUST NOT
+    /// be scaled."
+    const fn offered_by(&self, seg: &Seg) -> u64 {
+        if has(seg.flags, SYN) {
+            seg.window as u64
+        } else {
+            (seg.window as u64) << self.incarnation.agreed.send_shift
+        }
+    }
+
     /// The ACK that acknowledges our SYN (RFC 9293 section 3.10.7.4,
     /// SYN-RECEIVED): in SYN-RECEIVED the row moves to ESTABLISHED, or to
     /// FIN-WAIT-1 when a CLOSE queued a FIN (section 3.10.4). In every state
-    /// the window is taken from this segment, whatever SND.WL1 and SND.WL2
-    /// hold: SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK.
-    pub(crate) const fn ack_of_syn(&mut self, seg_seq: u32, window: u16, ack: u64) {
+    /// the window this segment offers is taken, whatever SND.WL1 and SND.WL2
+    /// hold: SND.WND <- `offered`, SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK.
+    pub(crate) const fn ack_of_syn(&mut self, seg_seq: u32, offered: u64, ack: u64) {
         if matches!(self.incarnation.state, State::SynReceived) {
             self.incarnation.state = if matches!(self.incarnation.send.fin, Fin::None) {
                 State::Established
@@ -1581,7 +1612,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
             self.changed = true;
         }
-        self.incarnation.send.window = (window as u64) << self.incarnation.agreed.send_shift;
+        self.incarnation.send.window = offered;
         if self.incarnation.send.window > self.incarnation.send.max_window {
             self.incarnation.send.max_window = self.incarnation.send.window;
         }

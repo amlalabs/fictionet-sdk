@@ -213,7 +213,8 @@ theorem peerFin_go_host {B E : Type}
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl notSyn)
   obtain ⟨step', post', ackRun', -, tail⟩ :=
     TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text iR iM eR eM c sg bytes sack sackLen ce
-      .None c' c run noRst hunsent checks ⟨noSyn, rfl⟩ hasAck
+      .None c' c run noRst hunsent checks
+      (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn iR iM eR eM c sg noSyn) hasAck
   rw [go] at ackRun'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ackRun')
   obtain ⟨-, -, input, output, textRun, -, -, -, entered, finalState, -, finalRecv, -, -,

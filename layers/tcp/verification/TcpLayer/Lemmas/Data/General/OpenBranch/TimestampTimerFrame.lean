@@ -50,13 +50,28 @@ theorem owes_of_ack_owed (c2 : Bool) (o : Bool) (b7 : Bool)
     (h : (if c2 = true then (ok true : Result Bool) else ok o) = ok b7) : b7 = (c2 || o) := by
   cases c2 <;> simp only [Bool.false_eq_true, ↓reduceIte] at h <;> rw [← ok_inj h] <;> simp
 
-/-- The state the SYN check hands to the ACK stage: the row itself when the
-segment has no SYN, or what `arrive_open_syn` left when it did not handle it. -/
+/-- The segment goes past the fourth check to the ACK stage, which gets the row as it came:
+`retry_passive_syn` declines it and `arrive_open_syn` does not get it (`synEnds`). It is a segment
+without SYN, or an old SYN on a SYN-RECEIVED row that would go back to LISTEN. -/
 def PostSyn {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (sg : arrive.Seg) (c1 : conn.Conn B E) : Prop :=
-  (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false ∧ c1 = c
+  (∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r → r.synEnds c = false ∧
+    arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent = ok (none, c)) ∧
+    c1 = c
+
+/-- A segment without SYN goes past the fourth check. -/
+theorem post_syn_of_no_syn {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg)
+    (noSyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false) : PostSyn iR iM eR eM c sg c := by
+  have readSyn : arrive.has sg.flags arrive.SYN = ok false := by
+    rw [TcpLayerArrive.has_syn, noSyn]
+  exact ⟨fun r checks => ⟨TcpEffect.OpenReads.synEnds_of_no_syn c
+    (TcpLayerArrive.ok_inj (checks.readSyn.symm.trans readSyn)),
+    TcpEffect.retry_passive_syn_of_no_syn iR iM eR eM c sg _ _ _ readSyn⟩, rfl⟩
 
 /-- The retained finish and urgent bookkeeping used by the text stage. -/
 def recvColdText (cold : conn.RecvCold) : U64 × Bool × U64 :=

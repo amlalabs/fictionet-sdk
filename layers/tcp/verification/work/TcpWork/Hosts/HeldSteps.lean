@@ -108,21 +108,28 @@ theorem ArriveRowWork.seat_run (rw : ArriveRowWork mem P F K L) {row row' : conn
   unfold Counted.Down at hd
   exact rw.seat_keeps _ _ _ hp (hd row' c h)
 
-/-- The ACK of our SYN, taken or not, on a row satisfying `P`: the row it
-gives satisfies `P`, and so does any row with that row's tables. -/
+/-- The ACK of our SYN with the header's scaled window, taken or not, on a row
+satisfying `P`: the row it gives satisfies `P`, and so does any row with that
+row's tables. -/
 theorem ArriveRowWork.ack_ite_parts (rw : ArriveRowWork mem P F K L) {b : Prop} {d : Decidable b}
-    {row x y : conn.Conn Bf Rn} {seg_seq : Std.U32} {window : Std.U16} {ack : Std.U64} {c : Nat}
-    (h : (if b then arrive.Conn.ack_of_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row seg_seq window ack else C.pure row).run =
-        ok (x, c))
+    {row x y : conn.Conn Bf Rn} {seg_seq : Std.U32} {window : Std.U16} {shift : Std.U8}
+    {ack : Std.U64} {c : Nat}
+    (h : (if b then
+        (Counted.lift (Std.lift (core.convert.num.FromU64U16.from window))).bind fun wide =>
+          (Counted.lift (wide <<< shift)).bind fun offered =>
+            arrive.Conn.ack_of_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
+              mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+              mem.coreconvertAsMutSelf_RunsSliceRunInst row seg_seq offered ack
+      else C.pure row).run = ok (x, c))
     (hp : P row) (h1 : y.recv_buffer = x.recv_buffer) (h2 : y.send_buffer = x.send_buffer)
     (h3 : y.early = x.early) (h4 : y.sacked = x.sacked) (h5 : y.flight = x.flight) : P y := by
   refine rw.parts' ?_ h1 h2 h3 h4 h5
   split at h
-  · have hd := arrive.Conn.ack_of_syn.down mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  · obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨offered, _, c, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    have hd := arrive.Conn.ack_of_syn.down mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row seg_seq window ack
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row seg_seq offered ack
     unfold Counted.Down at hd
     exact rw.ack_keeps _ _ _ _ _ hp (hd x c h)
   · obtain ⟨rfl, -⟩ := Counted.run_pure_value_ok h

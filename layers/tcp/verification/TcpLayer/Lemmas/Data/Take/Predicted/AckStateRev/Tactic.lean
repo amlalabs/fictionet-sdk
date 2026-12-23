@@ -110,7 +110,9 @@ macro "ack_state_rev_seg" : tactic => `(tactic| (
     · exact hpaws_r
   have hwinseg : seg.window > 0#u16 := by rw [hseg_eq]; exact hwin
   have hopen' := TcpLayerTopDataTakePredictedStateAckTail.arrive_opened_of_predicted mem
-    (x := { row with now := if now1 > row.now then now1 else row.now }) hsegq hsegw inside.1 opened
+    (x := { row with now := if now1 > row.now then now1 else row.now }) hsegq hsegw
+    (Library.ok_inj ((TcpLayerHas.has_eq _ _).symm.trans
+      (TcpLayerTopDataGeneralPredictedSpec.pred_has seg.flags hflg').1)) inside.1 opened
   rw [← hsegw] at offered_ok advance_ok
   rw [← hsegs] at advance_ok
   have hres' := TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state _ _ _ _

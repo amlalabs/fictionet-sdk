@@ -39,8 +39,8 @@ under the `Agreed` `a'` the `<SYN,ACK>` fixes (`synAckInc`).
 
 `synAck_procOut`: the `ProcOut` of that arrival
 (`TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out` takes it to the
-host step): the host's reading (`synAck_hostReads`), our SYNs and the one
-peer SYN agreeing on window scaling (`crossing_syns`), the ACK deadlines
+host step): the host's reading (`synAck_hostReads`), our SYNs agreeing
+on window scaling (`crossing_syns`), the ACK deadlines
 (`crossing_acks`: no earlier received segment needs an ACK, and this one is
 not yet due), and the row facts the native steps give. `hok` is the
 `ProcRowOk` of the new row.
@@ -90,7 +90,7 @@ theorem synAck_procOut
     (hend : ended inc.proto = false)
     (hph : phase inc.agreed inc.proto ≠ .start)
     (htime : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
-    (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true)
+    (hact : x.d.action = .process)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
@@ -143,7 +143,7 @@ theorem synAck_procOut
       (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
     syns := by
       rw [synAckInc_proto]
-      exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hact hsyn hours
+      exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hours
     acks := fun _ => by
       rw [synAckInc_proto, synAckInc_agreed]
       obtain ⟨hdeadlines, hsent⟩ := TcpLayerTopHandshakeSynSentCrossingStep.crossing_acks _ _ _ hnp x t hxt

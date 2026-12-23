@@ -84,7 +84,7 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
@@ -134,16 +134,16 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
       · exact n e
       · exact q e
   -- The receive tail, its text stage split over the FIN.
-  obtain ⟨hreply, c3, c4, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, -, -, -,
+  obtain ⟨hreply, c3, c4, p, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, h5st, h5recv, h5buf, -, -, -,
     -, -, post0, -, hcase, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin 
+    TcpLayerTopHandshakeSynRecvGoTail.past_tail_fin
         (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
         (bufLaw laws) (runsLaw laws)
-      hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
+      hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst past hack
       hfin hverd hrfin hnoKept hbytes hgo hrun h2st h2recv h2cms
   obtain ⟨hc5s, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-      (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+    TcpLayerOldSyn.entered_shape (c2 := c2)
+      (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
   have h5send : c5.send = c2.send := by rw [hc5s]
   have hstate5 : (c5.state = .Established ∨ c5.state = .FinWait1) ∧
       (c5.send.fin = .None ∨ c5.send.fin = .Queued) := by
@@ -161,7 +161,8 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
   unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame6
   have k' : c'.reset = c2.reset ∧ c'.send = c2.send ∧ c'.retrans = c2.retrans ∧
       c'.next_rtt_config = c2.next_rtt_config ∧
-      c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧
+      c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧
+      c'.agreed = TcpLayerOldSyn.agreedAfter sg c2.agreed ∧
       c'.rtt_config = c2.rtt_config := by
     rw [hc', frame6, hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hs' : c'.state = c6.state := by rw [hc']
@@ -224,13 +225,17 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
         have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
           rw [k'.2.2.2.2.1]; exact h2ts
         have eends : c'.ends = c.ends := k'.2.2.2.2.2.1.trans h2ends
-        have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans h2agr
+        have eagr : c'.agreed =
+            { c.agreed with ecn := (TcpLayerOldSyn.agreedAfter sg c.agreed).ecn } := by
+          rw [k'.2.2.2.2.2.2.1, h2agr]; exact TcpLayerOldSyn.agreedAfter_ecn sg c.agreed
         exact old.ts_offset_sync.of_stamps (fun _ => connected)
           (by rcases hstE.1 with h | h | h | h <;> rw [h] <;> nofun) eends ets (by rw [eagr])
       case receiveShiftSync =>
         intro _
         have old_rs := old.receive_shift_sync connected
-        have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans h2agr
+        have eagr : c'.agreed =
+            { c.agreed with ecn := (TcpLayerOldSyn.agreedAfter sg c.agreed).ecn } := by
+          rw [k'.2.2.2.2.2.2.1, h2agr]; exact TcpLayerOldSyn.agreedAfter_ecn sg c.agreed
         rw [eagr]
         revert old_rs
         rw [hst]
@@ -274,7 +279,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (ownFin : seg.header.flags.fin = true → c.send.fin = .None ∨ c.send.fin = .Queued)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
@@ -306,7 +311,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     (c'.reset ≠ conn.Reset.None → c'.owes = true) := by
   rcases Bool.eq_false_or_eq_true seg.header.flags.fin with hfin | hfin
   · exact synRecv_go_row_clauses_fin state wf unaIss (ownFin hfin) old old_cfg hlo hwnd hruns hroom
-      hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun cold sendMax
+      hnot hseg hrst past hack hfin hverd hrfin hnoKept hbytes hgo hrun cold sendMax
   · have hst : c.state = .SynReceived := state
     have connected : HasFourTuple c.state := by rw [hst]; trivial
     have wf0 := wf
@@ -413,13 +418,13 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
       rw [huna2]
       simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
     -- The receive tail.
-    obtain ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, h5buf, -, -, -, post,
+    obtain ⟨hreply, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, -, -, h5buf, -, -, -, post,
       hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape 
+      TcpLayerTopHandshakeSynRecvGoTail.past_tail
         (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf (by rw [hacc]; exact hgo))
         (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-        edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes
+        edge hnot hseg hrst past hack hfin hverd hrfin hnoKept hbytes
         (by rw [hacc]; exact hgo) hrun h2.1 k2.2.2.2.2.2.2.2.2.2
     have hc' : c' = { c6 with
         incarnation.ack_owed := c'.incarnation.ack_owed
@@ -427,8 +432,8 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
         owes := c'.owes } :=
       TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
     obtain ⟨hc5s, -⟩ :=
-      TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-        (by rw [k2.2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+      TcpLayerOldSyn.entered_shape (c2 := c2)
+        (by rw [k2.2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
     have post' := post
     dsimp only [ArriveTextOpenPost] at post'
     obtain ⟨shape6, -, -, -, -, hnT, hnF, take⟩ := post'
@@ -438,7 +443,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     have k' : c'.state = c2.state ∧ c'.reset = c2.reset ∧ c'.send = c2.send ∧
         c'.retrans = c2.retrans ∧ c'.next_rtt_config = c2.next_rtt_config ∧
         c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧
-        c'.agreed = c2.agreed ∧ c'.rtt_config = c2.rtt_config := by
+        c'.agreed = TcpLayerOldSyn.agreedAfter sg c2.agreed ∧ c'.rtt_config = c2.rtt_config := by
       rw [hc', shape6, hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hclose' : c'.reports.close = c2.reports.close := by
       have e5 : c5.reports = c2.reports := by rw [hc5s]
@@ -502,13 +507,17 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
           have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
             rw [k'.2.2.2.2.2.1]; exact k2.2.2.2.1
           have eends : c'.ends = c.ends := k'.2.2.2.2.2.2.1.trans k2.2.2.2.2.1
-          have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.2.1.trans k2.2.2.2.2.2.1
+          have eagr : c'.agreed =
+              { c.agreed with ecn := (TcpLayerOldSyn.agreedAfter sg c.agreed).ecn } := by
+            rw [k'.2.2.2.2.2.2.2.1, k2.2.2.2.2.2.1]; exact TcpLayerOldSyn.agreedAfter_ecn sg c.agreed
           exact old.ts_offset_sync.of_stamps (fun _ => connected)
             (by rcases hst' with h | h | h <;> rw [h] <;> nofun) eends ets (by rw [eagr])
         case receiveShiftSync =>
           intro _
           have old_rs := old.receive_shift_sync connected
-          have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.2.1.trans k2.2.2.2.2.2.1
+          have eagr : c'.agreed =
+              { c.agreed with ecn := (TcpLayerOldSyn.agreedAfter sg c.agreed).ecn } := by
+            rw [k'.2.2.2.2.2.2.2.1, k2.2.2.2.2.2.1]; exact TcpLayerOldSyn.agreedAfter_ecn sg c.agreed
           rw [eagr]
           revert old_rs
           rw [hst]

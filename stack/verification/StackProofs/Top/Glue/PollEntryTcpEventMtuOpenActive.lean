@@ -492,7 +492,7 @@ theorem TcpEventMtuOpenRel.step_open_active
           rw [hnames_eq, List.mem_append, List.mem_singleton] at hn
           by_cases hnn : n = nm
           · subst n; simp only [cs', ↓reduceIte, List.mem_singleton] at hc0; subst hc0
-            exact ⟨(fun _ h1 => by cases h1), (fun _ h1 => by cases h1)⟩
+            exact fun _ h1 => by cases h1
           · have hn_old := hn.resolve_right hnn
             simp only [cs', hnn, ↓reduceIte, cs, hn_old] at hc0
             exact hrows0.all_syns_ws n hn_old c0 hc0 hnc

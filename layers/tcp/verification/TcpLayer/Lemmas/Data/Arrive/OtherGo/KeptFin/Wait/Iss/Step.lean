@@ -342,7 +342,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey deviceMt
         config.receive_bytes key net hnet
     exact TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction_none config.receive_bytes
       key net (m := m) (optRtt := rttOf c sg.stamps ack tv) (optUrg := u) (cv := cv)
-      htr hmatch0 hnest hestA hsynx hrr
+      htr hmatch0 hnest hestA (.of_no_syn hsynx) hrr
       (by show c'.congestion.mss.val ≤ _; rw [htk.congestion, n_mss]; exact hcap0)
       (by
         show c'.congestion.cwnd.val ≤ initialWindow c'.congestion.mss.val

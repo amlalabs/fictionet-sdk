@@ -148,7 +148,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
           TcpProtoSpec.tsIdleLimitMs < row'.now.val - row'.recv_cold.ts_recent_at.val) ∧
         row'.last_ack_sent.val ≤ row'.recv.next.val ∧
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true)
+    (hece_sync' : row'.agreed.ecn = .On ∨ row'.state = .SynSent →
+      (eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true))
     (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed (inc.proto ++ [.received x]) with
       | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR

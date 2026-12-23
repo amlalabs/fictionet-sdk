@@ -107,13 +107,16 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   have hiss : c.incarnation.send.iss.val < 2 ^ 62 := by
     have : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     omega
+  have noRetry : ∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
+      arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent ≠
+        ok (some reply, c1) := fun _ _ retry => by
+    have passive := (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).listener
+    rw [TcpLayerReturnsToListen.returns_to_listen_eq] at passive
+    have opened := (TcpLayerReturnsToListen.returnsToListen_iff c).mp (ok_inj passive)
+    rw [hop] at opened
+    exact conn.Opened.noConfusion opened.1
   obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws, hnot⟩ :=
-    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst hunsent (fun _ _ retry => by
-      have passive := (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).listener
-      rw [TcpLayerReturnsToListen.returns_to_listen_eq] at passive
-      have opened := (TcpLayerReturnsToListen.returnsToListen_iff c).mp (ok_inj passive)
-      rw [hop] at opened
-      exact conn.Opened.noConfusion opened.1)
+    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst hunsent noRetry
   cases hp : pawsRejects c sg
   case true =>
     obtain ⟨-, rfl⟩ := hpaws hp
@@ -168,7 +171,10 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
         · exact Or.inr rfl
       · exact Or.inl rfl
     obtain ⟨-, hos⟩ := aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst
-      hunsent hpass hsyn
+      hpass (fun _ checks => TcpEffect.OpenReads.synEnds_of_syn
+        ((TcpLayerTopDataGeneralOpenBranch.checks_syn checks).trans hsyn) (Or.inr
+          (by unfold TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+              rw [hop]; rfl))) noRetry
     obtain ⟨c2, hc2, hor⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_active_run
       (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sg hst
       (by unfold TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive; rw [hop]; rfl)

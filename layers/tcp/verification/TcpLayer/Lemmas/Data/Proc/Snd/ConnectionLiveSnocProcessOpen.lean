@@ -84,6 +84,12 @@ theorem isDuplicateAck_noFin {a : Agreed} {p : List Event} {x : Rx}
 
 /-! ## Non-SYN, non-RST, non-FIN protocol observers (`phase`, `established`, `state_flags`, `AgreedOk`) -/
 
+theorem activeClose_snoc_rx (a : Agreed) (p : List Event) (x : Rx) :
+    activeClose a (p ++ [.received x]) = activeClose a p := by
+  unfold activeClose
+  rw [withPrefix_snoc, List.find?_append]
+  simp only [List.find?_cons, List.find?_nil, Option.or_none]
+
 theorem nonSyn_observers_snoc_rx (a : Agreed) (p : List Event) (x : Rx)
     (hno_syn : x.seg.header.flags.syn = false) :
     peerSyn (p ++ [.received x]) = peerSyn p ∧
@@ -112,11 +118,7 @@ theorem nonSyn_observers_snoc_rx (a : Agreed) (p : List Event) (x : Rx)
     simp [his_init]
   have hos : ourSyns (p ++ [.received x]) = ourSyns p := ourSyns_snoc_received p x
   have hof : ourFinSeq (p ++ [.received x]) = ourFinSeq p := ourFinSeq_snoc_rx p x
-  have hac : activeClose a (p ++ [.received x]) = activeClose a p := by
-    unfold activeClose
-    rw [withPrefix_snoc, List.find?_append]
-    simp only [List.find?_cons, List.find?_nil, Option.or_none]
-  exact ⟨hps, hpss, hcs, hos, hof, hac⟩
+  exact ⟨hps, hpss, hcs, hos, hof, activeClose_snoc_rx a p x⟩
 
 theorem crossingAckSeen_mono_snoc_rx (p : List Event) (x : Rx)
     (h : crossingAckSeen p = true) :
@@ -211,7 +213,6 @@ theorem ended_and_owed_snoc_process_outside (a : Agreed) (p : List Event) (x : R
       simp [hact, hph, hverd, withheld, settleOwed_of_phase, queueDemand_ordinary]
 
 theorem state_flags_snoc_process_open_nofin (a : Agreed) (p : List Event) (x : Rx)
-    (hno_syn : x.seg.header.flags.syn = false)
     (hpfin_eq : peerFinSeq a (p ++ [.received x]) = peerFinSeq a p) :
     ourFinAcked a (p ++ [.received x]) =
       (match ourFinSeq p with
@@ -222,7 +223,8 @@ theorem state_flags_snoc_process_open_nofin (a : Agreed) (p : List Event) (x : R
       (activeClose a p && ourFinAcked a (p ++ [.received x]) && (peerFinSeq a p).isSome) ∧
     closing a (p ++ [.received x]) =
       (activeClose a p && (peerFinSeq a p).isSome && !ourFinAcked a (p ++ [.received x])) := by
-  obtain ⟨-, -, -, -, hof, hac⟩ := nonSyn_observers_snoc_rx a p x hno_syn
+  have hof : ourFinSeq (p ++ [.received x]) = ourFinSeq p := ourFinSeq_snoc_rx p x
+  have hac := activeClose_snoc_rx a p x
   refine ⟨?_, ?_, ?_, ?_⟩
   · unfold ourFinAcked; rw [hof]
     rfl
@@ -398,6 +400,21 @@ theorem congestionNow_snoc_rx {Message : Type} (tr : List (Entry Message))
     congestionNow (tr ++ [.received x m]) = congestionNow tr := by
   unfold congestionNow; simp
 
+/-- A processed segment after the peer's first SYN leaves the row's LISTEN reading. -/
+theorem listening_snoc_process {Message : Type} (tr : List (Entry Message)) (x : Rx) (m : RecvMore)
+    (hact : x.d.action = .process) (hnot_ended : ended (proj tr) = false)
+    (first : peerSyn (proj tr ++ [.received x]) = peerSyn (proj tr)) :
+    listening (tr ++ [Entry.received x m]) = listening tr := by
+  have hend' : ended (proj tr ++ [.received x]) = false := by
+    unfold ended at hnot_ended ⊢
+    rw [withPrefix_snoc, List.any_append, List.any_cons, List.any_nil]
+    simp [hnot_ended, hact]
+  have hlc : ∀ {α : Type} (f : UserCall → Option α),
+      lastCall (tr ++ [Entry.received x m]) f = lastCall tr f := by
+    intro α f; unfold lastCall; simp
+  unfold listening
+  rw [hlc, proj_snoc_received, hnot_ended, hend', first, ourSyns_snoc_received]
+
 theorem settings_observers_snoc_process_open {Message : Type} (a : Agreed) (cfg : EndpointConfig)
     (tr : List (Entry Message)) (x : Rx) (m : RecvMore)
     (hact : x.d.action = .process)
@@ -422,11 +439,6 @@ theorem settings_observers_snoc_process_open {Message : Type} (a : Agreed) (cfg 
       Settings.read base (tr ++ [Entry.received x m]) = Settings.read base tr := by
     rw [Settings.read_append]
     rfl
-  have hend' : ended (proj tr ++ [.received x]) = false := by
-    unfold ended at hnot_ended ⊢
-    rw [withPrefix_snoc, List.any_append, List.any_cons, List.any_nil]
-    simp [hnot_ended, hact]
-  have hps := (nonSyn_observers_snoc_rx a (proj tr) x hno_syn).1
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact congrArg Settings.nagle (settingsEq _)
   · exact congrArg Settings.cubic (settingsEq _)
@@ -437,8 +449,8 @@ theorem settings_observers_snoc_process_open {Message : Type} (a : Agreed) (cfg 
   · exact congrArg Settings.diffserv (settingsEq _)
   · exact congrArg Settings.ttl (settingsEq _)
   · unfold openedPassively; rw [hlc]
-  · unfold listening
-    rw [hlc, proj_snoc_received, hnot_ended, hend', hps, ourSyns_snoc_received]
+  · exact listening_snoc_process tr x m hact hnot_ended
+      (nonSyn_observers_snoc_rx a (proj tr) x hno_syn).1
   · rw [List.any_append]; simp [Entry.closeCall]
   · rw [List.any_append]; simp [Entry.abortCall]
 

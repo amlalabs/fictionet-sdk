@@ -329,7 +329,7 @@ theorem retained_time_wait_taken
       exact finish_tw_reset mem laws config key now b hrel hR hRows hNb hDue hact hcs_eq htw
         huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port hrem_port
         hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr hact_rst hrecv_ok ownOffer challenge hag_ok hrs hdone hrst
-        (hports x hxs) (by rw [hxt]; exact htw_lt) h2g.crossing_settled (ingress x hxarr)
+        (hports x hxs) (by rw [hxt]; exact htw_lt) (ingress x hxarr)
   · -- The donor discards the SYN and the row stays as its wake check left it.
     obtain rfl : c' = row2 := quiet discarded
     have discardsRow : TcpLayerTier1.timeWaitDonorDiscards row seg offers = true :=
@@ -407,17 +407,9 @@ theorem retained_time_wait_taken
         (hwf0.connected h4t).keep_alive_from (hwf0.connected h4t).outstanding_since
         (hwf0.connected h4t).last_heard nativeTime window.symm (hwf0.connected h4t).max_window_limit
         hwf0.challenge_le
-        (by rw [issued]; rfl) (by rw [una, next, huna_max]) phase' state waitEq farEq ece.mp
+        (by rw [issued]; rfl) (by rw [una, next, huna_max]) phase' state waitEq farEq (fun on => (ece (.inl on)).mp)
         hrecv_ok.2.2.2.2.1 headTs invSync
-    have eceSame : eceOn (inc.proto ++ [.received x]) = eceOn inc.proto := by
-      rw [TcpLayerTopCloseArriveTwRfc.eceOn_snoc_received, quietRead.2.1]
-      simp [silent]
-    have openFacts : TwStayOpen row c' inc x := by
-      refine ⟨fun process _ => (notProcess process).elim, ?_,
-        fun process _ _ => (notProcess process).elim, fun process _ => (notProcess process).elim⟩
-      intro _ _ observed
-      rw [eceSame]
-      exact ece.mpr (hst02.pres.ecn_ece ▸ observed)
+    have openFacts : TwStayOpen row c' inc x := hopen c' x now1 stays
     exact finish_tw_stay mem laws config key now b hrel hR hRows hNb hDue hact hcs_eq htw
       huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm
       hloc_port hrem_port hnet_pair (stayRun stays.reports) hcnt_f hget_fi hget_fne hxt hxb hxarr

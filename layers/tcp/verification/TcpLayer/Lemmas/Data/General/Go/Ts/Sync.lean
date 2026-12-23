@@ -110,7 +110,7 @@ theorem lift_le_lastAckSent_iff_le32 {seg : Segment} {next las pos : U64} {sg_se
   · rw [decide_eq_false hle]; symm; simp only [decide_eq_false_iff_not, Nat.not_lt]; omega
 
 /-- RFC 7323 section 4.3 on the accepted text path: the timestamp state after
-a processed, acceptable, non-SYN, non-RST <ACK> segment matches the row
+a processed, acceptable, non-RST <ACK> segment (its old SYN trimmed or none) matches the row
 `note_timestamp` leaves. The row `c3` `note_timestamp` runs on has `c`'s
 timestamp fields, clock and RCV.NXT (the ACK check and `heard` keep them).
 TS.Recent takes the segment's TSval exactly when the log's R3 records it:
@@ -123,8 +123,7 @@ theorem tsSync_snoc_open_take (a : Agreed) (p : List Event) {c c3 c4 : conn.Conn
     (hon : rxTsOn c = true) (hts_now : tsOkNow a p = true)
     (htc : tsState a p = some tc) (hsync : TsSync c tc)
     (hseg : SegRel sg x.seg)
-    (hsyn : x.seg.header.flags.syn = false) (hack : x.seg.header.flags.ack = true)
-    (hrst : x.seg.header.flags.rst = false)
+    (hack : x.seg.header.flags.ack = true) (hrst : x.seg.header.flags.rst = false)
     (hact : x.d.action = .process) (htsv : x.d.tsVal = rxTsVal c x.seg)
     (hinv : x.d.invalidate = rxInv c x.seg) (hinw : x.d.inWindow = rxInWin c x.seg)
     (hacc : rxInWin c x.seg = true)
@@ -191,14 +190,14 @@ theorem tsSync_snoc_open_take (a : Agreed) (p : List Event) {c c3 c4 : conn.Conn
     have hupd : (decide (pos.val ≤ c3.last_ack_sent.val) &&
         (le32 (UInt32.ofNat c3.ts_recent.val) (UInt32.ofNat val.val) ||
           decide (tsIdleLimitMs < c3.now.val - c3.recv_cold.ts_recent_at.val))) =
-        (x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack &&
+        (x.d.action == .process && x.seg.header.flags.ack &&
           match x.d.tsVal with
           | none => false
           | some v =>
             (decide (tsIdleLimitMs < x.t - tc.lastRecordMs) || le32 tc.st.tsRecent v) &&
             x.d.inWindow && le32 x.seg.header.seq tc.st.lastAckSent) := by
-      rw [htv', hact, hsyn, hack, hinw, hacc, h3las, h3rec, h3now, h3at, hbridge, hl, hr, ht, hlr]
-      simp only [beq_self_eq_true, Bool.not_false, Bool.and_true, Bool.true_and]
+      rw [htv', hact, hack, hinw, hacc, h3las, h3rec, h3now, h3at, hbridge, hl, hr, ht, hlr]
+      simp only [beq_self_eq_true, Bool.and_true, Bool.true_and]
       generalize le32 x.seg.header.seq (UInt32.ofNat c.last_ack_sent.val) = b1
       generalize le32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat val.val) = b2
       generalize decide (tsIdleLimitMs < c.now.val - c.recv_cold.ts_recent_at.val) = b3
@@ -668,7 +667,7 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     · exact
         tsSync_snoc_open_take inc.agreed inc.proto env.peer_syn env.paws hon'
           (x := openRx c c.now.val bts arv .process ceHon q samp)
-          (by rw [env.ts_now]; exact hon') htc hsync hseg hsyn hack hrst rfl rfl rfl rfl
+          (by rw [env.ts_now]; exact hon') htc hsync hseg hack hrst rfl rfl rfl rfl
           (hA.symm.trans hI) rfl
           env.next_lo env.next_lim env.wnd_le
           (by

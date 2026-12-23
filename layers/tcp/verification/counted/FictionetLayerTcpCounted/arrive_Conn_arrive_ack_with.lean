@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_arrive_ack_with
 import all FictionetLayerTcp.Groups.arrive_Conn_arrive_ack_with
 public import FictionetLayerTcpCounted.arrive_Conn_accept_ack
 public import FictionetLayerTcpCounted.arrive_Conn_ack_of_syn
+public import FictionetLayerTcpCounted.arrive_Conn_offered_by
 public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.conn_INVALID_RATELIMIT_MS
 public import FictionetLayerTcpCounted.seq_HALF
@@ -87,11 +88,18 @@ def arrive.Conn.arrive_ack_with
         if (syn_received || (self.incarnation.send.una =
           self.incarnation.send.iss)) && (self.incarnation.send.una < ack)
         then
+          counted_do
+          let i ←
+            arrive.Conn.offered_by coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with incarnation := { self.incarnation with state := s } }
+              seg
           arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self with incarnation := { self.incarnation with state := s } }
-            seg.seq seg.window ack
+            seg.seq i ack
         else
           _root_.Counted.C.pure { self with incarnation := { self.incarnation with state := s } }
       arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst
@@ -112,6 +120,7 @@ theorem arrive.Conn.arrive_ack_with.up
   have := @fictionet_layer_tcp.Counted.seq.max64.up
   have := @fictionet_layer_tcp.Counted.arrive.has.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.invalid_ack_paced.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.offered_by.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ack_of_syn.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.accept_ack.up
   unfold fictionet_layer_tcp.arrive.Conn.arrive_ack_with arrive.Conn.arrive_ack_with
@@ -131,6 +140,7 @@ theorem arrive.Conn.arrive_ack_with.down
   have := @fictionet_layer_tcp.Counted.seq.max64.down
   have := @fictionet_layer_tcp.Counted.arrive.has.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.invalid_ack_paced.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.offered_by.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ack_of_syn.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.accept_ack.down
   unfold fictionet_layer_tcp.arrive.Conn.arrive_ack_with arrive.Conn.arrive_ack_with

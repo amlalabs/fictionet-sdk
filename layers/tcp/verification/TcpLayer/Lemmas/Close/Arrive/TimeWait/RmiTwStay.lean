@@ -428,7 +428,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       TcpLayerTier1.ecnReductionCeiling_congr hstay.send_iss hstay.send_max]
     refine ⟨by rw [ectEver_snoc_received]; exact he1,
       by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled]; exact he2,
-      by rw [hreq, peerSyn_snoc_tw hnsyn]; exact he3, ⟨hstay.ecn_ece_imp, fun hece => ?_⟩,
+      by rw [hreq, peerSyn_snoc_tw hnsyn]; exact he3, ?ece,
       by rw [cwrPending_snoc_received]; exact he5,
       fun hc hect => by rw [cwrPending_snoc_received]; rw [ectEver_snoc_received] at hect; exact he6 hc hect,
       fun hlt => by rw [reducedThisWindow_snoc_tw hiss_some huna_nxt_p hnsyn_i]; exact he7 hlt,
@@ -437,12 +437,15 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         (sentNew_snoc_received _ _ _ _) (ackedStreamOffset_snoc_tw hiss_some huna_nxt_p hnsyn_i)
         rfl rfl rfl rfl (fun g => Or.imp_right (fun h => by rw [hstay.state] at h; cases h) g)
         (by rw [hstay.send_iss])⟩
+    intro on
+    have on := on.resolve_right (by rw [hstay.state]; nofun)
+    refine ⟨hstay.ecn_ece_imp on, fun hece => ?_⟩
     rw [eceOn_snoc_received]
     rcases hstay.ecn_ece with ⟨hh, -⟩ | ⟨-, -, -, -, hf⟩ | ⟨hh, hnc, heq⟩
     · simp [hh]
     · rw [hf] at hece; cases hece
     · rw [hh]
-      have hold : eceOn inc.proto = true := he4.mpr (by rw [← heq]; exact hece)
+      have hold : eceOn inc.proto = true := (he4 (.inl on)).mpr (by rw [← heq]; exact hece)
       simp only [Bool.false_eq_true, ↓reduceIte]
       by_cases hcp : (x.seg.header.flags.cwr && x.d.action == .process) = true
       · exfalso

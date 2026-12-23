@@ -133,7 +133,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
   obtain ⟨start0, -, -, hseat⟩ := run.closed
   -- SND.UNA after the <ACK>
   have kk := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep st0 wf recv.hlo recv.hwnd recv.hruns
-    recv.hroom recv.hnot op.ackSeg hrst hsyn hackf (fun _ => recv.hfin0) hverd recv.hrfin recv.hnoKept
+    recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hackf (fun _ => recv.hfin0) hverd recv.hrfin recv.hnoKept
     ack.fit hgo ack.run
   obtain ⟨-, hu1, -⟩ := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_una_max kk recv.hui
     timers.hsynmax
@@ -235,7 +235,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
   have hkeep := (TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_ack_armed (l' := l) (clock' := 0)
     st0 wf hm (by rw [hproto]; exact env) (by rw [hproto]; exact logs.hph) recv.hui recv.hfin0
     (by rw [hproto]; exact logs.hshift) recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg
-    hrst hsyn hackf hverd recv.hrfin recv.hnoKept ack.fit hgo ack.run (x := y) (m := ym) rfl ack.data
+    hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hackf hverd recv.hrfin recv.hnoKept ack.fit hgo ack.run (x := y) (m := ym) rfl ack.data
     op.ackTaken ack.verdict ack.rcvNxt ack.rcvWnd ack.queued hxt
     (by rw [hproto]; exact logs.old_armed 0)).2
   have fields := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_open_fields
@@ -245,9 +245,10 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
     (optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
     htr st0 wf hm (seated_synrecv_max run) (seated_syn_recv_fresh run) (seated_ecn_may_mark run)
     synAckOwed rtoRec (by rw [hproto]; exact env) (by rw [hproto]; exact logs.hshift) recv.hlo
-    recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hackf hverd recv.hrfin recv.hnoKept
+    recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hackf hverd recv.hrfin recv.hnoKept
     ack.fit hgo ack.run rfl op.ackTaken ack.verdict ack.rcvNxt hxt
     (by rw [ack.ceHonored]; simp [TcpLayerTopDataGeneralGoTextRecv.ecnOn, f.ecn]) hnew huna' noSample timers.old_cfg.2 contained hkeep
+    (by rw [hproto]; exact TcpLayerCookieSeatedPremises.ectEver_rs op.synAckEct)
     (fun _ => f.eceOwed) ack.throttled
   have hes : (TcpLayerTopDataGeneralGoAdvCong.headEs y.t none
       (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) ++ [Entry.congestion y.t (cvOf c')] ++

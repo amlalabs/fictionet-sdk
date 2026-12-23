@@ -368,7 +368,7 @@ SND.UNA, which the ACK stage keeps (`hk_recover`). The SMSS is the send MSS the 
 `agreed_sync` bounds; the congestion record is the processed row's state, followed by
 `cwndReduced` when `b` (a `handle_ece` cut, RFC 3168 section 6.1.2), which no congestion
 observer reads. `hm`, `hrec`, `hmss_eq`, `hprev0` and `hflight` are the old row's, `noLoss`
-and `noCong` the old log's; `hk_*`, `hagreed` and `hends` relate the processed row to it. -/
+and `noCong` the old log's; `hk_*`, `hmss`, `hstamps` and `hends` relate the processed row to it. -/
 theorem synRecv_go_cong_sync
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -391,7 +391,8 @@ theorem synRecv_go_cong_sync
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       UInt32.ofNat c'.send.una.val)
     (hk_una : c.send.una.val < c'.send.una.val) (hk_le : c'.send.una.val ≤ c'.send.max.val)
-    (hk_max : c'.send.max = c.send.max) (hagreed : c'.agreed = c.agreed)
+    (hk_max : c'.send.max = c.send.max) (hmss : c'.agreed.send_mss = c.agreed.send_mss)
+    (hstamps : c'.agreed.stamps = c.agreed.stamps)
     (hends : c'.ends = c.ends)
     (hk_mss : c'.congestion.mss = c.congestion.mss)
     (hk_dup : c'.congestion.duplicate_acks = 0#u64)
@@ -546,7 +547,7 @@ theorem synRecv_go_cong_sync
   simp only [Fld.holds] at hagr_old
   have hsm := (hagr_old hft hnss).1
   have hmss' : c'.congestion.mss = c'.agreed.send_mss := by
-    rw [hk_mss, hmss_eq, hagreed]
+    rw [hk_mss, hmss_eq, hmss]
   have hrxs : (rxs (inc.proto ++ [.received x] ++ proj ws)).filter
       (fun r => r.d.action == .process && r.seg.header.flags.ack) =
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)) ++
@@ -609,7 +610,7 @@ theorem synRecv_go_cong_sync
   · exact ⟨cv, by rw [hcnW, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion],
       rfl, rfl, rfl⟩
   · exact Nat.le_of_eq (by rw [hmss'])
-  · rw [hmss', hagreed, hends]; exact hsm
+  · rw [hmss', hmss, hstamps, hends]; exact hsm
   · rw [hdupW, hdupE, hk_dup]; exact Iff.rfl
   · intro _; rw [hdupW, hdupE, hk_dup]; rfl
   · rw [hrecW, hrecE, hlossE1]

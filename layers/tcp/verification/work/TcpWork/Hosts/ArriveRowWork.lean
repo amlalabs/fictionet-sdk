@@ -80,9 +80,9 @@ structure ArriveRowWork (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row iss = ok row' → P row'
-  ack_keeps : ∀ row seg_seq window ack row', P row → fictionet_layer_tcp.arrive.Conn.ack_of_syn
+  ack_keeps : ∀ row seg_seq offered ack row', P row → fictionet_layer_tcp.arrive.Conn.ack_of_syn
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row seg_seq window ack = ok row' → P row'
+        row seg_seq offered ack = ok row' → P row'
 
 end fictionet_layer_tcp.Counted

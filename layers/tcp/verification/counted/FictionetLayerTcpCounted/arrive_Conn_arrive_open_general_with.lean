@@ -11,6 +11,8 @@ public import FictionetLayerTcpCounted.arrive_Conn_arrive_text
 public import FictionetLayerTcpCounted.arrive_Conn_crossing_syn_ack_arrived
 public import FictionetLayerTcpCounted.arrive_Conn_note_timestamp
 public import FictionetLayerTcpCounted.arrive_Conn_paws_rejects
+public import FictionetLayerTcpCounted.arrive_Conn_returns_to_listen
+public import FictionetLayerTcpCounted.arrive_Conn_syn_ack_ecn
 public import FictionetLayerTcpCounted.arrive_Conn_time_wait_again
 public import FictionetLayerTcpCounted.arrive_acceptable
 public import FictionetLayerTcpCounted.arrive_has
@@ -76,17 +78,17 @@ def arrive.Conn.arrive_open_general_with
     let b4 ← arrive.has seg.flags arrive.URG
     let i ←
       _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.recv.next 1#u64))
-    if (b1 && (¬ unsent)) || ((¬ is_acc) && (¬ (((window = 0#u64) && (¬
-      b2)) && (((lifted_seq = self.incarnation.recv.next) && (b3 || b4)) ||
-      ((lifted_seq = i) && b3)))))
-    then
-      let (o, self1) ←
-        arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self seg lifted_seq (b1 && (¬ unsent))
-          unsent
-      match o with
-      | none =>
+    let (o, self1) ←
+      arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self seg lifted_seq (b1 && (¬ unsent))
+        unsent
+    match o with
+    | none =>
+      if (b1 && (¬ unsent)) || ((¬ is_acc) && (¬ (((window = 0#u64) && (¬
+        b2)) && (((lifted_seq = self.incarnation.recv.next) && (b3 || b4)) ||
+        ((lifted_seq = i) && b3)))))
+      then
         let (s, synchronized) ←
           match self1.incarnation.state with
           | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, false)
@@ -138,268 +140,333 @@ def arrive.Conn.arrive_open_general_with
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self4 seg.flags seg.seq seg.text
           _root_.Counted.C.pure (arrive.Reply.None, self5)
-      | some reply => _root_.Counted.C.pure (reply, self1)
-    else
-      if b2
-      then
-        let self1 ←
-          arrive.Conn.arrive_open_syn coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self seg
-        _root_.Counted.C.pure (arrive.Reply.None, self1)
       else
-        if b3
+        let (s, b5) ←
+          match self1.incarnation.state with
+          | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, false)
+          | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
+          | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
+          | conn.State.SynReceived => _root_.Counted.C.pure (conn.State.SynReceived, true)
+          | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, false)
+          | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
+          | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
+          | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
+          | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
+          | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
+          | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
+        let b6 ←
+          arrive.Conn.returns_to_listen coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self1 with incarnation := { self1.incarnation with state := s } }
+        if b2 && (¬ (((lifted_seq < self1.incarnation.recv.next) && b5) &&
+          b6))
         then
-          if unsent
-          then
-            arrive.Conn.ack_before_syn_ack coreconvertAsRefBSliceU8Inst
+          let self2 ←
+            arrive.Conn.arrive_open_syn coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self seg.ack
-          else
-            let (reply, self1) ←
-              arrive.Conn.arrive_ack_with coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self seg sack sack_len
-            let b5 ←
-              match reply with
-              | arrive.Step.Go => _root_.Counted.C.pure true
-              | arrive.Step.Drop => _root_.Counted.C.pure false
-              | arrive.Step.Reset _ => _root_.Counted.C.pure false
-            if b5
+              coreconvertAsMutESliceRunInst
+              { self1 with incarnation := { self1.incarnation with state := s }
+              } seg
+          _root_.Counted.C.pure (arrive.Reply.None, self2)
+        else
+          if b3
+          then
+            if unsent
             then
-              let self2 ←
-                alive.Conn.heard coreconvertAsRefBSliceU8Inst
+              arrive.Conn.ack_before_syn_ack coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self1
+                    with
+                    incarnation := { self1.incarnation with state := s }
+                } seg.ack
+            else
+              let (reply, self2) ←
+                arrive.Conn.arrive_ack_with coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self1 self1.now
-              let self3 ←
-                if is_acc
-                then
-                  counted_do
-                  let (s, b6) ←
-                    match self2.incarnation.agreed.stamps with
-                    | conn.Stamps.Off => _root_.Counted.C.pure (conn.Stamps.Off, false)
-                    | conn.Stamps.On => _root_.Counted.C.pure (conn.Stamps.On, true)
-                  if b6
-                  then
-                    arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst
-                      coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst
-                      {
-                        self2
-                          with
-                          incarnation :=
-                            {
-                              self2.incarnation
-                                with
-                                agreed :=
-                                  { self2.incarnation.agreed with stamps := s }
-                            }
-                      } seg
-                  else
-                    _root_.Counted.C.pure
-                      {
-                        self2
-                          with
-                          incarnation :=
-                            {
-                              self2.incarnation
-                                with
-                                agreed :=
-                                  { self2.incarnation.agreed with stamps := s }
-                            }
-                      }
-                else _root_.Counted.C.pure self2
-              let (e, b6) ←
-                match self3.incarnation.agreed.ecn with
-                | conn.Ecn.Off => _root_.Counted.C.pure (conn.Ecn.Off, false)
-                | conn.Ecn.On => _root_.Counted.C.pure (conn.Ecn.On, true)
-              let b7 ← arrive.has seg.flags arrive.CWR
-              let es ←
-                if b6 && b7
-                then _root_.Counted.C.pure { self3.incarnation.ecn with ece_owed := false }
-                else _root_.Counted.C.pure self3.incarnation.ecn
-              let b8 ←
-                match e with
-                | conn.Ecn.Off => _root_.Counted.C.pure false
-                | conn.Ecn.On => _root_.Counted.C.pure true
-              let self4 ←
-                if (ce && is_acc) && b8
-                then
-                  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self1
+                      with
+                      incarnation := { self1.incarnation with state := s }
+                  } seg sack sack_len
+              let b7 ←
+                match reply with
+                | arrive.Step.Go => _root_.Counted.C.pure true
+                | arrive.Step.Drop => _root_.Counted.C.pure false
+                | arrive.Step.Reset _ => _root_.Counted.C.pure false
+              if b7
+              then
+                let self3 ←
+                  alive.Conn.heard coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst
-                    {
-                      self3
-                        with
-                        incarnation :=
-                          {
-                            self3.incarnation
-                              with
-                              agreed :=
-                                { self3.incarnation.agreed with ecn := e },
-                              ecn := { es with ece_owed := true }
-                          }
-                    }
-                else
-                  _root_.Counted.C.pure
-                    {
-                      self3
-                        with
-                        incarnation :=
-                          {
-                            self3.incarnation
-                              with
-                              agreed :=
-                                { self3.incarnation.agreed with ecn := e },
-                              ecn := es
-                          }
-                    }
-              let self5 ←
-                arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self4 seg bytes
-              let self6 ←
-                if is_acc
-                then _root_.Counted.C.pure self5
-                else
-                  counted_do
-                  let (s, b9) ←
-                    match self5.incarnation.state with
-                    | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, true)
-                    | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
-                    | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
-                    | conn.State.SynReceived =>
-                      _root_.Counted.C.pure (conn.State.SynReceived, false)
-                    | conn.State.Established =>
-                      _root_.Counted.C.pure (conn.State.Established, false)
-                    | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
-                    | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
-                    | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
-                    | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
-                    | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
-                    | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
-                  if b9
+                    coreconvertAsMutESliceRunInst self2 self2.now
+                let self4 ←
+                  if is_acc
                   then
-                    _root_.Counted.C.pure
-                      {
-                        self5
-                          with
-                          incarnation := { self5.incarnation with state := s }
-                      }
-                  else
-                    let (b10, self7) ←
-                      conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
+                    counted_do
+                    let (s1, b8) ←
+                      match self3.incarnation.agreed.stamps with
+                      | conn.Stamps.Off => _root_.Counted.C.pure (conn.Stamps.Off, false)
+                      | conn.Stamps.On => _root_.Counted.C.pure (conn.Stamps.On, true)
+                    if b8
+                    then
+                      arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
                         coreconvertAsMutBSliceU8Inst
                         coreconvertAsRefESliceRunInst
                         coreconvertAsMutESliceRunInst
                         {
-                          self5
+                          self3
                             with
                             incarnation :=
-                              { self5.incarnation with state := s }
-                        } length
-                    if b10
-                    then _root_.Counted.C.pure self7
+                              {
+                                self3.incarnation
+                                  with
+                                  agreed :=
+                                    {
+                                      self3.incarnation.agreed
+                                        with
+                                        stamps := s1
+                                    }
+                              }
+                        } seg
                     else
+                      _root_.Counted.C.pure
+                        {
+                          self3
+                            with
+                            incarnation :=
+                              {
+                                self3.incarnation
+                                  with
+                                  agreed :=
+                                    {
+                                      self3.incarnation.agreed
+                                        with
+                                        stamps := s1
+                                    }
+                              }
+                        }
+                  else _root_.Counted.C.pure self3
+                let (e, b8) ←
+                  match self4.incarnation.agreed.ecn with
+                  | conn.Ecn.Off => _root_.Counted.C.pure (conn.Ecn.Off, false)
+                  | conn.Ecn.On => _root_.Counted.C.pure (conn.Ecn.On, true)
+                let b9 ← arrive.has seg.flags arrive.CWR
+                let es ←
+                  if b8 && b9
+                  then _root_.Counted.C.pure { self4.incarnation.ecn with ece_owed := false }
+                  else _root_.Counted.C.pure self4.incarnation.ecn
+                let b10 ←
+                  match e with
+                  | conn.Ecn.Off => _root_.Counted.C.pure false
+                  | conn.Ecn.On => _root_.Counted.C.pure true
+                let self5 ←
+                  if (ce && is_acc) && b10
+                  then
+                    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst
+                      {
+                        self4
+                          with
+                          incarnation :=
+                            {
+                              self4.incarnation
+                                with
+                                agreed :=
+                                  { self4.incarnation.agreed with ecn := e },
+                                ecn := { es with ece_owed := true }
+                            }
+                      }
+                  else
+                    _root_.Counted.C.pure
+                      {
+                        self4
+                          with
+                          incarnation :=
+                            {
+                              self4.incarnation
+                                with
+                                agreed :=
+                                  { self4.incarnation.agreed with ecn := e },
+                                ecn := es
+                            }
+                      }
+                let self6 ←
+                  if b2
+                  then
+                    counted_do
+                    let self7 ←
+                      arrive.Conn.syn_ack_ecn coreconvertAsRefBSliceU8Inst
+                        coreconvertAsMutBSliceU8Inst
+                        coreconvertAsRefESliceRunInst
+                        coreconvertAsMutESliceRunInst self5 seg
+                    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst self7
+                  else _root_.Counted.C.pure self5
+                let self7 ←
+                  arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self6 seg bytes
+                let self8 ←
+                  if is_acc
+                  then _root_.Counted.C.pure self7
+                  else
+                    counted_do
+                    let (s1, b11) ←
+                      match self7.incarnation.state with
+                      | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, true)
+                      | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
+                      | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
+                      | conn.State.SynReceived =>
+                        _root_.Counted.C.pure (conn.State.SynReceived, false)
+                      | conn.State.Established =>
+                        _root_.Counted.C.pure (conn.State.Established, false)
+                      | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
+                      | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
+                      | conn.State.CloseWait =>
+                        _root_.Counted.C.pure (conn.State.CloseWait, false)
+                      | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
+                      | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
+                      | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
+                    if b11
+                    then
                       _root_.Counted.C.pure
                         {
                           self7
                             with
                             incarnation :=
-                              { self7.incarnation with ack_owed := true }
+                              { self7.incarnation with state := s1 }
                         }
-              let (s, b9) ←
-                match self6.incarnation.state with
-                | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, true)
-                | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
-                | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
-                | conn.State.SynReceived => _root_.Counted.C.pure (conn.State.SynReceived, false)
-                | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, false)
-                | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
-                | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
-                | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
-                | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
-                | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
-                | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
-              if b9
-              then
-                _root_.Counted.C.pure (arrive.Reply.None,
-                  {
-                    self6
-                      with
-                      incarnation := { self6.incarnation with state := s }
-                  })
-              else
-                let i1 ←
-                  conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst
-                    {
-                      self6
-                        with
-                        incarnation := { self6.incarnation with state := s }
-                    }
-                let (f, b10) ←
-                  match self6.incarnation.send.fin with
-                  | conn.Fin.None => _root_.Counted.C.pure (conn.Fin.None, true)
-                  | conn.Fin.Queued => _root_.Counted.C.pure (conn.Fin.Queued, false)
-                  | conn.Fin.Sent _ => _root_.Counted.C.pure (self6.incarnation.send.fin, false)
-                let (r, b11) ←
-                  match self6.incarnation.resend with
-                  | conn.Resend.No => _root_.Counted.C.pure (conn.Resend.No, true)
-                  | conn.Resend.First => _root_.Counted.C.pure (conn.Resend.First, false)
-                  | conn.Resend.Lost => _root_.Counted.C.pure (conn.Resend.Lost, false)
-                let (ka, b12) ←
-                  match self6.incarnation.keep_alive_owed with
-                  | conn.KeepAlive.No => _root_.Counted.C.pure (conn.KeepAlive.No, false)
-                  | conn.KeepAlive.Owed => _root_.Counted.C.pure (conn.KeepAlive.Owed, true)
-                if ((((self6.incarnation.ack_owed || (i1 > 0#u64)) || (¬ b10))
-                  || (¬ b11)) || b12) || (self6.incarnation.send.next =
-                  self6.incarnation.send.iss)
+                    else
+                      let (b12, self9) ←
+                        conn.Conn.invalid_ack_paced
+                          coreconvertAsRefBSliceU8Inst
+                          coreconvertAsMutBSliceU8Inst
+                          coreconvertAsRefESliceRunInst
+                          coreconvertAsMutESliceRunInst
+                          {
+                            self7
+                              with
+                              incarnation :=
+                                { self7.incarnation with state := s1 }
+                          } length
+                      if b12
+                      then _root_.Counted.C.pure self9
+                      else
+                        _root_.Counted.C.pure
+                          {
+                            self9
+                              with
+                              incarnation :=
+                                { self9.incarnation with ack_owed := true }
+                          }
+                let (s1, b11) ←
+                  match self8.incarnation.state with
+                  | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, true)
+                  | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
+                  | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
+                  | conn.State.SynReceived =>
+                    _root_.Counted.C.pure (conn.State.SynReceived, false)
+                  | conn.State.Established =>
+                    _root_.Counted.C.pure (conn.State.Established, false)
+                  | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
+                  | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
+                  | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
+                  | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
+                  | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
+                  | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
+                if b11
                 then
                   _root_.Counted.C.pure (arrive.Reply.None,
                     {
-                      self6
+                      self8
                         with
-                        incarnation :=
-                          {
-                            self6.incarnation
-                              with
-                              state := s,
-                              resend := r,
-                              keep_alive_owed := ka,
-                              send := { self6.incarnation.send with fin := f }
-                          },
-                        owes := true
+                        incarnation := { self8.incarnation with state := s1 }
                     })
                 else
-                  _root_.Counted.C.pure (arrive.Reply.None,
-                    {
-                      self6
-                        with
-                        incarnation :=
-                          {
-                            self6.incarnation
-                              with
-                              state := s,
-                              resend := r,
-                              keep_alive_owed := ka,
-                              send := { self6.incarnation.send with fin := f }
-                          }
-                    })
-            else
-              let b6 ←
-                if self1.incarnation.ack_owed
-                then _root_.Counted.C.pure true
-                else _root_.Counted.C.pure self1.owes
-              match reply with
-              | arrive.Step.Go =>
-                _root_.Counted.C.pure (arrive.Reply.None, { self1 with owes := b6 })
-              | arrive.Step.Drop =>
-                _root_.Counted.C.pure (arrive.Reply.None, { self1 with owes := b6 })
-              | arrive.Step.Reset r => _root_.Counted.C.pure (r, { self1 with owes := b6 })
-        else _root_.Counted.C.pure (arrive.Reply.None, self)
+                  let i1 ←
+                    conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst
+                      {
+                        self8
+                          with
+                          incarnation := { self8.incarnation with state := s1 }
+                      }
+                  let (f, b12) ←
+                    match self8.incarnation.send.fin with
+                    | conn.Fin.None => _root_.Counted.C.pure (conn.Fin.None, true)
+                    | conn.Fin.Queued => _root_.Counted.C.pure (conn.Fin.Queued, false)
+                    | conn.Fin.Sent _ => _root_.Counted.C.pure (self8.incarnation.send.fin, false)
+                  let (r, b13) ←
+                    match self8.incarnation.resend with
+                    | conn.Resend.No => _root_.Counted.C.pure (conn.Resend.No, true)
+                    | conn.Resend.First => _root_.Counted.C.pure (conn.Resend.First, false)
+                    | conn.Resend.Lost => _root_.Counted.C.pure (conn.Resend.Lost, false)
+                  let (ka, b14) ←
+                    match self8.incarnation.keep_alive_owed with
+                    | conn.KeepAlive.No => _root_.Counted.C.pure (conn.KeepAlive.No, false)
+                    | conn.KeepAlive.Owed => _root_.Counted.C.pure (conn.KeepAlive.Owed, true)
+                  if ((((self8.incarnation.ack_owed || (i1 > 0#u64)) || (¬
+                    b12)) || (¬ b13)) || b14) || (self8.incarnation.send.next
+                    = self8.incarnation.send.iss)
+                  then
+                    _root_.Counted.C.pure (arrive.Reply.None,
+                      {
+                        self8
+                          with
+                          incarnation :=
+                            {
+                              self8.incarnation
+                                with
+                                state := s1,
+                                resend := r,
+                                keep_alive_owed := ka,
+                                send :=
+                                  { self8.incarnation.send with fin := f }
+                            },
+                          owes := true
+                      })
+                  else
+                    _root_.Counted.C.pure (arrive.Reply.None,
+                      {
+                        self8
+                          with
+                          incarnation :=
+                            {
+                              self8.incarnation
+                                with
+                                state := s1,
+                                resend := r,
+                                keep_alive_owed := ka,
+                                send :=
+                                  { self8.incarnation.send with fin := f }
+                            }
+                      })
+              else
+                let b8 ←
+                  if self2.incarnation.ack_owed
+                  then _root_.Counted.C.pure true
+                  else _root_.Counted.C.pure self2.owes
+                match reply with
+                | arrive.Step.Go =>
+                  _root_.Counted.C.pure (arrive.Reply.None, { self2 with owes := b8 })
+                | arrive.Step.Drop =>
+                  _root_.Counted.C.pure (arrive.Reply.None, { self2 with owes := b8 })
+                | arrive.Step.Reset r => _root_.Counted.C.pure (r, { self2 with owes := b8 })
+          else
+            _root_.Counted.C.pure (arrive.Reply.None,
+              { self1 with incarnation := { self1.incarnation with state := s }
+              })
+    | some reply => _root_.Counted.C.pure (reply, self1)
 
 theorem arrive.Conn.arrive_open_general_with.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -423,12 +490,14 @@ theorem arrive.Conn.arrive_open_general_with.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.invalid_ack_paced.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.crossing_syn_ack_arrived.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.time_wait_again.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.returns_to_listen.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_open_syn.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ack_before_syn_ack.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_ack_with.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.heard.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.note_timestamp.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_ack_ecn.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_text.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.up
   unfold fictionet_layer_tcp.arrive.Conn.arrive_open_general_with arrive.Conn.arrive_open_general_with
@@ -456,12 +525,14 @@ theorem arrive.Conn.arrive_open_general_with.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.invalid_ack_paced.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.crossing_syn_ack_arrived.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.time_wait_again.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.returns_to_listen.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_open_syn.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ack_before_syn_ack.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_ack_with.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.heard.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.note_timestamp.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_ack_ecn.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_text.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.down
   unfold fictionet_layer_tcp.arrive.Conn.arrive_open_general_with arrive.Conn.arrive_open_general_with

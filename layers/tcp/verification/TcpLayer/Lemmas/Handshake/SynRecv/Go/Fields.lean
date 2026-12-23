@@ -96,7 +96,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
@@ -221,13 +221,13 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
     rw [huna2]
     simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
   -- The receive tail.
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5state, h5recv, -, -, -, -,
+  obtain ⟨-, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, h5state, h5recv, -, -, -, -,
     frame, -, -, h6state, h6fin, -, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame 
+    TcpLayerTopHandshakeSynRecvGoTail.past_tail_frame
         (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf (by rw [hacc]; exact hgo))
         (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes
+      edge hnot hseg hrst past hack hverd hrfin hnoKept hbytes
       (by rw [hacc]; exact hgo) hrun h2 k2.2.2.2.1 (fun _ => hcms2)
   have hc' : c' = { c6 with
       incarnation.ack_owed := c'.incarnation.ack_owed
@@ -235,8 +235,8 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
       owes := c'.owes } :=
     TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨hc5s, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-      (by rw [k2.2.2.2.1]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+    TcpLayerOldSyn.entered_shape (c2 := c2)
+      (by rw [k2.2.2.2.1]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
   have k' : c'.send = c2.send ∧ c'.generation = c2.generation ∧
       c'.send_buffer = c2.send_buffer := by
     unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame

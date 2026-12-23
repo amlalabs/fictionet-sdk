@@ -43,9 +43,8 @@ the one the peer's SYN fixes (`a'`).
 events. It discharges the step's ACK deadlines (`crossing_acks`: before the
 peer's SYN no arrival was processed, so no earlier arrival needs an ACK, and the
 new one is due only `ackDelayMs` after the call's clock) and the SYN option
-agreement (`crossing_syns`: our SYNs are those of the SYN-SENT log, and the
-peer's only SYN is this one). Two inputs are named: the record's `HostReads`
-after the event with the new `Agreed` (`hR'`, the host-reads step that
+agreement (`crossing_syns`: our SYNs are those of the SYN-SENT log). Two inputs
+are named: the record's `HostReads` after the event with the new `Agreed` (`hR'`, the host-reads step that
 appends a received entry and changes the `Agreed` on a non-LISTEN record), and
 the per-slot clauses of the row the arrival leaves (`hok`).
 -/
@@ -120,17 +119,14 @@ theorem crossing_acks {M : Type} (log : List (CallsEv M)) (nm : Nat) (a : Agreed
     unfold ackDelayMs at hdue
     omega
 
-/-- The SYN option agreement after a processed initial `<SYN>` on a SYN-SENT
-log: our SYNs are unchanged, and the peer's only SYN is this one. -/
+/-- The SYN option agreement after a received segment on a SYN-SENT log: our
+SYNs are unchanged. -/
 theorem crossing_syns {p : List Event} (hnp : NoProc p) (x : Rx)
-    (hproc : x.d.action = .process) (hsyn : x.seg.isSyn = true)
     (hours : crossingSyns p = false →
       ∀ s1 ∈ ourSyns p, ∀ s2 ∈ ourSyns p, s1.wsValues.isEmpty = s2.wsValues.isEmpty) :
     crossingSyns (p ++ [.received x]) = false →
-      (∀ s1 ∈ ourSyns (p ++ [.received x]), ∀ s2 ∈ ourSyns (p ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns (p ++ [.received x]), ∀ s2 ∈ peerSyns (p ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns (p ++ [.received x]), ∀ s2 ∈ ourSyns (p ++ [.received x]),
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
   intro _
   have hcross : crossingSyns p = false := by
     unfold crossingSyns
@@ -139,12 +135,8 @@ theorem crossing_syns {p : List Event} (hnp : NoProc p) (x : Rx)
       intro r hr
       simp [beq_false_of_ne (hnp r hr)]
     rw [hrx, Bool.and_false]
-  rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received,
-    TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hproc hsyn]
-  refine ⟨hours hcross, ?_⟩
-  intro s1 h1 s2 h2
-  rw [List.mem_singleton] at h1 h2
-  rw [h1, h2]
+  rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received]
+  exact hours hcross
 
 /-- The record's last log after the crossing `<SYN>`: the processed arrival
 appended, under the `Agreed` `a'` the peer's SYN fixes. -/
@@ -183,9 +175,6 @@ theorem synSent_crossing_step_rel
     (hst : row.state = .SynSent)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    -- The decision `x`: a processed `<SYN>`.
-    (hproc : x.d.action = .process)
-    (hsyn : x.seg.isSyn = true)
     -- The arrival on the host.
     (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
@@ -274,7 +263,7 @@ theorem synSent_crossing_step_rel
     (by rw [hst']; intro h0; cases h0) hnow' hdef' (fun _ => ⟨hpending, hrows_rep⟩)
     (fun _ h0 => by cases h0) hadv_row hok
   · rw [hproto]
-    exact crossing_syns hnp x hproc hsyn hmatch0.our_syns_ws
+    exact crossing_syns hnp x hmatch0.our_syns_ws
   · intro _
     rw [hproto]
     exact (fun h => ⟨h.1, fun idx r hi hn hle => Or.inl (h.2 idx r hi hn hle)⟩)

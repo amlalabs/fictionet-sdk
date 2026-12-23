@@ -15,6 +15,7 @@ public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.arrive_Conn_offered_by
 public import FictionetLayerTcp.Groups.arrive_Conn_take_window
 public import FictionetLayerTcp.Groups.arrive_Conn_duplicate
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una_inner
@@ -51,9 +52,11 @@ def arrive.Conn.accept_ack
   (sack_len : Std.U8) (ack : Std.U64) :
   Result (arrive.Step × (conn.Conn B E))
   := do
-  let i ← lift (core.convert.num.FromU64U16.from seg.window)
-  let offered ← i <<< self.incarnation.agreed.send_shift
-  let i1 ←
+  let offered ←
+    arrive.Conn.offered_by coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst { self with recovery_exit := none } seg
+  let i ←
     if offered > self.incarnation.send.max_window
     then ok offered
     else ok self.incarnation.send.max_window
@@ -83,7 +86,7 @@ def arrive.Conn.accept_ack
                 state := s,
                 has_rx_ack_window := true,
                 last_rx_ack_window := seg.window,
-                send := { self.incarnation.send with max_window := i1 }
+                send := { self.incarnation.send with max_window := i }
             },
           recovery_exit := none
       })
@@ -115,7 +118,7 @@ def arrive.Conn.accept_ack
                       with
                       state := s,
                       agreed := { self.incarnation.agreed with sack := s1 },
-                      send := { self.incarnation.send with max_window := i1 },
+                      send := { self.incarnation.send with max_window := i },
                       congestion :=
                         { self.incarnation.congestion with recovery := r }
                   },
@@ -135,7 +138,7 @@ def arrive.Conn.accept_ack
                      with
                      state := s,
                      agreed := { self.incarnation.agreed with sack := s1 },
-                     send := { self.incarnation.send with max_window := i1 }
+                     send := { self.incarnation.send with max_window := i }
                  },
                recovery_exit := none
            }, false)

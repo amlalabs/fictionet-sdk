@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
 import all FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
+public import FictionetLayerTcpCounted.arrive_Conn_syn_ack_ecn
 public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
 public import CoreProofs.Lemmas.CountedBound
@@ -33,34 +34,47 @@ def arrive.Conn.crossing_syn_ack
   if b
   then
     let b1 ← arrive.has seg.flags arrive.SYN
-    let b2 ← arrive.has seg.flags arrive.ECE
-    let b3 ← arrive.has seg.flags arrive.CWR
-    let (a, es) ←
-      if b1 && (¬ (b2 && (¬ b3)))
+    let self1 ←
+      if b1
       then
-        _root_.Counted.C.pure ({ self.incarnation.agreed with ecn := conn.Ecn.Off },
-          { self.incarnation.ecn with ece_owed := false })
-      else _root_.Counted.C.pure (self.incarnation.agreed, self.incarnation.ecn)
+        arrive.Conn.syn_ack_ecn coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send_cold :=
+                      {
+                        self.incarnation.send_cold
+                          with
+                          crossing := conn.Crossing.Settled
+                      }
+                }
+          } seg
+      else
+        _root_.Counted.C.pure
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send_cold :=
+                      {
+                        self.incarnation.send_cold
+                          with
+                          crossing := conn.Crossing.Settled
+                      }
+                }
+          }
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                agreed := a,
-                ecn := es,
-                send_cold :=
-                  {
-                    self.incarnation.send_cold
-                      with
-                      crossing := conn.Crossing.Settled
-                  }
-            }
-      }
+      coreconvertAsMutESliceRunInst self1
   else
     _root_.Counted.C.pure
       {
@@ -82,6 +96,7 @@ theorem arrive.Conn.crossing_syn_ack.up
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)  :
     Up (fictionet_layer_tcp.arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) (arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) := by
   have := @fictionet_layer_tcp.Counted.arrive.has.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_ack_ecn.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
   unfold fictionet_layer_tcp.arrive.Conn.crossing_syn_ack arrive.Conn.crossing_syn_ack
   count_walk
@@ -94,6 +109,7 @@ theorem arrive.Conn.crossing_syn_ack.down
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)  :
     Down (fictionet_layer_tcp.arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) (arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) := by
   have := @fictionet_layer_tcp.Counted.arrive.has.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_ack_ecn.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
   unfold fictionet_layer_tcp.arrive.Conn.crossing_syn_ack arrive.Conn.crossing_syn_ack
   count_walk

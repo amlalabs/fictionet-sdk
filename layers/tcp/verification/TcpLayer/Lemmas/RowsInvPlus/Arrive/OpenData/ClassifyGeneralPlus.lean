@@ -398,7 +398,11 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           by_cases hsyn : (Flags.ofNat sg.flags.val).syn = true
           · have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
             obtain ⟨hrep, hsy1⟩ :=
-              aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hpass hsyn
+              aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hpass
+                (fun _ checks => TcpEffect.OpenReads.synEnds_of_syn
+                  ((TcpLayerTopDataGeneralOpenBranch.checks_syn checks).trans hsyn) (Or.inl hns))
+                (fun _ _ retry =>
+                  hns (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).state)
             obtain ⟨c2, hsy2, sent, ch, hc2, _, _, hle, hchallenge⟩ :=
               TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_sync_spec iR iM eR eM c sg hns env.next_lim
             rw [hsy1] at hsy2; obtain rfl := ok_inj hsy2
@@ -445,14 +449,15 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
               cases TcpEffect.invalidAckWithinPace c <;> rfl
           · have hsyn' : (Flags.ofNat sg.flags.val).syn = false := Bool.eq_false_iff.mpr hsyn
             have hss : arv.segment.header.flags.syn = false := by rw [hfl]; exact hsyn'
-            have hpost : PostSyn iR iM eR eM c sg c := ⟨hsyn', rfl⟩
+            have hpost : PostSyn iR iM eR eM c sg c :=
+              TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn iR iM eR eM c sg hsyn'
             by_cases hack : (Flags.ofNat sg.flags.val).ack = true
             · exact classify_checked_ack_plus rb key net lwB lwE env t bts arv hseg ht hrecv hdisc
                 h hr' hunsent hpass hpost hack hrs hss hv1 hv2 hpass_spec hnow
             · have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
               have has : arv.segment.header.flags.ack = false := by rw [hfl]; exact hack'
               obtain ⟨hrep, hcc⟩ :=
-                aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hunsent hpass hpost hack'
+                aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hpass hpost hack'
               subst c'
               refine OutcomePlus.nonProc .dropSilent false hrep (Or.inl rfl) ?_
                 (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id)

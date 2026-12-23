@@ -136,7 +136,9 @@ theorem arrive_row_with_ack_state (row c1 X : conn.Conn B E) (key : Std.Array U8
     have hgen' := hgen
     rw [TcpEffect.arrive_open_general_eq] at hgen'
     have unmarked := TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited bR bM eR eM c1 row1 seg
-      bytes _ _ false reply hsr.1 (by rw [hsr.2]; nofun) hsyn hrst hgen'
+      bytes _ _ false reply hsr.1 (by rw [hsr.2]; nofun)
+      (fun _ checks => ⟨fun _ => hsyn, TcpEffect.OpenReads.synEnds_of_no_syn c1
+        ((TcpLayerArrive.ok_inj (checks.readSyn.symm.trans (TcpLayerArrive.has_syn _))).trans hsyn)⟩) hrst hgen'
     obtain ⟨row2, hcs, hrw⟩ := bind_ok_inv hrw
     rw [TcpLayerArrive.crossing_syn_ack_inactive bR bM eR eM row1 seg unmarked] at hcs
     obtain rfl := ok_inj hcs

@@ -27,7 +27,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
@@ -92,7 +92,10 @@ theorem synRecvProcArmTakenPlus_of_go
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
         hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
     obtain ⟨hR1, hAt, hOT⟩ :=
-      TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
+      TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))
+        (x := TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes
+        (arrOf srcA dstA segIn seg).arrival ceHon q samp)
+        (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
         (handoffIssued := Or.inr fun _ =>
           TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack hRows hslot hsr hm h2 h3)
         hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout

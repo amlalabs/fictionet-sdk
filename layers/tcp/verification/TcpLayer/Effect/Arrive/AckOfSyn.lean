@@ -12,8 +12,8 @@ section 3.10.7.4, SYN-RECEIVED):
   and sets `changed` to `true`.
 - In any other state, the state and `changed` remain unchanged.
 
-In all cases it shifts the advertised `window` by `agreed.send_shift`, updates
-`SND.WND`, `SND.WL1` (lifted from `RCV.NXT` via `seq.lift_seq`), `SND.WL2`, and
+In all cases it updates `SND.WND` (to `offered`, the window the ACK offers, see
+`offered_by`), `SND.WL1` (lifted from `RCV.NXT` via `seq.lift_seq`), `SND.WL2`, and
 `MAX.SND.WND` (raised to the new `SND.WND`), and refreshes the cold mask via
 `conn.Conn.refresh_cold_mask`.
 
@@ -41,83 +41,77 @@ def ackOfSynSend (send : conn.Sending) (wnd wl1 wl2 : U64) : conn.Sending :=
     max_window := if wnd > send.max_window then wnd else send.max_window }
 
 /-- What a run of `arrive.Conn.ack_of_syn` produces. -/
-inductive AckOfSynRun (self : conn.Conn B E) (seg_seq : U32) (window : U16) (ack : U64) :
+inductive AckOfSynRun (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ack : U64) :
     conn.Conn B E → Prop
   /-- SYN-RECEIVED with no FIN queued or sent: moves to ESTABLISHED, marks
   `changed`, updates the send window and `WL1`/`WL2`, and refreshes the cold mask. -/
-  | established {wnd pos : U64} {out : conn.Conn B E}
+  | established {pos : U64} {out : conn.Conn B E}
       (is_syn_recv : self.incarnation.state = conn.State.SynReceived)
       (no_fin : self.incarnation.send.fin = conn.Fin.None)
-      (shift_ok : UScalar.cast .U64 window <<< self.incarnation.agreed.send_shift = ok wnd)
       (lift_ok : seq.lift_seq self.incarnation.recv.next seg_seq = ok pos)
       (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
         { self with
           incarnation :=
             { self.incarnation with
               state := conn.State.Established
-              send := ackOfSynSend self.incarnation.send wnd pos ack }
+              send := ackOfSynSend self.incarnation.send offered pos ack }
           changed := true } = ok out) :
-      AckOfSynRun self seg_seq window ack out
+      AckOfSynRun self seg_seq offered ack out
   /-- SYN-RECEIVED with a FIN queued or sent: moves to FIN-WAIT-1, marks
   `changed`, updates the send window and `WL1`/`WL2`, and refreshes the cold mask. -/
-  | finWait1 {wnd pos : U64} {out : conn.Conn B E}
+  | finWait1 {pos : U64} {out : conn.Conn B E}
       (is_syn_recv : self.incarnation.state = conn.State.SynReceived)
       (has_fin : self.incarnation.send.fin ≠ conn.Fin.None)
-      (shift_ok : UScalar.cast .U64 window <<< self.incarnation.agreed.send_shift = ok wnd)
       (lift_ok : seq.lift_seq self.incarnation.recv.next seg_seq = ok pos)
       (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
         { self with
           incarnation :=
             { self.incarnation with
               state := conn.State.FinWait1
-              send := ackOfSynSend self.incarnation.send wnd pos ack }
+              send := ackOfSynSend self.incarnation.send offered pos ack }
           changed := true } = ok out) :
-      AckOfSynRun self seg_seq window ack out
+      AckOfSynRun self seg_seq offered ack out
   /-- Any other state: keeps the state and `changed`, updates the send window
   and `WL1`/`WL2`, and refreshes the cold mask. -/
-  | other {wnd pos : U64} {out : conn.Conn B E}
+  | other {pos : U64} {out : conn.Conn B E}
       (not_syn_recv : self.incarnation.state ≠ conn.State.SynReceived)
-      (shift_ok : UScalar.cast .U64 window <<< self.incarnation.agreed.send_shift = ok wnd)
       (lift_ok : seq.lift_seq self.incarnation.recv.next seg_seq = ok pos)
       (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
         { self with
           incarnation :=
             { self.incarnation with
-              send := ackOfSynSend self.incarnation.send wnd pos ack } } = ok out) :
-      AckOfSynRun self seg_seq window ack out
+              send := ackOfSynSend self.incarnation.send offered pos ack } } = ok out) :
+      AckOfSynRun self seg_seq offered ack out
 
 /-- Every run of `arrive.Conn.ack_of_syn` produces the same connection. -/
-theorem AckOfSynRun.det {self : conn.Conn B E} {seg_seq : U32} {window : U16}
+theorem AckOfSynRun.det {self : conn.Conn B E} {seg_seq : U32} {offered : U64}
     {ack : U64} {out1 out2 : conn.Conn B E}
-    (h1 : AckOfSynRun iR iM eR eM self seg_seq window ack out1)
-    (h2 : AckOfSynRun iR iM eR eM self seg_seq window ack out2) :
+    (h1 : AckOfSynRun iR iM eR eM self seg_seq offered ack out1)
+    (h2 : AckOfSynRun iR iM eR eM self seg_seq offered ack out2) :
     out1 = out2 := by
   match h1 with
   | .established (is_syn_recv := hsr1) (no_fin := hnf1)
-      (shift_ok := hs1) (lift_ok := hl1) (refresh_ok := hr1) =>
+      (lift_ok := hl1) (refresh_ok := hr1) =>
     match h2 with
-    | .established (shift_ok := hs2) (lift_ok := hl2) (refresh_ok := hr2) .. =>
-      cases Library.ok_inj (hs1.symm.trans hs2)
+    | .established (lift_ok := hl2) (refresh_ok := hr2) .. =>
       cases Library.ok_inj (hl1.symm.trans hl2)
       exact Library.ok_inj (hr1.symm.trans hr2)
     | .finWait1 (has_fin := hhf2) .. => exact absurd hnf1 hhf2
     | .other (not_syn_recv := hns2) .. => exact absurd hsr1 hns2
   | .finWait1 (is_syn_recv := hsr1) (has_fin := hhf1)
-      (shift_ok := hs1) (lift_ok := hl1) (refresh_ok := hr1) =>
+      (lift_ok := hl1) (refresh_ok := hr1) =>
     match h2 with
     | .established (no_fin := hnf2) .. => exact absurd hnf2 hhf1
-    | .finWait1 (shift_ok := hs2) (lift_ok := hl2) (refresh_ok := hr2) .. =>
-      cases Library.ok_inj (hs1.symm.trans hs2)
+    | .finWait1 (lift_ok := hl2) (refresh_ok := hr2) .. =>
       cases Library.ok_inj (hl1.symm.trans hl2)
       exact Library.ok_inj (hr1.symm.trans hr2)
     | .other (not_syn_recv := hns2) .. => exact absurd hsr1 hns2
   | .other (not_syn_recv := hns1)
-      (shift_ok := hs1) (lift_ok := hl1) (refresh_ok := hr1) =>
+      (lift_ok := hl1) (refresh_ok := hr1) =>
     match h2 with
     | .established (is_syn_recv := hsr2) .. => exact absurd hsr2 hns1
     | .finWait1 (is_syn_recv := hsr2) .. => exact absurd hsr2 hns1
-    | .other (shift_ok := hs2) (lift_ok := hl2) (refresh_ok := hr2) .. =>
-      cases Library.ok_inj (hs1.symm.trans hs2)
+    | .other (lift_ok := hl2) (refresh_ok := hr2) .. =>
       cases Library.ok_inj (hl1.symm.trans hl2)
       exact Library.ok_inj (hr1.symm.trans hr2)
 
@@ -141,9 +135,8 @@ private theorem if_ok_eq {α : Type _} (c : Prop) [Decidable c] (a b : α) :
     (if c then ok a else ok b) = ok (if c then a else b) := by
   split <;> rfl
 
-private def body (self : conn.Conn B E) (seg_seq : U32) (window : U16) (ack : U64) :
+private def body (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ack : U64) :
     Result (conn.Conn B E) := do
-  let wnd ← UScalar.cast .U64 window <<< self.incarnation.agreed.send_shift
   let pos ← seq.lift_seq self.incarnation.recv.next seg_seq
   if stateFlag self.incarnation.state then
     if finNoneFlag self.incarnation.send.fin then
@@ -152,7 +145,7 @@ private def body (self : conn.Conn B E) (seg_seq : U32) (window : U16) (ack : U6
           incarnation :=
             { self.incarnation with
               state := conn.State.Established
-              send := ackOfSynSend self.incarnation.send wnd pos ack }
+              send := ackOfSynSend self.incarnation.send offered pos ack }
           changed := true }
     else
       conn.Conn.refresh_cold_mask iR iM eR eM
@@ -160,33 +153,32 @@ private def body (self : conn.Conn B E) (seg_seq : U32) (window : U16) (ack : U6
           incarnation :=
             { self.incarnation with
               state := conn.State.FinWait1
-              send := ackOfSynSend self.incarnation.send wnd pos ack }
+              send := ackOfSynSend self.incarnation.send offered pos ack }
           changed := true }
   else
     conn.Conn.refresh_cold_mask iR iM eR eM
       { self with
         incarnation :=
           { self.incarnation with
-            send := ackOfSynSend self.incarnation.send wnd pos ack } }
+            send := ackOfSynSend self.incarnation.send offered pos ack } }
 
-private theorem ack_of_syn_body (self : conn.Conn B E) (seg_seq : U32) (window : U16)
+private theorem ack_of_syn_body (self : conn.Conn B E) (seg_seq : U32) (offered : U64)
     (ack : U64) :
-    arrive.Conn.ack_of_syn iR iM eR eM self seg_seq window ack =
-      body iR iM eR eM self seg_seq window ack := by
+    arrive.Conn.ack_of_syn iR iM eR eM self seg_seq offered ack =
+      body iR iM eR eM self seg_seq offered ack := by
   unfold arrive.Conn.ack_of_syn body ackOfSynSend
   cases hstate : self.incarnation.state <;>
-    simp only [hstate, stateFlag, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
+    simp only [hstate, stateFlag, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
       ↓reduceIte, if_ok_eq]
   cases self.incarnation.send.fin <;>
     simp only [finNoneFlag, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 
-theorem ack_of_syn_to_run {self : conn.Conn B E} {seg_seq : U32} {window : U16}
+theorem ack_of_syn_to_run {self : conn.Conn B E} {seg_seq : U32} {offered : U64}
     {ack : U64} {out : conn.Conn B E}
-    (h : arrive.Conn.ack_of_syn iR iM eR eM self seg_seq window ack = ok out) :
-    AckOfSynRun iR iM eR eM self seg_seq window ack out := by
+    (h : arrive.Conn.ack_of_syn iR iM eR eM self seg_seq offered ack = ok out) :
+    AckOfSynRun iR iM eR eM self seg_seq offered ack out := by
   rw [ack_of_syn_body] at h
   unfold body at h
-  obtain ⟨wnd, hshift, h⟩ := Library.bind_ok_inv h
   obtain ⟨pos, hpos, h⟩ := Library.bind_ok_inv h
   cases hst : stateFlag self.incarnation.state
   · simp only [hst, Bool.false_eq_true, ↓reduceIte] at h
@@ -194,7 +186,7 @@ theorem ack_of_syn_to_run {self : conn.Conn B E} {seg_seq : U32} {window : U16}
       intro eq
       rw [← stateFlag_true_iff, hst] at eq
       cases eq
-    exact .other hnot hshift hpos h
+    exact .other hnot hpos h
   · simp only [hst, ↓reduceIte] at h
     have hsr : self.incarnation.state = conn.State.SynReceived :=
       (stateFlag_true_iff _).mp hst
@@ -204,42 +196,42 @@ theorem ack_of_syn_to_run {self : conn.Conn B E} {seg_seq : U32} {window : U16}
         intro eq
         rw [← finNoneFlag_true_iff, hfin] at eq
         cases eq
-      exact .finWait1 hsr hne hshift hpos h
+      exact .finWait1 hsr hne hpos h
     · simp only [hfin, ↓reduceIte] at h
       have hnone : self.incarnation.send.fin = conn.Fin.None :=
         (finNoneFlag_true_iff _).mp hfin
-      exact .established hsr hnone hshift hpos h
+      exact .established hsr hnone hpos h
 
-theorem ack_of_syn_of_run {self : conn.Conn B E} {seg_seq : U32} {window : U16}
+theorem ack_of_syn_of_run {self : conn.Conn B E} {seg_seq : U32} {offered : U64}
     {ack : U64} {out : conn.Conn B E}
-    (run : AckOfSynRun iR iM eR eM self seg_seq window ack out) :
-    arrive.Conn.ack_of_syn iR iM eR eM self seg_seq window ack = ok out := by
+    (run : AckOfSynRun iR iM eR eM self seg_seq offered ack out) :
+    arrive.Conn.ack_of_syn iR iM eR eM self seg_seq offered ack = ok out := by
   rw [ack_of_syn_body]
   unfold body
   cases run with
-  | established is_syn_recv no_fin shift_ok lift_ok refresh_ok =>
+  | established is_syn_recv no_fin lift_ok refresh_ok =>
     have hst : stateFlag self.incarnation.state = true := (stateFlag_true_iff _).mpr is_syn_recv
     have hfin : finNoneFlag self.incarnation.send.fin = true := (finNoneFlag_true_iff _).mpr no_fin
-    simp only [shift_ok, lift_ok, hst, hfin, bind_ok, ↓reduceIte, refresh_ok]
-  | finWait1 is_syn_recv has_fin shift_ok lift_ok refresh_ok =>
+    simp only [lift_ok, hst, hfin, bind_ok, ↓reduceIte, refresh_ok]
+  | finWait1 is_syn_recv has_fin lift_ok refresh_ok =>
     have hst : stateFlag self.incarnation.state = true := (stateFlag_true_iff _).mpr is_syn_recv
     have hfin : finNoneFlag self.incarnation.send.fin = false := by
       cases hf : finNoneFlag self.incarnation.send.fin
       · rfl
       · exact absurd ((finNoneFlag_true_iff _).mp hf) has_fin
-    simp only [shift_ok, lift_ok, hst, hfin, bind_ok, Bool.false_eq_true, ↓reduceIte, refresh_ok]
-  | other not_syn_recv shift_ok lift_ok refresh_ok =>
+    simp only [lift_ok, hst, hfin, bind_ok, Bool.false_eq_true, ↓reduceIte, refresh_ok]
+  | other not_syn_recv lift_ok refresh_ok =>
     have hst : stateFlag self.incarnation.state = false := by
       cases hs : stateFlag self.incarnation.state
       · rfl
       · exact absurd ((stateFlag_true_iff _).mp hs) not_syn_recv
-    simp only [shift_ok, lift_ok, hst, bind_ok, Bool.false_eq_true, ↓reduceIte, refresh_ok]
+    simp only [lift_ok, hst, bind_ok, Bool.false_eq_true, ↓reduceIte, refresh_ok]
 
 /-- The effect lemma of `Conn::ack_of_syn`. -/
-theorem ack_of_syn_effect (self : conn.Conn B E) (seg_seq : U32) (window : U16)
+theorem ack_of_syn_effect (self : conn.Conn B E) (seg_seq : U32) (offered : U64)
     (ack : U64) (out : conn.Conn B E) :
-    arrive.Conn.ack_of_syn iR iM eR eM self seg_seq window ack = ok out ↔
-      AckOfSynRun iR iM eR eM self seg_seq window ack out :=
+    arrive.Conn.ack_of_syn iR iM eR eM self seg_seq offered ack = ok out ↔
+      AckOfSynRun iR iM eR eM self seg_seq offered ack out :=
   ⟨ack_of_syn_to_run iR iM eR eM, ack_of_syn_of_run iR iM eR eM⟩
 
 end TcpEffect

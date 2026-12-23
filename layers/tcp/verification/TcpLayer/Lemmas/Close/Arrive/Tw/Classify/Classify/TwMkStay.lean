@@ -59,7 +59,7 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
     (hmw_eq : c2.send.max_window.val = (sndState inc.agreed (inc.proto ++ [.received x])).maxWnd)
     (hmw_le : c2.send.max_window.val ≤ 1073725440)
     (hch_le : c2.challenge.count.val ≤ c2.settings.challenge_limit.val)
-    (he_ec_imp : x.d.ceHonored = false →
+    (he_ec_imp : x.d.ceHonored = false → row.agreed.ecn = conn.Ecn.On → 
       eceOn (inc.proto ++ [.received x]) = true → c2.ecn.ece_owed = true)
     (hts_s : c2.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
@@ -216,7 +216,7 @@ theorem tw_mk_stay {Bf Rn : Type}
     (hmw_le : c2.send.max_window.val ≤ 1073725440)
     (hch_le : c2.challenge.count.val ≤ c2.settings.challenge_limit.val)
     (he_ec_eq : c2.ecn.ece_owed = c1.ecn.ece_owed)
-    (he_ec_imp : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = false →
+    (he_ec_imp : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = false → row.agreed.ecn = conn.Ecn.On → 
       eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = true → c2.ecn.ece_owed = true)
     (hts_s : c2.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = some tc →

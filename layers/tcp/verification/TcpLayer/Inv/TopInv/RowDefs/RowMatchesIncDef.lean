@@ -96,16 +96,17 @@ structure RowMatchesInc {Bf Rn : Type}
       NoPendingEndpointObligations tcpEndpointConfig a (entries lc) false)
   /-- Outside SYN-SENT, Window Scale is on exactly when the peer's initial SYN offered it, or,
   with no initial SYN of the peer in the log, when a SYN of the peer offered it
-  (`peerWsOffered`); then the send shift is that offer clamped to 14 (RFC 7323 section 2.2,
-  2.3). A Window Scale option only on a crossed `<SYN,ACK>` is not taken (arrive.rs
-  `crossing_syn_ack`; rfc/tcp/DEVIATIONS.md). Timestamps are on only when a SYN of the peer
+  (`peerWsOffered`); then the send shift is the offer of that same SYN clamped to 14
+  (RFC 7323 section 2.2, 2.3). A Window Scale option only on a later `<SYN,ACK>` of the peer
+  is not taken (rfc/tcp/DEVIATIONS.md). Timestamps are on only when a SYN of the peer
   carried them (RFC 7323 section 3.2). -/
   agreed_scaling_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
       peerWsOffered (TcpProtoSpec.peerSyns inc.proto) = true) ∧
     (row.agreed.scaling = conn.Scaling.On →
-      ∃ ps ∈ TcpProtoSpec.peerSyns inc.proto, ∃ sc ∈ ps.wsValues,
-        row.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+      ∃ ps ∈ TcpProtoSpec.peerSyns inc.proto,
+        (∀ s, (TcpProtoSpec.peerSyns inc.proto).find? (·.isInitialSyn) = some s → ps = s) ∧
+        ∃ sc ∈ ps.wsValues, row.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
     (row.agreed.stamps = conn.Stamps.On →
       (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
   /-- Outside TIME-WAIT, SACK is on exactly when the peer's SYN permitted it
@@ -278,7 +279,8 @@ structure RowMatchesInc {Bf Rn : Type}
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnRequired inc.proto = true → (peerSyn inc.proto).isSome = true → row.agreed.ecn = .On) ∧
-    (eceOn inc.proto = true ↔ row.ecn.ece_owed = true) ∧
+    (row.agreed.ecn = .On ∨ row.state = .SynSent →
+      (eceOn inc.proto = true ↔ row.ecn.ece_owed = true)) ∧
     (cwrPending inc.agreed inc.proto = true → row.ecn.cwr_owed = true) ∧
     (row.ecn.cwr_owed = true → ectEver inc.proto = true →
       cwrPending inc.agreed inc.proto = true) ∧

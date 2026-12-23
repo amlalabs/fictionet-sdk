@@ -87,8 +87,6 @@ theorem synrecv_max : SynRecvMaxLe c := synRecvMaxLe_of_le (Nat.le_of_eq f.max)
 
 theorem awaited_open : AwaitedOpen c inc := awaitedOpen_of_not_awaited f.crossing
 
-theorem awaited_quiet : AwaitedQuiet c inc := awaitedQuiet_of_not_awaited f.crossing
-
 theorem syn_unseen : c.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen c :=
   synUnseen_of_probe_false f.probeSeen
 

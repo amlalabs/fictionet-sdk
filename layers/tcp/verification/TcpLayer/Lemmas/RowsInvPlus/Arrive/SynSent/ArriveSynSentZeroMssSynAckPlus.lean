@@ -491,14 +491,11 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     inc.agreed inc.proto x t (rstStamp present ecr) hold _ rfl matched.no_owed_rst rfl matched.not_ended
   have hsnd1 := TcpLayerTopHandshakeSynSentDropSpec.sndState_snoc_np hne inc.agreed inc.proto
   have hsyns : crossingSyns inc2.proto = false →
-      (∀ s1 ∈ ourSyns inc2.proto, ∀ s2 ∈ ourSyns inc2.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns inc2.proto, ∀ s2 ∈ peerSyns inc2.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns inc2.proto, ∀ s2 ∈ ourSyns inc2.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     rw [hproto2', TcpLayerTopHandshakeSynRecvRstObs.crossingSyns_snoc_quiet _ _ hquiet_tx,
       TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet _ _ hquiet_tx,
-      TcpLayerTopTimersSendRfc.peerSyns_snoc_sent,
       TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne,
-      TcpLayerTopDataRfcRx.ourSyns_snoc_received,
-      TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne notCrossing]
+      TcpLayerTopDataRfcRx.ourSyns_snoc_received]
     exact rows.all_syns_ws nm matched.in_names inc hinc_mem
   have hlive : row.state ≠ .Closed := by rw [state]; exact conn.State.noConfusion
   have HstepA : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws base sMid cs csA (l ++ prelude) [evA] x.t at_ row

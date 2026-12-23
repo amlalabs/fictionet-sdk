@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.SynAckEcn
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Handshake.SynRecv.Awaited
@@ -301,7 +302,7 @@ theorem arrive_ack_with_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
     have k1 : opened.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
         opened.incarnation.state ≠ .SynReceived := by
       cases opening with
-      | ackOfSyn _ run =>
+      | ackOfSyn _ _ run =>
         obtain ⟨c1, c2, _⟩ := ack_of_syn_moves iR iM eR eM _ _ _ _ _ run
         exact ⟨c1, c2⟩
       | kept notDue =>
@@ -402,13 +403,16 @@ section general
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- **`arrive_open_general_with` on a segment with neither SYN nor RST keeps the crossing
-marker**: the RST and SYN checks do not run, the out-of-window check marks only a SYN,ACK,
-and the text step runs only after a `Go` of the ACK check, outside SYN-RECEIVED. -/
+/-- **`arrive_open_general_with` on a segment without RST keeps the crossing marker** when the
+first check does not reject a SYN and the fourth check lets the segment go on: those two checks
+alone mark a SYN, and the text step runs only after a `Go` of the ACK check, outside
+SYN-RECEIVED. -/
 theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     (sack : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce : Bool)
     (reply : arrive.Reply)
-    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (passed : ∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
+      (r.rejected c.incarnation.recv.next = true →
+        (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false) ∧ r.synEnds c = false)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce = ok (reply, c1)) :
     c1.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing := by
@@ -423,8 +427,9 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
       rw [unsent] at retry
       rw [TcpEffect.retry_passive_syn_sent iR iM eR eM retry]
       split <;> rfl
-  | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1)
-      (pacing := pacing) (answer := answer) (after := after) .. =>
+  | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
+      (rejected := rejected) (pacing := pacing) (answer := answer) (after := after) .. =>
+    have hsyn := (passed _ checks).1 rejected
     rw [TcpEffect.invalid_ack_paced_eq] at pacing
     obtain ⟨hp, hr0⟩ := Prod.mk.inj (ok_inj pacing)
     have hcr1 : row1.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing := by
@@ -437,7 +442,7 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     | .outside (timeWait := timeWait) .. =>
       exact (time_wait_again_cr iR iM eR eM _ _ _ _ _ timeWait).trans hcr1
   | .syn (checks := checks) (syn := syn) .. =>
-    rw [ok_inj (checks.readSyn.symm.trans (TcpLayerArrive.has_syn sg.flags)), hsyn] at syn
+    rw [(passed _ checks).2] at syn
     cases syn
   | .noAck .. => rfl
   | .beforeSynAck (answer := answer) .. => exact (ack_before_syn_ack_cr iR iM eR eM _ _ _ _ answer :)
@@ -446,8 +451,9 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     obtain ⟨k1, kgo⟩ := arrive_ack_with_keeps iR iM eR eM _ _ _ _ _ _ ackWith
     have hne := kgo rfl
     match tail with
-    | .run (row2 := row2) (row3 := row3) (row4 := row4) (row5 := row5) (heard := heard)
-        (stamp := stamp) (mark := mark) (text := text) (owes := owes) .. =>
+    | .run (row2 := row2) (row3 := row3) (row4 := row4) (row5 := row5) (syn := syn) (heard := heard)
+        (stamp := stamp) (mark := mark) (entered := entered) (synAck := synAck) (text := text)
+        (owes := owes) .. =>
     have e2 := heard_kc iR iM eR eM _ _ _ heard
     have e3 : Kc row3 = Kc row2 := by
       match stamp with
@@ -457,17 +463,25 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
       match mark with
       | .marked (refresh := refresh) .. => exact (refresh_cold_mask_kc iR iM eR eM _ _ refresh :)
       | .unmarked .. => rfl
-    have e41 : Kc row4 = Kc row1 := e4.trans (e3.trans e2)
-    have hne4 : row4.incarnation.state ≠ .SynReceived :=
+    have e5 : Kc entered = Kc row4 := by
+      match syn, synAck with
+      | true, ⟨_, settle, refresh⟩ =>
+        obtain ⟨_, _, -, -, rfl⟩ := (TcpEffect.syn_ack_ecn_effect iR iM eR eM _ _ _).mp settle
+        exact (refresh_cold_mask_kc iR iM eR eM _ _ refresh :)
+      | false, same =>
+        obtain rfl : entered = row4 := same
+        rfl
+    have e41 : Kc entered = Kc row1 := e5.trans (e4.trans (e3.trans e2))
+    have hne4 : entered.incarnation.state ≠ .SynReceived :=
       fun he => hne ((congrArg Prod.snd e41).symm.trans he)
-    have ec4 : row4.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing :=
+    have ec4 : entered.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing :=
       (congrArg Prod.fst e41).trans k1
-    have e5 := arrive_text_cr iR iM eR eM _ _ _ _ hne4 text
+    have e7 := arrive_text_cr iR iM eR eM _ _ _ _ hne4 text
     have e6 : (TcpEffect.answerOutside r.acceptable r.length row5).incarnation.send_cold.crossing =
         row5.incarnation.send_cold.crossing := by
       obtain ⟨_, _, answered⟩ := TcpEffect.answerOutside_frame r.acceptable r.length row5
       rw [answered]
-    have keep := e6.trans (e5.trans ec4)
+    have keep := e6.trans (e7.trans ec4)
     cases owes with
     | closed => exact keep
     | live => split <;> exact keep
@@ -475,10 +489,11 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
 end general
 
 /-- **`GeneralKeepsAwaited`**: a run of `arrive_open_general_with` on a SYN-RECEIVED row not
-marked `Arrived`, of a segment with neither SYN nor RST, leaves the row unmarked. -/
+marked `Arrived`, of a segment without RST whose SYN, if it has one, the first and fourth checks
+let through, leaves the row unmarked. -/
 theorem generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited := by
-  intro B E iR iM eR eM c c1 sg bytes sack sackLen ce reply _ hna hsyn hrst h
-  rw [general_crossing iR iM eR eM c c1 sg bytes sack sackLen ce reply hsyn hrst h]
+  intro B E iR iM eR eM c c1 sg bytes sack sackLen ce reply _ hna passed hrst h
+  rw [general_crossing iR iM eR eM c c1 sg bytes sack sackLen ce reply passed hrst h]
   exact hna
 
 end TcpLayerTopHandshakeSynRecvKeepsAwaited

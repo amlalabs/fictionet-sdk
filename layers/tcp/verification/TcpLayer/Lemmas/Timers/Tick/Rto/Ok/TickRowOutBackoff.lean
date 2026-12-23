@@ -865,7 +865,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
         change TcpProtoSpec.ended after.proto = true at ended
         rw [logEq, ended_cw, matched.not_ended] at ended
         cases ended
-      · rw [logEq, crossingSyns_cw, ourSyns_cw, peerSyns_cw]
+      · rw [logEq, crossingSyns_cw, ourSyns_cw]
         exact rows.all_syns_ws nm named inc member
   have installedEq : s' = installed :=
     congrArg Prod.snd (TcpLayerScoreboard.ok_inj (tick.symm.trans selectedTick))

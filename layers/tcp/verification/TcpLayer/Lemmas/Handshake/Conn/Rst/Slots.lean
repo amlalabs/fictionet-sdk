@@ -111,10 +111,8 @@ structure ConnRstStep (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn 
   log_ext : ∃ x m tx more, tx.seg.header.flags.rst = true ∧
     entries inc2.log = entries inc.log ++ [.received x m, .sent tx more]
   syns : TcpProtoSpec.crossingSyns inc2.proto = false →
-    (∀ s1 ∈ TcpProtoSpec.ourSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc2.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ TcpProtoSpec.peerSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc2.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+    ∀ s1 ∈ TcpProtoSpec.ourSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc2.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty
 
 section
 

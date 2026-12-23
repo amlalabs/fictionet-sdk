@@ -157,12 +157,12 @@ theorem tw_branch_ack_ts
             (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) ||
               decide (tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val))) = true ↔
             (((seg.flags &&& arrive.RST) != 0#u8) = false ∧ RxAction.process = RxAction.process ∧
-              segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+              segSpec.header.flags.ack = true ∧
               twInWin row segSpec = true ∧
               le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true ∧
               (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
                 tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)) := by
-          simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hrst_f, hsyn_s, hack_s, hinw,
+          simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hrst_f, hack_s, hinw,
             true_and]
         cases hupd : (le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) &&
             (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) ||
@@ -173,7 +173,7 @@ theorem tw_branch_ack_ts
           have h := (env.hpaws_rxEff .process).2 hst_row tc htc
           rw [hsp] at h
           have hn : ¬ (((seg.flags &&& arrive.RST) != 0#u8) = false ∧ RxAction.process = RxAction.process ∧
-              segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+              segSpec.header.flags.ack = true ∧
               twInWin row segSpec = true ∧
               le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true ∧
               (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨

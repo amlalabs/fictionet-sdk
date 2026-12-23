@@ -294,7 +294,9 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
       { row with incarnation.agreed := row.incarnation.agreed, now := if now1 > row.now then now1 else row.now }
       seq_wire (UScalar.cast .U16 (w3 &&& 65535#u32)) ack c1 := by
     rw [← hsegq, ← hsegw]
-    exact TcpLayerTopDataTakePredictedStateAckTail.predicted_opened_of_arrive mem hack_lt hopen
+    exact TcpLayerTopDataTakePredictedStateAckTail.predicted_opened_of_arrive mem
+      (Library.ok_inj ((TcpLayerHas.has_eq _ _).symm.trans
+        (TcpLayerTopDataGeneralPredictedSpec.pred_has seg.flags hflg').1)) hack_lt hopen
   rw [hsegw] at hoff hz
   rw [hsegs] at hz
   have htl : Tcp.take_predicted_state_ack mem { s1 with rows := back (some row) } at_ bytes now1 =

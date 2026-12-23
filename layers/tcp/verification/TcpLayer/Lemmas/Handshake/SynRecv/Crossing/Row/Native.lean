@@ -81,13 +81,9 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
     c'.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
       c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val ∧
     ColdMaskSound c' := by
-  unfold arrive.Conn.crossing_syn_ack at h
-  rw [arrived] at h
-  simp only [bind_ok] at h
   -- The ECN part (RFC 3168 section 6.1.1).
-  obtain ⟨f1, hf1, h⟩ := bind_ok_inv h
-  obtain ⟨f2, hf2, h⟩ := bind_ok_inv h
-  obtain ⟨f3, hf3, h⟩ := bind_ok_inv h
+  obtain ⟨syn, ece, cwr, hf1, hf2, hf3, refresh⟩ :=
+    TcpEffect.crossing_syn_ack_settled iR iM eR eM arrived h
   have hE : arrive.has sg.flags arrive.ECE = ok (TcpProtoSpec.Flags.ofNat sg.flags.val).ece :=
     TcpLayerHas.has_bit sg.flags _ 6 (by simp [arrive.ECE_eq])
   rw [TcpLayerArrive.has_syn] at hf1
@@ -96,43 +92,31 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
   obtain rfl := ok_inj hf1
   obtain rfl := ok_inj hf2
   obtain rfl := ok_inj hf3
-  obtain ⟨⟨a, es⟩, hae, h⟩ := bind_ok_inv h
-  obtain ⟨ha, hes, hoff, hkeep⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.crossing_ecn_choice hae
-  have ecnOff : EcnTurnsOff sg → a.ecn = .Off ∧ es.ece_owed = false := fun ht => hoff (by
-    unfold EcnTurnsOff at ht
-    revert ht
+  obtain ⟨ha, -, hoff, hkeep⟩ :=
+    TcpLayerTopHandshakeSynRecvCrossingArm.crossingSettled_ecn c
+      (TcpProtoSpec.Flags.ofNat sg.flags.val).syn (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
+      (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr
+  have turns : EcnTurnsOff sg ↔ TcpEffect.crossingEcnOff
+      (TcpProtoSpec.Flags.ofNat sg.flags.val).syn (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
+      (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr = true := by
+    unfold EcnTurnsOff TcpEffect.crossingEcnOff
     cases (TcpProtoSpec.Flags.ofNat sg.flags.val).syn <;>
       cases (TcpProtoSpec.Flags.ofNat sg.flags.val).ece <;>
-      cases (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr <;> simp)
-  have ecnKeep : ¬ EcnTurnsOff sg → a = c.incarnation.agreed ∧ es = c.incarnation.ecn := fun ht =>
-    hkeep (fun hp => ht (by
-      unfold EcnTurnsOff
-      revert hp
-      cases (TcpProtoSpec.Flags.ofNat sg.flags.val).syn <;>
-        cases (TcpProtoSpec.Flags.ofNat sg.flags.val).ece <;>
-        cases (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr <;> simp))
-  have hasc : a.scaling = c.incarnation.agreed.scaling := (congrArg (·.scaling) ha).trans rfl
-  have hass : a.send_shift = c.incarnation.agreed.send_shift := (congrArg (·.send_shift) ha).trans rfl
-  have hars : a.receive_shift = c.incarnation.agreed.receive_shift :=
-    (congrArg (·.receive_shift) ha).trans rfl
-  obtain ⟨e, sound⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ c' h
-  have limited := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim iR iM eR eM _ _ h
-  have ess : c'.incarnation.agreed.send_shift = a.send_shift := by rw [e]
-  have ers : c'.incarnation.agreed.receive_shift = a.receive_shift := by rw [e]
-  have esc : c'.incarnation.agreed.scaling = a.scaling := by rw [e]
-  have eae : c'.incarnation.agreed.ecn = a.ecn := by rw [e]
-  have eee : c'.incarnation.ecn.ece_owed = es.ece_owed := by rw [e]
-  refine ⟨?_, ?_, ?_, ⟨esc.trans hasc, ess.trans hass, ers.trans hars⟩, limited, sound⟩
-  · rw [ess, ers, esc, eae, eee, hass, hars, hasc]
-    rw [ha, hes] at e
-    exact e
-  · intro hc
-    rw [eae, eee]
-    exact ecnOff hc
-  · intro hc
-    obtain ⟨h1, h2⟩ := ecnKeep hc
-    rw [eae, eee, h1, h2]
-    exact ⟨rfl, rfl⟩
+      cases (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr <;> simp
+  obtain ⟨e, sound⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ c' refresh
+  have limited := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim iR iM eR eM _ _ refresh
+  have agreed := congrArg (·.incarnation.agreed) e
+  have ecn := congrArg (·.incarnation.ecn) e
+  dsimp only at agreed ecn
+  refine ⟨?_, fun off => ?_, fun on => ?_, ?_, limited, sound⟩
+  · rw [agreed, ecn]
+    refine e.trans ?_
+    unfold TcpEffect.crossingSettled
+    cases TcpEffect.crossingEcnOff _ _ _ <;> rfl
+  · rw [agreed, ecn]; exact hoff (turns.mp off)
+  · obtain ⟨h1, h2⟩ := hkeep (Bool.eq_false_iff.mpr (on ∘ turns.mpr))
+    rw [agreed, ecn, h1, h2]; exact ⟨rfl, rfl⟩
+  · rw [agreed, ha]; exact ⟨rfl, rfl, rfl⟩
 
 #print axioms crossing_syn_ack_take
 

@@ -5062,13 +5062,10 @@ fn reg_syn_sent_takes_syn_ack_text_and_fin() {
     assert_eq!(after[0].1, 5007, "ACK must cover SYN+text+FIN");
 }
 
-/// RFC 9293 §3.10.7.4 fourth check, SYN-RECEIVED (the text
-/// "If the connection was initiated with a passive OPEN, then return this
-/// connection to the LISTEN state", with no sequence condition: a
-/// retransmitted SYN+data whose text reaches RCV.NXT passes the earlier checks
-/// and returns the passive SYN-RECEIVED row to LISTEN.
+/// A retransmitted SYN+data at IRS is the opening SYN again, not a new one:
+/// the passive row stays in SYN-RECEIVED (Linux `tcp_check_req`).
 #[test]
-fn reg_passive_syn_received_old_syn_with_text_returns_to_listen() {
+fn reg_passive_syn_received_old_syn_with_text_stays_in_syn_received() {
     let mut a = make_host(1, RESETS, 8);
     let peer = Network::V4 {
         source: B_IP,
@@ -5095,8 +5092,8 @@ fn reg_passive_syn_received_old_syn_with_text_returns_to_listen() {
     let _ = a.take(&peer, &again, Syns::Taken, 110);
     assert_eq!(
         a.rows[0].incarnation.state,
-        State::Listen,
-        "a SYN reaching the fourth check returns passive SYN-RECEIVED to LISTEN"
+        State::SynReceived,
+        "the opening SYN again does not return passive SYN-RECEIVED to LISTEN"
     );
 }
 

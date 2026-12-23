@@ -10,6 +10,7 @@ import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -141,41 +142,21 @@ theorem handle_ece_frame (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM
 
 /-- `ack_of_syn` keeps the receiving side; it moves SYN-RECEIVED to
 ESTABLISHED or FIN-WAIT-1 and keeps every other state. -/
-theorem ack_of_syn_frame (x d : conn.Conn B E) (q : U32) (w : U16) (a : U64)
+theorem ack_of_syn_frame (x d : conn.Conn B E) (q : U32) (w : U64) (a : U64)
     (h : arrive.Conn.ack_of_syn iR iM eR eM x q w a = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧
       (x.incarnation.state = .SynReceived → d.incarnation.state = .Established ∨ d.incarnation.state = .FinWait1) ∧
       (x.incarnation.state ≠ .SynReceived → d.incarnation.state = x.incarnation.state) := by
-  unfold arrive.Conn.ack_of_syn at h
-  obtain ⟨⟨s, b⟩, hsb, h⟩ := bind_ok_inv h
-  try simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨s1, b1, s2⟩, h1, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨a1, a2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ h
-  refine ⟨a1, fun hsr => ?_, fun hsr => ?_⟩
-  · rw [hsr] at hsb
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hsb)
-    simp only [↓reduceIte] at h1
-    obtain ⟨⟨f, b2⟩, -, h1⟩ := bind_ok_inv h1
-    try simp only [uncurry_apply_pair] at h1
-    obtain ⟨s3, hs3, h1⟩ := bind_ok_inv h1
-    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h1)
-    rw [a2]
-    split at hs3
-    · exact Or.inl (ok_inj hs3).symm
-    · exact Or.inr (ok_inj hs3).symm
-  · have hb : s = x.incarnation.state ∧ b = false := by
-      cases hx : x.incarnation.state <;> rw [hx] at hsb <;>
-        first
-        | exact absurd hx hsr
-        | exact ⟨(Prod.mk.inj (ok_inj hsb)).1.symm, (Prod.mk.inj (ok_inj hsb)).2.symm⟩
-    obtain ⟨rfl, rfl⟩ := hb
-    simp only [Bool.false_eq_true, ↓reduceIte] at h1
-    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h1)
-    exact a2
+  cases (TcpEffect.ack_of_syn_effect iR iM eR eM x q w a d).mp h with
+  | established is_syn_recv _ _ refresh_ok =>
+    obtain ⟨a1, a2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh_ok
+    exact ⟨a1, fun _ => Or.inl a2, fun hsr => absurd is_syn_recv hsr⟩
+  | finWait1 is_syn_recv _ _ refresh_ok =>
+    obtain ⟨a1, a2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh_ok
+    exact ⟨a1, fun _ => Or.inr a2, fun hsr => absurd is_syn_recv hsr⟩
+  | other not_syn_recv _ refresh_ok =>
+    obtain ⟨a1, a2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh_ok
+    exact ⟨a1, fun hsr => absurd hsr not_syn_recv, fun _ => a2⟩
 
 theorem zwp_acked_frame (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
@@ -329,29 +310,13 @@ theorem handle_ece_ack_storage (x d : conn.Conn B E) (h : arrive.Conn.handle_ece
     · obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
       exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ h :)
 
-theorem ack_of_syn_ack_storage (x d : conn.Conn B E) (q : U32) (w : U16) (a : U64)
+theorem ack_of_syn_ack_storage (x d : conn.Conn B E) (q : U32) (w : U64) (a : U64)
     (h : arrive.Conn.ack_of_syn iR iM eR eM x q w a = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.ack_of_syn at h
-  obtain ⟨⟨s, b⟩, hsb, h⟩ := bind_ok_inv h
-  try simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨s1, b1, s2⟩, h1, h⟩ := bind_ok_inv h
-  have hb1 : b1 = x.incarnation.send := by
-    split at h1
-    · obtain ⟨⟨f, b2⟩, hf, h1⟩ := bind_ok_inv h1
-      try simp only [uncurry_apply_pair] at h1
-      obtain ⟨s3, -, h1⟩ := bind_ok_inv h1
-      have hf' : f = x.incarnation.send.fin := by
-        cases hk : x.incarnation.send.fin <;> rw [hk] at hf <;>
-          exact (Prod.mk.inj (ok_inj hf)).1.symm
-      rw [← (Prod.mk.inj (Prod.mk.inj (ok_inj h1)).2).1, hf']
-    · exact (Prod.mk.inj (Prod.mk.inj (ok_inj h1)).2).1.symm
-  subst hb1
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ h :)
+  cases (TcpEffect.ack_of_syn_effect iR iM eR eM x q w a d).mp h with
+  | established _ _ _ refresh_ok => exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refresh_ok :)
+  | finWait1 _ _ _ refresh_ok => exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refresh_ok :)
+  | other _ _ refresh_ok => exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refresh_ok :)
 
 theorem zwp_acked_ack_storage (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by

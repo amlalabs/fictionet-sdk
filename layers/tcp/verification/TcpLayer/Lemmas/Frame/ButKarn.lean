@@ -185,8 +185,9 @@ theorem RowMatchesIncButKarn.agreed_scaling_sync (h : RowMatchesIncButKarn devic
       (row.agreed.scaling = conn.Scaling.On ↔
         peerWsOffered (TcpProtoSpec.peerSyns inc.proto) = true) ∧
       (row.agreed.scaling = conn.Scaling.On →
-        ∃ ps ∈ TcpProtoSpec.peerSyns inc.proto, ∃ sc ∈ ps.wsValues,
-          row.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+        ∃ ps ∈ TcpProtoSpec.peerSyns inc.proto,
+          (∀ s, (TcpProtoSpec.peerSyns inc.proto).find? (·.isInitialSyn) = some s → ps = s) ∧
+          ∃ sc ∈ ps.wsValues, row.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
       (row.agreed.stamps = conn.Stamps.On →
         (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true) :=
   h .agreed_scaling_sync (by decide)
@@ -412,7 +413,8 @@ theorem RowMatchesIncButKarn.ecn_sync (h : RowMatchesIncButKarn deviceMtu lwB lw
       (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
       (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
       (ecnRequired inc.proto = true → (peerSyn inc.proto).isSome = true → row.agreed.ecn = .On) ∧
-      (eceOn inc.proto = true ↔ row.ecn.ece_owed = true) ∧
+      (row.agreed.ecn = .On ∨ row.state = .SynSent →
+        (eceOn inc.proto = true ↔ row.ecn.ece_owed = true)) ∧
       (cwrPending inc.agreed inc.proto = true → row.ecn.cwr_owed = true) ∧
       (row.ecn.cwr_owed = true → ectEver inc.proto = true →
         cwrPending inc.agreed inc.proto = true) ∧

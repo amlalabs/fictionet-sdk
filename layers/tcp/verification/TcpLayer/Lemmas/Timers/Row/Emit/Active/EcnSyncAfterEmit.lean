@@ -194,7 +194,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       (ectEver inc2.proto = true → row'.agreed.ecn = .On) ∧
       (ecnMayMark inc2.proto = true → row'.agreed.ecn = .On) ∧
       (ecnRequired inc2.proto = true → (peerSyn inc2.proto).isSome = true → row'.agreed.ecn = .On) ∧
-      (eceOn inc2.proto = true ↔ row'.ecn.ece_owed = true) ∧
+      (row'.agreed.ecn = .On ∨ row'.state = .SynSent →
+        (eceOn inc2.proto = true ↔ row'.ecn.ece_owed = true)) ∧
       (cwrPending inc2.agreed inc2.proto = true → row'.ecn.cwr_owed = true) ∧
       (row'.ecn.cwr_owed = true → ectEver inc2.proto = true →
         cwrPending inc2.agreed inc2.proto = true) ∧
@@ -295,7 +296,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     rintro ⟨hsetup | htx_setup, hpeer⟩ hpeer_seen
     · exact hreq0 (by unfold ecnRequired; simp [hsetup, hpeer]) hpeer_seen
     · exact hecn_setup_ecn htx_setup (Or.inr ⟨by simp [hpeer], hpeer_seen⟩)
-  have h4 : eceOn (inc.proto ++ [.sent tx]) = true ↔ row.ecn.ece_owed = true := by
+  have h4 : row.agreed.ecn = .On ∨ row.state = .SynSent →
+      (eceOn (inc.proto ++ [.sent tx]) = true ↔ row.ecn.ece_owed = true) := by
     rw [TcpLayerTopTimersSendRfc.eceOn_snoc_sent]; exact hece0
   have h5 : cwrPending inc.agreed (inc.proto ++ [.sent tx]) = true → row'.ecn.cwr_owed = true := by
     rw [TcpLayerTopTimersSendRfc.cwrPending_snoc_sent]
@@ -323,6 +325,12 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       · exact hcwr2 hcwr' hold_ect
       · have := hect_clear_cwr htx_ect
         rw [this] at hcl; cases hcl
+  have synSent : row'.state = .SynSent → row.state = .SynSent := by
+    intro ss
+    change row'.incarnation.state = .SynSent at ss
+    rcases hcore.state_step with eq | ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨_, eq⟩
+    · exact eq.symm.trans ss
+    all_goals (rw [eq] at ss; cases ss)
   have window : ((row.send.una.val < row'.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log ++ [.sent tx more]) = some off ∧
@@ -358,11 +366,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
         exact hacked_flight_le_sentNew cu (by omega)
       · rintro (on | ss)
         · exact .inl on
-        · right
-          change row'.incarnation.state = .SynSent at ss
-          rcases hcore.state_step with eq | ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨_, eq⟩
-          · exact eq.symm.trans ss
-          all_goals (rw [eq] at ss; cases ss)
+        · exact .inr (synSent ss)
       · rw [hsn_eq]; omega
       · rw [hsn_eq, Nat.add_sub_cancel_left]
         simpa only [hcore.send_iss_eq] using hde_le
@@ -391,7 +395,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
         have hpos : 0 < row'.ecn.reduced_until.val - row.send.una.val := by omega
         omega
     · exact Or.inr (h_m hle_m)
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, h10, ceiling, h11⟩
+  refine ⟨h1, h2, h3, fun open_ => h4 (open_.imp_right synSent), h5, h6, h7, ?_, h10, ceiling, h11⟩
   · intro hntw'
     dsimp only
     intro i x m hget hact hece hmm hrtw c hcong hcwnd hno_exp

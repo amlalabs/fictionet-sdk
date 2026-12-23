@@ -49,7 +49,7 @@ open TcpLayerTopTimersTickReads (extendMany csAppend tickTag extendMany_log prot
   hostReads_append_tick_reopens)
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopHandshakeReclaim (ended_snoc_closed owedReplies_snoc_closed
-  pendingAbort_snoc_closed ourSyns_snoc_closed rxs_snoc_closed withPrefix_snoc)
+  pendingAbort_snoc_closed ourSyns_snoc_closed rxs_snoc_closed)
 
 set_option autoImplicit false
 
@@ -62,18 +62,6 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 theorem entries_map_entry {M : Type} : ∀ E : List (Entry M), entries (E.map Ev.entry) = E
   | [] => rfl
   | e :: rest => by simp only [List.map_cons, entries]; rw [entries_map_entry rest]
-
-theorem peerSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
-    peerSyns (p ++ [.closed t c]) = peerSyns p := by
-  unfold peerSyns
-  rw [rxs_snoc_closed, withPrefix_snoc]
-  have hfs : ∀ (f : List Event × Event → Option Segment), f (p, Event.closed t c) = none →
-      (withPrefix p ++ [(p, Event.closed t c)]).findSome? f = (withPrefix p).findSome? f :=
-    fun f hf => by
-      rw [List.findSome?_append]
-      cases (withPrefix p).findSome? f <;> simp [hf]
-  dsimp only
-  rw [hfs _ rfl]
 
 theorem crossingSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
     crossingSyns (p ++ [.closed t c]) = crossingSyns p := by
@@ -95,7 +83,7 @@ theorem incFacts_of_close {inc terminal : Inc Msg} {t : Nat} {cause : CloseCause
     cases h
   · intro noCrossing
     rw [proto, crossingSyns_snoc_closed] at noCrossing
-    rw [proto, ourSyns_snoc_closed, peerSyns_snoc_closed]
+    rw [proto, ourSyns_snoc_closed]
     exact syns noCrossing
 
 section
@@ -144,12 +132,9 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
       TcpProtoSpec.proj (TcpProtoSpec.entries (TcpProtoSpec.startPrefix
         (extendMany inc (E.map Ev.entry)).agreed (extendMany inc (E.map Ev.entry)).log)) = []) ∧
     (TcpProtoSpec.crossingSyns (extendMany inc (E.map Ev.entry)).proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns (extendMany inc (E.map Ev.entry)).proto,
+      ∀ s1 ∈ TcpProtoSpec.ourSyns (extendMany inc (E.map Ev.entry)).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (extendMany inc (E.map Ev.entry)).proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns (extendMany inc (E.map Ev.entry)).proto,
-        ∀ s2 ∈ TcpProtoSpec.peerSyns (extendMany inc (E.map Ev.entry)).proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty)) := by
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
   have hent : entries (extendMany inc (E.map Ev.entry)).log = entries inc.log ++ E := by
     rw [extendMany_log, TcpLayerTopRecoverable.entries_append, entries_map_entry]
   have hproto : (extendMany inc (E.map Ev.entry)).proto = inc.proto ++ [.closed t cause] := by

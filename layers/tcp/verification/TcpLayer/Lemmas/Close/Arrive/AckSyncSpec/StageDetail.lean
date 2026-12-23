@@ -111,7 +111,7 @@ theorem accept_ack_stage_detail_spec
           r.timers.idle.val = min (keepAliveVal r).val (userTimeoutVal r).val)) ∧
       (¬ c.send.una.val < ack.val →
         ∃ (mw : U64) (before : conn.Conn B E),
-          mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+          mw.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) ∧
           (do
             let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
@@ -220,7 +220,7 @@ theorem arrive_ack_with_stage_detail_spec
           r.timers.idle.val = min (keepAliveVal r).val (userTimeoutVal r).val)) ∧
       (¬ c.send.una.val < ack.val →
         ∃ (mw : U64) (before : conn.Conn B E),
-          mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+          mw.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) ∧
           (do
             let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
@@ -280,7 +280,7 @@ theorem arrive_ack_with_stage_detail_spec
   by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
   · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, hwnd, -⟩ :=
-      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+      TcpEffect.offered_by_val iR iM eR eM c seg hsh
     obtain ⟨cm, -, -, hcms1, hrun⟩ := initial synAck wnd pos hpos hwnd
     set mw : U64 := if wnd > c.send.max_window then wnd else c.send.max_window with hmw
     have hmwv : mw.val = max c.send.max_window.val wnd.val :=
@@ -552,7 +552,7 @@ theorem arrive_ack_with_sack_stage_spec
   by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
   · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, hwnd, -⟩ :=
-      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+      TcpEffect.offered_by_val iR iM eR eM c seg hsh
     obtain ⟨cm, hrefresh, -, hcms1, hrun⟩ := initial synAck wnd pos hpos hwnd
     set mw : U64 := if wnd > c.send.max_window then wnd else c.send.max_window with hmw
     have hmwv : mw.val = max c.send.max_window.val wnd.val :=

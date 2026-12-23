@@ -40,6 +40,7 @@ structure LoopbackFinalAckWireFields (bytes : Slice U8) (serverPort clientPort :
   byteFlags : Slice.index_usize bytes 13#usize = ok arrive.ACK
   segSequence : seg.seq = clientSeq
   segAck : seg.ack = serverAck
+  segFlags : seg.flags = arrive.ACK
   segWindow : seg.window = advertised
   segStamps : seg.stamps = none
   checksum : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf loopbackFinalAckNet)
@@ -126,7 +127,7 @@ theorem loopback_ack_wire_fields_window (serverPort clientPort : U16) (clientSeq
     hFlags, hw4, hLen, _, _⟩ := TcpLayerTopCloseArriveUntaken.be32_hdr_ports_flags bytes
       (by omega) d headerEq
   have headFits : 4 * d.fields.data_offset.val ≤ bytes.length := by simp [offset, size]
-  obtain ⟨seg, segRun, segSq, segAck, _, segWin, _, segLen, _, segTs⟩ :=
+  obtain ⟨seg, segRun, segSq, segAck, segFlags, segWin, _, segLen, _, segTs⟩ :=
     TcpLayerTopCloseArriveUntaken.seg_of_spec d bytes headFits
   obtain ⟨_, _, raw, _, rawRun, _, rawEq⟩ :=
     TcpLayerTopDataTakePredictedDecode.predicted_seg loopbackFinalAckNet bytes d decode
@@ -167,7 +168,7 @@ theorem loopback_ack_wire_fields_window (serverPort clientPort : U16) (clientSeq
   exact ⟨⟨w0, i1, w3, i3, i4, w4, seg, size, hw0, hi1, hSrc.trans source, hDst.trans destination,
     eqSq ▸ hSq, eqAck ▸ hAk, hw3, hi3, hi4, offset5, hFlags.trans flags,
     eqWin, hw4, flag13 ▸ hb13, segSq.trans sequence, segAck.trans acknowledgment,
-    segWin.trans windowEq, by rw [segTs, timestamps], checksum⟩⟩
+    segFlags.trans flags, segWin.trans windowEq, by rw [segTs, timestamps], checksum⟩⟩
 
 /-- The original final handshake ACK advertises the full 8192-byte receive window. -/
 theorem loopback_final_ack_wire_fields (serverPort clientPort : U16) (clientSeq serverAck : U32)

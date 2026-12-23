@@ -120,30 +120,55 @@ example {net : TcpProtoSpec.Network} (cfg : LocalConfig) :
   cbv
   decide
 
-/-- RFC 9293 section 3.10.7.4, first and fourth checks: in passive
-    SYN-RECEIVED a repeated SYN before the window, whose text reaches into
-    it, is acceptable and reaches the fourth check, which for a passive OPEN
-    has no sequence condition ("return this connection to the LISTEN
-    state"): the connection returns to LISTEN, and dropping it is wrong. -/
+/-- A passive open in SYN-RECEIVED: the peer's SYN at 99, our <SYN,ACK>. -/
+private def exPassive : List Event :=
+  [.received (exRx (exSegment 99 0 2) 0), .sent (exTx (exSegment 1000 100 18))]
+
+/-- `x` with the action `act`. -/
+private def exActed (x : Rx) (act : RxAction) : Rx := { x with d := { x.d with action := act } }
+
+/-- No invalid ACK was paced on `exPassive`. -/
+private theorem exPassive_unpaced (cfg : LocalConfig) (t : Nat) :
+    invalidAckPaced cfg exAgreed exPassive t = false := by
+  unfold invalidAckPaced
+  cases pace : cfg.invalidAckPaceMs with
+  | none => rfl
+  | some ms =>
+    have none_at : invalidAckAt cfg exAgreed exPassive = none := by
+      unfold invalidAckAt; rw [pace]; rfl
+    simp only [none_at]
+
+/-- RFC 9293 section 3.10.7.4 and the early SYN,ACK resend of
+    `DEVIATIONS.md`: in passive SYN-RECEIVED the opening SYN again, whose
+    text reaches into the window, is acceptable. It is dropped and the
+    <SYN,ACK> is owed again; returning to LISTEN is wrong, and so is dropping
+    it with no reply. -/
 example {net : TcpProtoSpec.Network} (cfg : LocalConfig) :
-    let prior := [.received (exRx (exSegment 99 0 2) 0),
-      .sent (exTx (exSegment 1000 100 18))]
-    let syn := { (exRx (exSegment 99 0 2 [7]) 100) with
-      d := { (exRx (exSegment 99 0 2 [7]) 100).d with action := .toListen } }
-    InWindowOk { rcvNxt := 100, rcvWnd := 10, sentAcks := sentAcks exAgreed prior } syn.seg true ∧
-      synInWindow exAgreed prior syn = false ∧
-      ActionOk net cfg exAgreed prior syn ∧
-      ¬ActionOk net cfg exAgreed prior { syn with d := { syn.d with action := .dropSilent } } := by
-  refine ⟨?_, by decide +kernel, ?_, ?_⟩
+    let syn := exRx (exSegment 99 0 2 [7]) 100
+    InWindowOk { rcvNxt := 100, rcvWnd := 10, sentAcks := sentAcks exAgreed exPassive } syn.seg
+        true ∧
+      synInWindow exAgreed exPassive syn = false ∧
+      (∀ act, ActionOk net cfg exAgreed exPassive (exActed syn act) ↔ act = .replyAck) ∧
+      demandedReply exAgreed exPassive (exActed syn .replyAck) = some .synAck := by
+  refine ⟨?_, by decide +kernel, fun act => ?_, by decide +kernel⟩
   · constructor
     · intro _
       left
       decide +kernel
     · intro _
       rfl
-  · cbv
-  · cbv
-    decide
+  · have phased : phase exAgreed exPassive = .synReceived := by decide +kernel
+    have live : timeWait exAgreed exPassive = false := by decide +kernel
+    have retry : passiveSynRetry exAgreed exPassive (exActed (exRx (exSegment 99 0 2 [7]) 100) act)
+        = true := (by decide +kernel : passiveSynRetry exAgreed exPassive
+          (exActed (exRx (exSegment 99 0 2 [7]) 100) .replyAck) = true)
+    have listens : relistens exAgreed exPassive = true := by decide +kernel
+    have sent : (ourSyns exPassive).isEmpty = false := by decide +kernel
+    have flags : (exActed (exRx (exSegment 99 0 2 [7]) 100) act).seg.header.flags.rst = false := rfl
+    simp [ActionOk, SyncedActionOk, phased, live, retry, listens, sent, flags, exPassive_unpaced,
+      show (exActed (exRx (exSegment 99 0 2 [7]) 100) act).d.verdict = .accept from rfl,
+      show (exActed (exRx (exSegment 99 0 2 [7]) 100) act).d.inWindow = true from rfl,
+      show (exActed (exRx (exSegment 99 0 2 [7]) 100) act).d.action = act from rfl]
 
 #guard established exAgreed exOpen
 #guard !(sndState exAgreed [.sent (exTx (exSegment 1000 0 2))]).synAcked
@@ -173,7 +198,8 @@ private def exHole : List Event :=
 ESTABLISHED and owes the ACK of the peer's SYN, no longer the <SYN,ACK>. -/
 private def exCrossSynThenAck : List Event :=
   [.sent (exTx (exSegment 1000 0 2)),
-   .received (exRx (exSegment 2000 0 2) 0),
+   .received { exRx (exSegment 2000 0 2) 0 with
+     d := { (exRx (exSegment 2000 0 2) 0).d with activeOpen := true } },
    .received (exRx (exSegment 2001 1001 16) 2001)]
 #guard phase exAgreed (exCrossSynThenAck.take 2) == .synReceived
 #guard owedReplies exAgreed (exCrossSynThenAck.take 2) == [.synAck]

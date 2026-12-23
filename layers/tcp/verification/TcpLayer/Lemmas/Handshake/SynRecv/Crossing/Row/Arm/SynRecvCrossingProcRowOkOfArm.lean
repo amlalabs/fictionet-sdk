@@ -146,7 +146,7 @@ theorem awaitedQuiet_of_crossing {Bf Rn : Type}
     (hproto : inc'.proto = inc.proto ++ [.received x])
     (ece : after.ecn.ece_owed = row.ecn.ece_owed) :
     TcpLayerTopRowReads.AwaitedQuiet after inc' := by
-  intro _ _ _
+  intro _
   have hft : HasFourTuple row.state := by rw [state]; trivial
   have hect : ectEver inc.proto = false := by
     cases h : ectEver inc.proto
@@ -154,7 +154,7 @@ theorem awaitedQuiet_of_crossing {Bf Rn : Type}
     · have hon := (matched.ecn_sync hft).1 h
       rw [fresh.ecn_off] at hon
       cases hon
-  refine ⟨by rw [ece]; exact fresh.ece_clear, ?_⟩
+  refine ⟨?_, fun _ _ => ece.trans fresh.ece_clear⟩
   rw [hproto, TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received]
   exact hect
 
@@ -229,7 +229,7 @@ theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
   exact TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run (hnoCong := hnoCong) F hRel hRows hNB hDue
     hslot hsr hcs_nm hm env hseg hgen crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hpass
     (ecnMayMark_snoc_crossing _ _ (by rw [hact]; decide) hcross hsa)
-    (hquiet hsr hpass haw)
+    ⟨(hquiet hsr).2 hpass haw, (hquiet hsr).1⟩
 
 #print axioms synRecvCrossing_procRowOk_of_arm
 

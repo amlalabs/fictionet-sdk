@@ -365,9 +365,10 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       quiet (hquiet' hest hr hece hon)
     have h3 : cv.cwnd = c.congestion.cwnd.val := by rw [hcv, h2]
     omega
-  refine TcpLayerTopDataGeneralGoAdvEcnRow.adv_ecn_sync_row hm.butKarn hft hntw hestL hact hsyn
+  refine TcpLayerTopDataGeneralGoAdvEcnRow.adv_ecn_sync_row hm.butKarn hft hntw hestL hact
     env.snd_una huna'' hxt (TcpLayerTopDataGeneralGoAdvEcnRow.headEs_advQuiet t optRtt optUrg cv)
-    hagr' huna hspan hmax hfin sent hece hoff ?_ hhold hmono hrto' hfloor hiss' hsyn'
+    (fun on => hagr' ▸ on) (.of_no_syn hm.butKarn hft hsyn hagr') huna hspan hmax hfin sent
+    (fun _ => hece) hoff ?_ hhold hmono hrto' hfloor hiss' hsyn'
     (fun _ => peerFin_iss_lt_dataEnd env hm hst hfiniss hfinmax)
     (TcpLayerTopDataGeneralGoAdvEcnRow.adv_noNew_of_row hm hft hestL hnew hquiet' hcw)
   by_cases hc : TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg

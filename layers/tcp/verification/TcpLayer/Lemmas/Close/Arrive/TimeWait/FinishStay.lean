@@ -573,7 +573,7 @@ theorem finish_tw_stay
         rw [nextStart, last] at hnext
         rcases hact_stay with h | h | h <;> simp [h] at hnext
       all_syns_ws := fun hnc => by
-        rw [hinc'_proto, ourSyns_snoc_received_tw, (peerSyns_snoc_tw_settled hnsyn hsettled).1]
+        rw [hinc'_proto, ourSyns_snoc_received_tw]
         rw [hinc'_proto, crossingSyns_snoc_tw hnsyn] at hnc
         exact hRows.all_syns_ws nmId hrmi.in_names inc hinc_mem hnc
       slot_wf := hslotWf'

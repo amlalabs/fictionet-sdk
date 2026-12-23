@@ -41,7 +41,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
@@ -264,6 +264,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         have h6 := hts.2.2.2.2.2.2 tc0 htc0
         exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩)
       (by
+        intro on
         show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
         rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
         simp only [openRxWithThrottle, openRx]
@@ -274,7 +275,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
           rw [hece', Bool.or_false]
-          exact (hm.ecn_sync hft).2.2.2.1)
+          exact (hm.ecn_sync hft).2.2.2.1 on)
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
         hm.invalid_ack_sync hft heff_far rfl hinv_at)
     exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt1, hOT1⟩
@@ -428,12 +429,14 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (hsome (by rw [hsr]; exact conn.State.noConfusion))
       obtain ⟨-, -, -, -, a5, a6⟩ := hall tc0 htc0
       exact ⟨hsync.1, hsync.2.1, hsync.2.2.1, hsync.2.2.2, a5, a6⟩
-    have hece : eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true := by
+    have hece : row.agreed.ecn = .On ∨ row.state = .SynSent →
+        (eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true) := by
+      intro on
       have h0 : eceOn (inc.proto ++ [.received x]) = eceOn inc.proto := by
         rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
         simp only [show x.d.ceHonored = false from rfl, show (x.d.action == RxAction.process) = false from rfl,
           Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-      rw [h0]; exact (hm.ecn_sync hft).2.2.2.1
+      rw [h0]; exact (hm.ecn_sync hft).2.2.2.1 on
     have htsv := TcpLayerTopHandshakeSynRecvArmRstItem.resetTsval_ok (c := c1')
       (t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetI hfits.1 hfits.2.1 rfl rfl rfl

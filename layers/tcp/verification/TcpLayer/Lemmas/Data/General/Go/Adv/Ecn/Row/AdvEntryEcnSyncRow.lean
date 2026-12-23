@@ -57,6 +57,27 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
+/-- What the log after the segment `x` says of ECN holds of the row after it: ECN is on once an ECT
+mark was sent, and when both sides' SYNs agreed on it (RFC 3168 section 6.1.1). -/
+structure EcnAgreed (row : conn.Conn Bf Rn) (before : List Event) (x : Rx) : Prop where
+  ect : ectEver before = true → row.agreed.ecn = .On
+  mark : ecnMayMark (before ++ [.received x]) = true → row.agreed.ecn = .On
+  required : ecnRequired (before ++ [.received x]) = true →
+    (peerSyn (before ++ [.received x])).isSome = true → row.agreed.ecn = .On
+
+/-- A segment without SYN leaves the ECN agreement as it was. -/
+theorem EcnAgreed.of_no_syn {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx}
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc)
+    (live : HasFourTuple c.state) (noSyn : x.seg.header.flags.syn = false)
+    (kept : c'.agreed = c.agreed) : EcnAgreed c' inc.proto x := by
+  obtain ⟨ect, mark, required, -⟩ := hm.ecn_sync live
+  rw [← kept] at ect mark required
+  refine ⟨ect, ?_, ?_⟩
+  · rwa [TcpLayerTopDataGeneralGoSameAckFields.ecnMayMark_snoc_nonsyn _ _ noSyn]
+  · rwa [TcpLayerTopDataGeneralGoSameAckFields.ecnRequired_snoc_nonsyn _ _ noSyn,
+      TcpLayerTopDataGeneralGoSameAckFields.peerSyn_snoc_nonsyn _ _ noSyn]
+
 /-- `RowMatchesInc.ecn_sync` of the processed row after an ACK that moves
 SND.UNA, for the record's new log `inc.log ++ .received x m :: (es0 ++
 optCwnd red t0)`: `es0` the receive's RTT sample, urgent report and congestion
@@ -83,18 +104,18 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hntw : c.state ≠ .TimeWait)
     (before : established inc.agreed inc.proto = true ∨ congestionNow (entries inc.log) = none)
-    (hact : x.d.action = .process) (hsynx : x.seg.header.flags.syn = false)
+    (hact : x.d.action = .process)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       UInt32.ofNat c'.send.una.val)
     (hxt : x.t = c.now.val)
     (hes0 : ∀ e ∈ es0, AdvQuiet e)
-    (hagr : c'.agreed = c.agreed)
+    (hagr : c'.agreed.ecn = .On → c.agreed.ecn = .On) (agreed : EcnAgreed c' inc.proto x)
     (huna : c.send.una.val ≤ c'.send.una.val)
     (hspan : c'.send.una.val - c.send.una.val < 2147483648)
     (hmax : c'.send.max = c.send.max) (hfin : c'.send.fin = c.send.fin)
     (sent : c.send.iss.val < c.send.max.val)
-    (hece : c'.ecn.ece_owed =
+    (hece : c'.agreed.ecn = .On → c'.ecn.ece_owed =
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
@@ -144,8 +165,8 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
   unfold ReductionWindow at hRW
   have dataEnd := TcpLayerTier1.eceDataEnd_congr hfin hmax
   rw [hent, hproto, hagrI, dataEnd] at hRW
-  rw [hent, hagrI, hagr, dataEnd] at hMark
-  rw [hent, hproto, hagrI, hagr, dataEnd]
+  rw [hent, hagrI, dataEnd] at hMark
+  rw [hent, hproto, hagrI, dataEnd]
   have hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly (proj (es0 ++ optCwnd red t0)) :=
     TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hrsR
   -- the protocol observers
@@ -155,20 +176,17 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
         (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ectEver_cw true t p) _ _ hws,
       TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received]
   have eMay : ecnMayMark (inc.proto ++ [.received x] ++ proj (es0 ++ optCwnd red t0)) =
-      ecnMayMark inc.proto := by
+      ecnMayMark (inc.proto ++ [.received x]) := by
     rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list ecnMayMark
-        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ecnMayMark_cw true t p) _ _ hws,
-      TcpLayerTopDataGeneralGoSameAckFields.ecnMayMark_snoc_nonsyn _ _ hsynx]
+        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ecnMayMark_cw true t p) _ _ hws]
   have eReq : ecnRequired (inc.proto ++ [.received x] ++ proj (es0 ++ optCwnd red t0)) =
-      ecnRequired inc.proto := by
+      ecnRequired (inc.proto ++ [.received x]) := by
     rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list ecnRequired
-        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ecnRequired_cw true t p) _ _ hws,
-      TcpLayerTopDataGeneralGoSameAckFields.ecnRequired_snoc_nonsyn _ _ hsynx]
+        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ecnRequired_cw true t p) _ _ hws]
   have ePs : peerSyn (inc.proto ++ [.received x] ++ proj (es0 ++ optCwnd red t0)) =
-      peerSyn inc.proto := by
+      peerSyn (inc.proto ++ [.received x]) := by
     rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list peerSyn
-        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.peerSyn_cw true t p) _ _ hws,
-      TcpLayerTopDataGeneralGoSameAckFields.peerSyn_snoc_nonsyn _ _ hsynx]
+        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.peerSyn_cw true t p) _ _ hws]
   have eEce : eceOn (inc.proto ++ [.received x] ++ proj (es0 ++ optCwnd red t0)) =
       (if x.d.ceHonored then true
        else if x.seg.header.flags.cwr && x.d.action == .process then false
@@ -188,15 +206,18 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     · subst h1
       rw [hprojRs, show proj (optCwnd true t0 : List (Entry Msg)) = [.cwndReduced t0] from rfl,
         TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_cwndReduced]
-  refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_, ?_,
+  refine ⟨by rw [eEct]; exact agreed.ect, by rw [eMay]; exact agreed.mark,
+    by rw [eReq, ePs]; exact agreed.required, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, hMark⟩
   · -- ECN-Echo owed (RFC 3168 section 6.1.3)
-    rw [eEce, hece, hact]
+    intro on
+    have on := on.resolve_right hsyn'
+    rw [eEce, hece on, hact]
     by_cases hce : x.d.ceHonored = true
     · simp [hce]
     · simp only [hce, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, Bool.and_true]
       cases hcwr : x.seg.header.flags.cwr
-      · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact o4
+      · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact o4 (.inl (hagr on))
       · cases hon : ecnOn c
         · have hoff' : c.agreed.ecn = .Off := by
             unfold ecnOn at hon
@@ -472,12 +493,13 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_⟩
   · -- ECN-Echo owed (RFC 3168 section 6.1.3)
+    intro on
     rw [eEce, hece, hact]
     by_cases hce : x.d.ceHonored = true
     · simp [hce]
     · simp only [hce, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, Bool.and_true]
       cases hcwr : x.seg.header.flags.cwr
-      · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact o4
+      · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact o4 (.inl (on.resolve_right hsyn'))
       · cases hon : ecnOn c
         · have hoff' : c.agreed.ecn = .Off := by
             unfold ecnOn at hon

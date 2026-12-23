@@ -23,10 +23,10 @@ theorem «fictionet_layer_tcp.arrive.Conn.ack_of_syn»
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
     {self : conn.Conn B E}
     {seg_seq : Std.U32}
-    {window : Std.U16}
+    {offered : Std.U64}
     {ack : Std.U64}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq window ack = ok r) :
+    (h : _root_.fictionet_layer_tcp.arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq offered ack = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
   store_read _root_.TcpEffect.ack_of_syn_effect
 

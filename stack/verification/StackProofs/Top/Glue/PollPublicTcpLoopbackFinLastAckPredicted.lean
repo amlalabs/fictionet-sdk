@@ -114,6 +114,8 @@ theorem loopback_native_predict_server_final_fin_ack_with_row_frame
     have past := ready.pastIss
     rw [eq] at past
     exact Nat.lt_irrefl _ past
+  have noSyn : ((wire.seg.flags &&& arrive.SYN) != 0#u8) = false := by
+    rw [wire.segFlags, arrive.ACK_eq, arrive.SYN_eq]; decide
   have offeredValue : (8185#u64).val = wire.seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val := by
     rw [wire.segWindow, reads.shift]
     decide
@@ -128,7 +130,7 @@ theorem loopback_native_predict_server_final_fin_ack_with_row_frame
     rw [wire.segSequence]
     exact seqLift
   obtain ⟨z, y, step, after, advance, window, moved, _, outcome⟩ :=
-    loopback_native_predicted_fin_ack_steps_with_row_frame row wire.seg ready empty seqRun 8185#u64 offeredValue
+    loopback_native_predicted_fin_ack_steps_with_row_frame row wire.seg ready empty seqRun 8185#u64 noSyn offeredValue
   obtain ⟨drop, closed, fin, reportPending, reportNormal, noAckOwed, rowFrame⟩ := outcome state
   subst step
   have selectedAgain : tcpRows.row_mut host.rows slot = ok (some row, put) := selected

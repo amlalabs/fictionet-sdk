@@ -237,7 +237,8 @@ def SynRecvProcArmTaken (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.St
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧

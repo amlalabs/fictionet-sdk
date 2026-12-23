@@ -99,7 +99,8 @@ theorem go_reply_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have kept := go_ack_kept lwB lwE env go
   obtain ⟨passed, accepts⟩ := TcpLayerTopDataGeneralGo.go_checks_any lwB lwE env seg noSyn verdict
   obtain ⟨stamp, raised, withheld⟩ := go_reply iR iM eR eM run (by rw [← seg.flags]; exact noRst)
-    passed (by rw [← seg.flags]; exact noSyn) (by rw [← seg.flags]; exact ack) go seg accepts
+    (TcpLayerTopDataGeneralOpenBranch.passed_of_no_syn passed (by rw [← seg.flags]; exact noSyn))
+    (fun _ => by rw [← seg.flags]; exact noSyn) (by rw [← seg.flags]; exact ack) go seg accepts
     (by rw [kept.recv_cold]) kept.clock (by rw [kept.recv]; exact env.next_lim) kept.synced live
     notListen
   exact ⟨stamp, raised, fun paced => kept.bare.trans (withheld paced)⟩

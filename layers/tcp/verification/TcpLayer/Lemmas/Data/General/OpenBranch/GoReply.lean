@@ -227,15 +227,17 @@ private theorem go_entered_kept {row1 row2 row3 row4 : conn.Conn B E} {sg : arri
 
 /-- The end of a run whose ACK check answered `Go` from `c2`, on a row the text
 did not close: the time of the last paced reply, the ACK owed outside the window
-unless it is paced, and, when it is, the ACK owed as the ACK check left it. -/
+unless it is paced, and, when it is, the ACK owed as the ACK check left it. A SYN that goes past
+the checks is in the window. -/
 theorem go_reply {c c2 c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (passed : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
-    (noSyn : (Flags.ofNat sg.flags.val).syn = false)
+    (passed : ∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
+      r.rejected c.incarnation.recv.next = false ∧ r.synEnds c = false)
+    (noSyn : rxInWin c s = false → (Flags.ofNat sg.flags.val).syn = false)
     (ack : (Flags.ofNat sg.flags.val).ack = true)
     (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (seg : SegRel sg s)
@@ -250,17 +252,23 @@ theorem go_reply {c c2 c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment} {byte
       (rxInWin c s = false → goReplyPaced c s = false →
         c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
       (goReplyPaced c s = true → BareKept c2 c') := by
-  obtain ⟨-, r, checks, tail⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_go_run iR iM eR eM c sg bytes
-    sack sack_len ce reply c' c2 run noRst passed noSyn ack go
+  obtain ⟨-, r, checks, tail⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_go_run_passed iR iM eR eM c
+    sg bytes sack sack_len ce reply c' c2 run noRst passed ack go
   have inside := accepts r.length r.window r.acceptable checks.segmentLength checks.receiveWindow
     checks.acceptable
-  have empty := segment_length_zero seg noSyn checks.segmentLength
+  have empty : (!r.acceptable && decide (r.length.val = 0)) = emptyOutside c s := by
+    rw [inside]
+    unfold emptyOutside
+    cases inWindow : rxInWin c s
+    · rw [segment_length_zero seg (noSyn inWindow) checks.segmentLength]
+    · rfl
   match tail with
-  | .run (row2 := row2) (row3 := row3) (row4 := row4) (row5 := row5) (heard := heard)
-      (stamp := stamp) (mark := mark) (text := text) (owes := owes) .. =>
+  | .run (row2 := row2) (row3 := row3) (row4 := row4) (entered := entered) (row5 := row5) (heard := heard)
+      (stamp := stamp) (mark := mark) (syn := syn) (readSyn := readSyn) (synAck := synAck)
+      (text := text) (owes := owes) .. =>
   obtain ⟨-, now4, -, -, state4, -⟩ :=
-    TcpLayerTopDataGeneralOpenBranch.go_entered iR iM eR eM heard stamp mark bounded
-  have stamp4 : row4.incarnation.recv_cold.invalid_ack_at =
+    TcpLayerTopDataGeneralOpenBranch.go_entered iR iM eR eM heard stamp mark synAck bounded
+  have stamp4 : entered.incarnation.recv_cold.invalid_ack_at =
       c2.incarnation.recv_cold.invalid_ack_at := by
     have kept2 := (TcpEffect.heard_invalid_ack_at iR iM eR eM heard).1
     have kept3 : row3.incarnation.recv_cold.invalid_ack_at =
@@ -276,13 +284,23 @@ theorem go_reply {c c2 c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment} {byte
         obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
         rfl
       | .unmarked .. => rfl
-    exact kept4.trans (kept3.trans kept2)
-  have synced4 : TcpLayerTopCloseArrivePeerFinGoRow.Synced row4.state = true := by
-    rw [state4]; exact synced
+    have kept5 : entered.incarnation.recv_cold.invalid_ack_at =
+        row4.incarnation.recv_cold.invalid_ack_at := by
+      match syn, synAck with
+      | true, ⟨_, settle, refresh⟩ =>
+        obtain ⟨_, _, -, -, rfl⟩ := (TcpEffect.syn_ack_ecn_effect iR iM eR eM _ _ _).mp settle
+        obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
+        rfl
+      | false, same =>
+        obtain rfl : entered = row4 := same
+        rfl
+    exact kept5.trans (kept4.trans (kept3.trans kept2))
+  have synced4 : TcpLayerTopCloseArrivePeerFinGoRow.Synced entered.state = true :=
+    (congrArg _ state4).trans synced
   have stamp5 : row5.incarnation.recv_cold.invalid_ack_at =
       c.incarnation.recv_cold.invalid_ack_at :=
     (TcpEffect.arrive_text_invalid_ack_at iR iM eR eM (fun h => by
-      rw [show row4.state = .SynReceived from h] at synced4; cases synced4) text).trans
+      rw [show entered.state = .SynReceived from h] at synced4; cases synced4) text).trans
       (stamp4.trans stampKept)
   obtain ⟨owed, at_, answered, -, stamped, raised, closedKept⟩ :=
     TcpLayerReplyPaced.answer_outside_shape r.acceptable r.length row5
@@ -299,27 +317,34 @@ theorem go_reply {c c2 c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment} {byte
     rw [stamp5, show row5.now = c.now from now5]
   refine ⟨?_, fun outside unpaced => ?_, fun paced => ?_⟩
   · show at_ = _
-    rw [stamped live5, TcpLayerReplyPaced.replyStamp_eq, inside, empty, within, now5, stamp5]
+    rw [stamped live5, TcpLayerReplyPaced.replyStamp_eq, empty, within, now5, stamp5]
     rfl
   · have owedNow : owed = true := raised (inside.trans outside) (by
-      rw [TcpLayerReplyPaced.replyPaced_eq, inside, empty, within]
+      rw [TcpLayerReplyPaced.replyPaced_eq, empty, within]
       exact unpaced) live5
     subst owedNow
     refine ⟨rfl, ?_⟩
     show (_ || TcpEffect.moreOwed _ u) = true
     simp only [TcpEffect.moreOwed, Bool.true_or, Bool.or_true]
-  · have withheld : TcpLayerReplyPaced.replyPaced r.acceptable r.length row5 = true := by
-      rw [TcpLayerReplyPaced.replyPaced_eq, inside, empty, within]
+  · have outside : rxInWin c s = false := by
+      cases inWindow : rxInWin c s
+      · rfl
+      · rw [goReplyPaced_inside inWindow] at paced; cases paced
+    obtain rfl := TcpLayerTopDataGeneralOpenBranch.go_syn_ack_kept iR iM eR eM
+      (readSyn.symm.trans (TcpLayerArrive.has_syn sg.flags)) (noSyn outside) synAck
+    have withheld : TcpLayerReplyPaced.replyPaced r.acceptable r.length row5 = true := by
+      rw [TcpLayerReplyPaced.replyPaced_eq, empty, within]
       exact paced
     rw [answer_withheld withheld] at answered
     have bare : (s.data.isEmpty && !s.header.flags.fin) = true := by
       simp only [goReplyPaced, emptyOutside, Bool.and_eq_true] at paced
       simpa using paced.1.2
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_iff] at bare
-    have textKept : BareKept row4 row5 :=
+    have textKept : BareKept _ row5 :=
       bare_text_ack_owed iR iM eR eM text (by rw [seg.text, bare.1]; rfl)
         (by rw [← seg.flags]; exact bare.2) live5 (fun h => by
-          rw [show row4.state = .SynReceived from h] at synced4; cases synced4)
+          have closed := (congrArg TcpLayerTopCloseArrivePeerFinGoRow.Synced h).symm.trans synced4
+          cases closed)
     have same : row5.incarnation.ack_owed = owed :=
       congrArg (fun x : conn.Conn B E => x.incarnation.ack_owed) answered
     exact (go_entered_kept iR iM eR eM heard stamp mark).trans

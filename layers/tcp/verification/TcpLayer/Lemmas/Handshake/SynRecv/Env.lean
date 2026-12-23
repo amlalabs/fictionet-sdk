@@ -227,6 +227,22 @@ theorem synRecvEnv_of_slot
     simpa [noFin, TcpLayerTopHandshakeSynRecv.rcvdData_zero_of_synReceived hph] using cursor
   rw [next, UInt32.ofNat_add, UInt32.ofNat_one] at peerNext
   have peerIrs := congrArg (fun w : UInt32 => w - 1) peerNext.symm
+  have listenerInitial : TcpLayerReturnsToListen.returnsToListen { row with now := n } = true →
+      (ourSyns inc.proto).any (·.isInitialSyn) = false := by
+    intro listener
+    have opened := ((TcpLayerReturnsToListen.returnsToListen_iff _).mp listener).1
+    have native : row.opened = .Passive := opened
+    have passive : openedPassively (entries inc.log) = true := by
+      have settings := hm.settings_sync
+      rw [native] at settings
+      repeat first | exact settings | replace settings := settings.2
+    apply Bool.eq_false_iff.mpr
+    intro initial
+    obtain ⟨s, member, first⟩ := List.any_eq_true.mp initial
+    have active := TcpLayerTopHandshakeSynSentSynTrace.openedActively_of_sent_initialSyn
+      het0 hm.not_ended member first
+    rw [TcpLayerTopCloseArriveReopenRfc.openedPassively_of_active active] at passive
+    cases passive
   refine ⟨rs, ?_⟩
   exact
     { state := hsr
@@ -296,24 +312,12 @@ theorem synRecvEnv_of_slot
         | cons _ _ => rfl
       listener_sent_syn_ack := by
         intro listener
-        have opened := ((TcpLayerReturnsToListen.returnsToListen_iff _).mp listener).1
-        have native : row.opened = .Passive := opened
-        have passive : openedPassively (entries inc.log) = true := by
-          have settings := hm.settings_sync
-          rw [native] at settings
-          repeat first | exact settings | replace settings := settings.2
-        have initial : (ourSyns inc.proto).any (·.isInitialSyn) = false := by
-          apply Bool.eq_false_iff.mpr
-          intro initial
-          obtain ⟨s, member, first⟩ := List.any_eq_true.mp initial
-          have active := TcpLayerTopHandshakeSynSentSynTrace.openedActively_of_sent_initialSyn
-            het0 hm.not_ended member first
-          rw [TcpLayerTopCloseArriveReopenRfc.openedPassively_of_active active] at passive
-          cases passive
+        have initial := listenerInitial listener
         have noCross : crossingSyns inc.proto = false := by simp [crossingSyns, initial]
         obtain ⟨s, member⟩ := List.exists_mem_of_ne_nil _ hsyns
         exact List.any_eq_true.mpr ⟨s, member,
           (hm.syn_unacked_syn_acks hft huna hnss noCross s member).1⟩
+      listener_initial := listenerInitial
       invalid_ack_sync := hm.invalid_ack_sync hft }
 
 #print axioms synRecvEnv_of_slot

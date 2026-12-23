@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
 import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Env
@@ -66,7 +67,7 @@ open TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralOpenBranch
 open TcpLayerTopDataGeneralClassify (NonProcRow NonProcRow.owing challenge_row challengeOk_of
   oow_nonProc_row)
 open TcpLayerTopHandshakeSynRecvClassifyAck TcpLayerTopHandshakeSynRecvClassifyRfc
-open TcpLayerTopHandshakeSynRecvClassifyEnv (refusedRow)
+open TcpLayerTopHandshakeSynRecvClassifyEnv (refusedRow syn_pos_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopHandshakeSynRecvUnsentRfc TcpLayerTopHandshakeSynRecvUnsentEnv
 open TcpLayerTopHandshakeSynRecvUnsentRun (UnsentRun unsent_run ack_before_syn_ack_eq)
@@ -165,6 +166,16 @@ theorem ack_zero_iff (w : U32) : UInt32.ofNat w.val = 0 ↔ w = 0#u32 := by
   · rintro rfl
     rfl
 
+/-- A SYN that passed the first check is acceptable: the zero-window allowance takes no SYN. -/
+private theorem synAcceptable {c : conn.Conn B E} {sg : arrive.Seg} {s : Segment} {W ls : U64}
+    {isAcc : Bool} {rest : Prop} (hacc : isAcc = rxInWin c s)
+    (hzw : zeroWindowAllow c sg W ls = true ↔ rxRcvWnd c = 0 ∧ s.header.flags.syn = false ∧ rest)
+    (hgo : isAcc = true ∨ zeroWindowAllow c sg W ls = true)
+    (syn : s.header.flags.syn = true) : rxInWin c s = true := by
+  rcases hgo with acc | zero
+  · rw [← hacc]; exact acc
+  · rw [(hzw.mp zero).2.1] at syn; cases syn
+
 theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : UnsentEnv deviceMtu c a p rs)
@@ -192,6 +203,27 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       env.lr_le ht env.rcv env.rcv_next env.windows env.wnd_bound hdisc hne (fun hh => by cases hh) hact
   have hrun := unsent_run iR iM eR eM c sg bytes sack sack_len ce reply c' hst env.max_iss env.una_iss
     env.iss_lt hB2 h
+  have inWindow : ∀ act throttled,
+      synInWindow a p (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled) =
+        inRange32 (rxRcvNxt c) (rxRcvWnd c) arv.segment.header.seq :=
+    fun _ _ => synInWindow_eq a p _ env.windows
+  -- A SYN that goes on is before the window of a row that goes back, and is not the opening SYN.
+  have pastSyn : ∀ ls : U64, seq.lift_seq c.recv.next sg.seq = ok ls →
+      (arv.segment.header.flags.syn = true → rxInWin c arv.segment = true) →
+      ((Flags.ofNat sg.flags.val).syn = false ∨
+        ls.val < c.recv.next.val ∧ TcpLayerReturnsToListen.returnsToListen c = true) →
+      (∀ act throttled, passiveSynRetry a p
+        (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled) = false) →
+      ∀ act throttled, PastSynCheck a p
+        (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled) := by
+    intro ls hls hin goesOn noRetry act throttled
+    cases syn : arv.segment.header.flags.syn with
+    | false => exact .inl syn
+    | true =>
+      have old := goesOn.resolve_left (by rw [← hfl, syn]; decide)
+      refine .inr ⟨env.relistens_row.trans old.2, noRetry act throttled, (inWindow act throttled).trans ?_⟩
+      exact Bool.eq_false_iff.mpr fun inside =>
+        absurd ((syn_pos_iff c hseg hB hB2 hW syn (hin syn) ls hls).mpr inside) (by omega)
   cases hrun with
   | rst hr hrep hreset =>
     -- An <RST> (RFC 9293 section 3.10.7.4, second check; RFC 5961 section 3.2).
@@ -299,22 +331,13 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
             (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false)
             (by simp [openRxWithThrottle, openRx]) hrs (by rw [heff]; exact hw)
           rw [hel]; simp
-  | passiveRetry reads checks rejected retry replyNone same =>
+  | passiveRetry reads checks retry replyNone same =>
     subst c'
     have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
-    obtain ⟨notAcceptable, _⟩ := checks_outside checks rejected retryInput.clear
-    obtain ⟨_, windowRead, windowValue⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-    have window : reads.window.val = rxRcvWnd c := by
-      have sameWindow := TcpLayerArrive.ok_inj (checks.receiveWindow.symm.trans windowRead)
-      rw [sameWindow]
-      exact windowValue
-    have outside : rxInWin c arv.segment = false :=
-      (acceptable_eq c hseg hB hB2 hW _ _ _ checks.segmentLength window checks.acceptable).symm.trans
-        notAcceptable
     let x := openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false
-    have verdict : x.d.verdict = .outsideWindow := by
-      change rxVerd (offRow c) arv.segment = _
-      simp [rxVerd_off, outside]
+    have verdict : x.d.verdict = .outsideWindow ∨ x.d.verdict = .accept := by
+      change rxVerd (offRow c) arv.segment = _ ∨ rxVerd (offRow c) arv.segment = _
+      cases inside : rxInWin c arv.segment <;> simp [rxVerd_off, inside]
     have returns := TcpLayerArrive.ok_inj
       ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans retryInput.listener)
     obtain ⟨listens, original⟩ := env.retry_listener.mp returns
@@ -322,28 +345,21 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     have lifted : seq.lift_seq c.recv.next sg.seq = ok c.recv.irs := by
       rw [← retryInput.atIrs]
       exact checks.liftSeq
-    have reader : passiveSynRetry a p x = true :=
-      passiveSynRetry_of_native a p x sg hseg hB hB2 lifted recorded peerSeq listens
-        original verdict retryInput.flags retryInput.empty
-    obtain ⟨syn, _, rst, _, _, _⟩ := passive_retry_flags sg.flags retryInput.flags
-    have synOn : x.seg.header.flags.syn = true := by
-      change arv.segment.header.flags.syn = true
-      rw [hfl]
-      exact syn
     have rstOff : x.seg.header.flags.rst = false := by
       change arv.segment.header.flags.rst = false
       rw [hfl]
-      exact rst
+      exact checks_rst checks
+    have reader : passiveSynRetry a p x = true :=
+      passiveSynRetry_of_native a p x sg hseg hB hB2 lifted recorded peerSeq listens
+        original verdict retryInput.flags rstOff
     refine UnsentOutcome.nonProc .dropSilent false replyNone (Or.inl rfl) ?_
       (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
       (fun same => nomatch same) (fun same => nomatch same) ?_
     · apply hunproc .dropSilent false (by decide)
-      refine actionOk_sr_outside rb key a p x env.phase env.time_wait hv1 hv2 rstOff outside ?_ ?_
-      · intro wrong
-        exact Bool.noConfusion (synOn.symm.trans wrong.2.1)
-      · change .dropSilent = oowReplyActionOf deviceMtu rb key a p x
-        rw [oowReplyActionOf_passive_retry rb key a p x reader]
-        simp [env.syns]
+      refine actionOk_sr_passive_retry rb key a p x env.phase env.time_wait reader ?_
+      change .dropSilent = oowReplyActionOf deviceMtu rb key a p x
+      rw [oowReplyActionOf_passive_retry rb key a p x reader]
+      simp [env.syns]
     · intro rb' key'
       rw [show invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') a p x = false from by
         rw [invalidAckPaceEligible_passive_retry (deviceMtu := deviceMtu) rb' key' a p x env.phase (Or.inl rfl) reader]
@@ -414,7 +430,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         rw [env.phase, env.time_wait]; simp
       rw [hel, hoow_eq]
       exact hinv
-  | syn L W isAcc ls hr hL hW' hacc hls hgo hsyn hrep hrow =>
+  | syn L W isAcc ls hr hL hW' hacc hls hgo hsyn ends declined hrep hrow =>
     -- The SYN check (RFC 9293 section 3.10.7.4, fourth check).
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr
     have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
@@ -447,9 +463,15 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       refine UnsentOutcome.toListenPassive hrep ?_ hop
         ⟨rs', hr1, hr2, fun (_ : arv.segment.header.flags.rst = false) => rfl,
           fun (hh : arv.segment.header.flags.rst = true) => by rw [hrs] at hh; cases hh⟩
+      obtain ⟨peer, recorded, peerSeq⟩ := env.peer_irs
+      have noRetry := passiveSynRetry_of_declined
+        (openRxWithThrottle (offRow c) t bts arv .toListen false rs.queued none false) hseg env.state
+        hB hB2 env.recv_irs_nxt env.irs_near hls recorded peerSeq env.retry_listener.mpr declined
       exact hunproc .toListen false (by decide)
         (actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 hpass (by simp [openRxWithThrottle, openRx])
-          (sr_syn_listen rb key a p _ _ hrel hrs hss rfl))
+          (sr_syn_listen rb key a p _ _ hrel noRetry hrs hss
+            ((inWindow .toListen false).trans ((syn_pos_iff c hseg hB hB2 hW hss hin ls hls).mp
+              (Nat.le_of_not_lt fun below => ends ⟨below, hback⟩))) rfl))
     | false =>
       -- The challenge ACK (RFC 5961 section 4.2); no crossing mark, SND.MAX = ISS.
       have hrel : relistens a p = false := env.relistens_row.trans hback
@@ -499,10 +521,9 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         rw [hci]
         dsimp only [invAt]
         cases TcpEffect.invalidAckWithinPace c <;> rfl
-  | noAck L W isAcc ls hr hL hW' hacc hls hgo hsyn hack hrep hrow =>
+  | noAck L W isAcc ls hr hL hW' hacc hls hgo goesOn hack declined hrep hrow =>
     -- No <ACK>: dropped (fifth check).
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr
-    have hss : arv.segment.header.flags.syn = false := by rw [hfl]; exact hsyn
     have hak : arv.segment.header.flags.ack = false := by rw [hfl]; exact hack
     obtain ⟨W', hW'', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
     rw [hW'] at hW''
@@ -522,13 +543,18 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         rcases hsq with ⟨h1, _⟩ | ⟨h1, h2⟩
         · exact Or.inl h1
         · exact Or.inr ⟨h2, h1⟩
+    obtain ⟨peer, recorded, peerSeq⟩ := env.peer_irs
+    have past := pastSyn ls hls (synAcceptable hacc_eq hzw_iff hgo) goesOn fun act throttled =>
+      passiveSynRetry_of_declined (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled)
+        hseg env.state hB hB2 env.recv_irs_nxt env.irs_near hls recorded peerSeq
+        env.retry_listener.mpr declined
     rw [hrow]
     refine UnsentOutcome.nonProc .dropSilent false hrep (Or.inl rfl) ?_
       (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
       (fun hh => by cases hh) (fun hh => by cases hh) ?_
     · refine hunproc .dropSilent false (by decide) ?_
       exact actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 hpass (by simp [openRxWithThrottle, openRx])
-        (sr_no_ack rb key a p _ _ hrs hss hak rfl)
+        (sr_no_ack rb key a p _ _ hrs (past _ _) hak rfl)
     · intro rb' k'
       have hpass_zw : (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false).d.inWindow = true ∨
           zeroWindowAllowed (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false) = true := by
@@ -540,14 +566,21 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           · rw [hak] at ha1; cases ha1
           · simp [openRxWithThrottle, openRx, Rx.seg, hw0, hsy0, h1, hu1]
           · rw [hak] at ha1; cases ha1
-      have hel := invalidAckPaceEligible_no_ack (deviceMtu := deviceMtu) rb' k' a p
-        (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false)
-        (by simp [openRxWithThrottle, openRx]) env.time_wait hrs hv1 hv2 hpass_zw hss hak
+      have hel : invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu k') a p
+          (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false) = false := by
+        cases syn : arv.segment.header.flags.syn with
+        | false =>
+          exact invalidAckPaceEligible_no_ack (deviceMtu := deviceMtu) rb' k' a p _
+            (by simp [openRxWithThrottle, openRx]) env.time_wait hrs hv1 hv2 hpass_zw syn hak
+        | true =>
+          have old := goesOn.resolve_left (by rw [← hfl, syn]; decide)
+          exact invalidAckPaceEligible_old_syn (deviceMtu := deviceMtu) rb' k' a p _
+            (by simp [openRxWithThrottle, openRx]) env.time_wait hrs hv1 hv2 hpass_zw syn
+            (env.relistens_row.trans old.2) (past _ _).no_retry
       rw [hel]; simp
-  | ack L W isAcc ls hr hL hW' hacc hls hgo hsyn hack hrun =>
+  | ack L W isAcc ls hr hL hW' hacc hls hgo goesOn hack hrun =>
     -- An <ACK>: the fifth check against SND.UNA = SND.NXT = 0.
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr
-    have hss : arv.segment.header.flags.syn = false := by rw [hfl]; exact hsyn
     have hak : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
     obtain ⟨W', hW'', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
     rw [hW'] at hW''
@@ -567,9 +600,11 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         rcases hsq with ⟨h1, _⟩ | ⟨h1, h2⟩
         · exact Or.inl h1
         · exact Or.inr ⟨h2, h1⟩
+    have past := pastSyn ls hls (synAcceptable hacc_eq hzw_iff hgo) goesOn fun act throttled => by
+      simp [passiveSynRetry, openRxWithThrottle, openRx, Rx.seg, hak]
     have hspec := fun act =>
       syncedActionOk_unsent_ack (deviceMtu := deviceMtu) rb key a p (openRx (offRow c) t bts arv act false rs.queued none) act
-        env.phase env.syns hrs hss hak
+        env.phase env.syns hrs (past act false) hak
     have hackw : arv.segment.header.ack = 0 ↔ sg.ack = 0#u32 := by
       rw [hseg.ack]; exact ack_zero_iff sg.ack
     rw [ack_before_syn_ack_eq] at hrun
@@ -603,9 +638,17 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           · exact Or.inl hiw
           · right; unfold zeroWindowAllowed
             rcases hsq0 with h1 | ⟨_, h1⟩ <;> simp [openRxWithThrottle, openRx, Rx.seg, hw0, hsy0, h1, hak]
-        have hel := invalidAckPaceEligible_unsent_ack (deviceMtu := deviceMtu) rb' k' a p
-          (openRxWithThrottle (offRow c) t bts arv .replyAck false rs.queued none false)
-          (by simp [openRxWithThrottle, openRx]) env.time_wait hrs hv1 hv2 hpass_zw hss hak env.syns
+        have hel : invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu k') a p
+            (openRxWithThrottle (offRow c) t bts arv .replyAck false rs.queued none false) = false := by
+          cases syn : arv.segment.header.flags.syn with
+          | false =>
+            exact invalidAckPaceEligible_unsent_ack (deviceMtu := deviceMtu) rb' k' a p _
+              (by simp [openRxWithThrottle, openRx]) env.time_wait hrs hv1 hv2 hpass_zw syn hak env.syns
+          | true =>
+            have old := goesOn.resolve_left (by rw [← hfl, syn]; decide)
+            exact invalidAckPaceEligible_old_syn (deviceMtu := deviceMtu) rb' k' a p _
+              (by simp [openRxWithThrottle, openRx]) env.time_wait hrs hv1 hv2 hpass_zw syn
+              (env.relistens_row.trans old.2) (past _ _).no_retry
         rw [hel]; simp
 
 #print axioms ack_zero_iff

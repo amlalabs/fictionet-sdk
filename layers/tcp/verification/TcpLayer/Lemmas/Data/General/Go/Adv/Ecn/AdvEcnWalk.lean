@@ -336,7 +336,6 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       SackEntryMark c c2 ack) := by
   have hlim : c.send.una.val < seq.LIMIT.val := by omega
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := bind_ok_inv hgo
@@ -752,12 +751,12 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
   have window :
       ∃ pos wnd, seq.lift_seq c.recv.next seg.seq = ok pos ∧
-        (core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift) = ok wnd := by
+        arrive.Conn.offered_by iR iM eR eM c seg = ok wnd := by
     have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     obtain ⟨pos, lifted, _⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, scaled, _⟩ :=
-      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift shift
+      TcpEffect.offered_by_val iR iM eR eM c seg shift
     exact ⟨pos, wnd, lifted, scaled⟩
   by_cases synReceived : c.state = .SynReceived
   · obtain ⟨pos, wnd, position, scaled⟩ := window

@@ -236,8 +236,7 @@ theorem incFacts_listenAfter
     rw [List.append_nil, Uniq.startPrefix_proj_eq_takeWhile, hproj]
     rfl
   · rw [hproto]
-    exact ⟨fun s1 hs1 => by simp [ourSyns, txs] at hs1,
-      fun s1 hs1 => by simp [peerSyns, rxs, withPrefix, withPrefixAux] at hs1⟩
+    exact fun s1 hs1 => by simp [ourSyns, txs] at hs1
 
 /-- The row `listen_again` makes from the row with the R1 marks matches the LISTEN log. -/
 theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}

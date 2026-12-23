@@ -261,15 +261,17 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     have h3 : cv.cwnd = c.congestion.cwnd.val := by rw [hcv, vcong, h2]
     omega
   refine adv_ecn_sync_row hm.butKarn hft (by rcases hest.1 with he | he <;> rw [he] <;> intro impossible <;> cases impossible)
-    (Or.inl hestL) hact hsyn env.snd_una
+    (Or.inl hestL) hact env.snd_una
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
-    (by rw [tagr, agr2]) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
+    (fun on => by rwa [tagr, agr2] at on)
+    (.of_no_syn hm.butKarn hft hsyn (by rw [tagr, agr2])) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
     (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2]) finKept
     (hiu.trans_le env.una_le_max)
     ?_ hoff ?_ ?_ ?_ hrto' ?_ (by rw [vsend, iss2])
     (by rw [vst]; rcases est2.takesText hest.takesText with e | e | e <;> rw [e] <;> intro impossible <;> cases impossible) (fun _ => hdeU)
     (adv_noNew_of_row hm hft (Or.inl hestL) hnew (fun _ => hquiet) (fun _ => hcw))
   · -- ECN-Echo owed
+    intro _
     rw [tc4, hcex, hfl, w1]
     have hon : ecnOn c2 = ecnOn c := by unfold ecnOn; rw [agr2]
     have hb : TcpLayerTopDataGeneralGo.ecnB c2.agreed.ecn = ecnOn c := by

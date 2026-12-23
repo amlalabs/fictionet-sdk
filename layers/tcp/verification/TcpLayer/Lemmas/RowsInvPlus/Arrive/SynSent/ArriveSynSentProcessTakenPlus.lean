@@ -653,7 +653,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
           rw [k1] at act; cases act) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
-    specSynOn ports dispatch traceAll clock.symm (fun hcr => matched.our_syns_ws hcr)
+    ports dispatch traceAll clock.symm (fun hcr => matched.our_syns_ws hcr)
     hf.generation hf.ends (Or.inl hf.state)
     (by show after.now.val ≤ _; rw [clock, hf.now]; exact nativeAt.le)
     hf.cold_deferred hf.reports (by show after.incarnation.retrans.negative_advice_owed = _; rw [hf.retrans])

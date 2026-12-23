@@ -97,13 +97,14 @@ theorem arrive_open_general_ack_state_steps (c X : conn.Conn B E) (seg : arrive.
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (st, w) := by
     cases hgen with
     | reset readRst _ => cases ok_inj (hrst.symm.trans readRst)
-    | passiveRetry checks' rejected _ =>
-      rw [← open_checks_det iR iM eR eM checks checks'] at rejected; cases rejected
+    | passiveRetry _ retry =>
+      cases ok_inj (hsyn.symm.trans (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).readSyn)
     | unacceptable checks' rejected _ _ _ _ =>
       rw [← open_checks_det iR iM eR eM checks checks'] at rejected; cases rejected
-    | syn checks' _ syn _ =>
-      rw [← open_checks_det iR iM eR eM checks checks'] at syn; cases syn
-    | noAck checks' _ _ noAck =>
+    | syn checks' _ syn _ _ =>
+      rw [← open_checks_det iR iM eR eM checks checks', TcpEffect.OpenReads.synEnds_of_no_syn c rfl] at syn
+      cases syn
+    | noAck checks' _ _ _ noAck =>
       rw [← open_checks_det iR iM eR eM checks checks'] at noAck; cases noAck
     | beforeSynAck checks' _ _ _ unsent _ =>
       rw [← open_checks_det iR iM eR eM checks checks'] at unsent; cases unsent
@@ -127,8 +128,11 @@ theorem arrive_open_general_ack_state_steps (c X : conn.Conn B E) (seg : arrive.
     obtain rfl := ok_inj (hlu.symm.trans lift)
     obtain ⟨wnd, hwnd0, hwndv⟩ :=
       TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.incarnation.agreed.send_shift hshift
+    have noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false :=
+      ok_inj ((TcpLayerHas.has_eq _ _).symm.trans hsyn)
     obtain ⟨h1recv, h1idle, h1ka, h1ag, h1una, h1max, h1iss, h1fin, h1win, h1st⟩ :=
-      opened_keeps iR iM eR eM c c1 seg ack wnd hpos hwnd0 opening
+      opened_keeps iR iM eR eM c c1 seg ack wnd hpos
+        ((TcpEffect.offeredBy_of_no_syn c seg noSyn).trans hwnd0) opening
     have h1tw : c1.incarnation.state ≠ .TimeWait := by
       rcases h1st with e | ⟨-, e | e⟩
       · rw [e]
@@ -137,8 +141,9 @@ theorem arrive_open_general_ack_state_steps (c X : conn.Conn B E) (seg : arrive.
       · rw [e]; exact nofun
     cases TcpEffect.accept_ack_to_run iR iM eR eM accept with
     | time_wait _ is_tw => exact absurd is_tw h1tw
-    | @active off newSack eceBlock self1 self2 self3 self4 self5 self6 self7 out shift_ok _ sack_step
+    | @active off newSack eceBlock self1 self2 self3 self4 self5 self6 self7 out offered_ok _ sack_step
         ece_step ack_step recovery_step window_step zwp_step idle_step after_ok =>
+      have shift_ok := (TcpEffect.offeredBy_of_no_syn _ seg noSyn).symm.trans offered_ok
       have hoffw : off = wnd := by
         rw [h1ag] at shift_ok; exact ok_inj (shift_ok.symm.trans hwnd0)
       subst hoffw

@@ -1488,7 +1488,11 @@ impl<M: Memory> Tcp<M> {
         if matches!(row.incarnation.state, State::SynReceived)
             | (row.incarnation.send.una == row.incarnation.send.iss)
         {
-            row.ack_of_syn(seq_wire, window, ack);
+            row.ack_of_syn(
+                seq_wire,
+                u64::from(window) << row.incarnation.agreed.send_shift,
+                ack,
+            );
         }
         row.incarnation.has_rx_ack_window = true;
         row.incarnation.last_rx_ack_window = window;

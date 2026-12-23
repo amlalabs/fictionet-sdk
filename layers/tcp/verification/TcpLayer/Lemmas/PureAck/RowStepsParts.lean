@@ -366,8 +366,8 @@ theorem opening {b : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ack scaled
             incarnation.state := .Established
             incarnation.send := TcpEffect.ackOfSynSend b.incarnation.send scaled b.recv.next ack
             changed := true }
-        refine ⟨_, .ackOfSyn due ((TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mpr
-          (.established received open_ shifted lifted refresh)), ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl,
+        refine ⟨_, .ackOfSyn due shifted ((TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mpr
+          (.established received open_ lifted refresh)), ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl,
           rfl, rfl, rfl, TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound _ _ _ _ _ _ refresh,
           fun _ => ⟨rfl, rfl, rfl⟩, fun no => absurd due no, again⟩⟩
         simp only [openedState, received, open_]
@@ -377,8 +377,8 @@ theorem opening {b : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ack scaled
             incarnation.state := .FinWait1
             incarnation.send := TcpEffect.ackOfSynSend b.incarnation.send scaled b.recv.next ack
             changed := true }
-        refine ⟨_, .ackOfSyn due ((TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mpr
-          (.finWait1 received open_ shifted lifted refresh)), ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl,
+        refine ⟨_, .ackOfSyn due shifted ((TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mpr
+          (.finWait1 received open_ lifted refresh)), ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl,
           rfl, rfl, rfl, TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound _ _ _ _ _ _ refresh,
           fun _ => ⟨rfl, rfl, rfl⟩, fun no => absurd due no, again⟩⟩
         cases fin : b.send.fin with
@@ -388,8 +388,8 @@ theorem opening {b : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ack scaled
         { b with
           now := rowTime b clock
           incarnation.send := TcpEffect.ackOfSynSend b.incarnation.send scaled b.recv.next ack }
-      refine ⟨_, .ackOfSyn due ((TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mpr
-        (.other received shifted lifted refresh)), ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl,
+      refine ⟨_, .ackOfSyn due shifted ((TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mpr
+        (.other received lifted refresh)), ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl,
         rfl, rfl, rfl, TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound _ _ _ _ _ _ refresh,
         fun _ => ⟨rfl, rfl, rfl⟩, fun no => absurd due no, again⟩⟩
       change b.state = _

@@ -576,8 +576,10 @@ theorem peerFinKeptPlus_of_goPlus
       obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (hts.1 hnss)
       have h6 := hts.2.2.2.2.2.2 tc0 htc0
       exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
-    have hece' : eceOn (inc.proto ++ [.received xN]) = true ↔
-        (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).ecn.ece_owed = true := by
+    have hece' : cT0.agreed.ecn = .On ∨ cT0.state = .SynSent →
+        (eceOn (inc.proto ++ [.received xN]) = true ↔
+          (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).ecn.ece_owed = true) := by
+      intro on
       show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
       rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
       simp only [xN, TcpLayerTopDataGeneralRx.openRxWithThrottle, TcpLayerTopDataGeneralRx.openRx]
@@ -588,7 +590,7 @@ theorem peerFinKeptPlus_of_goPlus
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
         rw [hece2, Bool.or_false]
-        exact (hmatch.ecn_sync h4t1).2.2.2.1
+        exact (hmatch.ecn_sync h4t1).2.2.2.1 on
     let afterN : Tcp M Bf Rn Rw Ow := { after1 with
       rows := rows_final
       reports_owed := (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).reports.pending ||

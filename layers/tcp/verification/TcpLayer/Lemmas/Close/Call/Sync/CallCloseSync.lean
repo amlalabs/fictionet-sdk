@@ -473,10 +473,8 @@ theorem close_sync_transition
       hrmi_r1
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns c.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     intro n hn c hc' hnc
     have hn0 : n ∈ names (toHostLog l) := by
       rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hn
@@ -488,7 +486,7 @@ theorem close_sync_transition
       rcases hc' with hpre | rfl
       · exact hrows.all_syns_ws nmId hm.in_names c (by rw [hcs_eq]; exact List.mem_append_left _ hpre) hnc
       · rw [hinc1_proto, crossingSyns_snoc_closeRequested] at hnc
-        rw [hinc1_proto, ourSyns_snoc_closeRequested, peerSyns_snoc_closeRequested]
+        rw [hinc1_proto, ourSyns_snoc_closeRequested]
         exact hrows.all_syns_ws nmId hm.in_names inc hinc_mem hnc
     · rw [hcs'_ne n hnn] at hc'; exact hrows.all_syns_ws n hn0 c hc' hnc
   have hactBack : ∀ j r' c, ActiveRowInc deviceMtu mem laws s' cs' (l ++ es) j r' c →

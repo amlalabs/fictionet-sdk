@@ -87,10 +87,14 @@ Kinds:
 
 ## Early SYN,ACK resend after a duplicate passive SYN
 
-- **Does:** in passive SYN-RECEIVED, a SYN with no payload at IRS can resend
-  the original SYN,ACK. Attempts share the 500 ms invalid-ACK spacing.
-- **RFC 9293 3.10.7.4:** the segment is outside the receive window and normally
-  gets an empty ACK.
+- **Does:** in passive SYN-RECEIVED, a SYN without ACK at IRS can resend
+  the original SYN,ACK. Attempts share the 500 ms invalid-ACK spacing. Octets
+  and a FIN on that SYN are dropped; the peer sends them again.
+- **RFC 9293 3.10.7.4:** without octets the segment is outside the receive
+  window and normally gets an empty ACK. With octets its SYN is trimmed off,
+  and the rest, having no ACK, is dropped without a reply.
+- **Linux:** the same as here (`tcp_check_req`, "Check for pure retransmitted
+  SYN").
 - **Kind:** Adds a reply.
 - **Why:** a lost SYN,ACK otherwise costs a full RTO.
 - **Timer:** on the early resend the deadline becomes
@@ -121,6 +125,25 @@ Kinds:
 - **Retransmission timing.** The resend is timed by the owed reply, not by
   a timer expiry: `RetransmitTimingOk` accepts a SYN,ACK at the ISS while
   the log owes one.
+- **Goes away:** no.
+
+## An old SYN,ACK opens a passive half-open connection
+
+- **Does:** in passive SYN-RECEIVED, a SYN,ACK that starts at or before IRS,
+  acknowledges our SYN, and has text or a FIN that reaches the window has its
+  SYN trimmed off. The rest is processed, and its ACK opens the connection on
+  that segment.
+- **RFC 9293 3.10.7.4:** "One could tailor actual segments to fit this
+  assumption by trimming off any portions that lie outside the window
+  (including SYN and FIN)", and in SYN-RECEIVED "If SND.UNA < SEG.ACK =<
+  SND.NXT, then enter ESTABLISHED state".
+- **Linux:** differs (v6.12, read, not run). For one at IRS `tcp_check_req`
+  creates the child socket, but `tcp_validate_incoming` answers the segment
+  with a challenge ACK and drops it. The connection opens on the next good
+  ACK. For one that starts before IRS `tcp_check_req` sends a reset and drops
+  the half-open connection.
+- **Kind:** Chooses ("could" leaves the trimming open).
+- **Why:** the ACK is good, and the processing the RFC describes opens on it.
 - **Goes away:** no.
 
 ## A port keeps answering SYNs while a connection it accepted is open

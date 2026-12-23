@@ -138,7 +138,7 @@ SND.UNA, SND.MAX, the FIN; the send window it writes is the segment's,
 scaled, and it moves SYN-RECEIVED to ESTABLISHED or FIN-WAIT-1. -/
 theorem opened_keeps (c c1 : conn.Conn B E) (seg : arrive.Seg) (ack wnd : U64)
     (hpos : seq.lift_seq c.incarnation.recv.next seg.seq = ok c.incarnation.recv.next)
-    (hwnd : core.convert.num.FromU64U16.from seg.window <<< c.incarnation.agreed.send_shift = ok wnd)
+    (hwnd : TcpEffect.offeredBy c seg = ok wnd)
     (hopen : TcpEffect.ArriveAckWithOpened iR iM eR eM c seg ack c1) :
     c1.incarnation.recv = c.incarnation.recv ∧ c1.incarnation.idle = c.incarnation.idle ∧
       c1.incarnation.last_keep_alive = c.incarnation.last_keep_alive ∧
@@ -154,18 +154,19 @@ theorem opened_keeps (c c1 : conn.Conn B E) (seg : arrive.Seg) (ack wnd : U64)
   cases hopen with
   | kept notDue =>
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inl rfl⟩
-  | ackOfSyn due run =>
+  | ackOfSyn due offered_ok run =>
+    cases ok_inj (offered_ok.symm.trans hwnd)
     by_cases hsr : c.incarnation.state = .SynReceived
     · obtain ⟨mw, cm, -, -, heq, -⟩ :=
-        TcpLayerTopCloseArriveAckOfSynSpec.ack_of_syn_syn_recv_spec iR iM eR eM c seg.seq seg.window
-          ack wnd _ hsr hpos hwnd
+        TcpLayerTopCloseArriveAckOfSynSpec.ack_of_syn_syn_recv_spec iR iM eR eM c seg.seq wnd
+          ack _ hsr hpos
       rw [heq] at run
       cases ok_inj run
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr ⟨hsr, ?_⟩⟩
       cases c.incarnation.send.fin <;> simp
     · obtain ⟨mw, cm, -, -, heq, -⟩ :=
-        TcpLayerTopCloseArriveAckOfSynSpec.ack_of_syn_other_spec iR iM eR eM c seg.seq seg.window
-          ack wnd _ hsr hpos hwnd
+        TcpLayerTopCloseArriveAckOfSynSpec.ack_of_syn_other_spec iR iM eR eM c seg.seq wnd
+          ack _ hsr hpos
       rw [heq] at run
       cases ok_inj run
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
@@ -270,8 +271,11 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
     lift_at _ _ hnext_lo (by omega) hseq
   obtain ⟨wnd, hwnd0, hwndv⟩ :=
     TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.incarnation.agreed.send_shift hshift
+  have noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false :=
+    ok_inj ((TcpLayerHas.has_eq _ _).symm.trans hsyn)
   obtain ⟨h1recv, h1idle, h1ka, h1ag, h1una, h1max, h1iss, h1fin, h1win, h1st⟩ :=
-    opened_keeps iR iM eR eM c c1 seg ack wnd hpos hwnd0 hopen
+    opened_keeps iR iM eR eM c c1 seg ack wnd hpos
+      ((TcpEffect.offeredBy_of_no_syn c seg noSyn).trans hwnd0) hopen
   have hoffw : off = wnd := by
     rw [h1ag] at hoff; exact ok_inj (hoff.symm.trans hwnd0)
   subst hoffw
@@ -349,7 +353,7 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
   have haccept : arrive.Conn.accept_ack iR iM eR eM c1 seg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 ack = ok (st, w) := by
     refine (TcpEffect.accept_ack_effect iR iM eR eM c1 seg _ 0#u8 ack (st, w)).mpr ?_
-    refine .active hoff h1nt.1 (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
+    refine .active ((TcpEffect.offeredBy_of_no_syn _ seg noSyn).trans hoff) h1nt.1 (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
       (.advance ?_ ?_ ha) (.keep (Or.inl rfl)) (.take (position := c.incarnation.recv.next) ?_ ?_ ?_ ?_) hzwp
       (.off (idle_on_off iR iM eR eM y hyid')) hw
     · show c1.incarnation.send.una < ack
@@ -422,7 +426,7 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
       (owedAfter (tsAfter w seg.stamps) u)).mpr
       (.go checks rfl rfl rfl rfl hack
         (.run (TcpLayerHeard.heard_off_far iR iM eR eM w w.now hwid hwka') stamp hcwr
-          (.unmarked (Or.inl rfl)) (by rw [TcpEffect.ecnCleared_no_cwr]; exact htext) owes))
+          (.unmarked (Or.inl rfl)) hsyn rfl (by rw [TcpEffect.ecnCleared_no_cwr]; exact htext) owes))
   · -- `Drop`: LAST-ACK closed
     right
     refine ⟨rfl, ?_⟩

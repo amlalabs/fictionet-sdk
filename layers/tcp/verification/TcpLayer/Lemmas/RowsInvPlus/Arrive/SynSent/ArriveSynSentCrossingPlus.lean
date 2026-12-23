@@ -435,7 +435,7 @@ theorem arrive_synSent_crossing_taken_plus
       arrival oldRec.2.2.1 oldRec.2.2.2 noProc una hR2⟩
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     synSent_crossing_step_records (s' := afterHost) (x := x) (m := m)
-      baseRel reads rows notBefore due slot state list matched rfl specSynOn
+      baseRel reads rows notBefore due slot state list matched
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
       atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter
       reportsAfter adviceAfter rowClauses hrecStep

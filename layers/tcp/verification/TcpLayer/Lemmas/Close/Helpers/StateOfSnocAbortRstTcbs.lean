@@ -150,10 +150,8 @@ theorem closed_inc_ack_of_recoverable {receiveBytes : Usize} {key : Std.Array U8
     (hreop' : Uniq.AllReopenClean (cs' nm))
     (hls' : Uniq.AllListenStartClean (cs' nm))
     (hws' : TcpProtoSpec.crossingSyns c.proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns c.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+      ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (ht' : ∀ e ∈ toHostLog l', ∀ ta, e.time = some ta →
       ta ≤ (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l')
     (hrec' : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l' ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l'))

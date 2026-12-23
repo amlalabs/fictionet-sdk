@@ -874,7 +874,9 @@ theorem fw1_iss_kept_adv_procRowOk
     exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0.butKarn hrec.1.rto_sync hft hnss
       hcong0I.mss_eq hcong0I.prev_loss_zero noLoss noCong hui
       (by have := env.flight_le; omega) rfl hack hnew (by rw [huna_eq]; exact huna_rx)
-      (by rw [huna_eq]; exact hadv) (by rw [huna_eq, g_max]; exact hack_le) g_max g_agr
+      (by rw [huna_eq]; exact hadv) (by rw [huna_eq, g_max]; exact hack_le) g_max
+      (congrArg conn.Agreed.send_mss g_agr)
+      (congrArg conn.Agreed.stamps g_agr)
       g_ends (by rw [htk.congestion]; exact n_mss)
       (by rw [htk.congestion]; exact n_dup) (by rw [htk.congestion]; exact n_nf)
       (by rw [htk.send_cold, n_prev, hcong0I.prev_loss_zero])

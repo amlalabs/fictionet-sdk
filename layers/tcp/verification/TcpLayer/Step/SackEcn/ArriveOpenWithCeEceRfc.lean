@@ -146,11 +146,13 @@ theorem arrive_open_with_ce_ece_rfc
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes decoded.options.sack
     decoded.options.sack_len true r1 s1).mp hgw with
   | .reset (readRst := readRst) .. => rw [rstBit] at readRst; cases ok_inj readRst
-  | .unacceptable (checks := checks) (rejected := rejected) ..
-  | .passiveRetry (checks := checks) (rejected := rejected) .. =>
+  | .unacceptable (checks := checks) (rejected := rejected) .. =>
     rw [(accepted checks).1] at rejected; cases rejected
+  | .passiveRetry (retry := retry) .. =>
+    cases ok_inj (synBit.symm.trans (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).readSyn)
   | .syn (checks := checks) (syn := syn) .. =>
-    rw [ok_inj (checks.readSyn.symm.trans synBit)] at syn; cases syn
+    rw [TcpEffect.OpenReads.synEnds_of_no_syn c (ok_inj (checks.readSyn.symm.trans synBit))] at syn
+    cases syn
   | .noAck (checks := checks) (noAck := noAck) .. =>
     refine ⟨fun ack => ?_, fun _ => rfl⟩
     rw [ackFlag checks, ack] at noAck
@@ -174,7 +176,11 @@ theorem arrive_open_with_ce_ece_rfc
     obtain rfl := (Prod.mk.inj (ok_inj ackWith)).2
     match tail with
     | .run (row2 := row2) (row3 := row3) (row4 := row4) (row5 := row5) (heard := heard)
-        (stamp := stamp) (mark := mark) (text := text) (owes := owes) .. =>
+        (stamp := stamp) (mark := mark) (readSyn := readSyn) (entered := entered) (synAck := synAck)
+        (text := text) (owes := owes) .. =>
+    obtain rfl : row4 = entered := by
+      rw [ok_inj (readSyn.symm.trans synBit)] at synAck
+      exact Eq.symm synAck
     have h3 := heard_ecn_eq iR iM eR eM _ _ _ heard
     have h4 : row3.incarnation.agreed = row2.incarnation.agreed := by
       match stamp with

@@ -685,8 +685,9 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
           (c'.agreed.scaling = conn.Scaling.On ↔
             TcpLayerTopInv.peerWsOffered (TcpProtoSpec.peerSyns inc'.proto) = true) ∧
           (c'.agreed.scaling = conn.Scaling.On →
-            ∃ ps ∈ TcpProtoSpec.peerSyns inc'.proto, ∃ sc ∈ ps.wsValues,
-              c'.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+            ∃ ps ∈ TcpProtoSpec.peerSyns inc'.proto,
+              (∀ s, (TcpProtoSpec.peerSyns inc'.proto).find? (·.isInitialSyn) = some s → ps = s) ∧
+              ∃ sc ∈ ps.wsValues, c'.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
           (c'.agreed.stamps = conn.Stamps.On →
             (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.tsValues.isEmpty) = true)
         intro _ _
@@ -737,7 +738,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
             | some _ => cases h
           exact (eq_none _ hpeer_new).trans (eq_none _ hpeer).symm
         obtain ⟨hfin_acked, hlast, hwait, hclosing⟩ :=
-          TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x hno_syn
+          TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x
             hpeer_eq
         obtain ⟨-, -, hlast_old, -⟩ := hmatch0.state_sync hft
         by_cases hsent : ∃ at', c.send.fin = .Sent at'
@@ -768,13 +769,13 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
             have hfa : TcpLayerTopDataGeneralGoTakesText.finAckedBy c ack = true := by
               unfold TcpLayerTopDataGeneralGoTakesText.finAckedBy; rw [hf]; simp [hadv, hacked]
             rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_stA, TcpLayerTopDataGeneralGoTakesText.ackedState_of_acked hfw1 hfa]
-            exact adv_fin_acked_state_flags hno_syn hpeer_eq hpeer
+            exact adv_fin_acked_state_flags hpeer_eq hpeer
               (hlast_old.trans (by rw [hfw1])) hofin hnew hacked (by have := hrange.2; omega)
           have hnotacked : ack.val ≤ at'.val := Nat.le_of_not_lt hacked
           have hfa : TcpLayerTopDataGeneralGoTakesText.finAckedBy c ack = false := by
             unfold TcpLayerTopDataGeneralGoTakesText.finAckedBy; rw [hf]; simp [hadv, hacked]
           rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_stA, TcpLayerTopDataGeneralGoTakesText.ackedState_of_not_acked hfa, hfw1]
-          exact adv_short_of_fin_state_flags hno_syn hpeer_eq hpeer
+          exact adv_short_of_fin_state_flags hpeer_eq hpeer
             (hlast_old.trans (by rw [hfw1])) hofin hnew hnotacked hdiff
         have hnofin : ourFinSeq inc.proto = none := by
           apply (hmatch0.fin_sent_iff hft).2

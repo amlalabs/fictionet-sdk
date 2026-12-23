@@ -85,7 +85,7 @@ theorem accept_ack_sync_retransmit_spec
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-              c'.send.window.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+              c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
               c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
@@ -209,7 +209,7 @@ theorem accept_ack_sync_persist_spec
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-              c'.send.window.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+              c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
               c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
@@ -274,7 +274,7 @@ theorem arrive_ack_with_sync_hold_source
   by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
   · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, hwnd, -⟩ :=
-      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+      TcpEffect.offered_by_val iR iM eR eM c seg hsh
     obtain ⟨cm, -, -, hcms1, hrun⟩ := initial synAck wnd pos hpos hwnd
     set mw : U64 := if wnd > c.send.max_window then wnd else c.send.max_window with hmw
     have hmwv : mw.val = max c.send.max_window.val wnd.val :=

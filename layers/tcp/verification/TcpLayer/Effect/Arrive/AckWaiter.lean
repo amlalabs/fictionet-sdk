@@ -26,14 +26,14 @@ theorem advance_una_waiter {row next : conn.Conn B E} {ack : U64} {stamps : Opti
   have kept := advance_una_inner_keeps run
   exact kept
 
-theorem ack_of_syn_waiter {row next : conn.Conn B E} {seq : U32} {window : U16} {ack : U64}
-    (run : arrive.Conn.ack_of_syn iR iM eR eM row seq window ack = ok next) :
+theorem ack_of_syn_waiter {row next : conn.Conn B E} {seq : U32} {offered : U64} {ack : U64}
+    (run : arrive.Conn.ack_of_syn iR iM eR eM row seq offered ack = ok next) :
     Keeps next row := by
-  cases (ack_of_syn_effect iR iM eR eM row seq window ack next).mp run with
-  | established state _ _ _ refresh | finWait1 state _ _ _ refresh =>
+  cases (ack_of_syn_effect iR iM eR eM row seq offered ack next).mp run with
+  | established state _ _ refresh | finWait1 state _ _ refresh =>
     have kept := refresh_cold_mask_waiter refresh
     exact kept.trans (Keeps.of_live rfl (by rw [state]; nofun) nofun nofun rfl)
-  | other _ _ _ refresh =>
+  | other _ _ refresh =>
     have kept := refresh_cold_mask_waiter refresh
     exact kept
 

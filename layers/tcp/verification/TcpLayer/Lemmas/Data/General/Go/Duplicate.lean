@@ -398,7 +398,7 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (unadvanced : ack.val ≤ c.send.una.val) :
     ∃ (mw : U64) (before : conn.Conn B E),
-      mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+      mw.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) ∧
       (do
         let initial := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
         let (prepared, _) ← if (sack_len > 0#u8) &&

@@ -82,15 +82,6 @@ structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
   recv_window : c'.recv.edge.val - c'.recv.next.val ≤ 1073741824
   slot_wf : ∀ cs l, SlotWf laws config deviceMtu cs l i c'
 
-theorem peerSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
-    peerSyns (p ++ [.closed t c]) = peerSyns p := by
-  unfold peerSyns
-  have hrxs : rxs (p ++ [.closed t c]) = rxs p := by
-    unfold rxs; rw [List.filterMap_append]; simp [Event.rx?]
-  dsimp only
-  rw [hrxs, TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.findSome?_append]
-  simp [List.findSome?]
-
 theorem nonDecreasing_append_at {l es : List (CallsEv Msg)} {t : Nat}
     (hnd : NonDecreasing l) (hl : ∀ x ∈ l, ∀ tx, x.time = some tx → tx ≤ t)
     (hes : ∀ e ∈ es, e.time = some t) :

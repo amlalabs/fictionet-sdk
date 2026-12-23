@@ -151,14 +151,14 @@ theorem seated_final_rowRecovery_of_karn
     rcases k.live_state with e | e | e | e | e <;> rw [e] <;> trivial
   have notFast : c.congestion.recovery ≠ .Fast := by rw [f.recovery]; intro h; cases h
   have cg := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native g.state g.wf g.recv.hlo
-    g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst g.syn g.ack g.goVerdict
+    g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack g.goVerdict
     g.recv.hrfin g.recv.hnoKept hbytes g.go hrun notFast f.prevLoss f.una (Nat.le_of_eq f.max)
   have oldL : TcpLayerTopAckStageGate.LimitedMask c := fun credit => by
     rw [cold] at credit
     simp [conn.SendCold.EMPTY_eq] at credit
   obtain ⟨handoffN, resentN, -, farN, limN, creditZero, firstBit, zeroN⟩ :=
     TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery.synRecv_go_recovery_native g.state g.wf
-      g.recv.hlo g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst g.syn g.ack
+      g.recv.hlo g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack
       (fun _ => g.recv.hfin0) g.goVerdict g.recv.hrfin g.recv.hnoKept hbytes g.go hrun f.una
       (Nat.le_of_eq f.max) (fun ne => absurd g.next ne) oldL notFast cg.not_fast k.max
   have hnone' : c'.retrans.first_handoff = .None := handoffN.trans none0
@@ -352,8 +352,8 @@ theorem seated_final_rowRecovery_of_karn
     have hmv := congrArg UScalar.val heqUM
     refine ⟨fun ne => absurd (UScalar.eq_of_val_eq (by omega) : c'.send.next = c'.send.max) ne,
       fun _ on => ?_, limN, fun fa => absurd fa cg.not_fast⟩
-    rw [k.agreed, sackOff] at on
-    cases on
+    have off := on.symm.trans ((congrArg conn.Agreed.sack k.agreed).trans sackOff)
+    cases off
   · intro live _ _ _ _ _
     refine ⟨?_, by omega, ?_, fun lost => ?_⟩
     · change TcpLayerTopAckStageGate.iwBit c' ≠ 0

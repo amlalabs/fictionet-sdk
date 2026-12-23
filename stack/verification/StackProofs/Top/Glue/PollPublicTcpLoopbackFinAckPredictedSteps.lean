@@ -116,6 +116,7 @@ private theorem predicted_fin_window
     (advertised : z.incarnation.last_rx_ack_window = seg.window)
     (lo : row.incarnation.send.una ≤ row.incarnation.send.max)
     (bound : row.incarnation.recv.next.val < seq.LIMIT.val)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (offeredValue : offered.val = seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val)
     (sequence : seq.lift_seq row.incarnation.recv.next seg.seq = ok row.incarnation.recv.next) :
     ∃ w, arrive.Conn.take_window bRef bMut eRef eMut z z.incarnation.recv.next
@@ -128,9 +129,13 @@ private theorem predicted_fin_window
       w.send_buffer = z.send_buffer ∧ w.incarnation.agreed = z.incarnation.agreed ∧ w.now = z.now ∧
       w.reports = z.reports ∧ w.reset = z.reset ∧ w.generation = z.generation ∧
       w.incarnation.recv = z.incarnation.recv ∧ w.recv_buffer = z.recv_buffer ∧ w.orphaned = z.orphaned := by
+  have offeredHere : offered.val = (if ((seg.flags &&& arrive.SYN) != 0#u8) = true
+      then seg.window.val else seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val) := by
+    rw [ite_eq_right (by rw [noSyn]; exact Bool.false_ne_true)]
+    exact offeredValue
   obtain ⟨win, l1, l2, mask, answered, outstanding, retrans, owes, call, _⟩ :=
     accept_ack_step4_take_window bRef bMut eRef eMut row row z seg row.incarnation.send.max offered
-      (Nat.le_refl _) bound offeredValue rfl recv max window wl1 wl2
+      (Nat.le_refl _) bound offeredHere rfl recv max window wl1 wl2
   let chosen : LoopbackTcpRow := { z with
     incarnation.has_rx_ack_window := true
     incarnation.last_rx_ack_window := seg.window
@@ -157,6 +162,7 @@ theorem loopback_native_predicted_fin_ack_steps_with_row_frame
     (empty : row.send_buffer.len = 0#usize)
     (sequence : seq.lift_seq row.incarnation.recv.next seg.seq = ok row.incarnation.recv.next)
     (offered : U64)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (offeredValue : offered.val = seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val) :
     let ack := row.incarnation.send.max
     ∃ z y step after,
@@ -178,7 +184,7 @@ theorem loopback_native_predicted_fin_ack_steps_with_row_frame
     rw [ready.unitFlight]
     omega
   obtain ⟨y, windowRun, send, yState, _, yRing, yAgreed, yNow, yReports, yReset, yGeneration, yRecv, yReceived, yOwner⟩ := predicted_fin_window row z seg offered
-    recv max window wl1 wl2 hasWindow advertised (Nat.le_of_lt advanced) ready.recvBound offeredValue sequence
+    recv max window wl1 wl2 hasWindow advertised (Nat.le_of_lt advanced) ready.recvBound noSyn offeredValue sequence
   have yUna : y.incarnation.send.una = ack := by rw [send]; exact una
   have yNext : y.incarnation.send.next = ack := by rw [send]; exact next
   have yFin : y.incarnation.send.fin = row.incarnation.send.fin := by rw [send]; exact fin
@@ -219,6 +225,7 @@ theorem loopback_native_predicted_fin_ack_steps_with_report
     (empty : row.send_buffer.len = 0#usize)
     (sequence : seq.lift_seq row.incarnation.recv.next seg.seq = ok row.incarnation.recv.next)
     (offered : U64)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (offeredValue : offered.val = seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val) :
     let ack := row.incarnation.send.max
     ∃ z y step after,
@@ -233,7 +240,7 @@ theorem loopback_native_predicted_fin_ack_steps_with_report
         after.incarnation.send.fin = .None ∧ after.reports.pending = true ∧ after.reports.close = .Normal ∧
         after.incarnation.ack_owed = false) := by
   obtain ⟨z, y, step, after, advance, window, run, first, last⟩ :=
-    loopback_native_predicted_fin_ack_steps_with_row_frame row seg ready empty sequence offered offeredValue
+    loopback_native_predicted_fin_ack_steps_with_row_frame row seg ready empty sequence offered noSyn offeredValue
   refine ⟨z, y, step, after, advance, window, run, first, ?_⟩
   intro state
   obtain ⟨drop, closed, fin, pending, normal, ack, _⟩ := last state
@@ -246,6 +253,7 @@ theorem loopback_native_predicted_fin_ack_steps
     (empty : row.send_buffer.len = 0#usize)
     (sequence : seq.lift_seq row.incarnation.recv.next seg.seq = ok row.incarnation.recv.next)
     (offered : U64)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (offeredValue : offered.val = seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val) :
     let ack := row.incarnation.send.max
     ∃ z y step after,
@@ -259,7 +267,7 @@ theorem loopback_native_predicted_fin_ack_steps
       (row.incarnation.state = .LastAck → step = .Drop ∧ after.incarnation.state = .Closed ∧
         after.incarnation.send.fin = .None ∧ after.reports.pending = true) := by
   obtain ⟨z, y, step, after, advance, window, moved, first, last⟩ :=
-    loopback_native_predicted_fin_ack_steps_with_report row seg ready empty sequence offered offeredValue
+    loopback_native_predicted_fin_ack_steps_with_report row seg ready empty sequence offered noSyn offeredValue
   refine ⟨z, y, step, after, advance, window, moved, first, ?_⟩
   intro state
   obtain ⟨drop, closed, noFin, pending, _⟩ := last state

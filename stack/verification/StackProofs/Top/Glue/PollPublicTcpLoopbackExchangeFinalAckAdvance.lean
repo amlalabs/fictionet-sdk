@@ -19,12 +19,12 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 /-- The actual SYN opening acknowledgment retains the estimator and its
 configuration before advancing the send acknowledgment. -/
 theorem loopback_server_ack_of_syn_retains_rtt (before opened : LoopbackTcpRow)
-    (wireSeq : U32) (window : U16) (ack : U64)
-    (call : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq window ack = ok opened) :
+    (wireSeq : U32) (offered : U64) (ack : U64)
+    (call : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq offered ack = ok opened) :
     opened.incarnation.rtt = before.incarnation.rtt ∧
       opened.incarnation.rtt_config = before.incarnation.rtt_config := by
-  cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq window ack opened).mp call with
-  | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
+  cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq offered ack opened).mp call with
+  | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
     obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
     exact ⟨rfl, rfl⟩
 

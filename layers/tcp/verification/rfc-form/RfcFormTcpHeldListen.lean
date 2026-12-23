@@ -108,6 +108,8 @@ theorem actionOk_toListen {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a : 
     · split at hs
       · exact absurd rfl (hnc _ hs)
       · split at hs
+        · split at hs <;> cases hs
+        split at hs
         · split at hs
           · rename_i hp; exact relistens_phase_passive (by simpa using hp)
           · cases hs

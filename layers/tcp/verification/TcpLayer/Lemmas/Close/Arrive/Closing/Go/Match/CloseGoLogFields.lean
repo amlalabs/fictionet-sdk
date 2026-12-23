@@ -397,7 +397,7 @@ theorem close_go_state_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     TcpLayerTopDataProcRfc.receive_snoc_process_after_fin inc.agreed inc.proto x rs env.rcv
       (hrfd.trans hrfin) (hpf.trans hrfin) hq
   obtain ⟨hfa1, hla1, htw1, hcl1⟩ :=
-    TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x hno_syn hpf'
+    TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x hpf'
   obtain ⟨-, -, -, -, -, -, -, -, -, o_tw, o_cl, o_la, o_ofa⟩ :=
     TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed (inc.proto ++ [.received x])
       (proj es) hws

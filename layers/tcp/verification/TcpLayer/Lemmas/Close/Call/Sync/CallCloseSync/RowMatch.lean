@@ -583,10 +583,17 @@ theorem close_sync_rowMatch
         rw [hr1_eq']
         unfold TcpLayerTier1.eceDataEnd
         rw [hfin_none]
+      -- CLOSE keeps the agreed ECN and moves the state to SYN-RECEIVED, FIN-WAIT-1 or
+      -- CLOSE-WAIT, never SYN-SENT: the old guard covers the new one.
+      have guard : r.agreed.ecn = .On ∨ TcpLayerTopCloseSpec.finQueuedState r.state = .SynSent →
+          r.agreed.ecn = .On ∨ r.state = .SynSent := Or.imp_right fun h => by
+        exfalso
+        rcases hsync_st with hst | hst | hst <;>
+          simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h
       refine ⟨by rw [hinc1_proto, ectEver_snoc_closeRequested, hr1_eq']; exact e1,
         by rw [hinc1_proto, ecnMayMark_snoc_closeRequested, hr1_eq']; exact e2,
         by rw [hinc1_proto, ecnRequired_snoc_closeRequested, peerSyn_snoc_closeRequested, hr1_eq']; exact e3,
-        by rw [hinc1_proto, eceOn_snoc_closeRequested, hr1_eq']; exact e4,
+        by rw [hinc1_proto, eceOn_snoc_closeRequested, hr1_eq']; exact fun on => e4 (guard on),
         by rw [hinc1_proto, cwrPending_snoc_closeRequested, hr1_eq']; exact e5,
         by rw [hinc1_proto, ectEver_snoc_closeRequested, cwrPending_snoc_closeRequested, hr1_eq']; exact e6,
         fun hlt0 => by
@@ -597,16 +604,10 @@ theorem close_sync_rowMatch
           rw [hinc1_ent, hinc1_proto, lastReductionOffset_snoc_close, sentNew_snoc_close,
             ackedStreamOffset_snoc_closeRequested, hde1, hr1_eq']
           obtain ⟨e10a, e10b, e10c⟩ := e10
-          -- CLOSE keeps the agreed ECN and moves the state to SYN-RECEIVED, FIN-WAIT-1 or
-          -- CLOSE-WAIT, never SYN-SENT: the old guard covers the new one.
           refine ⟨e10a, e10b, fun g off hoff => ?_⟩
-          have hg : r.agreed.ecn = .On ∨ r.state = .SynSent := g.imp_right (fun h => by
-            exfalso
-            rcases hsync_st with hst | hst | hst <;>
-              simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h)
           rw [lastReductionOffset_snoc_close] at hoff
           rw [sentNew_snoc_close]
-          exact e10c hg off hoff⟩
+          exact e10c (guard g) off hoff⟩
       rw [hinc1_ent] at hi hmay hred hc hno_tim ⊢
       have hilt : i < (entries inc.log).length := by
         have hlt' := (List.getElem?_eq_some_iff.mp hi).1

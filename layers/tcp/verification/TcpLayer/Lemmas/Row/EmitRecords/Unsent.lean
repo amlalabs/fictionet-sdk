@@ -104,6 +104,8 @@ theorem syncedActionOk_synAck_unsent_ne_process {cfg : LocalConfig} {a : Agreed}
     · unfold ChallengeOk at h; rcases h with h | ⟨_, _, h⟩ <;> cases h
     · split at h
       · split at h <;> cases h
+      split at h
+      · split at h <;> cases h
       · split at h
         · cases h
         · simp only [hsyns, List.isEmpty_nil, Bool.not_true, Bool.and_false, Bool.false_and,

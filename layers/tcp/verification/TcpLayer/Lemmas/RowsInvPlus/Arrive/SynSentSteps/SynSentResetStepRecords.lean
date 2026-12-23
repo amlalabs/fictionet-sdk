@@ -339,11 +339,9 @@ theorem synSent_drop_step_records
         simp only [TcpProtoSpec.invalidAckAtStep, hel, Bool.false_eq_true, ↓reduceIte]
         exact hmatch0.invalid_ack_sync hft rb k)
   have hsyns : crossingSyns inc'.proto = false →
-      (∀ s1 ∈ ourSyns inc'.proto, ∀ s2 ∈ ourSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns inc'.proto, ∀ s2 ∈ peerSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns inc'.proto, ∀ s2 ∈ ourSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     rw [hproto', TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne,
-      TcpLayerTopDataRfcRx.ourSyns_snoc_received,
-      TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
+      TcpLayerTopDataRfcRx.ourSyns_snoc_received]
     exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
   have hquiet : ∀ h0 ∈ toHostLog [ev], TcpLayerTopDataGeneralProcEvs.QuietOf nm x.t h0 := by
     intro h0 hh0
@@ -737,11 +735,9 @@ theorem synSent_reset_step_records
     tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened x m t .aborted hrst hflt
     hmatch0.no_pending_obl
   have hsyns2 : crossingSyns inc2.proto = false →
-      (∀ s1 ∈ ourSyns inc2.proto, ∀ s2 ∈ ourSyns inc2.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns inc2.proto, ∀ s2 ∈ peerSyns inc2.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns inc2.proto, ∀ s2 ∈ ourSyns inc2.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     rw [hproto2, TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne,
-      TcpLayerTopDataRfcRx.ourSyns_snoc_received,
-      TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
+      TcpLayerTopDataRfcRx.ourSyns_snoc_received]
     exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
   have hnoListen2 : nextStart inc2.toConn ≠ .listen := by
     unfold nextStart

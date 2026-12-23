@@ -351,6 +351,14 @@ pub fn pair_on(o: Opts, seed: u32, a_to_b: Network, b_to_a: Network) -> (Host, H
     (a, b)
 }
 
+/// The segment with the header `out` and the text `payload` on `net`.
+pub fn bytes_of(net: &Network, out: &Outgoing, payload: &[u8]) -> Vec<u8> {
+    let header = segment::encode(net, out, payload).expect("fits");
+    let mut v = header.bytes[..header.len as usize].to_vec();
+    v.extend_from_slice(payload);
+    v
+}
+
 /// A pure ACK from `from_b` side: a segment on `net` from the row of `h`
 /// (its ports, RCV.NXT as SEQ) acknowledging `ack`, window `window`.
 pub fn pure_ack(net: &Network, h: &Host, ack: u64, window: u16, flags: u8) -> Vec<u8> {
@@ -365,8 +373,7 @@ pub fn pure_ack(net: &Network, h: &Host, ack: u64, window: u16, flags: u8) -> Ve
         urgent: 0,
         options: Summary::absent(),
     };
-    let header = segment::encode(net, &out, &[]).expect("fits");
-    header.bytes[..header.len as usize].to_vec()
+    bytes_of(net, &out, &[])
 }
 
 /// What a test compares of one row.

@@ -683,7 +683,7 @@ theorem path_reduction_row_checks
     exact pathRows.reopen_no_syn_data _ matchedPath.in_names incPath
       (TcpLayerTopFrameHost.inc_mem step) segment metadata
       (by rw [← step.start_eq, ← step.carried_eq]; exact carriedRead)
-  · rw [nextSyns.1, nextSyns.2.1, nextSyns.2.2]
+  · rw [nextSyns.1, nextSyns.2.2]
     exact pathRows.all_syns_ws _ matchedPath.in_names incPath
       (TcpLayerTopFrameHost.inc_mem step)
   · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,

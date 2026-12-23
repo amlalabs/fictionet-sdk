@@ -128,6 +128,8 @@ theorem loopback_native_predict_client_fin_ack_with_quiet
     have past := ready.pastIss
     rw [eq] at past
     exact Nat.lt_irrefl _ past
+  have noSyn : ((wire.seg.flags &&& arrive.SYN) != 0#u8) = false := by
+    rw [wire.segFlags, arrive.ACK_eq, arrive.SYN_eq]; decide
   have offeredValue : ((UScalar.cast .U64 window)).val = wire.seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val := by
     rw [wire.segWindow, reads.shift, loopback_window_val]
     exact (Nat.mul_one _).symm
@@ -136,7 +138,7 @@ theorem loopback_native_predict_client_fin_ack_with_quiet
     rw [wire.segSequence]
     exact seqLift
   obtain ⟨z, y, step, after, advance, taken, moved, outcome, _⟩ :=
-    loopback_native_predicted_fin_ack_steps row wire.seg ready empty seqRun (UScalar.cast .U64 window) offeredValue
+    loopback_native_predicted_fin_ack_steps row wire.seg ready empty seqRun (UScalar.cast .U64 window) noSyn offeredValue
   obtain ⟨go, nowState, una, next, fin, afterEmpty, agreed⟩ := outcome state
   subst step
   have afterStamps : after.incarnation.agreed.stamps = .Off := by rw [agreed]; exact reads.stamps
@@ -144,7 +146,7 @@ theorem loopback_native_predict_client_fin_ack_with_quiet
   let out : LoopbackTcpRow := { after with owes := true }
   have readback (before : LoopbackFinQuietAckInput row window) : LoopbackFinWaitTwoAckReadback row after window := by
     obtain ⟨exactZ, exactY, exactAfter, runZ, runY, runAfter, fields⟩ :=
-      loopback_native_first_fin_ack_quiet row wire.seg state ready before empty seqRun offeredValue opened
+      loopback_native_first_fin_ack_quiet row wire.seg state ready before empty seqRun noSyn offeredValue opened
     have sameZ := Result.ok_injective (runZ.symm.trans advance)
     subst exactZ
     have sameY := Result.ok_injective (runY.symm.trans taken)

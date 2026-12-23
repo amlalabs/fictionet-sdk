@@ -52,8 +52,7 @@ open TcpLayerTopTimersTickLogParts
 open TcpLayerTopTimersTickReads (extendMany tickTag QuietEntry extendMany_log proto_extendMany)
 open TcpLayerTopTimersTickReturnReads (endInc closedTL)
 open TcpLayerTopTimersTickCloseLog (CloseEntry closeEv closeEvs_frame)
-open TcpLayerTopTimersTickCloseInc (entries_map_entry crossingSyns_snoc_closed
-  peerSyns_snoc_closed)
+open TcpLayerTopTimersTickCloseInc (entries_map_entry crossingSyns_snoc_closed)
 open TcpLayerTopTimersTickFrameRe (IncFacts)
 open TcpLayerTopHandshakeReclaim (ended_snoc_closed owedReplies_snoc_closed
   pendingAbort_snoc_closed ourSyns_snoc_closed)
@@ -222,7 +221,7 @@ theorem ended_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
       TcpLayerTopRecoverable.finishedAckOkCalls_append_right h2⟩
   · intro hc
     rw [hproto, crossingSyns_snoc_closed] at hc
-    rw [hproto, ourSyns_snoc_closed, peerSyns_snoc_closed]
+    rw [hproto, ourSyns_snoc_closed]
     exact hws hc
 
 /-- **The ended log of a passive R2 return to LISTEN**, with optional
@@ -302,7 +301,7 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       TcpLayerTopRecoverable.finishedAckOkCalls_append_right h2⟩
   · intro hc
     rw [hproto, crossingSyns_snoc_closed] at hc
-    rw [hproto, ourSyns_snoc_closed, peerSyns_snoc_closed]
+    rw [hproto, ourSyns_snoc_closed]
     exact hws hc
 
 end

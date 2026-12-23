@@ -186,7 +186,8 @@ theorem arrive_nonProcess_step_records
           TcpProtoSpec.tsIdleLimitMs < row.now.val - row.recv_cold.ts_recent_at.val) ∧
         row.last_ack_sent.val ≤ row.recv.next.val ∧
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ ece = true)
+    (hece_sync' : row.agreed.ecn = .On ∨ row.state = .SynSent →
+      (eceOn (inc.proto ++ [.received x]) = true ↔ ece = true))
     (hlim' : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hiw' : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val))
     (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
@@ -368,12 +369,10 @@ theorem arrive_nonProcess_step_records
     · exact Or.inl (howes_mono ho)
     · exact Or.inr (by change (cm.val &&& conn.COLD_DEFERRED.val) ≠ 0; rw [hdef']; exact hd)
   have hsyns' : crossingSyns inc'.proto = false →
-      (∀ s1 ∈ ourSyns inc'.proto, ∀ s2 ∈ ourSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns inc'.proto, ∀ s2 ∈ peerSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns inc'.proto, ∀ s2 ∈ ourSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     intro hcr
     rw [hproto_inc', TcpLayerTopHandshakeSynSentDropSpec.crossingSyns_snoc_np hne] at hcr
-    rw [hproto_inc', TcpLayerTopRowsInvPlusClose.ourSyns_snoc_received,
-      TcpLayerTopHandshakeSynSentDropSpec.peerSyns_snoc_np hne hnc]
+    rw [hproto_inc', TcpLayerTopRowsInvPlusClose.ourSyns_snoc_received]
     exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem hcr
   have hack' : r.Recoverable l t →
       AckDeadlinesOkCalls (l ++ [ev]) nm inc'.agreed inc'.proto ∧

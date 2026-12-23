@@ -134,7 +134,8 @@ theorem synAck_agreed_scaling_sync {lwB : PoolProofs.Lawful bR bM}
     | none => rw [hw] at hon; cases hon
     | some sh =>
       rw [hw] at hws
-      refine ⟨x.seg, List.mem_singleton_self _, sh.val, hws, ?_⟩
+      refine ⟨x.seg, List.mem_singleton_self _,
+        fun s h => (List.mem_singleton.mp (List.mem_of_find?_eq_some h)).symm, sh.val, hws, ?_⟩
       change row.incarnation.agreed.send_shift.val = _
       rw [h.agreed, (synAckAgreed_fields _ _ _).2.1]
       show (TcpLayerTopHandshakeSynSentEstFacts.agreeWs ws shift).1.val = _
@@ -578,7 +579,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   have he0 : eceOn inc.proto = false := by
     cases hh : eceOn inc.proto
     · rfl
-    · have := o4.mp hh
+    · have := (o4 (.inr hst)).mp hh
       rw [hece] at this
       cases this
   have he1 : eceOn (inc.proto ++ [.received x]) = false := by
@@ -612,7 +613,8 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
       rw [hsyn] at h2
       simpa using h2
     exact hon t ht hte hxe
-  · rw [he1]
+  · intro _
+    rw [he1]
     show false = true ↔ row.incarnation.ecn.ece_owed = true
     rw [hecn]
     have h0 : c.incarnation.ecn.ece_owed = false := hece

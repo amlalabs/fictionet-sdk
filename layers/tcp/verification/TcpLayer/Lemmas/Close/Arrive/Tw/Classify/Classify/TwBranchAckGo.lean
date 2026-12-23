@@ -112,7 +112,7 @@ theorem timeWait_silent_stay {Bf Rn : Type}
     (timeWait : timeWait inc.agreed inc.proto = true)
     (wait : row.timers.time_wait.val = min (twAnchor inc.agreed inc.proto + 2 * mslMs) seq.FAR.val)
     (waitAtFar : row.incarnation.tw_at_far = decide (twAnchor inc.agreed inc.proto + 2 * mslMs = seq.FAR.val))
-    (ece : eceOn inc.proto = true → row.ecn.ece_owed = true)
+    (ece : row.agreed.ecn = conn.Ecn.On → eceOn inc.proto = true → row.ecn.ece_owed = true)
     (invalidate : InvalidateOk inc.agreed inc.proto x)
     (timestamp : row.agreed.stamps = .On →
       ∃ c, tsState inc.agreed inc.proto = some c ∧ c.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
@@ -181,7 +181,7 @@ theorem timeWait_silent_stay {Bf Rn : Type}
     out' (TwCoreEq.refl ticked).toW rfl rfl (step.cold_sound cold) idle'.2.2.2 ⟨from', heard'⟩
     (by rw [step.pres.send, windowEq]; exact maxWindow)
     (by rwa [step.pres.send]) (by rwa [step.pres.challenge, se])
-    (fun _ seen => by rw [step.pres.ecn_ece]; exact ece (eceKept ▸ seen))
+    (fun _ on seen => by rw [step.pres.ecn_ece]; exact ece on (eceKept ▸ seen))
     ts id ready id (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) waiting
     ⟨idle'.1, idle'.2.1, idle'.2.2.1⟩ step.wake_eq
     (Or.inr ⟨notProcess, rfl, rfl⟩)
@@ -369,6 +369,7 @@ theorem tw_branch_ack_go
       have hwp_cfg' := hwp_cfg
       dsimp only [tcpLocalConfigOf] at hwp_cfg'
       simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hph_nsr, hrst_s, hsyn_s, hack_fl,
+        TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.hph_sync,
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
         ↓reduceIte, Option.getD_none]
       rw [hack_act_eq]; simp only [hbad_row, ↓reduceIte]
@@ -445,7 +446,7 @@ theorem tw_branch_ack_go
       (by rw [hc2_mw, env.hc1_pres.send]; exact env.hmaxw_le)
       (by rw [hc2_ch, hc2_core.settings, env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
       hc2_ece
-      (fun hce hece => by rw [hc2_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actBad hact_ne_proc hce hece)
+      (fun hce on hece => by rw [hc2_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actBad hact_ne_proc hce on hece)
       (fun hst tc htc => by
         rw [hc2_core.agreed, env.hc1_pres.agreed] at hst
         have h := env.hts_unchanged actBad hact_ne_proc hst tc htc
@@ -515,6 +516,7 @@ theorem tw_branch_ack_go
     obtain ⟨rfl, maxw', hmaxw_v, hnt_sp, -⟩ := hgood_sp (fun hout => hout ⟨by
       show TcpEffect.ackLow c1 ≤ ack.val
       omega, (by omega : ack.val ≤ c1.send.max.val)⟩)
+    rw [TcpEffect.offeredWindow_of_no_syn _ hsyn_f] at hmaxw_v
     have hncond : ¬ (c1.send.una = c1.send.iss ∧ c1.send.una.val < ack.val) := by
       rintro ⟨h, -⟩
       have hlt := env.hiss_lt_una
@@ -560,6 +562,7 @@ theorem tw_branch_ack_go
       have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
       have hpr_ne : (RxAction.process == RxAction.replyAck) = false := rfl
       simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hph_nsr, hrst_s, hsyn_s, hack_fl,
+        TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.hph_sync,
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
         ↓reduceIte, Option.getD_none]
       rw [hack_act_eq]; simp only [hbad_row, ↓reduceIte, hpr_ne, Bool.false_and, Bool.false_eq_true]
@@ -631,7 +634,7 @@ theorem tw_branch_ack_go
         c5.keep_alive_from.val ≤ now1.val ∧ c5.last_heard.val ≤ now1.val ∧
         (c5.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         ColdMaskSound c5 ∧
-        ((twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process).d.ceHonored = false →
+        ((twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process).d.ceHonored = false → row.agreed.ecn = conn.Ecn.On → 
           eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process)]) = true →
           c5.ecn.ece_owed = true) ∧
         (ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false) = true → c5.ecn.ece_owed = true) ∧
@@ -676,7 +679,7 @@ theorem tw_branch_ack_go
         obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16⟩ :=
           hrest cm5 { es with ece_owed := true } hes.1 hes.2.1 hes.2.2.1 hes.2.2.2
         exact ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16,
-          by rw [hdef5, hcm4], hsound5, fun _ _ => rfl, fun _ => rfl,
+          by rw [hdef5, hcm4], hsound5, fun _ _ _ => rfl, fun _ => rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, by simp only [hce_on, ↓reduceIte], by rw [← hcm4]; exact hlim5⟩
       · simp only [hce_on, Bool.false_eq_true, ↓reduceIte] at hce_spec
         subst hce_spec
@@ -687,14 +690,14 @@ theorem tw_branch_ack_go
           by exact hcm4 ▸ rfl, coldMaskSound_of_coreW env.hc1_sound r1 hcm4 hmono, ?_,
           fun h => absurd h hce_on, rfl, rfl, rfl, rfl, rfl, rfl, by simp only [hce_on, Bool.false_eq_true, ↓reduceIte],
           by rw [← hcm4]⟩
-        intro hce_f hece
+        intro hce_f on hece
         rw [eceOn_snoc_received] at hece
         dsimp only [twMkRx, Rx.seg, dgArrival] at hce_f hece
         simp only [hce_f, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, Bool.and_true, env.hfl_cwr] at hece
         cases hcwr : ((seg.flags &&& arrive.CWR) != 0#u8)
         · simp only [hcwr, Bool.false_eq_true, ↓reduceIte] at hece
           rw [hes_def]; simp only [hcwr, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-          rw [hc4_ece, env.hc1_pres.ecn_ece]; exact env.hecn_ece0 hece
+          rw [hc4_ece, env.hc1_pres.ecn_ece]; exact env.hecn_ece0 on hece
         · simp only [hcwr, ↓reduceIte] at hece; cases hece
     obtain ⟨hc5W, hc5_mw, hc5_ch, hc5_tsr, hc5_rc, hc5_las, hc5_ag, hc5_now, hc5_ao, hc5_tim, hc5_twf,
       hc5_kaa, hc5_uta, hc5_kao, hc5_kf, hc5_lh, hc5_def, hc5_sound, hc5_ece_imp, hc5_ce,

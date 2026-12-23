@@ -25,41 +25,27 @@ theorem loopback_server_ack_of_syn_hot_mask
     (before opened : LoopbackTcpRow) (wireSeq : U32) (ack : U64)
     (state : before.incarnation.state = .SynReceived)
     (fin : before.incarnation.send.fin = .None)
-    (shift : before.incarnation.agreed.send_shift = 0#u8)
     (positive : before.incarnation.send.window = 8192#u64)
     (tx : coldTx before = false) (rx : coldRx before = false)
     (hot : before.incarnation.cold_mask.val &&& 19 = 0)
-    (openCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq 8192#u16 ack = ok opened) :
+    (openCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq 8192#u64 ack = ok opened) :
     opened.incarnation.cold_mask.val &&& 19 = 0 ∧
       opened.incarnation.congestion = before.incarnation.congestion := by
-  have nativeShift : (UScalar.cast .U64 (8192#u16 : U16)) <<< before.incarnation.agreed.send_shift =
-      ok 8192#u64 := by
-    have cast : UScalar.cast .U64 (8192#u16 : U16) = 8192#u64 := by
-      apply UScalar.eq_of_val_eq
-      rw [UScalar.cast_val_eq]
-      scalar_tac
-    rw [shift, cast]
-    obtain ⟨result, run, val⟩ := Library.ok_of_spec
-      (U64.ShiftLeft_spec (8192#u64 : U64) 0#u8 (by decide))
-    have fit : 8192 < U64.size := by scalar_tac
-    rwa [show result = 8192#u64 from UScalar.eq_of_val_eq (by
-      simpa [Nat.mod_eq_of_lt fit] using val.1)] at run
-  match (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq 8192#u16 ack opened).mp
+  match (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq 8192#u64 ack opened).mp
     openCall with
-  | .finWait1 _ queued _ _ _ => exact False.elim (queued fin)
-  | .other noSyn _ _ _ => exact False.elim (noSyn state)
-  | .established (wnd := wnd) (pos := pos) _ _ shifted _ refresh =>
-    have actual : wnd = 8192#u64 := Result.ok_injective (shifted.symm.trans nativeShift)
+  | .finWait1 _ queued _ _ => exact False.elim (queued fin)
+  | .other noSyn _ _ => exact False.elim (noSyn state)
+  | .established (pos := pos) _ _ _ refresh =>
     let input : LoopbackTcpRow :=
       { before with
         incarnation := { before.incarnation with
           state := .Established
-          send := TcpEffect.ackOfSynSend before.incarnation.send wnd pos ack }
+          send := TcpEffect.ackOfSynSend before.incarnation.send 8192#u64 pos ack }
         changed := true }
     have sent : TcpLayerTopInv.coldTx input = TcpLayerTopInv.coldTx before := by
       simp [input, coldTx, conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.ecn, conn.Conn.agreed,
         conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.state, conn.Conn.send,
-        TcpEffect.ackOfSynSend, state, positive, actual]
+        TcpEffect.ackOfSynSend, state, positive]
     have limited : input.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val = 0 :=
       loopback_hot_mask_projection hot conn.COLD_LIMITED.val (by rw [conn.COLD_LIMITED_val]; decide)
     have retained :=

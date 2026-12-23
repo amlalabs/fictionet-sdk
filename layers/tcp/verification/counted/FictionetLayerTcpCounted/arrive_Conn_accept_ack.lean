@@ -9,6 +9,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_duplicate
 public import FictionetLayerTcpCounted.arrive_Conn_enter_sack_recovery
 public import FictionetLayerTcpCounted.arrive_Conn_handle_ece
 public import FictionetLayerTcpCounted.arrive_Conn_ingest_sack_blocks_loop
+public import FictionetLayerTcpCounted.arrive_Conn_offered_by
 public import FictionetLayerTcpCounted.arrive_Conn_take_window
 public import FictionetLayerTcpCounted.arrive_Step
 public import FictionetLayerTcpCounted.arrive_has
@@ -37,9 +38,11 @@ def arrive.Conn.accept_ack
   C (arrive.Step × (conn.Conn B E))
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← _root_.Counted.lift (lift (core.convert.num.FromU64U16.from seg.window))
-  let offered ← _root_.Counted.lift (i <<< self.incarnation.agreed.send_shift)
-  let i1 ←
+  let offered ←
+    arrive.Conn.offered_by coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst { self with recovery_exit := none } seg
+  let i ←
     if offered > self.incarnation.send.max_window
     then _root_.Counted.C.pure offered
     else _root_.Counted.C.pure self.incarnation.send.max_window
@@ -69,7 +72,7 @@ def arrive.Conn.accept_ack
                 state := s,
                 has_rx_ack_window := true,
                 last_rx_ack_window := seg.window,
-                send := { self.incarnation.send with max_window := i1 }
+                send := { self.incarnation.send with max_window := i }
             },
           recovery_exit := none
       })
@@ -101,7 +104,7 @@ def arrive.Conn.accept_ack
                       with
                       state := s,
                       agreed := { self.incarnation.agreed with sack := s1 },
-                      send := { self.incarnation.send with max_window := i1 },
+                      send := { self.incarnation.send with max_window := i },
                       congestion :=
                         { self.incarnation.congestion with recovery := r }
                   },
@@ -121,7 +124,7 @@ def arrive.Conn.accept_ack
                      with
                      state := s,
                      agreed := { self.incarnation.agreed with sack := s1 },
-                     send := { self.incarnation.send with max_window := i1 }
+                     send := { self.incarnation.send with max_window := i }
                  },
                recovery_exit := none
            }, false)
@@ -254,6 +257,7 @@ theorem arrive.Conn.accept_ack.up
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
   (sack_len : Std.U8) (ack : Std.U64)  :
     Up (fictionet_layer_tcp.arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len ack) (arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len ack) := by
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.offered_by.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ingest_sack_blocks.up
   have := @fictionet_layer_tcp.Counted.arrive.has.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.handle_ece.up
@@ -278,6 +282,7 @@ theorem arrive.Conn.accept_ack.down
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
   (sack_len : Std.U8) (ack : Std.U64)  :
     Down (fictionet_layer_tcp.arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len ack) (arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len ack) := by
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.offered_by.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ingest_sack_blocks.down
   have := @fictionet_layer_tcp.Counted.arrive.has.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.handle_ece.down

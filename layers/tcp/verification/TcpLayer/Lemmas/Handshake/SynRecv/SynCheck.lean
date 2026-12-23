@@ -1,23 +1,16 @@
 import TcpProtoSpec
 
-/-! # No SYN reaches the ACK processing in SYN-RECEIVED (`TcpLayerTopHandshakeSynRecvSynCheck`)
+/-! # Which SYN reaches the ACK processing in SYN-RECEIVED (`TcpLayerTopHandshakeSynRecvSynCheck`)
 
-RFC 9293 section 3.10.7.4, fourth check, SYN-RECEIVED STATE: "If the
-connection was initiated with a passive OPEN, then return this connection to
-the LISTEN state and return. Otherwise, handle per the directions for
-synchronized states below." Synchronized states, with RFC 5961: "If the SYN
-bit is set, irrespective of the sequence number, TCP endpoints MUST send a
-'challenge ACK' to the remote peer ... After sending the acknowledgment, TCP
-implementations MUST drop the unacceptable segment and stop processing
-further."
+RFC 9293 section 3.10.7.4: the checks are made after "trimming off any portions that lie
+outside the window (including SYN and FIN)". A SYN in the window ends a passive SYN-RECEIVED
+in the fourth check ("return this connection to the LISTEN state"), and with RFC 5961 every
+SYN on another connection gets a challenge ACK. So a non-RST segment with <SYN> is processed
+only when the connection goes back to LISTEN on a SYN (`relistens`), its SYN is before the
+window, and it has an ACK (fifth check: "if the ACK bit is off, drop the segment").
 
-So on a SYN-RECEIVED log (not TIME-WAIT), with the RFC 5961 SYN mitigation
-on, `ActionOk` never allows `.process` for a non-RST segment with <SYN>:
-
-* `synced_syn_ne_process`: `SyncedActionOk` answers LISTEN (`relistens`:
-  passive and not closed by the user) or a challenge ACK, never `.process`;
-* `actionOk_synRecv_syn_ne_process`: so does `ActionOk`, whose other
-  branches (PAWS, missing TSopt, outside the window) answer an ACK or a drop.
+* `synced_syn_process`: this for `SyncedActionOk`;
+* `actionOk_synRecv_syn_process`: this for `ActionOk` on a SYN-RECEIVED log.
 
 Statements about `rfc/tcp` only.
 -/
@@ -28,39 +21,46 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvSynCheck
 
-/-- `SyncedActionOk` with the RFC 5961 SYN mitigation never processes a
-non-RST segment with <SYN> (fourth check). -/
-theorem synced_syn_ne_process (cfg : LocalConfig) (h5961 : cfg.rfc5961Syn = true)
-    (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
-    (hs : SyncedActionOk cfg a p x act)
+/-- With the RFC 5961 SYN mitigation, `SyncedActionOk` processes a non-RST segment with <SYN>
+only when its SYN is before the window of a connection that goes back to LISTEN on one, and it
+has an ACK. -/
+theorem synced_syn_process (cfg : LocalConfig) (h5961 : cfg.rfc5961Syn = true)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (hs : SyncedActionOk cfg a p x .process)
     (hsyn : x.seg.header.flags.syn = true) (hrst : x.seg.header.flags.rst = false) :
-    act ≠ .process := by
+    relistens a p = true ∧ synInWindow a p x = false ∧ x.seg.header.flags.ack = true := by
   dsimp only [SyncedActionOk] at hs
   split at hs
   · rename_i hr
     exact absurd (hrst.symm.trans hr) Bool.false_ne_true
   · split at hs
     · unfold ChallengeOk at hs
-      rcases hs with hs | ⟨_, _, hs⟩ <;> subst hs <;> intro hh <;> cases hh
+      rcases hs with hs | ⟨_, _, hs⟩ <;> cases hs
     · rename_i h1
       split at hs
-      · subst hs
-        split <;> intro hh <;> cases hh
+      · split at hs <;> cases hs
+      split at hs
+      · split at hs <;> cases hs
       · rename_i h2
-        exfalso
-        cases hpr : relistens a p
-        · exact h1 ⟨hsyn, hpr, h5961⟩
-        · exact h2 ⟨hsyn, Or.inl hpr⟩
+        split at hs
+        · cases hs
+        · rename_i h3
+          refine ⟨?_, ?_, by simpa using h3⟩
+          · cases hpr : relistens a p with
+            | true => rfl
+            | false => exact absurd ⟨hsyn, hpr, h5961⟩ h1
+          · cases hw : synInWindow a p x with
+            | false => rfl
+            | true => exact absurd ⟨hsyn, hw⟩ h2
 
-/-- `ActionOk` on a SYN-RECEIVED log (not TIME-WAIT), with the RFC 5961 SYN
-mitigation, never processes a non-RST segment with <SYN>. -/
-theorem actionOk_synRecv_syn_ne_process {net : TcpProtoSpec.Network} (cfg : LocalConfig) (h5961 : cfg.rfc5961Syn = true)
-    (a : Agreed) (p : List Event) (x : Rx)
+/-- `synced_syn_process` for `ActionOk` on a SYN-RECEIVED log (not TIME-WAIT). -/
+theorem actionOk_synRecv_syn_process {net : TcpProtoSpec.Network} (cfg : LocalConfig)
+    (h5961 : cfg.rfc5961Syn = true) (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synReceived) (htw : timeWait a p = false)
-    (h : ActionOk net cfg a p x)
+    (h : ActionOk net cfg a p x) (hp : x.d.action = .process)
     (hsyn : x.seg.header.flags.syn = true) (hrst : x.seg.header.flags.rst = false) :
-    x.d.action ≠ .process := by
-  intro hp
+    x.d.inWindow = true ∧ relistens a p = true ∧ synInWindow a p x = false ∧
+      x.seg.header.flags.ack = true := by
   unfold ActionOk at h
   dsimp only at h
   split at h
@@ -80,7 +80,9 @@ theorem actionOk_synRecv_syn_ne_process {net : TcpProtoSpec.Network} (cfg : Loca
           · rename_i hr
             exact absurd (hrst.symm.trans hr.1) Bool.false_ne_true
           · split at h
-            · exact synced_syn_ne_process cfg h5961 a p x _ h hsyn hrst hp
+            · rename_i inWindow
+              rw [hp] at h
+              exact ⟨inWindow, synced_syn_process cfg h5961 a p x h hsyn hrst⟩
             · split at h
               · rename_i hz
                 exact absurd (hz.2.1.symm.trans hsyn) Bool.false_ne_true
@@ -92,7 +94,7 @@ theorem actionOk_synRecv_syn_ne_process {net : TcpProtoSpec.Network} (cfg : Loca
                   rcases h with h | ⟨_, _, h⟩ <;> rw [hp] at h <;> cases h
                 · exact absurd (hz.symm.trans hsyn) Bool.false_ne_true
 
-#print axioms synced_syn_ne_process
-#print axioms actionOk_synRecv_syn_ne_process
+#print axioms synced_syn_process
+#print axioms actionOk_synRecv_syn_process
 
 end TcpLayerTopHandshakeSynRecvSynCheck

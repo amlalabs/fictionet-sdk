@@ -124,7 +124,7 @@ private theorem arrive_ack_with_go_storage (x d : conn.Conn B E) (seg : arrive.S
   | @accept ack opened _ lift _ _ opening accept =>
     have openedStorage : ackReceiveStorage full opened = ackReceiveStorage full x := by
       cases opening with
-      | ackOfSyn _ run => exact ack_of_syn_ack_storage iR iM eR eM full _ _ _ _ _ run
+      | ackOfSyn _ _ run => exact ack_of_syn_ack_storage iR iM eR eM full _ _ _ _ _ run
       | kept _ => rfl
     exact (accept_ack_go_storage iR iM eR eM full _ _ seg sack len ack accept (fun hf => by
       have hm : opened.incarnation.send.max = x.incarnation.send.max :=

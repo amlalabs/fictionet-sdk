@@ -70,6 +70,8 @@ mod mapped_source;
 mod min_send_mss;
 mod no_hangs;
 mod old_ack_sack_ends_round;
+mod old_syn_segments;
+mod old_syn_with_text;
 mod open_states_every_arrival;
 mod override_timeout;
 mod owed_ack_data_checks;

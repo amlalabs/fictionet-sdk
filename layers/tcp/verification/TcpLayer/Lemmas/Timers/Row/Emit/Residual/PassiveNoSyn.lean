@@ -250,6 +250,25 @@ private theorem openSide {net : Network} {cfg : LocalConfig} {a : Agreed} {reope
           exact ⟨(old.peer y peer fresh).1, anyOld (old.peer y peer fresh).2⟩
         · rw [peers] at none_; rw [syns] at member; exact old.before none_ s member
 
+/-- A live log whose first processed SYN of the peer answered a passive open has sent no initial
+<SYN> of its own. -/
+theorem passive_noInitialSyn {net : Network} {cfg : LocalConfig} {a : Agreed} {reopened : Bool}
+    {tr : List (Entry M)} (events : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe)
+    (calls : UserCallsStateOk a tr reopened) (opens : SynRequiresOpenOk a tr reopened)
+    (shape : ShapeOk tr) (live : ended (proj tr) = false)
+    (known : (peerSyn (proj tr)).isSome = true) (fresh : reopenedLog (proj tr) = false)
+    (passive : passiveOpen (proj tr) = true) :
+    ∀ s ∈ ourSyns (proj tr), s.isInitialSyn = false := by
+  obtain ⟨y, found⟩ := Option.isSome_iff_exists.mp known
+  have side := openSide tr events calls opens shape live
+  have notActive : y.d.activeOpen = false := by simpa [passiveOpen, found] using passive
+  have notReopened : y.d.reopen = false := by simpa [reopenedLog, found] using fresh
+  intro s member
+  cases initial : s.isInitialSyn
+  · rfl
+  · have active := (side.peer y found notReopened).1.trans (side.own s member initial)
+    rw [notActive] at active; cases active
+
 /-- Before a <SYN,ACK> went out, the peer's SYN is not answered as a retry. -/
 theorem passive_noRetry {net : Network} {cfg : LocalConfig} {a : Agreed} {reopened : Bool}
     (tr : List (Entry M)) (events : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe)
@@ -289,8 +308,8 @@ theorem passive_noRetry {net : Network} {cfg : LocalConfig} {a : Agreed} {reopen
         intro retry
         have parts := retry
         simp only [passiveSynRetry, Bool.and_eq_true, Bool.not_eq_true'] at parts
-        have relists := parts.1.1.1.1.1.1.1.1.1.1
-        have fresh := parts.1.1.1.1.1.1.1.1.1.2
+        have relists := parts.1.1.1.1.1.1
+        have fresh := parts.1.1.1.1.1.2
         unfold relistens at relists
         simp only [Bool.and_eq_true, beq_iff_eq] at relists
         obtain ⟨⟨received, passive⟩, -⟩ := relists

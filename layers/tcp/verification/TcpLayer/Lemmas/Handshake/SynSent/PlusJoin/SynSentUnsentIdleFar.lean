@@ -623,7 +623,7 @@ theorem crossing_ecn_sync_unsent {Bf Rn : Type}
   have he0 : eceOn inc.proto = false := by
     cases hh : eceOn inc.proto
     · rfl
-    · have := o4.mp hh; rw [hece] at this; cases this
+    · have := (o4 (.inr hst)).mp hh; rw [hece] at this; cases this
   have he1 : eceOn (inc.proto ++ [.received x]) = false := by
     unfold eceOn at he0 ⊢
     rw [TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx, List.foldl_append, he0]
@@ -660,7 +660,7 @@ theorem crossing_ecn_sync_unsent {Bf Rn : Type}
       unfold Segment.isNonEcnSetup at h2
       rw [hsyn] at h2; simpa using h2
     exact hon t ht hte hxe
-  · simp only [he1, hece', hece]
+  · intro _; simp only [he1, hece', hece]
   · rw [hcwr] at hp'; rw [hcwr']; exact o5 hp'
   · rw [hect] at he; rw [hcwr]; rw [hcwr'] at hco; exact o6 hco he
   · rw [huna, TcpLayerTier1.eceDataEnd_congr hfin hmx, hru] at hr; rw [hred]; exact o7 hr

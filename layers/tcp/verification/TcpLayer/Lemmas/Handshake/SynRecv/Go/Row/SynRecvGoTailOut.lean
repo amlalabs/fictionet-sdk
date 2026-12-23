@@ -221,9 +221,10 @@ theorem synRecv_go_ack_row {M B E Rw Ow : Type}
 
 open TcpLayerTopCloseArriveFinTake (FinTailKeep) in
 /-- **The receive tail of the processed SYN-RECEIVED row, with or without
-<FIN>** (`TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape` without FIN,
-`open_tail_shape_fin` and `fin_tail_row` with it): the steps before the text
-stage, the text stage from `c5` to `c6` keeping `FinTailKeep` and the receive
+<FIN>** (`TcpLayerTopHandshakeSynRecvGoTail.past_tail` without FIN,
+`past_tail_fin` and `fin_tail_row` with it): the steps before the text
+stage (`p` before an old SYN,ACK settles ECN), the text stage of the segment past its SYN
+(`TcpLayerOldSyn.textSeg`) from `c5` to `c6` keeping `FinTailKeep` and the receive
 ring's size, the state kept with no peer FIN taken, or, on a FIN taken in
 order, CLOSE-WAIT from ESTABLISHED and CLOSING from FIN-WAIT-1 (our FIN not
 sent, `ownFin`), and the final `owes` step. -/
@@ -244,7 +245,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (ownFin : seg.header.flags.fin = true → c.send.fin = .None ∨ c.send.fin = .Queued)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
@@ -257,7 +258,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
     reply = .None ∧
-    ∃ (c3 c4 c5 c6 : conn.Conn B E),
+    ∃ (c3 c4 p c5 c6 : conn.Conn B E),
       alive.Conn.heard mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c2 c2.now = ok c3 ∧
@@ -271,9 +272,12 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
           { c4 with incarnation.ecn := { TcpLayerTopDataGeneralGo.tailEcn c4 sg with ece_owed := true } } =
-            ok c5) ∧
+            ok p) ∧
       ((rxInWin c seg = true → ce = true → c4.agreed.ecn = .Off) →
-        c5 = { c4 with incarnation.ecn := TcpLayerTopDataGeneralGo.tailEcn c4 sg }) ∧
+        p = { c4 with incarnation.ecn := TcpLayerTopDataGeneralGo.tailEcn c4 sg }) ∧
+      TcpEffect.GoSynAckEcn mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst p sg (Flags.ofNat sg.flags.val).syn c5 ∧
       c5.state = c2.state ∧ c5.recv = c.recv ∧ c5.recv_buffer = c.recv_buffer ∧
       c5.early = c.early ∧ c5.recv_cold.early_fin = c.recv_cold.early_fin ∧
       FinTailKeep c5 c6 ∧
@@ -285,7 +289,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
             (c5.state = .FinWait1 ∧ c6.state = .Closing)) ∧ c6.recv.fin = true)) ∧
       arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 (TcpLayerOldSyn.textSeg sg) bytes = ok c6 ∧
       (c5.recv.next.val ≤ c6.recv.next.val ∧
         c5.recv.edge.val - c6.recv.next.val ≤
           ((bufLaw laws).view c5.recv_buffer.storage).length - c6.recv_buffer.len.val ∧
@@ -325,16 +329,16 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
         rcases ownFin hfin with e | e
         · exact n e
         · exact q e
-    obtain ⟨hreply, c3, c4, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
+    obtain ⟨hreply, c3, c4, p, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, h5st, h5recv, h5buf, h5early, h5fin,
       -, run6, run0, post0, -, hcase, hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin 
+      TcpLayerTopHandshakeSynRecvGoTail.past_tail_fin
         (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
         (bufLaw laws) (runsLaw laws)
-        hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
+        hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst past hack
         hfin hverd hrfin hnoKept hbytes hgo hrun h2st h2recv h2cms
     obtain ⟨hc5s, -⟩ :=
-      TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-        (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+      TcpLayerOldSyn.entered_shape (c2 := c2)
+        (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
     have h5send : c5.send = c2.send := by rw [hc5s]
     have hstate5 : (c5.state = .Established ∨ c5.state = .FinWait1) ∧
         (c5.send.fin = .None ∨ c5.send.fin = .Queued) := by
@@ -350,18 +354,18 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       exact hnoKept
     have ackT := TcpLayerTopHandshakeSynRecvGoTail.fin_tail_ack (bufLaw laws) (runsLaw laws)
       hstate5 noKept5 run0 post0 hcase edge5 (by rw [h5recv, h5buf]; exact hroom)
-    refine ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin, keep,
+    refine ⟨hreply, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, h5st, h5recv, h5buf, h5early, h5fin, keep,
       by rw [hlen6, h5buf], ?_, run6, ackT, hfinal⟩
     rcases hst6 with ⟨e, f⟩ | ⟨h, f⟩
     · exact Or.inl ⟨e, by rw [f, h5recv]; exact hrfin⟩
     · exact Or.inr ⟨hfin, h, f⟩
-  · obtain ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
+  · obtain ⟨hreply, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, h5st, h5recv, h5buf, h5early, h5fin,
       hc6, post, hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape 
+      TcpLayerTopHandshakeSynRecvGoTail.past_tail
         (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
         (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-        edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2st h2recv
+        edge hnot hseg hrst past hack hfin hverd hrfin hnoKept hbytes hgo hrun h2st h2recv
     have kp := TcpLayerTopCloseArriveFinTake.finTakeKeep_of_post _ _ _ _ (bufLaw laws)
       (runsLaw laws) post
     have post' := post
@@ -395,8 +399,8 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       rw [h5st]; exact h2st
     have h6open : c6.state ≠ .Closed := by
       rw [e6.1]; rcases h5open with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-    have hfinF : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = false := by
-      rw [← hseg.flags]; exact hfin
+    have hfinF : (TcpProtoSpec.Flags.ofNat (TcpLayerOldSyn.textSeg sg).flags.val).fin = false := by
+      rw [TcpLayerOldSyn.textSeg_flags, ← hseg.flags]; exact hfin
     have arm := fun (hU : c5.timers.ack ≠ seq.FAR → 0 < c5.recv.unacknowledged.val) =>
       TcpLayerTopDataGeneralGo.arrive_text_arm_open
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -406,7 +410,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       h5open noKept5 hfinF hc6 h6open
-    refine ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin, keep,
+    refine ⟨hreply, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, h5st, h5recv, h5buf, h5early, h5fin, keep,
       by rw [hlen6, h5buf], Or.inl ⟨e6.1, by rw [e6.2.1, h5recv]; exact hrfin⟩, hc6,
       ⟨hn6, room6, unack, fun hU => (arm hU).2.2.2.2.1, fun hU => ⟨(arm hU).2.2.1, ?_⟩⟩, hfinal⟩
     by_cases ho : c6.ack_owed = true

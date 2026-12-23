@@ -286,12 +286,8 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
   have a_has := inRangeFacts.has_rx_ack_window
   have a_last := inRangeFacts.last_rx_ack_window
   obtain ⟨hw1, hw2, -, -⟩ := hwinp hrangeInside
-  have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
-  have hp : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) env.send_shift
-  have hprod : sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 1073725440 :=
-    calc sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 65535 * 2 ^ 14 :=
-          Nat.mul_le_mul (by omega) hp
-      _ = 1073725440 := by norm_num
+  have hprod : TcpEffect.offeredWindow c.agreed.send_shift sg ≤ 1073725440 :=
+    (TcpEffect.offeredWindow_le sg env.send_shift).trans (by decide)
   have hwin_le : c'.send.window.val ≤ 1073741824 := by
     rw [htk.send]
     by_cases hle : c.send.una.val ≤ ack.val

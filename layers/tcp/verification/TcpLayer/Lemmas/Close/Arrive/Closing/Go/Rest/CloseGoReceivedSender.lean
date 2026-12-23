@@ -611,12 +611,8 @@ theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
   have e_ends : c'.ends = c2.ends := by rw [hshape]
   have e_sum : c'.tx_base_sum = c2.tx_base_sum := by rw [hshape]
   have e_len : c'.tx_max_len = c2.tx_max_len := by rw [hshape]
-  have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
-  have hp : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) env.send_shift
-  have hprod : sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 1073725440 :=
-    calc sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 65535 * 2 ^ 14 :=
-          Nat.mul_le_mul (by omega) hp
-      _ = 1073725440 := by norm_num
+  have hprod : TcpEffect.offeredWindow c.agreed.send_shift sg ≤ 1073725440 :=
+    (TcpEffect.offeredWindow_le sg env.send_shift).trans (by decide)
   refine ⟨by rw [e_sb]; exact a_ring, by rw [e_sb, a_slen]; exact w_sc,
     by rw [e_sk, a_klen]; exact w_kc, by rw [e_ad, a_ad]; exact w_ad,
     by rw [e_ch, e_set, a_ch, a_settings]; exact w_ch, ?_, ?_,
@@ -701,12 +697,8 @@ theorem close_go_window {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hw1, hw2, -, -⟩ := hwinp hrangeInside
   have hsend : c'.send = c2.send := by rw [hshape]
   rw [hsend]
-  have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
-  have hp : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) env.send_shift
-  have hprod : sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 1073741824 :=
-    calc sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 65535 * 2 ^ 14 :=
-          Nat.mul_le_mul (by omega) hp
-      _ ≤ 1073741824 := by norm_num
+  have hprod : TcpEffect.offeredWindow c.agreed.send_shift sg ≤ 1073741824 :=
+    (TcpEffect.offeredWindow_le sg env.send_shift).trans (by decide)
   by_cases hle : c.send.una.val ≤ ack.val
   · obtain ⟨pos, -, hT, hF⟩ := hw1 hle
     by_cases hs : c.send.una = c.send.iss ∧ c.send.una.val < ack.val

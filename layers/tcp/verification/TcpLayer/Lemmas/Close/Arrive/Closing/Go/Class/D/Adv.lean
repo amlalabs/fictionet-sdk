@@ -174,7 +174,7 @@ theorem adv_lastAck_ofa (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     TcpLayerTopDataProcRfc.receive_snoc_process_after_fin inc.agreed inc.proto X rs H.env.rcv
       (hrfd.trans hrfin) (hpf.trans hrfin) (by rw [hq0]; rfl)
   obtain ⟨hfa1, hla1, -, -⟩ :=
-    TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto X H.syn hpf'
+    TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto X hpf'
   obtain ⟨-, -, la0, -⟩ := H.match0.state_sync hft
   rw [hla1, la0] at hla
   have hLA : c.state = .LastAck := by

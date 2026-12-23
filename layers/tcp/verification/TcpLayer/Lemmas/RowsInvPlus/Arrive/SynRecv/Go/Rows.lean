@@ -133,7 +133,8 @@ def GoRowRecovery (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -153,8 +154,8 @@ def GoRowRecovery (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
       ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed })
       cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
-      (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .process ceHon q samp) segIn.ip rest inc' urg →
+      (TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes
+        (arrOf srcA dstA segIn seg).arrival ceHon q samp) segIn.ip rest inc' urg →
     TcpLayerTopRowRecovery.RowRecovery c' inc'
 
 /-- The premises of `GoRowRecords`, concluding the row reads. -/
@@ -224,7 +225,8 @@ def GoRowReads (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : 
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -244,8 +246,8 @@ def GoRowReads (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : 
       ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed })
       cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
-      (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .process ceHon q samp) segIn.ip rest inc' urg →
+      (TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes
+        (arrOf srcA dstA segIn seg).arrival ceHon q samp) segIn.ip rest inc' urg →
     TcpLayerTopRowReads.RowReads deviceMtu c' inc'
 
 /-- A record in the SYN-RECEIVED phase has processed the peer's SYN. -/

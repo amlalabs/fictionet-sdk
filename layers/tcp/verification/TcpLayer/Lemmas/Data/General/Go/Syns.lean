@@ -96,18 +96,17 @@ theorem syns_append_quiet (p : List Event) :
     rw [← List.append_assoc]
     exact ⟨g1.trans h1, g2.trans h2, g3.trans h3⟩
 
-/-- The window-scale agreement of each side's SYNs, as `RowsInv.all_syns_ws`
+/-- The window-scale agreement of our SYNs, as `RowsInv.all_syns_ws`
 and `ProcOut.syns` state it. -/
 def SynsAgree (p : List Event) : Prop :=
   crossingSyns p = false →
-    (∀ s1 ∈ ourSyns p, ∀ s2 ∈ ourSyns p, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ peerSyns p, ∀ s2 ∈ peerSyns p, s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+    ∀ s1 ∈ ourSyns p, ∀ s2 ∈ ourSyns p, s1.wsValues.isEmpty = s2.wsValues.isEmpty
 
 theorem syns_agree_append_quiet (p q : List Event) (hq : ∀ e ∈ q, SynQuiet e)
     (h : SynsAgree p) : SynsAgree (p ++ q) := by
-  obtain ⟨h1, h2, h3⟩ := syns_append_quiet p q hq
+  obtain ⟨h1, _, h3⟩ := syns_append_quiet p q hq
   unfold SynsAgree at h ⊢
-  rw [h1, h2, h3]
+  rw [h1, h3]
   exact h
 
 end TcpLayerTopDataGeneralGoSyns

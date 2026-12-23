@@ -42,7 +42,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Connected
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch
 import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch.Proc
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Inputs
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Selected
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Unsent.Quiet
@@ -247,8 +247,7 @@ theorem connected_synRecv_crossing_plus_joined
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now rel pos (prepareTotalPlus now H)
   have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey deviceMtu) :=
-    TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of
-      TcpLayerTopHandshakeSynRecvDuePlus.synRecvGoStepSyn_discharge
+    TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep
   have hunsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by

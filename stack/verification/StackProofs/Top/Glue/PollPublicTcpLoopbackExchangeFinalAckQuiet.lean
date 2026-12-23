@@ -183,8 +183,8 @@ structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) (serverPort client
   ordinary : LoopbackFinalAckOrdinaryOutput row
 
 private theorem final_ack_open_keeps_output_fields
-    (before opened : LoopbackTcpRow) (seq32 : U32) (window : U16) (ack : U64)
-    (openCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut before seq32 window ack = ok opened) :
+    (before opened : LoopbackTcpRow) (seq32 : U32) (offered : U64) (ack : U64)
+    (openCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut before seq32 offered ack = ok opened) :
     opened.incarnation.resend = before.incarnation.resend ∧
     opened.incarnation.congestion = before.incarnation.congestion ∧
     opened.incarnation.ecn = before.incarnation.ecn ∧
@@ -198,8 +198,8 @@ private theorem final_ack_open_keeps_output_fields
     opened.orphaned = before.orphaned ∧
     opened.incarnation.last_keep_alive = before.incarnation.last_keep_alive ∧
     opened.incarnation.agreed = before.incarnation.agreed ∧ opened.reset = before.reset := by
-  cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before seq32 window ack opened).mp openCall with
-  | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
+  cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before seq32 offered ack opened).mp openCall with
+  | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
       obtain ⟨_, rfl⟩ := refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -218,9 +218,9 @@ theorem loopback_final_ack_server_quiet_with_timer_frame
     (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
     (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
       pre.srvNext64)
-    (opening advanced : LoopbackTcpRow) (window : U16) (unsent : U64)
+    (opening advanced : LoopbackTcpRow) {offered : U64} (window : U16) (unsent : U64)
     (openedCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut pre.serverAfter
-      pre.cliAck32 window pre.srvNext64 = ok opening)
+      pre.cliAck32 offered pre.srvNext64 = ok opening)
     (advanceCall : arrive.Conn.advance_una bRef bMut eRef eMut
       (loopbackServerAckAdvanceInput opening window) pre.srvNext64 none = ok advanced)
     (readback : LoopbackAckAdvanceReadback opening advanced pre.srvNext64)
@@ -348,9 +348,9 @@ theorem loopback_final_ack_server_quiet_from_fields
     (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
     (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
       pre.srvNext64)
-    (opening advanced : LoopbackTcpRow) (window : U16) (unsent : U64)
+    (opening advanced : LoopbackTcpRow) {offered : U64} (window : U16) (unsent : U64)
     (openedCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut pre.serverAfter
-      pre.cliAck32 window pre.srvNext64 = ok opening)
+      pre.cliAck32 offered pre.srvNext64 = ok opening)
     (advanceCall : arrive.Conn.advance_una bRef bMut eRef eMut
       (loopbackServerAckAdvanceInput opening window) pre.srvNext64 none = ok advanced)
     (readback : LoopbackAckAdvanceReadback opening advanced pre.srvNext64)
@@ -368,9 +368,9 @@ theorem loopback_final_ack_server_quiet
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
       p2.synAckTx.srvNext64)
-    (opening advanced : LoopbackTcpRow) (window : U16) (unsent : U64)
+    (opening advanced : LoopbackTcpRow) {offered : U64} (window : U16) (unsent : U64)
     (openedCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut p2.synAckTx.serverAfter
-      p2.synAckTx.cliAck32 window p2.synAckTx.srvNext64 = ok opening)
+      p2.synAckTx.cliAck32 offered p2.synAckTx.srvNext64 = ok opening)
     (advanceCall : arrive.Conn.advance_una bRef bMut eRef eMut
       (loopbackServerAckAdvanceInput opening window) p2.synAckTx.srvNext64 none = ok advanced)
     (readback : LoopbackAckAdvanceReadback opening advanced p2.synAckTx.srvNext64)

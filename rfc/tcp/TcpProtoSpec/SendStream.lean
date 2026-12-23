@@ -45,6 +45,8 @@ theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Even
     · exfalso; unfold ChallengeOk at h; rcases h with h | ⟨-, -, h⟩ <;> cases h
     · split at h
       · exfalso; split at h <;> cases h
+      split at h
+      · exfalso; split at h <;> cases h
       · split at h
         · exfalso; cases h
         · rename_i hnack

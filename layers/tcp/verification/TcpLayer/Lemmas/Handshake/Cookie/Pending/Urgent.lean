@@ -81,7 +81,7 @@ theorem seated_urgent_owed
       bits op.ackSeg sack sackLen
   obtain ⟨-, -, -, -, -, hrem⟩ :=
     TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_host st0 wf recv.hrfin recv.hnoKept op.ackSeg
-      hrst hsyn hack hverd hbytes hlift hadv hmax hlow hrun
+      hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack hverd hbytes hlift hadv hmax hlow hrun
   have hm := TcpLayerCookieFinal.seated_butKarn run op localPort
   have hst : (TcpEffect.cookieSynAckSent seatedRow sent eff).state = .SynReceived := st0
   have hft : HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent eff).state := by

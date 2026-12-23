@@ -178,7 +178,6 @@ theorem finish_tw_reset
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
       | _ => none), y = (x.seg.header.dstPort, x.seg.header.srcPort))
     (htw_lt : x.t < twAnchor inc.agreed inc.proto + 2 * mslMs)
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hnd : Lookup.discardsIngress x.arrival = false) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
@@ -613,14 +612,13 @@ theorem finish_tw_reset
       exact hRows.reopen_no_syn_data nm (hnames_sub nm hnm) inc0 hinc0 y0 m0 hcar
   have hall_ws' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
       crossingSyns inc0.proto = false →
-      (∀ s1 ∈ ourSyns inc0.proto, ∀ s2 ∈ ourSyns inc0.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns inc0.proto, ∀ s2 ∈ peerSyns inc0.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns inc0.proto, ∀ s2 ∈ ourSyns inc0.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     intro nm hnm inc0 hinc0 hnc
     by_cases hnn : nm = nmId
     · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hinc0
       rcases hinc0 with hpre | rfl
       · exact hRows.all_syns_ws nmId hrmi.in_names inc0 (by rw [hcs_eq]; exact List.mem_append_left _ hpre) hnc
-      · rw [hinc2_proto, ourSyns_snoc_received_tw, (peerSyns_snoc_tw_settled (Or.inr hnp_rst) hsettled).1]
+      · rw [hinc2_proto, ourSyns_snoc_received_tw]
         rw [hinc2_proto, crossingSyns_snoc_tw (Or.inr hnp_rst)] at hnc
         exact hRows.all_syns_ws nmId hrmi.in_names inc hinc_mem hnc
     · rw [hcs'_ne nm hnn] at hinc0

@@ -131,7 +131,6 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       c2.congestion.ssthresh.val ≤ x.congestion.ssthresh.val := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨⟨s0, b0⟩, hsb, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -518,7 +517,6 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
       c2.congestion = x.congestion ∧ c2.ecn = x.ecn := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨⟨s0, b0⟩, hsb, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo

@@ -54,6 +54,10 @@ theorem probe_sync :
   refine ⟨?_, fun h => by cases h⟩
   simp [isEffProbe, sh.s_data]
 
+omit sh in
+theorem awaited_quiet (ect : s.ect = false) : AwaitedQuiet c inc :=
+  awaitedQuiet_of_not_awaited f.crossing (by rw [proto]; exact ectEver_rs ect)
+
 omit f in
 theorem crossing_taken : CrossingTaken c inc :=
   crossingTaken_of_no_initialSyn (by rw [proto]; exact initialSyns_rs sh)

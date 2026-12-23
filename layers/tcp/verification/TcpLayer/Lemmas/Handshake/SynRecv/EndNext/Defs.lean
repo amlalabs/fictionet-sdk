@@ -119,12 +119,9 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     (entries (endInc inc x m).log) inc.start.isReopened
       (inc.own.any Ev.isRebuilt)
   inc1_syns_ws : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
-    (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
+    ∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
       ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
-      ∀ s2 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty
   -- The next log.
   d_own : d.own = []
   d_pair : d.pair = inc.pair
@@ -136,10 +133,8 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     d.carried.getLast? = some (.entry (.received y m0))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
   d_syns_ws : TcpProtoSpec.crossingSyns d.proto = false →
-    (∀ s1 ∈ TcpProtoSpec.ourSyns d.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns d.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ TcpProtoSpec.peerSyns d.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns d.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+    ∀ s1 ∈ TcpProtoSpec.ourSyns d.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns d.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty
   start_clean : TcpProtoSpec.nextStart (endInc inc x m).toConn = .listen →
     TcpProtoSpec.proj (TcpProtoSpec.entries
       (TcpProtoSpec.startPrefix (endInc inc x m).agreed (endInc inc x m).log)) = []

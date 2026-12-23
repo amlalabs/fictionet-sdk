@@ -4,6 +4,7 @@ import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
 import TcpSegment
+import TcpLayer.Lemmas.Data.Rfc.HandshakeKept
 import TcpProtoSpec.SendStream
 import TcpProtoSpec.Cubic
 import AddressOctets
@@ -347,10 +348,16 @@ theorem open_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     by_contra hr
     have dropped := (hout (fun h => hr h.high)).1
     cases dropped
-  exact rtt_inputs_core config.receive_bytes key net hmatch0 four env.iss_lo env.iss_le_una
-    env.una_le_max env.max_lim env.flight_le env.ts_now hseg hsyn hrst hack
+  have core := rtt_inputs_core config.receive_bytes key net hmatch0 four env.iss_lo env.iss_le_una
+    env.una_le_max env.max_lim env.flight_le env.ts_now hseg
+    (fun x same _ => (HandshakeKept.of_no_syn (by
+      rw [show x.seg = arv.segment from congrArg (·.segment) same]; exact hsyn)).stamps) hrst hack
     (ts_offset_of_pair hRows hslot four (hmatch0.pair_eq four) hnet hdst hsrc)
     hlift inRange htv
+  exact ⟨fun bytes ceHon queued =>
+      (core (openRx c c.now.val bytes arv .process ceHon queued _) rfl rfl rfl rfl).1,
+    fun bytes ceHon queued =>
+      (core (openRx c c.now.val bytes arv .process ceHon queued _) rfl rfl rfl rfl).2⟩
 
 #print axioms open_rtt_inputs
 
@@ -369,7 +376,9 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws)
       ({ row with now := eff } : conn.Conn Bf Rn) inc.agreed inc.proto rs)
     (hseg : SegRel sg arv.segment)
-    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hrst : arv.segment.header.flags.rst = false)
+    (kept : ∀ x : Rx, x.arrival = arv → x.d.action = .process →
+      tsOkNow inc.agreed (inc.proto ++ [.received x]) = tsOkNow inc.agreed inc.proto)
     (hack : arv.segment.header.flags.ack = true)
     (hnet : network inc.pair = some net)
     (hdst : arv.segment.header.dstPort = inc.pair.localSocket.port)
@@ -380,18 +389,15 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst ({ row with now := eff } : conn.Conn Bf Rn) = ok tv) :
     let c : conn.Conn Bf Rn := { row with now := eff }
-    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) sample,
-      sampOf c sg.stamps ack tv = some sample →
-      tsOkNow inc.agreed inc.proto = true ∧
-      acksNew inc.agreed inc.proto
-        (openRx c eff.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) = true ∧
-      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
-          arv.segment.header.dstPort arv.segment.header.srcPort eff.val - v.2) ∧
-    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) r,
-      rttOf c sg.stamps ack tv = some r →
-      ReceiveRttWitness inc.agreed (entries inc.log)
-        (openRx c eff.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) r) := by
+    ∀ x : Rx, x.arrival = arv → x.d.action = .process → x.t = eff.val →
+      x.d.rttSampleTicks = sampOf c sg.stamps ack tv →
+      (∀ sample, sampOf c sg.stamps ack tv = some sample →
+        tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
+        ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+          sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
+            arv.segment.header.dstPort arv.segment.header.srcPort eff.val - v.2) ∧
+      (∀ r, rttOf c sg.stamps ack tv = some r →
+        ReceiveRttWitness inc.agreed (entries inc.log) x r) := by
   intro c
   have fourRow : HasFourTuple row.state := by
     have h : row.state = .SynReceived := env.state
@@ -402,7 +408,7 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     ts_offset_of_pair (c := row) hRows hslot fourRow (hm1.pair_eq four) hnet hdst hsrc
   exact rtt_inputs_core config.receive_bytes key net hm1 four env.send_cycle env.send_iss_una
     (Nat.le_trans env.send_una_nxt env.send_nxt_max) env.send_max_lim env.send_span env.ts_now
-    hseg hsyn hrst hack offset hlift (fun _ => hle) htv
+    hseg kept hrst hack offset hlift (fun _ => hle) htv
 
 #print axioms synRecv_rtt_inputs
 

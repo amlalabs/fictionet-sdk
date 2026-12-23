@@ -331,10 +331,8 @@ structure ChangedRows (mem : memory.Memory M Bf Rn Rw Ow)
   listen_start_clean : TcpProtoSpec.nextStart inc2.toConn = .listen →
     TcpProtoSpec.proj (TcpProtoSpec.entries (TcpProtoSpec.startPrefix inc2.agreed inc2.log)) = []
   all_syns_ws : TcpProtoSpec.crossingSyns inc2.proto = false →
-    (∀ s1 ∈ TcpProtoSpec.ourSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc2.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ TcpProtoSpec.peerSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc2.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+    ∀ s1 ∈ TcpProtoSpec.ourSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc2.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty
   slot_wf : RowSlotWf deviceMtu laws config (cs' (slotRecordId at_ row')).getLast? l'
     (slotRecordId at_ row') row'
   closed_inc_ended : ¬ ActiveRowOwns deviceMtu mem laws s' l' (slotRecordId at_ row') inc2 →
@@ -644,10 +642,8 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row)
       { row with now := n', owes := ow } inc2)
     (hsyns : TcpProtoSpec.crossingSyns inc2.proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc2.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc2.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty)) :
+      ∀ s1 ∈ TcpProtoSpec.ourSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc2.proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty) :
     ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 := by
   have hwf := hRows.slot_wf at_ row H.slot
   refine

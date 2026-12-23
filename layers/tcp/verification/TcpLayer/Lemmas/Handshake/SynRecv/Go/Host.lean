@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.Log
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -241,10 +242,10 @@ theorem synRecv_ack_go {M B E Rw Ow : Type}
 
 /-- **The host fields of the processed SYN-RECEIVED row past the ACK check**, for
 any segment the first check lets through (`GoVerdict`: acceptable, or the
-zero-window allowance) without <RST> or <SYN>, with <ACK> past SND.UNA, with
+zero-window allowance) without <RST>, without <SYN> or an old SYN, with <ACK> past SND.UNA, with
 or without <FIN> (RFC 9293 section 3.10.7.4): the ACK stage keeps them
 (`synRecv_ack_go`); the steps up to the text stage keep them
-(`TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text`); the text stage keeps
+(`TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text_passed`); the text stage keeps
 them and leaves a synchronized state
 (`TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host`), since it keeps RCV.NXT
 at most the receive edge, below `seq.LIMIT`
@@ -261,7 +262,7 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -299,38 +300,11 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
   -- The flags as the run reads them.
   have hfl : seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
-  have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  -- The checks before the SYN check passed (`GoVerdict`).
-  have hv : rxVerd c seg = .accept ∨ rxVerd c seg = .outsideWindow := by
-    rcases hverd with h0 | h0
-    · exact Or.inl h0
-    · exact Or.inr h0.1
-  have hrej : rxPawsRej c seg = false := by
-    cases h0 : rxPawsRej c seg
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
-  have hp' : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg = false := by
-    rw [pawsRejects_eq c hseg]; exact hrej
-  have hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg := by
-    refine ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
-    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
-    rw [hW] at hW'
-    obtain rfl := TcpLayerArrive.ok_inj hW'
-    rcases hverd with h0 | ⟨-, hw0, hseq⟩
-    · have hin : rxInWin c seg = true := by
-        cases h1 : rxInWin c seg
-        · simp [rxVerd, hrej, h1] at h0
-        · rfl
-      left
-      rw [acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc]
-      exact hin
-    · right
-      exact (zeroWindowAllow_iff c hseg hlo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
+  -- The first four checks passed (`GoVerdict`; a SYN is an old one).
+  have passed := TcpLayerTopHandshakeSynRecvGoTail.go_past (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
+    (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) hseg past hverd hlo recvLimit hwnd
   -- The ACK stage.
   obtain ⟨c2, hgo, host2, sound2, state2, recv2, cold2, rep2⟩ :=
     synRecv_ack_go state wf sack sack_len hlift advancing ackMax ackLow
@@ -348,10 +322,10 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     c c2 sg sack sack_len hgo
   -- The rest of the run: the steps up to the text stage, the text stage, the final row.
   obtain ⟨step', c2', ackRun', -, tail⟩ :=
-    TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text
+    TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text_passed
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c sg bytes sack sack_len ce reply c' c hrun hr' hunsent hpass ⟨hsyn', rfl⟩ hack'
+      c sg bytes sack sack_len ce reply c' hrun hr' hunsent passed hack'
   rw [hgo] at ackRun'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun')
   obtain ⟨-, -, input, output, textRun, -, -, -, entered, finalState, -, finalRecv, -, -,
@@ -453,7 +427,7 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -491,12 +465,12 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
   -- The ACK stage, then the receive tail.
   obtain ⟨c2, hgo, -, sound2, state2, recv2, cold2, -⟩ :=
     synRecv_ack_go state wf sack sack_len hlift advancing ackMax ackLow
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
+  obtain ⟨-, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, h5st, h5recv, h5buf, h5early, h5fin,
     hc6, postF, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any 
+    TcpLayerTopHandshakeSynRecvGoTail.past_tail_any
         (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
         (bufLaw laws) (runsLaw laws)
-      hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack hverd hrfin
+      hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst past hack hverd hrfin
       hbytes hgo hrun state2 recv2 (fun _ => sound2)
   have hc' : c' = { c6 with
       incarnation.ack_owed := c'.incarnation.ack_owed
@@ -518,8 +492,8 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
   rw [hmin] at hrunsE
   -- The text stage's input `c5`: its cold mask sound, its receive clauses the row's.
   obtain ⟨-, hcold5, -, -, -, -, -, -, h5sound, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-      (by rw [recv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+    TcpLayerOldSyn.entered_shape (c2 := c2)
+      (by rw [recv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
   have hcms5 : ColdMaskSound c5 := h5sound sound2
   have hu5 : c5.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled := by rw [hcold5, cold2]
   have hcons5 : c5.recv_cold.consumed = c.recv_cold.consumed := by rw [hcold5, cold2]
@@ -542,16 +516,31 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
   have hnot5 : ¬ inBoard (boardOf ((runsLaw laws).view c5.early.rows) c5.early.len)
       c5.recv.next.val := by
     rw [h5early, h5recv]; exact hnot
-  have hseg' : TcpLayerTopDataGeneralRxBridge.SegRel sg x.seg := by rw [hxseg]; exact hseg
-  have hsyn' : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
+  -- The text stage reads the segment past its SYN, and the log says the same of it.
+  have hsegx : TcpLayerTopDataGeneralRxBridge.SegRel sg x.seg := by rw [hxseg]; exact hseg
+  have hseg' : TcpLayerTopDataGeneralRxBridge.SegRel (TcpLayerOldSyn.textSeg sg)
+      (TcpLayerOldSyn.textRx x).seg := TcpLayerOldSyn.textSeg_rel hsegx
+  have hsyn' : (TcpLayerOldSyn.textRx x).seg.header.flags.syn = false :=
+    TcpLayerOldSyn.textSegment_syn x.seg
+  have oldRx : TcpLayerOldSyn.OldRx inc.agreed inc.proto x := by
+    obtain ⟨rs, received, -⟩ := hrcv5
+    exact .of_past (by rw [hxseg]; exact past) hsegx hnxt hpeer (by rw [received]; rfl)
+  have hest1' : established inc.agreed
+      (inc.proto ++ [.received (TcpLayerOldSyn.textRx x)]) = true :=
+    (TcpLayerOldSyn.established_text hpeer).trans hest1
+  have hbytes' : (TcpLayerOldSyn.textSeg sg).at.val + (TcpLayerOldSyn.textSeg sg).text.val ≤
+      bytes.length := by
+    rw [TcpLayerOldSyn.textSeg_at, TcpLayerOldSyn.textSeg_text]; exact hbytes
+  apply TcpLayerOldSyn.receiveQueueOk_text oldRx
   cases hF : seg.header.flags.fin with
   | false =>
-    have hF' : x.seg.header.flags.fin = false := by rw [hxseg]; exact hF
+    have hF' : (TcpLayerOldSyn.textRx x).seg.header.flags.fin = false := by
+      rw [TcpLayerOldSyn.textRx_seg, TcpLayerOldSyn.textSegment_fin, hxseg]; exact hF
     rcases hverd with h0 | ⟨h0, hw0, -⟩
     · exact TcpLayerTopDataGeneralGoTextFin.text_open_queue (bufLaw laws) (runsLaw laws)
-        (c := c5) (c' := c6) (x := x) hst5 hfin5 hseg' hbytes hsyn' hF'
+        (c := c5) (c' := c6) (x := TcpLayerOldSyn.textRx x) hst5 hfin5 hseg' hbytes' hsyn' hF'
         (hacc.trans h0) hact (by rw [h5recv]; exact hnxt) (by rw [h5recv]; exact hrwnd) hq6
-        hpeer hest1 hring5 hruns5 hroom5 (by rw [h5recv]; exact hlo)
+        hpeer hest1' hring5 hruns5 hroom5 (by rw [h5recv]; exact hlo)
         (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact hwnd) (by rw [h5recv]; exact edge)
         hnot5 hrcv5 hearly5 noKept5 hc6
     · -- Let through by the zero-window allowance: nothing taken, nothing held.
@@ -559,16 +548,16 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
         rw [h5recv]; unfold rxRcvWnd at hw0; omega
       have hbuf5 : TcpLayerTopDataGeneralGoTextSpec.RecvBufAt (bufLaw laws) c5 inc.agreed inc.proto
           (receivedStream (entries inc.log)).length := hcg.2.1.mpr (hm.recv_buf_bytes hft hnss)
-      have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
-        TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
-          (by rw [← hseg.flags]; exact hsyn)
-      have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-        TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-          (by rw [← hseg.flags]; exact hF)
+      have hsyn0 : ((TcpLayerOldSyn.textSeg sg).flags &&& arrive.SYN) = 0#u8 :=
+        TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn _)
+          (by rw [← hseg'.flags]; exact hsyn')
+      have hfin0 : ((TcpLayerOldSyn.textSeg sg).flags &&& arrive.FIN) = 0#u8 :=
+        TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin _)
+          (by rw [← hseg'.flags]; exact hF')
       obtain ⟨c0, hrun0, -, hnk0, -⟩ :=
         TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame (bufLaw laws)
-          (runsLaw laws) c5 sg bytes hst5 hfin5 hsyn0 hfin0 hring5 hruns5 hroom5
-          (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact edge) hnot5 hbytes noKept5
+          (runsLaw laws) c5 (TcpLayerOldSyn.textSeg sg) bytes hst5 hfin5 hsyn0 hfin0 hring5 hruns5 hroom5
+          (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact edge) hnot5 hbytes' noKept5
       have e0 : c0 = c6 := TcpLayerArrive.ok_inj (hrun0.symm.trans hc6)
       have hk6 : keptPeerFin c6 = none := by
         rw [← e0]; exact (keptPeerFin_none_iff _).2 (fun ⟨_, lo, hi⟩ => hnk0 ⟨lo, hi⟩)
@@ -576,23 +565,25 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
         rw [hq6, hk6]
         exact List.append_nil _
       exact (TcpLayerTopDataGeneralGoTextZero.text_open_zero_window (bufLaw laws) (runsLaw laws)
-        (postF hF hnoKept) hfin5 (by rw [hacc, h0]; intro h; cases h) (by rw [h5recv]; exact hnxt) hq'
+        (x := TcpLayerOldSyn.textRx x) (postF hF hnoKept) hfin5
+        (by change x.d.verdict ≠ _; rw [hacc, h0]; intro h; cases h) (by rw [h5recv]; exact hnxt) hq'
         hpeer hruns5 hz hrcv5 hbuf5).1
   | true =>
-    have hF' : x.seg.header.flags.fin = true := by rw [hxseg]; exact hF
+    have hF' : (TcpLayerOldSyn.textRx x).seg.header.flags.fin = true := by
+      rw [TcpLayerOldSyn.textRx_seg, TcpLayerOldSyn.textSegment_fin, hxseg]; exact hF
     rcases hverd with h0 | ⟨h0, hw0, -⟩
     · exact TcpLayerTopDataGeneralGoTextFin.text_fin_queue (bufLaw laws) (runsLaw laws)
-        (c := c5) (c' := c6) (x := x) hst5 hfin5 hseg' hbytes hsyn' hF'
+        (c := c5) (c' := c6) (x := TcpLayerOldSyn.textRx x) hst5 hfin5 hseg' hbytes' hsyn' hF'
         (hacc.trans h0) hact (by rw [h5recv]; exact hnxt) (by rw [h5recv]; exact hrwnd) hq6
-        hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest1)) hcms5 hring5 hruns5 hroom5 (by rw [h5recv]; exact hlo)
+        hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest1')) hcms5 hring5 hruns5 hroom5 (by rw [h5recv]; exact hlo)
         (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact hwnd) (by rw [h5recv]; exact edge)
         hnot5 hrcv5 hearly5 noKept5 hc6
     · -- Let through by the zero-window allowance.
       have hz : c5.recv.edge.val = c5.recv.next.val := by
         rw [h5recv]; unfold rxRcvWnd at hw0; omega
       exact TcpLayerTopDataGeneralGoTextFin.text_fin_zero_queue (bufLaw laws) (runsLaw laws)
-        (c := c5) (c' := c6) (x := x) hst5 hfin5 hseg' hbytes hsyn' hF'
-        (by rw [hacc, h0]; intro h; cases h) hq6 hz hcms5 hring5 hruns5 hroom5
+        (c := c5) (c' := c6) (x := TcpLayerOldSyn.textRx x) hst5 hfin5 hseg' hbytes' hsyn' hF'
+        (by change x.d.verdict ≠ _; rw [hacc, h0]; intro h; cases h) hq6 hz hcms5 hring5 hruns5 hroom5
         (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact edge) hnot5 hrcv5 noKept5 hc6
 
 #print axioms synRecv_go_queue

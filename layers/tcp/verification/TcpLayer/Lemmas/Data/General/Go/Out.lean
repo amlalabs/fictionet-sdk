@@ -182,10 +182,8 @@ structure ProcOut (mem : memory.Memory M Bf Rn Rw Ow)
   fixes it). -/
   agreed : (TcpProtoSpec.peerSyn inc.proto).isSome = true → inc'.agreed = inc.agreed
   syns : TcpProtoSpec.crossingSyns inc'.proto = false →
-    (∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ TcpProtoSpec.peerSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc'.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+    ∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty
   acks : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t →
     AckDeadlinesOkCalls (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest)
         (slotRecordId at_ row) inc'.agreed inc'.proto ∧

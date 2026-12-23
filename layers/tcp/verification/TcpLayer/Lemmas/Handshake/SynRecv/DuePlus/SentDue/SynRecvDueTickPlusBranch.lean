@@ -451,13 +451,10 @@ theorem synRecv_due_tick_plus_branch
           exact matched.not_ended
         have hallSynsAfter :
             TcpProtoSpec.crossingSyns afterInc.proto = false →
-              (∀ s1 ∈ TcpProtoSpec.ourSyns afterInc.proto,
+              ∀ s1 ∈ TcpProtoSpec.ourSyns afterInc.proto,
                 ∀ s2 ∈ TcpProtoSpec.ourSyns afterInc.proto,
-                  s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-              (∀ s1 ∈ TcpProtoSpec.peerSyns afterInc.proto,
-                ∀ s2 ∈ TcpProtoSpec.peerSyns afterInc.proto,
-                  s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
-          rw [hproto_cw, crossingSyns_cw, ourSyns_cw, peerSyns_cw]
+                  s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
+          rw [hproto_cw, crossingSyns_cw, ourSyns_cw]
           exact hRows.all_syns_ws nm hnamed inc hmember
         have framed : TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ evs) h ∧
             ∃ cs',

@@ -121,7 +121,8 @@ theorem arrive_replyRst_synRecv_step_rel
           TcpProtoSpec.tsIdleLimitMs < n'.val - row.recv_cold.ts_recent_at.val) ∧
         row.last_ack_sent.val ≤ row.recv.next.val ∧
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true)
+    (hece_sync' : row.agreed.ecn = .On ∨ row.state = .SynSent →
+      (eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true))
     -- The reset:
     (hmore_loc : more.localAddress = inc.pair.localSocket.address)
     (hipf : more.ttl = ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m]) ∧

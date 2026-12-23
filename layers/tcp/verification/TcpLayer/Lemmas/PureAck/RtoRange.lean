@@ -309,9 +309,9 @@ theorem fit_opened {x row1 : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ac
     Fit P row1 := by
   cases opened with
   | kept _ => exact h
-  | ackOfSyn _ run =>
+  | ackOfSyn _ _ run =>
     cases (TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mp run with
-    | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
+    | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
       exact fit_refresh bR bM eR eM (by exact h.of rfl rfl rfl) refresh
 
 /-- What the steps keep of the RTT state, from a well formed row. -/

@@ -11,6 +11,7 @@ import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Effect.Arrive.SynAckEcn
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.ArriveRfc
@@ -88,15 +89,15 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
     ⟨⟨unsent, len, _, wnd, acc, pos, _, _, _⟩, readRst, unsentRun, lenRun,
       paws_rejects_spec iR iM eR eM c seg, wndRun, accRun, posRun, TcpLayerHas.has_eq _ _,
       TcpLayerHas.has_eq _ _, TcpLayerHas.has_eq _ _⟩
+  obtain ⟨handled, retried, retry⟩ :=
+    TcpEffect.retry_passive_syn_total iR iM eR eM c seg r.lifted r.pawsHit r.unsent
+  cases handled
+  swap
+  · exact ⟨_, _, .passiveRetry checks retry⟩
+  have unchanged := TcpEffect.retry_passive_syn_declined iR iM eR eM retry
+  subst retried
   by_cases rejected : r.rejected c.incarnation.recv.next = true
-  · obtain ⟨handled, retried, retry⟩ :=
-      TcpEffect.retry_passive_syn_total iR iM eR eM c seg r.lifted r.pawsHit r.unsent
-    cases handled
-    swap
-    · exact ⟨_, _, .passiveRetry checks rejected retry⟩
-    have unchanged := TcpEffect.retry_passive_syn_declined iR iM eR eM retry
-    subst retried
-    let pl := r.pacedLength c.incarnation.state
+  · let pl := r.pacedLength c.incarnation.state
     have pacing := TcpEffect.invalid_ack_paced_eq iR iM eR eM c pl
     let row1 := TcpEffect.oowAckRow c pl
     have hrow1_frame := TcpEffect.oowAckRow_frame c pl
@@ -119,23 +120,23 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
         exact ⟨_, _, .unacceptable checks rejected retry pacing rfl (.outside hit synAck run)⟩
     · exact ⟨_, _, .unacceptable checks rejected retry pacing rfl (.paws hit)⟩
   have accepted : r.rejected c.incarnation.recv.next = false := Bool.eq_false_iff.mpr rejected
-  cases hsyn : r.syn
+  cases goesOn : r.synEnds c
   swap
   · obtain ⟨row, run⟩ := syn
-    exact ⟨_, _, .syn checks accepted hsyn run⟩
+    exact ⟨_, _, .syn checks accepted goesOn retry run⟩
   cases hack : r.ack
-  · exact ⟨_, _, .noAck checks accepted hsyn hack⟩
+  · exact ⟨_, _, .noAck checks accepted goesOn retry hack⟩
   cases hunsent : r.unsent
   swap
   · by_cases hz : seg.ack = 0#u32
-    · exact ⟨_, _, .beforeSynAck checks accepted hsyn hack hunsent
+    · exact ⟨_, _, .beforeSynAck checks accepted goesOn hack hunsent
         (TcpEffect.ack_before_syn_ack_zero_eq iR iM eR eM c hz)⟩
-    · exact ⟨_, _, .beforeSynAck checks accepted hsyn hack hunsent
+    · exact ⟨_, _, .beforeSynAck checks accepted goesOn hack hunsent
         (TcpEffect.ack_before_syn_ack_nonzero_eq iR iM eR eM c hz)⟩
   obtain ⟨step, ackRow, run, onGo⟩ := ack
   cases step with
-  | Drop => exact ⟨_, _, .stopped checks accepted hsyn hack hunsent run (fun go => by cases go)⟩
-  | Reset _ => exact ⟨_, _, .stopped checks accepted hsyn hack hunsent run (fun go => by cases go)⟩
+  | Drop => exact ⟨_, _, .stopped checks accepted goesOn hack hunsent run (fun go => by cases go)⟩
+  | Reset _ => exact ⟨_, _, .stopped checks accepted goesOn hack hunsent run (fun go => by cases go)⟩
   | Go =>
     obtain ⟨rxBound, initialSound, textTotal⟩ := onGo rfl
     obtain ⟨heard, heardRun, off, on⟩ := heard_spec iR iM eR eM ackRow ackRow.now
@@ -204,8 +205,26 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
             · exact cold_mask_clear_ece stampSound
             · exact stampSound
           · exact stampSound
+    -- The ECN setting of an old SYN,ACK.
+    obtain ⟨syn, readSyn⟩ : ∃ syn, arrive.has seg.flags arrive.SYN = ok syn :=
+      ⟨_, TcpLayerHas.has_eq _ _⟩
+    obtain ⟨entered, synAck, enterState, enterRecv, enterBuffer, enterEarly, enterFin,
+        enterSound⟩ :
+        ∃ entered, TcpEffect.GoSynAckEcn iR iM eR eM edit seg syn entered ∧
+          entered.incarnation.state = ackRow.incarnation.state ∧
+          entered.incarnation.recv = ackRow.incarnation.recv ∧
+          entered.recv_buffer = ackRow.recv_buffer ∧ entered.early = ackRow.early ∧
+          entered.incarnation.recv_cold.early_fin = ackRow.incarnation.recv_cold.early_fin ∧
+          ColdMaskSound entered := by
+      cases syn
+      · exact ⟨edit, rfl, editState, editRecv, editBuffer, editEarly, editFin, editSound⟩
+      · have settle := (TcpEffect.syn_ack_ecn_effect iR iM eR eM edit seg _).mpr
+          ⟨_, _, TcpLayerHas.has_eq _ _, TcpLayerHas.has_eq _ _, rfl⟩
+        obtain ⟨_, refresh, _, sound⟩ := refresh_cold_mask_spec iR iM eR eM _
+        exact ⟨_, ⟨_, settle, refresh⟩, editState, editRecv, editBuffer, editEarly, editFin,
+          sound⟩
     obtain ⟨final, textRun⟩ :=
-      textTotal edit editState editRecv editBuffer editEarly editFin editSound
+      textTotal entered enterState enterRecv enterBuffer enterEarly enterFin enterSound
     -- What the row owes.
     obtain ⟨row', owes⟩ : ∃ row',
         TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable r.length final) row' := by
@@ -214,8 +233,8 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
       · obtain ⟨u, unpaid, _⟩ := conn_unsent_spec iR iM eR eM
           (TcpEffect.answerOutside r.acceptable r.length final)
         exact ⟨_, .live closed unpaid⟩
-    exact ⟨_, _, .go checks accepted hsyn hack hunsent run
-      (.run heardRun stamp readCwr mark textRun owes)⟩
+    exact ⟨_, _, .go checks accepted goesOn hack hunsent run
+      (.run heardRun stamp readCwr mark readSyn synAck textRun owes)⟩
 
 #print axioms arrive_open_general_with_total_of_branches
 

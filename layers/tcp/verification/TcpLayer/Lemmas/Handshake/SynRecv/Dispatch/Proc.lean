@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Proc.RecvOk.RttmOkOpen
+import TcpLayer.Lemmas.Data.Rfc.HandshakeKept
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
@@ -130,7 +131,8 @@ def SynRecvProcArm (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -181,7 +183,8 @@ theorem recvOk_go_sr {B E : Type}
     rw [hseg]
     simp [hsyn]
   have hrttm : RttmOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
-    apply TcpLayerTopDataProcRecvOk.rttmOk_open net _ a p x (by rw [hseg]; exact hsyn)
+    apply TcpLayerTopDataProcRecvOk.rttmOk_open net _ a p x
+      (HandshakeKept.of_no_syn (by rw [hseg]; exact hsyn)).stamps
     intro sample hs
     obtain ⟨hts, han, v, hv, htv, hsv⟩ := hsamp sample hs
     exact ⟨rfl, hack, hrst, hts, han, v, hv, htv, hsv⟩

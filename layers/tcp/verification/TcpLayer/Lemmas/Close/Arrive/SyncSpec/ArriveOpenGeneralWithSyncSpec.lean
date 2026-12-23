@@ -530,8 +530,11 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           (fun _ _ _ => ⟨fun _ => hsyn_ok,
             fun h => absurd (hsyn_b.symm.trans h) (by decide),
             fun h => absurd (hsyn_b.symm.trans h) (by decide)⟩)⟩
-        exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr (.syn checks accepted (hsynR.trans hsyn_b) hsyn_ok)
+        exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr (.syn checks accepted
+          (TcpEffect.OpenReads.synEnds_of_syn (hsynR.trans hsyn_b) (Or.inl hns))
+          (TcpEffect.retry_passive_syn_of_other_state iR iM eR eM _ _ _ _ _ hns) hsyn_ok)
       · have hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false := Bool.eq_false_iff.mpr hsyn_b
+        have goesOn := TcpEffect.OpenReads.synEnds_of_no_syn c (hsynR.trans hsyn)
         by_cases hack_b : ((seg.flags &&& arrive.ACK) != 0#u8) = true
         · obtain ⟨step, c2, haa, _, hno_rst, hgo⟩ :=
             hack_total hrst hsyn hack_b
@@ -552,7 +555,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
               cases c2.incarnation.ack_owed <;> rfl
             rw [owed]
             exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-              (.stopped checks accepted (hsynR.trans hsyn) (hackR.trans hack_b) hunsentR haa
+              (.stopped checks accepted goesOn (hackR.trans hack_b) hunsentR haa
                 (fun go => by cases go))
           | Go =>
             obtain ⟨hc2_lim, htxt_total⟩ := hgo rfl
@@ -779,14 +782,16 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                 rw [owing]
                 exact .live closed hu
             have tail : TcpEffect.GoTail iR iM eR eM c2 seg bytes ce acc r.length cFinal :=
-              .run hheard stamp (TcpLayerHas.has_eq _ _) mark htxt (by rw [answered]; exact owes)
+              .run hheard stamp (TcpLayerHas.has_eq _ _) mark
+                ((TcpLayerHas.has_eq _ _).trans (congrArg ok hsyn)) rfl htxt (by rw [answered]; exact owes)
             rw [← haccR] at tail
             exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-              (.go checks accepted (hsynR.trans hsyn) (hackR.trans hack_b) hunsentR haa tail)
+              (.go checks accepted goesOn (hackR.trans hack_b) hunsentR haa tail)
         · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = false := Bool.eq_false_iff.mpr hack_b
           have hto_noack :=
             (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-              (.noAck checks accepted (hsynR.trans hsyn) (hackR.trans hack))
+              (.noAck checks accepted goesOn (TcpEffect.retry_passive_syn_of_other_state iR iM eR eM
+                _ _ _ _ _ hns) (hackR.trans hack))
           exact ⟨c, hto_noack, (fun h => absurd (hrst.symm.trans h) (by decide)),
             (fun _ h => absurd h hrej),
             (fun _ _ _ => ⟨fun h => absurd (hsyn.symm.trans h) (by decide),

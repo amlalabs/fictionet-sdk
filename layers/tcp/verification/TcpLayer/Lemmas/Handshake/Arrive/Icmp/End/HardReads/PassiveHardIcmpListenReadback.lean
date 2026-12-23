@@ -170,8 +170,7 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
   have closedConsistent : Uniq.SynsWsConsistent cE.proto := by
     intro h
     rw [proto, TcpLayerTopTimersTickCloseInc.crossingSyns_snoc_closed] at h
-    rw [proto, TcpLayerTopHandshakeReclaim.ourSyns_snoc_closed,
-      TcpLayerTopTimersTickCloseInc.peerSyns_snoc_closed]
+    rw [proto, TcpLayerTopHandshakeReclaim.ourSyns_snoc_closed]
     exact consistent h
   refine ⟨?_, ?_⟩
   · intro cs' post named present clean' listenClean postTime
@@ -274,8 +273,7 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
   have closedConsistent : Uniq.SynsWsConsistent cE.proto := by
     intro h
     rw [proto, TcpLayerTopTimersTickCloseInc.crossingSyns_snoc_closed] at h
-    rw [proto, TcpLayerTopHandshakeReclaim.ourSyns_snoc_closed,
-      TcpLayerTopTimersTickCloseInc.peerSyns_snoc_closed]
+    rw [proto, TcpLayerTopHandshakeReclaim.ourSyns_snoc_closed]
     exact consistent h
   refine ⟨?_, ?_⟩
   · intro cs' post named present clean' listenClean postTime

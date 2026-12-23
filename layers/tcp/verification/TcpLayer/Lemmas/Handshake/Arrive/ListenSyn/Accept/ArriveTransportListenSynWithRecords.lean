@@ -316,8 +316,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [cs', hnm_ne, hnm_l, ↓reduceIte] at hgl
       exact Or.inr ⟨hja, hs_old, hne, hgl, hrm_other_back _ _ _ hnm_ne hm⟩
   have acceptedFacts : TcpLayerTopTimersTickFrameRe.IncFacts inc' :=
-    TcpLayerTopTimersTickFrameRe.IncFacts.of_listener_receive hproto'
-      (by show seg.isInitialSyn = true; simp [Segment.isInitialSyn, hsyn, hack]) rfl
+    TcpLayerTopTimersTickFrameRe.IncFacts.of_listener_receive hproto' rfl
       (fun y m quiet => hrows.reopen_no_syn_data nm ((hnames' nm).mp hrm_new.in_names) inc
         (by rw [hcs_nm]; exact List.mem_append_right _ List.mem_cons_self) y m quiet)
   have reopenNoSynData : ∀ n ∈ names (toHostLog (l ++ [.host he])), ∀ c ∈ cs' n,
@@ -349,8 +348,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       exact hrows.listen_start_clean n named c0 hc0 next
   have allSynsWindowScale : ∀ n ∈ names (toHostLog (l ++ [.host he])), ∀ c ∈ cs' n,
       crossingSyns c.proto = false →
-      (∀ a ∈ ourSyns c.proto, ∀ b ∈ ourSyns c.proto, a.wsValues.isEmpty = b.wsValues.isEmpty) ∧
-      (∀ a ∈ peerSyns c.proto, ∀ b ∈ peerSyns c.proto, a.wsValues.isEmpty = b.wsValues.isEmpty) := by
+      ∀ a ∈ ourSyns c.proto, ∀ b ∈ ourSyns c.proto, a.wsValues.isEmpty = b.wsValues.isEmpty := by
     intro n hn c0 hc0 hnc
     have hn_l := (hnames' n).mp hn
     by_cases hnn : n = nm

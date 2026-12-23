@@ -266,10 +266,8 @@ theorem lastAck_close_take_general_ticked
     (hfa1 : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true)
     (htw1 : timeWait inc.agreed (inc.proto ++ [.received x]) = false)
     (hws1 : crossingSyns (inc.proto ++ [.received x]) = false →
-      (∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns (inc.proto ++ [.received x]), ∀ s2 ∈ peerSyns (inc.proto ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+      ∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0

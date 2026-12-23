@@ -59,10 +59,8 @@ def IncFacts (inc : Inc Msg) : Prop :=
     TcpProtoSpec.proj (TcpProtoSpec.entries
       (TcpProtoSpec.startPrefix inc.agreed inc.log)) = []) ∧
   (TcpProtoSpec.crossingSyns inc.proto = false →
-    (∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ TcpProtoSpec.peerSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+    ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
 
 end TcpLayerTopTimersTickFrameRe
 

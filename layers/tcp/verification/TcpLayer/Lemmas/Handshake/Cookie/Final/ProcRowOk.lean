@@ -156,7 +156,7 @@ theorem seated_final_procRowOk
   have hid' : slotRecordId at_ c' = nm := by
     rw [← hid]; unfold slotRecordId
     rw [(TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep st0 wf recv.hlo recv.hwnd recv.hruns
-      recv.hroom recv.hnot op.ackSeg hrst hsyn hack (fun _ => recv.hfin0) hverd recv.hrfin
+      recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack (fun _ => recv.hfin0) hverd recv.hrfin
       recv.hnoKept hbytes hgo hrun).generation]
   have hxt : y.t = (TcpEffect.cookieSynAckSent seatedRow sent eff).now.val := by
     rw [op.ackAt, now0]
@@ -190,12 +190,12 @@ theorem seated_final_procRowOk
       (clk' := s'.clock) st0 wf timers.old_persist_floor (timers.old_persist_wake _)
       timers.old_tw_only timers.old_idle timers.old_wake timers.old_kam timers.old_utm
       timers.old_iff timers.old_kaf timers.old_us timers.old_os timers.old_lh timers.old_ps
-      recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hack
+      recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack
       (fun _ => recv.hfin0) hverd recv.hrfin recv.hnoKept hbytes hgo hrun timers.old_cfg.2
       (Nat.le_refl _)
   have hecn : EcnHoldClock c' s'.clock :=
     TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_hold_clock st0 wf recv.hfin0 recv.hlo
-      recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hack hverd recv.hrfin
+      recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack hverd recv.hrfin
       recv.hnoKept hbytes hgo hrun prior hrto0 hrto1 (Nat.le_refl _) (by rw [now0]; exact hclk)
   have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (deviceMtu := deviceMtu)
     (l := seatCalls l nm p r rm s sm) (rest := rest) (at_ := at_)
@@ -209,9 +209,10 @@ theorem seated_final_procRowOk
     timers.old_tw_only timers.old_idle timers.old_wake timers.old_kam timers.old_utm timers.old_iff
     timers.old_kaf timers.old_us timers.old_os timers.old_lh timers.old_ps (logs.old_owed _)
     (by rw [hid, hproto]; exact logs.old_armed _)
-    recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hack hverd recv.hrfin
-    recv.hnoKept hbytes hgo hrun rfl hdata op.ackTaken hacc hnxt hrwnd hq htsv hinv hinw hxt
-    op.ackSeg.urgent hes hone hwire (Nat.le_refl _) hnpo (by rw [hid]; exact hawaits)
+    recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst
+    (TcpLayerOldSyn.past_of_no_syn hsyn) hack hverd recv.hrfin
+    recv.hnoKept hbytes hgo hrun rfl hdata op.ackTaken hacc hnxt hrwnd hq (fun _ => htsv) hinv hinw hxt
+    hes hone hwire (Nat.le_refl _) hnpo (by rw [hid]; exact hawaits)
     (by rw [hid', hid]; exact named) hecn (by rw [now0]; exact hclock) hxp
   rw [hid] at hok
   rw [TcpLayerCookieInv.open_log_eq, TcpLayerCookieInv.openInc_eq_procInc]

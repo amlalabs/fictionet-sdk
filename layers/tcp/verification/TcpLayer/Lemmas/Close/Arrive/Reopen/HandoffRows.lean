@@ -206,7 +206,7 @@ theorem handoff_rows_inv
     (quiet : waiting.proto = [])
     (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (received : receive.ev = .entry (.received rx more))
-    (initial : rx.seg.isInitialSyn = true) (process : rx.d.action = .process)
+    (process : rx.d.action = .process)
     (endsDonor : close.ev = closeEv reportTime .handOff)
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
       cs after l lf close receive (reportTag reportTime .closedNormally))
@@ -237,7 +237,7 @@ theorem handoff_rows_inv
       rows.all_syns_ws listenerId listenerNamed waiting waitingMember⟩
   have openedFacts : TcpLayerTopTimersTickFrameRe.IncFacts opened := by
     rw [openedEq, received]
-    exact handoff_opened_inc_facts _ agreed rx more waitingFacts quiet initial process
+    exact handoff_opened_inc_facts _ agreed rx more waitingFacts quiet process
   let retired := extendMany prevInc [closeEv reportTime .handOff, (reportTag reportTime .closedNormally).ev]
   have donorRecordFinal : after donorId = donorPre ++ [retired] := by
     rwa [endsDonor] at donorAfter

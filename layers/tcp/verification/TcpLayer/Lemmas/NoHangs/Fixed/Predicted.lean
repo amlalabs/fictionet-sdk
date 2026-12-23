@@ -40,7 +40,7 @@ theorem take_predicted_state_ack_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M
       row1.send_buffer.storage = rowNow.send_buffer.storage := by
     intro _ _ _ _ _ o
     cases o with
-    | ackOfSyn _ run => exact TcpSendStore.«fictionet_layer_tcp.arrive.Conn.ack_of_syn» run
+    | ackOfSyn _ _ run => exact TcpSendStore.«fictionet_layer_tcp.arrive.Conn.ack_of_syn» run
     | kept _ => rfl
   cases (TcpEffect.Tcp.take_predicted_state_ack_effect mem s at' bytes now _).mp h with
   | short _ => exact hq

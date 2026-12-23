@@ -70,22 +70,8 @@ private theorem ordinary_unsent_reply {rb : Usize} {key : Std.Array U8 32#usize}
     {a : Agreed} {p : List Event} {x : Rx} {net : Network}
     (phaseRead : phase a p = .synReceived) (notTimeWait : timeWait a p = false)
     (noSyns : ourSyns p = []) (recv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p x)
-    (reply : x.d.action = .replyAck) : passiveSynRetry a p x = false := by
-  cases retry : passiveSynRetry a p x with
-  | false => rfl
-  | true =>
-    have facts := retry
-    simp only [passiveSynRetry, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at facts
-    have listens : relistens a p = true := by tauto
-    have outside : x.d.verdict = .outsideWindow := by tauto
-    have syn : x.seg.header.flags.syn = true := by tauto
-    have noRst : x.seg.header.flags.rst = false := by tauto
-    have action := recv.action
-    split at action
-    · rw [reply] at action; cases action
-    · rw [TcpLayerTopDataGeneralRxAction.actionOk_sync_iff _ _ _ _ _ (Or.inr phaseRead) notTimeWait] at action
-      rw [TcpLayerTopDataGeneralRxAction.oowReplyActionOf_passive_retry _ _ _ _ _ retry] at action
-      simp [outside, noRst, syn, listens, noSyns, reply, SyncedActionOk] at action
+    (reply : x.d.action = .replyAck) : passiveSynRetry a p x = false :=
+  TcpProtoSpec.Replies.nonretry_of_unsent_replyAck recv phaseRead notTimeWait noSyns reply
 
 theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -208,6 +194,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl hinv_at)
   case hece =>
+    intro on
     show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
     rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
     simp only [openRxWithThrottle, openRx]
@@ -215,7 +202,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     have hbeq : (act == .process) = false := by simpa using hne
     simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
     rw [hece', Bool.or_false]
-    exact (hm.ecn_sync hft).2.2.2.1
+    exact (hm.ecn_sync hft).2.2.2.1 on
   obtain ⟨hR1, hAt, hOT⟩ := H
   exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 

@@ -77,11 +77,12 @@ step keeps of the fields the row reads read:
   machinery is on and keeps the row when it is off; the ACK stage keeps the
   count (`ack_keeps`, `open_tail_keeps`, `close_tail_keeps`);
 * the challenge-ACK state and the clock are kept (RFC 5961 section 7);
-* the agreement, ISS and the probe mark are kept, SND.UNA only rises;
+* ISS and the probe mark are kept, SND.UNA only rises;
 * the zero-window probe answer is kept or set on a row that had seen a probe
   (RFC 9293 section 3.8.6.1);
-* an ECN-Echo owed after the step was owed before or ECN is agreed (`<CWR>`
-  only clears it, a CE mark sets it only with ECN on; RFC 3168 section 6.1.3).
+* with ECN off after the step, an ECN-Echo owed was owed before with ECN off
+  (`<CWR>` only clears it, a CE mark sets it only with ECN on, RFC 3168
+  section 6.1.3; an old SYN,ACK that turns ECN off clears it).
 
 From these and the old row's reads, the `RowReads` fields that only read them:
 `reads_probes_zero`, `reads_ecnOffQuiet`, `reads_challengeSync`,
@@ -97,13 +98,12 @@ structure GoKeeps {B E : Type} (c c' : conn.Conn B E) : Prop where
   probes_off : c.idle = .Off → c'.probes_unanswered = c.probes_unanswered
   challenge : c'.challenge = c.challenge
   now : c'.now = c.now
-  agreed : c'.agreed = c.agreed
   iss : c'.send.iss = c.send.iss
   una_le : c.send.una.val ≤ c'.send.una.val
   probe_seen : c'.retrans.probe_seen = c.retrans.probe_seen
   answered : c'.probe_answered = c.probe_answered ∨
     (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true)
-  ece : c'.ecn.ece_owed = true → c.ecn.ece_owed = true ∨ c.agreed.ecn = .On
+  ece : c'.agreed.ecn = .Off → c'.ecn.ece_owed = true → c.agreed.ecn = .Off ∧ c.ecn.ece_owed = true
 
 section Steps
 
@@ -414,12 +414,13 @@ theorem goKeeps_of (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR e
   obtain ⟨a_pu, a_idle, a_now, a_ch, a_ps, a_ece, a_una, a_pa⟩ := ack_keeps lwB lwE env hgo
   obtain ⟨-, -, -, a_ag, -, -, a_iss, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
   refine ⟨fun hon => t_on (a_idle.trans hon), fun hoff => (t_off (a_idle.trans hoff)).trans a_pu,
-    t_ch.trans a_ch, t_now.trans a_now, k.agreed.trans a_ag, by rw [k.send, a_iss],
-    by rw [k.send]; exact a_una, by rw [k.retrans, a_ps], ?_, fun h => ?_⟩
+    t_ch.trans a_ch, t_now.trans a_now, by rw [k.send, a_iss],
+    by rw [k.send]; exact a_una, by rw [k.retrans, a_ps], ?_, fun off h => ?_⟩
   · rw [t_pa]; exact a_pa
-  · rcases t_ece h with e | e
-    · exact Or.inl (by rw [← a_ece]; exact e)
-    · exact Or.inr (by rw [← a_ag]; exact e)
+  · rw [k.agreed] at off
+    rcases t_ece h with e | e
+    · exact ⟨by rw [← a_ag]; exact off, by rw [← a_ece]; exact e⟩
+    · rw [e] at off; cases off
 
 #print axioms goKeeps_of
 
@@ -575,22 +576,17 @@ theorem reads_probes_zero (gk : GoKeeps c c') (four : HasFourTuple c.state)
   | On => exact gk.probes_on hid
   | Off => exact (gk.probes_off hid).trans (old.ka_off_probes four (hfar hid))
 
-/-- **ECN not agreed: no ECN-Echo owed** (`ecn_off_quiet`): the agreement is
-kept and an ECN-Echo owed after the step was owed before. -/
+/-- **ECN not agreed: no ECN-Echo owed** (`ecn_off_quiet`): an ECN-Echo owed after
+the step was owed before, with ECN not agreed then either. -/
 theorem reads_ecnOffQuiet (gk : GoKeeps c c') (four : HasFourTuple c.state)
     (old : RowReads deviceMtu c inc) :
     HasFourTuple c'.state → c'.agreed.ecn = conn.Ecn.Off → c'.ecn.ece_owed = false := by
   intro _ off
-  rw [gk.agreed] at off
   cases h : c'.ecn.ece_owed with
   | false => rfl
   | true =>
-    rcases gk.ece h with e | e
-    · have h0 := old.ecn_off_quiet four off
-      rw [e] at h0
-      cases h0
-    · rw [e] at off
-      cases off
+    obtain ⟨before, owed⟩ := gk.ece off h
+    exact owed.symm.trans (old.ecn_off_quiet four before)
 
 /-- **The challenge-ACK window and count** (`challenge_sync`, RFC 5961
 section 7): the challenge state and the clock are kept and the log only grows

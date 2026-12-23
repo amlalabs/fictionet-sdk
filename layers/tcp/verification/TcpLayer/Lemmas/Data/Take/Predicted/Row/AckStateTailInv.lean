@@ -21,27 +21,31 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem predicted_opened_of_arrive (mem : memory.Memory M Bf Rn Rw Ow)
     {x opened : conn.Conn Bf Rn} {seg : arrive.Seg} {ack : U64}
-    (hlt : x.incarnation.send.una < ack)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false) (hlt : x.incarnation.send.una < ack)
     (h : TcpEffect.ArriveAckWithOpened mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst x seg ack opened) :
     TcpEffect.PredictedOpened mem x seg.seq seg.window ack opened := by
   cases h with
-  | ackOfSyn due run => exact .ackOfSyn due.1 run
+  | ackOfSyn due offered_ok run =>
+    rw [TcpEffect.offeredBy_of_no_syn _ _ noSyn] at offered_ok
+    exact .ackOfSyn due.1 offered_ok run
   | kept notDue =>
     exact .kept fun due => notDue ⟨due, (TcpLayerArrive.uscalar_lt_iff _ _).mp hlt⟩
 
 theorem arrive_opened_of_predicted (mem : memory.Memory M Bf Rn Rw Ow)
     {x opened : conn.Conn Bf Rn} {seg : arrive.Seg} {seqWire : U32} {window : U16} {ack : U64}
     (hseq : seg.seq = seqWire) (hwin : seg.window = window)
-    (hlt : x.incarnation.send.una < ack)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false) (hlt : x.incarnation.send.una < ack)
     (h : TcpEffect.PredictedOpened mem x seqWire window ack opened) :
     TcpEffect.ArriveAckWithOpened mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst x seg ack opened := by
   subst hseq hwin
   cases h with
-  | ackOfSyn due run => exact .ackOfSyn ⟨due, (TcpLayerArrive.uscalar_lt_iff _ _).mp hlt⟩ run
+  | ackOfSyn due offered_ok run =>
+    exact .ackOfSyn ⟨due, (TcpLayerArrive.uscalar_lt_iff _ _).mp hlt⟩
+      ((TcpEffect.offeredBy_of_no_syn _ _ noSyn).trans offered_ok) run
   | kept notDue => exact .kept fun due => notDue due.1
 
 end TcpLayerTopDataTakePredictedStateAckTail

@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Env.Segs
+import TcpLayer.Lemmas.Handshake.Cookie.Seated.Reads.LogClauses
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 
 /-!
@@ -144,6 +145,7 @@ theorem seated_synRecvEnv
       syn_unacked := hsa
       our_syns := by rw [ourSyns_rs sh]; rfl
       listener_sent_syn_ack := fun _ => by rw [ourSyns_rs sh]; simp [s_isSynAck sh]
+      listener_initial := fun _ => SeatedFacts.initialSyns_rs sh
       invalid_ack_sync := fun rb k => by
         rw [invalidAckAt_rs]
         exact acc.invalidAck }

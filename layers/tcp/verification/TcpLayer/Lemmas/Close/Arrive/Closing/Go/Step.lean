@@ -527,7 +527,7 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     hrttEq
   exact procOut_of_adv (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov))
     (x := x) (m := m) (optRtt := optRtt) (optUrg := none) (optCong := optCong)
-    (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
+    (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl (.of_no_syn hsyn) hfresh hrs
     hreads gen ends hnc hnl clk defbit adv
     (fun _ => by unfold rowPendingReports; rw [hreports]; exact ⟨rfl, rfl⟩)
     (fun _ h0 => by cases h0) hok est

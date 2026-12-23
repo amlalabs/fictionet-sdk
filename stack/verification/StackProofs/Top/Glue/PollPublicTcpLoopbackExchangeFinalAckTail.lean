@@ -47,22 +47,17 @@ structure LoopbackFinalAckEstablishedDataFrame (before after : LoopbackTcpRow)
 
 private theorem final_ack_open_data_frame (before opened : LoopbackTcpRow)
     (wireSeq : U32) (window : U16) (ack : U64)
-    (call : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq window ack = ok opened)
-    (shift : before.incarnation.agreed.send_shift = 0#u8)
+    (call : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq
+      (core.convert.num.FromU64U16.from window) ack = ok opened)
     (fin : before.incarnation.send.fin = .None) :
     LoopbackFinalAckNativeDataFrame before opened window ∧
       opened.incarnation.send_cold.iw_sent = before.incarnation.send_cold.iw_sent ∧
       opened.incarnation.timers = before.incarnation.timers := by
-  let wnd := core.convert.num.FromU64U16.from window
-  have nativeShift : (wnd <<< before.incarnation.agreed.send_shift) = ok wnd := by
-    rw [shift]
-    obtain ⟨u, run, val⟩ := Library.ok_of_spec (U64.ShiftLeft_spec wnd 0#u8 (by decide))
-    rwa [show u = wnd from UScalar.eq_of_val_eq (by simpa using val.1)] at run
-  cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq window ack opened).mp call with
-  | established _ _ readShift _ refresh | finWait1 _ _ readShift _ refresh | other _ readShift _ refresh =>
+  cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq
+    (core.convert.num.FromU64U16.from window) ack opened).mp call with
+  | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
     obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
-    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      Result.ok_injective (readShift.symm.trans nativeShift), fin⟩, rfl, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fin⟩, rfl, rfl⟩
 
 private theorem loopback_ack_window_kept (row : LoopbackTcpRow)
     (position priorUna ack window : U64) (h1 : row.incarnation.send.wl1 = position)
@@ -87,6 +82,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       pre.srvNext64)
     (storage : BareIpLoopbackServerAckStorage pre.serverAfter)
     (seg : arrive.Seg)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (seqEq : seg.seq = pre.cliAck32)
     (ackEq : UInt32.ofNat seg.ack.val = UInt32.ofNat pre.srvNext64.val)
     (noStamps : seg.stamps = none) :
@@ -111,16 +107,18 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       finalRow.incarnation.timers.wake = seq.FAR ∧
       finalRow.incarnation.last_keep_alive = pre.serverAfter.incarnation.last_keep_alive ∧
       LoopbackFinalAckEstablishedDataFrame pre.serverAfter finalRow seg.window := by
-  obtain ⟨lifted, _⟩ := bare_ip_loopback_tcp_server_ack_opened_from_fields pre fields seg seqEq ackEq
+  obtain ⟨lifted, _⟩ := bare_ip_loopback_tcp_server_ack_opened_from_fields pre fields seg noSyn seqEq ackEq
   obtain ⟨opening, openCall, state, una, top, recv, wl1, wl2, sendWindow, _, _, openBuffer, openFlight, cold,
     iss, _, fin, openReports, openStorage⟩ :=
-    bare_ip_loopback_tcp_server_ack_of_syn_with_storage_from_fields pre fields seg.window
+    bare_ip_loopback_tcp_server_ack_of_syn_with_storage_from_fields pre fields
+      (core.convert.num.FromU64U16.from seg.window)
   have due : TcpEffect.AckOfSynDue pre.serverAfter pre.srvNext64 :=
     ⟨Or.inl pre.afterState, by rw [pre.afterUna, pre.srvNextVal]; omega⟩
   have exactOpenCall := openCall
   rw [← seqEq] at openCall
   have nativeOpening : TcpEffect.ArriveAckWithOpened bRef bMut eRef eMut pre.serverAfter
-      seg pre.srvNext64 opening := .ackOfSyn due openCall
+      seg pre.srvNext64 opening :=
+    .ackOfSyn due (loopback_offered_unscaled noSyn fields.sendShift) openCall
   have cycle : seq.CYCLE.val ≤ opening.incarnation.send.iss.val := by
     rw [iss, pre.srvIssVal]; omega
   have limit : pre.srvNext64.val ≤ seq.LIMIT.val := by
@@ -154,7 +152,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     loopback_final_ack_server_quiet_with_timer_frame pre fields opening advanced seg.window unsent exactOpenCall
       advance readback empty advFin top (advIss.trans iss) una unsentRun
   obtain ⟨openedData, openedCount, openedTimers⟩ := final_ack_open_data_frame _ _ pre.cliAck32 seg.window pre.srvNext64 exactOpenCall
-    fields.sendShift fields.sendFin
+    fields.sendFin
   let input : LoopbackTcpRow := { loopbackServerAckAdvanceInput opening seg.window with recovery_exit := none }
   have advanceInner : arrive.Conn.advance_una_inner bRef bMut eRef eMut input pre.srvNext64 seg.stamps false =
       ok advanced := by
@@ -175,8 +173,8 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       exact False.elim (Nat.not_lt_zero _ small)
   have openedHold : opening.incarnation.ecn.timer_hold = false := by
     cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut pre.serverAfter pre.cliAck32
-      seg.window pre.srvNext64 opening).mp exactOpenCall with
-    | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
+      (core.convert.num.FromU64U16.from seg.window) pre.srvNext64 opening).mp exactOpenCall with
+    | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
       obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
       exact fields.noTimerHold
   have advancedReply (window : seg.window = 8192#u16) :
@@ -185,7 +183,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     rw [window] at openedRun
     obtain ⟨hot, cong⟩ :=
       loopback_server_ack_of_syn_hot_mask pre.serverAfter opening pre.cliAck32 pre.srvNext64
-        pre.afterState fields.sendFin fields.sendShift fields.sendWindow
+        pre.afterState fields.sendFin fields.sendWindow
         (fields.nativeColdTx.trans pre.beforeColdTx) (fields.nativeColdRx.trans pre.beforeColdRx)
         (by rw [fields.mask]; exact pre.beforeHot) openedRun
     have noFast : opening.incarnation.congestion.recovery ≠ .Fast := by
@@ -285,6 +283,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields
       pre.srvNext64)
     (storage : BareIpLoopbackServerAckStorage pre.serverAfter)
     (seg : arrive.Seg)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (seqEq : seg.seq = pre.cliAck32)
     (ackEq : UInt32.ofNat seg.ack.val = UInt32.ofNat pre.srvNext64.val)
     (noStamps : seg.stamps = none) :
@@ -308,7 +307,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields
       finalRow.reports.pending = false ∧ LoopbackFinalAckServerQuiet finalRow := by
   obtain ⟨opening, advanced, finalRow, unsent, lifted, openRun, advance, window, after, unsentRun,
       finalEq, state, una, max, recv, noReport, quiet, _, _, _⟩ :=
-    bare_ip_loopback_tcp_server_final_ack_tail_timer_frame pre fields storage seg seqEq ackEq noStamps
+    bare_ip_loopback_tcp_server_final_ack_tail_timer_frame pre fields storage seg noSyn seqEq ackEq noStamps
   exact ⟨opening, advanced, finalRow, unsent, lifted, openRun, advance, window, after, unsentRun,
     finalEq, state, una, max, recv, noReport, quiet⟩
 
@@ -318,6 +317,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet
       p2.synAckTx.srvNext64)
     (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
     (seg : arrive.Seg)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (seqEq : seg.seq = p2.synAckTx.cliAck32)
     (ackEq : UInt32.ofNat seg.ack.val = UInt32.ofNat p2.synAckTx.srvNext64.val)
     (noStamps : seg.stamps = none) :
@@ -340,7 +340,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet
       finalRow.incarnation.recv.next = p2.cliNext64 ∧
       finalRow.reports.pending = false ∧ LoopbackFinalAckServerQuiet finalRow :=
   bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields p2.finalAckPredecessor
-    fields storage seg seqEq ackEq noStamps
+    fields storage seg noSyn seqEq ackEq noStamps
 
 
 #print axioms bare_ip_loopback_tcp_server_final_ack_tail_quiet

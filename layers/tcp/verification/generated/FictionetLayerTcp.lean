@@ -184,6 +184,7 @@ public import FictionetLayerTcp.Groups.user_Conn_syn_ack_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
+public import FictionetLayerTcp.Groups.arrive_Conn_offered_by
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
@@ -257,6 +258,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_arrive_reset
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_before_syn_ack
 public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
+public import FictionetLayerTcp.Groups.arrive_Conn_syn_ack_ecn
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_arrived
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields

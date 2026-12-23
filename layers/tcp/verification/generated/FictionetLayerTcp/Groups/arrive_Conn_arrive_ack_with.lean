@@ -15,6 +15,7 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
+public import FictionetLayerTcp.Groups.arrive_Conn_offered_by
 public import FictionetLayerTcp.Groups.arrive_Step
 public import FictionetLayerTcp.Groups.arrive_Conn_accept_ack
 public section
@@ -101,11 +102,18 @@ def arrive.Conn.arrive_ack_with
         if (syn_received || (self.incarnation.send.una =
           self.incarnation.send.iss)) && (self.incarnation.send.una < ack)
         then
+          do
+          let i ←
+            arrive.Conn.offered_by coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with incarnation := { self.incarnation with state := s } }
+              seg
           arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self with incarnation := { self.incarnation with state := s } }
-            seg.seq seg.window ack
+            seg.seq i ack
         else
           ok { self with incarnation := { self.incarnation with state := s } }
       arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst

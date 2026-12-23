@@ -708,8 +708,7 @@ theorem arrive_reset_step_with
       · intro synSent
         rw [hstate] at synSent
         cases synSent
-    · rw [hproto2, crossingSyns_snoc_nonProcess _ _ hne, ourSyns_snoc_received,
-        peerSyns_snoc_nonProcess _ _ hne hnc]
+    · rw [hproto2, crossingSyns_snoc_nonProcess _ _ hne, ourSyns_snoc_received]
       exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
     · have hwf0 := hRows.slot_wf at_ row hslot
       have hruns_empty : ∀ {lo hi : Nat} (r : assemble.Runs Rn), r.len = 0#usize →

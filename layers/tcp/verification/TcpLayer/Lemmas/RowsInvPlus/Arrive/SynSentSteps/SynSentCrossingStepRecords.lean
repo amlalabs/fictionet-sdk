@@ -290,14 +290,11 @@ theorem connRst_step_records_rstTx
     inc.agreed inc.proto x t stamp hold _ rfl hmatch0.no_owed_rst hact hmatch0.not_ended
   have hsnd1 := TcpLayerTopHandshakeSynSentDropSpec.sndState_snoc_np hne inc.agreed inc.proto
   have hsyns : crossingSyns inc2.proto = false →
-      (∀ s1 ∈ ourSyns inc2.proto, ∀ s2 ∈ ourSyns inc2.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns inc2.proto, ∀ s2 ∈ peerSyns inc2.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns inc2.proto, ∀ s2 ∈ ourSyns inc2.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     rw [hproto2', TcpLayerTopHandshakeSynRecvRstObs.crossingSyns_snoc_quiet _ _ hquiet_tx,
       TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet _ _ hquiet_tx,
-      TcpLayerTopTimersSendRfc.peerSyns_snoc_sent,
       TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne,
-      TcpLayerTopDataRfcRx.ourSyns_snoc_received,
-      TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
+      TcpLayerTopDataRfcRx.ourSyns_snoc_received]
     exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
   have hmatch'' := TcpLayerTopFrameHost.rowMatchesInc_owes ow hmatch'
   have Hstep : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l [ev] x.t at_ row
@@ -553,7 +550,6 @@ theorem synSent_crossing_step_records
     (hst : row.state = .SynSent)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hproc : x.d.action = .process) (hsyn : x.seg.isSyn = true)
     (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
@@ -626,7 +622,7 @@ theorem synSent_crossing_step_records
     (by rw [hst']; intro h0; cases h0) hnow' hdef' (fun _ => ⟨hpending, hrows_rep⟩)
     (fun _ h0 => by cases h0) hadv_row hok
     (fun old => ⟨hrecords old, .of_state (by rw [hst']; exact conn.State.noConfusion)⟩) hretry
-  · rw [hproto]; exact crossing_syns hnp x hproc hsyn hmatch0.our_syns_ws
+  · rw [hproto]; exact crossing_syns hnp x hmatch0.our_syns_ws
   · intro _; rw [hproto]
     exact (fun h0 => ⟨h0.1, fun idx r0 hi hn hle => Or.inl (h0.2 idx r0 hi hn hle)⟩)
       (crossing_acks _ _ _ hnp x _ hxt)

@@ -217,6 +217,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
   case hece =>
     -- ECN-Echo: set when the CE mark was honored, else as before.
+    intro on
     show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
     rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
     simp only [openRxWithThrottle, openRx]
@@ -227,7 +228,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
       rw [hece', Bool.or_false]
-      exact (hm.ecn_sync hft).2.2.2.1
+      exact (hm.ecn_sync hft).2.2.2.1 on
   obtain ⟨hR1, hAt, hOT⟩ := H
   refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT, ?_, ?_⟩⟩
   · intro h0; cases h0

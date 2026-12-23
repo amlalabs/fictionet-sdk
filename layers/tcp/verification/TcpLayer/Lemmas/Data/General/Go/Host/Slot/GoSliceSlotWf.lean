@@ -227,13 +227,8 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
       unfold textStart
       rw [iss, una]
       simpa only [advancing, ↓reduceIte] using old
-  have hsegw : sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 1073725440 := by
-    have hw_lt : sg.window.val < 65536 := by
-      have hb := sg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
-    have hp : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) w_ss
-    calc sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 65535 * 2 ^ 14 :=
-          Nat.mul_le_mul (by omega) hp
-      _ = 1073725440 := by decide
+  have hsegw : TcpEffect.offeredWindow c.agreed.send_shift sg ≤ 1073725440 :=
+    (TcpEffect.offeredWindow_le sg w_ss).trans (by decide)
   have r_wn : c'.send.window.val ≤ 1073741824 := by
     rw [e_send]
     obtain ⟨hw1, hw2, -, -⟩ := hwin2 hrangeInside

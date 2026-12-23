@@ -90,7 +90,6 @@ inductive UnsentRun (c c' : conn.Conn B E) (sg : arrive.Seg) (reply : arrive.Rep
       (hrow : arrive.Conn.arrive_reset iR iM eR eM c sg.seq = ok c')
   | passiveRetry (reads : TcpEffect.OpenReads)
       (checks : TcpEffect.OpenChecks iR iM eR eM c sg reads)
-      (rejected : reads.rejected c.incarnation.recv.next = true)
       (retry : arrive.Conn.retry_passive_syn iR iM eR eM c sg reads.lifted reads.pawsHit true =
         ok (some .None, c'))
       (hreply : reply = .None)
@@ -113,6 +112,8 @@ inductive UnsentRun (c c' : conn.Conn B E) (sg : arrive.Seg) (reply : arrive.Rep
       (hls : seq.lift_seq c.recv.next sg.seq = ok ls)
       (hgo : isAcc = true ∨ zeroWindowAllow c sg W ls = true)
       (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true)
+      (ends : ¬ (ls.val < c.recv.next.val ∧ TcpLayerReturnsToListen.returnsToListen c = true))
+      (declined : arrive.Conn.retry_passive_syn iR iM eR eM c sg ls false true = ok (none, c))
       (hreply : reply = .None)
       (hrow : arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok c')
   | noAck (L W : U64) (isAcc : Bool) (ls : U64)
@@ -122,8 +123,10 @@ inductive UnsentRun (c c' : conn.Conn B E) (sg : arrive.Seg) (reply : arrive.Rep
       (hacc : arrive.acceptable c.recv.next W sg.seq L = ok isAcc)
       (hls : seq.lift_seq c.recv.next sg.seq = ok ls)
       (hgo : isAcc = true ∨ zeroWindowAllow c sg W ls = true)
-      (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+      (goesOn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false ∨
+        ls.val < c.recv.next.val ∧ TcpLayerReturnsToListen.returnsToListen c = true)
       (hack : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = false)
+      (declined : arrive.Conn.retry_passive_syn iR iM eR eM c sg ls false true = ok (none, c))
       (hreply : reply = .None)
       (hrow : c' = c)
   | ack (L W : U64) (isAcc : Bool) (ls : U64)
@@ -133,7 +136,8 @@ inductive UnsentRun (c c' : conn.Conn B E) (sg : arrive.Seg) (reply : arrive.Rep
       (hacc : arrive.acceptable c.recv.next W sg.seq L = ok isAcc)
       (hls : seq.lift_seq c.recv.next sg.seq = ok ls)
       (hgo : isAcc = true ∨ zeroWindowAllow c sg W ls = true)
-      (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+      (goesOn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false ∨
+        ls.val < c.recv.next.val ∧ TcpLayerReturnsToListen.returnsToListen c = true)
       (hack : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
       (hrun : arrive.Conn.ack_before_syn_ack iR iM eR eM c sg.ack = ok (reply, c'))
 
@@ -151,6 +155,14 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
       ok (reply, c')) :
     UnsentRun iR iM eR eM c c' sg reply := by
   have hunsent := syn_ack_unsent_true iR iM eR eM c hsr hmax huna
+  have past {r : TcpEffect.OpenReads} (checks : TcpEffect.OpenChecks iR iM eR eM c sg r)
+      (goesOn : r.synEnds c = false) : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false ∨
+        r.lifted.val < c.recv.next.val ∧ TcpLayerReturnsToListen.returnsToListen c = true := by
+    cases syn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn
+    · exact Or.inl rfl
+    · obtain ⟨old, _, back⟩ :=
+        (TcpEffect.OpenReads.synEnds_false_iff ((checks_syn checks).trans syn)).mp goesOn
+      exact Or.inr ⟨old, back⟩
   have sentNot {r : TcpEffect.OpenReads} (checks : TcpEffect.OpenChecks iR iM eR eM c sg r)
       (sent : r.unsent = false) : False := by
     rw [ok_inj (checks.synAckUnsent.symm.trans hunsent)] at sent; cases sent
@@ -158,12 +170,12 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     reply c').mp h with
   | .reset (readRst := readRst) (reset := reset) .. =>
     exact .rst (ok_inj ((has_rst sg.flags).symm.trans readRst)) rfl reset
-  | .passiveRetry (r := r) (checks := checks) (rejected := rejected) (retry := retry) .. =>
+  | .passiveRetry (r := r) (checks := checks) (retry := retry) .. =>
     have unsent := ok_inj (checks.synAckUnsent.symm.trans hunsent)
     rw [unsent] at retry
     have quiet := TcpEffect.retry_passive_syn_unsent_reply iR iM eR eM retry
     subst quiet
-    exact .passiveRetry r checks rejected retry rfl
+    exact .passiveRetry r checks retry rfl
       (TcpEffect.retry_passive_syn_unsent iR iM eR eM retry)
   | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
       (rejected := rejected) (retry := retry) (pacing := pacing) (answer := answer) (after := after) .. =>
@@ -218,24 +230,39 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
       exact .outside _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
         checks.liftSeq hna hnz retry rfl (quiet challenge (by dsimp only [challenge]; rw [hchFrame]; exact hsr)
           (by dsimp only [challenge]; rw [hchFrame]; exact hnext) timeWait)
-  | .syn (checks := checks) (accepted := accepted) (syn := syn) (openSyn := openSyn) .. =>
+  | .syn (r := r) (checks := checks) (accepted := accepted) (syn := syn) (retry := retry)
+      (openSyn := openSyn) .. =>
+    have unsent : r.unsent = true := ok_inj (checks.synAckUnsent.symm.trans hunsent)
+    have miss : r.pawsHit = false := by
+      simp only [TcpEffect.OpenReads.pawsHit, unsent, Bool.not_true, Bool.and_false]
+    rw [miss, unsent] at retry
     have hr := checks_rst checks
     have hsyn := checks_syn checks
+    have isSyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true := by
+      rw [← hsyn]
+      by_contra noSyn
+      rw [TcpEffect.OpenReads.synEnds_of_no_syn c (Bool.eq_false_iff.mpr noSyn)] at syn
+      cases syn
     exact .syn _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
-      checks.liftSeq (checks_go checks accepted) (hsyn.symm.trans syn) rfl openSyn
-  | .noAck (checks := checks) (accepted := accepted) (noSyn := noSyn) (noAck := noAck) .. =>
+      checks.liftSeq (checks_go checks accepted) isSyn (fun old =>
+        absurd syn (Bool.eq_false_iff.mp ((TcpEffect.OpenReads.synEnds_false_iff (hsyn.trans isSyn)).mpr
+          ⟨old.1, hsr, old.2⟩))) retry rfl openSyn
+  | .noAck (r := r) (checks := checks) (accepted := accepted) (goesOn := goesOn) (retry := retry)
+      (noAck := noAck) .. =>
+    have unsent : r.unsent = true := ok_inj (checks.synAckUnsent.symm.trans hunsent)
+    have miss : r.pawsHit = false := by
+      simp only [TcpEffect.OpenReads.pawsHit, unsent, Bool.not_true, Bool.and_false]
+    rw [miss, unsent] at retry
     have hr := checks_rst checks
-    have hsyn := checks_syn checks
     have hack := checks_ack checks
     exact .noAck _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
-      checks.liftSeq (checks_go checks accepted) (hsyn.symm.trans noSyn) (hack.symm.trans noAck) rfl rfl
-  | .beforeSynAck (checks := checks) (accepted := accepted) (noSyn := noSyn) (ack := ack)
+      checks.liftSeq (checks_go checks accepted) (past checks goesOn) (hack.symm.trans noAck) retry rfl rfl
+  | .beforeSynAck (checks := checks) (accepted := accepted) (goesOn := goesOn) (ack := ack)
       (answer := answer) .. =>
     have hr := checks_rst checks
-    have hsyn := checks_syn checks
     have hack := checks_ack checks
     exact .ack _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
-      checks.liftSeq (checks_go checks accepted) (hsyn.symm.trans noSyn) (hack.symm.trans ack) answer
+      checks.liftSeq (checks_go checks accepted) (past checks goesOn) (hack.symm.trans ack) answer
   | .stopped (checks := checks) (sent := sent) .. => exact (sentNot checks sent).elim
   | .go (checks := checks) (sent := sent) .. => exact (sentNot checks sent).elim
 

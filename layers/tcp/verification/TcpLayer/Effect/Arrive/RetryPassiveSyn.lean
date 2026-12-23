@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Lemmas.Row.StateRead
@@ -20,8 +22,8 @@ variable {B E : Type}
 private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
     (lifted : U64) (paws unsent : Bool) :
     arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws unsent =
-      (if paws = false ∧ seg.flags &&& ~~~(arrive.ECE ||| arrive.CWR) = arrive.SYN ∧
-          seg.text = 0#usize ∧ lifted = row.incarnation.recv.irs ∧
+      (if paws = false ∧ seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ∧
+          lifted = row.incarnation.recv.irs ∧
           TcpLayerStateRead.synReceived row.incarnation.state = true then do
         let passive ← arrive.Conn.returns_to_listen iR iM eR eM row
         if passive then
@@ -42,14 +44,12 @@ private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
   cases paws with
   | true => simp
   | false =>
-    by_cases flags : seg.flags &&& ~~~(arrive.ECE ||| arrive.CWR) = arrive.SYN
-    · by_cases empty : seg.text = 0#usize
-      · by_cases atIrs : lifted = row.incarnation.recv.irs
-        · cases state : row.incarnation.state <;>
-            simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok, flags, empty, atIrs,
-              TcpLayerStateRead.synReceived, uncurry_apply_pair, true_and] <;> rw [TcpLayerStateRead.with_state state]
-        · simp [lift, flags, empty, atIrs]
-      · simp [lift, flags, empty]
+    by_cases flags : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN
+    · by_cases atIrs : lifted = row.incarnation.recv.irs
+      · cases state : row.incarnation.state <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok, flags, atIrs,
+            TcpLayerStateRead.synReceived, uncurry_apply_pair, true_and] <;> rw [TcpLayerStateRead.with_state state]
+      · simp [lift, flags, atIrs]
     · simp [lift, flags]
 
 /-- The native row committed by an unpaced duplicate SYN after the first SYN,ACK. Past R1 the
@@ -72,8 +72,7 @@ def passiveSynRetryReply (row : conn.Conn B E) : arrive.Reply :=
 /-- The packet and native listener checks that accept a passive retransmission. -/
 structure PassiveSynRetryGuard (row : conn.Conn B E) (seg : arrive.Seg) (lifted : U64) (paws : Bool) : Prop where
   clear : paws = false
-  flags : seg.flags &&& ~~~(arrive.ECE ||| arrive.CWR) = arrive.SYN
-  empty : seg.text = 0#usize
+  flags : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN
   atIrs : lifted = row.incarnation.recv.irs
   state : row.incarnation.state = .SynReceived
   listener : arrive.Conn.returns_to_listen iR iM eR eM row = ok true
@@ -107,7 +106,7 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
   rw [retry_passive_syn_eq]
   split
   · rename_i guards
-    obtain ⟨clear, flags, empty, atIrs, state⟩ := guards
+    obtain ⟨clear, flags, atIrs, state⟩ := guards
     rw [TcpLayerReturnsToListen.returns_to_listen_eq, bind_ok]
     cases listener : TcpLayerReturnsToListen.returnsToListen row with
     | false =>
@@ -116,7 +115,7 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
       simp [TcpLayerReturnsToListen.returns_to_listen_eq, listener] at called
     | true =>
       have matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws :=
-        ⟨clear, flags, empty, atIrs, TcpLayerStateRead.synReceived_of state,
+        ⟨clear, flags, atIrs, TcpLayerStateRead.synReceived_of state,
           by rw [TcpLayerReturnsToListen.returns_to_listen_eq, listener]⟩
       cases unsent with
       | true => exact ⟨(some .None, row), rfl, .unsent matched⟩
@@ -150,7 +149,7 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
             rw [ite_eq_right_of_eq_false _ _ (eq_false h), ite_eq_right_of_eq_false _ _ (eq_false h)]
   · rename_i miss
     refine ⟨(none, row), rfl, .declined fun matched => ?_⟩
-    exact miss ⟨matched.clear, matched.flags, matched.empty, matched.atIrs, by rw [matched.state]; rfl⟩
+    exact miss ⟨matched.clear, matched.flags, matched.atIrs, by rw [matched.state]; rfl⟩
 
 theorem retry_passive_syn_effect (row : conn.Conn B E) (seg : arrive.Seg) (lifted : U64)
     (paws unsent : Bool) (result : Option arrive.Reply × conn.Conn B E) :
@@ -180,6 +179,48 @@ theorem retry_passive_syn_guard {row out : conn.Conn B E} {seg : arrive.Seg} {li
     PassiveSynRetryGuard iR iM eR eM row seg lifted paws := by
   cases (retry_passive_syn_effect iR iM eR eM _ _ _ _ _ _).mp run with
   | unsent matched | paced matched _ | rewound matched _ => exact matched
+
+/-- A retried segment has SYN set. -/
+theorem PassiveSynRetryGuard.readSyn {row : conn.Conn B E} {seg : arrive.Seg} {lifted : U64}
+    {paws : Bool} (matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws) :
+    arrive.has seg.flags arrive.SYN = ok true := by
+  have syn : seg.flags &&& arrive.SYN = arrive.SYN := by
+    have both := congrArg (fun f => f &&& arrive.SYN) matched.flags
+    apply UScalar.eq_of_val_eq
+    have bits := congrArg UScalar.val both
+    simpa only [UScalar.val_and, UScalar.val_or, Nat.land_assoc, arrive.SYN_eq, arrive.ACK_eq,
+      show ((2#u8).val ||| (16#u8).val) &&& (2#u8).val = (2#u8).val from rfl,
+      show (2#u8).val &&& (2#u8).val = (2#u8).val from rfl] using bits
+  rw [TcpLayerHas.has_eq, syn, arrive.SYN_eq]
+  rfl
+
+/-- A retried segment has no ACK. -/
+theorem PassiveSynRetryGuard.readNoAck {row : conn.Conn B E} {seg : arrive.Seg} {lifted : U64}
+    {paws : Bool} (matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws) :
+    arrive.has seg.flags arrive.ACK = ok false := by
+  have ack : seg.flags &&& arrive.ACK = 0#u8 := by
+    have both := congrArg (fun f => f &&& arrive.ACK) matched.flags
+    apply UScalar.eq_of_val_eq
+    have bits := congrArg UScalar.val both
+    simpa only [UScalar.val_and, UScalar.val_or, Nat.land_assoc, arrive.SYN_eq, arrive.ACK_eq,
+      show ((2#u8).val ||| (16#u8).val) &&& (16#u8).val = (16#u8).val from rfl,
+      show (2#u8).val &&& (16#u8).val = (0#u8).val from rfl] using bits
+  rw [TcpLayerHas.has_eq, ack]
+  rfl
+
+/-- With ACK the retry declines the segment. -/
+theorem retry_passive_syn_of_ack (row : conn.Conn B E) (seg : arrive.Seg)
+    (lifted : U64) (paws unsent : Bool) (ack : arrive.has seg.flags arrive.ACK = ok true) :
+    arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws unsent = ok (none, row) :=
+  (retry_passive_syn_effect iR iM eR eM _ _ _ _ _ _).mpr (.declined fun matched => by
+    cases Result.ok_injective (ack.symm.trans matched.readNoAck))
+
+/-- Without SYN the retry declines the segment. -/
+theorem retry_passive_syn_of_no_syn (row : conn.Conn B E) (seg : arrive.Seg)
+    (lifted : U64) (paws unsent : Bool) (noSyn : arrive.has seg.flags arrive.SYN = ok false) :
+    arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws unsent = ok (none, row) :=
+  (retry_passive_syn_effect iR iM eR eM _ _ _ _ _ _).mpr (.declined fun matched => by
+    cases Result.ok_injective (noSyn.symm.trans matched.readSyn))
 
 theorem retry_passive_syn_unsent {row out : conn.Conn B E} {seg : arrive.Seg} {lifted : U64} {paws : Bool}
     {reply : arrive.Reply}

@@ -212,16 +212,24 @@ theorem nonProcExtra_of_sr_run {M : Type}
       TcpLayerTopDataGeneralOpenBranch.aogw_checks_or_retry iR iM eR eM c sg bytes sack sack_len ce
         .None c' hgen hr' hunsent
     · have sent := ok_inj (checks.synAckUnsent.symm.trans hunsent)
-      have handled := retry.2
+      have handled := retry
       rw [sent] at handled
       rw [TcpEffect.retry_passive_syn_sent iR iM eR eM handled]
       cases TcpEffect.invalidAckWithinPace c <;> exact ⟨rfl, Or.inl rfl⟩
-    · obtain ⟨unsent, L, paws, W, isAcc, ls, syn, ack, urg⟩ := reads
+    · have noRetry : ∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
+          arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent ≠
+            ok (some .None, c') := fun r checks' retry => by
+        rw [ok_inj (checks'.liftSeq.symm.trans checks.liftSeq),
+          ok_inj (checks'.synAckUnsent.symm.trans checks.synAckUnsent),
+          (TcpLayerTopDataGeneralOpenBranch.checks_paws_hit checks' hunsent).trans
+            (TcpLayerTopDataGeneralOpenBranch.checks_paws_hit checks hunsent).symm] at retry
+        cases ok_inj (ordinary.1.symm.trans retry)
+      obtain ⟨unsent, L, paws, W, isAcc, ls, syn, ack, urg⟩ := reads
       have hL : arrive.segment_length sg = ok L := checks.segmentLength
       have hW' : conn.Conn.receive_window iR iM eR eM c = ok W := checks.receiveWindow
       have hacc : arrive.acceptable c.recv.next W sg.seq L = ok isAcc := checks.acceptable
       have hls : seq.lift_seq c.recv.next sg.seq = ok ls := checks.liftSeq
-      obtain ⟨hpaws_case, hout_case⟩ := ordinary
+      obtain ⟨declined, hpaws_case, hout_case⟩ := ordinary
       obtain ⟨W', hW'', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
       obtain rfl := ok_inj (hW'.symm.trans hW'')
       have hacc_eq : isAcc = rxInWin c arv.segment :=
@@ -246,14 +254,21 @@ theorem nonProcExtra_of_sr_run {M : Type}
             obtain rfl := ok_inj (hacc.symm.trans hacc')
             obtain rfl := ok_inj (hls.symm.trans hls')
             exact hgo
-          by_cases hsyn : (Flags.ofNat sg.flags.val).syn = true
-          · have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
+          by_cases ends : (Flags.ofNat sg.flags.val).syn = true ∧
+              ¬(ls.val < c.recv.next.val ∧ TcpLayerReturnsToListen.returnsToListen c = true)
+          · obtain ⟨hsyn, notOld⟩ := ends
+            have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
             have hin : rxInWin c arv.segment = true := by
               rcases hgo with hg | hg
               · rw [← hacc_eq]; exact hg
               · obtain ⟨-, hsy0, -⟩ := hzw_iff.mp hg; rw [hss] at hsy0; cases hsy0
             obtain ⟨_, hsy1⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_syn_handled iR iM eR eM c sg
-              bytes sack sack_len ce .None c' hgen hr' hunsent hpass hsyn
+              bytes sack sack_len ce .None c' hgen hr' hpass
+              (fun r checks' => Bool.of_not_eq_false fun goesOn => by
+                obtain ⟨below, -, back⟩ := (TcpEffect.OpenReads.synEnds_false_iff
+                  ((TcpLayerTopDataGeneralOpenBranch.checks_syn checks').trans hsyn)).mp goesOn
+                rw [ok_inj (checks'.liftSeq.symm.trans hls)] at below
+                exact notOld ⟨below, back⟩) noRetry
             obtain ⟨hpascase, _⟩ :=
               TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
             have hst' : c'.state = .SynReceived := hstate'.trans hst
@@ -306,8 +321,19 @@ theorem nonProcExtra_of_sr_run {M : Type}
                 have hak : cc.incarnation.ack_owed = true := owedAck
                 simp only [hak, ↓reduceIte] at E
                 exact E
-          · have hsyn' : (Flags.ofNat sg.flags.val).syn = false := Bool.eq_false_iff.mpr hsyn
-            have hpost : TcpLayerTopDataGeneralOpenBranch.PostSyn iR iM eR eM c sg c := ⟨hsyn', rfl⟩
+          · have hpost : TcpLayerTopDataGeneralOpenBranch.PostSyn iR iM eR eM c sg c := by
+              cases syn : (Flags.ofNat sg.flags.val).syn with
+              | false => exact TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn iR iM eR eM c sg syn
+              | true =>
+                have old := Classical.not_not.mp fun notOld => ends ⟨syn, notOld⟩
+                refine ⟨fun r checks' => ⟨(TcpEffect.OpenReads.synEnds_false_iff
+                  ((TcpLayerTopDataGeneralOpenBranch.checks_syn checks').trans syn)).mpr
+                  ⟨by rw [ok_inj (checks'.liftSeq.symm.trans hls)]; exact old.1, hst, old.2⟩, ?_⟩, rfl⟩
+                rw [ok_inj (checks'.liftSeq.symm.trans hls),
+                  ok_inj (checks'.synAckUnsent.symm.trans checks.synAckUnsent),
+                  (TcpLayerTopDataGeneralOpenBranch.checks_paws_hit checks' hunsent).trans
+                    (TcpLayerTopDataGeneralOpenBranch.checks_paws_hit checks hunsent).symm]
+                exact declined
             by_cases hack : (Flags.ofNat sg.flags.val).ack = true
             · obtain ⟨step, c2, hstep, hng, hgo_txt⟩ :=
                 TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce
@@ -371,12 +397,12 @@ theorem nonProcExtra_of_sr_run {M : Type}
                   Or.inl (by dsimp only [conn.Conn.challenge]; rw [TcpEffect.dropBadAckRow_frame])⟩
             · have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
               obtain ⟨_, rfl⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_no_ack iR iM eR eM c sg bytes
-                sack sack_len ce .None c' c hgen hr' hunsent hpass hpost hack'
+                sack sack_len ce .None c' c hgen hr' hpass hpost hack'
               exact ⟨rfl, Or.inl rfl⟩
         · have hgo' : isAcc = false ∧ TcpLayerTopDataGeneralOpenBranch.zeroWindowAllow c sg W ls = false :=
             ⟨Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inl h0)),
              Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inr h0))⟩
-          obtain ⟨_, _, crossed, hcrossed, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
+          obtain ⟨_, crossed, hcrossed, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
           let challenge : conn.Conn B E := TcpEffect.oowAckRow c
             (if ((Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state) = true then 0#u64 else L)
           have hch_frame := TcpEffect.oowAckRow_frame c

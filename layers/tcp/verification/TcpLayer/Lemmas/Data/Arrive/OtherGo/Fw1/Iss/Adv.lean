@@ -438,7 +438,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
         config.receive_bytes key net hnet
     exact TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction_none config.receive_bytes
       key net (m := m) (optRtt := rttOf c sg.stamps ack tv) (optUrg := optUrg) (cv := cv)
-      htr hmatch0 hnest (hafter q).2 hsynx hrr
+      htr hmatch0 hnest (hafter q).2 (.of_no_syn hsynx) hrr
       (by show c'.congestion.mss.val ≤ _; rw [tailCong, n_mss]; exact hcap0)
       (by
         show c'.congestion.cwnd.val ≤ initialWindow c'.congestion.mss.val
@@ -478,7 +478,9 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
         exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0.butKarn hrec.1.rto_sync hft hnss
           hcong0.mss_eq hcong0.prev_loss_zero noLoss noCong hui
           (by have := env.flight_le; omega) rfl hack hnew (by rw [k_una]; exact huna')
-          (by rw [k_una]; exact hadv) (by rw [k_una, k_max]; exact hhi) k_max (t_agr.trans ackKept.agreed_kept)
+          (by rw [k_una]; exact hadv) (by rw [k_una, k_max]; exact hhi) k_max
+          (congrArg conn.Agreed.send_mss (t_agr.trans ackKept.agreed_kept))
+          (congrArg conn.Agreed.stamps (t_agr.trans ackKept.agreed_kept))
           (t_view.2.2.2.2.2.2.1.trans ackKept.ends_kept) (by rw [tailCong]; exact n_mss)
           (by rw [tailCong]; exact n_dup) (by rw [tailCong]; exact n_nf)
           (by rw [t_cold, n_prev, hcong0.prev_loss_zero])

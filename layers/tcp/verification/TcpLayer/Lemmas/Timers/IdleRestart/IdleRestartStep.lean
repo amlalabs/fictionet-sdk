@@ -496,10 +496,8 @@ theorem idleRestart_step
     have h1 := TcpLayerTopTimersTickEcnShape.ended_of_nextStart_listen inc'.toConn hns
     rw [hend_f] at h1; cases h1
   have hasw' : TcpProtoSpec.crossingSyns inc'.proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc'.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     intro hcsy
     rw [hproto'] at hcsy ⊢
     exact hRows.all_syns_ws nm hrm.in_names inc (List.mem_of_getLast? hlast) hcsy

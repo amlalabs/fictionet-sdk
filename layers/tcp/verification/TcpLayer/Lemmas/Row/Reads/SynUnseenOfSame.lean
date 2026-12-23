@@ -762,9 +762,9 @@ theorem awaitedQuiet_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (passive : passiveOpen inc'.proto = passiveOpen inc.proto)
     (ece : row'.ecn.ece_owed = row.ecn.ece_owed)
     (ect : ectEver inc'.proto = ectEver inc.proto) : AwaitedQuiet row' inc' := by
-  intro st act aw
-  obtain ⟨h1, h2⟩ := old (state ▸ st) (passive ▸ act) (marker ▸ aw)
-  exact ⟨by rw [ece]; exact h1, by rw [ect]; exact h2⟩
+  intro st
+  obtain ⟨noEct, noEcho⟩ := old (state ▸ st)
+  exact ⟨ect.trans noEct, fun act aw => ece.trans (noEcho (passive ▸ act) (marker ▸ aw))⟩
 
 end
 

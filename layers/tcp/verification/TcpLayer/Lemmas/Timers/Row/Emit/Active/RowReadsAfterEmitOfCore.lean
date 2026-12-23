@@ -372,11 +372,11 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       rw [hcore.agreed_eq]
       exact hshift
   case awaited_quiet =>
-    intro hsr' hpo' haw'
+    intro hsr'
     have hsr0 := hst_synRecv hsr'
-    rw [hproto2, hpo_eq_sr] at hpo'
-    obtain ⟨hece, hect⟩ := hrr0.awaited_quiet hsr0 hpo' (hcrossing_eq ▸ haw')
-    refine ⟨hece_eq.trans hece, ?_⟩
+    obtain ⟨hect, hece⟩ := hrr0.awaited_quiet hsr0
+    refine ⟨?_, fun hpo' haw' => hece_eq.trans
+      (hece (by rwa [hproto2, hpo_eq_sr] at hpo') (hcrossing_eq ▸ haw'))⟩
     unfold ectEver
     rw [hproto2, TcpLayerTopTimersSendRfc.txs_snoc_sent, List.any_append]
     simp [htx_no_ect_synRecv hsr0, ectEver] at hect ⊢

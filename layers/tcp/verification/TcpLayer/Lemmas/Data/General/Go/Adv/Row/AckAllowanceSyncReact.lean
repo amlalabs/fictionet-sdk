@@ -534,7 +534,6 @@ FIN-WAIT-1 STATE): with our FIN at `at'` in the log, the ACK `ack ≤ at'` withi
 peer FIN and the log not LAST-ACK, the log after `.received x` is neither TIME-WAIT, CLOSING nor
 LAST-ACK and has our FIN unacknowledged. -/
 theorem adv_short_of_fin_state_flags {a : Agreed} {p : List Event} {x : Rx} {at' ack : Nat}
-    (hno_syn : x.seg.header.flags.syn = false)
     (hpeer_eq : peerFinSeq a (p ++ [.received x]) = peerFinSeq a p)
     (hpeer : (peerFinSeq a p).isSome = false)
     (hlast_old : lastAck a p = false)
@@ -544,7 +543,7 @@ theorem adv_short_of_fin_state_flags {a : Agreed} {p : List Event} {x : Rx} {at'
     timeWait a (p ++ [.received x]) = false ∧ closing a (p ++ [.received x]) = false ∧
       lastAck a (p ++ [.received x]) = false ∧ ourFinAcked a (p ++ [.received x]) = false := by
   obtain ⟨hfin_acked, hlast, hwait, hclosing⟩ :=
-    TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin a p x hno_syn hpeer_eq
+    TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin a p x hpeer_eq
   have hofa : ourFinAcked a (p ++ [.received x]) = false := by
     rw [hfin_acked, hofin, hnew]
     show lt32 (UInt32.ofNat at') (UInt32.ofNat ack) = false
@@ -562,7 +561,6 @@ FIN-WAIT-1 STATE: "if the FIN segment is now acknowledged, then enter FIN-WAIT-2
 at `at'` in the log and the ACK one past it, no peer FIN and the log not LAST-ACK, the log after
 `.received x` is neither TIME-WAIT, CLOSING nor LAST-ACK and has our FIN acknowledged. -/
 theorem adv_fin_acked_state_flags {a : Agreed} {p : List Event} {x : Rx} {at' ack : Nat}
-    (hno_syn : x.seg.header.flags.syn = false)
     (hpeer_eq : peerFinSeq a (p ++ [.received x]) = peerFinSeq a p)
     (hpeer : (peerFinSeq a p).isSome = false)
     (hlast_old : lastAck a p = false)
@@ -572,7 +570,7 @@ theorem adv_fin_acked_state_flags {a : Agreed} {p : List Event} {x : Rx} {at' ac
     timeWait a (p ++ [.received x]) = false ∧ closing a (p ++ [.received x]) = false ∧
       lastAck a (p ++ [.received x]) = false ∧ ourFinAcked a (p ++ [.received x]) = true := by
   obtain ⟨hfin_acked, hlast, hwait, hclosing⟩ :=
-    TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin a p x hno_syn hpeer_eq
+    TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin a p x hpeer_eq
   have hofa : ourFinAcked a (p ++ [.received x]) = true := by
     rw [hfin_acked, hofin, hnew]
     show lt32 (UInt32.ofNat at') (UInt32.ofNat ack) = true

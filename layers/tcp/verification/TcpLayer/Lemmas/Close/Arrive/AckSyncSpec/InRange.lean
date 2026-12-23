@@ -70,7 +70,7 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   max_kept : c'.send.max = c.send.max
   next_after : c'.send.next = (if c.send.una.val < ack.val then
       (if c.send.next < ack then ack else c.send.next) else c.send.next)
-  max_window_after : c'.send.max_window.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val)
+  max_window_after : c'.send.max_window.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg)
   recv_kept : c'.recv = c.recv
   clock_kept : c'.now = c.now
   ends_kept : c'.ends = c.ends
@@ -215,7 +215,7 @@ theorem accept_ack_sync_detail_spec
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-              c'.send.window.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+              c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
               c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
@@ -261,7 +261,7 @@ theorem accept_ack_sync_detail_spec
       (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
         ¬ c.send.una.val < ack.val →
         ∃ (mw : U64) (before : conn.Conn B E),
-          mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+          mw.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) ∧
           (do
             let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&

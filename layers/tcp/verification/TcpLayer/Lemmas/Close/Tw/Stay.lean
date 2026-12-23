@@ -102,7 +102,11 @@ theorem ce_ignored_of_stay
       · rw [quiet hecn] at old; cases old
       · exact notCleared ⟨process, hc, hecn⟩
     simp only [Bool.false_eq_true, ↓reduceIte, cwr]
-    exact sync.mpr old
+    have on : row.agreed.ecn = .On := by
+      cases enabled : row.agreed.ecn with
+      | Off => rw [quiet enabled] at old; cases old
+      | On => rfl
+    exact (sync (.inl on)).mpr old
 
 /-- The `time_wait_stay` field of `CloseArrivalInputs`, from the stay summary, the row's
 invariant and the two row facts. -/

@@ -100,7 +100,7 @@ theorem send_bounds {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR 
 
 /-- A SYN-RECEIVED row's `synInWindow` is the current window's test on
 SEG.SEQ (`SynRecvEnv.windows`). -/
-private theorem synInWindow_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+theorem synInWindow_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : SynRecvEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) :

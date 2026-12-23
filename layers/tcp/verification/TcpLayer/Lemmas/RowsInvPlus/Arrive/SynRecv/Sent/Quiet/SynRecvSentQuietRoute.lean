@@ -39,7 +39,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.ClassifySynReceived
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.SendBounds
 import TcpLayer.Lemmas.Handshake.SynRecv.Connected
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
@@ -476,8 +476,7 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now rel pos (prepareTotal now H)
   have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey deviceMtu) :=
-    TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of
-      TcpLayerTopHandshakeSynRecvDuePlus.synRecvGoStepSyn_discharge
+    TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
     _, _⟩ := TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h

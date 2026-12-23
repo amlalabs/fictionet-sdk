@@ -84,15 +84,18 @@ inductive PredictedOptions (row : conn.Conn Bf Rn) (bytes : Slice U8) (dataOffse
         mem.coreconvertAsMutSelf_RunsSliceRunInst row flags none = ok rejects) :
       PredictedOptions row bytes dataOffset flags row.incarnation.agreed false sum none
 
-/-- The row `ack_of_syn` opens when it is due (SYN-RECEIVED, or our SYN unacknowledged). -/
+/-- The row `ack_of_syn` opens when it is due (SYN-RECEIVED, or our SYN unacknowledged). The
+prediction admits no SYN, so the window is scaled. -/
 inductive PredictedOpened (rowNow : conn.Conn Bf Rn) (seqWire : U32) (window : U16) (ack : U64) :
     conn.Conn Bf Rn → Prop
-  | ackOfSyn {row1 : conn.Conn Bf Rn}
+  | ackOfSyn {offered : U64} {row1 : conn.Conn Bf Rn}
       (due : rowNow.incarnation.state = .SynReceived ∨
         rowNow.incarnation.send.una = rowNow.incarnation.send.iss)
+      (offered_ok : core.convert.num.FromU64U16.from window <<<
+        rowNow.incarnation.agreed.send_shift = ok offered)
       (run : arrive.Conn.ack_of_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst rowNow seqWire window ack = ok row1) :
+        mem.coreconvertAsMutSelf_RunsSliceRunInst rowNow seqWire offered ack = ok row1) :
       PredictedOpened rowNow seqWire window ack row1
   | kept (notDue : ¬ (rowNow.incarnation.state = .SynReceived ∨
         rowNow.incarnation.send.una = rowNow.incarnation.send.iss)) :

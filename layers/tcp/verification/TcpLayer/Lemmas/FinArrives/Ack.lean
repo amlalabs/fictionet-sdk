@@ -167,7 +167,8 @@ theorem general_takes_fin {c row5 : conn.Conn B E} {sg : arrive.Seg} {bytes : Sl
   have acceptRun : arrive.Conn.accept_ack iR iM eR eM c sg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 c.incarnation.send.una =
       ok (.Go, windowed c offered sg.window) :=
-    TcpEffect.accept_ack_of_run iR iM eR eM (.active shifted notTw (.skip (Or.inl rfl))
+    TcpEffect.accept_ack_of_run iR iM eR eM (.active ((TcpEffect.offeredBy_of_no_syn c sg
+      (Library.ok_inj ((TcpLayerHas.has_eq _ _).symm.trans syn))).trans shifted) notTw (.skip (Or.inl rfl))
       (.plain (Or.inl ecn)) (.keep (Or.inl (Nat.le_refl _)) (Or.inr (Or.inr (Or.inl finBit))))
       (.keep (Or.inl rfl)) (.take (Nat.le_refl _) unaMax atSeq windowRun)
       (.keep ⟨sending, windowOpen⟩) (.off idleOff) afterAck)
@@ -193,6 +194,6 @@ theorem general_takes_fin {c row5 : conn.Conn B E} {sg : arrive.Seg} {bytes : Sl
   exact .go checks rfl rfl rfl rfl ackRun
     (.run heard (.kept (Or.inr (by
         unfold windowed TcpEffect.updateWindowScaled; split <;> exact stamps)))
-      cwr mark text (.live live unsent))
+      cwr mark syn rfl text (.live live unsent))
 
 end TcpLayerFinArrives

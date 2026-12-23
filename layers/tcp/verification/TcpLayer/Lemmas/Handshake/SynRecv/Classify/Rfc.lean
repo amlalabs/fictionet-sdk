@@ -180,6 +180,33 @@ theorem actionOk_sr_synced_unprocessed {net : TcpProtoSpec.Network} (rb : Usize)
   actionOk_sr_synced rb key a p x hph htw hv1 hv2 hpass (fun h => by
     simp [zeroWindowEmptyAck, hact] at h) hs
 
+/-- The passive opening SYN again: dropped, its <SYN,ACK> owed again unless none
+has gone yet or the pacing withholds it. -/
+theorem actionOk_sr_passive_retry {net : TcpProtoSpec.Network} (rb : Usize)
+    (key : Std.Array U8 32#usize) (a : Agreed) (p : List Event) (x : Rx)
+    (hph : phase a p = .synReceived) (htw : timeWait a p = false)
+    (retry : passiveSynRetry a p x = true)
+    (hact : x.d.action = oowReplyActionOf deviceMtu rb key a p x) :
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
+  have facts := retry
+  simp only [passiveSynRetry, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true',
+    and_assoc] at facts
+  obtain ⟨listens, _, verdict, syn, _, rst, _⟩ := facts
+  have hv1 : x.d.verdict ≠ .rejectSendAck := by rcases verdict with h | h <;> rw [h] <;> decide
+  have hv2 : x.d.verdict ≠ .dropMissingTs := by rcases verdict with h | h <;> rw [h] <;> decide
+  have answer := hact
+  rw [oowReplyActionOf_passive_retry rb key a p x retry] at answer
+  cases window : x.d.inWindow with
+  | false =>
+    exact actionOk_sr_outside rb key a p x hph htw hv1 hv2 rst window (by simp [syn]) hact
+  | true =>
+    refine actionOk_sr_synced_unprocessed rb key a p x hph htw hv1 hv2 (Or.inr (Or.inl window))
+      (by rw [answer]; split <;> decide) ?_
+    unfold SyncedActionOk
+    simp only [rst, listens, retry, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and,
+      and_false]
+    exact answer
+
 /-! ## `SyncedActionOk` in SYN-RECEIVED -/
 
 private theorem sr_beq : (Phase.synReceived == Phase.synReceived) = true := rfl
@@ -209,43 +236,64 @@ theorem sr_syn_challenge (rb : Usize) (key : Std.Array U8 32#usize)
   simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hrel, h5961, true_and, and_self]
   exact hact
 
-/-- A SYN that reaches the fourth check on a SYN-RECEIVED connection that goes
-back (`relistens`) returns it to LISTEN. -/
+/-- A SYN in the window on a SYN-RECEIVED connection that goes back
+(`relistens`) returns it to LISTEN, unless it is the opening SYN again. -/
 theorem sr_syn_listen (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
-    (hrel : relistens a p = true)
+    (hrel : relistens a p = true) (hretry : passiveSynRetry a p x = false)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true)
-    (hact : act = .toListen) :
+    (inWindow : synInWindow a p x = true) (hact : act = .toListen) :
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hrel, Bool.true_eq_false, false_and,
-    and_false, true_and, and_self, true_or]
+  simp only [hrst, hsyn, hretry, inWindow, Bool.false_eq_true, ↓reduceIte, hrel, Bool.true_eq_false,
+    false_and, and_false, and_self]
   exact hact
+
+/-- The fourth check lets the segment go on (RFC 9293 section 3.10.7.4): it has no SYN, or its
+SYN is before the window of a connection that goes back (`relistens`) and is not the opening
+SYN again. -/
+def PastSynCheck (a : Agreed) (p : List Event) (x : Rx) : Prop :=
+  x.seg.header.flags.syn = false ∨
+    (relistens a p = true ∧ passiveSynRetry a p x = false ∧ synInWindow a p x = false)
+
+/-- A segment past the SYN check is not the opening SYN again. -/
+theorem PastSynCheck.no_retry {a : Agreed} {p : List Event} {x : Rx} (past : PastSynCheck a p x) :
+    passiveSynRetry a p x = false :=
+  past.elim passiveSynRetry_of_no_syn fun old => old.2.1
 
 /-- No <ACK>, past the SYN check: dropped. -/
 theorem sr_no_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hrst : x.seg.header.flags.rst = false)
-    (hsyn : x.seg.header.flags.syn = false)
+    (past : PastSynCheck a p x)
     (hack : x.seg.header.flags.ack = false) (hact : act = .dropSilent) :
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
-  simpa only [hrst, hsyn, hack, Bool.false_eq_true, ↓reduceIte, false_and] using hact
+  rcases past with hsyn | ⟨listens, retry, before⟩
+  · simpa only [hrst, hsyn, hack, passiveSynRetry_of_no_syn hsyn, Bool.false_eq_true, ↓reduceIte,
+      false_and] using hact
+  · simpa only [hrst, listens, retry, before, hack, Bool.false_eq_true, Bool.true_eq_false,
+      ↓reduceIte, false_and, and_false] using hact
 
 /-- An <ACK> past the SYN check: SYN-RECEIVED's fifth check. -/
 theorem sr_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hph : phase a p = .synReceived)
     (hrst : x.seg.header.flags.rst = false)
-    (hsyn : x.seg.header.flags.syn = false)
+    (past : PastSynCheck a p x)
     (hack : x.seg.header.flags.ack = true)
     (hact : act = ackAction true true (sndState a p).una (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack)
     (hne : act ≠ .replyAck := by decide) :
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and, hph,
-    sr_beq]
+  have active : ¬(x.seg.header.flags.syn = true ∧ relistens a p = false ∧
+      (tcpLocalConfigOf rb deviceMtu key).rfc5961Syn = true) := by
+    rcases past with syn | ⟨listens, -, -⟩ <;> simp [*]
+  have window : ¬(x.seg.header.flags.syn = true ∧ synInWindow a p x = true) := by
+    rcases past with syn | ⟨-, -, before⟩ <;> simp [*]
+  simp only [hrst, hack, past.no_retry, active, window, Bool.false_eq_true,
+    Bool.true_eq_false, ↓reduceIte, hph, sr_beq]
   have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack true
       (sndState a p).una (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack = act :=
@@ -261,7 +309,7 @@ theorem sr_ack_bad (rb : Usize) (key : Std.Array U8 32#usize)
     (hph : phase a p = .synReceived)
     (hsyns : (ourSyns p).isEmpty = false)
     (hrst : x.seg.header.flags.rst = false)
-    (hsyn : x.seg.header.flags.syn = false)
+    (past : PastSynCheck a p x)
     (hack : x.seg.header.flags.ack = true)
     (hbad : ackAction true true (sndState a p).una (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack = .replyAck)
@@ -270,8 +318,13 @@ theorem sr_ack_bad (rb : Usize) (key : Std.Array U8 32#usize)
       then .dropSilent else .replyAck) :
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and, hph,
-    sr_beq]
+  have active : ¬(x.seg.header.flags.syn = true ∧ relistens a p = false ∧
+      (tcpLocalConfigOf rb deviceMtu key).rfc5961Syn = true) := by
+    rcases past with syn | ⟨listens, -, -⟩ <;> simp [*]
+  have window : ¬(x.seg.header.flags.syn = true ∧ synInWindow a p x = true) := by
+    rcases past with syn | ⟨-, -, before⟩ <;> simp [*]
+  simp only [hrst, hack, past.no_retry, active, window, Bool.false_eq_true,
+    Bool.true_eq_false, ↓reduceIte, hph, sr_beq]
   have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack true
       (sndState a p).una (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack =
@@ -369,6 +422,83 @@ theorem syn_at_or_past_iff (Bn W s L : Nat) (hB : 4294967296 ≤ Bn) (hs : s < 4
 
 /-! ## `RecvOk` in a synced phase -/
 
+/-- The verdict does not read the TSval while Timestamps are not in force. -/
+theorem rxEffect_fst_tsVal (a : Agreed) (st : Option TsConn) (p : List Event) (x : Rx)
+    (v : Option UInt32) (h : tsOkNow a p = false) :
+    (rxEffect a st p { x with d.tsVal := v }).1 = (rxEffect a st p x).1 := by
+  unfold rxEffect
+  cases st <;> simp [h, Rx.seg, apply_ite Prod.fst]
+
+/-- `RecvOk` on a row whose log is in SYN-RECEIVED or a synchronized state (`synced`), from its
+parts, of the decision `openRx` that names `v` as the segment's TSval. With Timestamps on, `v` is
+the row's (`rxTsVal`); with them off no check reads it, and a handshake SYN names its own. -/
+theorem recvOk_sr_tsVal (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (c : conn.Conn B E)
+    (t : Nat) (bts : Bytes) (arv : Arrival) (act : RxAction) (ceHon : Bool)
+    (q : List UInt32) (samp : Option UInt32) (throttled : Bool) (rs : ReceiveState)
+    (v : Option UInt32) (stamp : rxTsOn c = true → v = rxTsVal c arv.segment)
+    {x : Rx} (shape : x = { openRxWithThrottle c t bts arv act ceHon q samp throttled with
+      d.tsVal := v })
+    (hrecv : Received net bts (.accept arv.segment))
+    (hsy : synced a p = true)
+    (hps : (peerSyn p).isSome = true) (hpaws : a.pawsEnabled = true)
+    (hts_now : tsOkNow a p = rxTsOn c)
+    (hts_some : rxTsOn c = true → (tsState a p).isSome = true)
+    (hts_sync : rxTsOn c = true → ∀ tc, tsState a p = some tc → TsSync c tc)
+    (hlr_le : ∀ tc, tsState a p = some tc → tc.lastRecordMs ≤ tc.lastSegmentMs)
+    (ht : t = c.now.val)
+    (hrs : receiveState a p = some rs) (hnext : rs.next = rxRcvNxt c)
+    (hinw : InWindowOkFlags true true { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
+      arv.segment (rxInWin c arv.segment))
+    (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
+    (option : if isHandshakeSyn p x then OptionChoice (arv.segment.tsValues.map (·.1)) v
+      else PawsTsInput (tsOkNow a p) arv.segment v)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x)
+    (hrq : ReceiveQueueOk a p x)
+    (hrttm : RttmOk net (tcpLocalConfigOf rb deviceMtu key) a p x)
+    (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
+    (hce2 : arv.ce = true → rxVerd c arv.segment = .accept → act = .process →
+      arv.segment.data ≠ [] → ecnRequired p = true → ceHon = true) :
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
+  have verdict : (rxEffect a (tsState a p) p x).1 = rxVerd c arv.segment := by
+    cases on : rxTsOn c
+    · rw [shape, rxEffect_fst_tsVal a _ p _ _ (by rw [hts_now, on])]
+      exact rxEffect_open_verdict a p c (openRxWithThrottle c t bts arv act ceHon q samp throttled)
+        hps hpaws hts_now hts_some hts_sync rfl rfl rfl
+    · subst shape
+      exact rxEffect_open_verdict a p c _ hps hpaws hts_now hts_some hts_sync rfl (stamp on) rfl
+  have invalidate : InvalidateOk a p x := by
+    cases on : rxTsOn c
+    · have kept : x.d.invalidate = false := by
+        rw [shape]; show rxInv c arv.segment = false; simp [rxInv, on]
+      unfold InvalidateOk
+      cases tsState a p with
+      | none => exact kept
+      | some _ =>
+        simp only [hts_now, on, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        exact kept
+    · subst shape
+      exact invalidateOk_open a p c _ hts_now hts_some hts_sync hlr_le hpaws ht (stamp on) rfl
+  have option' : if isHandshakeSyn p x then OptionChoice (x.seg.tsValues.map (·.1)) x.d.tsVal
+      else PawsTsInput (tsOkNow a p) x.seg x.d.tsVal := by
+    subst shape; exact option
+  have discards : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false := by
+    subst shape; exact hdisc
+  subst shape
+  unfold RecvOk
+  rw [discards]
+  simp only [hsy, Bool.false_eq_true, ↓reduceIte, true_implies]
+  refine ⟨hrecv, ?_, option', .inl verdict.symm, invalidate, hrq, hrttm, hact,
+    fun h => ⟨(hce1 h).1, trivial, (hce1 h).2⟩, fun h => absurd h (by decide), hinw,
+    rcvNxtOk_open a p c rs hrs hnext, hwnd, fun h1 h2 h3 h4 h5 => hce2 h1 h2 h3 h4 h5⟩
+  show (if arv.segment.header.flags.rst then OptionChoice (arv.segment.tsValues.map (·.2))
+      (rxRstEcho arv.segment) else rxRstEcho arv.segment = none)
+  unfold rxRstEcho
+  cases arv.segment.header.flags.rst
+  · rfl
+  · exact optionChoice_head _
+
 /-- `RecvOk` of the decision `openRx` on a row whose log is in SYN-RECEIVED or
 a synchronized state (`synced`), from its parts. The same as
 `TcpLayerTopDataGeneralRxRecv.recvOk_open` with `synced` in place of the
@@ -397,25 +527,10 @@ theorem recvOk_sr (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
     (hce2 : arv.ce = true → rxVerd c arv.segment = .accept → act = .process →
       arv.segment.data ≠ [] → ecnRequired p = true → ceHon = true) :
-    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) := by
-  set x := openRxWithThrottle c t bts arv act ceHon q samp throttled with hx
-  unfold RecvOk
-  simp only [hsy, hhs, Bool.false_eq_true, ↓reduceIte, true_implies, false_implies]
-  rw [show (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false from hdisc]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  refine ⟨hrecv, ?_, pawsTsInput_open a p c arv.segment hts_now, ?_,
-    invalidateOk_open a p c x hts_now hts_some hts_sync hlr_le hpaws ht rfl rfl,
-    hrq, hrttm, hact, fun h => ⟨(hce1 h).1, trivial, (hce1 h).2⟩, fun h => absurd h (by decide), hinw,
-    rcvNxtOk_open a p c rs hrs hnext, hwnd, fun h1 h2 h3 h4 h5 => hce2 h1 h2 h3 h4 h5⟩
-  · show (if arv.segment.header.flags.rst then OptionChoice (arv.segment.tsValues.map (·.2))
-        (rxRstEcho arv.segment) else rxRstEcho arv.segment = none)
-    unfold rxRstEcho
-    cases arv.segment.header.flags.rst
-    · rfl
-    · exact optionChoice_head _
-  · show rxVerd c arv.segment = (rxEffect a (tsState a p) p x).1 ∨
-      (rxVerd c arv.segment = .dropMissingTs ∧ missingTs a p x = true)
-    left
-    exact (rxEffect_open_verdict a p c x hps hpaws hts_now hts_some hts_sync rfl rfl rfl).symm
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) :=
+  recvOk_sr_tsVal net rb key a p c t bts arv act ceHon q samp throttled rs
+    (rxTsVal c arv.segment) (fun _ => rfl) rfl hrecv hsy hps hpaws hts_now hts_some hts_sync hlr_le
+    ht hrs hnext hinw hwnd (by rw [ite_eq_right (by rw [hhs]; decide)]; exact pawsTsInput_open a p c _ hts_now)
+    hdisc hact hrq hrttm hce1 hce2
 
 end TcpLayerTopHandshakeSynRecvClassifyRfc

@@ -434,8 +434,9 @@ theorem go_slice_match_fields
       (c'.agreed.scaling = conn.Scaling.On ↔
         TcpLayerTopInv.peerWsOffered (TcpProtoSpec.peerSyns inc'.proto) = true) ∧
       (c'.agreed.scaling = conn.Scaling.On →
-        ∃ ps ∈ TcpProtoSpec.peerSyns inc'.proto, ∃ sc ∈ ps.wsValues,
-          c'.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+        ∃ ps ∈ TcpProtoSpec.peerSyns inc'.proto,
+          (∀ s, (TcpProtoSpec.peerSyns inc'.proto).find? (·.isInitialSyn) = some s → ps = s) ∧
+          ∃ sc ∈ ps.wsValues, c'.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
       (c'.agreed.stamps = conn.Stamps.On →
         (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.tsValues.isEmpty) = true)
     intro _ _
@@ -516,7 +517,7 @@ theorem go_slice_match_fields
         | some _ => cases h
       exact (eq_none _ hpeer_new).trans (eq_none _ hpeer).symm
     obtain ⟨hfin_acked, hlast, hwait, hclosing⟩ :=
-      TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x hno_syn hpeer_eq
+      TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x hpeer_eq
     obtain ⟨-, -, hlast_old, hfin_acked_old⟩ := hmatch0.state_sync hft
     rw [hproto, hagreed, t_st]
     rcases hest with e | e | e <;> rw [e] at hlast_old hfin_acked_old ⊢ <;>

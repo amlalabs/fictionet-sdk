@@ -476,10 +476,8 @@ theorem call_close_early_subcase2a
     · intro hft; rw [hst1] at hft; exact False.elim hft
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns c.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     intro n hn c hc' hnc
     have hn0 : n ∈ names (toHostLog l) := by
       rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hn
@@ -492,13 +490,11 @@ theorem call_close_early_subcase2a
       · exact hrows.all_syns_ws nmId hm.in_names c (by rw [hcs_eq]; exact List.mem_append_left _ hpre) hnc
       · have hos : ourSyns inc3.proto = ourSyns inc.proto := by
           rw [hinc3_proto, ourSyns_snoc_closed, ourSyns_snoc_closeRequested]
-        have hps : peerSyns inc3.proto = peerSyns inc.proto := by
-          rw [hinc3_proto, peerSyns_snoc_nonrx _ _ (fun _ h => by cases h), peerSyns_snoc_closeRequested]
         have hrxs3 : rxs inc3.proto = rxs inc.proto := by
           rw [hinc3_proto]; simp [rxs, List.filterMap_append, Event.rx?]
         have hcr : crossingSyns inc3.proto = crossingSyns inc.proto := by
           unfold crossingSyns; rw [hos, hrxs3]
-        rw [hcr] at hnc; rw [hos, hps]
+        rw [hcr] at hnc; rw [hos]
         exact hrows.all_syns_ws nmId hm.in_names inc hinc_mem hnc
     · rw [hcs'_ne n hnn] at hc'; exact hrows.all_syns_ws n hn0 c hc' hnc
   have hactBack : ∀ j r' c, ActiveRowInc deviceMtu mem laws s' cs' (l ++ es) j r' c →

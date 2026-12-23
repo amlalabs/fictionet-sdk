@@ -202,6 +202,9 @@ theorem Tcp.take_predicted_state_ack_eq
                   let row1 ←
                     if b3 || (row.incarnation.send.una = row.incarnation.send.iss)
                     then
+                      do
+                      let i34 ← lift (core.convert.num.FromU64U16.from window)
+                      let i35 ← i34 <<< a.send_shift
                       arrive.Conn.ack_of_syn
                         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -217,7 +220,7 @@ theorem Tcp.take_predicted_state_ack_eq
                                   state := s, idle := i14, agreed := a
                               },
                             now := i33
-                        } seq_wire window ack
+                        } seq_wire i35 ack
                     else
                       ok
                         {

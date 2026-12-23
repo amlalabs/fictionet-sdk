@@ -72,7 +72,7 @@ theorem accept_ack_step4_take_window
     (c self2 self3 : conn.Conn B E) (seg : arrive.Seg) (ack offered : U64)
     (hir2 : ack.val ≤ c.send.max.val)
     (hrx_lim : c.recv.next.val < seq.LIMIT.val)
-    (hoff_eq : offered.val = seg.window.val * 2 ^ c.agreed.send_shift.val)
+    (hoff_eq : offered.val = TcpEffect.offeredWindow c.agreed.send_shift seg)
     (hu2 : self2.send.una = c.send.una)
     (h3_rcv : self3.recv = c.recv)
     (h3_max : self3.send.max = c.send.max)
@@ -95,7 +95,7 @@ theorem accept_ack_step4_take_window
           ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
             (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
              TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-            w4.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧ wl1_4 = pos ∧ wl2_4 = ack) ∧
+            w4.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧ wl1_4 = pos ∧ wl2_4 = ack) ∧
           ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
             (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
              TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = false →

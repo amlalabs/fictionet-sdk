@@ -486,8 +486,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.ended_cw, matched.not_ended] at ended
         cases ended
       · rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.crossingSyns_cw,
-          TcpLayerTopTimersTickRtoRmiQuiet.ourSyns_cw,
-          TcpLayerTopTimersTickRtoRmiQuiet.peerSyns_cw]
+          TcpLayerTopTimersTickRtoRmiQuiet.ourSyns_cw]
         exact rows.1.all_syns_ws nm named inc member
   have installedEq : s' = installed :=
     congrArg Prod.snd (ok_inj (tick.symm.trans selectedTick))

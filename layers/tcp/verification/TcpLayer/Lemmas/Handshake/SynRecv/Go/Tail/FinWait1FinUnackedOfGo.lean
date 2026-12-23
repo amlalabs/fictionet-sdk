@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.PastSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,6 +67,7 @@ open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopDataProcText (ArriveTextOpenPost arrive_text_nofin_open_bytes_spec)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
+open TcpLayerOldSyn
 
 set_option autoImplicit false
 
@@ -142,167 +144,14 @@ theorem open_tail_shape_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
        (rxInWin c s = false ∧ TcpLayerGoReply.AnsweredOutside c s c6 c')) := by
-  have hrunsMin := hruns
-  have hB2 : c.recv.next.val < 2 ^ 62 := by
-    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at hlim
-    exact hlim
-  have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-  have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
-  have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
-  have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hv : rxVerd c s = .accept ∨ rxVerd c s = .outsideWindow := by
-    rcases hverd with h0 | h0
-    · exact Or.inl h0
-    · exact Or.inr h0.1
-  have hrej : rxPawsRej c s = false := by
-    cases h0 : rxPawsRej c s
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
-  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  have hpass : ChecksPass iR iM eR eM c sg := by
-    refine ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
-    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-    rw [hW] at hW'
-    obtain rfl := TcpLayerArrive.ok_inj hW'
-    rcases hverd with h0 | ⟨-, hw0, hseq⟩
-    · have hin : rxInWin c s = true := by
-        cases h1 : rxInWin c s
-        · simp [rxVerd, hrej, h1] at h0
-        · rfl
-      left
-      rw [acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc]
-      exact hin
-    · right
-      exact (zeroWindowAllow_iff c hseg hlo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
-  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hpass hsyn'
-      hack' hgo
-  have hIs : isAcc = rxInWin c s := by
-    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-    rw [hW] at hW'
-    obtain rfl := TcpLayerArrive.ok_inj hW'
-    exact acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc
-  -- The receive storage the ACK check keeps.
-  have storage := TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM c c2 sg sack sack_len hgo
-  have finKept := TcpLayerArrive.arrive_ack_with_go_early_fin iR iM eR eM c c2 sg sack sack_len hgo
-  -- The pre-text steps.
-  obtain ⟨hc5s, hcold5, -, -, -, -, -, -, h5sound, -⟩ :=
-    pre_text_shape_any (iR := iR) (iM := iM) (eR := eR) (eM := eM)
-      (c2 := c2) (by rw [h2recv]; exact hlim) hc3 hc4a hc4b hc5a hc5b
-  have h5st : c5.state = c2.state := by rw [hc5s]
-  have h5recv : c5.recv = c.recv := by
-    have e : c5.recv = c2.recv := by rw [hc5s]
-    exact e.trans h2recv
-  have h5buf : c5.recv_buffer = c.recv_buffer := by
-    have e : c5.recv_buffer = c2.recv_buffer := by rw [hc5s]
-    exact e.trans storage.1
-  have h5early : c5.early = c.early := by
-    have e : c5.early = c2.early := by rw [hc5s]
-    exact e.trans storage.2
-  have h5fin : c5.recv_cold.early_fin = c.recv_cold.early_fin := by
-    have e : c5.recv_cold.early_fin = c2.recv_cold.early_fin := by rw [hcold5]
-    exact e.trans finKept
-  -- The text stage.
-  have hmin : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
-      c.recv.edge.val := by omega
-  rw [hmin] at hruns
-  have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
-    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
-  have keptIff : TcpLayerArrive.KeptFin c5 ↔ TcpLayerArrive.KeptFin c := by
-    change (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
-      c5.recv_cold.early_fin.val < c5.recv.edge.val) ↔
-      (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧ c.recv_cold.early_fin.val < c.recv.edge.val)
-    rw [h5recv, h5fin]
-  have hst5 : c5.state = .Established ∨ c5.state = .FinWait1 ∨ c5.state = .FinWait2 := by
-    rw [h5st]; exact h2st
-  -- Without <FIN>: the text stage's post-condition.
-  have postF : s.header.flags.fin = false → ¬ TcpLayerArrive.KeptFin c →
-      ArriveTextOpenPost lwB lwE c5 c6 sg bytes := by
-    intro hfin hnoKept
-    have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-      TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-        (by rw [← hfl]; exact hfin)
-    obtain ⟨actual, run, post⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
-      hst5 (by rw [h5recv]; exact hrfin) hsyn0 hfin0
-      (by rw [h5buf]; exact hwf) (by rw [h5early, h5recv]; exact hruns)
-      (by rw [h5buf, h5recv]; exact hroom)
-      (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge)
-      (by rw [h5early, h5recv]; exact hnot) hbytes (fun h => hnoKept (keptIff.mp h))
-    rw [hc6] at run
-    obtain rfl := TcpLayerArrive.ok_inj run
-    exact post
-  -- The text stage does not leave the row CLOSED or LISTEN: with <FIN> or a held FIN it is
-  -- one `OpenTextStep` (`arrive_text_open_frame`); otherwise it keeps the state.
-  have hopen6 : c6.state ≠ .Closed ∧ c6.state ≠ .Listen := by
-    by_cases hc : s.header.flags.fin = true ∨ TcpLayerArrive.KeptFin c
-    · have step := TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame iR iM eR eM lwB lwE hst5
-        (h5sound (hcms2 hc)) (by rw [h5buf]; exact hwf)
-        (by rw [h5early, h5recv, h5buf]; exact hrunsMin) (by rw [h5recv]; exact hle)
-        (by rw [h5recv]; exact hedge) hbytes hc6
-      have live := TcpLayerTopCloseArriveFinTake.openTailState_live step.state hst5
-      exact ⟨live.2.2.2, fun h => by
-        rcases step.state with e | e
-        · rw [h] at e; rcases hst5 with f | f | f <;> rw [f] at e <;> cases e
-        · simp [h] at e⟩
-    · have hF : s.header.flags.fin = false := by
-        cases h : s.header.flags.fin
-        · rfl
-        · exact absurd (Or.inl h) hc
-      have post := postF hF (fun h => hc (Or.inr h))
-      have hst6 : c6.state = c5.state := by
-        dsimp only [ArriveTextOpenPost] at post
-        obtain ⟨shape, -⟩ := post
-        rw [shape]
-      rw [hst6, h5st]; rcases h2st with h | h | h <;> rw [h] <;> exact ⟨nofun, nofun⟩
-  obtain ⟨hnc6, hnl6⟩ := hopen6
-  obtain ⟨hreply, hshape, keeps, finOwes, -, unsentOwes⟩ := htail hnc6
-  refine ⟨hreply, c3, c4, c5, c6, hc3, by rw [← hIs]; exact hc4a, by rw [← hIs]; exact hc4b,
-    by rw [← hIs]; exact hc5a, by rw [← hIs]; exact hc5b, h5st, h5recv, h5buf, h5early, h5fin, hc6,
-    postF, ?_⟩
-  rcases Bool.eq_false_or_eq_true isAcc with hA | hA
-  · -- Acceptable: the tail of `aogw_go_tail`, whose steps are the same calls.
-    left
-    obtain ⟨L', W', isAcc', c3', c4', c5', c6', hL', hW', hacc', hc3', hc4a', hc4b', hc5a', hc5b',
-      hc6', htail'⟩ :=
-      aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hpass hsyn'
-        hack' hgo
-    have hA' : isAcc' = true := by
-      obtain ⟨W0, hW0, hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-      rw [hW'] at hW0
-      obtain rfl := TcpLayerArrive.ok_inj hW0
-      rw [acceptable_eq c hseg hlo hB2 hwnd L' W' isAcc' hL' hWv hacc', ← hIs]
-      exact hA
-    have e3 : c3' = c3 := TcpLayerArrive.ok_inj (hc3'.symm.trans hc3)
-    rw [e3] at hc4a' hc4b'
-    have e4 : c4' = c4 := by
-      cases hS : c3.agreed.stamps
-      all_goals first
-        | exact TcpLayerArrive.ok_inj ((hc4a' hA' hS).symm.trans (hc4a hA hS))
-        | rw [hc4b' (fun _ => hS), hc4b (fun _ => hS)]
-    rw [e4] at hc5a' hc5b'
-    have e5 : c5' = c5 := by
-      by_cases hk : ce = true ∧ c4.agreed.ecn = .On
-      · exact TcpLayerArrive.ok_inj ((hc5a' hA' hk.1 hk.2).symm.trans (hc5a hA hk.1 hk.2))
-      · have hoff : ce = true → c4.agreed.ecn = .Off := fun hce => by
-          cases hE : c4.agreed.ecn
-          all_goals first | rfl | exact absurd ⟨hce, hE⟩ hk
-        rw [hc5b' hoff, hc5b (fun _ => hoff)]
-    rw [e5] at hc6'
-    have e6 : c6' = c6 := TcpLayerArrive.ok_inj (hc6'.symm.trans hc6)
-    rw [e6] at htail'
-    obtain ⟨-, -, hfinal⟩ := htail' hA'
-    obtain ⟨u, hu, hc'⟩ := hfinal hnc6
-    exact ⟨hIs.symm.trans hA, u, hu, hc'⟩
-  · -- Let through by the zero-window allowance: an ACK owed, `owes` raised.
-    right
-    refine ⟨hIs.symm.trans hA, answered_outside ackKept hseg hr' hsyn' hack' hpass
-      (fun L W isAcc hL hW hacc => ?_) hlim hgo hrun hnc6 hnl6 (hIs.symm.trans hA) hshape keeps
-      finOwes unsentOwes⟩
-    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-    rw [hW] at hW'
-    obtain rfl := TcpLayerArrive.ok_inj hW'
-    exact acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc
+  have noSyn : (Flags.ofNat sg.flags.val).syn = false := by rw [← hseg.flags]; exact hsyn
+  have whole := textSeg_of_no_syn noSyn
+  obtain ⟨hreply, c3, c4, p, c5, c6, a1, a2, a3, a4, a5, settled, rest⟩ :=
+    past_tail_any lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst (past_of_no_syn hsyn)
+      hack hverd hrfin hbytes hgo hrun h2st h2recv hcms2 ackKept
+  rw [whole] at *
+  obtain rfl := TcpLayerTopDataGeneralOpenBranch.go_syn_ack_kept iR iM eR eM rfl noSyn settled
+  exact ⟨hreply, c3, c4, _, c6, a1, a2, a3, a4, a5, rest⟩
 
 #print axioms open_tail_shape_any
 
@@ -353,11 +202,14 @@ theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
        (rxInWin c s = false ∧ TcpLayerGoReply.AnsweredOutside c s c6 c')) := by
-  obtain ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ :=
-    open_tail_shape_any lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
-      hverd hrfin hbytes hgo hrun h2st h2recv
-      (fun h => h.elim (fun h => by rw [hfin] at h; cases h) (fun h => absurd h hnoKept)) ackKept
-  exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12 hfin hnoKept, a13⟩
+  have noSyn : (Flags.ofNat sg.flags.val).syn = false := by rw [← hseg.flags]; exact hsyn
+  have whole := textSeg_of_no_syn noSyn
+  obtain ⟨hreply, c3, c4, p, c5, c6, a1, a2, a3, a4, a5, settled, rest⟩ :=
+    past_tail lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst (past_of_no_syn hsyn)
+      hack hfin hverd hrfin hnoKept hbytes hgo hrun h2st h2recv ackKept
+  rw [whole] at *
+  obtain rfl := TcpLayerTopDataGeneralOpenBranch.go_syn_ack_kept iR iM eR eM rfl noSyn settled
+  exact ⟨hreply, c3, c4, _, c6, a1, a2, a3, a4, a5, rest⟩
 
 #print axioms open_tail_shape
 
@@ -438,33 +290,14 @@ theorem open_tail_shape_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
        (rxInWin c s = false ∧ TcpLayerGoReply.AnsweredOutside c s c6 c')) := by
-  obtain ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, -, a13⟩ :=
-    open_tail_shape_any lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
-      hverd hrfin hbytes hgo hrun h2st h2recv (fun _ => hcms2) ackKept
-  obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
-    pre_text_shape_any (iR := iR) (iM := iM) (eR := eR) (eM := eM) (c2 := c2)
-      (isAcc := rxInWin c s) (by rw [h2recv]; exact hlim) a1 a2 a3 a4 a5
-  have hcms5 : ColdMaskSound c5 := h5sound hcms2
-  have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-  have hmin : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
-      c.recv.edge.val := by omega
-  rw [hmin] at hruns
-  have keptIff : TcpLayerArrive.KeptFin c5 ↔ TcpLayerArrive.KeptFin c := by
-    change (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
-      c5.recv_cold.early_fin.val < c5.recv.edge.val) ↔
-      (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧ c.recv_cold.early_fin.val < c.recv.edge.val)
-    rw [a7, a10]
-  obtain ⟨c0, c6', h0run, hpost0, ⟨hnk0, mark0⟩, h6run, hcase⟩ :=
-    TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c5 sg bytes
-      (by rw [a6]; exact h2st) (by rw [a7]; exact hrfin) (by rw [← hfl]; exact hfin)
-      (by rw [← hfl]; exact hsyn) hcms5 (by rw [a8]; exact hwf) (by rw [a9, a7]; exact hruns)
-      (by rw [a7, a8]; exact hroom) (by rw [a7]; exact hle) (by rw [a7]; exact hedge)
-      (by rw [a9, a7]; exact hnot) hbytes (by have := hseg.text_le; omega)
-      (fun h => hnoKept (keptIff.mp h))
-  obtain rfl := TcpLayerArrive.ok_inj (h6run.symm.trans a11)
-  exact ⟨hreply, c3, c4, c5, c0, _, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, hcms5, a11, h0run,
-    hpost0, ⟨hnk0, mark0⟩, hcase, a13⟩
+  have noSyn : (Flags.ofNat sg.flags.val).syn = false := by rw [← hseg.flags]; exact hsyn
+  have whole := textSeg_of_no_syn noSyn
+  obtain ⟨hreply, c3, c4, p, c5, c0, c6, a1, a2, a3, a4, a5, settled, rest⟩ :=
+    past_tail_fin lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst (past_of_no_syn hsyn)
+      hack hfin hverd hrfin hnoKept hbytes hgo hrun h2st h2recv hcms2 ackKept
+  rw [whole] at *
+  obtain rfl := TcpLayerTopDataGeneralOpenBranch.go_syn_ack_kept iR iM eR eM rfl noSyn settled
+  exact ⟨hreply, c3, c4, _, c0, c6, a1, a2, a3, a4, a5, rest⟩
 
 #print axioms open_tail_shape_fin
 
@@ -619,83 +452,14 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
        (rxInWin c s = false ∧ TcpLayerGoReply.AnsweredOutside c s c6 c')) := by
-  have nextLimit : c2.recv.next.val < seq.LIMIT.val := by rwa [h2recv]
-  have sendKept {c3 c4 c5 : conn.Conn B E}
-      (heard : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
-      (stamped : rxInWin c s = true → c3.agreed.stamps = .On →
-        arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4)
-      (unstamped : (rxInWin c s = true → c3.agreed.stamps = .Off) → c4 = c3)
-      (marked : rxInWin c s = true → ce = true → c4.agreed.ecn = .On →
-        conn.Conn.refresh_cold_mask iR iM eR eM
-          { c4 with incarnation.ecn := { TcpLayerTopDataGeneralGo.tailEcn c4 sg with ece_owed := true } } =
-            ok c5)
-      (unmarked : (rxInWin c s = true → ce = true → c4.agreed.ecn = .Off) →
-        c5 = { c4 with incarnation.ecn := TcpLayerTopDataGeneralGo.tailEcn c4 sg }) :
-      c5.send = c2.send := by
-    have shape := (pre_text_shape_any nextLimit heard stamped unstamped marked unmarked).1
-    rw [shape]
-  cases hf : s.header.flags.fin
-  · obtain ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ :=
-      open_tail_shape_any lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
-        hverd hrfin hbytes hgo hrun h2st h2recv (fun h => hcms2 (h.resolve_right hnoKept)) ackKept
-    have post := a12 hf hnoKept
-    have aown := TcpLayerTopCloseArriveFinTake.post_ack_owed iR iM eR eM lwB lwE post
-    dsimp only [ArriveTextOpenPost] at post
-    have hstate := congrArg (fun row : conn.Conn B E => row.state) post.1
-    have hrecvFin := congrArg (fun row : conn.Conn B E => row.recv.fin) post.1
-    exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
-      TcpLayerTopCloseArriveFinTake.textFrame_tail post.1,
-      Or.inl (TcpLayerTopCloseArriveFinTake.textFrame_state post.1).1, sendKept a1 a2 a3 a4 a5,
-      fun _ => ⟨hstate, hrecvFin⟩, fun _ _ => Or.inl ⟨hstate, hrecvFin⟩, aown, a13⟩
-  · obtain ⟨hreply, c3, c4, c5, c0, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, -, a11, -, post0,
-      -, hcase, a13⟩ :=
-      open_tail_shape_fin lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
-        hf hverd hrfin hnoKept hbytes hgo hrun h2st h2recv (hcms2 hf) ackKept
-    have own0 := TcpLayerTopCloseArriveFinTake.post_ack_owed iR iM eR eM lwB lwE post0
-    dsimp only [ArriveTextOpenPost] at post0
-    have t0 : TailFrame c5 c0 := TcpLayerTopCloseArriveFinTake.textFrame_tail post0.1
-    have s0 : c0.state = c5.state := (TcpLayerTopCloseArriveFinTake.textFrame_state post0.1).1
-    have hstate := congrArg (fun row : conn.Conn B E => row.state) post0.1
-    have hrecvFin := congrArg (fun row : conn.Conn B E => row.recv.fin) post0.1
-    have key : TailFrame c5 c6 ∧ TcpLayerTopCloseArriveTextSpec.OpenTailState c5 c6 ∧
-        (c5.ack_owed = true → c6.ack_owed = true) ∧
-        ((c5.state = .Established ∨ c5.state = .FinWait1) →
-          (c6.send.fin = .None ∨ c6.send.fin = .Queued) →
-          (c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin) ∨
-            (((c5.state = .Established ∧ c6.state = .CloseWait) ∨
-              (c5.state = .FinWait1 ∧ c6.state = .Closing)) ∧ c6.recv.fin = true)) := by
-      rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, hfin, -, hxT, -⟩ | ⟨-, -, rfl⟩ |
-        ⟨-, -, ao, hao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩
-      · have hxst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2 := by
-          rw [hxs, a6]; exact h2st
-        have hxl : x.recv.next.val < seq.LIMIT.val := by
-          have e : c5.recv.edge.val = c.recv.edge.val := by rw [a7]
-          omega
-        refine ⟨TcpLayerTopCloseArriveTextSpec.tailFrame_trans
-          (TcpLayerTopCloseArriveFinTake.textFrame_tail hxT)
-          (TcpLayerTopCloseArriveTextSpec.arrive_fin_tailFrame iR iM eR eM hxst hxl hx),
-          TcpLayerTopCloseArriveTextSpec.openTailState_of_same
-            (TcpLayerTopCloseArriveTextSpec.arrive_fin_open_state iR iM eR eM hxst hxl hx) hxs
-            (TcpLayerTopCloseArriveFinTake.textFrame_state hxT).2,
-          fun _ => TcpLayerArrive.arrive_fin_ack_owed iR iM eR eM _ _ hx, ?_⟩
-        intro hst5 hunsent
-        have hxstate := hst5
-        rw [← hxs] at hxstate
-        obtain ⟨-, est, wait⟩ := arrive_fin_unsent_state hxstate hfresh hxl hx hunsent
-        refine Or.inr ⟨?_, hfin⟩
-        rcases hst5 with h | h
-        · exact Or.inl ⟨h, est (hxs.trans h)⟩
-        · exact Or.inr ⟨h, wait (hxs.trans h)⟩
-      · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_ack t0 true, Or.inl s0, fun _ => rfl,
-          fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
-      · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_ack t0 ao, Or.inl s0,
-          fun h => hao (own0 h), fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
-      · exact ⟨TcpLayerTopCloseArriveTextSpec.tailFrame_trans t0 rfl, Or.inl s0,
-          fun h => hao (own0 h), fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
-      · exact ⟨TcpLayerTopCloseArriveTextSpec.tailFrame_trans t0 rfl, Or.inl s0,
-          fun h => hao (own0 h), fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
-    exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, key.1, key.2.1,
-      sendKept a1 a2 a3 a4 a5, (fun h => by cases h), key.2.2.2, key.2.2.1, a13⟩
+  have noSyn : (Flags.ofNat sg.flags.val).syn = false := by rw [← hseg.flags]; exact hsyn
+  have whole := textSeg_of_no_syn noSyn
+  obtain ⟨hreply, c3, c4, p, c5, c6, a1, a2, a3, a4, a5, settled, rest⟩ :=
+    past_tail_frame lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst (past_of_no_syn hsyn)
+      hack hverd hrfin hnoKept hbytes hgo hrun h2st h2recv hcms2 ackKept
+  rw [whole] at *
+  obtain rfl := TcpLayerTopDataGeneralOpenBranch.go_syn_ack_kept iR iM eR eM rfl noSyn settled
+  exact ⟨hreply, c3, c4, _, c6, a1, a2, a3, a4, a5, rest⟩
 
 #print axioms open_tail_frame
 

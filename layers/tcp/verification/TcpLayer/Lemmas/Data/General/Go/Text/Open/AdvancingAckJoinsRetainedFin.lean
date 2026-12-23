@@ -333,7 +333,8 @@ theorem advancing_ack_text_stage {B E : Type}
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl inactive)
   obtain ⟨step, post, ackRun, _, tail⟩ :=
     TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text iR iM eR eM c sg bytes sack sackLen ce
-      reply final c run noRst hunsent checks ⟨noSyn, rfl⟩ hasAck
+      reply final c run noRst hunsent checks
+      (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn iR iM eR eM c sg noSyn) hasAck
   rw [go] at ackRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun)
   obtain ⟨noReply, _, input, output, textInput, finalTimer, finalNow, finalRtt, entered, finalState, outputSound, finalRecv,

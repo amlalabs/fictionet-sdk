@@ -623,7 +623,7 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     simp only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs, hft, htw, ne_eq] at h ⊢
     intro hf
     obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := h hf
-    exact ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, fun g => e11 (hG g)⟩
+    exact ⟨e1, e2, e3, fun g => e4 (hG g), e5, e6, e7, e8, e9, e10, fun g => e11 (hG g)⟩
   case cubic_sync =>
     exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
       (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
@@ -678,7 +678,7 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     simp only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs, hft, htw, ne_eq] at h ⊢
     intro hf
     obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := h hf
-    exact ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, fun _ => e11 (Or.inr hss)⟩
+    exact ⟨e1, e2, e3, fun _ => e4 (Or.inr hss), e5, e6, e7, e8, e9, e10, fun _ => e11 (Or.inr hss)⟩
   case cubic_sync =>
     exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
       (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
@@ -748,8 +748,10 @@ theorem Fld.state_frame_fin (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     simp only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs, hft, htw, ne_eq] at h ⊢
     intro hf
     obtain ⟨e1', e2', e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := h hf
-    exact ⟨e1', e2', e3, e4, e5, e6, e7, e8, e9, e10, fun g => e11 (g.imp id (fun h0 => by
-      rw [e2] at h0; cases h0))⟩
+    have hG : (row.agreed.ecn = .On ∨ row'.state = .SynSent) →
+        (row.agreed.ecn = .On ∨ row.state = .SynSent) :=
+      fun g => g.imp id (fun h0 => by rw [e2] at h0; cases h0)
+    exact ⟨e1', e2', e3, fun g => e4 (hG g), e5, e6, e7, e8, e9, e10, fun g => e11 (hG g)⟩
   case cubic_sync =>
     exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
       (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))

@@ -4,6 +4,7 @@ import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
 import TcpSegment
+import TcpLayer.Lemmas.Data.Rfc.HandshakeKept
 import TcpProtoSpec.SendStream
 import TcpProtoSpec.Cubic
 import AddressOctets
@@ -143,29 +144,12 @@ not; the path limit moves only on path-MTU events; and it saves no source
 route (RFC 9293 section 3.9.2.1). -/
 theorem smssCap_snoc_received {M : Type} (lcfg : LocalConfig) (net : Network)
     (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore)
-    (hsyn : x.seg.header.flags.syn = false) (hroute : x.arrival.returnRoute = none) :
+    (kept : HandshakeKept a (proj tr) x) (hroute : x.arrival.returnRoute = none) :
     smssCap lcfg net a (tr ++ [.received x m]) = smssCap lcfg net a tr := by
   have hproj : proj (tr ++ [.received x m]) = proj tr ++ [.received x] := by
     simp [proj, List.filterMap_append, Entry.event?]
-  have hrxs : rxs (proj tr ++ [.received x]) = rxs (proj tr) ++ [x] := by
-    simp [rxs, List.filterMap_append, Event.rx?]
-  have htxs : txs (proj tr ++ [.received x]) = txs (proj tr) := by
-    simp [txs, List.filterMap_append, Event.tx?]
-  have hsyn' : x.seg.isSyn = false := by simpa [Segment.isSyn] using hsyn
-  have hinit : x.seg.isInitialSyn = false := by simp [Segment.isInitialSyn, hsyn]
-  have hsa : x.seg.isSynAck = false := by simp [Segment.isSynAck, hsyn]
-  have hps : peerSyn (proj tr ++ [.received x]) = peerSyn (proj tr) := by
-    unfold peerSyn
-    rw [hrxs, List.find?_append]
-    cases (rxs (proj tr)).find? (fun r => r.seg.isSyn && r.d.action == .process) <;> simp [hsyn']
-  have hpss : peerSyns (proj tr ++ [.received x]) = peerSyns (proj tr) := by
-    unfold peerSyns
-    rw [hrxs, TcpProtoSpec.Progress.withPrefix_append, List.find?_append, List.findSome?_append]
-    simp [hinit, hsa]
-  have hours : ourSyns (proj tr ++ [.received x]) = ourSyns (proj tr) := by
-    unfold ourSyns; rw [htxs]
-  have hts : tsOkNow a (proj tr ++ [.received x]) = tsOkNow a (proj tr) := by
-    unfold tsOkNow handshakeSeen; rw [hps, hpss, hours]
+  have hps := kept.peerSyn
+  have hts := kept.stamps
   have hsend : ∀ v, sendMssNow v a (proj tr ++ [.received x]) = sendMssNow v a (proj tr) := by
     intro v; unfold sendMssNow; rw [hps]
   have hpath : ∀ cfg, pathLimit cfg (proj tr ++ [.received x]) = pathLimit cfg (proj tr) := by
@@ -215,7 +199,7 @@ theorem hcap_open {Bf Rn : Type}
   intro q optUrg
   rw [show entries inc.log ++ Entry.received (xOf q) m :: headEs (xOf q).t optRtt optUrg =
       (entries inc.log ++ [Entry.received (xOf q) m]) ++ headEs (xOf q).t optRtt optUrg by simp,
-    smssCap_append_headEs, smssCap_snoc_received _ _ _ _ _ _ (hsyn q) (hroute q)]
+    smssCap_append_headEs, smssCap_snoc_received _ _ _ _ _ _ (.of_no_syn (hsyn q)) (hroute q)]
   exact TcpLayerTopRowPath.RowPathCong.smss_le_smssCap hm hp hroutes hft hlive hss hestL rb key
     net hnet
 

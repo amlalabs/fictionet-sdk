@@ -385,7 +385,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       (by simpa only [hrid] using matchedFinalRow)
     have acceptedFacts : TcpLayerTopTimersTickFrameRe.IncFacts inc' :=
       TcpLayerTopTimersTickFrameRe.IncFacts.of_listener_receive hproto'
-        (by show seg.isInitialSyn = true; simp [Segment.isInitialSyn, hsyn, hack]) rfl
+        rfl
         (fun y m quiet => hrows0.reopen_no_syn_data nm hrm_old.in_names inc (by rw [hcs_nm]; simp) y m quiet)
     have noHandoff : ∀ n tag t0, HostEv.conn n tag ∈ [he] → tag.ev ≠ .entry (.wire (.closed t0 .handOff)) := by
       intro n tag t0 hm hcl0; obtain ⟨_, rfl⟩ := HostEv.conn.inj (List.mem_singleton.mp hm); cases hcl0

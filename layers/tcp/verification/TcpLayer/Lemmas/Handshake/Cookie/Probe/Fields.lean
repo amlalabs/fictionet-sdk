@@ -169,7 +169,9 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     intro hstOn
     have hstOff : c'.agreed.stamps = .Off := by rw [hrowEq]; exact stamps0
     rw [hstOff] at hstOn; cases hstOn
-  have hece_sync' : eceOn (incB.proto ++ [.received y]) = true ↔ c'.ecn.ece_owed = true := by
+  have hece_sync' : c'.agreed.ecn = .On ∨ c'.state = .SynSent →
+      (eceOn (incB.proto ++ [.received y]) = true ↔ c'.ecn.ece_owed = true) := by
+    intro _
     have hece0 : c'.ecn.ece_owed = false := by rw [hrowEq]; exact f.eceOwed
     have hs_ce : eceOn (incB.proto ++ [.received y]) = false := by
       rw [hprotoB]

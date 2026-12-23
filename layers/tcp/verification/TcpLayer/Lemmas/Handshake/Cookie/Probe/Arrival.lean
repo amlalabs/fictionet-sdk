@@ -204,26 +204,13 @@ theorem probe_open
         obtain ⟨-, -, h⟩ := (zeroWindowAllow_iff c hseg hB hB2 rd.window rd.lifted hWv checks.liftSeq).mp hz
         rw [hnxt] at h
         simp [u32_ne_add_two] at h
-    rcases result with ⟨-, handled⟩ | ordinary
+    rcases result with handled | ordinary
     · -- a passive retry needs a SYN
-      exfalso
-      have guard := TcpEffect.retry_passive_syn_guard _ _ _ _ handled
-      have hsynT : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true := by
-        have hbits := congrArg UScalar.val guard.flags
-        have hmask : (~~~(arrive.ECE ||| arrive.CWR)).val = 63 := by
-          simp [arrive.ECE_eq, arrive.CWR_eq]
-        rw [UScalar.val_and, hmask, arrive.SYN_eq] at hbits
-        have same := congrArg (fun (n : Nat) => n.testBit 1) hbits
-        have h1 : sg.flags.val.testBit 1 = true := by
-          simpa only [Nat.testBit_and, show (63 : Nat).testBit 1 = true from rfl, Bool.and_true,
-            show (2#u8).val.testBit 1 = true from rfl] using same
-        exact h1
-      rw [hsynF] at hsynT
-      cases hsynT
+      exact (TcpLayerTopDataGeneralOpenBranch.retry_needs_syn handled hsynF).elim
     · simp only [TcpLayerTopDataGeneralOpenBranch.OrdinaryChecks, hsynF, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte] at ordinary
-      obtain ⟨-, hout⟩ := ordinary
-      obtain ⟨hrep, -, crossed, hcrossed, htwa⟩ := hout hpaws haccF hzwF
+      obtain ⟨-, -, hout⟩ := ordinary
+      obtain ⟨hrep, crossed, hcrossed, htwa⟩ := hout hpaws haccF hzwF
       have hmask : ¬ (sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK)) := by
         intro m
         have syn := syn_of_synAck_mask sg.flags m

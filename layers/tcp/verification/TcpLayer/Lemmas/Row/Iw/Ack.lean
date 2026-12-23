@@ -110,7 +110,6 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
     TcpLayerTopHandshakeSynRecvGoCong.accept_ack_opened_cong lwB lwE hgo hsacked hlim hwfc hst
       hcms hring hflightWf hiss_lo hiss_hi huna_ge hmax_lim hvalid hbound hflight hadv hle hone hnf hprev
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨⟨s0, b0⟩, hsb, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -317,7 +316,7 @@ theorem synRecv_go_floor {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
@@ -437,18 +436,18 @@ theorem synRecv_go_floor {M B E Rw Ow : Type}
   have cms2 : ColdMaskSound c2 := by rw [sameNext]; exact afterAck.1
   -- The receive tail, with or without <FIN>, keeps the congestion and cold send state
   -- (`open_tail_frame`: it changes only `TailFrame`'s fields).
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, frame, -, -, -, -, -, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
+  obtain ⟨-, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, -, -, -, -, -, -, frame, -, -, -, -, -, hfinal⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.past_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 k2recv (fun _ => cms2)
+      edge hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun h2 k2recv (fun _ => cms2)
       (TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf0 hgo)
   have keep := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame frame
   have e_final : c'.congestion = c6.congestion ∧ c'.send_cold = c6.send_cold ∧
       c'.cc.cubic = c6.cc.cubic := by
     rw [TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal]; exact ⟨rfl, rfl, rfl⟩
   obtain ⟨hc5s, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-      (by rw [k2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+    TcpLayerOldSyn.entered_shape (c2 := c2)
+      (by rw [k2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
   have e_cong : c'.congestion = c2.congestion := by
     rw [e_final.1, keep.cong, hc5s]
   rw [e_cong]

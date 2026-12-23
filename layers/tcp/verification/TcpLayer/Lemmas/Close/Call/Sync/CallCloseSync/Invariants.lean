@@ -242,10 +242,8 @@ theorem close_sync_invariants
     (hall_syns' : ∀ n ∈ names (toHostLog (l ++ [.host (.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close) })])),
       ∀ c ∈ TcpLayerTopRecoverable.csSnoc cs (slotRecordId nm.row r) pre inc (.entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close)) n,
       TcpProtoSpec.crossingSyns c.proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns c.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns c.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+      ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hactBack : ∀ j r' c, ActiveRowInc deviceMtu mem laws ({ s with clock := now1, rows := t_rows, reports_owed := reports } : Tcp M Bf Rn Rw Ow)
       (TcpLayerTopRecoverable.csSnoc cs (slotRecordId nm.row r) pre inc (.entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close)))
       (l ++ [.host (.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close) })]) j r' c →

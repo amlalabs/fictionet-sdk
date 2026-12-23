@@ -298,7 +298,7 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
@@ -311,7 +311,6 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     -- the record's new last log
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat} {es2 : List (Entry Msg)}
-    (hsynx : x.seg.header.flags.syn = false)
     (hes2 : ∀ e ∈ es2, ReactEntry e) (hes2_rtt : ∀ e ∈ es2, e.isRtt = false)
     (w_rtt_native : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       c.send.una.val < ack.val → ∀ tv : U32,
@@ -335,11 +334,11 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
         (entries (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).log)).estimate := by
   have hft : HasFourTuple c.state := by
     rw [show c.state = .SynReceived from state]; trivial
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, r_rtt, -⟩ :=
-    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
+    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
   obtain ⟨ack, xr, valid, hlift, hadv, cfg, began, obs, xnow, xkarn, xagr, xoff⟩ := r_rtt hui
   -- the old log is not established: our SYN is not acknowledged (SND.UNA = ISS)
@@ -362,7 +361,7 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
         simp only [optEntry, List.mem_singleton] at h
         exact Or.inl ⟨t, r, h⟩
     · exact hes2 e h
-  have hest := synRecv_go_established k hph hui hsynx hes hsnd'
+  have hest := synRecv_go_established k hph hui hes hsnd'
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c

@@ -111,7 +111,7 @@ theorem accept_ack_stage_core
           r.timers.idle.val = min (keepAliveVal r).val (userTimeoutVal r).val)) ∧
       (¬ c.send.una.val < ack.val →
         ∃ (mw : U64) (before : conn.Conn B E),
-          mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+          mw.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) ∧
           (do
             let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
@@ -182,7 +182,7 @@ theorem accept_ack_stage_core
       r.send.max = c.send.max ∧
       r.send.next = (if c.send.una.val < ack.val then
         (if c.send.next < ack then ack else c.send.next) else c.send.next) ∧
-      r.send.max_window.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+      r.send.max_window.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) ∧
       r.recv = c.recv ∧
       r.now = c.now ∧ r.ends = c.ends ∧ r.agreed = c.agreed ∧
       r.tx_base_sum = c.tx_base_sum ∧ r.tx_max_len = c.tx_max_len ∧
@@ -211,7 +211,7 @@ theorem accept_ack_stage_core
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-              r.send.window.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+              r.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
               r.send.wl1 = pos ∧ r.send.wl2 = ack) ∧
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
@@ -247,7 +247,7 @@ theorem accept_ack_stage_core
       (c.send.una.val < ack.val → ack = c.send.max → r.ecn.timer_hold = false →
         r.timers.retransmit = seq.FAR) ∧
       (∃ (mw : U64) (sk1 : assemble.Runs E),
-        mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+        mw.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) ∧
         ((((sack_len > 0#u8) && (match c.agreed.sack with | .Off => false | .On => true)) = false ∧
             sk1 = c.sacked) ∨
           (((sack_len > 0#u8) && (match c.agreed.sack with | .Off => false | .On => true)) = true ∧
@@ -268,22 +268,14 @@ theorem accept_ack_stage_core
           r.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
           r.congestion.recovery = c.congestion.recovery) := by
     have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-    have hw_lt : seg.window.val < 65536 := by
-      have hb := seg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
-    have hcast_w : (core.convert.num.FromU64U16.from seg.window).val = seg.window.val := by
-      change (UScalar.cast .U64 seg.window).val = seg.window.val
-      rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]; omega
-    obtain ⟨offered, hoff, hoffv, -⟩ := ok_of_spec
-      (UScalar.ShiftLeft_spec (x := core.convert.num.FromU64U16.from seg.window)
-        (y := c.agreed.send_shift) (UScalar.size .U64) (by simp [UScalarTy.numBits]; omega) rfl)
-    have hoff_eq : offered.val = seg.window.val * 2 ^ c.agreed.send_shift.val := by
-      rw [hoffv, hcast_w, Nat.shiftLeft_eq]
-      have hpow : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-      exact Nat.mod_eq_of_lt (by rw [UScalar.size_def]; simp [UScalarTy.numBits]; nlinarith)
+    obtain ⟨offered, hoff, hoff_eq⟩ := TcpEffect.offered_by_val iR iM eR eM c seg hsh
+    change offered.val = TcpEffect.offeredWindow c.agreed.send_shift seg at hoff_eq
+    have hoff0 := (TcpEffect.offered_by_congr iR iM eR eM (self := c)
+      (other := { c with recovery_exit := none }) seg rfl).trans hoff
     set mw' : U64 := if offered > c.send.max_window then offered else c.send.max_window
     have hmw_ok : (if offered > c.send.max_window then ok offered else ok c.send.max_window) = ok mw' := by
       dsimp only [mw']; split <;> rfl
-    have hmw_val : mw'.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) := by
+    have hmw_val : mw'.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) := by
       dsimp only [mw']; split
       · rename_i h; have : c.send.max_window.val < offered.val := h; omega
       · rename_i h; have : ¬ (c.send.max_window.val < offered.val) := h; omega
@@ -449,7 +441,7 @@ theorem accept_ack_stage_core
         ⟨acked, stageFlight, rfl⟩, fun owed => owes4Kept (stageFlight.owed owed)⟩
     have hrun_all : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') := by
       unfold arrive.Conn.accept_ack
-      simp only [lift, bind_ok, hoff, hmw_ok]
+      simp only [lift, bind_ok, hoff0, hmw_ok]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.state, false))).trans ?_
       · rcases hstate with h | h | h | h | h | h <;> change c.incarnation.state = _ at h <;> rw [h]
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]

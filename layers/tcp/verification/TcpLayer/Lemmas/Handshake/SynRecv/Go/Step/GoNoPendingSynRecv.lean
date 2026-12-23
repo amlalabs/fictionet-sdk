@@ -115,11 +115,11 @@ SYN-RECEIVED has (`SynRecvEnv.phase`, `SynRecvEnv.time_wait`):
   acknowledges our SYN, so the log with the arrival is established:
   `TcpLayerTopDataGeneralGoRttInputs.advancing_post_una`), for any segment past
   the ACK check, with or without <FIN>.
-* `SynRecvGoStepSyn`: the case of a segment with <SYN> (an old SYN below
-  RCV.NXT whose text is in the window, which RFC 9293 section 3.10.7.4 fourth
-  check leaves to the ACK processing when it is not in the window), named.
-* `synRecvGoStep_of`: `SynRecvGoStep` from `SynRecvGoStepSyn`. `RecvOk` of the decision
-  is proved (`TcpLayerTopHandshakeSynRecvDispatchProc.recvOk_go_sr`), the
+* `synRecvGoStep`: `SynRecvGoStep`, for a segment without <SYN> and for an old one (an
+  old SYN below RCV.NXT, which RFC 9293 section 3.10.7.4 fourth check leaves to the ACK
+  processing when it is not in the window: `TcpLayerOldSyn.PastSyn`). `RecvOk` of the
+  decision is `TcpLayerOldSyn.recvOk_processedRx`, what the segment leaves of the
+  handshake `TcpLayerOldSyn.handshakeKept_process`, the
   host reads the log step (`go_reads_synRecv`), and `ProcOut` follows by the
   state-generic `TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv` on the row
   after its clock step. The receive's own reactions meet `AdvReactionOk`
@@ -139,13 +139,14 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     (env : SynRecvEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
-    (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
+    (agreed : ∀ {v : IpVersion} {r : Nat}, AgreedOk v r inc.proto inc.agreed →
+      AgreedOk v r (inc.proto ++ [.received x]) inc.agreed)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x)
-    (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hact : x.d.action = .process)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
@@ -179,14 +180,17 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
-  have hV := validTraceUntimed_snoc_process_open_compatible htr.2.2.2.2.1
+  have hV := TcpLayerTopDataGeneralGoAdvReact.validTraceUntimed_snoc_process htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla env.time_wait hports rfl
     (fun last hl => TcpLayerTopHandshakeReclaim.entry_time_le_of_proj htime last
-      (List.mem_of_getLast? hl)) hsyn hcompat hrecv
+      (List.mem_of_getLast? hl)) agreed hrecv
   obtain ⟨hca_rx, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-    htr hm.no_pending_obl hact hsyn (fun waiting => by
+    htr hm.no_pending_obl hact (fun missing => by
+      have known := peerSyn_of_sr _ _ env.phase
+      have missing : (peerSyn inc.proto).isNone = true := missing
+      cases first : peerSyn inc.proto <;> simp [first] at known missing) (fun waiting => by
       have h : timeWait inc.agreed inc.proto = true := waiting
       rw [env.time_wait] at h
       cases h) hchallenge hm.not_ended htime hV hlocal hret hm.no_abort_call
@@ -211,11 +215,12 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     (hcs : cs nm = init ++ [inc])
     (env : SynRecvEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
-    (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
+    (agreed : ∀ {v : IpVersion} {r : Nat}, AgreedOk v r inc.proto inc.agreed →
+      AgreedOk v r (inc.proto ++ [.received x]) inc.agreed)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
     (hnet : network inc.pair = some net)
     (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x)
-    (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hact : x.d.action = .process)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
@@ -261,7 +266,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
   obtain rfl := Option.some.inj hnet'
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_trace_synRecv rb key net lwB lwE env hm hcompat hla htr hrecv hact hsyn hchallenge
+  have htr' := go_trace_synRecv rb key net lwB lwE env hm agreed hla htr hrecv hact hchallenge
     hurg_ok hurg_new hports htime hlocal hret hreact
   obtain ⟨hT, -⟩ := hstep htr'.1 htr'.2
   have hsplit : entries inc.log ++ Entry.received x m ::
@@ -307,13 +312,14 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     {rs : List (Entry Msg)}
     (env : SynRecvEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
-    (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
+    (agreed : ∀ {v : IpVersion} {r : Nat}, AgreedOk v r inc.proto inc.agreed →
+      AgreedOk v r (inc.proto ++ [.received x]) inc.agreed)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x)
-    (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hact : x.d.action = .process)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
@@ -347,7 +353,7 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m ::
         (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs)) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
-  have htr' := go_trace_synRecv rb key net lwB lwE env hm hcompat hla htr hrecv hact hsyn hchallenge
+  have htr' := go_trace_synRecv rb key net lwB lwE env hm agreed hla htr hrecv hact hchallenge
     hurg_ok hurg_new hports htime hlocal hret hreact
   obtain ⟨-, hN⟩ := hstep htr'.1 htr'.2
   have hsplit : entries inc.log ++ Entry.received x m ::
@@ -360,93 +366,5 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
 #print axioms go_no_pending_synRecv
 
 end Reads
-
-/-- `SynRecvGoStep` for a segment with <SYN> (see the module comment). -/
-def SynRecvGoStepSyn (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
-    {sg : arrive.Seg} {ends : conn.Ends}
-    {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' twOffers : Bool},
-    SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
-      eff s0 s2 back2 sg ends →
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
-    NotBeforeInv deviceMtu mem laws s cs l →
-    DueInv deviceMtu mem laws s cs l →
-    SlotSome mem s at_ row →
-    row.state = .SynReceived →
-    cs (slotRecordId at_ row) = init ++ [inc] →
-    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-    segIn.ip.localAddress = tcpToAddr dstA →
-    segIn.facts.returnRoute = none →
-    segIn.facts.ce = ce →
-    tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
-      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
-    (∀ sp dp : UInt16,
-      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net))) →
-    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
-    ∀ wr : Bool,
-    (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
-    ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-    SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
-    (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
-    arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce twOffers =
-        ok (reply, c') →
-    -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
-    -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).
-    (ce' = true → ce = true) →
-    arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
-        ok (reply, c') →
-    -- `Outcome.process` on the row after its clock step.
-    (rxVerd { row with now := eff } seg ≠ .rejectSendAck ∧
-      rxVerd { row with now := eff } seg ≠ .dropMissingTs) →
-    (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
-    (∀ ceHon q samp,
-      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
-        (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-          .process ceHon q samp)) →
-    (∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
-      seq.lift_seq row.send.una sg.ack = ok ack ∧
-      row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
-      row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
-      mw.val = max row.send.max_window.val w.val ∧
-      seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound (TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow { row with now := eff } w mw wl1 ack cm) ∧
-      arrive.Conn.accept_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        (TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow { row with now := eff } w mw wl1 ack cm)
-        sg sack sack_len ack = ok (step, c2) ∧
-      step = .Go) →
-    reply = .None →
-    seg.header.flags.syn = true →
-    ∃ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
-      (inc' : Inc Msg) (urg : Option Nat),
-      ProcOut mem laws config key cookieKey deviceMtu
-        ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
-          reports_owed := c'.reports.pending || s2.reports_owed })
-        cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
-        (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-          .process ceHon q samp) segIn.ip rest inc' urg
 
 end TcpLayerTopHandshakeSynRecvGoStep

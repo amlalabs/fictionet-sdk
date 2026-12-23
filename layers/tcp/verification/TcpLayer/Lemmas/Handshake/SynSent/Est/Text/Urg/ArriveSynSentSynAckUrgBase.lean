@@ -293,7 +293,7 @@ theorem synAck_urgProcOut
     (hend : ended inc.proto = false)
     (hph : phase inc.agreed inc.proto ≠ .start)
     (htime : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
-    (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true)
+    (hact : x.d.action = .process)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
@@ -370,7 +370,7 @@ theorem synAck_urgProcOut
       (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
     syns := by
       rw [synAckInc_proto]
-      exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hact hsyn hours
+      exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hours
     acks := fun _ => by
       rw [synAckInc_proto, synAckInc_agreed]
       obtain ⟨hdeadlines, hsent⟩ := TcpLayerTopHandshakeSynSentCrossingStep.crossing_acks _ _ _ hnp x t hxt

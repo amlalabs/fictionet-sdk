@@ -171,8 +171,14 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have h2iss := inRangeFacts.iss_kept
   have h2una := inRangeFacts.una_after
   have h2max := inRangeFacts.max_kept
+  have offered : TcpEffect.offeredWindow c.agreed.send_shift sg =
+      sg.window.val * 2 ^ c.agreed.send_shift.val := by
+    rw [TcpLayerTopCloseArriveAckOfSynSpec.offeredWindow_flags, ← hseg.flags, hsyn]
+    rfl
   have h2mw := inRangeFacts.max_window_after
+  rw [offered] at h2mw
   obtain ⟨hupd0, hbelow, -, -⟩ := hwinp hrangeInside
+  rw [offered] at hupd0
   -- Our SYN is acknowledged, or SND.UNA stays: the ACK is not above it.
   have hnadv : c.send.iss.val < c.send.una.val ∨ ¬ c.send.una.val < ack.val := by
     rcases hsa with hsa | ⟨hstay, -⟩

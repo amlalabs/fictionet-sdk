@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.Rfc.HandshakeKept
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -227,7 +228,7 @@ theorem go_slice_trace_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
   obtain ⟨hca_rx, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-    htr (by exact_flag hm.no_pending_obl) hact hsyn (fun waiting => by
+    htr (by exact_flag hm.no_pending_obl) hact (fun _ => hsyn) (fun waiting => by
       have h : timeWait inc.agreed inc.proto = true := waiting
       rw [hntw] at h
       cases h) hchallenge hm.not_ended htime hV hlocal hret hm.no_abort_call
@@ -713,7 +714,7 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (hxt : x.t = c.now.val) (hsyn : x.seg.header.flags.syn = false)
+    (hxt : x.t = c.now.val) (kept : HandshakeKept inc.agreed inc.proto x)
     (hfresh : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
@@ -861,13 +862,14 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
       obtain rfl := Option.some.inj hn
       simp [reactCall, List.filter_map, Function.comp_def]
   · rw [proto]
+    rw [← List.singleton_append, ← List.append_assoc]
     exact TcpLayerTopDataGeneralGoSyns.syns_agree_append_quiet _ _
       (fun e he => by
-        rcases List.mem_cons.mp he with rfl | he
-        · exact ⟨rfl, fun r hr => by cases hr; exact hsyn⟩
-        · obtain ⟨⟨t', rfl⟩, -⟩ := proj_reactions hrsx e he
-          exact ⟨rfl, fun r hr => by cases hr⟩)
-      (hRows.all_syns_ws _ hmatch0.in_names inc hmem)
+        obtain ⟨⟨t', rfl⟩, -⟩ := proj_reactions hrsx e he
+        exact ⟨rfl, fun r hr => by cases hr⟩) (by
+        unfold TcpLayerTopDataGeneralGoSyns.SynsAgree
+        rw [kept.crossing, TcpLayerTopDataRfcRx.ourSyns_snoc_received]
+        exact hRows.all_syns_ws _ hmatch0.in_names inc hmem)
   · intro hrec
     have h := hacks hrec
     rw [hp2] at h

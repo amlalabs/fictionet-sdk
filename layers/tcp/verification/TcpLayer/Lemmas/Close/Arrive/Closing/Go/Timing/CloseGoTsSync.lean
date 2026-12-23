@@ -524,7 +524,7 @@ theorem close_go_ts_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       have hin : rxInWin c arv.segment = true := by rw [← hAcc]; exact hA
       exact TcpLayerTopDataGeneralGo.tsSync_snoc_open_take inc.agreed inc.proto env.peer_syn
         env.paws hon' (x := openRx c c.now.val bts arv .process ceHon q samp)
-        (by rw [env.ts_now]; exact hon') htc hsync hseg hsyn hack hrst rfl rfl rfl rfl hin rfl
+        (by rw [env.ts_now]; exact hon') htc hsync hseg hack hrst rfl rfl rfl rfl hin rfl
         env.next_lo env.next_lim env.wnd_le
         (by
           show arv.segment.segLen ≤ 65537

@@ -187,9 +187,6 @@ theorem public_handoff_of_selected_decoded
   have fresh := handoff_fresh_of_native reads donorActive timeWait run
     (wire := wire) (by rw [header, seqRead]; rfl) wireFlags
     (by rw [stampRead, ← stampHead]; cases decoded.options.timestamps <;> rfl)
-  have initialSyn : rx.seg.isInitialSyn = true := by
-    change wire.isInitialSyn = true
-    simp [Segment.isInitialSyn, syn, noAck]
   have tag : TagOk prior.pair (⟨some prior.pair, none, .entry (.received rx more)⟩ : Tagged Msg) := by
     apply TagOk.received
     · rw [donorPair]; change wire.header.dstPort = _; rw [header]; rfl
@@ -200,7 +197,7 @@ theorem public_handoff_of_selected_decoded
       donorActive listenerSlot donorRecord listenerRecord timeWait notDue listenerState
       (congrArg UScalar.val atClock) donorRoute matched.in_names
       (by rwa [donorPair]) donorHolds listenerHolds (by rwa [donorPair]) receivedPair admittedWire logged
-      clean passive fresh initialSyn rfl tag listenerRun atClock openedOk ordinaryMatch
+      clean passive fresh rfl tag listenerRun atClock openedOk ordinaryMatch
   have receiverEnds := (AcceptedHandoff.listener_ends mem run).trans
     (listenerRun.endpoints.trans (Result.ok_injective (listenerRun.route.symm.trans donorRoute)))
   have receiverPair : endsToPair accepted.ends = prior.pair := by

@@ -610,7 +610,6 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
   all_goals
     have hgo := (TcpEffect.accept_of_go_not_due iR iM eR eM hgo hlift (fun due => notAdvanced due.2)).1
     unfold arrive.Conn.accept_ack at hgo
-    obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
     rw [h] at hgo

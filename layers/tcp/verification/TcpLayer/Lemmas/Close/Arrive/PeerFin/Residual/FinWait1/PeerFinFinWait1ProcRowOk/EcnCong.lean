@@ -552,7 +552,9 @@ theorem peerFin_fw1_ecn_cong_epoch {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0.butKarn hrec.1.rto_sync hft
       (by rw [hfw1]; intro h0; cases h0) hcongR.mss_eq hcongR.prev_loss_zero noLoss noCong hui
       (by have := env.flight_le; omega) rfl hack hnew huna_rx
-      (by rw [huna_syn hadv]; exact hadv) (Nat.le_trans g_un g_nm) g_max g_agr g_ends
+      (by rw [huna_syn hadv]; exact hadv) (Nat.le_trans g_un g_nm) g_max
+      (congrArg conn.Agreed.send_mss g_agr)
+      (congrArg conn.Agreed.stamps g_agr) g_ends
       (by rw [htk.congestion]; exact hmss2) (by rw [htk.congestion]; exact hdup2)
       (by rw [htk.congestion]; exact hnf2)
       (by rw [htk.send_cold, hprev2, hcongR.prev_loss_zero])

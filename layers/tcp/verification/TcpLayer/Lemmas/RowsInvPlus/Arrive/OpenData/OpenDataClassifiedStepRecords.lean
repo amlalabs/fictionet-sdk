@@ -445,12 +445,14 @@ theorem openData_classified_step_records
       obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (hts.1 hne0.2.2.2.2)
       have h6 := hts.2.2.2.2.2.2 tc0 htc0
       exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
-    have hece' : eceOn (inc.proto ++ [.received xN]) = true ↔ ece = true := by
+    have hece' : row0.agreed.ecn = .On ∨ row0.state = .SynSent →
+        (eceOn (inc.proto ++ [.received xN]) = true ↔ ece = true) := by
+      intro on
       rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
       simp only [xN, openRxWithThrottle, openRx, Bool.false_eq_true, ↓reduceIte,
         show (act == .process) = false by simpa using hne, Bool.and_false]
       rw [show ece = row0.ecn.ece_owed from hece_eq]
-      exact (hmatch.ecn_sync h4t0).2.2.2.1
+      exact (hmatch.ecn_sync h4t0).2.2.2.1 on
     obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_nonProcess_step_records (x := xN) (m := m) (s' := s')
       (now := now1) (b := b) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch hact.symm (hnc xN rfl)
       (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)

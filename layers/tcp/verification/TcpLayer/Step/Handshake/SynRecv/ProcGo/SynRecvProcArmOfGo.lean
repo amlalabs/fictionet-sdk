@@ -77,6 +77,8 @@ theorem synRecvProcArm_of_go (go : (SynRecvGoStep cookieKey deviceMtu)) : (SynRe
     obtain ⟨_, hb, _, _, _, _⟩ := synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft
       hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
     obtain ⟨hR1, hAt, hOT⟩ := arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))
+      (x := TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes
+        (arrOf srcA dstA segIn seg).arrival ceHon q samp)
       (hss := Or.inl (by rw [hsr]; intro h0; cases h0)) (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
         (handoffIssued := Or.inr fun _ =>
           TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack hRows hslot hsr hm h2 h3)

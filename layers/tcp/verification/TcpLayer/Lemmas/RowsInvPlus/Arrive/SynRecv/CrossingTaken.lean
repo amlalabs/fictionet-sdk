@@ -275,8 +275,10 @@ theorem rowReads_crossing
     intro _ aw
     cases aw
   case awaited_quiet =>
-    intro _ _ aw
-    cases aw
+    intro _
+    refine ⟨?_, fun _ aw => nomatch aw⟩
+    rw [hproto, TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received]
+    exact (old.awaited_quiet hsr).1
   case synack_head =>
     intro four ntw
     show TcpLayerTopRowSynUnacked.SynAckHeadLog a' (crossingInc inc a' x m).proto

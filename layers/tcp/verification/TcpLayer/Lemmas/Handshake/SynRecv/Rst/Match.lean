@@ -145,7 +145,8 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
           TcpProtoSpec.tsIdleLimitMs < row.now.val - row.recv_cold.ts_recent_at.val) ∧
         row.last_ack_sent.val ≤ row.recv.next.val ∧
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true) :
+    (hece_sync' : row.agreed.ecn = .On ∨ row.state = .SynSent →
+      (eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true)) :
     let tx := replyRstTx net x.seg t stamp hold (tsval := tsval)
     RowMatchesInc deviceMtu lwB lwE (l ++ [.connRstOwe t nm inc.pair x m tx more]) nm row
       (TcpLayerTopHandshakeConnRstStep.rstInc inc x m tx more) := by

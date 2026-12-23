@@ -122,7 +122,7 @@ theorem lastAck_arrive_row_closed
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row sg bytes sack sack_len ce' reply final row run hrst hunsent hchecks
-    ⟨hsyn, rfl⟩ hack_flag
+    (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn _ _ _ _ row sg hsyn) hack_flag
   obtain ⟨hdrop, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
     laws config hwf env hla hreset (now1 := row.now) (le_refl _) hack hlift hin hfin
   have hnotgo : step ≠ .Go := by rw [hdrop]; exact arrive.Step.noConfusion
@@ -203,10 +203,8 @@ theorem lastAck_close_take_general
     (hfa1 : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true)
     (htw1 : timeWait inc.agreed (inc.proto ++ [.received x]) = false)
     (hws1 : crossingSyns (inc.proto ++ [.received x]) = false →
-      (∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns (inc.proto ++ [.received x]), ∀ s2 ∈ peerSyns (inc.proto ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+      ∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
@@ -320,10 +318,8 @@ theorem lastAck_close_take_general_from_source
     (hfa1 : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true)
     (htw1 : timeWait inc.agreed (inc.proto ++ [.received x]) = false)
     (hws1 : crossingSyns (inc.proto ++ [.received x]) = false →
-      (∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns (inc.proto ++ [.received x]), ∀ s2 ∈ peerSyns (inc.proto ++ [.received x]),
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+      ∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0

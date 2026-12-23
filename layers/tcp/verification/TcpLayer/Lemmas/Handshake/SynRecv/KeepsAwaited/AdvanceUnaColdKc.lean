@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.ZwpAcked
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
@@ -394,43 +395,21 @@ theorem after_ack_keeps (x d : conn.Conn B E) (st : arrive.Step)
 
 /-- `ack_of_syn` keeps the marker; it moves SYN-RECEIVED to ESTABLISHED or FIN-WAIT-1 and
 keeps any other state. -/
-theorem ack_of_syn_moves (x d : conn.Conn B E) (q : U32) (w : U16) (a : U64)
+theorem ack_of_syn_moves (x d : conn.Conn B E) (q : U32) (w : U64) (a : U64)
     (h : arrive.Conn.ack_of_syn iR iM eR eM x q w a = ok d) :
     d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
       d.incarnation.state ≠ .SynReceived ∧
       (x.incarnation.state ≠ .SynReceived → d.incarnation.state = x.incarnation.state) := by
-  unfold arrive.Conn.ack_of_syn at h
-  obtain ⟨⟨s, b⟩, hsb, h⟩ := bind_ok_inv h
-  have hs : s = x.incarnation.state ∧ (b = true ↔ x.incarnation.state = .SynReceived) := by
-    cases hx : x.incarnation.state <;> simp only [hx] at hsb <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsb) <;> simp
-  obtain ⟨rfl, hb⟩ := hs
-  try simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨s1, s2, b1⟩, hs1, h⟩ := bind_ok_inv h
-  have hs1' : (b = true → s1 ≠ .SynReceived) ∧ (¬ b = true → s1 = x.incarnation.state) := by
-    split at hs1
-    · rename_i hbt
-      obtain ⟨⟨f, b2⟩, -, hs1⟩ := bind_ok_inv hs1
-      try simp only [uncurry_apply_pair] at hs1
-      obtain ⟨s3, hs3, hs1⟩ := bind_ok_inv hs1
-      have e := (Prod.mk.inj (ok_inj hs1)).1
-      have hs3' : s3 ≠ .SynReceived := by
-        split at hs3 <;> (rw [← ok_inj hs3]; exact fun he => nomatch he)
-      exact ⟨fun _ => e ▸ hs3', fun hbf => absurd hbt hbf⟩
-    · rename_i hbf
-      have e := (Prod.mk.inj (ok_inj hs1)).1
-      exact ⟨fun hbt => absurd hbt hbf, fun _ => e.symm⟩
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
-  refine ⟨rfl, ?_, fun hx => hs1'.2 (fun hbt => hx (hb.mp hbt))⟩
-  by_cases hbt : b = true
-  · exact hs1'.1 hbt
-  · show s1 ≠ .SynReceived
-    rw [hs1'.2 hbt]
-    exact fun hx => hbt (hb.mpr hx)
+  cases (TcpEffect.ack_of_syn_effect iR iM eR eM x q w a d).mp h with
+  | established is_syn_recv _ _ refresh_ok =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh_ok
+    exact ⟨rfl, conn.State.noConfusion, fun hsr => absurd is_syn_recv hsr⟩
+  | finWait1 is_syn_recv _ _ refresh_ok =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh_ok
+    exact ⟨rfl, conn.State.noConfusion, fun hsr => absurd is_syn_recv hsr⟩
+  | other not_syn_recv _ refresh_ok =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh_ok
+    exact ⟨rfl, not_syn_recv, fun _ => rfl⟩
 
 theorem ack_before_syn_ack_cr (x d : conn.Conn B E) (ack : U32) (r : arrive.Reply)
     (h : arrive.Conn.ack_before_syn_ack iR iM eR eM x ack = ok (r, d)) :

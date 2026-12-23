@@ -54,7 +54,8 @@ theorem seat_ecn_sync (h : SEAT) :
   · change ecnRequired (seatInc inc p a r rm s sm).proto = true at he
     rw [hp] at he
     simp [ecnRequired, txs_rs, hs_ecn] at he
-  · show eceOn (seatInc inc p a r rm s sm).proto = true ↔ accepted.ecn.ece_owed = true
+  · intro _
+    show eceOn (seatInc inc p a r rm s sm).proto = true ↔ accepted.ecn.ece_owed = true
     rw [hp, eceOn_rs h.op.synCe, hece]
   · change cwrPending a (seatInc inc p a r rm s sm).proto = true at he
     rw [hp] at he

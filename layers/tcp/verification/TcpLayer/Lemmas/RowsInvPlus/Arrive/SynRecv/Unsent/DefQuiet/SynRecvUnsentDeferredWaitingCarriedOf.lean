@@ -319,14 +319,16 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [uenv.rcv] at h0
     obtain rfl := Option.some.inj h0
     rfl
-  have hece : eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true := by
+  have hece : row.agreed.ecn = .On ∨ row.state = .SynSent →
+      (eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true) := by
+    intro on
     have h0 : eceOn (inc.proto ++ [.received x]) = eceOn inc.proto := by
       rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
       have hce0 : x.d.ceHonored = false := rfl
       have hpr : (x.d.action == RxAction.process) = false := rfl
       simp only [hce0, hpr, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
     rw [h0]
-    exact (hm.ecn_sync hft).2.2.2.1
+    exact (hm.ecn_sync hft).2.2.2.1 on
   have htsv := TcpLayerTopHandshakeSynRecvArmRstItem.resetTsval_ok (c := c1')
     (t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetR hfits.1 hfits.2.1 rfl rfl rfl

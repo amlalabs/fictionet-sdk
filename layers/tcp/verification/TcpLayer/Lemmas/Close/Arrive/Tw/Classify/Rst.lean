@@ -232,7 +232,7 @@ theorem tw_branch_rst
         (by rw [hnr_mw, env.hc1_pres.send]; exact env.hmaxw_le)
         (by rw [hnr_ch, env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
         (by rw [hnr_ece])
-        (fun hce hece => by rw [hnr_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc .dropSilent (by decide) hce hece)
+        (fun hce on hece => by rw [hnr_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc .dropSilent (by decide) hce on hece)
         (fun hst tc htc => by
           have hst0 : row.agreed.stamps = conn.Stamps.On := by rw [hnr_core.agreed, env.hc1_pres.agreed] at hst; exact hst
           have h := env.hts_unchanged .dropSilent (by decide) hst0 tc htc
@@ -374,7 +374,7 @@ theorem tw_branch_rst
       (by rw [hc2_mw, env.hc1_pres.send]; exact env.hmaxw_le)
       (by rw [hc2_ch, hch_lim_eq]; exact hch_bound)
       hc2_ece
-      (fun hce hece => by rw [hc2_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actCh hact_ne_proc hce hece)
+      (fun hce on hece => by rw [hc2_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actCh hact_ne_proc hce on hece)
       (fun hst tc htc => by
         have hst0 : row.agreed.stamps = conn.Stamps.On := by rw [hc2_core.agreed, env.hc1_pres.agreed] at hst; exact hst
         have h := env.hts_unchanged actCh hact_ne_proc hst0 tc htc

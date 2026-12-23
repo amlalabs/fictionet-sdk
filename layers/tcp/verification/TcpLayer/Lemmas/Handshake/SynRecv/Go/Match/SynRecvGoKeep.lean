@@ -104,7 +104,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (ownFin : seg.header.flags.fin = true → c.send.fin = .None ∨ c.send.fin = .Queued)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
@@ -119,7 +119,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     SynRecvGoKeep c c' sg seg.header.flags.fin := by
   obtain ⟨ack, hsend, hstFin, -, hgen', hiss', hmax', huna', hadv, hle, ⟨h2, cms2⟩, recvFinFree, finTransition, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+      hrst past hack hverd hrfin hnoKept hbytes hgo hrun
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -246,24 +246,25 @@ theorem synRecv_go_keep {M Rw Ow : Type}
         · rw [hs, e] at h2; cases h2
         · rw [hs, f] at h2; cases h2
   -- The receive tail.
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, -,
+  obtain ⟨-, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, h5st, h5recv, h5buf, h5early, -,
     h5text, frame, -, -, -, -, -, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame 
+    TcpLayerTopHandshakeSynRecvGoTail.past_tail_frame
         (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
         (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 hrecv2
+      edge hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun h2 hrecv2
       (fun _ => cms2)
   obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-      (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+    TcpLayerOldSyn.entered_shape (c2 := c2)
+      (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
   have step := TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) (runsLaw laws)
     (by rw [h5st]; exact h2) (h5sound cms2) (by rw [h5buf]; exact recvRing)
     (by rw [h5early, h5recv, h5buf]; exact hruns) (by rw [h5recv]; exact nxtEdge)
-    (by rw [h5recv]; exact edge) hbytes h5text
+    (by rw [h5recv]; exact edge)
+    (by rw [TcpLayerOldSyn.textSeg_at, TcpLayerOldSyn.textSeg_text]; exact hbytes) h5text
   have hfinAck : c'.recv.fin = true → c'.ack_owed = true := by
     intro hf
     have owed6 : c6.ack_owed = true := by
@@ -282,8 +283,8 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       owes := c'.owes } :=
     TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨hc5s, hc5rc, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-      (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+    TcpLayerOldSyn.entered_shape (c2 := c2)
+      (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
   have hclosingEarly : c'.state = .Closing → c'.early.len = 0#usize := by
     intro closing
     have e6 : c'.early = c6.early ∧ c'.state = c6.state := by rw [hc']; exact ⟨rfl, rfl⟩
@@ -292,7 +293,8 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     rw [← e6.2, closing, h5st]
     rcases h2 with e | e | e <;> rw [e] <;> nofun
   unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame
-  have k : c'.now = c2.now ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧ c'.nagle = c2.nagle ∧
+  have k : c'.now = c2.now ∧ c'.ends = c2.ends ∧
+      c'.agreed = TcpLayerOldSyn.agreedAfter sg c2.agreed ∧ c'.nagle = c2.nagle ∧
       c'.idle = c2.idle ∧ c'.opened = c2.opened ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
       c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.tos = c2.tos ∧ c'.hop_limit = c2.hop_limit ∧
       c'.settings = c2.settings ∧ c'.has_rx_ack_window = c2.has_rx_ack_window ∧
@@ -373,7 +375,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       isn := by
         rw [show c'.incarnation.isn = c2.incarnation.isn by rw [hc', frame, hc5s]]
         exact hisn2
-      now := kNow.trans hnow2, ends := kEnds.trans hends2, agreed := kAgr.trans hagr2
+      now := kNow.trans hnow2, ends := kEnds.trans hends2, settled := kAgr.trans (congrArg _ hagr2)
       nagle := kNagle.trans hnagle2, idle := kIdle.trans hidle2
       opened := kOpened.trans hopened2, keep_alive_ms := kKam.trans hkam2
       user_timeout_ms := kUtm.trans hutm2
@@ -425,7 +427,6 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     (hrfin : c.recv.fin = false)
     (hact : x.d.action = .process)
     (hacc : x.d.verdict = .accept ∨ x.d.verdict = .outsideWindow)
-    (hsynx : x.seg.header.flags.syn = false)
     (hackx : x.seg.header.flags.ack = true)
     (hwinx : x.seg.header.window = UInt16.ofNat sg.window.val)
     (hes : ∀ e ∈ es, ReactEntry e)
@@ -459,15 +460,16 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
   have hentries : entries inc'.log = entries inc.log ++ [Entry.received x m] ++ es := by
     rw [hinc', procInc_entries]; simp
   have hagreed : inc'.agreed = inc.agreed := rfl
-  obtain ⟨hps, hpeer_syns, hcrossing, hours, -, -⟩ :=
-    TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsynx
+  have known := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph
+  have hps := TcpLayerOldSyn.peerSyn_snoc known x
+  obtain ⟨hcrossing, hours, -⟩ := TcpLayerOldSyn.syns_snoc_ack (p := inc.proto) hackx
   obtain ⟨-, -, o_fin, o_bytes, -⟩ :=
     TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws
   obtain ⟨-, -, -, -, -, -, -, -, o_pss, o_tw, o_cl, o_la, o_ofa⟩ :=
     TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed (inc.proto ++ [.received x])
       (proj es) hws
   have hest1 : established inc.agreed (inc.proto ++ [.received x]) = true :=
-    synRecv_go_established k hph hui hsynx hes hsnd'
+    synRecv_go_established k hph hui hes hsnd'
   have hph1 : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized := by
     unfold phase; simp [hest1]
   have hended1 : ended (inc.proto ++ [.received x]) = false := by
@@ -530,8 +532,8 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
   rw [hst] at la0
   refine
     { in_names := ?_, pair_eq := ?_, receive_mss_ok := fun _ => by rw [k.agreed, k.ends]; exact hm.receive_mss_ok hft,
-      device_mss_sync := TcpLayerTopFrame.device_mss_sync_kept hm.device_mss_sync (fun _ => hft)
-        k.agreed k.ends,
+      device_mss_sync := TcpLayerTopFrame.device_mss_sync_frame hm.device_mss_sync (fun _ => hft)
+        (by rw [k.agreed]) (by rw [k.agreed]) (by rw [k.ends]),
       v6_device := TcpLayerTopFrame.v6_device_frame hm.v6_device (fun _ => hft) (by rw [k.ends]),
       sent_le_now := ?_,
       fin_sent_iff := ?_, no_abort_call := g_abort, fin_called_iff := fun _ => g_closecall,
@@ -614,8 +616,8 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       · simp at ho
   · change listening (entries inc'.log) =
       (match c'.state with | .Listen => true | _ => false)
-    have hl1 := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
-      tcpEndpointConfig (entries inc.log) x m hact hsynx hm.not_ended).2.2.2.2.2.2.2.2.2.1
+    have hl1 := TcpLayerTopDataProcSnd.listening_snoc_process (entries inc.log) x m hact
+      hm.not_ended hps
     rw [hentries, TcpLayerTopDataGeneralGoAdvRow.listening_react _ _ hes, hl1, hm.listening_eq,
       hst]
     rcases k.live_state with h | h | h | h | h <;> rw [h]
@@ -654,7 +656,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
         | none => rfl
         | some v => rw [h] at hpf1'; cases hpf1'
       obtain ⟨-, hla1, htw1, hcl1⟩ :=
-        TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x hsynx
+        TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x
           (hpf1.trans hpf0.symm)
       rw [htw1, hcl1, hla1, hfa1', hpf0, la0]
       rcases k.live_state with h | h | h | h | h
@@ -706,8 +708,8 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
         · unfold closing; simp [hac', hfs, hfa1']
         · unfold lastAck; simp [hac']
   · intro _ _
-    rw [k.agreed, hproto, o_pss, hpeer_syns]
-    exact hm.agreed_scaling_sync hft hnss
+    rw [k.agreed, hproto, o_pss]
+    exact TcpLayerOldSyn.scaling_snoc_ack known hackx (hm.agreed_scaling_sync hft hnss)
   · dsimp only [Fld.holds]
     intro _ _
     rw [k.agreed, k.ends, hagreed, hproto]

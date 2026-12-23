@@ -160,7 +160,7 @@ theorem seated_urgent
       bits op.ackSeg sack sackLen
   obtain ⟨-, -, -, -, -, hrem⟩ :=
     TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_host st0 wf recv.hrfin recv.hnoKept op.ackSeg
-      hrst hsyn hack hverd hbytes hlift hadv hmax hlow hrun
+      hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack hverd hbytes hlift hadv hmax hlow hrun
   have hm := seated_butKarn run op localPort
   have hst : (TcpEffect.cookieSynAckSent seatedRow sent eff).state = .SynReceived := st0
   have hft : HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent eff).state := by
@@ -235,7 +235,7 @@ theorem seated_record
     TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd op.acked rfl wf
       bits op.ackSeg sack sackLen
   have nat := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native st0 wf recv.hlo recv.hwnd
-    recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hack hverd recv.hrfin recv.hnoKept hbytes
+    recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack hverd recv.hrfin recv.hnoKept hbytes
     hgo hrun (by rw [f.recovery]; intro h; cases h) f.prevLoss f.una (Nat.le_of_eq f.max)
   have sh := op.shape
   have clean : ∀ e ∈ entries inc.log, TcpLayerCookieTrace.ListenEntry e := fun e he =>

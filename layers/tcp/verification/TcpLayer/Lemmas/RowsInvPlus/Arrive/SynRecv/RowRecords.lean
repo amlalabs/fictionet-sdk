@@ -51,10 +51,12 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Host
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoKeep
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoProcRowOk
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoSentBefore
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.Decision
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.EcnAgreed
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.Kept
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinWait1FinUnackedOfGo
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
-import TcpLayer.Lemmas.Handshake.SynRecv.SynCheck
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.PeerFinSynAcked
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
@@ -76,9 +78,8 @@ import TcpLayer.Lemmas.Cookie.Tag
 `synRecvGo_ctx`: from the premises of
 `TcpLayerTopRowsInvPlusArriveSynRecvJoin.SynRecvGoRowRecords`, the facts every
 `TcpLayerTopHandshakeSynRecvGoMatch` / `TcpLayerTopHandshakeSynRecvGoRecords` lemma takes about
-the row after its clock step `{ row with now := eff }` (as `synRecvGoStep_of` derives them):
-the segment carries no <SYN> (RFC 9293 section 3.10.7.4, fourth check: a SYN in SYN-RECEIVED is
-never processed, `actionOk_synRecv_syn_ne_process`), the row is well formed, the receive
+the row after its clock step `{ row with now := eff }` (as `synRecvGoStep` derives them):
+the segment has no SYN or an old one (`TcpLayerOldSyn.PastSyn`), the row is well formed, the receive
 premises of `open_tail_shape`, the ACK stage answers `Go`, the verdict, no FIN of the peer taken
 or kept, and the ACK covers everything sent (SND.UNA = SND.MAX = ISS + 1 after it).
 -/
@@ -140,7 +141,8 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -152,7 +154,11 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
         sg sack sack_len ack = ok (step, c2) ∧
       step = .Go)
     (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg) :
-    seg.header.flags.syn = false ∧
+    TcpLayerOldSyn.PastSyn ({ row with now := eff } : conn.Conn Bf Rn) sg seg ∧
+    (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → y.d.action = .process →
+      HandshakeKept inc.agreed inc.proto y ∧
+      (TcpLayerOldSyn.ecnEnds sg = false → ecnMayMark inc.proto = true →
+        ecnMayMark (inc.proto ++ [.received y]) = true)) ∧
     TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf deviceMtu laws config (cs (slotRecordId at_ row)).getLast?
       l (slotRecordId at_ row) ({ row with now := eff } : conn.Conn Bf Rn) ∧
     4294967296 ≤ row.recv.next.val ∧
@@ -174,14 +180,6 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
         sg sack sack_len = ok (.Go, c2a)) ∧
     c'.send.una.val = row.send.iss.val + 1 ∧ row.send.max.val = row.send.iss.val + 1 := by
   have hRows := hRowsPlus.rows
-  -- a SYN in SYN-RECEIVED is never processed (RFC 5961 section 4 mitigation on)
-  have hsyn : seg.header.flags.syn = false := by
-    cases hs : seg.header.flags.syn with
-    | false => rfl
-    | true =>
-      exact (TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key) rfl inc.agreed inc.proto _
-        env.phase env.time_wait (hact false [] none) hs hflags.1 rfl).elim
   obtain ⟨ack, _, _, _, _, _, _, hlift, hadvA, hle, hlowA, _⟩ := id hstep
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hn : row.now.val ≤ eff.val := by
@@ -200,6 +198,9 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
   have readsR := hRowsPlus.reads hslot hlastR
   have hnoKept : ¬ TcpLayerArrive.KeptFin ({ row with now := eff } : conn.Conn Bf Rn) :=
     TcpLayerTopRowReads.noKeptFin_of_far ((readsR.syn_recv_fresh hsr).early_far)
+  have past : TcpLayerOldSyn.PastSyn ({ row with now := eff } : conn.Conn Bf Rn) sg seg :=
+    TcpLayerOldSyn.pastSyn_of_process config.receive_bytes key hm1 env hrfin hseg hflags.1
+      (hact false [] none)
   have hgv : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict ({ row with now := eff } : conn.Conn Bf Rn)
       seg := by
     cases hv : rxVerd ({ row with now := eff } : conn.Conn Bf Rn) seg with
@@ -207,8 +208,8 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
     | outsideWindow =>
       exact Or.inr ⟨hv, TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk
         config.receive_bytes key (Or.inr env.phase) env.time_wait eff.val segIn.bytes
-        (arrOf srcA dstA segIn seg).arrival false [] none (hact false [] none) hv hflags.1 hsyn
-        hflags.2⟩
+        (arrOf srcA dstA segIn seg).arrival false [] none (hact false [] none) hv hflags.1
+        (past.no_syn (rxInWin_of_outside hv)) hflags.2⟩
     | rejectSendAck => exact absurd hv hverd.1
     | dropMissingTs => exact absurd hv hverd.2
   obtain ⟨c2a, hgoA, -, -, -, -, -, -⟩ :=
@@ -228,11 +229,26 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
   have hruns := hwfR.early_runs
   have kk := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo
-    env.recv_win hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept
+    env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2 (fun _ => env.fin) hgv hrfin hnoKept
     F.text_fit hgoA hgen
   obtain ⟨-, hu1, hmx⟩ := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_una_max kk env.una_iss
     ((TcpLayerTopChallengeWire.rowReads_of_now_bump readsR hn).synrecv_max hsr)
-  exact ⟨hsyn, timedSlot, hlo, env.recv_win, hruns, hroomR, hnotB, hgv, hrfin, hnoKept,
+  have noOwn : seg.header.flags.syn = true → ∀ s ∈ ourSyns inc.proto, s.isInitialSyn = false :=
+    fun syn s member => Bool.eq_false_iff.mpr
+      (List.any_eq_false.mp (env.listener_initial (past syn).passive) s member)
+  have known := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase
+  have keeps : ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → y.d.action = .process →
+      HandshakeKept inc.agreed inc.proto y ∧
+      (TcpLayerOldSyn.ecnEnds sg = false → ecnMayMark inc.proto = true →
+        ecnMayMark (inc.proto ++ [.received y]) = true) := by
+    intro y same taken
+    have segment : y.seg = seg := congrArg (·.segment) same
+    rw [← segment] at noOwn hseg hflags
+    exact ⟨TcpLayerOldSyn.handshakeKept_process htrL.events_ok env.phase noOwn hflags.2 taken
+        (TcpLayerTopDataGeneralEnvTraceSyn.agreedOk_of_valid htrL.2.2.2.2.1 (by
+          intro nil; rw [show inc.proto = [] from nil] at known; cases known)),
+      TcpLayerOldSyn.ecnMayMark_process htrL.events_ok env.phase noOwn hseg hflags.2 taken⟩
+  exact ⟨past, keeps, timedSlot, hlo, env.recv_win, hruns, hroomR, hnotB, hgv, hrfin, hnoKept,
     F.text_fit, ⟨c2a, hgoA⟩, hu1, hmx⟩
 
 section GoParts
@@ -268,7 +284,7 @@ theorem synRecv_go_path_mss_any
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
@@ -348,23 +364,23 @@ theorem synRecv_go_path_mss_any
   -- (`open_tail_frame`, as in `synRecv_go_cold_urgent`).
   obtain ⟨-, -, -, -, -, -, -, -, -, -, ⟨h2, cms2⟩, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+      hrst past hack hverd hrfin hnoKept hbytes hgo hrun
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, frame, -, -, -, -, -,
+  obtain ⟨-, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, -, -, -, -, -, -, frame, -, -, -, -, -,
     hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame 
+    TcpLayerTopHandshakeSynRecvGoTail.past_tail_frame
         (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
         (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 h2recv (fun _ => cms2)
+      edge hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun h2 h2recv (fun _ => cms2)
   have hc' : c' = { c6 with
       incarnation.ack_owed := c'.incarnation.ack_owed
       incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
       owes := c'.owes } :=
     TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨hc5s, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-      (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+    TcpLayerOldSyn.entered_shape (c2 := c2)
+      (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
   have hcold : c'.send_cold = c2.send_cold := by
     rw [hc']
     exact (TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame frame).cold.trans (by rw [hc5s])
@@ -391,7 +407,7 @@ theorem synRecv_go_rowPathCong_any
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hfin0 : seg.header.flags.fin = true → c.send.fin = .None ∨ c.send.fin = .Queued)
@@ -411,12 +427,12 @@ theorem synRecv_go_rowPathCong_any
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hntw : c.state ≠ .TimeWait := by rw [hst]; intro h; cases h
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin0 hverd
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst past hack hfin0 hverd
     hrfin hnoKept hbytes hgo hrun
-  have hpm := synRecv_go_path_mss_any state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack
+  have hpm := synRecv_go_path_mss_any state wf hlo hwnd hruns hroom hnot hseg hrst past hack
     hverd hrfin hnoKept hbytes hgo hrun
   have cg := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native state wf hlo hwnd hruns
-    hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hnf hprev hui hmax1
+    hroom hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun hnf hprev hui hmax1
   -- The arrival and its reaction entries log no path-MTU event.
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   have q1 : ∀ e ∈ proj es, ∀ t n, e ≠ .pathMtuReduced t n ∧ e ≠ .pathMtuConfirmed t n := by
@@ -554,7 +570,7 @@ theorem synRecv_go_sack_dups_zero {M Bf Rn Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (hgv : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
@@ -648,18 +664,18 @@ theorem synRecv_go_sack_dups_zero {M Bf Rn Rw Ow : Type}
         rw [hs]; exact Or.inr (Or.inr rfl)
   have k2recv : c2a.recv = c.recv := by rw [sameNext]; exact core.recv_kept
   have cms2 : ColdMaskSound c2a := by rw [sameNext]; exact core.1
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, frame, -, -, -, -, -, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame
+  obtain ⟨-, c3, c4, p, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, settled, -, -, -, -, -, -, frame, -, -, -, -, -, hfinal⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.past_tail_frame
       (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept hsr wf hgoA)
       (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd wf.recv_ring hruns hroomR nxtEdge
-      edgeLt hnotB hseg hrst hsyn hack hgv hrfin hnoKept hbytes hgoA hgen h2 k2recv (fun _ => cms2)
+      edgeLt hnotB hseg hrst past hack hgv hrfin hnoKept hbytes hgoA hgen h2 k2recv (fun _ => cms2)
   have keep := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame frame
   have e_final : c'.send_cold = c6.send_cold := by
     rw [TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal]
   obtain ⟨hc5s, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2a)
-      (by rw [k2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+    TcpLayerOldSyn.entered_shape (c2 := c2a)
+      (by rw [k2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
   rw [e_final, keep.cold, hc5s]
   exact hc2a_dups
 
@@ -705,7 +721,8 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -720,11 +737,11 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
     {s' : Tcp M Bf Rn Rw Ow} {t : Nat} {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
     {rest : List (CallsEv Msg)} {inc' : Inc Msg} {urg : Option Nat}
     (hout : TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ row c' init inc
-      (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .process ceHon q samp) segIn.ip rest inc' urg)
+      (TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes
+        (arrOf srcA dstA segIn seg).arrival ceHon q samp) segIn.ip rest inc' urg)
     (hag : inc'.agreed = inc.agreed) :
     TcpLayerTopRowSack.RowSackCong (runsLaw laws) c' inc' := by
-  obtain ⟨hsyn, timedSlot, hlo, hwnd, hruns, hroomR, hnotB, hgv, hrfin, hnoKept, hbytes,
+  obtain ⟨past, -, timedSlot, hlo, hwnd, hruns, hroomR, hnotB, hgv, hrfin, hnoKept, hbytes,
     ⟨c2a, hgoA⟩, hu1, hmx⟩ :=
     synRecvGo_ctx F hRel hR hRowsPlus hslot hsr hcs_nm hm env hgen hverd hflags hact hstep hseg
   obtain ⟨ack, _, _, _, _, _, _, hlift, hadvA, hle, _, _⟩ := id hstep
@@ -735,12 +752,12 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
   -- the native scoreboard is empty
   have k := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo
-    hwnd hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept
+    hwnd hruns hroomR hnotB hseg hflags.1 past hflags.2 (fun _ => env.fin) hgv hrfin hnoKept
     hbytes hgoA hgen
   obtain ⟨-, -, -, -, -, -, -, hsack, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_tail_rows
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
-      hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen
+      hseg hflags.1 past hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen
   have heq : c'.send.una = c'.send.max := by
     apply UScalar.eq_of_val_eq
     have h3 := congrArg UScalar.val k.max
@@ -752,7 +769,7 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
     rwa [← heq] at h'
   have hc'_dups : c'.send_cold.sack_dups = 0#u8 :=
     synRecv_go_sack_dups_zero (c := ({ row with now := eff } : conn.Conn Bf Rn))
-      hsr timedSlot hlo hwnd hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept
+      hsr timedSlot hlo hwnd hruns hroomR hnotB hseg hflags.1 past hflags.2 hgv hrfin hnoKept
       hbytes hgoA hgen hui (by change row.send.max.val ≤ row.send.iss.val + 1; omega)
   refine TcpLayerTopRowSack.RowSackCong.of_empty
     (TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns') (fun _ => ?_)
@@ -763,8 +780,8 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
   have hackv : ack.val = row.send.iss.val + 1 := by omega
   have hss := hm.snd_sync hft hiss_max
   have hpost := (TcpLayerTopDataGeneralGoRttInputs.advancing_post_una
-    (c := row) (x := openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
-      (arrOf srcA dstA segIn seg).arrival .process ceHon q samp)
+    (c := row) (x := TcpLayerOldSyn.processedRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val
+      segIn.bytes (arrOf srcA dstA segIn seg).arrival ceHon q samp)
     hm hft env.send_cycle env.send_iss_una (env.send_una_nxt.trans env.send_nxt_max)
     env.send_max_lim env.send_span hseg.ack rfl hflags.2 hlift hadvA hle).1
   rw [hag, hlog, List.append_cons,
@@ -841,7 +858,8 @@ theorem synRecvGo_rowPathCong {mem : memory.Memory M Bf Rn Rw Ow}
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -858,7 +876,7 @@ theorem synRecvGo_rowPathCong {mem : memory.Memory M Bf Rn Rw Ow}
     (hout : TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ row c' init inc x m
       rest inc' urg) :
     TcpLayerTopRowPath.RowPathCong deviceMtu c' inc' := by
-  obtain ⟨hsyn, timedSlot, hlo, hwnd, hruns, hroomR, hnotB, hgv, hrfin, hnoKept, hbytes,
+  obtain ⟨past, -, timedSlot, hlo, hwnd, hruns, hroomR, hnotB, hgv, hrfin, hnoKept, hbytes,
     ⟨c2a, hgoA⟩, -, -⟩ :=
     synRecvGo_ctx F hRel hR hRowsPlus hslot hsr hcs_nm hm env hgen hverd hflags hact hstep hseg
   have hlastR : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
@@ -868,7 +886,7 @@ theorem synRecvGo_rowPathCong {mem : memory.Memory M Bf Rn Rw Ow}
   have hold := TcpLayerTopDataArriveQuietInputs.rowPathCong_of_now_bump (now' := eff)
     (hRowsPlus.path hslot hlastR)
   have hpc := synRecv_go_rowPathCong_any (c := ({ row with now := eff } : conn.Conn Bf Rn))
-    (x := x) (m := m) hsr timedSlot hlo hwnd hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 hgv
+    (x := x) (m := m) hsr timedSlot hlo hwnd hruns hroomR hnotB hseg hflags.1 past hflags.2 hgv
     (fun _ => env.fin) hrfin hnoKept hbytes hgoA hgen freshR.not_fast freshR.prev_loss_zero
     env.una_iss (readsR.synrecv_max hsr) hes hold
   refine rowPathCong_of_proto ?_ hpc

@@ -648,8 +648,9 @@ theorem awaitedFresh_of_not_awaited {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fun _ _ aw => absurd aw h
 
 theorem awaitedQuiet_of_not_awaited {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : row.incarnation.send_cold.crossing ≠ .Awaited) : AwaitedQuiet row inc :=
-  fun _ _ aw => absurd aw h
+    (h : row.incarnation.send_cold.crossing ≠ .Awaited) (ect : ectEver inc.proto = false) :
+    AwaitedQuiet row inc :=
+  fun _ => ⟨ect, fun _ aw => absurd aw h⟩
 
 /-- A step that keeps the state, the send sequence and the receive window edges keeps
 `unsent_wnd`. -/

@@ -281,7 +281,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       bits op.ackSeg sack sackLen
   obtain ⟨hostF, -, -, hrepNone, hrepSome, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_host st0 wf recv.hrfin recv.hnoKept op.ackSeg hrst
-      hsyn hackf hverd hfit hlift hadv hmax hlow hrun
+      (TcpLayerOldSyn.past_of_no_syn hsyn) hackf hverd hfit hlift hadv hmax hlow hrun
   obtain ⟨start0, -, -, hseat⟩ := run.closed
   have rowFacts := run.rowFacts
   have hgen : c'.generation = row.generation := hostF.generation.trans gen0

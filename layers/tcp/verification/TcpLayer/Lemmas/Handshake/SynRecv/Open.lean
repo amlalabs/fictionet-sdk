@@ -177,30 +177,13 @@ variable {B E : Type}
   (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
-    (c : conn.Conn B E) (sg : arrive.Seg) (windowScale : Option U8) :
+private theorem crossing_options_total (c : conn.Conn B E) (sg : arrive.Seg) :
     ∃ row, arrive.Conn.crossing_syn_ack bR bM eR eM c sg = ok row := by
   by_cases marked : c.incarnation.send_cold.crossing = .Arrived
-  · have hasRun (bit : U8) : arrive.has sg.flags bit = ok ((sg.flags &&& bit) != 0#u8) :=
-      TcpLayerHas.has_eq _ _
-    have capacity : ring.Ring.capacity bR bM c.recv_buffer = ok (lw.view c.recv_buffer.storage).len := by
-      exact TcpEffect.capacity_lawful lw _
-    obtain ⟨shift, shiftRun, _⟩ := TcpLayerTopHandshakeConnSpecs.shift_for_spec
-      (lw.view c.recv_buffer.storage).len
-    have clamp (shift : U8) :
-        (if shift > 14#u8 then ok 14#u8 else ok shift) =
-          (ok (if shift > 14#u8 then 14#u8 else shift) : Result U8) := by
-      split <;> rfl
-    have refreshed (x : conn.Conn B E) :
-        ∃ row, conn.Conn.refresh_cold_mask bR bM eR eM x = ok row := by
-      obtain ⟨_, run, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM x
-      exact ⟨_, run⟩
-    unfold arrive.Conn.crossing_syn_ack
-    simp only [marked, bind_ok, uncurry_apply_pair, ↓reduceIte, hasRun]
-    split <;> cases scale : c.incarnation.agreed.scaling <;> cases windowScale <;>
-      simp only [scale, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        capacity, shiftRun, clamp] <;>
-      exact refreshed _
+  · obtain ⟨_, run, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+    exact ⟨_, (TcpEffect.crossing_syn_ack_effect bR bM eR eM c sg _).mpr
+      (.settled marked (TcpLayerHas.has_eq _ _) (TcpLayerHas.has_eq _ _) (TcpLayerHas.has_eq _ _)
+        run)⟩
   · exact ⟨c, TcpLayerArrive.crossing_syn_ack_inactive bR bM eR eM c sg marked⟩
 
 /-- A SYN on a SYN-RECEIVED row returns to LISTEN or applies the challenge bucket. -/
@@ -347,7 +330,8 @@ theorem arrive_ack_syn_received_accept (c : conn.Conn B E) (sg : arrive.Seg)
     (hin2 : ack.val ≤ c.incarnation.send.max.val)
     (hlt : c.incarnation.send.una.val < ack.val) :
     ∃ (w mw wl1 : U64) (cm : U8),
-      w.val = sg.window.val * 2 ^ c.incarnation.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ c.incarnation.agreed.send_shift.val) ∧
       mw.val = max c.incarnation.send.max_window.val w.val ∧
       seq.lift_seq c.incarnation.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -355,8 +339,7 @@ theorem arrive_ack_syn_received_accept (c : conn.Conn B E) (sg : arrive.Seg)
       TcpLayerTopInv.ColdMaskSound (synAckedRow c w mw wl1 ack cm) ∧
       arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
         arrive.Conn.accept_ack iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len ack := by
-  obtain ⟨w, hw, hw_eq⟩ :=
-    TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.incarnation.agreed.send_shift hsh
+  obtain ⟨w, hw, hw_eq⟩ := TcpEffect.offered_by_val iR iM eR eM c sg hsh
   obtain ⟨wl1, hwl1, -⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hR2)
   have hrange : TcpEffect.AckInside c ack := TcpEffect.AckInside.of_una_le hlt.le hin2
   obtain ⟨mw, cm, maxEq, hcm, hdef, hsound, heq⟩ :=
@@ -370,7 +353,8 @@ theorem arrive_ack_syn_received_accept (c : conn.Conn B E) (sg : arrive.Seg)
         incarnation.send := { c.incarnation.send with window := w, max_window := mw, wl1 := wl1, wl2 := ack } } := by
     unfold synAckedRow finNone
     cases c.incarnation.send.fin <;> rfl
-  refine ⟨w, mw, wl1, cm, hw_eq, ?_, hwl1, hdef,
+  refine ⟨w, mw, wl1, cm,
+    hw_eq.trans (TcpLayerTopCloseArriveAckOfSynSpec.offeredWindow_flags _ sg), ?_, hwl1, hdef,
     (by have l := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim iR iM eR eM _ _ hcm; exact l), ?_, ?_⟩
   · rw [maxEq]; exact TcpLayerTopCloseArriveAckOfSynSpec.max_if_val w _
   · rw [rowEq]; exact hsound
@@ -394,7 +378,8 @@ theorem arrive_ack_syn_received_stage (c : conn.Conn B E) (sg : arrive.Seg)
       (c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val → ack.val ≤ c.incarnation.send.max.val →
         c.incarnation.send.una.val < ack.val →
         ∃ (w mw wl1 : U64) (cm : U8),
-          w.val = sg.window.val * 2 ^ c.incarnation.agreed.send_shift.val ∧
+          w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+            else sg.window.val * 2 ^ c.incarnation.agreed.send_shift.val) ∧
           mw.val = max c.incarnation.send.max_window.val w.val ∧
           seq.lift_seq c.incarnation.recv.next sg.seq = ok wl1 ∧
           (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -434,7 +419,8 @@ theorem arrive_open_syn_received_returns_of_accept_ack
     (accept :
       ∀ (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
         (w mw wl1 ack : U64) (cm : U8),
-        w.val = seg.window.val * 2 ^ c.incarnation.agreed.send_shift.val →
+        w.val = (if (TcpProtoSpec.Flags.ofNat seg.flags.val).syn then seg.window.val
+          else seg.window.val * 2 ^ c.incarnation.agreed.send_shift.val) →
         mw.val = max c.incarnation.send.max_window.val w.val →
         c.incarnation.send.una.val < ack.val → ack.val ≤ c.incarnation.send.max.val →
         TcpLayerTopInv.ColdMaskSound (synAckedRow c w mw wl1 ack cm) →
@@ -485,7 +471,7 @@ theorem arrive_open_syn_received_returns_of_accept_ack
   rw [select, run, bind_ok, uncurry_apply_pair]
   cases crossing : c.incarnation.send_cold.crossing
   · exact ⟨reply, row, rfl⟩
-  · obtain ⟨next, options⟩ := crossing_options_total iR iM eR eM lwB row seg decoded.options.window_scale
+  · obtain ⟨next, options⟩ := crossing_options_total iR iM eR eM row seg
     rw [options, bind_ok]
     exact ⟨reply, next, rfl⟩
   · exact ⟨reply, row, rfl⟩

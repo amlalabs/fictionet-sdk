@@ -105,7 +105,7 @@ theorem seated_go
   refine ⟨c2, ⟨st0, wf, recv, run.seatedFacts, hverd, hgv, hrst, hsyn, hack,
     ⟨ack, hlift, hadv, hmax, hackMax⟩, hgo, ?_, rfl⟩⟩
   exact TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep st0 wf recv.hlo recv.hwnd recv.hruns
-    recv.hroom recv.hnot op.ackSeg hrst hsyn hack (fun _ => recv.hfin0) hgv recv.hrfin
+    recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack (fun _ => recv.hfin0) hgv recv.hrfin
     recv.hnoKept hbytes hgo hrun
 
 end

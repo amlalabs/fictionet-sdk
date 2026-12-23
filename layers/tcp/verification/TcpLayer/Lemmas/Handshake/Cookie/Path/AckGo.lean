@@ -214,6 +214,7 @@ theorem seated_ack_go
   have low : c.send.una.val - c.send.max_window.val ≤ ack.val :=
     le_trans (Nat.sub_le _ _) (Nat.le_of_lt adv)
   obtain ⟨w, mw, wl1, cm, hw, hmw, hwl1, hcm, mask, stage⟩ := advance low ackMax adv
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [fSyn]; exact Bool.false_ne_true))] at hw
   obtain ⟨step, c2, run⟩ := accept_ack_synAcked_total c st wf sg sack sackLen w mw wl1 ack cm
     adv ackMax mask
   have go := TcpLayerTopHandshakeSynRecvProcGo.accept_ack_synAcked_go c st wf sg sack sackLen

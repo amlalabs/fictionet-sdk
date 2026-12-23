@@ -400,7 +400,7 @@ theorem arrive_synSent_crossing
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
   obtain ⟨related, atTime, onTime⟩ :=
     TcpLayerTopHandshakeSynSentCrossingStep.synSent_crossing_step_rel (s' := afterHost) (x := x) (m := m)
-      baseRel reads rows notBefore due slot state list matched rfl specSynOn
+      baseRel reads rows notBefore due slot state list matched
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
       atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter
       reportsAfter adviceAfter rowClauses

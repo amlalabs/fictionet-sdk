@@ -307,7 +307,8 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
-    (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hact : x.d.action = .process)
+    (later : (peerSyn (proj tr)).isNone = true → x.seg.header.flags.syn = false)
     (htsTw : timeWait a (proj tr) = true → x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hend : ended (proj tr) = false)
@@ -439,7 +440,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         | .inr ⟨_, _, reset⟩ => by rw [hact] at reset; cases reset)
       hchallenge hend htime hValid' hlocal hretRoute hno_abort
       (fun hp _ => (hsyn_req hp).imp id (fun ⟨hr, ht⟩ => .inl ⟨hr, by simp [ht]⟩))
-      (fun _ syn _ => by simp [Segment.isSyn, hsyn] at syn) hca_rx hloss_rec5_rx
+      (fun none syn _ => by simp [Segment.isSyn, later none] at syn) hca_rx hloss_rec5_rx
   have hproj1 : proj tr1 = proj tr ++ [Event.received x] := proj_snoc_received tr x m
   have htime1 : ∀ y ∈ tr1, y.time ≤ x.t := time_le_append_const htime (by simp [Entry.time])
   -- Helper: tail obligations on `tr ++ .received x m :: rs0`

@@ -97,7 +97,7 @@ theorem initial_adv_ack_accept
   obtain ⟨pos, liftPos, _⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq (by rwa [limitValue] at recvLimit))
   obtain ⟨wnd, windowRun, _⟩ :=
-    TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift shift
+    TcpEffect.offered_by_val iR iM eR eM c seg shift
   obtain ⟨_, seedRun⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     iR iM eR eM c seg sack sackLen ack liftAck inside notSynReceived
   obtain ⟨mask, _, _, sound, accept⟩ := seedRun ⟨initial, advances⟩ wnd pos liftPos windowRun
@@ -339,7 +339,6 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
         afterEntry.ecn = beforeEntry.ecn ∧ afterEntry.cc = beforeEntry.cc) ∧
       beforeEntry.send.fin = c.send.fin := by
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := bind_ok_inv hgo
@@ -613,7 +612,6 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
       c2.cc.cubic = c.cc.cubic := by
   have hmss : c.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := bind_ok_inv hgo

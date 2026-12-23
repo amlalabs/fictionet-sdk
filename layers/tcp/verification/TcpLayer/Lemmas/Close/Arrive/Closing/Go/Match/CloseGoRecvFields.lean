@@ -532,6 +532,17 @@ variable {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
+/-- The log's reading of the peer's window is the native one: the window of a segment with SYN is
+not scaled (RFC 7323 section 2.2). -/
+theorem peerWindow_offered {sg : arrive.Seg} {s : Segment} (rel : SegRel sg s) (shift : U8) :
+    peerWindow s shift.val = TcpEffect.offeredWindow shift sg := by
+  have field : s.header.window.toNat = sg.window.val := by
+    have small : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
+    rw [rel.window, UInt16.toNat_ofNat']
+    exact Nat.mod_eq_of_lt small
+  rw [TcpLayerTopCloseArriveAckOfSynSpec.offeredWindow_flags, ← rel.flags, ← field]
+  rfl
+
 open TcpLayerAcceptable (lifted) in
 /-- **`snd_sync` after the ACK that acknowledges our SYN** (SND.UNA = ISS <
 SEG.ACK =< SND.NXT; RFC 9293 section 3.10.7.4, SYN-RECEIVED STATE: "If SND.UNA
@@ -542,25 +553,23 @@ SND.WL2 <- SEG.ACK"). The sibling of
 acknowledged: the log's send state sets the acknowledged-SYN latch and takes
 the window from the segment, as the row does (`hwnd'`). -/
 theorem snd_sync_syn_acked {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn}
-    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {aw wv : Nat}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {aw window : Nat}
     (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsyn : c.send.iss.val < c.send.max.val) (hui : c.send.una = c.send.iss)
     (hcyc : 4294967296 ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val ≤ 1073741826)
     (hmw : c.send.max_window.val ≤ 1073725440)
-    (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
-    (hsynx : x.seg.header.flags.syn = false)
     (hackw : x.seg.header.ack = UInt32.ofNat aw) (haw : aw < 4294967296)
-    (hwin : x.seg.header.window.toNat = wv)
+    (hpw : peerWindow x.seg (sndShiftNow inc.agreed inc.proto) = window)
     (hlo : c.send.una.val - c.send.max_window.val ≤ lifted c.send.una.val aw)
     (hhi : lifted c.send.una.val aw ≤ c.send.max.val)
     (hadv : c.send.una.val < lifted c.send.una.val aw)
     (hiss' : c'.send.iss = c.send.iss) (hmax' : c'.send.max = c.send.max)
     (huna' : c'.send.una.val = lifted c.send.una.val aw)
-    (hmw' : c'.send.max_window.val = max c.send.max_window.val (wv * 2 ^ c.agreed.send_shift.val))
-    (hwnd' : c'.send.window.val = wv * 2 ^ c.agreed.send_shift.val ∧
+    (hmw' : c'.send.max_window.val = max c.send.max_window.val window)
+    (hwnd' : c'.send.window.val = window ∧
       UInt32.ofNat c'.send.wl1.val = x.seg.header.seq ∧
       c'.send.wl2.val = lifted c.send.una.val aw) :
     Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (.received x m :: es)) := by
@@ -579,11 +588,6 @@ theorem snd_sync_syn_acked {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : co
   rw [hst']
   have hsa_false : (sndState inc.agreed inc.proto).synAcked = false := by
     rw [hs_sa, huv]; exact decide_eq_false (Nat.lt_irrefl _)
-  have hpw : peerWindow x.seg (sndShiftNow inc.agreed inc.proto) =
-      wv * 2 ^ c.agreed.send_shift.val := by
-    unfold peerWindow
-    have : x.seg.isSyn = false := by unfold Segment.isSyn; simp [hsynx]
-    rw [this, hshift, hwin]; rfl
   have hisSome : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hs_iss]; rfl
   have hissEq : ((sndState inc.agreed inc.proto).iss == some (sndState inc.agreed inc.proto).una) =
       true := by
@@ -598,7 +602,7 @@ theorem snd_sync_syn_acked {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : co
   · rw [huna', hiss']
     have : c.send.iss.val < lifted c.send.una.val aw := by omega
     simp only [this, decide_true]
-  · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
+  · show max (sndState inc.agreed inc.proto).maxWnd (window) =
       c'.send.max_window.val
     rw [hs_mw, hmw']
   · intro _ wl1 wl2 wnd hwnd
@@ -680,6 +684,11 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have h2una := inRangeFacts.una_after
   have h2max := inRangeFacts.max_kept
   have h2mw := inRangeFacts.max_window_after
+  have offered : TcpEffect.offeredWindow c.agreed.send_shift sg =
+      sg.window.val * 2 ^ c.agreed.send_shift.val := by
+    rw [TcpLayerTopCloseArriveAckOfSynSpec.offeredWindow_flags, ← hseg.flags, hsyn]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [offered] at h2mw
   have hadv' : c.send.una.val < ack.val := by
     have hu : c'.send.una.val = (if c.send.una.val < ack.val then ack else c.send.una).val := by
       rw [hsend, h2una]
@@ -697,23 +706,19 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   rw [hposr] at hpos'
   obtain rfl := TcpLayerArrive.ok_inj hpos'
   obtain ⟨hw, hwl1, hwl2⟩ := hT (Or.inl ⟨hui, hadv'⟩)
+  rw [offered] at hw
   have hpos32 : UInt32.ofNat pos.val = x.seg.header.seq := by
     rw [hxseg, hseg.seq, hposv]
     apply UInt32.toNat.inj
     simp only [UInt32.toNat_ofNat']
     have h2 : (2 : Nat) ^ 32 = 4294967296 := by decide
     rw [h2, TcpLayerTopDataProcPos.lifted_mod_eq _ _ env.next_lo hseq, Nat.mod_eq_of_lt hseq]
-  have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
-  have hxwin : x.seg.header.window.toNat = sg.window.val := by
-    rw [hxseg, hseg.window]
-    simp only [UInt16.toNat_ofNat']
-    have h2 : (2 : Nat) ^ 16 = 65536 := by decide
-    rw [h2]
-    exact Nat.mod_eq_of_lt hw_lt
   rw [hackv] at hrange hadv'
-  exact snd_sync_syn_acked (aw := sg.ack.val) (wv := sg.window.val) hm.butKarn hft hes hiss_max hui hU
-    env.una_le_max env.flight_le env.max_window_le hshift hact (by rw [hxseg]; exact hack)
-    (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack) haw hxwin hrange.1 hrange.2 hadv'
+  exact snd_sync_syn_acked (aw := sg.ack.val)
+    (window := sg.window.val * 2 ^ c.agreed.send_shift.val) hm.butKarn hft hes hiss_max hui hU
+    env.una_le_max env.flight_le env.max_window_le hact (by rw [hxseg]; exact hack)
+    (by rw [hxseg]; exact hseg.ack) haw
+    (by rw [hxseg, hshift, peerWindow_offered hseg, offered]) hrange.1 hrange.2 hadv'
     (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
     (by rw [hsend, h2una]; simp only [Nat.lt_of_lt_of_eq hadv' hackv.symm, ↓reduceIte]; exact hackv)
     (by rw [hsend]; exact h2mw)

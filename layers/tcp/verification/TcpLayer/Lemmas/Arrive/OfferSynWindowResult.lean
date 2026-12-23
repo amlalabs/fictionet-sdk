@@ -18,6 +18,7 @@ import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.CrossingSynAck
 import TcpLayer.Effect.Arrive.PassiveBackToListen
 import TcpLayer.Effect.Arrive.UpdateWindowScaled
 
@@ -730,13 +731,8 @@ theorem crossing_syn_ack_inactive {B E : Type} (iR : core.convert.AsRef B (Slice
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
     (unmarked : c.incarnation.send_cold.crossing ≠ .Arrived) :
-    arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c := by
-  unfold arrive.Conn.crossing_syn_ack
-  cases hc : c.incarnation.send_cold.crossing
-  case Arrived => exact absurd hc unmarked
-  all_goals
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    rw [← hc]
+    arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c :=
+  (TcpEffect.crossing_syn_ack_effect iR iM eR eM c sg c).mpr (.kept unmarked)
 
 #print axioms crossing_arrived_inactive
 #print axioms crossing_arrived_result

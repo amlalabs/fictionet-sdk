@@ -217,7 +217,7 @@ private theorem rxEffect_on (a : Agreed) (p : List Event) (x : Rx) (tc : TsConn)
     rxEffect a (some tc) p x =
       let st1 := if x.d.invalidate then { tc.st with tsRecentValid := false } else tc.st
       let pr := paws st1 x.seg x.d.tsVal x.d.inWindow
-      let record := x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack &&
+      let record := x.d.action == .process && x.seg.header.flags.ack &&
         pawsRecords st1 x.seg x.d.tsVal x.d.inWindow
       (pr.1, some { st := if record then pr.2 else st1, lastSegmentMs := x.t,
                     lastRecordMs := if record then x.t else tc.lastRecordMs }) := by

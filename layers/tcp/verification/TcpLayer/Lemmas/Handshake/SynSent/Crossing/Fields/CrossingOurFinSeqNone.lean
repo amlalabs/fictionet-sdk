@@ -587,7 +587,8 @@ theorem crossing_agreed_scaling_sync (hnp : NoProc inc.proto) (hact : x.d.action
   · rw [TcpLayerTopPeerWsOffered.peerWsOffered_singleton, hscale]
     cases x.seg.wsValues.isEmpty <;> simp
   · obtain ⟨sc, hsc, h⟩ := hshift hon
-    exact ⟨x.seg, List.mem_singleton_self _, sc, hsc, h⟩
+    exact ⟨x.seg, List.mem_singleton_self _,
+      fun s h => (List.mem_singleton.mp (List.mem_of_find?_eq_some h)).symm, sc, hsc, h⟩
   · have hne := hts hst
     cases hv : x.seg.tsValues with
     | nil => exact absurd hv hne

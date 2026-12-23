@@ -619,14 +619,12 @@ private theorem early_release_frame
       · intro noCross
         have our : ourSyns record.proto = ourSyns inc.proto := by
           rw [protoSnoc, ourSyns_snoc_closed, ourSyns_snoc_closeRequested]
-        have peer : peerSyns record.proto = peerSyns inc.proto := by
-          rw [protoSnoc, peerSyns_snoc_nonrx _ _ (fun _ h => by cases h), peerSyns_snoc_closeRequested]
         have received : rxs record.proto = rxs inc.proto := by
           rw [proto]
           simp [rxs, List.filterMap_append, Event.rx?]
         unfold crossingSyns at noCross
         rw [our, received] at noCross
-        rw [our, peer]
+        rw [our]
         exact rows0.all_syns_ws n matched.in_names inc member noCross
       · rw [afterEq]
         exact early_release_slot old window

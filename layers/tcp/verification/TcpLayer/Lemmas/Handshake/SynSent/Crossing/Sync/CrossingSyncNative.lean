@@ -116,7 +116,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (h
   have he0 : eceOn inc.proto = false := by
     cases hh : eceOn inc.proto
     · rfl
-    · have := o4.mp hh
+    · have := (o4 (.inr hst)).mp hh
       rw [hece] at this
       cases this
   have he1 : eceOn (inc.proto ++ [.received x]) = false := by
@@ -155,7 +155,8 @@ theorem crossing_ecn_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (h
       rw [hsyn] at h2
       simpa using h2
     exact hon t ht hte hxe
-  · simp only [he1, hece', hece]
+  · intro _
+    simp only [he1, hece', hece]
   · rw [hcwr] at hp'
     rw [hcwr']
     exact o5 hp'

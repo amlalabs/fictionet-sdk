@@ -252,7 +252,8 @@ theorem synced_no_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (hack : x.seg.header.flags.ack = false) (hact : act = .dropSilent) :
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, hsyn, hack, Bool.false_eq_true, ↓reduceIte, false_and, hact]
+  simp only [hrst, hsyn, hack, passiveSynRetry_of_no_syn hsyn, Bool.false_eq_true, ↓reduceIte, false_and,
+    hact]
 
 theorem synced_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
@@ -264,8 +265,8 @@ theorem synced_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (hne : act ≠ .replyAck := by decide) :
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and,
-    hph]
+  simp only [hrst, hsyn, hack, passiveSynRetry_of_no_syn hsyn, Bool.false_eq_true,
+    Bool.true_eq_false, ↓reduceIte, false_and, hph]
   have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack (Phase.synchronized == .synReceived)
       (sndState a p).una (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack = act :=
@@ -287,8 +288,8 @@ theorem synced_ack_bad (rb : Usize) (key : Std.Array U8 32#usize)
       then .dropSilent else .replyAck) :
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and,
-    hph]
+  simp only [hrst, hsyn, hack, passiveSynRetry_of_no_syn hsyn, Bool.false_eq_true,
+    Bool.true_eq_false, ↓reduceIte, false_and, hph]
   have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack (Phase.synchronized == .synReceived)
       (sndState a p).una (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack =
@@ -349,7 +350,8 @@ theorem invalidAckPaceEligible_paws (rb : Usize) (key : Std.Array U8 32#usize)
     invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) a p x = oowPaceableOf a p x := by
   have hnm : (PawsVerdict.rejectSendAck == PawsVerdict.dropMissingTs) = false := by decide
   have notRetry : passiveSynRetry a p x = false := by
-    simp [passiveSynRetry, hv, show (PawsVerdict.rejectSendAck == PawsVerdict.outsideWindow) = false from rfl]
+    simp [passiveSynRetry, hv, show (PawsVerdict.rejectSendAck == PawsVerdict.outsideWindow) = false from rfl,
+      show (PawsVerdict.rejectSendAck == PawsVerdict.accept) = false from rfl]
   unfold invalidAckPaceEligible oowPaceableOf
   rcases hph with hph | hph <;>
     simp only [hph, htw, not_reopen_or_rst hact, hrst, hv, hnm, notRetry, beq_self_eq_true, reduceCtorEq,
@@ -368,7 +370,8 @@ theorem invalidAckPaceEligible_passive_retry (rb : Usize) (key : Std.Array U8 32
   have verdict : (x.d.verdict == .dropMissingTs) = false := by
     cases read : x.d.verdict <;> try rfl
     simp [passiveSynRetry, read,
-      show (PawsVerdict.dropMissingTs == PawsVerdict.outsideWindow) = false from rfl] at retry
+      show (PawsVerdict.dropMissingTs == PawsVerdict.outsideWindow) = false from rfl,
+      show (PawsVerdict.dropMissingTs == PawsVerdict.accept) = false from rfl] at retry
   simp only [invalidAckPaceEligible, phaseRead, not_reopen_or_rst act, noReset, verdict, retry,
     beq_self_eq_true, Bool.true_or, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
 
@@ -427,6 +430,27 @@ theorem invalidAckPaceEligible_no_ack (rb : Usize) (key : Std.Array U8 32#usize)
   unfold invalidAckPaceEligible passiveSynRetry
   simp only [beq_eq_false_iff_ne.mpr hact, htw, hrst, hvr, hvm, hnot_oow, hsyn, hack, Bool.false_and, Bool.and_false, Bool.false_or,
     Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+  split <;> [rfl; split <;> rfl]
+
+/-- A SYN before the window of a connection that goes back to LISTEN is not paced, whatever its
+ACK: it has text or a FIN. -/
+theorem invalidAckPaceEligible_old_syn (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (hact : x.d.action ≠ .process)
+    (htw : timeWait a p = false)
+    (hrst : x.seg.header.flags.rst = false)
+    (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
+    (hpass : x.d.inWindow = true ∨ zeroWindowAllowed x = true)
+    (hsyn : x.seg.header.flags.syn = true) (listens : relistens a p = true)
+    (retry : passiveSynRetry a p x = false) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) a p x = false := by
+  have hvr : (x.d.verdict == .rejectSendAck) = false := by cases h : x.d.verdict <;> simp_all
+  have hvm : (x.d.verdict == .dropMissingTs) = false := by cases h : x.d.verdict <;> simp_all
+  have hnot_oow : (!x.d.inWindow && !zeroWindowAllowed x) = false := by
+    rcases hpass with h | h <;> simp [h]
+  unfold invalidAckPaceEligible
+  simp only [beq_eq_false_iff_ne.mpr hact, htw, hrst, hvr, hvm, hnot_oow, hsyn, listens, retry,
+    Bool.false_and, Bool.false_or, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   split <;> [rfl; split <;> rfl]
 
 theorem invalidAckPaceEligible_bad_ack (rb : Usize) (key : Std.Array U8 32#usize)

@@ -279,12 +279,9 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hinc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hinc1_syns : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
+      ∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
-        ∀ s2 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hclk' : s'.clock.val = max (callTime now) s.clock.val)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
@@ -418,7 +415,6 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       (fun h => by cases h) (fun _ _ h => absurd h hnreop)
   · intro y m0 hcar
     cases hcar.1
-  · rw [hproto]; intro _; exact ⟨fun s1 hs1 => by simp [ourSyns, txs] at hs1,
-      fun s1 hs1 => by simp [peerSyns, rxs, withPrefix, withPrefixAux] at hs1⟩
+  · rw [hproto]; intro _; exact fun s1 hs1 => by simp [ourSyns, txs] at hs1
 
 end TcpLayerTopHandshakeSynRecvEndNextListenSlot

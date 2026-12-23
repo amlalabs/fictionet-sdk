@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Arrive.RetryPassiveSyn
+import TcpLayer.Effect.Arrive.SynAckEcn
 import TcpLayer.Effect.Conn.InvalidAckPaced
 
 /-! # What a run of `Conn::arrive_open_general_with` is
@@ -51,6 +52,44 @@ def OpenReads.zeroWindow (r : OpenReads) (next : U64) : Bool :=
 not acceptable and has no zero-window allowance. -/
 def OpenReads.rejected (r : OpenReads) (next : U64) : Bool :=
   r.pawsHit || (!r.acceptable && !r.zeroWindow next)
+
+/-- Whether an accepted segment is a SYN that ends at the fourth check (`arrive_open_syn`): every
+SYN, except an old one (its number below RCV.NXT) on a SYN-RECEIVED row that would go back to
+LISTEN. The old one is trimmed (RFC 9293 section 3.10.7.4: segments with "sequence numbers lower
+than RCV.NXT" are trimmed, "including SYN and FIN"), and its ACK and text go on. -/
+def OpenReads.synEnds (r : OpenReads) (row : conn.Conn B E) : Bool :=
+  r.syn && !((decide (r.lifted < row.incarnation.recv.next) &&
+    TcpLayerStateRead.synReceived row.incarnation.state) &&
+      TcpLayerReturnsToListen.returnsToListen row)
+
+/-- A segment without SYN goes past the fourth check. -/
+theorem OpenReads.synEnds_of_no_syn {r : OpenReads} (row : conn.Conn B E)
+    (noSyn : r.syn = false) : r.synEnds row = false := by
+  simp only [OpenReads.synEnds, noSyn, Bool.false_and]
+
+/-- A SYN goes past the fourth check exactly when it is old, on a SYN-RECEIVED row that would go
+back to LISTEN. -/
+theorem OpenReads.synEnds_false_iff {r : OpenReads} {row : conn.Conn B E} (syn : r.syn = true) :
+    r.synEnds row = false ↔ r.lifted.val < row.incarnation.recv.next.val ∧
+      row.incarnation.state = .SynReceived ∧
+      TcpLayerReturnsToListen.returnsToListen row = true := by
+  have state : TcpLayerStateRead.synReceived row.incarnation.state = true ↔
+      row.incarnation.state = .SynReceived :=
+    ⟨TcpLayerStateRead.synReceived_of, fun h => by rw [h]; rfl⟩
+  simp only [OpenReads.synEnds, syn, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true,
+    decide_eq_true_eq, state, and_assoc]
+  exact Iff.rfl
+
+/-- A SYN on a row that is not SYN-RECEIVED, or that would not go back to LISTEN, ends at the
+fourth check. -/
+theorem OpenReads.synEnds_of_syn {r : OpenReads} {row : conn.Conn B E} (syn : r.syn = true)
+    (stays : row.incarnation.state ≠ .SynReceived ∨
+      TcpLayerReturnsToListen.returnsToListen row = false) : r.synEnds row = true := by
+  by_contra ends
+  obtain ⟨_, state, back⟩ := (synEnds_false_iff syn).mp (Bool.eq_false_iff.mpr ends)
+  rcases stays with other | stays
+  · exact other state
+  · rw [back] at stays; cases stays
 
 /-- The calls the checks past `<RST>` made on `row`, and
 what they answered (`r`). -/
@@ -145,6 +184,14 @@ inductive GoMark (row3 : conn.Conn B E) (ce acc cwr : Bool) : conn.Conn B E → 
   /-- No CE, not acceptable, or ECN off: CWR's clearing only. -/
   | unmarked (skip : ce = false ∨ acc = false ∨ row3.incarnation.agreed.ecn = .Off) :
       GoMark row3 ce acc cwr { row3 with incarnation.ecn := ecnCleared row3 cwr }
+
+/-- The ECN setting of an old SYN,ACK, on the row `row4` after the ECN step: a segment with SYN
+that came this far is the peer's SYN,ACK, and its flags settle ECN (`syn_ack_ecn`), then the cold
+mask is refreshed. Without SYN the row is kept. -/
+def GoSynAckEcn (row4 : conn.Conn B E) (seg : arrive.Seg) : Bool → conn.Conn B E → Prop
+  | true, entered => ∃ ecnRow, arrive.Conn.syn_ack_ecn iR iM eR eM row4 seg = ok ecnRow ∧
+      conn.Conn.refresh_cold_mask iR iM eR eM ecnRow = ok entered
+  | false, entered => entered = row4
 
 /-- Without CWR the ECN step clears nothing. -/
 theorem ecnCleared_no_cwr (row : conn.Conn B E) : ecnCleared row false = row.incarnation.ecn := by
@@ -244,16 +291,18 @@ inductive GoOwes (row6 : conn.Conn B E) : conn.Conn B E → Prop
 
 /-- The `Go` tail on the row `row1` that `arrive_ack_with` left, for a
 segment of `length` that was acceptable when `acc`: `heard`, the TSopt step, `<CWR>`
-read, the ECN step, `arrive_text`, the paced ACK owed outside the window, then
+read, the ECN step, the ECN setting of an old SYN,ACK, `arrive_text`, the paced ACK owed outside the window, then
 what the row owes. -/
 inductive GoTail (row1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (ce acc : Bool)
     (length : U64) : conn.Conn B E → Prop
-  | run {cwr : Bool} {row2 row3 row4 row5 row' : conn.Conn B E}
+  | run {cwr syn : Bool} {row2 row3 row4 entered row5 row' : conn.Conn B E}
       (heard : alive.Conn.heard iR iM eR eM row1 row1.now = ok row2)
       (stamp : GoStamp iR iM eR eM row2 seg acc row3)
       (readCwr : arrive.has seg.flags arrive.CWR = ok cwr)
       (mark : GoMark iR iM eR eM row3 ce acc cwr row4)
-      (text : arrive.Conn.arrive_text iR iM eR eM row4 seg bytes = ok row5)
+      (readSyn : arrive.has seg.flags arrive.SYN = ok syn)
+      (synAck : GoSynAckEcn iR iM eR eM row4 seg syn entered)
+      (text : arrive.Conn.arrive_text iR iM eR eM entered seg bytes = ok row5)
       (owes : GoOwes iR iM eR eM (answerOutside acc length row5) row') :
       GoTail row1 seg bytes ce acc length row'
 
@@ -270,7 +319,6 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
   arrival's (`Advise` past R1). -/
   | passiveRetry {r : OpenReads} {reply : arrive.Reply} {row' : conn.Conn B E}
       (checks : OpenChecks iR iM eR eM row seg r)
-      (rejected : r.rejected row.incarnation.recv.next = true)
       (retry : arrive.Conn.retry_passive_syn iR iM eR eM row seg r.lifted r.pawsHit r.unsent =
         ok (some reply, row')) :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce reply row'
@@ -287,21 +335,26 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
       (answer : row1 = if paced then row0 else ackOwed row0)
       (after : Unacceptable iR iM eR eM row1 seg r.pawsHit row') :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
-  /-- An accepted SYN: `arrive_open_syn`. -/
+  /-- An accepted SYN that is neither a repeated passive one nor an old one that is trimmed
+  (`synEnds`): `arrive_open_syn`. -/
   | syn {r : OpenReads} {row' : conn.Conn B E}
       (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (syn : r.syn = true)
+      (accepted : r.rejected row.incarnation.recv.next = false) (syn : r.synEnds row = true)
+      (retry : arrive.Conn.retry_passive_syn iR iM eR eM row seg r.lifted r.pawsHit r.unsent =
+        ok (none, row))
       (openSyn : arrive.Conn.arrive_open_syn iR iM eR eM row seg = ok row') :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
-  /-- Accepted, no SYN, no `<ACK>`: dropped. -/
+  /-- Accepted, past the fourth check, no `<ACK>`: dropped. -/
   | noAck {r : OpenReads} (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (noSyn : r.syn = false)
+      (accepted : r.rejected row.incarnation.recv.next = false) (goesOn : r.synEnds row = false)
+      (retry : arrive.Conn.retry_passive_syn iR iM eR eM row seg r.lifted r.pawsHit r.unsent =
+        ok (none, row))
       (noAck : r.ack = false) :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row
   /-- An ACK before this end's SYN,ACK has gone: `ack_before_syn_ack`. -/
   | beforeSynAck {r : OpenReads} {reply : arrive.Reply} {row' : conn.Conn B E}
       (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (noSyn : r.syn = false)
+      (accepted : r.rejected row.incarnation.recv.next = false) (goesOn : r.synEnds row = false)
       (ack : r.ack = true) (unsent : r.unsent = true)
       (answer : arrive.Conn.ack_before_syn_ack iR iM eR eM row seg.ack = ok (reply, row')) :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce reply row'
@@ -309,7 +362,7 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
   `owes` raised by `ack_owed`. -/
   | stopped {r : OpenReads} {step : arrive.Step} {row1 : conn.Conn B E}
       (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (noSyn : r.syn = false)
+      (accepted : r.rejected row.incarnation.recv.next = false) (goesOn : r.synEnds row = false)
       (ack : r.ack = true) (sent : r.unsent = false)
       (ackWith : arrive.Conn.arrive_ack_with iR iM eR eM row seg sack sackLen = ok (step, row1))
       (notGo : step ≠ .Go) :
@@ -318,7 +371,7 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
   /-- `arrive_ack_with` answered `Go`: the `Go` tail. -/
   | go {r : OpenReads} {row1 row' : conn.Conn B E}
       (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (noSyn : r.syn = false)
+      (accepted : r.rejected row.incarnation.recv.next = false) (goesOn : r.synEnds row = false)
       (ack : r.ack = true) (sent : r.unsent = false)
       (ackWith : arrive.Conn.arrive_ack_with iR iM eR eM row seg sack sackLen = ok (.Go, row1))
       (tail : GoTail iR iM eR eM row1 seg bytes ce r.acceptable r.length row') :

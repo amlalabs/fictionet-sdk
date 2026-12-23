@@ -146,7 +146,6 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     absurd (show c.send.una.val < a.val from h) (Nat.not_lt.mpr hle)
   have hgo := (TcpEffect.accept_of_go_not_due iR iM eR eM hgo hlift (fun due => hna due.2)).1
   unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   -- the TIME-WAIT match: not TIME-WAIT

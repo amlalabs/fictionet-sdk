@@ -602,7 +602,7 @@ theorem other_go_procOut_of_procRowOk
     (by rw [s_agr]) (s_una ack hlift)
     (rfl : rttOf c sg.stamps ack tv = rttOf c sg.stamps ack tv)
   exact procOut_of_adv (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov)) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
-    (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
+    (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl (.of_no_syn hsyn) hfresh hrs
     hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est
 
 end DischargedSubObligations

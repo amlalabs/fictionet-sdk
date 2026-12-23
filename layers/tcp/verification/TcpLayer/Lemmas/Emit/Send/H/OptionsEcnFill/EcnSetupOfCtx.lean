@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Emit.Send.PlanNoHigh
+import TcpLayer.Lemmas.Emit.Send.SynAck
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Scoreboard
@@ -292,6 +293,24 @@ theorem cwrOff_of_ctx :
   have hcwr_f' : row.incarnation.ecn.cwr_owed = false := hcwr_f
   rw [hcwr, hsyn_f, hcwr_f']; simp
 
+/-- Before a SYN of the peer is taken no CE mark is echoed: the row is in SYN-SENT, with ECN
+off. So `ecnRequired`, true once our ECN-setup SYN has gone, asks for no ECE there. -/
+theorem eceOn_false_of_no_peerSyn (noPeer : peerSyn inc.proto = none) :
+    eceOn inc.proto = false := by
+  have waiting : row.state = .SynSent := by
+    by_contra live
+    have peer := TcpLayerTopEmitSendSynAck.peerSyn_isSome_of_phase_ge (a := inc.agreed) (by
+      rw [C.hrm0.phase_eq]
+      exact TcpLayerTopEmitSendSynAck.rowPhase_ge_of_live row C.hft live)
+    rw [noPeer] at peer
+    cases peer
+  have quiet : row.ecn.ece_owed = false :=
+    C.hreads.ecn_off_quiet C.hft (C.hreads.syn_sent waiting).ecn_off
+  obtain ⟨_, _, _, owed, _⟩ := C.hrm0.ecn_sync C.hft
+  exact Bool.eq_false_iff.mpr fun on => by
+    rw [(owed (.inr waiting)).mp on] at quiet
+    cases quiet
+
 /-- RFC 3168 section 6.1.3: ECE on an ACK exactly while an echo is owed. -/
 theorem ece_of_ctx :
     (emitTx s' row inc hd out' seg).seg.header.flags.syn = false →
@@ -304,17 +323,23 @@ theorem ece_of_ctx :
   intro hnsyn hack _
   obtain ⟨_, _, _, _, _, hece, -⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'
     seg C.ready C.hspan (high_bits C).1 (high_bits C).2.1 (high_bits C).2.2 C.hwr C.hencs
-  obtain ⟨_, _, _, hece0, _, _, _⟩ := C.hrm0.ecn_sync C.hft
+  obtain ⟨_, _, enables, hece0, _, _, _⟩ := C.hrm0.ecn_sync C.hft
   have hsyn_f : s'.built.plan.flags.val.testBit 1 = false := C.hsyn.symm.trans hnsyn
   have hack_t : s'.built.plan.flags.val.testBit 4 = true := C.hack_bit.symm.trans hack
   rw [hece, hsyn_f, hack_t]
   simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_true]
-  refine ⟨fun h => hece0.mpr (Bool.and_eq_true _ _ |>.mp h).2, fun _ hece_on => ?_⟩
-  have owed := hece0.mp hece_on
-  have enabled : row.agreed.ecn = .On := by
+  have enabledOfOwed : row.incarnation.ecn.ece_owed = true → row.agreed.ecn = .On := fun owed => by
     cases agreed : row.agreed.ecn with
-    | Off => rw [C.hreads.ecn_off_quiet C.hft agreed] at owed; cases owed
+    | Off => exact absurd ((C.hreads.ecn_off_quiet C.hft agreed).symm.trans owed) Bool.false_ne_true
     | On => rfl
+  refine ⟨fun h => ?_, fun required hece_on => ?_⟩
+  · have owed := (Bool.and_eq_true _ _ |>.mp h).2
+    exact (hece0 (.inl (enabledOfOwed owed))).mpr owed
+  have owed : row.incarnation.ecn.ece_owed = true := by
+    cases peer : peerSyn inc.proto with
+    | none => rw [eceOn_false_of_no_peerSyn C peer] at hece_on; cases hece_on
+    | some _ => exact (hece0 (.inl (enables required (by rw [peer]; rfl)))).mp hece_on
+  have enabled := enabledOfOwed owed
   have enabled' : row.incarnation.agreed.ecn = .On := enabled
   have owed' : row.incarnation.ecn.ece_owed = true := owed
   simp [enabled', owed', TcpLayerTopTimersRowEmitActive.ecnIsOn]

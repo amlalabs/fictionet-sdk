@@ -3,7 +3,7 @@
 //! it names.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use crate::common::Opens;
+use crate::common::{Opens, bytes_of};
 use fictionet_layer_tcp::{
     Arenas, Bound, Config, Conn, EARLY_RUNS, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
     layout, runs_for,
@@ -76,13 +76,6 @@ const fn seg(sport: u16, dport: u16, seq: u32, ack: u32, flags: u8, options: Sum
         urgent: 0,
         options,
     }
-}
-
-fn bytes_of(net: &Network, out: &Outgoing, payload: &[u8]) -> Vec<u8> {
-    let header = segment::encode(net, out, payload).expect("fits");
-    let mut v = header.bytes[..header.len as usize].to_vec();
-    v.extend_from_slice(payload);
-    v
 }
 
 /// Every segment B sends at `now`, with its text length.

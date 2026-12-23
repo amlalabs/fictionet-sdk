@@ -17,13 +17,14 @@ segment for a synchronized row (or SYN-RECEIVED), in the Rust's order:
    zero-window allowance, owes an ACK and is dropped; one that PAWS kept
    may still be a crossing SYN,ACK and goes to `time_wait_again`
    (`unacceptable`, with `ackOwed` and `Unacceptable`).
-4. A SYN goes to `arrive_open_syn` (`syn`); a segment without `<ACK>` is
+4. A SYN goes to `arrive_open_syn` (`syn`), except an old one that a SYN-RECEIVED row
+   trims (`OpenReads.synEnds`), which goes on; a segment without `<ACK>` is
    dropped (`noAck`); an ACK before this end's SYN,ACK has gone goes to
    `ack_before_syn_ack` (`beforeSynAck`).
 5. Any other ACK goes to `arrive_ack_with`. A `Step` other than `Go` ends
    the run, with `owes` raised by `ack_owed` (`stopped`); `Go` runs the
-   rest (`go`, with `GoTail`): `heard`, the TSopt note, the ECN marks, the
-   text, then what the row owes.
+   rest (`go`, with `GoTail`): `heard`, the TSopt note, the ECN marks, the ECN
+   setting of an old SYN,ACK, the text, then what the row owes.
 
 `arrive_open_general_with_effect` states a run as `ArriveOpenGeneralWithRun`.
 It is the only proof that unfolds `arrive.Conn.arrive_open_general_with`.
@@ -225,15 +226,22 @@ private theorem ecn_agreed_eta (row : conn.Conn B E) (es : conn.EcnState) :
 
 /-- The test of the unacceptable branch as the translation writes it. -/
 private theorem rejected_eq (row : conn.Conn B E) (r : OpenReads) :
-    ((r.paws && decide (¬ r.unsent = true)) ||
+    (r.pawsHit ||
       (decide (¬ r.acceptable = true) &&
         decide (¬ (((decide (r.window = 0#u64) && decide (¬ r.syn = true)) &&
           ((decide (r.lifted = row.incarnation.recv.next) && (r.ack || r.urg)) ||
             (decide (r.lifted = core.num.U64.saturating_add row.incarnation.recv.next 1#u64) &&
               r.ack))) = true)))) =
       r.rejected row.incarnation.recv.next := by
-  simp only [OpenReads.rejected, OpenReads.pawsHit, OpenReads.zeroWindow, decide_not,
+  simp only [OpenReads.rejected, OpenReads.zeroWindow, decide_not,
     Bool.decide_eq_true]
+
+/-- The fourth check's test as the translation writes it. -/
+private theorem syn_ends_eq (row : conn.Conn B E) (r : OpenReads) :
+    (r.syn && decide (¬ ((decide (r.lifted < row.incarnation.recv.next) &&
+      TcpLayerStateRead.synReceived row.incarnation.state) &&
+        TcpLayerReturnsToListen.returnsToListen row) = true)) = r.synEnds row := by
+  simp only [OpenReads.synEnds, decide_not, Bool.decide_eq_true]
 
 private theorem paws_hit_eq (r : OpenReads) :
     (r.paws && decide (¬ r.unsent = true)) = r.pawsHit := by
@@ -284,17 +292,17 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
     ⟨readRst, synAckUnsent, segmentLength, pawsRejects, receiveWindow, acceptable,
       liftSeq, readSyn, readAck, readUrg⟩
   have test := rejected_eq row r
+  obtain ⟨⟨retried, retryRow⟩, retry, h⟩ := Library.bind_ok_inv h
+  rw [paws_hit_eq r] at retry h
+  simp only [uncurry_apply_pair] at h
+  cases retried
+  case some answered =>
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+    exact .passiveRetry checks retry
+  have unchanged := retry_passive_syn_declined iR iM eR eM retry
+  subst retryRow
   rcases ite_ok h with ⟨turned, h⟩ | ⟨passed, h⟩
   · have rejected : r.rejected row.incarnation.recv.next = true := by rw [← test]; exact turned
-    rw [paws_hit_eq r] at h
-    obtain ⟨⟨retried, retryRow⟩, retry, h⟩ := Library.bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    cases retried
-    case some answered =>
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .passiveRetry checks rejected retry
-    have unchanged := retry_passive_syn_declined iR iM eR eM retry
-    subst retryRow
     obtain ⟨⟨s1, synced⟩, readSynced, h⟩ := Library.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := synced_read row s1 synced readSynced
     simp only [uncurry_apply_pair, state_eta] at h
@@ -330,17 +338,22 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
         exact .unacceptable checks rejected retry pacing answer (.outside miss' notSynAck timeWait)
   have accepted : r.rejected row.incarnation.recv.next = false := by
     rw [← test]; exact Bool.eq_false_iff.mpr passed
+  obtain ⟨⟨s, b5⟩, readState, h⟩ := Library.bind_ok_inv h
+  obtain ⟨rfl, rfl⟩ := TcpLayerStateRead.state_read_inv
+    ((TcpLayerStateRead.state_read row).symm.trans readState)
+  simp only [uncurry_apply_pair, state_eta] at h
+  rw [TcpLayerReturnsToListen.returns_to_listen_eq, bind_ok, syn_ends_eq row r] at h
   rcases ite_ok h with ⟨isSyn, h⟩ | ⟨notSyn, h⟩
   · obtain ⟨row1, openSyn, h⟩ := Library.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    exact .syn checks accepted isSyn openSyn
-  have noSyn : r.syn = false := Bool.eq_false_iff.mpr notSyn
+    exact .syn checks accepted isSyn retry openSyn
+  have goesOn : r.synEnds row = false := Bool.eq_false_iff.mpr notSyn
   rcases ite_ok h with ⟨isAck, h⟩ | ⟨notAck, h⟩
   swap
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    exact .noAck checks accepted noSyn (Bool.eq_false_iff.mpr notAck)
+    exact .noAck checks accepted goesOn retry (Bool.eq_false_iff.mpr notAck)
   rcases ite_ok h with ⟨isUnsent, h⟩ | ⟨notUnsent, h⟩
-  · exact .beforeSynAck checks accepted noSyn isAck isUnsent h
+  · exact .beforeSynAck checks accepted goesOn isAck isUnsent h
   have sent : r.unsent = false := Bool.eq_false_iff.mpr notUnsent
   obtain ⟨⟨step, row1⟩, ackWith, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -359,10 +372,10 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
     | Go => exact absurd rfl notGo'
     | Drop =>
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-      exact .stopped checks accepted noSyn isAck sent ackWith notGo'
+      exact .stopped checks accepted goesOn isAck sent ackWith notGo'
     | Reset reset =>
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-      exact .stopped checks accepted noSyn isAck sent ackWith notGo'
+      exact .stopped checks accepted goesOn isAck sent ackWith notGo'
   rw [goIff.mp isGo] at ackWith
   -- The `Go` tail.
   obtain ⟨row2, heard, h⟩ := Library.bind_ok_inv h
@@ -419,6 +432,14 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
         · right; right
           revert stay; unfold ecnOn
           cases row3.incarnation.agreed.ecn <;> simp
+  obtain ⟨entered, synStep, h⟩ := Library.bind_ok_inv h
+  have synAck : GoSynAckEcn iR iM eR eM row4 seg syn entered := by
+    rcases ite_ok synStep with ⟨isSyn, synStep⟩ | ⟨noSyn, synStep⟩
+    · obtain ⟨ecnRow, settle, refresh⟩ := Library.bind_ok_inv synStep
+      rw [isSyn]
+      exact ⟨ecnRow, settle, refresh⟩
+    · rw [Bool.eq_false_iff.mpr noSyn]
+      exact (Result.ok_injective synStep).symm
   obtain ⟨row5, text, h⟩ := Library.bind_ok_inv h
   obtain ⟨row6, answerStep, h⟩ := Library.bind_ok_inv h
   have answered : row6 = answerOutside acc length row5 := by
@@ -441,8 +462,8 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
       unfold isClosed at closed
       revert closed
       cases (answerOutside acc length row5).incarnation.state <;> simp
-    exact .go checks accepted noSyn isAck sent ackWith
-      (.run heard stamp readCwr mark text (.closed closed'))
+    exact .go checks accepted goesOn isAck sent ackWith
+      (.run heard stamp readCwr mark readSyn synAck text (.closed closed'))
   have live : (answerOutside acc length row5).incarnation.state ≠ .Closed := by
     intro closed
     apply open_
@@ -460,20 +481,20 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
   simp only [uncurry_apply_pair] at h
   rw [more_owed_eq] at h
   have tail := GoTail.run (iR := iR) (iM := iM) (eR := eR) (eM := eM) (bytes := bytes)
-    (length := length) heard stamp readCwr mark text (.live live unsent)
+    (length := length) heard stamp readCwr mark readSyn synAck text (.live live unsent)
   rcases ite_ok h with ⟨more, h⟩ | ⟨quiet, h⟩
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     simp only [more, ↓reduceIte] at tail
-    exact .go checks accepted noSyn isAck sent ackWith tail
+    exact .go checks accepted goesOn isAck sent ackWith tail
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     simp only [quiet, Bool.false_eq_true, ↓reduceIte] at tail
-    exact .go checks accepted noSyn isAck sent ackWith tail
+    exact .go checks accepted goesOn isAck sent ackWith tail
 
 /-! ## From `ArriveOpenGeneralWithRun` to a run -/
 
-/-- The translation past the reads of `OpenChecks`, up to the unacceptable
-test, rewritten with what the checks answered. -/
-local macro "open_checked " row:ident r:ident checks:ident :
+/-- The translation past the reads of `OpenChecks`, up to the passive retry,
+rewritten with what the checks answered. -/
+local macro "open_checked " r:ident checks:ident :
     tactic => `(tactic| (
   unfold arrive.Conn.arrive_open_general_with
   rw [($checks).readRst, bind_ok]
@@ -482,7 +503,23 @@ local macro "open_checked " row:ident r:ident checks:ident :
     bind_ok, ($checks).receiveWindow, bind_ok, ($checks).acceptable, bind_ok, ($checks).liftSeq,
     bind_ok, ($checks).readSyn, bind_ok, ($checks).readAck, bind_ok, ($checks).readUrg, bind_ok]
   simp only [lift, bind_ok]
+  rw [paws_hit_eq $r]))
+
+/-- `open_checked` past a declined passive retry, up to the unacceptable test. -/
+local macro "open_declined " row:ident r:ident checks:ident retry:ident :
+    tactic => `(tactic| (
+  open_checked $r $checks
+  rw [$retry:ident, bind_ok]
+  simp only [uncurry_apply_pair]
   rw [rejected_eq $row $r]))
+
+/-- `open_declined` past the unacceptable test, up to the fourth check. -/
+local macro "fourth_check " row:ident r:ident accepted:ident : tactic => `(tactic| (
+  rw [ite_eq_right (Bool.eq_false_iff.mp $accepted)]
+  refine (congrArg (fun x => Std.bind x _) (TcpLayerStateRead.state_read $row)).trans ?_
+  rw [bind_ok]
+  simp only [uncurry_apply_pair, state_eta]
+  rw [TcpLayerReturnsToListen.returns_to_listen_eq, bind_ok, syn_ends_eq $row $r]))
 
 /-- An `ArriveOpenGeneralWithRun` is a run of `arrive_open_general_with`. -/
 theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive.Seg}
@@ -496,16 +533,15 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     unfold arrive.Conn.arrive_open_general_with
     rw [readRst, bind_ok]
     simp only [↓reduceIte, reset, bind_ok]
-  | .passiveRetry (r := r) (checks := checks) (rejected := rejected) (retry := retry) =>
-    open_checked row r checks
-    rw [ite_eq_left rejected, paws_hit_eq, retry, bind_ok]
+  | .passiveRetry (r := r) (checks := checks) (retry := retry) =>
+    open_checked r checks
+    rw [retry, bind_ok]
     rfl
   | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (row' := row')
       (checks := checks) (rejected := rejected) (retry := retry) (pacing := pacing) (answer := answer)
       (after := after) .. =>
-    open_checked row r checks
-    rw [ite_eq_left rejected, paws_hit_eq, retry, bind_ok]
-    simp only [uncurry_apply_pair]
+    open_declined row r checks retry
+    rw [ite_eq_left rejected]
     refine (congrArg (fun x => Std.bind x _)
       (?_ : _ = ok (row.incarnation.state, isSyncedNonTw row.incarnation.state))).trans ?_
     · unfold isSyncedNonTw; cases row.incarnation.state <;> rfl
@@ -535,23 +571,32 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok row')).trans ?_
       · exact timeWait
       rw [bind_ok]
-  | .syn (r := r) (checks := checks) (accepted := accepted) (syn := syn) (openSyn := openSyn) .. =>
-    open_checked row r checks
-    rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_left syn, openSyn, bind_ok]
-  | .noAck (r := r) (checks := checks) (accepted := accepted) (noSyn := noSyn) (noAck := noAck) .. =>
-    open_checked row r checks
-    rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_right (Bool.eq_false_iff.mp noSyn),
+  | .syn (r := r) (checks := checks) (accepted := accepted) (syn := syn) (retry := retry) (openSyn := openSyn) .. =>
+    open_declined row r checks retry
+    fourth_check row r accepted
+    rw [ite_eq_left syn, openSyn, bind_ok]
+  | .noAck (r := r) (checks := checks) (accepted := accepted) (goesOn := goesOn) (retry := retry)
+      (noAck := noAck) .. =>
+    open_declined row r checks retry
+    fourth_check row r accepted
+    rw [ite_eq_right (Bool.eq_false_iff.mp goesOn),
       ite_eq_right (Bool.eq_false_iff.mp noAck)]
-  | .beforeSynAck (r := r) (checks := checks) (accepted := accepted) (noSyn := noSyn) (ack := ack)
+  | .beforeSynAck (r := r) (checks := checks) (accepted := accepted) (goesOn := goesOn) (ack := ack)
       (unsent := unsent) (answer := answer) .. =>
-    open_checked row r checks
-    rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_right (Bool.eq_false_iff.mp noSyn), ite_eq_left ack,
+    have retry := retry_passive_syn_of_ack iR iM eR eM row seg r.lifted r.pawsHit r.unsent
+      (checks.readAck.trans (congrArg ok ack))
+    open_declined row r checks retry
+    fourth_check row r accepted
+    rw [ite_eq_right (Bool.eq_false_iff.mp goesOn), ite_eq_left ack,
       ite_eq_left unsent]
     exact answer
   | .stopped (r := r) (step := step) (row1 := row1) (checks := checks) (accepted := accepted)
-      (noSyn := noSyn) (ack := ack) (sent := sent) (ackWith := ackWith) (notGo := notGo) .. =>
-    open_checked row r checks
-    rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_right (Bool.eq_false_iff.mp noSyn), ite_eq_left ack,
+      (goesOn := goesOn) (ack := ack) (sent := sent) (ackWith := ackWith) (notGo := notGo) .. =>
+    have retry := retry_passive_syn_of_ack iR iM eR eM row seg r.lifted r.pawsHit r.unsent
+      (checks.readAck.trans (congrArg ok ack))
+    open_declined row r checks retry
+    fourth_check row r accepted
+    rw [ite_eq_right (Bool.eq_false_iff.mp goesOn), ite_eq_left ack,
       ite_eq_right (Bool.eq_false_iff.mp sent), ackWith, bind_ok]
     simp only [uncurry_apply_pair]
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok false)).trans ?_
@@ -569,10 +614,13 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     | Go => exact absurd rfl notGo
     | Drop => rfl
     | Reset _ => rfl
-  | .go (r := r) (checks := checks) (accepted := accepted) (noSyn := noSyn) (ack := ack)
+  | .go (r := r) (checks := checks) (accepted := accepted) (goesOn := goesOn) (ack := ack)
       (sent := sent) (ackWith := ackWith) (tail := tail) .. =>
-    open_checked row r checks
-    rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_right (Bool.eq_false_iff.mp noSyn), ite_eq_left ack,
+    have retry := retry_passive_syn_of_ack iR iM eR eM row seg r.lifted r.pawsHit r.unsent
+      (checks.readAck.trans (congrArg ok ack))
+    open_declined row r checks retry
+    fourth_check row r accepted
+    rw [ite_eq_right (Bool.eq_false_iff.mp goesOn), ite_eq_left ack,
       ite_eq_right (Bool.eq_false_iff.mp sent), ackWith, bind_ok]
     simp only [uncurry_apply_pair]
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok true)).trans ?_
@@ -580,8 +628,9 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     rw [bind_ok]
     simp only [↓reduceIte]
     match tail with
-    | .run (cwr := cwr) (row2 := row2) (row3 := row3) (row4 := row4) (row5 := row5) (heard := heard)
-        (stamp := stamp) (readCwr := readCwr) (mark := mark) (text := text) (owes := owes) .. =>
+    | .run (cwr := cwr) (syn := syn) (row2 := row2) (row3 := row3) (row4 := row4) (entered := entered)
+        (row5 := row5) (heard := heard) (stamp := stamp) (readCwr := readCwr) (mark := mark)
+        (readSyn := readSyn) (synAck := synAck) (text := text) (owes := owes) .. =>
     rw [heard, bind_ok]
     -- The TSopt step.
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok row3)).trans ?_
@@ -636,6 +685,15 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
           unfold ecnOn
           rcases skip with off | off | off <;> simp only [off, Bool.false_and, Bool.and_false]
         rw [ite_eq_right (Bool.eq_false_iff.mp stay)]
+    rw [bind_ok]
+    -- The ECN setting of an old SYN,ACK.
+    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok entered)).trans ?_
+    · have same := Result.ok_injective (checks.readSyn.symm.trans readSyn)
+      cases syn
+      · obtain rfl : entered = row4 := synAck
+        rw [ite_eq_right (Bool.eq_false_iff.mp same)]
+      · obtain ⟨_, settle, refresh⟩ := synAck
+        rw [ite_eq_left same, settle, bind_ok, refresh]
     rw [bind_ok, text, bind_ok]
     -- The ACK owed outside the window.
     refine (congrArg (fun x => Std.bind x _)

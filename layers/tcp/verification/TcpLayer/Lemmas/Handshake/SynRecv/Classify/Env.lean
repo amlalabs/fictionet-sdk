@@ -142,6 +142,9 @@ structure SynRecvEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM
   our_syns : (ourSyns p).isEmpty = false
   listener_sent_syn_ack : TcpLayerReturnsToListen.returnsToListen c = true →
     (ourSyns p).any (·.isSynAck) = true
+  /-- A connection from a passive OPEN has sent no initial SYN. -/
+  listener_initial : TcpLayerReturnsToListen.returnsToListen c = true →
+    (ourSyns p).any (·.isInitialSyn) = false
   /-- `RowMatchesInc.invalid_ack_sync`. -/
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
     match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) a p with
@@ -243,7 +246,8 @@ inductive Outcome (deviceMtu : Aeneas.Std.U32) (iR : core.convert.AsRef B (Slice
         seq.lift_seq c.send.una sg.ack = ok ack ∧
         c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val ∧
         c.send.una.val - c.send.max_window.val ≤ ack.val ∧
-        w.val = sg.window.val * 2 ^ c.agreed.send_shift.val ∧
+        w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+          else sg.window.val * 2 ^ c.agreed.send_shift.val) ∧
         mw.val = max c.send.max_window.val w.val ∧
         seq.lift_seq c.recv.next sg.seq = ok wl1 ∧
         (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -253,7 +257,8 @@ inductive Outcome (deviceMtu : Aeneas.Std.U32) (iR : core.convert.AsRef B (Slice
         (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
           c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
         (step = .Go → reply = .None))
-      (hsyn : arv.segment.header.flags.syn = false)
+      (passed : ∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
+        r.rejected c.incarnation.recv.next = false ∧ r.synEnds c = false)
       (hcross : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
 
 /-! ## Decisions that are no crossing SYN,ACK -/
@@ -343,5 +348,35 @@ theorem syn_pos_iff (c : conn.Conn B E) {sg : arrive.Seg} {s : Segment} (h : Seg
   rw [hposv, syn_at_or_past_iff _ _ _ _ hB hsq hW hL1 hacc', TcpLayerAcceptable.inRange32_eq]
   simp only [rxRcvNxt, rxRcvWnd, h.seq_toNat, TcpLayerArrive.ofNat32, decide_eq_true_eq,
     TcpLayerAcceptable.dist]
+
+/-- An acceptable SYN before RCV.NXT has text or a FIN: its text or FIN reaches the window. -/
+theorem old_syn_has_text (c : conn.Conn B E) {sg : arrive.Seg} {s : Segment} (h : SegRel sg s)
+    (hB : 4294967296 ≤ c.recv.next.val) (hB2 : c.recv.next.val < 2 ^ 62)
+    (hW : c.recv.edge.val - c.recv.next.val ≤ 1073741824) (hacc : rxInWin c s = true)
+    (pos : U64) (hpos : seq.lift_seq c.recv.next sg.seq = ok pos)
+    (old : pos.val < c.recv.next.val) :
+    (s.data.isEmpty && !s.header.flags.fin) = false := by
+  obtain ⟨pos', hpos', hposv⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hB2)
+  rw [hpos] at hpos'
+  obtain rfl := TcpLayerArrive.ok_inj hpos'
+  have hsq : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
+  have hLlt : s.segLen < 1073741824 := by
+    have h1 := h.text; have h2 := h.text_le
+    unfold Segment.segLen; split <;> split <;> omega
+  have acc : TcpLayerAcceptable.nativeOk c.recv.next.val (rxRcvWnd c) sg.seq.val s.segLen = true := by
+    rw [TcpLayerAcceptable.nativeOk_eq c.recv.next.val (rxRcvWnd c) sg.seq.val s.segLen hB hsq
+      hW hLlt s h.seq_toNat rfl]
+    exact hacc
+  apply Bool.eq_false_iff.mpr
+  intro empty
+  obtain ⟨noText, noFin⟩ := (Bool.and_eq_true _ _).mp empty
+  have short : s.segLen ≤ 1 := by
+    unfold Segment.segLen
+    rw [List.isEmpty_iff.mp noText, (Bool.not_eq_true' _).mp noFin]
+    split <;> simp
+  rw [hposv] at old
+  unfold TcpLayerAcceptable.nativeOk at acc
+  split at acc <;> simp only [decide_eq_true_eq] at acc <;> omega
 
 end TcpLayerTopHandshakeSynRecvClassifyEnv

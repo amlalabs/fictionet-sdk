@@ -372,7 +372,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   case awaited_open =>
     exact awaitedOpen_of_not_awaited notAwaited
   case awaited_quiet =>
-    exact awaitedQuiet_of_not_awaited notAwaited
+    exact awaitedQuiet_of_not_awaited notAwaited (by rw [hproto']; rfl)
   case syn_unseen =>
     exact synUnseen_of_probe_false (by change row'.retrans.probe_seen = false; exact hprobe_seen)
   case synack_head =>

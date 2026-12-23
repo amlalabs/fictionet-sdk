@@ -112,7 +112,8 @@ structure TwStayRel (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c' : conn.C
   recv_cold_cons : c'.recv_cold.consumed = row.recv_cold.consumed
   ecn_red : c'.ecn.reduced_until = row.ecn.reduced_until
   ecn_cwr : c'.ecn.cwr_owed = row.ecn.cwr_owed
-  ecn_ece_imp : eceOn (inc.proto ++ [.received x]) = true → c'.ecn.ece_owed = true
+  ecn_ece_imp : row.agreed.ecn = conn.Ecn.On → 
+    eceOn (inc.proto ++ [.received x]) = true → c'.ecn.ece_owed = true
   ts_sync' : c'.agreed.stamps = conn.Stamps.On →
     ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
       tc.st.tsRecent = UInt32.ofNat c'.ts_recent.val ∧
@@ -320,7 +321,8 @@ structure TwStayPre (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c2 : conn.C
   recv_cold_cons : c2.recv_cold.consumed = row.recv_cold.consumed
   ecn_red : c2.ecn.reduced_until = row.ecn.reduced_until
   ecn_cwr : c2.ecn.cwr_owed = row.ecn.cwr_owed
-  ecn_ece_non_ce : x.d.ceHonored = false → eceOn (inc.proto ++ [.received x]) = true → c2.ecn.ece_owed = true
+  ecn_ece_non_ce : x.d.ceHonored = false → row.agreed.ecn = conn.Ecn.On → 
+    eceOn (inc.proto ++ [.received x]) = true → c2.ecn.ece_owed = true
   ts_sync' : c2.agreed.stamps = conn.Stamps.On →
     ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
       tc.st.tsRecent = UInt32.ofNat c2.ts_recent.val ∧

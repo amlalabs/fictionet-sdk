@@ -145,15 +145,15 @@ theorem nonretry_of_unsent_replyAck {net cfg a p x}
   apply Bool.eq_false_iff.mpr
   intro retry
   have flags := retry
-  simp only [passiveSynRetry, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, and_assoc] at flags
-  obtain ⟨listen, _, verdict, syn, _, _, rst, _, _, _, _⟩ := flags
+  simp only [passiveSynRetry, Bool.and_eq_true, Bool.not_eq_true', and_assoc] at flags
+  obtain ⟨listen, _, verdict, syn, _, rst, _⟩ := flags
   have action := valid.action
   split at action
   · rw [answer] at action
     cases action
-  · cases window : x.d.inWindow <;>
-      simp [ActionOk, SyncedActionOk, phaseRead, noWait, listen, verdict, syn, rst, retry, unsent,
-        answer, window] at action
+  · cases window : x.d.inWindow <;> cases read : x.d.verdict <;>
+      simp [ActionOk, SyncedActionOk, phaseRead, noWait, listen, read, syn, rst, retry, unsent,
+        answer, window] at action verdict
 
 theorem retryAckForm_of_syn {a p s} (syn : s.header.flags.syn = true) (o : List Reply) :
     retryAckForm a p s o = false := by

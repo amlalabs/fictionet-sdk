@@ -567,12 +567,12 @@ theorem nonProcExtra_of_unsent_run {M : Type}
         exact challengeAnswered_sr_rst rb0 k0 env.phase hact_eq hv1 hv2 hrs
       · obtain rfl := a3 hq' (by rw [hsub]; exact hw)
         exact ⟨hece_eq, Or.inl rfl⟩
-  | passiveRetry _ _ _ _ _ same =>
+  | passiveRetry _ _ _ _ same =>
     subst c'
     exact ⟨rfl, Or.inl rfl⟩
   | outside _ _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
     rw [hrow_eq]; exact ⟨by rw [TcpEffect.oowAckRow_frame], Or.inl (by rw [TcpEffect.oowAckRow_frame])⟩
-  | syn L W isAcc ls hr hL hW' hacc hls hgo hsyn _ hrow_run =>
+  | syn L W isAcc ls hr hL hW' hacc hls hgo hsyn _ _ _ hrow_run =>
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr
     have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
     obtain ⟨W', hW'', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
@@ -628,7 +628,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
         have hh : ack.val ≤ c.incarnation.send.max.val := hhi
         have hm : c.incarnation.send.max = c.incarnation.send.iss := env.max_iss
         rw [hm] at hh; omega
-  | noAck _ _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
+  | noAck _ _ _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
     rw [hrow_eq]; exact ⟨rfl, Or.inl rfl⟩
   | ack _ _ _ _ _ _ _ _ _ _ _ _ hrun_ack =>
     rw [TcpLayerTopHandshakeSynRecvUnsentRun.ack_before_syn_ack_eq] at hrun_ack

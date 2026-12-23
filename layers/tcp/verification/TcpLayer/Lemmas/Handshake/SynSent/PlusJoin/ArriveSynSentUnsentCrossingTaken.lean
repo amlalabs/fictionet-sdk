@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ArriveSynSentUnsentCrossingTaken.Rest
 import TcpLayer.Lemmas.Handshake.ReplyWithheld
+import TcpLayer.Lemmas.Stream.Closed.Rx
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -769,8 +770,9 @@ theorem arrive_synSent_unsent_crossing_taken
     have readsRow : TcpLayerTopRowReads.RowReads deviceMtu after
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) :=
       crossing_row_reads_unsent sb.state_eq sb.max_iss unaSeat oldRec.2.1
-      sb.isn_seated noProc noSyns phaseStart hfin0 oldClockSeat rfl settledAfter noAck noRst synSet
-      roomSeat positive shiftBound arrival
+      sb.isn_seated noProc noSyns phaseStart hfin0
+      (TcpLayerTopStreamClosedRx.ectEver_false_of_off matchedSeat fourSeat ecnOffSeat) oldClockSeat rfl
+      settledAfter noAck noRst synSet roomSeat positive shiftBound arrival
     refine ⟨?_, readsRow, TcpLayerTopRowsInvPlusArriveSynSent.crossing_path_sack sb.state_eq stampsEq
       noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc unaSeat
       readsRow⟩
@@ -790,7 +792,7 @@ theorem arrive_synSent_unsent_crossing_taken
       (s' := afterHost) (x := x) (m := m) (hs'_gen := sb.host_generation.symm)
       (hs'_ck := sb.host_cookies.symm) (hs'_am := sb.host_cookie_ack_mtu.symm) (hs'_dev := sb.host_device_mtu.symm)
       sb.rel reads sb.rows sb.notBefore sb.due sb.slot sb.state_eq listSeat matchedSeat
-      rfl specSynOn clock.symm reading readsAfter
+      clock.symm reading readsAfter
       (by show nativeClock.val = _; rw [sb.clock_eq]; exact clockAtMax)
       (by show base.owed = baseSeated.owed; exact sb.owed_eq.symm)
       (by show base.owed_start = baseSeated.owed_start; exact sb.owed_start_eq.symm)

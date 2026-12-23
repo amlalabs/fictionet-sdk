@@ -550,19 +550,6 @@ variable {B E : Type}
 
 /-! ## The crossing decision meets `RecvOk` -/
 
-/-- With Timestamps on, the crossing decision is the open row's decision. -/
-theorem crossingDecision_of_on (c : conn.Conn B E) (t : Nat) (bts : Bytes) (arv : Arrival)
-    (q : List UInt32) (h : rxTsOn c = true) :
-    crossingDecision c t bts arv q = openRx c t bts arv .replyAck false q none := by
-  simp only [crossingDecision, openRx, rxTsVal, h, ↓reduceIte]
-
-/-- The verdict does not read the TSval while Timestamps are not in force. -/
-theorem rxEffect_fst_tsVal (a : Agreed) (st : Option TsConn) (p : List Event) (x : Rx)
-    (v : Option UInt32) (h : tsOkNow a p = false) :
-    (rxEffect a st p { x with d.tsVal := v }).1 = (rxEffect a st p x).1 := by
-  unfold rxEffect
-  cases st <;> simp [h, Rx.seg, apply_ite Prod.fst]
-
 /-- `ActionOk` of the crossing decision (RFC 9293 section 3.10.7.4, RFC 5961
 sections 4.2 and 7): outside the window, an ACK; in the window, the SYN
 check's challenge ACK on an actively opened row. -/
@@ -614,55 +601,20 @@ theorem recvOk_crossing (net : Network) (rb : Usize) (key : Std.Array U8 32#usiz
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hhs : isHandshakeSyn p (crossingDecision c t bts arv rs.queued) = true)
-    (hrst : arv.segment.header.flags.rst = false)
     (_hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
     (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued)) :
     RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued) := by
-  have hsy : synced a p = true := TcpLayerTopHandshakeSynRecvClassifyRfc.synced_of_sr a p env.phase
-  have hps := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr a p env.phase
-  have h0 : (rxEffect a (tsState a p) p (openRx c t bts arv .replyAck false rs.queued none)).1 =
-      rxVerd c arv.segment :=
-    rxEffect_open_verdict a p c (openRx c t bts arv .replyAck false rs.queued none) hps env.paws
-      env.ts_now env.ts_some env.ts_sync rfl rfl rfl
-  have hverd : (rxEffect a (tsState a p) p (crossingDecision c t bts arv rs.queued)).1 =
-      rxVerd c arv.segment := by
-    cases hon : rxTsOn c
-    · rw [← h0]
-      exact rxEffect_fst_tsVal a _ p _ _ (by rw [env.ts_now, hon])
-    · rw [crossingDecision_of_on c t bts arv rs.queued hon]; exact h0
-  have hinv : InvalidateOk a p (crossingDecision c t bts arv rs.queued) := by
-    cases hon : rxTsOn c
-    · have hts : tsOkNow a p = false := by rw [env.ts_now, hon]
-      have hi : (crossingDecision c t bts arv rs.queued).d.invalidate = false := by
-        show rxInv c arv.segment = false
-        simp [rxInv, hon]
-      unfold InvalidateOk
-      cases tsState a p with
-      | none => exact hi
-      | some _ =>
-        simp only [hts, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        exact hi
-    · rw [crossingDecision_of_on c t bts arv rs.queued hon]
-      exact TcpLayerTopDataGeneralRxRecv.invalidateOk_open a p c _ env.ts_now env.ts_some env.ts_sync
-        env.lr_le env.paws ht rfl rfl
-  set x := crossingDecision c t bts arv rs.queued with hx
-  unfold RecvOk
-  simp only [hsy, hhs, ↓reduceIte, true_implies]
-  rw [show (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false from hdisc]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  refine ⟨hrecv, ?_, ?_, Or.inl hverd.symm, hinv,
-    TcpLayerTopDataGeneralRxRecv.receiveQueueOk_unprocessed a p x rs env.rcv
-      (by show RxAction.replyAck ≠ .process; decide) rfl,
-    TcpLayerTopDataGeneralRxRecv.rttmOk_none net _ a p x rfl, hact, ?_, fun h => absurd h (by decide),
-    env.in_window _, TcpLayerTopDataGeneralRxRecv.rcvNxtOk_open a p c rs env.rcv env.rcv_next,
-    env.wnd_bound, ?_⟩
-  · simp [hx, crossingDecision, openRx, rxRstEcho, Rx.seg, hrst]
-  · show OptionChoice (arv.segment.tsValues.map (·.1)) (arv.segment.tsValues.map (·.1)).head?
-    exact TcpLayerTopDataGeneralRxRecv.optionChoice_head _
-  · intro h
-    simp [hx, crossingDecision, openRx] at h
-  · intro _ _ h3 _ _
-    simp [hx, crossingDecision, openRx] at h3
+  exact TcpLayerTopHandshakeSynRecvClassifyRfc.recvOk_sr_tsVal net rb key a p c t bts arv .replyAck
+    false rs.queued none (rxReplyPaced c arv.segment .replyAck) rs
+    (arv.segment.tsValues.map (·.1)).head? (fun on => by simp only [rxTsVal, on, ↓reduceIte]) rfl
+    hrecv (TcpLayerTopHandshakeSynRecvClassifyRfc.synced_of_sr a p env.phase)
+    (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr a p env.phase) env.paws env.ts_now
+    env.ts_some env.ts_sync env.lr_le ht env.rcv env.rcv_next (env.in_window _) env.wnd_bound
+    (by rw [ite_eq_left hhs]; exact TcpLayerTopDataGeneralRxRecv.optionChoice_head _) hdisc hact
+    (TcpLayerTopDataGeneralRxRecv.receiveQueueOk_unprocessed a p _ rs env.rcv
+      (by show RxAction.replyAck ≠ .process; decide) rfl)
+    (TcpLayerTopDataGeneralRxRecv.rttmOk_none net _ a p _ rfl) (fun h => nomatch h)
+    (fun _ _ h => nomatch h)
 
 #print axioms recvOk_crossing
 

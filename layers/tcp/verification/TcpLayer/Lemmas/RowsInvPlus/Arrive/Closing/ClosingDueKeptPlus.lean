@@ -658,13 +658,15 @@ theorem closing_due_kept_plus
       obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (hts.1 hnss)
       have h6 := hts.2.2.2.2.2.2 tc0 htc0
       exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
-    have hece' : eceOn (inc.proto ++ [.received xN]) = true ↔ ece = true := by
+    have hece' : cT0.agreed.ecn = .On ∨ cT0.state = .SynSent →
+        (eceOn (inc.proto ++ [.received xN]) = true ↔ ece = true) := by
+      intro on
       rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
       simp only [xN, TcpLayerTopDataGeneralRx.openRxWithThrottle, TcpLayerTopDataGeneralRx.openRx,
         Bool.false_eq_true, ↓reduceIte, show (act == .process) = false by simpa using hne,
         Bool.and_false]
       rw [show ece = cT0.ecn.ece_owed from hece_eq]
-      exact (hmatch.ecn_sync h4t1).2.2.2.1
+      exact (hmatch.ecn_sync h4t1).2.2.2.1 on
     let afterN : Tcp M Bf Rn Rw Ow := { after1 with
       rows := rows_final
       reports_owed := (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).reports.pending ||
@@ -927,7 +929,7 @@ theorem closing_due_kept_plus
             obtain ⟨step0, ackRow0, hack0, hstop0, -⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_ack
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              cT0 sg bytes _ _ _ .None final cT0 hrun hrst_f hunsent1 hpass ⟨hsyn_f, rfl⟩ hack_f
+              cT0 sg bytes _ _ _ .None final cT0 hrun hrst_f hunsent1 hpass (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn _ _ _ _ cT0 sg hsyn_f) hack_f
             obtain ⟨hdrop0, -, -, hcl0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
               laws config hwf_cT0 env hla hreset1 (now1 := now1) (by rw [hnow1]) hack0 hlift ⟨hlo, hhi⟩ hfin_at
             obtain ⟨-, hframe0⟩ := hstop0 (by rw [hdrop0]; exact arrive.Step.noConfusion)

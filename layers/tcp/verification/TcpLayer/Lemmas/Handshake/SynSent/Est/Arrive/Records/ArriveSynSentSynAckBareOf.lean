@@ -738,7 +738,7 @@ theorem arrive_synSent_synAck_bare_records_of
           rw [k1] at act; cases act) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
-    specSynOn ports dispatch
+    ports dispatch
     traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) hf.generation hf.ends (Or.inl hf.state)
     (by
       show after.now.val ≤ _

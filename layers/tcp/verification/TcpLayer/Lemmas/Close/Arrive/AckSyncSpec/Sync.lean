@@ -132,7 +132,7 @@ private theorem arrive_ack_with_sync_take_spec
               (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
                 (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                  TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-              c'.send.window.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+              c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
               c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
             (¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) →
               (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
@@ -165,15 +165,16 @@ private theorem arrive_ack_with_sync_take_spec
       ack hack hin hns
   obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
   obtain ⟨wnd, hwnd, hwndv⟩ :=
-    TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+    TcpEffect.offered_by_val iR iM eR eM c seg hsh
+  change wnd.val = TcpEffect.offeredWindow c.agreed.send_shift seg at hwndv
   obtain ⟨cm, -, hdef1, hcms1, hrun⟩ := ht_run ht wnd pos hpos hwnd
   set mw : U64 := if wnd > c.send.max_window then wnd else c.send.max_window with hmw
   have hmwv : mw.val = max c.send.max_window.val wnd.val :=
     TcpLayerTopCloseArriveAckOfSynSpec.max_if_val wnd c.send.max_window
   have hir1 : c.send.una.val - mw.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     have := hir.1; omega
-  have hmax_eq : max mw.val (seg.window.val * 2 ^ c.agreed.send_shift.val) =
-      max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) := by
+  have hmax_eq : max mw.val (TcpEffect.offeredWindow c.agreed.send_shift seg) =
+      max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) := by
     omega
   have hnot_low : ¬ ack.val < c.send.una.val := Nat.lt_asymm ht.2
   have hnewer : (TcpProtoSpec.lt32 (UInt32.ofNat pos.val) (UInt32.ofNat pos.val) ||
@@ -195,7 +196,7 @@ private theorem arrive_ack_with_sync_take_spec
       (match c'.state with | .Closed => 0 | _ => (cm.val &&& conn.COLD_DEFERRED.val)) at deferred
     rw [deferred, hdef1]
   have a14' : c'.send.max_window.val =
-      max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) := by
+      max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) := by
     rw [hin'.max_window_after, hmax_eq]
   have hwin' : c.send.una.val ≤ ack.val →
       ∃ pos : U64, seq.lift_seq c.recv.next seg.seq = ok pos ∧
@@ -203,7 +204,7 @@ private theorem arrive_ack_with_sync_take_spec
           (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
             (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
              TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-          c'.send.window.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+          c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
           c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
         (¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) →
           (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
@@ -345,7 +346,7 @@ theorem arrive_ack_with_sync_total_detail_spec
               (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
                 (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                  TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-              c'.send.window.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+              c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
               c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
             (¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) →
               (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
@@ -394,7 +395,7 @@ theorem arrive_ack_with_sync_total_detail_spec
         TcpEffect.AckInside c ack →
         ¬ c.send.una.val < ack.val →
         ∃ (mw : U64) (before : conn.Conn B E),
-          mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+          mw.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) ∧
           (do
             let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
@@ -618,7 +619,7 @@ theorem arrive_ack_with_sync_total_retransmit_spec
               (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
                 (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                  TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-              c'.send.window.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+              c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
               c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
             (¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) →
               (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
@@ -688,7 +689,7 @@ theorem arrive_ack_with_sync_total_persist_spec
               (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
                 (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                  TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
-              c'.send.window.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+              c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
               c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
             (¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) →
               (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||

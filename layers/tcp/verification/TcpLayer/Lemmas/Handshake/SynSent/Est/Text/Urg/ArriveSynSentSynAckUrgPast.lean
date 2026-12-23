@@ -649,7 +649,7 @@ theorem arrive_synSent_synAck_urgPast
           rw [k1] at act; cases act) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
-    specSynOn ports dispatch rows.handOffs_complete
+    ports dispatch rows.handOffs_complete
     traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) (frame.generation.trans hf.generation)
     (frame.ends.trans hf.ends) (Or.inl stateA)
     (by

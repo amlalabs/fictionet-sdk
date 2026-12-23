@@ -335,8 +335,8 @@ local macro "taken_prefix" : tactic => `(tactic| (
   refine bind_of (if now > row.now then now else row.now) (ite_ok' _ _) ?_
   refine bind_of (synRcvd row.incarnation.state) (by cases row.incarnation.state <;> rfl) ?_
   cases opened
-  case' ackOfSyn due run =>
-    refine bind_of row1 (Eq.trans (ite_t ?hc) run) ?_
+  case' ackOfSyn due shifted run =>
+    refine bind_of row1 (Eq.trans (ite_t ?hc) (Library.bind_eq_ok.mpr ⟨_, rfl, Library.bind_eq_ok.mpr ⟨_, shifted, run⟩⟩)) ?_
     case hc => simpa only [Bool.or_eq_true, synRcvd_iff, decide_eq_true_eq] using due
   case' kept notDue =>
     refine bind_of _ (ite_f ?hc) ?_
@@ -709,7 +709,11 @@ private theorem run_of_ok {self : Tcp M Bf Rn Rw Ow} {at_ : Usize} {bytes : Slic
       { row with incarnation.agreed := a, now := if now > row.now then now else row.now }
       seqWire (UScalar.cast .U16 (w3 &&& 65535#u32)) ack row1 := by
     replace hrow1 := ite_cases' hrow1; rcases hrow1 with ⟨hdue, hrun⟩ | ⟨hnot, hkept⟩
-    · exact .ackOfSyn (by simpa only [Bool.or_eq_true, synRcvd_iff, decide_eq_true_eq] using hdue) hrun
+    · obtain ⟨wide, widened, hrun⟩ := Library.bind_ok_inv hrun
+      obtain rfl := Library.ok_inj widened
+      obtain ⟨offered, shifted, hrun⟩ := Library.bind_ok_inv hrun
+      exact .ackOfSyn (by simpa only [Bool.or_eq_true, synRcvd_iff, decide_eq_true_eq] using hdue)
+        shifted hrun
     · obtain rfl := Library.ok_inj hkept
       exact .kept (by simpa only [Bool.or_eq_true, synRcvd_iff, decide_eq_true_eq] using hnot)
   bndl i34; bnd offered hoff; bnd i35 h35

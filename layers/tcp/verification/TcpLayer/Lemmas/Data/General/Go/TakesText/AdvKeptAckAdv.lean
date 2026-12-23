@@ -83,7 +83,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
         (c.idle = .On → c2.keep_alive_at = keepAliveVal c2 ∧ c2.user_timeout_at = userTimeoutVal c2 ∧
           c2.timers.idle.val = min (keepAliveVal c2).val (userTimeoutVal c2).val)) ∧
     (∃ (mw : U64) (before : conn.Conn B E),
-          mw.val = max c.send.max_window.val (sg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+          mw.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift sg) ∧
           (do
             let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&

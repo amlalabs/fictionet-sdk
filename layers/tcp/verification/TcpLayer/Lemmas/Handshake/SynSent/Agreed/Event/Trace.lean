@@ -110,6 +110,7 @@ theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Even
     SyncedActionOk cfg a p x act = SyncedActionOk cfg a' p x act := by
   unfold SyncedActionOk
   simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.passiveSynRetry_agreed_indep a a' p x,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
     effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h,
     ackReach_agreed_noProc cfg a a' h, invalidAckPaced_agreed cfg a a' h]

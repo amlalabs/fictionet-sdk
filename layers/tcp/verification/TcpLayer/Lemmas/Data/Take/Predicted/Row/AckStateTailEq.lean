@@ -38,6 +38,7 @@ theorem take_predicted_state_ack_tail_eq (mem : memory.Memory M Bf Rn Rw Ow)
     (st : arrive.Step) (seg : arrive.Seg)
     (hs : s = row.incarnation.state) (hi15 : i15 = row.incarnation.idle) (ha : a = row.incarnation.agreed)
     (hseg_q : seg.seq = seq_wire) (hseg_w : seg.window = window)
+    (hnoSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (hlt : row.incarnation.send.una < ack)
     (hopen : TcpEffect.ArriveAckWithOpened mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -85,6 +86,9 @@ theorem take_predicted_state_ack_tail_eq (mem : memory.Memory M Bf Rn Rw Ow)
       let row1 ←
         if b3 || (row.incarnation.send.una = row.incarnation.send.iss)
         then
+          do
+          let i34 ← lift (core.convert.num.FromU64U16.from window)
+          let i35 ← i34 <<< a.send_shift
           arrive.Conn.ack_of_syn
             mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -100,7 +104,7 @@ theorem take_predicted_state_ack_tail_eq (mem : memory.Memory M Bf Rn Rw Ow)
                       state := s, idle := i15, agreed := a
                   },
                 now := i29
-            } seq_wire window ack
+            } seq_wire i35 ack
         else
           ok
             {
@@ -322,12 +326,14 @@ theorem take_predicted_state_ack_tail_eq (mem : memory.Memory M Bf Rn Rw Ow)
     · rename_i hcnd
       simp only [Bool.or_eq_true, decide_eq_true_eq, TcpEffect.isSynReceived_iff] at hcnd
       cases hopen with
-      | ackOfSyn _ run => exact run
+      | ackOfSyn _ offered_ok run =>
+        rw [TcpEffect.offeredBy_of_no_syn _ seg hnoSyn] at offered_ok
+        exact Library.bind_eq_ok.mpr ⟨_, rfl, Library.bind_eq_ok.mpr ⟨_, offered_ok, run⟩⟩
       | kept notDue => exact absurd ⟨hcnd, hltv⟩ notDue
     · rename_i hcnd
       simp only [Bool.or_eq_true, decide_eq_true_eq, TcpEffect.isSynReceived_iff, not_or] at hcnd
       cases hopen with
-      | ackOfSyn due _ =>
+      | ackOfSyn due _ _ =>
         rcases due.1 with h | h
         · exact absurd h hcnd.1
         · exact absurd h hcnd.2
@@ -383,6 +389,7 @@ theorem take_predicted_state_ack_tail (mem : memory.Memory M Bf Rn Rw Ow)
     (st : arrive.Step) (seg : arrive.Seg)
     (hs : s = row.incarnation.state) (hi15 : i15 = row.incarnation.idle) (ha : a = row.incarnation.agreed)
     (hseg_q : seg.seq = seq_wire) (hseg_w : seg.window = window)
+    (hnoSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (hlt : row.incarnation.send.una < ack)
     (hopen : TcpEffect.ArriveAckWithOpened mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -430,6 +437,9 @@ theorem take_predicted_state_ack_tail (mem : memory.Memory M Bf Rn Rw Ow)
       let row1 ←
         if b3 || (row.incarnation.send.una = row.incarnation.send.iss)
         then
+          do
+          let i34 ← lift (core.convert.num.FromU64U16.from window)
+          let i35 ← i34 <<< a.send_shift
           arrive.Conn.ack_of_syn
             mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -445,7 +455,7 @@ theorem take_predicted_state_ack_tail (mem : memory.Memory M Bf Rn Rw Ow)
                       state := s, idle := i15, agreed := a
                   },
                 now := i29
-            } seq_wire window ack
+            } seq_wire i35 ack
         else
           ok
             {
@@ -656,7 +666,7 @@ theorem take_predicted_state_ack_tail (mem : memory.Memory M Bf Rn Rw Ow)
     ) : Result (Option Arrived × Tcp M Bf Rn Rw Ow)) = ok (some (Arrived.Row at_), host) ∧
       host = { self with rows := row_mut_back (some X), reports_owed := self.reports_owed || X.reports.pending } := by
   refine ⟨_, take_predicted_state_ack_tail_eq mem self row_mut_back at_ row c1 z y w X s i15 a now seq_wire window
-    ack off st seg hs hi15 ha hseg_q hseg_w hlt hopen hoff hz hy hw hX, ?_⟩
+    ack off st seg hs hi15 ha hseg_q hseg_w hnoSyn hlt hopen hoff hz hy hw hX, ?_⟩
   cases X.reports.pending <;> cases self.reports_owed <;> rfl
 
 end TcpLayerTopDataTakePredictedStateAckTail

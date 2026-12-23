@@ -440,7 +440,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               change TcpProtoSpec.ended afterInc.proto = true at ended
               rw [logEq, ended_cw, matched.not_ended] at ended
               cases ended
-            · rw [logEq, crossingSyns_cw, ourSyns_cw, peerSyns_cw]
+            · rw [logEq, crossingSyns_cw, ourSyns_cw]
               exact hRows.all_syns_ws nm hnamed inc hmember
           obtain ⟨kept, chosen, reads', rows', nb', due', off, rfl⟩ := framed
           have hrec' : RecordsInv deviceMtu laws installed records :=

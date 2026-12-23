@@ -107,7 +107,7 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
       (x.send.una.val < ack.val → ack = x.send.max → r.ecn.timer_hold = false →
         r.timers.retransmit = seq.FAR) ∧
       (∃ (mw : U64) (sk1 : assemble.Runs E),
-        mw.val = max x.send.max_window.val (seg.window.val * 2 ^ x.agreed.send_shift.val) ∧
+        mw.val = max x.send.max_window.val (TcpEffect.offeredWindow x.agreed.send_shift seg) ∧
         ((((sack_len > 0#u8) && (match x.agreed.sack with | .Off => false | .On => true)) = false ∧
             sk1 = x.sacked) ∨
           (((sack_len > 0#u8) && (match x.agreed.sack with | .Off => false | .On => true)) = true ∧
@@ -246,7 +246,7 @@ theorem arrive_ack_with_hold_sack
   by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
   · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, hwnd, -⟩ :=
-      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+      TcpEffect.offered_by_val iR iM eR eM c seg hsh
     obtain ⟨cm, -, -, hcms1, hrun⟩ := initial synAck wnd pos hpos hwnd
     set mw : U64 := if wnd > c.send.max_window then wnd else c.send.max_window with hmw
     have hmwv : mw.val = max c.send.max_window.val wnd.val :=

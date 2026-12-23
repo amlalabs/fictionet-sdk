@@ -240,12 +240,9 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     (TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
+      ∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
-        ∀ s2 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty)) := by
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
   set nm := slotRecordId at_ row with hnm_def
   have hne : x.d.action ≠ .process := by rw [hact]; intro h; cases h
   have hne_rst : x.d.action ≠ .reset := by rw [hact]; intro h; cases h
@@ -385,8 +382,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0
     · trivial
-  · rw [hproto1, TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne, ourSyns_snoc_received,
-      TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
+  · rw [hproto1, TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne, ourSyns_snoc_received]
     exact hRows.all_syns_ws _ hm.in_names inc hinc_mem
 
 end TcpLayerTopHandshakeSynRecvEndNextArrive

@@ -6,8 +6,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.arrive_SYN
-public import FictionetLayerTcp.Groups.arrive_ECE
-public import FictionetLayerTcp.Groups.arrive_CWR
+public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
@@ -47,111 +46,102 @@ def arrive.Conn.retry_passive_syn
   if paws
   then ok (none, self)
   else
-    let i ← lift (arrive.ECE ||| arrive.CWR)
-    let i1 ← lift (~~~ i)
-    let i2 ← lift (seg.flags &&& i1)
-    if i2 = arrive.SYN
+    let i ← lift (arrive.SYN ||| arrive.ACK)
+    let i1 ← lift (seg.flags &&& i)
+    if i1 = arrive.SYN
     then
-      if seg.text = 0#usize
+      if lifted_seq = self.incarnation.recv.irs
       then
-        if lifted_seq = self.incarnation.recv.irs
+        let (s, b) ←
+          match self.incarnation.state with
+          | conn.State.Closed => ok (conn.State.Closed, false)
+          | conn.State.Listen => ok (conn.State.Listen, false)
+          | conn.State.SynSent => ok (conn.State.SynSent, false)
+          | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+          | conn.State.Established => ok (conn.State.Established, false)
+          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+          | conn.State.Closing => ok (conn.State.Closing, false)
+          | conn.State.LastAck => ok (conn.State.LastAck, false)
+          | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+        if b
         then
-          let (s, b) ←
-            match self.incarnation.state with
-            | conn.State.Closed => ok (conn.State.Closed, false)
-            | conn.State.Listen => ok (conn.State.Listen, false)
-            | conn.State.SynSent => ok (conn.State.SynSent, false)
-            | conn.State.SynReceived => ok (conn.State.SynReceived, true)
-            | conn.State.Established => ok (conn.State.Established, false)
-            | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-            | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-            | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-            | conn.State.Closing => ok (conn.State.Closing, false)
-            | conn.State.LastAck => ok (conn.State.LastAck, false)
-            | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          if b
+          let b1 ←
+            arrive.Conn.returns_to_listen coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with incarnation := { self.incarnation with state := s } }
+          if b1
           then
-            let b1 ←
-              arrive.Conn.returns_to_listen coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                { self with incarnation := { self.incarnation with state := s }
-                }
-            if b1
+            if unsent
             then
-              if unsent
-              then
-                ok (some arrive.Reply.None,
+              ok (some arrive.Reply.None,
+                { self with incarnation := { self.incarnation with state := s }
+                })
+            else
+              let (b2, self1) ←
+                conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
                   {
                     self
                       with
                       incarnation := { self.incarnation with state := s }
-                  })
+                  } 0#u64
+              if b2
+              then ok (some arrive.Reply.None, self1)
               else
-                let (b2, self1) ←
-                  conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst
+                if self1.incarnation.retrans.retransmissions >=
+                  conn.R1_RETRANSMISSIONS
+                then
+                  ok (some arrive.Reply.Advise,
                     {
-                      self
+                      self1
                         with
-                        incarnation := { self.incarnation with state := s }
-                    } 0#u64
-                if b2
-                then ok (some arrive.Reply.None, self1)
+                        incarnation :=
+                          {
+                            self1.incarnation
+                              with
+                              send :=
+                                {
+                                  self1.incarnation.send
+                                    with
+                                    next := self1.incarnation.send.iss
+                                },
+                              retrans :=
+                                {
+                                  self1.incarnation.retrans
+                                    with
+                                    negative_advice_owed := true
+                                }
+                          },
+                        owes := true
+                    })
                 else
-                  if self1.incarnation.retrans.retransmissions >=
-                    conn.R1_RETRANSMISSIONS
-                  then
-                    ok (some arrive.Reply.Advise,
-                      {
-                        self1
-                          with
-                          incarnation :=
-                            {
-                              self1.incarnation
-                                with
-                                send :=
-                                  {
-                                    self1.incarnation.send
-                                      with
-                                      next := self1.incarnation.send.iss
-                                  },
-                                retrans :=
-                                  {
-                                    self1.incarnation.retrans
-                                      with
-                                      negative_advice_owed := true
-                                  }
-                            },
-                          owes := true
-                      })
-                  else
-                    ok (some arrive.Reply.None,
-                      {
-                        self1
-                          with
-                          incarnation :=
-                            {
-                              self1.incarnation
-                                with
-                                send :=
-                                  {
-                                    self1.incarnation.send
-                                      with
-                                      next := self1.incarnation.send.iss
-                                  }
-                            },
-                          owes := true
-                      })
-            else
-              ok (none,
-                { self with incarnation := { self.incarnation with state := s }
-                })
+                  ok (some arrive.Reply.None,
+                    {
+                      self1
+                        with
+                        incarnation :=
+                          {
+                            self1.incarnation
+                              with
+                              send :=
+                                {
+                                  self1.incarnation.send
+                                    with
+                                    next := self1.incarnation.send.iss
+                                }
+                          },
+                        owes := true
+                    })
           else
             ok (none,
               { self with incarnation := { self.incarnation with state := s } })
-        else ok (none, self)
+        else
+          ok (none,
+            { self with incarnation := { self.incarnation with state := s } })
       else ok (none, self)
     else ok (none, self)
 

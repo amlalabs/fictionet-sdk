@@ -763,7 +763,7 @@ theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey deviceM
     (by rw [s_agr]) (s_una ack hlift) (hlink ack tv hlift htv)
   exact ⟨arv.ce && ecnOn c, q, samp, _, _, optUrg,
     procOut_of_adv (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov)) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
-      (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
+      (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl (.of_no_syn hsyn) hfresh hrs
       hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est⟩
 
 end GoProducer

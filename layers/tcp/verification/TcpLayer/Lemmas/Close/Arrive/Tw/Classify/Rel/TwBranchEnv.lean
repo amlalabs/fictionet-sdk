@@ -95,9 +95,9 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
     tx_max_len := hp.tx_max_len, reopen_from_tw := hp.reopen_from_tw,
     recv_cold_urg := hp.recv_cold_urg, recv_cold_cons := hp.recv_cold_cons,
     ecn_red := hp.ecn_red, ecn_cwr := hp.ecn_cwr,
-    ecn_ece_imp := fun hece => by
+    ecn_ece_imp := fun on hece => by
       cases hh : x.d.ceHonored
-      · exact hp.ecn_ece_non_ce hh hece
+      · exact hp.ecn_ece_non_ce hh on hece
       · exact hce hh,
     ts_sync' := hp.ts_sync', cold_def_eq := hp.cold_def_eq, cold_lim_eq := hp.cold_lim_eq,
     cold_sound := hp.cold_sound, owes_mono := hp.owes_mono,
@@ -208,7 +208,7 @@ structure TwBranchEnv (deviceMtu : Aeneas.Std.U32)
   hrs_fd : rs.finDone = true
   hAg0 : AgreedOk (netSwap (TcpSegmentRfc.netOf net)).version
     (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted inc.proto inc.agreed
-  hecn_ece0 : eceOn inc.proto = true → row.ecn.ece_owed = true
+  hecn_ece0 : row.agreed.ecn = conn.Ecn.On → eceOn inc.proto = true → row.ecn.ece_owed = true
   hce_f : c' = c2
   hseg_isSyn_f : ((seg.flags &&& arrive.SYN) != 0#u8) = false → segSpec.isSyn = false
   hseg_isInitSyn_f : ((seg.flags &&& arrive.SYN) != 0#u8) = false → segSpec.isInitialSyn = false
@@ -229,7 +229,7 @@ structure TwBranchEnv (deviceMtu : Aeneas.Std.U32)
           (tc.st.tsRecentValid = false → tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)
         | some (v, _) =>
           if ((seg.flags &&& arrive.RST) != 0#u8) = false ∧ act = .process ∧
-              segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+              segSpec.header.flags.ack = true ∧
               twInWin row segSpec = true ∧
               le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true ∧
               (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
@@ -258,7 +258,7 @@ structure TwBranchEnv (deviceMtu : Aeneas.Std.U32)
     (sndState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)])).maxWnd =
       row.send.max_window.val
   hece_non_proc : ∀ act, act ≠ .process →
-    (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = false →
+    (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = false → row.agreed.ecn = conn.Ecn.On → 
     eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = true →
     row.ecn.ece_owed = true
   hfinish_stay : ∀ act,
@@ -276,7 +276,7 @@ structure TwBranchEnv (deviceMtu : Aeneas.Std.U32)
     (_ : c2.send.max_window.val ≤ 1073725440)
     (_ : c2.challenge.count.val ≤ c2.settings.challenge_limit.val)
     (_ : c2.ecn.ece_owed = c1.ecn.ece_owed)
-    (_ : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = false →
+    (_ : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = false → row.agreed.ecn = conn.Ecn.On → 
       eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = true → c2.ecn.ece_owed = true)
     (_ : c2.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = some tc →

@@ -64,8 +64,9 @@ theorem go_tail_open_preserves_planning_flight
     (tail : TcpEffect.GoTail iR iM eR eM row seg bytes ce acc length out) :
     PlanningFlightWf flightLaw out := by
   match tail with
-  | .run (row2 := heardRow) (row3 := stampedRow) (row4 := textRow) (row5 := received)
-      (heard := heard) (stamp := stamp) (mark := mark) (text := text) (owes := owes) .. =>
+  | .run (row2 := heardRow) (row3 := stampedRow) (row4 := markedRow) (entered := textRow)
+      (row5 := received) (syn := syn) (heard := heard) (stamp := stamp) (mark := mark) (synAck := synAck)
+      (text := text) (owes := owes) .. =>
     have heardFrame : OpenReceiveFrame row heardRow := by
       cases (TcpLayerHeard.heard_effect iR iM eR eM row row.now heardRow).mp heard with
       | on _ armed =>
@@ -79,7 +80,7 @@ theorem go_tail_open_preserves_planning_flight
         cases TcpEffect.note_timestamp_to_run iR iM eR eM native <;>
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩
       | .kept .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩
-    have markFrame : OpenReceiveFrame stampedRow textRow := by
+    have markFrame : OpenReceiveFrame stampedRow markedRow := by
       match mark with
       | .marked (refresh := native) .. =>
         obtain ⟨_, observed, _, mask⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
@@ -95,7 +96,19 @@ theorem go_tail_open_preserves_planning_flight
           · exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece sound
           · exact sound
         · exact sound
-    have prepared := (heardFrame.trans stampFrame).trans markFrame
+    have synAckFrame : OpenReceiveFrame markedRow textRow := by
+      match syn, synAck with
+      | true, ⟨_, settle, refresh⟩ =>
+        obtain ⟨_, _, _, _, rfl⟩ :=
+          (TcpEffect.syn_ack_ecn_effect iR iM eR eM markedRow seg _).mp settle
+        obtain ⟨_, observed, _, mask⟩ :=
+          TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM _
+        obtain rfl := TcpLayerArrive.ok_inj (refresh.symm.trans observed)
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => mask⟩
+      | false, same =>
+        obtain rfl : textRow = markedRow := same
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩
+    have prepared := ((heardFrame.trans stampFrame).trans markFrame).trans synAckFrame
     have receivedFlight := TcpLayerTopCloseArriveTextSpec.arrive_text_open_preserves_planning_flight
       iR iM eR eM bufferLaw flightLaw
       (flight.kept prepared.flight prepared.send prepared.sendBuffer)

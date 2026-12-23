@@ -181,8 +181,8 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
       c.send.una.val - c.send.max_window.val ≤ ack.val ∧
       c2.send.iss = c.send.iss ∧ c2.send.una = ack ∧ c2.send.max = c.send.max ∧
       c2.send.max_window.val =
-        max c.send.max_window.val (sg.window.val * 2 ^ c.agreed.send_shift.val) ∧
-      c2.send.window.val = sg.window.val * 2 ^ c.agreed.send_shift.val ∧
+        max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift sg) ∧
+      c2.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift sg ∧
       c2.send.wl1 = pos ∧ c2.send.wl2 = ack ∧ c2.recv_cold = c.recv_cold ∧ c2.recv = c.recv ∧
       c2.send_buffer.len.val = c.send_buffer.len.val -
         (min ack.val (match c.send.fin with
@@ -230,6 +230,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
   obtain ⟨w, mw, wl1, cm, hw, hmw, hwl1, -, mask, hacc⟩ := hadv hin1 hin2 advancing
+  rw [← TcpLayerTopCloseArriveAckOfSynSpec.offeredWindow_flags] at hw
   rw [hacc] at hgo
   let opened := synAckedRow c w mw wl1 ack cm
   have openedState := TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_state c w mw wl1 ack cm
@@ -273,7 +274,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
     rw [hwl1] at h
     exact (TcpLayerArrive.ok_inj h).symm
   rw [hpw] at hT hF
-  have hwin : next'.send.window.val = sg.window.val * 2 ^ c.agreed.send_shift.val ∧
+  have hwin : next'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift sg ∧
       next'.send.wl1 = wl1 ∧ next'.send.wl2 = ack := by
     rcases Bool.eq_false_or_eq_true
         (TcpProtoSpec.lt32 (UInt32.ofNat opened.send.wl1.val) (UInt32.ofNat wl1.val) ||
@@ -292,7 +293,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
   · rw [huna2]
     simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
   · rw [hmw2]
-    change max mw.val (sg.window.val * 2 ^ c.agreed.send_shift.val) = _
+    change max mw.val (TcpEffect.offeredWindow c.agreed.send_shift sg) = _
     rw [hmw, hw, Nat.max_assoc, Nat.max_self]
 
 #print axioms synRecv_go_ack_send
@@ -327,7 +328,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hrst : seg.header.flags.rst = false) (past : TcpLayerOldSyn.PastSyn c sg seg)
     (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
@@ -347,7 +348,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   obtain ⟨-, hsend, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+      hrst past hack hverd hrfin hnoKept hbytes hgo hrun
   obtain ⟨ack, pos, hlift, hpos, hadv, hin2, hin1, h2iss, h2una, h2max, h2mw, h2w, h2wl1, h2wl2, -, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have wf0 := wf
@@ -377,21 +378,14 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
     simp only [UInt32.toNat_ofNat']
     have h2 : (2 : Nat) ^ 32 = 4294967296 := by decide
     rw [h2, TcpLayerTopDataProcPos.lifted_mod_eq _ _ hlo hseq, Nat.mod_eq_of_lt hseq]
-  have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
-  have hxwin : x.seg.header.window.toNat = sg.window.val := by
-    rw [hxseg, hseg.window]
-    simp only [UInt16.toNat_ofNat']
-    have h2 : (2 : Nat) ^ 16 = 65536 := by decide
-    rw [h2]
-    exact Nat.mod_eq_of_lt hw_lt
   have hiss_max : c.send.iss.val < c.send.max.val := by
     have := congrArg UScalar.val unaIss
     omega
   rw [hackv] at hin1 hin2 hadv
   exact TcpLayerTopCloseArriveClosingGoMatch.snd_sync_syn_acked (aw := sg.ack.val)
-    (wv := sg.window.val) hm hft hes hiss_max unaIss hU (unaNxt.trans nxtMax) (span_of_room span) maxWin hshift
-    hact (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack)
-    haw hxwin hin1 hin2 hadv (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
+    (window := TcpEffect.offeredWindow c.agreed.send_shift sg) hm hft hes hiss_max unaIss hU (unaNxt.trans nxtMax) (span_of_room span) maxWin
+    hact (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hseg.ack)
+    haw (by rw [hxseg, hshift, TcpLayerTopCloseArriveClosingGoMatch.peerWindow_offered hseg]) hin1 hin2 hadv (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
     (by rw [hsend, h2una]; exact hackv) (by rw [hsend]; exact h2mw)
     ⟨by rw [hsend]; exact h2w, by rw [hsend, h2wl1]; exact hpos32,
       by rw [hsend, h2wl2]; exact hackv⟩

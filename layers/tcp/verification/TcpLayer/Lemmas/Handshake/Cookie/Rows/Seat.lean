@@ -234,8 +234,7 @@ theorem seat_rowsInv
       exact hrows.listen_start_clean n hn_l c0 hc0 next
   have allSynsWs : ∀ n ∈ names (toHostLog (l ++ evs)), ∀ c0 ∈ cs' n,
       crossingSyns c0.proto = false →
-      (∀ s1 ∈ ourSyns c0.proto, ∀ s2 ∈ ourSyns c0.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns c0.proto, ∀ s2 ∈ peerSyns c0.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns c0.proto, ∀ s2 ∈ ourSyns c0.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     intro n hn c0 hc0 hcr
     have hn_l := (hnames' n).mp hn
     by_cases hnn : n = nm

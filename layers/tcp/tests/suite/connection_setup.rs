@@ -3,7 +3,7 @@
 //! SYN timers.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use crate::common::{Host, Opens, made_rows as made, with_flags};
+use crate::common::{Host, Opens, bytes_of, made_rows as made, with_flags};
 use fictionet_layer_tcp::{Arrived, Bound, Ends, RESETS, State, Syns};
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
@@ -21,13 +21,6 @@ const B_TO_A: Network = Network::V4 {
 const F_FIN: u8 = 0x01;
 const F_SYN: u8 = 0x02;
 const F_ACK: u8 = 0x10;
-
-fn bytes_of(net: &Network, out: &Outgoing, payload: &[u8]) -> Vec<u8> {
-    let header = segment::encode(net, out, payload).expect("fits");
-    let mut v = header.bytes[..header.len as usize].to_vec();
-    v.extend_from_slice(payload);
-    v
-}
 
 fn drain(h: &mut Host, now: u64) -> Vec<(Decoded, usize)> {
     let mut out = vec![0u8; 70000];
@@ -2910,13 +2903,12 @@ fn syn_received_answers_as_if_no_syn_of_ours_exists_before_its_syn_ack_goes() {
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 }
 
-/// RFC 9293 section 3.10.7.4, fourth check, SYN-RECEIVED: "If the
-/// connection was initiated with a passive OPEN, then return this connection
-/// to the LISTEN state and return", whatever the SYN's sequence number. A
-/// <SEQ=IRS><ACK=ISS+1><CTL=SYN,ACK> with one octet of text passes the
-/// earlier checks (its text is at RCV.NXT) and sends the row back to LISTEN.
+/// RFC 9293 section 3.10.7.4 trims off "any portions that lie outside the
+/// window (including SYN and FIN)" before the fourth check. A
+/// <SEQ=IRS><ACK=ISS+1><CTL=SYN,ACK> with one octet of text is that octet
+/// with an ACK of our SYN once its SYN is trimmed, and opens the connection.
 #[test]
-fn passive_syn_received_returns_to_listen_on_an_old_syn_with_text() {
+fn passive_syn_received_opens_on_an_old_syn_with_text_and_our_ack() {
     let mut b = passive_b();
     let irs = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
@@ -2937,7 +2929,93 @@ fn passive_syn_received_returns_to_listen_on_an_old_syn_with_text() {
     };
     let seg = bytes_of(&A_TO_B, &again, b"x");
     assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 1), Arrived::Row(0));
-    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(crate::common::received(&b), b"x");
+}
+
+/// The peer lost our SYN,ACK and sends its SYN again, now with octets. As in
+/// Linux (`tcp_check_req`, "Check for pure retransmitted SYN", which reads only
+/// RST, SYN and ACK and drops the text), the SYN,ACK goes again and the
+/// handshake completes.
+#[test]
+fn a_repeated_passive_syn_with_octets_keeps_the_handshake() {
+    for flags in [F_SYN, F_SYN | F_FIN] {
+        let mut b = passive_b();
+        let syn = from_a(7000, 0, F_SYN, Summary::absent());
+        assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+        let iss = drain(&mut b, 0)[0].0.fields.sequence;
+        let segment = |sequence, acknowledgment, flags| Outgoing {
+            source_port: 10000,
+            destination_port: 80,
+            sequence,
+            acknowledgment,
+            flags,
+            window: 65535,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+
+        let again = bytes_of(&A_TO_B, &segment(7000, 0, flags), b"hello");
+        let _ = b.take(&A_TO_B, &again, Syns::Taken, 900);
+        assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+        let out = drain(&mut b, 900);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+        assert_eq!(out[0].0.fields.sequence, iss);
+
+        let ack = bytes_of(
+            &A_TO_B,
+            &segment(7001, iss.wrapping_add(1), F_ACK),
+            b"hello",
+        );
+        let _ = b.take(&A_TO_B, &ack, Syns::Taken, 950);
+        assert_eq!(b.rows[0].incarnation.state, State::Established);
+        assert_eq!(crate::common::received(&b), b"hello");
+    }
+}
+
+/// The peer's SYN again with a FIN, a PSH or an URG and no text: the SYN,ACK
+/// goes again (Linux `tcp_check_req` reads only RST, SYN and ACK) and the
+/// handshake completes.
+#[test]
+fn a_repeated_passive_syn_with_more_flags_and_no_text_is_answered_again() {
+    const F_PSH: u8 = 0x08;
+    const F_URG: u8 = 0x20;
+    let v6 = Network::V6 {
+        source: 0x2001_0db8_0000_0000_0000_0000_0000_0001,
+        destination: 0x2001_0db8_0000_0000_0000_0000_0000_0002,
+    };
+    for network in [A_TO_B, v6] {
+        for more in [F_FIN, F_PSH, F_URG] {
+            let mut b = passive_b();
+            let mut send = |sequence, acknowledgment, flags, text: &[u8], now| {
+                let segment = Outgoing {
+                    source_port: 10000,
+                    destination_port: 80,
+                    sequence,
+                    acknowledgment,
+                    flags,
+                    window: 65535,
+                    urgent: 0,
+                    options: Summary::absent(),
+                };
+                let bytes = bytes_of(&network, &segment, text);
+                let _ = b.take(&network, &bytes, Syns::Taken, now);
+                let sent = drain(&mut b, now);
+                let sent = sent
+                    .iter()
+                    .map(|(s, _)| (s.fields.flags, s.fields.sequence));
+                (sent.collect::<Vec<_>>(), crate::common::received(&b))
+            };
+            let (first, _) = send(7000, 0, F_SYN, b"", 0);
+            let iss = first[0].1;
+            assert_eq!(first, [(F_SYN | F_ACK, iss)]);
+            let (again, _) = send(7000, 0, F_SYN | more, b"", 900);
+            assert_eq!(again, first, "flags {more:#x} on {network:?}");
+            let (_, taken) = send(7001, iss.wrapping_add(1), F_ACK, b"hello", 950);
+            assert_eq!(taken, b"hello", "flags {more:#x} on {network:?}");
+        }
+    }
 }
 
 /// RFC 6582 section 3.2 step 1: "When the TCP protocol control block is

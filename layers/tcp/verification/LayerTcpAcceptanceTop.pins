@@ -235,7 +235,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.SndState 2484738295759468395
 framework RfcFormTcp TcpProtoSpec.Start 8682869784858437899
 framework RfcFormTcp TcpProtoSpec.Superseded 1797746444200749018
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.SynRequiresOpenOk 3826387182178714333
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.SyncedActionOk 14860492866622737669
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.SyncedActionOk 6784864318607030375
 spec TcpWireSpec TcpProtoSpec.TcpOption 17423789427543869417
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold 9525176213369282987
 spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.TimeoutCloseOk 13310375560277781541
@@ -464,7 +464,7 @@ spec TcpWireSpec TcpProtoSpec.parseHeader 13550858616613196247
 spec TcpWireSpec TcpProtoSpec.parseOptions 70638805271855535
 spec TcpProtoSpec.Core.Log TcpProtoSpec.passiveOpen 11811498076222883374
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.passiveSynOffer 9236893320981038411
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.passiveSynRetry 16825694525914982994
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.passiveSynRetry 12904397472331914678
 spec TcpProtoSpec.Endpoint.CongestionRecords TcpProtoSpec.pathConfirmedSinceRecord 4687479294324372632
 spec TcpProtoSpec.Core.Config TcpProtoSpec.pathLimit 17395815268248868166
 spec TcpProtoSpec.Core.Options TcpProtoSpec.paws 12614334105563244485
@@ -542,7 +542,7 @@ spec TcpProtoSpec.Endpoint.RetryClocks TcpProtoSpec.rtoProbeSince 97967831645999
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.rtoRecoveryPoint 16456426105269225157
 spec TcpProtoSpec.Endpoint.RetryClocks TcpProtoSpec.rtoStallSince 11493560216333057238
 spec TcpProtoSpec.Endpoint.Rto TcpProtoSpec.rtoStep 15444755100770031012
-spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.rxEffect 3426690504526677374
+spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.rxEffect 2277967064059011673
 spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.rxUrgent 12786551736857847377
 spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.rxUrgentOffset 13144713247104927399
 spec TcpProtoSpec.Core.Log TcpProtoSpec.rxs 9744730773816399536

@@ -96,10 +96,8 @@ structure MtuRowsInv (mem : memory.Memory M Bf Rn Rw Ow)
       TcpProtoSpec.proj (TcpProtoSpec.entries (TcpProtoSpec.startPrefix inc.agreed inc.log)) = []
   all_syns_ws : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     TcpProtoSpec.crossingSyns inc.proto = false →
-    (∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ TcpProtoSpec.peerSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+    ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty
   slot_wf : ∀ i row, SlotSome mem s i row →
     RowSlotWf (rowMtuOf incMtu cs (slotRecordId i row)) laws config
       (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row

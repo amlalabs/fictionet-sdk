@@ -301,6 +301,7 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
     (state : row.incarnation.state = .FinWait1) (ready : LoopbackFinAdvancingAckReady row)
     {window : U16} (before : LoopbackFinQuietAckInput row window) (empty : row.send_buffer.len = 0#usize)
     (sequence : seq.lift_seq row.incarnation.recv.next seg.seq = ok row.incarnation.recv.next)
+    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (offeredValue : (UScalar.cast .U64 window : U64).val = seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val)
     (opened : 0 < window.val := by decide) :
     ∃ z y after,
@@ -311,7 +312,7 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
       arrive.Conn.after_ack bRef bMut eRef eMut y = ok (.Go, after) ∧
       LoopbackFinWaitTwoAckReadback row after window := by
   obtain ⟨z, y, result, after, advance, taken, move, finWait, _⟩ :=
-    loopback_native_predicted_fin_ack_steps_with_row_frame row seg ready empty sequence (UScalar.cast .U64 window) offeredValue
+    loopback_native_predicted_fin_ack_steps_with_row_frame row seg ready empty sequence (UScalar.cast .U64 window) noSyn offeredValue
   obtain ⟨go, afterState, afterUna, afterNext, afterFin, afterEmpty, _⟩ := finWait state
   subst result
   have actual := client_fin_advance_readback row z seg window ready before advance

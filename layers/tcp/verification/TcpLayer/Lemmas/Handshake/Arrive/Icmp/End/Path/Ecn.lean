@@ -224,7 +224,7 @@ theorem path_reduction_ecn_sync {B E : Type}
   · simpa only [ectEver, tx, negotiated] using ect
   · simpa only [ecnMayMark, tx, syn, negotiated] using mark
   · simpa only [ecnRequired, tx, syn, firstSyn, negotiated] using required
-  · simpa only [eceOn, rx, ecn] using echo
+  · simpa only [eceOn, rx, ecn, state, negotiated] using echo
   · simpa only [cwrRead, ecn] using cwr
   · simpa only [cwrRead, ectEver, tx, ecn] using pending
   · intro notTimeWait

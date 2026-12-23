@@ -74,15 +74,16 @@ def FinAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.state ≠ .TimeWait → row.recv.fin = true →
     row.timers.ack ≠ seq.FAR → row.ack_owed = true
 
-/-- An actively opened SYN-RECEIVED row awaiting the crossing SYN,ACK owes no
-ECN-Echo and its log has sent no ECT: it has sent only its SYN and SYN,ACKs
-(RFC 3168 section 6.1.2: ECT only on data), and it owes ECN-Echo only after
-taking CE-marked data, which it does from ESTABLISHED on. The crossing SYN,ACK
-reads it where a non-ECN-setup SYN,ACK turns ECN off (RFC 3168 section 6.1.1). -/
+/-- The log of a SYN-RECEIVED row has sent no ECT: it has sent only its SYN and
+SYN,ACKs (RFC 3168 section 6.1.2: ECT only on data). An actively opened one
+awaiting the crossing SYN,ACK owes no ECN-Echo: it owes one only after taking
+CE-marked data, which it does from ESTABLISHED on. A SYN,ACK of the peer without
+the ECN setup, crossing or old, turns ECN off and reads this (RFC 3168 section
+6.1.1). -/
 def AwaitedQuiet {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  row.state = .SynReceived → passiveOpen inc.proto = false →
-    row.incarnation.send_cold.crossing = .Awaited →
-    row.ecn.ece_owed = false ∧ ectEver inc.proto = false
+  row.state = .SynReceived → ectEver inc.proto = false ∧
+    (passiveOpen inc.proto = false → row.incarnation.send_cold.crossing = .Awaited →
+      row.ecn.ece_owed = false)
 
 /-- A SYN-RECEIVED row has sent at most its SYN,ACK: SND.MAX <= ISS + 1 (RFC 9293
 section 3.10.7.4: in SYN-RECEIVED only the SYN,ACK occupies sequence space; data and

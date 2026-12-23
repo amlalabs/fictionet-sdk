@@ -197,12 +197,12 @@ theorem seated_open
             rw [recv]; exact cw.next_le_edge
           · exact hbytes
           · omega⟩⟩
-  obtain ⟨hreply, _, _, c5, c6, -, -, -, -, -, -, c5recv, -, -, -, -, -, -, text, -, final⟩ :=
+  obtain ⟨hreply, _, _, _, c5, c6, -, -, -, -, -, -, -, c5recv, -, -, -, -, -, -, text, -, final⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out st wf hlo (by rw [wnd0]; omega) hruns hroom hnot hseg
-      sRst sSyn sAck (fun _ => Or.inl sfin) goVerdict rfin hnoKept hbytes hgo hrun
+      sRst (TcpLayerOldSyn.past_of_no_syn sSyn) sAck (fun _ => Or.inl sfin) goVerdict rfin hnoKept hbytes hgo hrun
   have c5recvI : c5.incarnation.recv = c.incarnation.recv := c5recv
   have keep := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep st wf hlo (by rw [wnd0]; omega) hruns hroom
-    hnot hseg sRst sSyn sAck (fun _ => Or.inl sfin) goVerdict rfin hnoKept hbytes hgo hrun
+    hnot hseg sRst (TcpLayerOldSyn.past_of_no_syn sSyn) sAck (fun _ => Or.inl sfin) goVerdict rfin hnoKept hbytes hgo hrun
   obtain ⟨c6fin, -⟩ := arrive_text_shut mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst

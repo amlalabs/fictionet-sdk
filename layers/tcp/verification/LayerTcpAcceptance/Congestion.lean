@@ -26,6 +26,7 @@ import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Arrive.ArriveOpenWith
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Arrive.PawsRejects
+import TcpLayer.Effect.Arrive.RetryPassiveSyn
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.User.SynAckUnsent
 import TcpLayer.Effect.Seq.Wire
@@ -465,7 +466,8 @@ theorem witness_arrive_open_with :
           hL, hpaws, hW, hacc, hli, (by rw [TcpLayerArrive.has_syn, hsyn]),
           (by rw [TcpLayerArrive.has_ack, hack]), (by rw [TcpLayerArrive.has_urg, hurg])⟩
       exact ⟨_, (TcpEffect.arrive_open_general_with_effect asRef asMut asRefRuns asMutRuns _ _ _ _ _ _
-        _ _).mpr (.noAck checks rfl rfl rfl), rfl⟩
+        _ _).mpr (.noAck checks rfl rfl (TcpEffect.retry_passive_syn_of_no_syn asRef asMut asRefRuns
+          asMutRuns _ _ _ _ _ (by rw [TcpLayerArrive.has_syn, hsyn])) rfl), rfl⟩
     obtain ⟨c'', hgw_eq, hc_ecn'⟩ := hgw
     refine ⟨c'', ?_, hc_ecn'⟩
     rw [hgw_eq]

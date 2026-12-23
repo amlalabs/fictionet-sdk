@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.assemble_Runs_add
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.OfferedBy
 import Library
 import FictionetLayerTcp.Groups.arrive_Conn_accept_ack
 import FictionetLayerTcp.Groups.arrive_Conn_ingest_sack_blocks_loop
@@ -9,7 +10,7 @@ import FictionetLayerTcp.Groups.arrive_Conn_ingest_sack_blocks_loop
 `arrive.Conn.accept_ack self seg sack sack_len ack` processes an acceptable
 ACK on a connection:
 
-1. Shifts `seg.window` left by `agreed.send_shift` (`offered`) and raises
+1. Reads the window the segment offers (`offered_by`, `offered`) and raises
    `send.max_window` to `max(offered, send.max_window)`.
 2. In `TIME-WAIT`, records `has_rx_ack_window := true` and
    `last_rx_ack_window := seg.window`, clears `recovery_exit`, and returns
@@ -49,7 +50,7 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- Updated `MAX.SND.WND` after shifting the segment's advertised window. -/
+/-- Updated `MAX.SND.WND` with the window the segment offers. -/
 def acceptAckMaxWindow (self : conn.Conn B E) (offered : U64) : U64 :=
   if offered > self.incarnation.send.max_window then offered
   else self.incarnation.send.max_window
@@ -206,8 +207,7 @@ inductive AcceptAckRun (self : conn.Conn B E) (seg : arrive.Seg)
   /-- `TIME-WAIT`: records the advertised window, raises `MAX.SND.WND`, clears
   `recovery_exit`, and proceeds with `Step.Go`. -/
   | time_wait {offered : U64}
-      (shift_ok : core.convert.num.FromU64U16.from seg.window <<<
-        self.incarnation.agreed.send_shift = ok offered)
+      (offered_ok : offeredBy self seg = ok offered)
       (is_time_wait : self.incarnation.state = conn.State.TimeWait) :
       AcceptAckRun self seg sack sackLen ack
         (arrive.Step.Go, acceptAckRxWindow (acceptAckStart self offered) seg.window)
@@ -216,8 +216,7 @@ inductive AcceptAckRun (self : conn.Conn B E) (seg : arrive.Seg)
   | active {offered : U64} {newSack eceBlock : Bool}
       {self1 self2 self3 self4 self5 self6 self7 : conn.Conn B E}
       {out : arrive.Step × conn.Conn B E}
-      (shift_ok : core.convert.num.FromU64U16.from seg.window <<<
-        self.incarnation.agreed.send_shift = ok offered)
+      (offered_ok : offeredBy self seg = ok offered)
       (not_time_wait : self.incarnation.state ≠ conn.State.TimeWait)
       (sack_step : AcceptAckSack iR iM eR eM self sack sackLen ack offered self1 newSack)
       (ece_step : AcceptAckEce iR iM eR eM self1 seg self2 eceBlock)
@@ -352,7 +351,7 @@ private def idleBody (self6 : conn.Conn B E) : Result (conn.Conn B E) := do
 private def body (self : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (sackLen : U8) (ack : U64) : Result (arrive.Step × conn.Conn B E) := do
-  let offered ← core.convert.num.FromU64U16.from seg.window <<< self.incarnation.agreed.send_shift
+  let offered ← arrive.Conn.offered_by iR iM eR eM self seg
   if isTimeWait self.incarnation.state then
     ok (arrive.Step.Go, acceptAckRxWindow (acceptAckStart self offered) seg.window)
   else do
@@ -371,10 +370,10 @@ private theorem accept_ack_body (self : conn.Conn B E) (seg : arrive.Seg)
     arrive.Conn.accept_ack iR iM eR eM self seg sack sackLen ack =
       body iR iM eR eM self seg sack sackLen ack := by
   unfold arrive.Conn.accept_ack body
-  simp only [lift, bind_ok]
+  rw [offered_by_congr iR iM eR eM (self := self)
+    (other := { self with recovery_exit := none }) seg rfl]
   refine congrArg
-    (fun k => Std.bind
-      (core.convert.num.FromU64U16.from seg.window <<< self.incarnation.agreed.send_shift) k)
+    (fun k => Std.bind (arrive.Conn.offered_by iR iM eR eM self seg) k)
     (funext fun offered => ?_)
   rw [maxWindow_eq self offered, bind_ok]
   refine (congrArg (fun m => Std.bind m _)
@@ -755,7 +754,8 @@ theorem accept_ack_to_run {self : conn.Conn B E} {seg : arrive.Seg}
     AcceptAckRun iR iM eR eM self seg sack sackLen ack out := by
   rw [accept_ack_body] at h
   unfold body at h
-  obtain ⟨offered, shift_ok, h⟩ := bind_ok_inv h
+  obtain ⟨offered, offered_ok, h⟩ := bind_ok_inv h
+  rw [offered_by_eq] at offered_ok
   cases htw : isTimeWait self.incarnation.state
   · simp only [htw, Bool.false_eq_true, ↓reduceIte] at h
     have not_tw : self.incarnation.state ≠ conn.State.TimeWait :=
@@ -767,7 +767,7 @@ theorem accept_ack_to_run {self : conn.Conn B E} {seg : arrive.Seg}
     obtain ⟨self5, hwin, h⟩ := bind_ok_inv h
     obtain ⟨self6, hzwp, h⟩ := bind_ok_inv h
     obtain ⟨self7, hidle, hafter⟩ := bind_ok_inv h
-    exact .active shift_ok not_tw
+    exact .active offered_ok not_tw
       ((sackBody_iff iR iM eR eM self sack sackLen ack offered self1 newSack).mp hsack)
       ((eceBody_iff iR iM eR eM self1 seg self2 _).mp ⟨rfl, hece⟩)
       ((ackBody_iff iR iM eR eM self2 seg _ newSack ack self3).mp hack)
@@ -778,7 +778,7 @@ theorem accept_ack_to_run {self : conn.Conn B E} {seg : arrive.Seg}
       hafter
   · simp only [htw, ↓reduceIte] at h
     cases ok_inj h
-    exact .time_wait shift_ok ((isTimeWait_true_iff self.incarnation.state).mp htw)
+    exact .time_wait offered_ok ((isTimeWait_true_iff self.incarnation.state).mp htw)
 
 theorem accept_ack_of_run {self : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
@@ -787,13 +787,14 @@ theorem accept_ack_of_run {self : conn.Conn B E} {seg : arrive.Seg}
     arrive.Conn.accept_ack iR iM eR eM self seg sack sackLen ack = ok res := by
   rw [accept_ack_body]
   unfold body
+  rw [offered_by_eq]
   cases run with
-  | time_wait shift_ok is_time_wait =>
+  | time_wait offered_ok is_time_wait =>
     have htw : isTimeWait self.incarnation.state = true :=
       (isTimeWait_true_iff self.incarnation.state).mpr is_time_wait
-    simp only [shift_ok, bind_ok, htw, ↓reduceIte]
+    simp only [offered_ok, bind_ok, htw, ↓reduceIte]
   | @active offered newSack eceBlock self1 self2 self3 self4 self5 self6 self7 out
-      shift_ok not_time_wait sack_step ece_step ack_step recovery_step window_step
+      offered_ok not_time_wait sack_step ece_step ack_step recovery_step window_step
       zwp_step idle_step after_ok =>
     have htw : isTimeWait self.incarnation.state = false :=
       (isTimeWait_false_iff self.incarnation.state).mpr not_time_wait
@@ -805,7 +806,7 @@ theorem accept_ack_of_run {self : conn.Conn B E} {seg : arrive.Seg}
     have hwin := (windowBody_iff iR iM eR eM self2 self4 seg ack offered self5).mpr window_step
     have hzwp := (zwpBody_iff iR iM eR eM self4 self5 self6).mpr zwp_step
     have hidle := (idleBody_iff iR iM eR eM self6 self7).mpr idle_step
-    simp only [shift_ok, bind_ok, htw, Bool.false_eq_true, ↓reduceIte, hsack, uncurry_apply_pair]
+    simp only [offered_ok, bind_ok, htw, Bool.false_eq_true, ↓reduceIte, hsack, uncurry_apply_pair]
     rw [← hece_flag]
     simp only [hece, bind_ok, hack, hrec, hwin, hzwp, hidle, after_ok]
 

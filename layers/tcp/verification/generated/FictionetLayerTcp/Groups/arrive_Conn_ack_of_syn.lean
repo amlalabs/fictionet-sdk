@@ -31,7 +31,7 @@ def arrive.Conn.ack_of_syn
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (seg_seq : Std.U32) (window : Std.U16)
+  assemble.Run)) (self : conn.Conn B E) (seg_seq : Std.U32) (offered : Std.U64)
   (ack : Std.U64) :
   Result (conn.Conn B E)
   := do
@@ -63,12 +63,10 @@ def arrive.Conn.ack_of_syn
         else ok conn.State.FinWait1
       ok (s3, { self.incarnation.send with fin := f }, true)
     else ok (s, self.incarnation.send, self.changed)
-  let i ← lift (UScalar.cast .U64 window)
-  let i1 ← i <<< self.incarnation.agreed.send_shift
-  let i2 ← if i1 > s2.max_window
-             then ok i1
-             else ok s2.max_window
-  let i3 ← seq.lift_seq self.incarnation.recv.next seg_seq
+  let i ← if offered > s2.max_window
+            then ok offered
+            else ok s2.max_window
+  let i1 ← seq.lift_seq self.incarnation.recv.next seg_seq
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
@@ -81,7 +79,10 @@ def arrive.Conn.ack_of_syn
               with
               state := s1,
               send :=
-                { s2 with window := i1, wl1 := i3, wl2 := ack, max_window := i2
+                {
+                  s2
+                    with
+                    window := offered, wl1 := i1, wl2 := ack, max_window := i
                 }
           },
         changed := b1

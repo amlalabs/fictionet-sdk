@@ -16,11 +16,10 @@ namespace Uniq
 /-! ## Predicates and `ProtoRel` -/
 
 /-- When `crossingSyns p = false`, all of our SYNs agree on whether they carry
-Window Scale and all of the peer's SYNs agree on whether they carry Window Scale. -/
+Window Scale. -/
 def SynsWsConsistent (p : List Event) : Prop :=
   crossingSyns p = false →
-    (∀ s1 ∈ ourSyns p, ∀ s2 ∈ ourSyns p, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ peerSyns p, ∀ s2 ∈ peerSyns p, s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+    ∀ s1 ∈ ourSyns p, ∀ s2 ∈ ourSyns p, s1.wsValues.isEmpty = s2.wsValues.isEmpty
 
 /-- Every reopened incarnation in `cs` carries a clean initial SYN (`queued = []`,
 `fin = false`). -/

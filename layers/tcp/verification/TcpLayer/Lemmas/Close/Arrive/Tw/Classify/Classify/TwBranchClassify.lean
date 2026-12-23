@@ -497,7 +497,8 @@ theorem tw_branch_classify
     dsimp only; split_ifs
     · rfl
     · cases (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act).d.rstEcho <;> rfl
-  have hecn_ece0 : eceOn inc.proto = true → row.ecn.ece_owed = true := ((hrmi.ecn_sync h4t).2.2.2.1).mp
+  have hecn_ece0 : row.agreed.ecn = conn.Ecn.On → eceOn inc.proto = true →
+      row.ecn.ece_owed = true := fun on => ((hrmi.ecn_sync h4t).2.2.2.1 (.inl on)).mp
   have hseg_isSyn_f : ((seg.flags &&& arrive.SYN) != 0#u8) = false → segSpec.isSyn = false := by
     intro h; unfold Segment.isSyn; rw [hfl_syn, h]
   have hseg_isInitSyn_f : ((seg.flags &&& arrive.SYN) != 0#u8) = false → segSpec.isInitialSyn = false := by
@@ -519,15 +520,15 @@ theorem tw_branch_classify
     have hbf : (act == .process) = false := beq_eq_false_iff_ne.mpr hnp
     rw [hst.2.2.2.2]; dsimp only [twMkRx]; simp only [hbf, Bool.false_and, Bool.false_eq_true, ↓reduceIte]; exact hsnd_mw
   have hece_non_proc : ∀ act, act ≠ .process →
-      (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = false →
+      (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = false → row.agreed.ecn = conn.Ecn.On → 
       eceOn (inc.proto ++ [.received (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act)]) = true →
       row.ecn.ece_owed = true := by
-    intro act hnp hce_f hece
+    intro act hnp hce_f on hece
     rw [eceOn_snoc_received, hce_f] at hece
     have hbf : (act == .process) = false := beq_eq_false_iff_ne.mpr hnp
     dsimp only [twMkRx] at hece
     simp only [hbf, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hece
-    exact hecn_ece0 hece
+    exact hecn_ece0 on hece
   have hfinish_stay : ∀ act,
       (act = .dropSilent ∨ act = .replyAck ∨ act = .process) →
       (segSpec.isSyn = false ∨ act ≠ .process) →
@@ -768,7 +769,8 @@ theorem tw_branch_classify
       simp only [twMkRx, Rx.seg, dgArrival, hph_sync, hrst_s, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, reduceCtorEq, false_and, ↓reduceIte, twVerd, twVerdW, hpaws_f]
       refine Or.inr ?_
-      cases hinw : twInWin row segSpec
+      simp only [twMkRx, dgArrival, twVerd, twVerdW, hpaws_f, Bool.false_eq_true, ↓reduceIte] at hsync
+      cases hinw : twInWin row segSpec <;> rw [hinw] at hsync
       · obtain ⟨hw0, hsy0, hsq, hurg_of⟩ := hzw_spec hinw
         simp only [hinw, Bool.false_eq_true, reduceCtorEq, ↓reduceIte, false_and, and_false]
         split

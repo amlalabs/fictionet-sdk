@@ -114,7 +114,7 @@ theorem seat_ack_recvOk
       (TcpLayerPacedLog.throttled_process env.invalid_ack_sync (by rw [← hxt]; exact clock) hxt
         config.receive_bytes key)
       (TcpLayerTopHandshakeSynRecvClassifyRfc.sr_ack config.receive_bytes key a _ y .process env.phase
-        hrst hsyn hack hproc)
+        hrst (.inl hsyn) hack hproc)
     rcases hgv with hv | ⟨-, hw, hz⟩
     · exact Or.inr (Or.inl (rxInWin_of_accept hv))
     · refine Or.inr (Or.inr ⟨hw, hsyn, ?_⟩)
@@ -126,7 +126,7 @@ theorem seat_ack_recvOk
     have h := (TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_recv_fields (l' := []) (nm' := nm)
       st0 wf (TcpLayerCookieFinal.seated_butKarn run op localPort)
       (by rw [op.proto]; exact TcpLayerCookieTrace.phase_rs a sh)
-      recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hack hgv recv.hrfin
+      recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack hgv recv.hrfin
       recv.hnoKept ack.fit hgo ack.run (x := y) (m := si.ip) (es := []) rfl ack.data rfl
       ack.verdict ack.rcvNxt ack.rcvWnd ack.queued (fun _ h => by cases h)
       (by rw [op.proto]; exact TcpLayerCookieTrace.established_rsy a sh op.ackTaken)).1

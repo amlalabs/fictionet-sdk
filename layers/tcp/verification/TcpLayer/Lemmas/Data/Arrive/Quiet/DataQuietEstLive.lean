@@ -606,8 +606,10 @@ theorem dataQuiet_open_step
       obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (hts.1 hnss)
       have h6 := hts.2.2.2.2.2.2 tc0 htc0
       exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
-    have hece' : eceOn (inc.proto ++ [.received xN]) = true ↔
-        (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).ecn.ece_owed = true := by
+    have hece' : row0.agreed.ecn = .On ∨ row0.state = .SynSent →
+        (eceOn (inc.proto ++ [.received xN]) = true ↔
+          (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).ecn.ece_owed = true) := by
+      intro on
       show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
       rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
       simp only [xN, TcpLayerTopDataGeneralRx.openRxWithThrottle, TcpLayerTopDataGeneralRx.openRx]
@@ -618,7 +620,7 @@ theorem dataQuiet_open_step
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
         rw [hece2, Bool.or_false]
-        exact (hmatch.ecn_sync h4t0).2.2.2.1
+        exact (hmatch.ecn_sync h4t0).2.2.2.1 on
     have hrep_owed : ((TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).reports.pending ||
         (row.reports.pending || base.reports_owed)) = base.reports_owed := by
       show (row.reports.pending || (row.reports.pending || base.reports_owed)) = base.reports_owed

@@ -1,4 +1,6 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.Entered
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.Observers
 import TcpLayer.Lemmas.Frame.ButKarn
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -81,7 +83,8 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   isn : c'.incarnation.isn = c.incarnation.isn
   now : c'.now = c.now
   ends : c'.ends = c.ends
-  agreed : c'.agreed = c.agreed
+  /-- An old SYN,ACK without the ECN setup pair turns ECN off. -/
+  settled : c'.agreed = TcpLayerOldSyn.agreedAfter sg c.agreed
   nagle : c'.nagle = c.nagle
   idle : c'.idle = c.idle
   opened : c'.opened = c.opened
@@ -111,6 +114,12 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   /-- A peer FIN taken in FIN-WAIT-1 empties the held runs on entering CLOSING
   (`arrive_text_open_frame`). -/
   closing_early : c'.state = .Closing → c'.early.len = 0#usize
+
+/-- Of the agreement only the ECN setting may change. -/
+theorem SynRecvGoKeep.agreed {c c' : conn.Conn B E} {sg : arrive.Seg} {b : Bool}
+    (k : SynRecvGoKeep c c' sg b) : c'.agreed = { c.agreed with ecn := c'.agreed.ecn } := by
+  rw [k.settled]
+  exact TcpLayerOldSyn.agreedAfter_ecn sg c.agreed
 
 /-- The states the processed SYN-RECEIVED row can be in, with or without <FIN>:
 ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 (`SynRecvGoKeep.state`), or, after a taken
@@ -145,7 +154,7 @@ theorem synRecv_go_established {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hph : phase inc.agreed inc.proto = .synReceived)
-    (hui : c.send.una = c.send.iss) (hsynx : x.seg.header.flags.syn = false)
+    (hui : c.send.una = c.send.iss)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsnd' : Fld.snd_sync.holds deviceMtu lwB lwE l nm c' (procInc inc (Entry.received x m :: es))) :
     established inc.agreed (inc.proto ++ [.received x]) = true := by
@@ -159,9 +168,9 @@ theorem synRecv_go_established {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     have h := (hsnd' hft' (Nat.lt_of_lt_of_le hacked.1 hacked.2)).2.2.2.1
     rw [proto_procInc, TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _ hws] at h
     exact h.trans (decide_eq_true hacked.1)
+  have known := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph
   unfold established
-  rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsynx).1,
-    TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph, hsa']
+  rw [TcpLayerOldSyn.peerSyn_snoc known, known, hsa']
   rfl
 
 #print axioms synRecv_go_established

@@ -42,7 +42,6 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Host
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
-import TcpLayer.Lemmas.Handshake.SynRecv.SynCheck
 import TcpLayer.Lemmas.Row.PeerFinSynAcked
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -158,7 +157,8 @@ def GoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) 
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -178,8 +178,8 @@ def GoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) 
       ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed })
       cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
-      (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .process ceHon q samp) segIn.ip rest inc' urg →
+      (TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes
+        (arrOf srcA dstA segIn seg).arrival ceHon q samp) segIn.ip rest inc' urg →
     RowRecords deviceMtu (runsLaw laws) c' inc'
 
 /-! ## The processed ACK -/
@@ -252,7 +252,8 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -282,21 +283,6 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     exact absurd (TcpLayerTopHandshakeSynRecvProcGo.accept_ack_synAcked_go (mem := mem)
       { row with now := eff } hsr timedSlot sg sack sack_len w mw wl1 ack cm h2 h3 h9 h10) hgoS
   obtain rfl := hg hgoS
-  -- A processed segment carries no SYN (RFC 5961 section 4: `.process` is never a SYN's).
-  have hsyn : seg.header.flags.syn = false := by
-    cases hs : seg.header.flags.syn with
-    | false => rfl
-    | true =>
-      have hph : phase inc.agreed inc.proto = .synReceived := by
-        rw [hm.phase_eq]; simp [rowPhase, hsr]
-      have htw : timeWait inc.agreed inc.proto = false := by
-        rw [(hm.state_sync hft).1]; simp [hsr]
-      exact False.elim
-        ((TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process
-          (tcpLocalConfigOf config.receive_bytes deviceMtu key) rfl inc.agreed inc.proto
-          (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-            .process false [] none)
-          hph htw (hact false [] none) hs hflags.1) rfl)
   obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm
     hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hceOn hgen hverd
     hflags hact ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl
@@ -313,6 +299,9 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       htrL.events_ok hm1 hsr env.phase
   have hnoKept : ¬ TcpLayerArrive.KeptFin ({ row with now := eff } : conn.Conn Bf Rn) :=
     TcpLayerTopRowReads.noKeptFin_of_far ((readsR.syn_recv_fresh hsr).early_far)
+  have past : TcpLayerOldSyn.PastSyn ({ row with now := eff } : conn.Conn Bf Rn) sg seg :=
+    TcpLayerOldSyn.pastSyn_of_process config.receive_bytes key hm1 env hrfin hseg hflags.1
+      (hact false [] none)
   have hgv : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict ({ row with now := eff } : conn.Conn Bf Rn)
       seg := by
     cases hv : rxVerd ({ row with now := eff } : conn.Conn Bf Rn) seg with
@@ -320,8 +309,8 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     | outsideWindow =>
       exact Or.inr ⟨hv, TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk
         config.receive_bytes key (Or.inr env.phase) env.time_wait eff.val segIn.bytes
-        (arrOf srcA dstA segIn seg).arrival false [] none (hact false [] none) hv hflags.1 hsyn
-        hflags.2⟩
+        (arrOf srcA dstA segIn seg).arrival false [] none (hact false [] none) hv hflags.1
+        (past.no_syn (rxInWin_of_outside hv)) hflags.2⟩
     | rejectSendAck => exact absurd hv hverd.1
     | dropMissingTs => exact absurd hv hverd.2
   obtain ⟨c2a, hgoA, -⟩ :=
@@ -340,7 +329,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
     env.recv_win hwfR.early_runs hroomR
     (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))
-    hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen
+    hseg hflags.1 past hflags.2 (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen
   have notWaiting : c'.state ≠ .FinWait2 := by
     intro waiting
     obtain ⟨_, sent⟩ := kept.fw2_sent waiting
@@ -366,7 +355,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
         env.recv_win hwfR.early_runs hroomR
         (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))
-        hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
+        hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
     have same := TcpLayerTopHandshakeSynRecvGoFlight.acknowledge_idle
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row.flight ackF idle
@@ -388,7 +377,9 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
       hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
-    TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
+    TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out (b := .Upward (.Transport proto dg))
+      (x := TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes
+        (arrOf srcA dstA segIn seg).arrival ceHon q samp) (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
       (handoffIssued := Or.inr fun _ =>
         TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack hRows hslot hsr hm h2 h3)
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout

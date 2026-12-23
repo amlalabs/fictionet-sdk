@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.SynAckEcn
 import Library
 
 /-! # `Conn::crossing_syn_ack`, the one place proofs read it
@@ -68,11 +70,17 @@ theorem crossing_syn_ack_effect (self : conn.Conn B E) (seg : arrive.Seg) (out :
     case Arrived =>
       simp only [hc, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
       obtain ⟨syn, synFlag, h⟩ := Library.bind_ok_inv h
-      obtain ⟨ece, eceFlag, h⟩ := Library.bind_ok_inv h
-      obtain ⟨cwr, cwrFlag, h⟩ := Library.bind_ok_inv h
-      refine .settled hc synFlag eceFlag cwrFlag ?_
-      unfold crossingSettled crossingEcnOff
-      split at h <;> simp_all only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
+      cases syn with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at h
+        exact .settled hc synFlag (TcpLayerHas.has_eq _ _) (TcpLayerHas.has_eq _ _) h
+      | true =>
+        simp only [↓reduceIte] at h
+        obtain ⟨mid, turned, h⟩ := Library.bind_ok_inv h
+        obtain ⟨ece, cwr, eceFlag, cwrFlag, rfl⟩ :=
+          (syn_ack_ecn_effect iR iM eR eM _ seg mid).mp turned
+        refine .settled hc synFlag eceFlag cwrFlag ?_
+        cases ece <;> cases cwr <;> exact h
     all_goals
       simp only [hc, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
       cases Library.ok_inj h
@@ -86,10 +94,29 @@ theorem crossing_syn_ack_effect (self : conn.Conn B E) (seg : arrive.Seg) (out :
       case Arrived => exact absurd hc notArrived
       all_goals simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
         crossingKept, hc]
-    | settled arrived synFlag eceFlag cwrFlag refresh =>
-      simp only [arrived, synFlag, eceFlag, cwrFlag, bind_ok, uncurry_apply_pair, ↓reduceIte]
-      rw [← refresh]
-      unfold crossingSettled crossingEcnOff
-      split <;> simp_all only [bind_ok, uncurry_apply_pair]
+    | @settled syn ece cwr _ arrived synFlag eceFlag cwrFlag refresh =>
+      simp only [arrived, synFlag, bind_ok, uncurry_apply_pair, ↓reduceIte]
+      cases syn with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+        exact refresh
+      | true =>
+        have turned := (syn_ack_ecn_effect iR iM eR eM
+          { self with incarnation := { self.incarnation with
+              send_cold := { self.incarnation.send_cold with crossing := conn.Crossing.Settled } } }
+          seg _).mpr ⟨ece, cwr, eceFlag, cwrFlag, rfl⟩
+        simp only [↓reduceIte, turned, bind_ok]
+        cases ece <;> cases cwr <;> exact refresh
+
+/-- A run on an arrived crossing. -/
+theorem crossing_syn_ack_settled {self : conn.Conn B E} {seg : arrive.Seg} {out : conn.Conn B E}
+    (arrived : self.incarnation.send_cold.crossing = conn.Crossing.Arrived)
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM self seg = ok out) :
+    ∃ syn ece cwr, arrive.has seg.flags arrive.SYN = ok syn ∧
+      arrive.has seg.flags arrive.ECE = ok ece ∧ arrive.has seg.flags arrive.CWR = ok cwr ∧
+      conn.Conn.refresh_cold_mask iR iM eR eM (crossingSettled self syn ece cwr) = ok out := by
+  cases (crossing_syn_ack_effect iR iM eR eM self seg out).mp h with
+  | kept notArrived => exact absurd arrived notArrived
+  | settled _ synFlag eceFlag cwrFlag refresh => exact ⟨_, _, _, synFlag, eceFlag, cwrFlag, refresh⟩
 
 end TcpEffect

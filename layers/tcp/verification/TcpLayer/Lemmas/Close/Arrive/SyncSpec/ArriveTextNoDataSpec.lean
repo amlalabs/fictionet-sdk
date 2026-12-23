@@ -96,7 +96,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
         (bad → step = arrive.Step.Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
         (¬ bad → step = arrive.Step.Go ∧
           ∃ maxw' : U64,
-            maxw'.val = max (seg.window.val * 2 ^ c.incarnation.agreed.send_shift.val) c.incarnation.send.max_window.val ∧
+            maxw'.val = max (TcpEffect.offeredWindow c.incarnation.agreed.send_shift seg) c.incarnation.send.max_window.val ∧
             (¬ (c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val) →
               c' = { c with
                 incarnation.has_rx_ack_window := true,
@@ -105,7 +105,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
             (c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val →
               ∃ (wnd pos : U64) (cm : U8),
                 seq.lift_seq c.incarnation.recv.next seg.seq = ok pos ∧
-                wnd.val = seg.window.val * 2 ^ c.incarnation.agreed.send_shift.val ∧
+                wnd.val = TcpEffect.offeredWindow c.incarnation.agreed.send_shift seg ∧
                 c' = { c with
                   incarnation.has_rx_ack_window := true,
                   incarnation.last_rx_ack_window := seg.window,
@@ -120,7 +120,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
     have hgoodp : ¬ ¬ TcpEffect.AckInside c ack := hbad
     have hns : c.incarnation.state ≠ conn.State.SynReceived := by rw [hstate]; intro h; cases h
     obtain ⟨offered, hoff, hoff_val⟩ :=
-      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.incarnation.agreed.send_shift hsh
+      TcpEffect.offered_by_val iR iM eR eM c seg hsh
     obtain ⟨hnt_run, ht_run⟩ :=
       TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec iR iM eR eM c seg sack sack_len
         ack hack hin hns

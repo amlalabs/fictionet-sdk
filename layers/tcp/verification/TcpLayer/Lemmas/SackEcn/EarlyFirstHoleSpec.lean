@@ -12,6 +12,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.CrossingSynAck
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Arrive.NoteTimestamp
@@ -510,23 +511,16 @@ theorem crossing_syn_ack_ecn
     (hno_syn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c') :
     c'.incarnation.ecn = c.incarnation.ecn := by
-  unfold arrive.Conn.crossing_syn_ack at h
-  cases hc : c.incarnation.send_cold.crossing <;>
-    simp only [hc, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
-  · rw [← ok_inj h]
-  · rw [← ok_inj h]
-  · have hsyn : arrive.has sg.flags arrive.SYN = ok false := by
-      rw [TcpLayerHas.has_eq]
-      have hb : (sg.flags &&& arrive.SYN != 0#u8) = sg.flags.val.testBit 1 :=
-        u8_and_bit_ne_zero sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq])
-      have hbit : sg.flags.val.testBit 1 = false := hno_syn
-      rw [hb, hbit]
-    rw [hsyn, bind_ok] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h
-    obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ c' h
-    rw [hm]
+  cases (TcpEffect.crossing_syn_ack_effect iR iM eR eM c sg c').mp h with
+  | kept _ => rfl
+  | settled _ synFlag _ _ refresh =>
+    have hb : (sg.flags &&& arrive.SYN != 0#u8) = sg.flags.val.testBit 1 :=
+      u8_and_bit_ne_zero sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq])
+    have hbit : sg.flags.val.testBit 1 = false := hno_syn
+    rw [TcpLayerHas.has_eq, hb, hbit] at synFlag
+    cases ok_inj synFlag
+    obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ c' refresh
+    rw [hm]; rfl
 
 /-- Without the `Arrived` mark, taking a crossed SYN,ACK's options changes
 nothing. -/
@@ -534,13 +528,8 @@ theorem crossing_syn_ack_unmarked
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (sg : arrive.Seg)
     (unmarked : c.incarnation.send_cold.crossing ≠ .Arrived) :
-    arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c := by
-  unfold arrive.Conn.crossing_syn_ack
-  cases hc : c.incarnation.send_cold.crossing
-  case Arrived => exact absurd hc unmarked
-  all_goals
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    rw [← hc]
+    arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c :=
+  (TcpEffect.crossing_syn_ack_effect iR iM eR eM c sg c).mpr (.kept unmarked)
 
 /-- An awaited crossing has its crossing `Awaited`. -/
 theorem crossing_awaited_true

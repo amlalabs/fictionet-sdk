@@ -235,6 +235,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl hinv_at)
   case hece =>
+    intro on
     show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
     rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
     simp only [openRxWithThrottle, openRx]
@@ -242,7 +243,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have hbeq : (act == .process) = false := by simpa using hne
     simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
     rw [hece', Bool.or_false]
-    exact (hm.ecn_sync hft).2.2.2.1
+    exact (hm.ecn_sync hft).2.2.2.1 on
   obtain ⟨hR1, hAt, hOT⟩ := H
   exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
@@ -618,14 +619,16 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (hsome (by rw [hsr]; intro h0; cases h0))
     obtain ⟨-, -, -, -, a5, a6⟩ := hall tc0 htc0
     exact ⟨a1, a2, a3, a4, a5, a6⟩
-  have hece : eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true := by
+  have hece : row.agreed.ecn = .On ∨ row.state = .SynSent →
+      (eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true) := by
+    intro on
     have h0 : eceOn (inc.proto ++ [.received x]) = eceOn inc.proto := by
       rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
       have hce0 : x.d.ceHonored = false := rfl
       have hpr : (x.d.action == RxAction.process) = false := rfl
       simp only [hce0, hpr, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
     rw [h0]
-    exact (hm.ecn_sync hft).2.2.2.1
+    exact (hm.ecn_sync hft).2.2.2.1 on
   -- The reset's TSval: the row's timestamp clock with Timestamps in use, else 0.
   have htsv := resetTsval_ok (c := c1') (t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetR hfits.1 hfits.2.1 rfl rfl rfl

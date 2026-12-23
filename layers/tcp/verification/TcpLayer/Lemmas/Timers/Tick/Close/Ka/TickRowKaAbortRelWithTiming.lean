@@ -760,8 +760,7 @@ theorem tick_row_ka_abort_rel_with_timing
       proj (entries (startPrefix inc'.agreed inc'.log)) = [] :=
     fun h0 => by rw [hfresh'] at h0; cases h0
   have hasw : crossingSyns inc'.proto = false →
-      (∀ s1 ∈ ourSyns inc'.proto, ∀ s2 ∈ ourSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ peerSyns inc'.proto, ∀ s2 ∈ peerSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
+      ∀ s1 ∈ ourSyns inc'.proto, ∀ s2 ∈ ourSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
     intro hc
     have hos : ourSyns inc'.proto = ourSyns inc.proto := by
       rw [hproto', show inc.proto ++ [.sent tx, .closed now.val .abort] = (inc.proto ++ [.sent tx]) ++ [.closed now.val .abort] by simp,
@@ -772,14 +771,9 @@ theorem tick_row_ka_abort_rel_with_timing
       simp [List.filter_append, List.map_append, his]
     have hrxs' : rxs inc'.proto = rxs inc.proto := by
       rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?]
-    have hps : peerSyns inc'.proto = peerSyns inc.proto := by
-      rw [hproto', show inc.proto ++ [.sent tx, .closed now.val .abort] =
-        (inc.proto ++ [.sent tx]) ++ [.closed now.val .abort] by simp,
-        TcpLayerTopTimersTickCloseInc.peerSyns_snoc_closed]
-      exact TcpLayerTopCloseAbort.peerSyns_snoc_nonrx _ _ (fun _ impossible => by cases impossible)
     have hcr : crossingSyns inc'.proto = crossingSyns inc.proto := by
       unfold crossingSyns; rw [hos, hrxs']
-    rw [hcr] at hc; rw [hos, hps]
+    rw [hcr] at hc; rw [hos]
     exact hRows.all_syns_ws nm hnm inc hmem hc
   have hwire : NoWireClose (toHostLog es) := by
     rw [hes_host]

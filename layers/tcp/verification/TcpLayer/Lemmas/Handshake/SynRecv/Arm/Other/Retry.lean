@@ -209,12 +209,13 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩)
     (by
       -- ECN-Echo: the retry honors no CE mark.
+      intro on
       show eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true
       have notHonored : x.d.ceHonored = false := rfl
       have notProcessed : (x.d.action == RxAction.process) = false := rfl
       rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open, notHonored, notProcessed]
       simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_false]
-      exact (hm.ecn_sync hft).2.2.2.1)
+      exact (hm.ecn_sync hft).2.2.2.1 on)
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl (fun rb' key' => by
         rw [eligible rb' key', unpaced]; rfl))

@@ -22,10 +22,9 @@ proves that:
 2. **`rcvShiftNow` / `sentAcks` / `receiveState` / `needsAck` / `acksRx` agreement:**
    * `sndState`'s `(iss, una, nxt, synAcked)` — hence `established` and `phase` —
      are independent of `a : Agreed` and invariant across `ProtoRel`.
-   * Under `SynsWsConsistent c₁.proto` (`crossingSyns = false →` all `ourSyns` and
-     all `peerSyns` agree on `wsValues.isEmpty`), `AgreedOk` at prefix `c₁.proto`
-     uniquely fixes `rcvShiftNow a₁ q = rcvShiftNow a₂ q'` for every prefix `q` of
-     `c₁.proto`.
+   * Under `SynsWsConsistent c₁.proto` (`crossingSyns = false →` all `ourSyns` agree
+     on `wsValues.isEmpty`), `AgreedOk` at the prefixes of `c₁.proto` fixes
+     `rcvShiftNow a₁ q = rcvShiftNow a₂ q'` for every prefix `q` of `c₁.proto`.
    * Under `AllReopenClean (cs₁ nm)` (reopened carried SYN has `y.d.queued = []`
      and `y.seg.header.flags.fin = false`), `needsAck` and `acksRx` agree identically
      between `c₁` and `c₂` at every arrival in `c₁.proto`.

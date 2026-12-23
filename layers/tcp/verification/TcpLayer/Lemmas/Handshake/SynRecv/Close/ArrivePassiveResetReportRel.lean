@@ -210,7 +210,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
       cases start
     · change Uniq.SynsWsConsistent next.proto
       rw [nextProto]
-      simp [Uniq.SynsWsConsistent, ourSyns, peerSyns, txs, rxs, withPrefix, withPrefixAux]
+      simp [Uniq.SynsWsConsistent, ourSyns, txs]
   have latest : form.latest (l ++ es) = x.t := by
     rw [Machines.Calls.latest_append, ← rel.clock_inv.clock_eq]
     change max s.clock.val (max x.t (max x.t 0)) = x.t

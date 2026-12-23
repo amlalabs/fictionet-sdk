@@ -465,6 +465,7 @@ theorem crossing_row_reads_unsent {B E : Type}
     (noSyns : ourSyns inc.proto = [])
     (phaseStart : phase inc.agreed (proj (entries inc.log)) = .start)
     (noFin : ourFinSeq inc.proto = none)
+    (noEct : ectEver inc.proto = false)
     (oldClock : row.now.val ≤ clock.val)
     (processed : x.d.action = .process)
     (settled : after.send_cold.crossing = .Settled)
@@ -645,7 +646,10 @@ theorem crossing_row_reads_unsent {B E : Type}
   case awaited_open =>
     exact TcpLayerTopRowReads.awaitedOpen_of_not_awaited notAwaited
   case awaited_quiet =>
-    exact TcpLayerTopRowReads.awaitedQuiet_of_not_awaited notAwaited
+    exact TcpLayerTopRowReads.awaitedQuiet_of_not_awaited notAwaited (by
+      rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto,
+        TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received]
+      exact noEct)
   case syn_unseen =>
     exact fun _ =>
       TcpLayerTopRowSynUnacked.unseen_of_step

@@ -300,8 +300,11 @@ theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatche
   · change k.sc = .On at hon
     obtain ⟨hsc, hss, -⟩ := F.ws_keep
     rw [hsc] at hon
-    obtain ⟨ps, hps, sc, hsc', hv⟩ := oldShift hon
-    refine ⟨ps, List.mem_append_left _ hps, sc, hsc', ?_⟩
+    obtain ⟨ps, hps, first, sc, hsc', hv⟩ := oldShift hon
+    obtain ⟨initial, hinitial⟩ := peerSyns_find_initial_of_crossingSynAck L.cross
+    refine ⟨ps, List.mem_append_left _ hps, fun s hs => ?_, sc, hsc', ?_⟩
+    · rw [List.find?_append, hinitial] at hs
+      exact (first initial hinitial).trans (Option.some.inj hs)
     show k.ss.val = _
     rw [hss]; exact hv
   · change k.st = .On at hst
@@ -558,12 +561,13 @@ theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc device
       (ecnMayMark (inc.proto ++ [.received x]) = true → k.ecn = .On) ∧
       (ecnRequired (inc.proto ++ [.received x]) = true →
         (peerSyn (inc.proto ++ [.received x])).isSome = true → k.ecn = .On) ∧
-      (eceOn inc.proto = true ↔ k.ece = true) := by
+      (k.ecn = .On → (eceOn inc.proto = true ↔ k.ece = true)) := by
     cases hn : x.seg.isNonEcnSetup
     · obtain ⟨hk1, hk2⟩ := F.ecn_keep hn
       rw [hk1, hk2]
       exact ⟨e1, fun h => e2 (hmay h),
-        fun h g => e3 (hreq h) (by rw [peerSyn_snoc_nonProcess _ _ L.ne] at g; exact g), e4⟩
+        fun h g => e3 (hreq h) (by rw [peerSyn_snoc_nonProcess _ _ L.ne] at g; exact g),
+        fun on => e4 (.inl on)⟩
     · obtain ⟨hk1, hk2⟩ := F.ecn_off hn
       have hmayF : ecnMayMark (inc.proto ++ [.received x]) = false := by
         unfold ecnMayMark
@@ -575,12 +579,10 @@ theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc device
         simp [List.any_append, hn]
       rw [hk1, hk2]
       refine ⟨fun h => absurd h (by rw [hquiet.2]; simp), fun h => absurd h (by rw [hmayF]; simp),
-        fun h => absurd h (by rw [hreqF]; simp), ⟨fun h => ?_, fun h => absurd h (by simp)⟩⟩
-      have h' := e4.mp h
-      rw [hquiet.1] at h'
-      exact h'
+        fun h => absurd h (by rw [hreqF]; simp), fun on => nomatch on⟩
   rw [hect, hece, hcwr, hred]
-  refine ⟨h1to4.1, h1to4.2.1, h1to4.2.2.1, h1to4.2.2.2, e5, e6, e7, ?_,
+  refine ⟨h1to4.1, h1to4.2.1, h1to4.2.2.1,
+    fun g => h1to4.2.2.2 (g.resolve_right fun ss => nomatch F.state.symm.trans ss), e5, e6, e7, ?_,
     reductionWindow_keep reduction offset sent acked rfl rfl rfl rfl (fun g => by
       -- ECN on after the SYN,ACK was on before it (a non-ECN-setup one turns it off)
       rcases g with he | hs

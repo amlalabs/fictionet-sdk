@@ -513,7 +513,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
             decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
             hlis hacc hon
           rw [hsh] at hws_oc
-          refine ⟨seg, List.mem_singleton_self _, sh.val, hws_oc, ?_⟩
+          refine ⟨seg, List.mem_singleton_self _,
+            fun s h => (List.mem_singleton.mp (List.mem_of_find?_eq_some h)).symm, sh.val, hws_oc, ?_⟩
           rw [hval]; rfl
         · obtain ⟨v, e_ts, hsg_st, -, -⟩ := h2_stamps hst_on
           rw [hsg_stamps] at hsg_st

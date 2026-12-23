@@ -140,8 +140,10 @@ def tsInitFrom (x : Rx) : Option TsConn :=
   regular window verdict is used without rejecting an older timestamp;
   the §4.3 echo update still requires an eligible, nondecreasing TSval.
   Per RFC 5961 §§4.2, 5.2 and RFC 9293 §3.10.7.4 fifth check, segments that
-  are dropped or challenged before processing (`x.d.action != .process`,
-  SYN, or missing ACK) do not update `TS.Recent` or `lastRecordMs`.
+  are dropped or challenged before processing (`x.d.action != .process`
+  or missing ACK) do not update `TS.Recent` or `lastRecordMs`. A processed
+  segment whose old SYN was trimmed off (§3.10.7.4) does, like any other:
+  §4.3 (2) asks only for its TSval and SEG.SEQ.
   The time of the last recording is retained for the 24-day rule.
 * Otherwise (TSopt not negotiated, so TSopts are ignored, §3.2): the
   acceptability verdict; a handshake SYN may still initialize TS.Recent. -/
@@ -163,7 +165,7 @@ def rxEffect (a : Agreed) (c : Option TsConn) (p : List Event) (x : Rx) :
         let st1 := if x.d.invalidate then { c.st with tsRecentValid := false } else c.st
         let pr := paws st1 x.seg x.d.tsVal x.d.inWindow
         let record :=
-          x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack &&
+          x.d.action == .process && x.seg.header.flags.ack &&
           pawsRecords st1 x.seg x.d.tsVal x.d.inWindow
         ((if a.pawsEnabled then pr.1 else byWindow),
          some { st := if record then pr.2 else st1,

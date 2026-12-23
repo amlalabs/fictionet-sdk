@@ -11,10 +11,9 @@ becomes `openInc` (`TcpLayerCookieShape`), whose protocol log is
 `[r, s, y]` (the reactions `cookieEs` project to no protocol event).
 
 * `openInc_proto_cookie`: that protocol log;
-* `ourSyns_rsy`, `peerSyns_rsy`: one SYN of ours (`s`), one of the peer's
-  (`r`): `y` carries no SYN;
-* `openInc_syns_ws`: the `all_syns_ws` clause of `RowsInv` for the opened
-  log (every two SYNs of a side agree on Window Scale, as there is one).
+* `ourSyns_rsy`: one SYN of ours (`s`);
+* `syns_ws_rsy`: the `all_syns_ws` clause of `RowsInv` for the opened
+  log (every two SYNs of ours agree on Window Scale, as there is one).
 -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
@@ -46,24 +45,14 @@ theorem ourSyns_rsy (sh : Shape r s y) :
   have htxs : txs [Event.received r, .sent s, .received y] = [s] := rfl
   simp [ourSyns, htxs, Segment.isSyn, sh.s_flags, Cookie.synAckOnly]
 
-theorem peerSyns_rsy (sh : Shape r s y) :
-    peerSyns [Event.received r, .sent s, .received y] = [r.seg] := by
-  have hrxs : rxs [Event.received r, .sent s, .received y] = [r, y] := rfl
-  simp [peerSyns, hrxs, withPrefix_rsy, r_isInitialSyn sh, sh.r_taken, Segment.isSynAck,
-    sh.r_flags, Cookie.synOnly, sh.y_syn]
-
 /-- The `all_syns_ws` clause of `RowsInv` for the log `[r, s, y]`. -/
 theorem syns_ws_rsy (sh : Shape r s y) :
-    (∀ s1 ∈ ourSyns [Event.received r, .sent s, .received y],
+    ∀ s1 ∈ ourSyns [Event.received r, .sent s, .received y],
       ∀ s2 ∈ ourSyns [Event.received r, .sent s, .received y],
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-    (∀ s1 ∈ peerSyns [Event.received r, .sent s, .received y],
-      ∀ s2 ∈ peerSyns [Event.received r, .sent s, .received y],
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by
-  rw [ourSyns_rsy sh, peerSyns_rsy sh]
-  refine ⟨?_, ?_⟩ <;>
-  · intro s1 h1 s2 h2
-    rw [List.mem_singleton] at h1 h2
-    rw [h1, h2]
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
+  rw [ourSyns_rsy sh]
+  intro s1 h1 s2 h2
+  rw [List.mem_singleton] at h1 h2
+  rw [h1, h2]
 
 end TcpLayerCookieRows

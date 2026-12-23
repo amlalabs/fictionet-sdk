@@ -81,15 +81,11 @@ theorem crossing_syn_ack_agreed (c c' : conn.Conn B E) (sg : arrive.Seg)
     (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c') :
     c'.agreed.stamps = c.agreed.stamps ∧ c'.agreed.send_shift = c.agreed.send_shift ∧
       c'.agreed.receive_shift = c.agreed.receive_shift ∧ c'.agreed.scaling = c.agreed.scaling := by
-  unfold arrive.Conn.crossing_syn_ack at h
-  rw [arrived] at h
-  simp only [bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨a, es⟩, hae, h⟩ := bind_ok_inv h
-  obtain ⟨ha, -, -, -⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.crossing_ecn_choice hae
-  obtain ⟨e, -, -⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.refresh_frame iR iM eR eM _ _ h
+  obtain ⟨syn, ece, cwr, -, -, -, refresh⟩ :=
+    TcpEffect.crossing_syn_ack_settled iR iM eR eM arrived h
+  obtain ⟨ha, -, -, -⟩ :=
+    TcpLayerTopHandshakeSynRecvCrossingArm.crossingSettled_ecn c syn ece cwr
+  obtain ⟨e, -, -⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.refresh_frame iR iM eR eM _ _ refresh
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact ((congrArg (fun r : conn.Conn B E => r.incarnation.agreed.stamps) e).trans rfl).trans
       ((congrArg (·.stamps) ha).trans rfl)
@@ -301,7 +297,7 @@ theorem crossing_agreed_parts {mem : memory.Memory M Bf Rn Rw Ow}
   have hact := actionOk_crossing (net := net) config.receive_bytes key env eff.val bts arv crossing.rst hsyn hpo
     crossing.checks.1 crossing.checks.2 hans
   have hrecvA := recvOk_crossing net config.receive_bytes key env eff.val bts arv hrecv rfl hdisc
-    (isHandshakeSyn_of_crossing hcsa crossing.rst) crossing.rst crossing.checks.2 hact
+    (isHandshakeSyn_of_crossing hcsa crossing.rst) crossing.checks.2 hact
   refine ⟨hcsa, hsame, hTS,
     agreedOk_prefixes_crossing aw.proc_initial aw.ours_first aw.no_synack hsame hag0,
     agreedOk_snoc_crossing hagP hcsa (by show RxAction.replyAck ≠ .process; decide) aw.crossed rfl hoursWs

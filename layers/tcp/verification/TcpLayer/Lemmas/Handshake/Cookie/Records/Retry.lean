@@ -67,7 +67,7 @@ theorem seated_final_flight
     exact run.acceptedFacts.flight
   obtain ⟨⟨ackF, pendingF, ackRun⟩, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFlight.synRecv_go_flight_post g.state g.wf g.recv.hlo
-      g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst g.syn g.ack g.goVerdict
+      g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack g.goVerdict
       g.recv.hrfin g.recv.hnoKept hbytes g.go hrun
   have same := TcpLayerTopHandshakeSynRecvGoFlight.acknowledge_idle
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

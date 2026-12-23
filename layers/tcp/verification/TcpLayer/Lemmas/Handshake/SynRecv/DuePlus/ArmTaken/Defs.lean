@@ -129,7 +129,8 @@ def SynRecvProcArmTakenPlus (cookieKey : Option TcpCookieKey) (deviceMtu : Aenea
       seq.lift_seq row.send.una sg.ack = ok ack ∧
       row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
       row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
+      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
+        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
       mw.val = max row.send.max_window.val w.val ∧
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -145,28 +146,5 @@ def SynRecvProcArmTakenPlus (cookieKey : Option TcpCookieKey) (deviceMtu : Aenea
     -- the segment as the row reads it
     SegRel sg seg →
     TakenArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
-
-/-- `TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn` is impossible: RFC 5961 SYN check
-(`TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process`) forbids `.process`
-for any non-RST segment with `SYN = true` in `.SynReceived`. -/
-theorem synRecvGoStepSyn_discharge : (TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn cookieKey deviceMtu) := by
-  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
-    decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce' twOffers
-    _ _ _ _ _ _ _ hsr _ hm _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hflags hact _ _ hsyn
-  have h4t : HasFourTuple row.state := by simp [HasFourTuple, hsr]
-  have hph : phase inc.agreed inc.proto = .synReceived := by
-    rw [hm.phase_eq]
-    simp [rowPhase, hsr]
-  have htw : timeWait inc.agreed inc.proto = false := by
-    rw [(hm.state_sync h4t).1]
-    simp [hsr]
-  exact False.elim
-    ((TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) rfl inc.agreed inc.proto
-      (TcpLayerTopDataGeneralRx.openRx { row with now := eff } eff.val segIn.bytes
-        (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival .process false [] none)
-      hph htw (hact false [] none) hsyn hflags.1) rfl)
-
-#print axioms synRecvGoStepSyn_discharge
 
 end TcpLayerTopHandshakeSynRecvDuePlus

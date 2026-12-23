@@ -233,7 +233,7 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
       awaited_fresh := f0.awaited_fresh incB
       synrecv_max := f0.synrecv_max
       awaited_open := f0.awaited_open incB
-      awaited_quiet := f0.awaited_quiet incB
+      awaited_quiet := f0.awaited_quiet hprotoB ctx.op.synAckEct
       syn_unseen := f0.syn_unseen
       synack_head := SeatedFacts.synack_head sh hprotoB
       shift_off := f0.shift_off

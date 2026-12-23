@@ -278,7 +278,7 @@ theorem lastAck_finAckedLog_of_run
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row0 sg0 bytes0 _ _ _ reply final row0 hrun hrst hunsent0 hchecks
-    ⟨hsyn, rfl⟩ hack_flag
+    (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn _ _ _ _ row0 sg0 hsyn) hack_flag
   obtain ⟨hdrop, -, -, hclose0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
     laws config hwf_now env0 state hreset (now1 := now1) (le_refl _) hack hlift ⟨hin.low, hin.high⟩ hfin
   have hnotgo : step ≠ .Go := by rw [hdrop]; exact arrive.Step.noConfusion

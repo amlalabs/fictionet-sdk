@@ -108,9 +108,9 @@ theorem unmarked_final {c1 c' : conn.Conn B E} {sg : arrive.Seg}
     (h.symm.trans (TcpLayerArrive.crossing_syn_ack_inactive iR iM eR eM c1 sg unmarked))
 
 /-- The native fact: a run of `arrive_open_general_with` on a SYN-RECEIVED row
-not marked `Arrived`, of a segment with neither SYN nor RST, leaves the row
-unmarked. `crossing_syn_ack_arrived` runs on the SYN check and on an
-unacceptable SYN,ACK. -/
+not marked `Arrived`, of a segment without RST whose SYN, if it has one, the first
+and fourth checks let through, leaves the row unmarked. `crossing_syn_ack_arrived`
+runs on the SYN check and on an unacceptable SYN,ACK. -/
 def GeneralKeepsAwaited : Prop :=
   ∀ {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -118,7 +118,10 @@ def GeneralKeepsAwaited : Prop :=
     (sack : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce : Bool)
     (reply : arrive.Reply),
     c.incarnation.state = .SynReceived → c.incarnation.send_cold.crossing ≠ .Arrived →
-    (Flags.ofNat sg.flags.val).syn = false → (Flags.ofNat sg.flags.val).rst = false →
+    (∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
+      (r.rejected c.incarnation.recv.next = true → (Flags.ofNat sg.flags.val).syn = false) ∧
+        r.synEnds c = false) →
+    (Flags.ofNat sg.flags.val).rst = false →
     arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce = ok (reply, c1) →
     c1.incarnation.send_cold.crossing ≠ .Arrived
 
@@ -166,9 +169,11 @@ theorem outcome_unmarked {rb : Usize} {key : Std.Array U8 32#usize} {net : Netwo
   | replyRst _ _ _ hrow =>
     rw [hrow]
     exact awaitedNot
-  | process _ hflags _ _ hsyn _ =>
+  | process _ hflags _ _ passed _ =>
     refine keeps iR iM eR eM c c1 sg bytes sack sack_len ce reply hsr awaitedNot ?_ ?_ hgen
-    · rw [← hseg.flags]; exact hsyn
+    · intro r checks
+      obtain ⟨accepted, goesOn⟩ := passed r checks
+      exact ⟨fun rejected => absurd (accepted.symm.trans rejected) Bool.false_ne_true, goesOn⟩
     · rw [← hseg.flags]; exact hflags.1
 
 end TcpLayerTopHandshakeSynRecvAwaited
