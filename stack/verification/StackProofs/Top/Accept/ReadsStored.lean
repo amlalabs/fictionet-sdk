@@ -1,5 +1,7 @@
+import StackProofs.Effect.HardwareAddress
 import StackProofs.Top.Accept.MadeAsAsked
 import StackProofs.Top.Accept.RecordsOf
+import StackProofs.Top.Accept.StartsAtStation
 import StackProofs.Top.Glue.PollNetTraceStationCallWrites
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollNetTraceSteps
@@ -10,12 +12,8 @@ The text compares both with the state that the rules reach over the records (`Li
 the rules, as in the model, the station's address and the timeout after a log are what the log's own
 events last set. So every run that the records have ends with what the native call answers.
 
-NOT PROVED here, and taken as a premise of the arm that needs it: that the records have a run of the
-rules at all (`LinkNow o s r fun _ => True`, `IpNow s r fun _ => True`). That is what the rows on
-Link's and IP's rules say.
-
-`StartsAtStation` is a premise too: what the constructor put on Link's log set no other address. The
-start facts of the network (`LinkMadeWith`) are to give it. -/
+The premise is another clause of the text, `RecordsHold`: the records are ones the rules allow, so they have
+such a run. It is NOT PROVED here. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerForm
@@ -69,25 +67,14 @@ private theorem stationAfter_read (log : List LinkConfigEv) (start : LinkStation
     | directSetAddress address => exact ih address
     | _ => exact ih start
 
-/-- The first `n` events of the model's Link log leave the station of an Ethernet at the address of the settings. -/
-structure StartsAtStation (n : Nat) (m : PublicModel p) : Prop where
-  within : n ≤ m.linkLog.length
-  same : m.base.medium = .Ethernet → (linkAddress m.base.linkCfg (m.linkLog.take n)).hw = m.base.linkCfg.station.st.hw
-
-theorem StartsAtStation.step {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)}
-    (starts : StartsAtStation n m) (follows : m.Follows seen next) : StartsAtStation n next where
-  within := by rw [follows.linkLog, List.length_append]; exact Nat.le_add_right_of_le starts.within
-  same := by
-    rw [follows.linkLog, follows.base, List.take_append_of_le_length starts.within]
-    exact starts.same
-
 /-- On Ethernet the native address is the one every run of the text's rules over the records ends with. -/
 theorem station_read {state : p.State} {m : PublicModel p} {n : Nat} {r : Records} {q : LinkHost}
     (reached : PublicReached p state m) (starts : StartsAtStation n m) (records : RecordsOf n m r)
     (ethernet : state.ifaceState.stack.link.medium = .Ethernet)
     (runs : Machines.Rfc.Runs (· = LinkHost.first m.base.linkCfg) (LinkStep m.base.linkCfg) r.linkLog q) :
     q.station.hw = state.ifaceState.stack.link.address.val.map _root_.Link.ofWire := by
-  rw [linkRuns_station runs, records.linkLog, ← starts.same (reached.lower.medium.symm.trans ethernet), stationAfter_read, ← (reached.station_at ethernet).1,
+  rw [linkRuns_station runs, records.linkLog, ← starts.same (reached.lower.medium.symm.trans ethernet),
+    stationAfter_read, ← (reached.station_at ethernet).1,
     ← linkAddress_append, List.take_append_drop]
 
 /-! ## The reassembly timeout after a log -/
@@ -126,13 +113,18 @@ theorem settings_read {state : p.State} {m : PublicModel p} {s : Settings} {st :
   have there := ipNativeRoutedRuns_settings runs
   exact ⟨by rw [anyIp, here.1, there.1], by rw [timeout, here.2.2.2, there.2.2.2]⟩
 
+/-- Records that hold have a run of Link's rules. -/
+theorem linkNow_of_holds {o : Offsets} {s : Settings} {r : Records} (holds : RecordsHold o s r) : LinkNow s r fun _ => True :=
+  let ⟨q, runs⟩ := holds.crossed.lower.lower.allowed
+  ⟨q, runs, trivial⟩
+
 /-! ## The two arms -/
 
-/-- Each of the two reads is true of the records `r`, when the records have a run of the rules. -/
+/-- Each of the two reads is true of the records `r`, when the records hold. -/
 structure StoredReadsTrue (o : Offsets) (s : Settings) (r : Records) (step : Step) : Prop where
-  hardware : ∀ answer, step.call = .reads (.hardware answer) → (s.medium = .Ethernet → LinkNow s r fun _ => True) →
+  hardware : ∀ answer, step.call = .reads (.hardware answer) → RecordsHold o s r →
     ∀ g, ReadsTrue o s r g step (.hardware answer)
-  timeout : ∀ wait, step.call = .reads (.reassemblyTimeout wait) → (IpNow s r fun _ => True) →
+  timeout : ∀ wait, step.call = .reads (.reassemblyTimeout wait) → RecordsHold o s r →
     ∀ g, ReadsTrue o s r g step (.reassemblyTimeout wait)
 
 theorem storedReadsTrue (o : Offsets) {s : Settings} {before after : p.State} {m : PublicModel p} {n : Nat}
@@ -140,30 +132,29 @@ theorem storedReadsTrue (o : Offsets) {s : Settings} {before after : p.State} {m
     (medium : s.medium = m.base.medium) (starts : StartsAtStation n m) (records : RecordsOf n m r)
     (call : PublicCall p before after) {step : Step} (shown : StepOf call step) : StoredReadsTrue o s r step where
   hardware := by
-    intro answer said has g
+    intro answer said holds g
     rw [shown.said] at said
     cases call <;> simp only [shownBy, ProgramCall.reads.injEq, Reading.hardware.injEq, reduceCtorEq] at said
     case readHardwareAddr given ran =>
       subst said
       have native := reached.lower.medium.trans medium.symm
-      unfold Stack.hardware_addr at ran
-      rw [LinkHardware.hardware_addr_spec] at ran
+      rw [StackEffect.hardware_addr_eq] at ran
       obtain rfl := Library.ok_inj ran
       unfold ReadsTrue
       cases on : s.medium with
       | Ip => simp only [native, on]
       | Ethernet =>
-        obtain ⟨q, runs, -⟩ := has on
+        obtain ⟨q, runs, -⟩ := linkNow_of_holds holds
         refine ⟨before.ifaceState.stack.link.address, by simp only [native, on], q, runs, ?_⟩
         rw [link] at runs
         exact station_read reached starts records (native.trans on) runs
   timeout := by
-    intro wait said has g
+    intro wait said holds g
     rw [shown.said] at said
     cases call <;> simp only [shownBy, ProgramCall.reads.injEq, Reading.reassemblyTimeout.injEq, reduceCtorEq] at said
     case readReassemblyTimeout given ran =>
       subst said
-      obtain ⟨st, run, -⟩ := has
+      obtain ⟨st, run, -⟩ := holds.control
       obtain ⟨read, again, value⟩ := StackEffect.reassembly_timeout_eq before.ifaceState.stack
       obtain rfl := Library.ok_inj (again.symm.trans ran)
       refine ⟨st, run, ?_⟩
@@ -199,12 +190,12 @@ theorem storedReads_along (o : Offsets) {s : Settings} {n : Nat} {before after :
       ih there link' ip' medium' starts'⟩
 
 /-- **The reads of the hardware address and of the reassembly timeout, for the running stack.** A network
-the public constructor made and any trace of public calls from it. The premises left are in the file's head. -/
+the public constructor made and any trace of public calls from it. `StoredReadsTrue` asks `RecordsHold`. -/
 theorem stored_reads_run (o : Offsets) (tcpPlaces : Nat) {initial final : p.State} (start : PublicNetStart p initial)
     (calls : PublicTrace p initial final) : ∃ m, p.InitialModel start m ∧ PublicReached p initial m ∧
-      (StartsAtStation m.linkLog.length m → StoredReadsAlong o (startSettings start m tcpPlaces) m.linkLog.length calls m) := by
+      StoredReadsAlong o (startSettings start m tcpPlaces) m.linkLog.length calls m := by
   obtain ⟨m, made, reached⟩ := public_net_constructed_reached start
-  exact ⟨m, made, reached, storedReads_along o calls reached rfl rfl rfl⟩
+  exact ⟨m, made, reached, storedReads_along o calls reached rfl rfl rfl (starts_at_station start made reached)⟩
 
 #print axioms stored_reads_run
 

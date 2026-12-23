@@ -1,9 +1,11 @@
-import StackProofs.Top.Accept.InForceCalls
+import StackProofs.Top.Glue.PollNetTraceStationCallWrites
+import StackProofs.Top.Glue.PollNetTraceStartReached
+import StackProofs.Top.Glue.PollNetTraceSteps
 
 /-! # A network starts at the station address of its settings
 
 On Ethernet the constructor gives Link the address `link_of` picks, which the settings keep, so what it put on Link's
-log set no other. With it the reads and the setters of ReadsStored and InForceCalls ask only that the records have a run. -/
+log set no other. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -11,9 +13,21 @@ set_option autoImplicit false
 
 namespace StackAcceptJoin
 
-open StackGlue.Poll StackAccept
+open StackGlue.Poll
 
 variable {p : PublicProfile}
+
+/-- The first `n` events of the model's Link log leave the station of an Ethernet at the address of the settings. -/
+structure StartsAtStation (n : Nat) (m : PublicModel p) : Prop where
+  within : n ≤ m.linkLog.length
+  same : m.base.medium = .Ethernet → (linkAddress m.base.linkCfg (m.linkLog.take n)).hw = m.base.linkCfg.station.st.hw
+
+theorem StartsAtStation.step {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)}
+    (starts : StartsAtStation n m) (follows : m.Follows seen next) : StartsAtStation n next where
+  within := by rw [follows.linkLog, List.length_append]; exact Nat.le_add_right_of_le starts.within
+  same := by
+    rw [follows.linkLog, follows.base, List.take_append_of_le_length starts.within]
+    exact starts.same
 
 /-- The interface as made has the address of the settings it was made with. -/
 theorem made_station {R MB : Usize} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
@@ -45,21 +59,6 @@ theorem starts_at_station {state : p.State} {m : PublicModel p} (start : PublicN
     rw [List.take_length, (reached.station_at (reached.lower.medium.trans ethernet)).1, address]
     exact (made_station start.ifaceNew made.linkCfg).symm
 
-/-- **The reads of the hardware address and of the reassembly timeout, for the running stack**, when the records have a run. -/
-theorem stored_reads_true (o : Offsets) (tcpPlaces : Nat) {initial final : p.State} (start : PublicNetStart p initial)
-    (calls : PublicTrace p initial final) : ∃ m, p.InitialModel start m ∧ PublicReached p initial m ∧
-      StoredReadsAlong o (startSettings start m tcpPlaces) m.linkLog.length calls m :=
-  let ⟨m, made, reached, all⟩ := stored_reads_run o tcpPlaces start calls
-  ⟨m, made, reached, all (starts_at_station start made reached)⟩
-
-/-- **`InForce` for the running stack, but for the polls**, when the records have a run. -/
-theorem inForce_true (tcpPlaces : Nat) {initial final : p.State} (start : PublicNetStart p initial)
-    (calls : PublicTrace p initial final) : ∃ m, p.InitialModel start m ∧ PublicReached p initial m ∧
-      InForceAlong (startSettings start m tcpPlaces) m.linkLog.length calls m :=
-  let ⟨m, made, reached, all⟩ := inForce_run tcpPlaces start calls
-  ⟨m, made, reached, all (starts_at_station start made reached)⟩
-
-#print axioms stored_reads_true
-#print axioms inForce_true
+#print axioms starts_at_station
 
 end StackAcceptJoin
