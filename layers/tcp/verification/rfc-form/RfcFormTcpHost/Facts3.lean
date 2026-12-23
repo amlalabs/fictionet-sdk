@@ -72,7 +72,7 @@ theorem hostStaleOffer_snoc_new_entry {log : List (HostEv Message)}
   cases hfl : firstMatchingListener cs log inc.pair with
   | none => rfl
   | some lrNm =>
-    have hmem_ml := pickMin_mem _ lrNm hfl
+    have hmem_ml := firstMatchingListener_mem hfl
     unfold matchingListeners at hmem_ml
     have hmem_names : lrNm ∈ names log := List.mem_eraseDups.mp (List.mem_filter.mp hmem_ml).1
     exact congrArg some ((hrec lrNm hmem_names).2)

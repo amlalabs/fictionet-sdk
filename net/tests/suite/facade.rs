@@ -992,3 +992,23 @@ fn ip_arenas_take_a_device_mtu_above_1500() {
     // The largest datagram IP sends whole: the link MTU less its header.
     assert_eq!((one, nine), (1500 - 20, 9000 - 20));
 }
+
+/// Of two listeners on one port, the one bound to the address a peer opens to
+/// gets the connection, whichever listened first.
+#[test]
+fn a_listener_on_the_address_comes_before_one_on_every_address() {
+    for every_address_first in [true, false] {
+        let (mut a, mut da, mut b, mut db) = world();
+        let on = IpListenEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80));
+        let (mut bound, mut unbound) = if every_address_first {
+            let unbound = b.listen(80).unwrap();
+            (b.listen(on).unwrap(), unbound)
+        } else {
+            (b.listen(on).unwrap(), b.listen(80).unwrap())
+        };
+        let _client = a.connect(server_end(80), 0).unwrap();
+        settle(&mut a, &mut da, &mut b, &mut db, 1);
+        assert_eq!(b.accept(&mut unbound).map(|s| s.is_some()), Ok(false));
+        assert_eq!(b.accept(&mut bound).map(|s| s.is_some()), Ok(true));
+    }
+}

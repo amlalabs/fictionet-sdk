@@ -102,8 +102,7 @@ theorem rowQuiet_of_rows {s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j)
     (quiet : RowQuiet mem s1 network decoded eff) : RowQuiet mem s2 network decoded eff := by
   obtain ⟨at0, row, find0, rowAt, rest⟩ := quiet
-  exact ⟨at0, row, TcpLayerFindFor.find_for_congr_answers count
-    (TcpLayerFindFor.answers_of_rows rows) find0, (rows at0).trans rowAt, rest⟩
+  exact ⟨at0, row, TcpLayerFindFor.find_for_congr_rows count rows find0, (rows at0).trans rowAt, rest⟩
 
 /-- The quiet premise of `take_general_stash` on a host whose clock is `now1`. -/
 theorem quiet_at_clock {s1 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}

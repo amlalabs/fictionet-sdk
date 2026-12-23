@@ -226,6 +226,15 @@ section SeveralListeners
     simp [pairMem, pairRows, pairHost, listenRow80] at h)
   (pin := 17539380832399416585)
 
+/-- Of the two like listeners on port 80 the one in row 0 comes first. -/
+private theorem twoListeners_first (j : Nat) (r : conn.Conn (Slice U8) (Slice assemble.Run)) (other : j ≠ (0#usize : Usize).val)
+    (got : [some listenRow80, some listenRow80][j]? = some (some r)) :
+    (listenRow80.bound ≠ .Any ∧ r.bound = .Any) ∨
+      ((listenRow80.bound = .Any ↔ r.bound = .Any) ∧ (0#usize : Usize).val < j) := by
+  match j, got with
+  | 0, _ => exact absurd rfl other
+  | 1, got => obtain rfl := Option.some.inj (Option.some.inj got); exact .inr ⟨Iff.rfl, by decide⟩
+  | _ + 2, got => simp at got
 
 #rfc_acceptance TcpLayerDispatch.find_for_lowest_listener_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -235,7 +244,7 @@ section SeveralListeners
     0#usize, listenRow80, rfl, rfl,
     by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80,
       row]; decide,
-    fun _ _ hj => absurd hj (Nat.not_lt_zero _), trivial⟩)
+    fun j r other got _ _ => twoListeners_first j r other got, trivial⟩)
   (mutant Tcp.find_for := fun _ _ _ _ _ => ok (some 1#usize))
   (refutes := fun claim => by
     have h := claim (mem := testMem) twoListeners [some listenRow80, some listenRow80] toPort80
@@ -243,7 +252,7 @@ section SeveralListeners
       (fun _ _ => by simp [testMem, sliceRows, twoListeners]) 0#usize listenRow80 rfl rfl
       (by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80,
         row]; decide)
-      (fun _ _ hj => absurd hj (Nat.not_lt_zero _))
+      (fun j r other got _ _ => twoListeners_first j r other got)
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
@@ -261,7 +270,7 @@ section SeveralListeners
     0#usize, listenRow80, rfl, rfl,
     by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80,
       row]; decide,
-    fun _ _ hj => absurd hj (Nat.not_lt_zero _), trivial⟩)
+    fun j r other got _ _ => twoListeners_first j r other got, trivial⟩)
   (mutant Tcp.find_for := fun _ _ _ _ _ => ok (some 1#usize))
   (refutes := fun claim => by
     have h := (claim (mem := testMem) twoListeners [some listenRow80, some listenRow80] toPort80
@@ -269,7 +278,7 @@ section SeveralListeners
       (fun _ _ => by simp [testMem, sliceRows, twoListeners]) 0#usize listenRow80 rfl rfl
       (by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80,
         row]; decide)
-      (fun _ _ hj => absurd hj (Nat.not_lt_zero _))).1
+      (fun j r other got _ _ => twoListeners_first j r other got)).1
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)

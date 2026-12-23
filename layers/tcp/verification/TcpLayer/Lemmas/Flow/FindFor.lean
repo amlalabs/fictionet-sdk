@@ -69,14 +69,8 @@ theorem find_filed_find_for {s : Tcp M Bf Rn Rw Ow}
   | connection _ connected _ =>
     rw [one _ _ connected answer] at run
     exact run
-  | listener lt listening before after =>
-    rename_i i
-    exfalso
-    rcases Nat.lt_trichotomy at_.val i.val with lower | same | higher
-    · cases answers_unique answer (before at_ lower)
-    · cases UScalar.eq_of_val_eq same
-      cases answers_unique answer listening
-    · rcases after at_ higher below with other | other <;> cases answers_unique answer other
+  | listener _ _ others _ =>
+    rcases others at_ below with other | other <;> cases answers_unique answer other
   | none all => cases answers_unique answer (all at_ below)
 
 /-- When `find_for` answers no row, or a listener, `find_filed` answers none. -/
@@ -93,14 +87,10 @@ theorem find_filed_none_of_find_for {s : Tcp M Bf Rn Rw Ow}
   · obtain ⟨count, counted, picks⟩ := (find_for_effect s net sp dp (some at_)).mp run
     cases picks with
     | connection _ connected _ => cases answers_unique connected listening
-    | listener _ answer before after =>
+    | listener _ _ others _ =>
       refine find_filed_none_of_answers counted (fun j below => ?_)
-      rcases Nat.lt_trichotomy j.val at_.val with lower | same | higher
-      · exact ⟨.No, before j lower, nofun⟩
-      · cases UScalar.eq_of_val_eq same
-        exact ⟨.Listener, answer, nofun⟩
-      · rcases after j higher below with other | other
-        · exact ⟨.Listener, other, nofun⟩
-        · exact ⟨.No, other, nofun⟩
+      rcases others j below with other | other
+      · exact ⟨.Listener, other, nofun⟩
+      · exact ⟨.No, other, nofun⟩
 
 end TcpLayerFlow

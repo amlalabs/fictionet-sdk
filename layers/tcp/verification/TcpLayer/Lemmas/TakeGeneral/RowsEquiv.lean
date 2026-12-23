@@ -32,14 +32,7 @@ theorem listener_lookup_equiv {mem : memory.Memory M Bf Rn Rw Ow}
   | ret count =>
     obtain ⟨out, found⟩ := TcpLayerFindFor.find_for_listener_ok laws.rows b net sp dp counted
     rw [found]
-    obtain ⟨n, hn, scan⟩ := (TcpLayerFindFor.find_for_listener_effect (mem := mem) b net sp dp out).mp found
-    have same : ∀ i k, TcpLayerFindFor.Answers mem a.rows net sp dp i k =
-        TcpLayerFindFor.Answers mem b.rows net sp dp i k := by
-      intro i k
-      unfold TcpLayerFindFor.Answers
-      rw [hobs.row i]
-    exact (TcpLayerFindFor.find_for_listener_effect (mem := mem) a net sp dp out).mpr
-      ⟨n, hobs.count.trans hn, by simpa only [same] using scan⟩
+    exact TcpLayerFindFor.find_for_with_congr_rows true hobs.count hobs.row found
   | vis _ _ =>
     exact TcpLayerFindFor.find_for_with_of_count_fails hobs.count (by simp [counted]) true net sp dp
   | div =>

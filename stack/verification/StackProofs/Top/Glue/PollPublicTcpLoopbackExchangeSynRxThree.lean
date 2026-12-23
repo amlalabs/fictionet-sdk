@@ -132,15 +132,12 @@ theorem loopback_three_find_for_syn
   refine (TcpLayerFindFor.find_for_effect (mem := vecTcpMemory) synTx.hostAfter net
     clientPort serverPort (some 0#usize)).mpr ?_
   refine ⟨3#usize, by rw [hRows]; exact loopbackTcpRowsOf_count _ _ (some f.closedRow), ?_⟩
-  refine TcpLayerFindFor.Picks.listener (i := 0#usize) (by decide) ?_
-    (fun j hj => by have : (0#usize : Usize).val = 0 := rfl; omega) ?_
-  · refine Or.inr ⟨opened.listenRow, by rw [hRows, loopback_vec_row]; rfl, ?_⟩
-    rw [TcpEffect.matches_peer_eq, opened.serverState, Std.bind_ok, Std.uncurry_apply_pair,
-      ite_eq_left rfl, TcpEffect.matches_peer_early_eq, Std.bind_ok, ite_eq_left rfl,
-      TcpEffect.bound_to_peer_eq, opened.serverBound, Std.bind_ok, hListenLocalPort]
-    simp
-  · intro j hj0 hj3
+  have others : ∀ j : Usize, j.val < (3#usize : Usize).val → j ≠ 0#usize →
+      ∃ row, vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row synTx.hostAfter.rows j = ok (some row) ∧
+        matches_peer row net clientPort serverPort = ok .No := by
+    intro j hj3 other
     have h0 : (0#usize : Usize).val = 0 := rfl
+    have hj0 : j.val ≠ 0 := fun e => other (UScalar.eq_of_val_eq e)
     have h1 : (1#usize : Usize).val = 1 := rfl
     have h2 : (2#usize : Usize).val = 2 := rfl
     have h3 : (3#usize : Usize).val = 3 := rfl
@@ -148,7 +145,7 @@ theorem loopback_three_find_for_syn
       have value : j.val = 1 ∨ j.val = 2 := by omega
       exact value.imp (fun eq => UScalar.eq_of_val_eq eq) (fun eq => UScalar.eq_of_val_eq eq)
     rcases slot with rfl | rfl
-    · refine Or.inr (Or.inr ⟨synTx.rowAfter, by rw [hRows, loopback_vec_row]; rfl, ?_⟩)
+    · refine ⟨synTx.rowAfter, by rw [hRows, loopback_vec_row]; rfl, ?_⟩
       rw [TcpEffect.matches_peer_eq, synTx.afterState, Std.bind_ok, Std.uncurry_apply_pair,
         ite_eq_left rfl, TcpEffect.matches_peer_early_eq, Std.bind_ok,
         ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
@@ -156,10 +153,26 @@ theorem loopback_three_find_for_syn
       have hNe : (clientPort != serverPort) = true := by
         simp [bne_iff_ne, Ne.symm hPortsNe]
       simp [hNe]
-    · refine Or.inr (Or.inr ⟨f.closedRow, by rw [hRows, loopback_vec_row]; rfl, ?_⟩)
+    · refine ⟨f.closedRow, by rw [hRows, loopback_vec_row]; rfl, ?_⟩
       rw [TcpEffect.matches_peer_eq, f.closedState, Std.bind_ok, Std.uncurry_apply_pair,
         ite_eq_left rfl, TcpEffect.matches_peer_early_eq, Std.bind_ok]
       simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+  have here : ∃ row, vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row synTx.hostAfter.rows 0#usize = ok (some row) ∧
+      matches_peer row net clientPort serverPort = ok .Listener := by
+    refine ⟨opened.listenRow, by rw [hRows, loopback_vec_row]; rfl, ?_⟩
+    rw [TcpEffect.matches_peer_eq, opened.serverState, Std.bind_ok, Std.uncurry_apply_pair,
+      ite_eq_left rfl, TcpEffect.matches_peer_early_eq, Std.bind_ok, ite_eq_left rfl,
+      TcpEffect.bound_to_peer_eq, opened.serverBound, Std.bind_ok, hListenLocalPort]
+    simp
+  refine .listener (i := 0#usize) (by decide) (Or.inr here) (fun j below => ?_) (fun j below answer other => ?_)
+  · by_cases same : j = 0#usize
+    · subst same; exact Or.inl (Or.inr here)
+    · exact Or.inr (Or.inr (others j below same))
+  · obtain ⟨row, read, no⟩ := others j below other
+    rcases answer with ⟨empty, _⟩ | ⟨row', read', yes⟩
+    · cases Result.ok_injective (read.symm.trans empty)
+    · obtain rfl := Option.some.inj (Result.ok_injective (read.symm.trans read'))
+      cases Result.ok_injective (no.symm.trans yes)
 
 /-- Native receive of the exact first poll's TCP payload at row 0, preserving
 the client row and the original closed spare. -/

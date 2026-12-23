@@ -287,6 +287,6 @@ theorem find_for_congr
     (r : Option Usize)
     (h1 : Tcp.find_for mem s1 net sp dp = ok r) :
     Tcp.find_for mem s2 net sp dp = ok r :=
-  TcpLayerFindFor.find_for_congr_answers hcnt (TcpLayerFindFor.answers_of_rows hrow) h1
+  TcpLayerFindFor.find_for_congr_rows hcnt hrow h1
 
 end TcpLayerTopDataTake

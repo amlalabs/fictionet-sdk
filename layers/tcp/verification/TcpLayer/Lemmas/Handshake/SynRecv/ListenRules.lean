@@ -186,8 +186,8 @@ theorem listening_row {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨i, row, slot, recordName, state, (List.mem_singleton.mp h).symm⟩
   · rw [connected] at h; cases h
 
-/-- Native listener-only selection and the host's minimum record name agree
-for the same addresses and decoded ports. -/
+/-- Native listener-only selection and the host's choice of a listening record
+agree for the same addresses and decoded ports. -/
 theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
@@ -214,47 +214,64 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
     exact TcpLayerTopHandshakeArriveDispatch.matchesPeerListen_iff_takes row source destination
       net sp dp netRead
   obtain ⟨count, counted, run⟩ := (TcpLayerFindFor.find_for_listener_effect host net sp dp _).mp find
+  -- The record of a slot that matches is one bound to an address exactly when its row is.
+  have boundRecord {k : Usize} {other : conn.Conn Bf Rn} (slot : SlotSome mem host k other)
+      (state : other.state = .Listen)
+      (takes : (⟨boundToAddr other.bound, UInt16.ofNat other.ends.local_port.val, none⟩ :
+        Lookup.Awaits AddressesRoutes.Address).takes pair)
+      (member : slotRecordId k other ∈ matchingListeners cs (toHostLog log) pair) :
+      slotRecordId k other ∈ boundListeners cs (toHostLog log) pair ↔
+        ¬ TcpLayerFindFor.Unbound mem host.rows k := by
+    have records := TcpLayerTopHandshakeArriveDispatch.recordAt_listen reads rows slot state
+    obtain ⟨_, _, _, read⟩ := slot
+    have unbound : TcpLayerFindFor.Unbound mem host.rows k ↔ other.bound = .Any := by
+      refine ⟨fun ⟨row, read', any⟩ => ?_, fun any => ⟨other, read, any⟩⟩
+      rw [read] at read'
+      obtain rfl := Option.some.inj (Result.ok_injective read')
+      exact any
+    rw [unbound]
+    unfold boundListeners
+    rw [List.mem_filter, records]
+    simp only [member, true_and, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq, takes]
+    cases other.bound <;> simp [boundToAddr]
   cases run with
-  | @hit j _ _ below before found =>
-    obtain ⟨answer, index⟩ := found
-    have sameIndex : i = j := Option.some.inj index
-    subst i
+  | connection _ impossible _ => exact impossible.elim
+  | @listener j below answer _ first =>
     rcases answer with ⟨_, impossible⟩ | ⟨row, native, readMatch⟩
     · cases impossible
     · obtain ⟨state, takes⟩ := (matching row).mp readMatch
-      have slot : SlotSome mem host j row := ⟨count, counted, below, native⟩
-      obtain ⟨_, _, _, matched, _⟩ := (rows.slot_wf j row slot).listener state
+      have slot : SlotSome mem host i row := ⟨count, counted, below, native⟩
+      obtain ⟨_, _, _, matched, _⟩ := (rows.slot_wf i row slot).listener state
       have records := TcpLayerTopHandshakeArriveDispatch.recordAt_listen reads rows slot state
-      refine ⟨row, slot, state, takes, ?_⟩
-      unfold firstMatchingListener
-      apply pickMin_eq_some
-      · apply List.mem_filter.mpr
+      have member : slotRecordId i row ∈ matchingListeners cs (toHostLog log) pair := by
+        apply List.mem_filter.mpr
         refine ⟨List.mem_eraseDups.mpr matched.in_names, ?_⟩
         rw [records]
         simpa only [List.any_cons, List.any_nil, Bool.or_false] using decide_eq_true takes
-      · intro nm member
-        obtain ⟨_, accepts⟩ := List.mem_filter.mp member
-        obtain ⟨binding, inRecord, accepts⟩ := List.any_eq_true.mp accepts
-        obtain ⟨k, other, otherSlot, recordName, stateOther, bindingEq⟩ :=
-          listening_row reads rows inRecord
-        have otherMatches : matches_peer other net sp dp = ok Match.Listener :=
-          (matching other).mpr ⟨stateOther, by rw [bindingEq]; exact of_decide_eq_true accepts⟩
-        rcases Nat.lt_trichotomy k.val j.val with earlier | same | later
-        · obtain ⟨_, _, _, otherRead⟩ := otherSlot
-          rcases before k (Nat.zero_le _) earlier with connection | noMatch
-          · have result := TcpLayerFindFor.answers_row otherRead connection
-            rw [otherMatches] at result
-            cases Result.ok_injective result
-          · have result := TcpLayerFindFor.answers_row otherRead noMatch
-            rw [otherMatches] at result
-            cases Result.ok_injective result
-        · have sameSlot : k = j := UScalar.eq_of_val_eq same
-          subst k
-          obtain ⟨_, _, _, otherRead⟩ := otherSlot
-          rw [native] at otherRead
-          obtain rfl := Option.some.inj (Result.ok_injective otherRead)
-          rw [← recordName]
-        · rw [← recordName]
-          exact Nat.le_of_lt (tcpNameId_lt_of_row_lt later)
+      refine ⟨row, slot, state, takes, ?_⟩
+      apply firstMatchingListener_eq_some member
+      intro nm member' other'
+      obtain ⟨_, accepts⟩ := List.mem_filter.mp member'
+      obtain ⟨binding, inRecord, accepts⟩ := List.any_eq_true.mp accepts
+      obtain ⟨k, other, otherSlot, recordName, stateOther, bindingEq⟩ :=
+        listening_row reads rows inRecord
+      have takesOther : (⟨boundToAddr other.bound, UInt16.ofNat other.ends.local_port.val, none⟩ :
+          Lookup.Awaits AddressesRoutes.Address).takes pair := by
+        rw [bindingEq]; exact of_decide_eq_true accepts
+      have otherMatches := (matching other).mpr ⟨stateOther, takesOther⟩
+      obtain ⟨total, totalRead, belowOther, otherRead⟩ := id otherSlot
+      obtain rfl : total = count := Result.ok_injective (totalRead.symm.trans counted)
+      have apart : k ≠ i := by
+        rintro rfl
+        rw [native] at otherRead
+        obtain rfl := Option.some.inj (Result.ok_injective otherRead)
+        exact other' recordName.symm
+      subst recordName
+      have mine := boundRecord slot state takes member
+      have theirs := boundRecord otherSlot stateOther takesOther member'
+      rcases first k belowOther (.inr ⟨other, otherRead, otherMatches⟩) apart with
+        ⟨isBound, any⟩ | ⟨alike, lower⟩
+      · exact .inl ⟨mine.mpr isBound, fun h => theirs.mp h any⟩
+      · exact .inr ⟨by rw [mine, theirs, alike], Nat.le_of_lt (tcpNameId_lt_of_row_lt lower)⟩
 
 end TcpLayerTopHandshakeSynRecvListenRules

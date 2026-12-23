@@ -285,7 +285,7 @@ theorem hostStaleOffer_one_record_agree {nm : Nat} {tl : List (Tagged Message)}
         | some lrNm =>
           exfalso
           have hmem_ml : lrNm ∈ matchingListeners cs ((tl.map (HostEv.conn nm)).take hIdx) c.pair :=
-            pickMin_mem _ lrNm hfl
+            firstMatchingListener_mem hfl
           unfold matchingListeners at hmem_ml
           obtain ⟨hmem_names, hlist⟩ := List.mem_filter.mp hmem_ml
           have hmem_names' := List.mem_eraseDups.mp hmem_names
@@ -388,12 +388,20 @@ theorem firstMatchingListener_congr_prefix {cs₁ cs₂ : Nat → List (Inc Mess
     (sameNames : names before = names after)
     (listening : ∀ n ∈ names after, (recordAt cs₁ before n).listening = (recordAt cs₂ after n).listening) :
     firstMatchingListener cs₁ before pair = firstMatchingListener cs₂ after pair := by
-  unfold firstMatchingListener matchingListeners
-  rw [sameNames]
-  congr 1
-  apply List.filter_congr
-  intro n named
-  rw [listening n (List.mem_eraseDups.mp named)]
+  have matching : matchingListeners cs₁ before pair = matchingListeners cs₂ after pair := by
+    unfold matchingListeners
+    rw [sameNames]
+    apply List.filter_congr
+    intro n named
+    rw [listening n (List.mem_eraseDups.mp named)]
+  have bound : boundListeners cs₁ before pair = boundListeners cs₂ after pair := by
+    unfold boundListeners
+    rw [matching]
+    apply List.filter_congr
+    intro n named
+    rw [listening n (List.mem_eraseDups.mp (List.mem_filter.mp named).1)]
+  unfold firstMatchingListener
+  rw [matching, bound]
 
 theorem firstMatchingListener_congr {cs₁ cs₂ : Nat → List (Inc Message)}
     {pre : List (HostEv Message)} {pair : Pair Address}
@@ -424,7 +432,7 @@ theorem hostOfferAtOffset_congr {log : List (HostEv Message)}
         cases selected : firstMatchingListener cs₂ (log.take i) c.pair with
         | none => rfl
         | some recordId =>
-          have listed := pickMin_mem _ recordId selected
+          have listed := firstMatchingListener_mem selected
           unfold matchingListeners at listed
           have named := List.mem_eraseDups.mp (List.mem_filter.mp listed).1
           simp only [Option.map_some, (records i bound recordId named).2]
@@ -604,7 +612,7 @@ theorem hostOfferAtOffset_extendLast_eq_old {log suf : List (HostEv Message)}
         | none => rfl
         | some lrNm =>
           have hmem : lrNm ∈ names (log.take hIdx) := by
-            have hm := pickMin_mem _ lrNm hfl
+            have hm := firstMatchingListener_mem hfl
             unfold matchingListeners at hm
             exact List.mem_eraseDups.mp (List.mem_filter.mp hm).1
           simp only [Option.map_some, (hrec hIdx hh_lt lrNm hmem).2]

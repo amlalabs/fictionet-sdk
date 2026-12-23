@@ -51,13 +51,12 @@ theorem firstMatchingListener_none_of_find
       net sp dp netRead
   obtain ⟨count, counted, run⟩ := (TcpLayerFindFor.find_for_listener_effect host net sp dp _).mp find
   cases run with
-  | hit _ _ _ found => exact nomatch found.2
   | none all =>
     cases chosen : firstMatchingListener cs (toHostLog log) pair with
     | none => rfl
     | some nm =>
       exfalso
-      have member : nm ∈ matchingListeners cs (toHostLog log) pair := pickMin_mem _ nm chosen
+      have member : nm ∈ matchingListeners cs (toHostLog log) pair := firstMatchingListener_mem chosen
       obtain ⟨_, accepts⟩ := List.mem_filter.mp member
       obtain ⟨binding, inRecord, accepts⟩ := List.any_eq_true.mp accepts
       obtain ⟨k, other, otherSlot, _, stateOther, bindingEq⟩ :=
@@ -66,11 +65,8 @@ theorem firstMatchingListener_none_of_find
         (matching other).mpr ⟨stateOther, by rw [bindingEq]; exact of_decide_eq_true accepts⟩
       obtain ⟨total, totalRead, below, otherRead⟩ := otherSlot
       obtain rfl : total = count := Result.ok_injective (totalRead.symm.trans counted)
-      rcases all k (Nat.zero_le _) below with connection | noMatch
-      · have result := TcpLayerFindFor.answers_row otherRead connection
-        rw [otherMatches] at result
-        cases Result.ok_injective result
-      · have result := TcpLayerFindFor.answers_row otherRead noMatch
+      rcases all k below with answer | answer <;>
+      · have result := TcpLayerFindFor.answers_row otherRead answer
         rw [otherMatches] at result
         cases Result.ok_injective result
 

@@ -67,6 +67,7 @@ mod let_go;
 mod limited_transmit_credit;
 mod limited_transmit_initial_window;
 mod listen_small_device_mtu;
+mod listener_choice;
 mod loss_entry_window;
 mod malformed_segments;
 mod mapped_source;

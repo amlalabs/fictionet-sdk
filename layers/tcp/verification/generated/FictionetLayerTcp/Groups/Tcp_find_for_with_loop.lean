@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
+public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Match
@@ -32,7 +33,7 @@ def Tcp.find_for_with_loop
   memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (t : Clause0_Rows) (network : fictionet_proto_tcp.segment.Network)
   (source_port : Std.U16) (destination_port : Std.U16) (count : Std.Usize)
-  (listener : Std.Usize) («at» : Std.Usize) :
+  (bound : Std.Usize) (unbound : Std.Usize) («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if «at» < count
@@ -44,7 +45,7 @@ def Tcp.find_for_with_loop
     | none =>
       let at1 ← «at» + 1#usize
       Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
-        source_port destination_port count listener at1
+        source_port destination_port count bound unbound at1
     | some row =>
       let m ← matches_peer row network source_port destination_port
       match m with
@@ -53,25 +54,42 @@ def Tcp.find_for_with_loop
         then
           let at1 ← «at» + 1#usize
           Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
-            source_port destination_port count listener at1
+            source_port destination_port count bound unbound at1
         else ok (some «at»)
       | Match.Listener =>
-        if LISTENER_ONLY
-        then ok (some «at»)
-        else
-          let listener1 ← if listener = count
-                            then ok «at»
-                            else ok listener
-          let at1 ← «at» + 1#usize
-          Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
-            source_port destination_port count listener1 at1
+        let b ←
+          match row.bound with
+          | conn.Bound.Any => ok true
+          | conn.Bound.V4 _ => ok false
+          | conn.Bound.V6 _ => ok false
+        let (bound1, unbound1) ←
+          if b
+          then
+            do
+            let i ← if unbound = count
+                      then ok «at»
+                      else ok unbound
+            ok (bound, i)
+          else
+            do
+            let i ← if bound = count
+                      then ok «at»
+                      else ok bound
+            ok (i, unbound)
+        let at1 ← «at» + 1#usize
+        Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
+          source_port destination_port count bound1 unbound1 at1
       | Match.No =>
         let at1 ← «at» + 1#usize
         Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
-          source_port destination_port count listener at1
-  else if listener < count
-       then ok (some listener)
-       else ok none
+          source_port destination_port count bound unbound at1
+  else
+    let listener ← if bound < count
+                     then ok bound
+                     else ok unbound
+    if listener < count
+    then ok (some listener)
+    else ok none
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for_with]:
@@ -89,6 +107,6 @@ def Tcp.find_for_with
     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       self.rows
   Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst self.rows network
-    source_port destination_port count count 0#usize
+    source_port destination_port count count count 0#usize
 
 end fictionet_layer_tcp

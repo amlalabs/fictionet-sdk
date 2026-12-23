@@ -29,7 +29,7 @@ theorem find_for_congr {mem : memory.Memory M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn R
   obtain ⟨n, hn⟩ := hcnt
   obtain ⟨res, hres⟩ := TcpLayerFindFor.find_for_ok hRows s net sp dp hn
   rw [hres]
-  exact TcpLayerFindFor.find_for_congr_answers hcount (TcpLayerFindFor.answers_of_rows hrow) hres
+  exact TcpLayerFindFor.find_for_congr_rows hcount hrow hres
 
 end TcpLayerTopHandshakeSpecs
 

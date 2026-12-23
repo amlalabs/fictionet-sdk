@@ -173,7 +173,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
   have holdRecord : (recordAt cs (log.take 9) 1).listening = [] :=
     hoClamp_recAt_1 rx 1
   have hml : firstMatchingListener cs (log.take 9) p1 = some 0 := by
-    unfold firstMatchingListener matchingListeners
+    unfold firstMatchingListener boundListeners matchingListeners
     rw [hnames]
     simp [hlistener, holdRecord, awaits_listener_takes_p1, pickMin]
   have hcur_tw : current (cs 1) (subLog 1 (log.take 9)).length =

@@ -21,7 +21,7 @@ def Tcp.find_for_with_loop
   memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (t : Clause0_Rows) (network : fictionet_proto_tcp.segment.Network)
   (source_port : Std.U16) (destination_port : Std.U16) (count : Std.Usize)
-  (listener : Std.Usize) («at» : Std.Usize) :
+  (bound : Std.Usize) (unbound : Std.Usize) («at» : Std.Usize) :
   C (Option Std.Usize)
   := counted_do
   if «at» < count
@@ -34,7 +34,7 @@ def Tcp.find_for_with_loop
     | none =>
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
-        source_port destination_port count listener at1
+        source_port destination_port count bound unbound at1
     | some row =>
       let m ← matches_peer row network source_port destination_port
       match m with
@@ -43,25 +43,42 @@ def Tcp.find_for_with_loop
         then
           let at1 ← _root_.Counted.lift («at» + 1#usize)
           Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
-            source_port destination_port count listener at1
+            source_port destination_port count bound unbound at1
         else _root_.Counted.C.pure (some «at»)
       | Match.Listener =>
-        if LISTENER_ONLY
-        then _root_.Counted.C.pure (some «at»)
-        else
-          let listener1 ← if listener = count
-                            then _root_.Counted.C.pure «at»
-                            else _root_.Counted.C.pure listener
-          let at1 ← _root_.Counted.lift («at» + 1#usize)
-          Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
-            source_port destination_port count listener1 at1
+        let b ←
+          match row.bound with
+          | conn.Bound.Any => _root_.Counted.C.pure true
+          | conn.Bound.V4 _ => _root_.Counted.C.pure false
+          | conn.Bound.V6 _ => _root_.Counted.C.pure false
+        let (bound1, unbound1) ←
+          if b
+          then
+            counted_do
+            let i ← if unbound = count
+                      then _root_.Counted.C.pure «at»
+                      else _root_.Counted.C.pure unbound
+            _root_.Counted.C.pure (bound, i)
+          else
+            counted_do
+            let i ← if bound = count
+                      then _root_.Counted.C.pure «at»
+                      else _root_.Counted.C.pure bound
+            _root_.Counted.C.pure (i, unbound)
+        let at1 ← _root_.Counted.lift («at» + 1#usize)
+        Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
+          source_port destination_port count bound1 unbound1 at1
       | Match.No =>
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
-          source_port destination_port count listener at1
-  else if listener < count
-       then _root_.Counted.C.pure (some listener)
-       else _root_.Counted.C.pure none
+          source_port destination_port count bound unbound at1
+  else
+    let listener ← if bound < count
+                     then _root_.Counted.C.pure bound
+                     else _root_.Counted.C.pure unbound
+    if listener < count
+    then _root_.Counted.C.pure (some listener)
+    else _root_.Counted.C.pure none
 partial_fixpoint
 
 def Tcp.find_for_with
@@ -78,7 +95,7 @@ def Tcp.find_for_with
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       self.rows)
   Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst self.rows network
-    source_port destination_port count count 0#usize
+    source_port destination_port count count count 0#usize
 
 theorem Tcp.find_for_with_loop.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -86,18 +103,18 @@ theorem Tcp.find_for_with_loop.up
   memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (t : Clause0_Rows) (network : fictionet_proto_tcp.segment.Network)
   (source_port : Std.U16) (destination_port : Std.U16) (count : Std.Usize)
-  (listener : Std.Usize) («at» : Std.Usize)  :
-    Up (fictionet_layer_tcp.Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at») (Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at») := by
+  (bound : Std.Usize) (unbound : Std.Usize) («at» : Std.Usize)  :
+    Up (fictionet_layer_tcp.Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at») (Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at») := by
   have := @fictionet_layer_tcp.Counted.matches_peer.up
   apply (up_iff_okThen _ _).mpr
-  revert listener «at»
-  apply fictionet_layer_tcp.Tcp.find_for_with_loop.fixpoint_induct (motive := fun countedF => ∀ listener «at»,
-    OkThen (countedF listener «at») (fun countedR => ∃ countedC, (Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at»).run = ok (countedR, countedC)))
-  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert bound unbound «at»
+  apply fictionet_layer_tcp.Tcp.find_for_with_loop.fixpoint_induct (motive := fun countedF => ∀ bound unbound «at»,
+    OkThen (countedF bound unbound «at») (fun countedR => ∃ countedC, (Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at»).run = ok (countedR, countedC)))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun listener «at» => (up_iff_okThen (recF listener «at») _).mpr (recIh listener «at»)
-    intro listener «at»
+    have ih' := fun bound unbound «at» => (up_iff_okThen (recF bound unbound «at») _).mpr (recIh bound unbound «at»)
+    intro bound unbound «at»
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [Tcp.find_for_with_loop] | rw [Tcp.find_for_with_loop.eq_def]
@@ -109,18 +126,18 @@ theorem Tcp.find_for_with_loop.down
   memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (t : Clause0_Rows) (network : fictionet_proto_tcp.segment.Network)
   (source_port : Std.U16) (destination_port : Std.U16) (count : Std.Usize)
-  (listener : Std.Usize) («at» : Std.Usize)  :
-    Down (fictionet_layer_tcp.Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at») (Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at») := by
+  (bound : Std.Usize) (unbound : Std.Usize) («at» : Std.Usize)  :
+    Down (fictionet_layer_tcp.Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at») (Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at») := by
   have := @fictionet_layer_tcp.Counted.matches_peer.down
   apply (down_iff_okThen _ _).mpr
-  revert listener «at»
-  apply Tcp.find_for_with_loop.fixpoint_induct (motive := fun countedG => ∀ listener «at»,
-    OkThen (countedG listener «at»).run (fun countedP => fictionet_layer_tcp.Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at» = ok countedP.1))
-  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert bound unbound «at»
+  apply Tcp.find_for_with_loop.fixpoint_induct (motive := fun countedG => ∀ bound unbound «at»,
+    OkThen (countedG bound unbound «at»).run (fun countedP => fictionet_layer_tcp.Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at» = ok countedP.1))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun listener «at» => (down_iff_okThen _ (recG listener «at»)).mpr (recIh listener «at»)
-    intro listener «at»
+    have ih' := fun bound unbound «at» => (down_iff_okThen _ (recG bound unbound «at»)).mpr (recIh bound unbound «at»)
+    intro bound unbound «at»
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_tcp.Tcp.find_for_with_loop] | rw [fictionet_layer_tcp.Tcp.find_for_with_loop.eq_def]
@@ -132,9 +149,9 @@ theorem Tcp.find_for_with_loop.erase
   memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (t : Clause0_Rows) (network : fictionet_proto_tcp.segment.Network)
   (source_port : Std.U16) (destination_port : Std.U16) (count : Std.Usize)
-  (listener : Std.Usize) («at» : Std.Usize)  :
-    Erases (fictionet_layer_tcp.Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at») (Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at») :=
-  Erases.of (Tcp.find_for_with_loop.up LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at») (Tcp.find_for_with_loop.down LISTENER_ONLY memoryMemoryInst t network source_port destination_port count listener «at»)
+  (bound : Std.Usize) (unbound : Std.Usize) («at» : Std.Usize)  :
+    Erases (fictionet_layer_tcp.Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at») (Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at») :=
+  Erases.of (Tcp.find_for_with_loop.up LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at») (Tcp.find_for_with_loop.down LISTENER_ONLY memoryMemoryInst t network source_port destination_port count bound unbound «at»)
 
 theorem Tcp.find_for_with.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

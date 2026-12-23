@@ -299,7 +299,7 @@ theorem tw_stale_syn_host_pos :
     tw_recAt_1_not_listening (some false) (some true) true false syn pre
       (by simp [pre, log, twHostLog, twDropInc, R1R2TimeWaitWitnesses.tsTwTr, subLog])
   have hml : firstMatchingListener cs pre p1 = some 0 := by
-    unfold firstMatchingListener matchingListeners
+    unfold firstMatchingListener boundListeners matchingListeners
     rw [hpre_names]
     simp [hrec0, hrec2, hrec1, awaits_listener_takes_p1, pickMin]
   have hts0 : tsForNewAt cs pre 0 = false := by
@@ -360,7 +360,7 @@ theorem tw_stale_syn_host_neg_false_when_listener_on (b : Bool) :
       tw_recAt_1_not_listening (some true) none false false syn (log.take 10)
         (by simp [log, twHostLog, twDropInc, R1R2TimeWaitWitnesses.tsTwTr, subLog])
     have hml : firstMatchingListener cs (log.take 10) p1 = some 0 := by
-      unfold firstMatchingListener matchingListeners
+      unfold firstMatchingListener boundListeners matchingListeners
       rw [hpre_names]
       simp [hrec0, hrec1, awaits_listener_takes_p1, pickMin]
     have hts0 : tsForNewAt cs (log.take 10) 0 = true := by
@@ -404,7 +404,7 @@ theorem tw_stale_syn_host_no_listener_fallback :
     tw_recAt_1_not_listening none none true false syn pre
       (by simp [pre, log, twHostLog, twDropInc, R1R2TimeWaitWitnesses.tsTwTr, subLog])
   have hml : firstMatchingListener cs pre p1 = none := by
-    unfold firstMatchingListener matchingListeners
+    unfold firstMatchingListener boundListeners matchingListeners
     rw [hpre_names]
     simp [hrec1, pickMin]
   have hst : hostStaleOffer log cs 1 inc 8 = [none] := by
@@ -472,7 +472,7 @@ theorem tw_noSendRoom_non_handoff_branch :
     tw_recAt_1_not_listening (some true) none false true synDrop (logDrop.take 10)
       (by simp [logDrop, twHostLog, twDropInc, R1R2TimeWaitWitnesses.tsTwTr, subLog])
   have hmlDrop : firstMatchingListener csDrop (logDrop.take 10) p1 = some 0 := by
-    unfold firstMatchingListener matchingListeners
+    unfold firstMatchingListener boundListeners matchingListeners
     rw [hpre_names]
     simp [hrec0, hrec1, awaits_listener_takes_p1, pickMin]
   have hts0Drop : tsForNewAt csDrop (logDrop.take 10) 0 = true := by

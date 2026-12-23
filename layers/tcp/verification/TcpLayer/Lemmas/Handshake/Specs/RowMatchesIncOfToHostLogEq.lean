@@ -92,16 +92,11 @@ theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
     | connection below answers _ =>
       rcases answers with ⟨-, ⟨⟩⟩ | ⟨_, slot, connected⟩
       exact ⟨_, ⟨_, hcnt, below, slot⟩, Or.inl (connects connected)⟩
-    | @listener i below answers before after =>
-      have listenerHere := answers
+    | @listener i below answers others _ =>
       rcases answers with ⟨-, ⟨⟩⟩ | ⟨_, slot, listened⟩
       refine ⟨_, ⟨_, hcnt, below, slot⟩, Or.inr ⟨listens listened, fun j r' ⟨n, hn, hj, hr'⟩ => ?_⟩⟩
       rw [hcnt] at hn; obtain rfl := ok_inj hn
-      rcases Nat.lt_trichotomy j.val i.val with lt | same | gt
-      · exact notConnection (Or.inr (before j lt)) hr'
-      · obtain rfl : j = i := UScalar.eq_of_val_eq same
-        exact notConnection (Or.inl listenerHere) hr'
-      · exact notConnection (after j gt hj) hr'
+      exact notConnection (others j hj) hr'
   · intro hn j r ⟨n, hcn, hj, hr⟩
     subst hn
     obtain ⟨_, readCount, picks⟩ := (TcpLayerFindFor.find_for_effect _ _ _ _ _).mp hres

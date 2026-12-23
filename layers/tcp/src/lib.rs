@@ -787,8 +787,10 @@ impl<M: Memory> Tcp<M> {
         self.find_for_with::<false>(network, source_port, destination_port)
     }
 
-    /// Finds a matching connection or the first matching listener. A TIME-WAIT
-    /// hand-off uses the same scan and stops at the first listener.
+    /// Finds a matching connection, or else a matching listener: the first
+    /// bound to the segment's address, else the first bound to none, as Linux
+    /// does (`__inet_lookup_listener`). A TIME-WAIT hand-off looks for a
+    /// listener only.
     #[allow(
         clippy::inline_always,
         reason = "a scan of a few rows costs less than the call"
@@ -801,7 +803,9 @@ impl<M: Memory> Tcp<M> {
         destination_port: u16,
     ) -> Option<usize> {
         let count = self.rows.count();
-        let mut listener = count;
+        // The listeners so far; `count` is none.
+        let mut bound = count;
+        let mut unbound = count;
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
@@ -812,11 +816,12 @@ impl<M: Memory> Tcp<M> {
                         }
                     }
                     Match::Listener => {
-                        if LISTENER_ONLY {
-                            return Some(at);
-                        }
-                        if listener == count {
-                            listener = at;
+                        if matches!(row.bound, Bound::Any) {
+                            if unbound == count {
+                                unbound = at;
+                            }
+                        } else if bound == count {
+                            bound = at;
                         }
                     }
                     Match::No => {}
@@ -824,6 +829,7 @@ impl<M: Memory> Tcp<M> {
             }
             at += 1;
         }
+        let listener = if bound < count { bound } else { unbound };
         if listener < count {
             Some(listener)
         } else {

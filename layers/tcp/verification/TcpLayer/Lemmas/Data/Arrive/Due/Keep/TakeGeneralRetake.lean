@@ -345,45 +345,6 @@ theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
 
 end tick
 
-section lookup
-
-variable {M Bf Rn Rw Ow : Type}
-
-/-! ## Looking up the ticked row -/
-
-/-- An open row matches a segment exactly as another row with its state and
-ends does (`matches_peer` reads the bound address only for LISTEN, CLOSED and
-SYN-SENT rows). -/
-theorem matches_peer_open_congr {B E : Type} (r1 r2 : conn.Conn B E)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
-    (hs : r1.incarnation.state = r2.incarnation.state)
-    (he : r1.incarnation.ends = r2.incarnation.ends)
-    (hopen : IsOpenDataState r2.incarnation.state) :
-    matches_peer r1 net sp dp = matches_peer r2 net sp dp := by
-  simp only [TcpEffect.matches_peer_eq]
-  rw [hs, he]
-  cases h : r2.incarnation.state <;>
-    simp only [IsOpenDataState, h, bind_ok, Bool.false_eq_true, ↓reduceIte] at hopen ⊢
-  all_goals rfl
-
-/-- **`find_for` on two tables that agree up to rows with the same match.** -/
-theorem find_for_congr_match (mem : memory.Memory M Bf Rn Rw Ow) {s1 s2 : Tcp M Bf Rn Rw Ow}
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
-    (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows)
-    (hsame : ∀ j : Usize, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j ∨
-      ∃ r1 r2, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some r1) ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r2) ∧
-        matches_peer r1 net sp dp = matches_peer r2 net sp dp)
-    {res : Option Usize} (h : Tcp.find_for mem s2 net sp dp = ok res) :
-    Tcp.find_for mem s1 net sp dp = ok res :=
-  TcpLayerFindFor.find_for_congr_answers hcount (TcpLayerFindFor.answers_of_match hsame) h
-
-#print axioms find_for_congr_match
-
-end lookup
-
 section retake
 
 open TcpLayerTopHandshakeTakeRow

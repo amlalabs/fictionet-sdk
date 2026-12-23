@@ -3,13 +3,14 @@ import TcpLayer.Effect.Cookie.OpenCookieListener
 import TcpLayer.Effect.Cookie.CookieOf
 import StorageLaws
 
-/-! # A cookie confirmation is seated in the lowest listener
+/-! # A cookie confirmation is seated in the listener that takes it
 
 RFC 4987 §3.6: the <ACK> that confirms a cookie rebuilds the connection's
 state into a TCB. `take_general` looks the segment up (`Tcp.find_for`) and,
 on the row it finds, runs `open_cookie_listener` before the row takes the
 segment. With several passive OPENs listening on the port and no connection
-for the pair, `find_for` names the lowest row in LISTEN that awaits it
+for the pair, `find_for` names the lowest row in LISTEN that awaits it and is
+bound to the segment's address, else the lowest that awaits it
 (`find_for_lowest_listener_rfc`, RFC 9293 `Lookup.Dispatch`, `.listen`).
 
 `cookie_confirmation_lowest_listener_rfc`: the confirmation is seated in that
@@ -73,7 +74,8 @@ variable {M Bf Rn Rw Ow : Type}
 `.listen`): for any host `s` whose rows arena holds the list `rs`, a segment
 from `net` with source port `sp` and destination port `dp` (the connection
 ends `ends`) that `Lookup.Dispatch` gives to the row `r` in LISTEN at `i`,
-with no row below `i` in LISTEN awaiting it, is looked up to row `i`
+before every other row in LISTEN that awaits it (`r` bound to the segment's
+address and the other to none, or both alike and `i` lower), is looked up to row `i`
 (`Tcp.find_for`); and when it is a cookie confirmation on a host with a key
 (an <ACK> without SYN or RST that `cookie_of` reads a cookie from, over a
 route with room for a segment at the device MTU it is seated at: `mtu`, or
@@ -95,8 +97,9 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
     (listens : r.incarnation.state = .Listen)
     (dispatch : TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr
       (.listen (rowAwaits r)))
-    (lowest : ∀ (j : Nat) (r' : conn.Conn Bf Rn), j < i.val → rs[j]? = some (some r') →
-      r'.incarnation.state = .Listen → ¬ (rowAwaits r').takes (endsPair ends)) :
+    (first : ∀ (j : Nat) (r' : conn.Conn Bf Rn), j ≠ i.val → rs[j]? = some (some r') →
+      r'.incarnation.state = .Listen → (rowAwaits r').takes (endsPair ends) →
+      (r.bound ≠ .Any ∧ r'.bound = .Any) ∨ ((r.bound = .Any ↔ r'.bound = .Any) ∧ i.val < j)) :
     Tcp.find_for mem s net sp dp = ok (some i) ∧
     ∀ (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (syns : Syns) (now : U64)
       (mtu : U32)
@@ -154,7 +157,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
             (core.num.U64.saturating_add now rto) = ok armed ∧
           s' = { s with rows := back (some { armed with incarnation := { armed.incarnation with resend := conn.Resend.No } }) } := by
   refine ⟨find_for_lowest_listener_rfc s rs net sp dp ends hends arr count hcnt hlen hrow i r hi
-    listens dispatch lowest, ?_⟩
+    listens dispatch first, ?_⟩
   intro decoded sg syns now mtu codec peerMss peerIsn route s' lawful hsp hdp keyed bits cookie hroute nonzero
     admitted seat
   subst hsp hdp

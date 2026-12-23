@@ -59,49 +59,26 @@ theorem tcp_step_clock_rows {host next : Host} {other : C} {now eff : U64}
 
 /-! ## Row lookup -/
 
-/-- The general row lookup reads only `count` and `row`, so row-agreeing tables
-return the same slot. -/
-theorem tcp_find_for_rows {host : Host} {other : C}
-    (same : RowsAgree rowOps host.rows other)
-    {network : fictionet_proto_tcp.segment.Network} {source destination : U16}
-    {found : Option Usize}
-    (run : Tcp.find_for tcp host network source destination = ok found) :
-    Tcp.find_for tcp { host with rows := other } network source destination = ok found :=
-  TcpLayerFindFor.find_for_congr_answers (mem := tcp) same.count.symm
-    (TcpLayerFindFor.answers_of_rows (mem := tcp) fun j => (same.row j).symm) run
-
-/-- The listener-only row lookup reads only `count` and `row`, so row-agreeing
-tables return the same listener slot. -/
-theorem tcp_find_for_listener_rows {host : Host} {other : C}
-    (same : RowsAgree rowOps host.rows other)
-    {network : fictionet_proto_tcp.segment.Network} {source destination : U16}
-    {found : Option Usize}
-    (run : Tcp.find_for_with true tcp host network source destination = ok found) :
-    Tcp.find_for_with true tcp { host with rows := other } network source destination = ok found := by
-  obtain ⟨count, hCount, search⟩ :=
-    (TcpLayerFindFor.find_for_listener_effect (mem := tcp) host network source destination found).mp
-      run
-  have hAns : ∀ j m, TcpLayerFindFor.Answers tcp host.rows network source destination j m →
-      TcpLayerFindFor.Answers tcp other network source destination j m :=
-    TcpLayerFindFor.answers_of_rows (mem := tcp) (fun j => (same.row j).symm)
-  refine (TcpLayerFindFor.find_for_listener_effect (mem := tcp) { host with rows := other }
-    network source destination found).mpr ⟨count, same.count.symm.trans hCount, ?_⟩
-  exact loopFirst_mono
-    (fun i h => h.elim (fun hc => Or.inl (hAns i .Connection hc)) (fun hn => Or.inr (hAns i .No hn)))
-    (fun i r ⟨hl, hr⟩ => ⟨hAns i .Listener hl, hr⟩)
-    search
-
-/-- Both modes of `find_for_with` return the same slot on row-agreeing tables. -/
+/-- The row lookup, in either mode, reads only `count` and `row`, so
+row-agreeing tables return the same slot. -/
 theorem tcp_find_for_with_rows (listenerOnly : Bool) {host : Host} {other : C}
     (same : RowsAgree rowOps host.rows other)
     {network : fictionet_proto_tcp.segment.Network} {source destination : U16}
     {found : Option Usize}
     (run : Tcp.find_for_with listenerOnly tcp host network source destination = ok found) :
     Tcp.find_for_with listenerOnly tcp { host with rows := other } network source destination =
-      ok found := by
-  cases listenerOnly with
-  | false => exact tcp_find_for_rows same run
-  | true => exact tcp_find_for_listener_rows same run
+      ok found :=
+  TcpLayerFindFor.find_for_with_congr_rows (mem := tcp) listenerOnly same.count.symm
+    (fun j => (same.row j).symm) run
+
+/-- The general row lookup on row-agreeing tables. -/
+theorem tcp_find_for_rows {host : Host} {other : C}
+    (same : RowsAgree rowOps host.rows other)
+    {network : fictionet_proto_tcp.segment.Network} {source destination : U16}
+    {found : Option Usize}
+    (run : Tcp.find_for tcp host network source destination = ok found) :
+    Tcp.find_for tcp { host with rows := other } network source destination = ok found :=
+  tcp_find_for_with_rows false same run
 
 /-! ## Row tick -/
 
@@ -184,7 +161,7 @@ theorem tcp_time_wait_handoff_rows {host : Host} {other : C}
       · simp only [hState] at run; exact run
       · simp only [hState] at run
         obtain ⟨selected, hFind, run⟩ := Library.bind_ok_inv run
-        rw [tcp_find_for_listener_rows same hFind, Std.bind_ok]
+        rw [tcp_find_for_with_rows true same hFind, Std.bind_ok]
         cases selected with
         | none => exact run
         | some listener =>
@@ -446,7 +423,6 @@ theorem tcp_confirm_cookie_rows (law : Machines.Storage.RowsLawful rowOps)
 
 #print axioms tcp_step_clock_rows
 #print axioms tcp_find_for_rows
-#print axioms tcp_find_for_listener_rows
 #print axioms tcp_find_for_with_rows
 #print axioms tcp_tick_row_for_take_rows
 #print axioms tcp_row_would_owe_reset_rows

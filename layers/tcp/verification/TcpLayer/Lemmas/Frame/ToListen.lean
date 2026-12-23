@@ -411,7 +411,7 @@ theorem handOffsOk_append_pair {L : List (HostEv Message)} {cs : Nat → List (I
         (Entry.wire.inj (Ev.entry.inj (receipt.closes.symm.trans closes))) |>.1
       subst t
       refine ⟨receipt.previous, receipt.previousLog, receipt.previousCurrent, ?_, fun _ => ?_⟩
-      · have member := pickMin_mem _ listener receipt.selects
+      · have member := firstMatchingListener_mem receipt.selects
         obtain ⟨named, matching⟩ := List.mem_filter.mp member
         obtain ⟨bound, boundMember, takes⟩ := List.any_eq_true.mp matching
         exact ⟨bound, List.mem_flatMap.mpr ⟨listener, List.mem_eraseDups.mp named, boundMember⟩, of_decide_eq_true takes⟩

@@ -223,17 +223,21 @@ fn set<M: Made>(tcp: Tcp<M>, udp: Udp<M>) -> Result<SocketSet<M, M>, NewError> {
     )
 }
 
-/// A device on a bare IP link that takes what it is given and brings
-/// nothing.
+/// A device on a bare IP link that takes what it is given and brings the
+/// packet put in `bring`.
 struct Wire {
     frame: Vec<u8>,
     sent: usize,
+    bring: Option<Vec<u8>>,
+    brought: Vec<u8>,
 }
 impl Wire {
     const fn new() -> Self {
         Self {
             frame: Vec::new(),
             sent: 0,
+            bring: None,
+            brought: Vec::new(),
         }
     }
 }
@@ -246,7 +250,8 @@ impl Device for Wire {
         }
     }
     fn receive(&mut self, _: Instant) -> Option<&[u8]> {
-        None
+        self.brought = self.bring.take()?;
+        Some(&self.brought)
     }
     fn release(&mut self) {}
     fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
@@ -737,6 +742,72 @@ fn refused_by_tcp<M: Made>() {
     let again = set.add_tcp().expect("the row of the refused socket");
     assert_eq!(set.add_tcp(), Err(Full), "one row was given back");
     assert_eq!(connect(&mut set, again), Err(ConnectError::InvalidState));
+}
+
+/// The IPv4 packet with the SYN the peer sends to port 80 of the host at
+/// `HERE`.
+fn syn() -> Vec<u8> {
+    let mut peer = <Heap as Made>::tcp();
+    open_active(
+        &mut peer,
+        0,
+        0,
+        (Address::V4(PEER), 5000),
+        (Address::V4(HERE), 80),
+    );
+    let segment = sent(&mut peer, 0).remove(0);
+    let mut packet = vec![0x45, 0, 0, 0, 0, 1, 0, 0, 64, 6, 0, 0];
+    packet.extend_from_slice(&PEER);
+    packet.extend_from_slice(&HERE);
+    packet[2..4].copy_from_slice(&(20 + segment.len() as u16).to_be_bytes());
+    let mut sum = 0;
+    for two in packet.chunks(2) {
+        sum += u32::from(u16::from_be_bytes([two[0], two[1]]));
+    }
+    let sum = !((sum & 0xffff) + (sum >> 16)) as u16;
+    packet[10..12].copy_from_slice(&sum.to_be_bytes());
+    packet.extend_from_slice(&segment);
+    packet
+}
+
+/// Of two sockets that listen on one port, the one bound to the address a
+/// SYN names takes it, whichever listened first.
+fn the_bound_listener_takes_the_syn<M: Made>() {
+    let every_address = ListenEndpoint {
+        address: None,
+        port: 80,
+    };
+    let here = ListenEndpoint {
+        address: Some(Address::V4(HERE)),
+        port: 80,
+    };
+    for [first, second] in [[every_address, here], [here, every_address]] {
+        let mut wire = Wire::new();
+        let mut iface = iface(&mut wire);
+        let mut set = set(<M as Made>::tcp(), <M as Made>::udp()).expect("nothing uses the layers");
+        let sockets = [first, second].map(|local| {
+            let h = set.add_tcp().expect("a free row");
+            assert_eq!(set.tcp_mut().listen(h, local), Ok(()));
+            (h, local)
+        });
+        wire.bring = Some(syn());
+        let _ = iface.poll(Instant::from_millis(1), &mut wire, &mut set);
+        assert_eq!(wire.sent, 1, "the SYN is answered");
+        for (h, local) in sockets {
+            let expected = if local == here {
+                State::SynReceived
+            } else {
+                State::Listen
+            };
+            assert_eq!(set.tcp().status(h).map(|s| s.state), Ok(expected));
+        }
+    }
+}
+
+#[test]
+fn a_listener_bound_to_the_address_takes_the_syn() {
+    the_bound_listener_takes_the_syn::<Heap>();
+    the_bound_listener_takes_the_syn::<Fixed>();
 }
 
 #[test]

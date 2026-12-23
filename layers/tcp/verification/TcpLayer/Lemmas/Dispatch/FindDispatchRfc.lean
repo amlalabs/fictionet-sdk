@@ -581,7 +581,7 @@ theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hm] at hm'
     obtain rfl := ok_inj hm'
     exact ⟨by omega, r, hr, Or.inl (hmC.mp rfl)⟩
-  | @listener i lt ans before after =>
+  | @listener i lt ans others _ =>
     obtain ⟨r, hr, hm⟩ := found i .Listener lt (fun same => Match.noConfusion same) ans
     obtain ⟨m', hm', -, hmL⟩ := matches_row_spec r ends
     rw [hm] at hm'
@@ -589,14 +589,9 @@ theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨hst, htk⟩ := hmL.mp rfl
     refine ⟨by omega, r, hr, Or.inr ⟨hst, htk, fun j hj r' hr' => ?_⟩⟩
     obtain ⟨u, rfl⟩ := slotAt j hj
-    rcases Nat.lt_trichotomy u.val i.val with lt' | eq' | gt'
-    · exact notConn u .No hj (fun same => Match.noConfusion same) (before u lt') r' hr'
-    · have same : u = i := UScalar.eq_of_val_eq eq'
-      subst same
-      exact notConn u .Listener hj (fun same => Match.noConfusion same) ans r' hr'
-    · rcases after u gt' (by omega) with a | a
-      · exact notConn u .Listener hj (fun same => Match.noConfusion same) a r' hr'
-      · exact notConn u .No hj (fun same => Match.noConfusion same) a r' hr'
+    rcases others u (by omega) with a | a
+    · exact notConn u .Listener hj (fun same => Match.noConfusion same) a r' hr'
+    · exact notConn u .No hj (fun same => Match.noConfusion same) a r' hr'
   | none all =>
     refine ⟨fun j hj r hr => ?_, fun j hj r hr => ?_⟩
     · obtain ⟨u, rfl⟩ := slotAt j hj
@@ -708,14 +703,9 @@ theorem dispatch_of_filed {mem : memory.Memory M Bf Rn Rw Ow}
   cases Result.ok_injective counted''
   cases picks with
   | none all => cases TcpLayerFindFor.answers_unique answer (all idx below)
-  | @listener i _ listening before after =>
-    exfalso
-    rcases Nat.lt_trichotomy idx.val i.val with lower | same | higher
-    · cases TcpLayerFindFor.answers_unique answer (before idx lower)
-    · cases UScalar.eq_of_val_eq same
-      cases TcpLayerFindFor.answers_unique answer listening
-    · rcases after idx higher below with other | other <;>
-        cases TcpLayerFindFor.answers_unique answer other
+  | listener _ _ others _ =>
+    rcases others idx below with other | other <;>
+      cases TcpLayerFindFor.answers_unique answer other
   | @connection i lt connected _ =>
     obtain ⟨_, r', hr', hcase⟩ := hdisp
     rcases hcase with ⟨_, _, tcb⟩ | ⟨listening, _⟩

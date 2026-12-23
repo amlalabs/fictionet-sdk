@@ -175,7 +175,7 @@ theorem find_for_congr_ok (mem : memory.Memory M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) {res : Option Usize}
     (h : Tcp.find_for mem s2 net sp dp = ok res) :
     Tcp.find_for mem s1 net sp dp = ok res :=
-  TcpLayerFindFor.find_for_congr_answers hsame.1 (TcpLayerFindFor.answers_of_rows hsame.2) h
+  TcpLayerFindFor.find_for_congr_rows hsame.1 hsame.2 h
 
 def NetMatches (rn net : fictionet_proto_tcp.segment.Network) : Prop :=
   match rn, net with

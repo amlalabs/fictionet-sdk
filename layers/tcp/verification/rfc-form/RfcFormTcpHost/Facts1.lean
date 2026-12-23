@@ -690,6 +690,50 @@ theorem pickMin_eq_some {xs : List Nat} {nm₀ : Nat}
   have h2 : nm₀ ≤ m := hle m (pickMin_mem xs m hm)
   rw [hm, Nat.le_antisymm h1 h2]
 
+/-- The listener a segment goes to is a matching one. -/
+theorem firstMatchingListener_mem {cs : Nat → List (Inc Message)} {pre : List (HostEv Message)}
+    {pair : Pair Address} {nm : Nat} (selected : firstMatchingListener cs pre pair = some nm) :
+    nm ∈ matchingListeners cs pre pair := by
+  unfold firstMatchingListener at selected
+  cases bound : pickMin (boundListeners cs pre pair) with
+  | none => rw [bound] at selected; exact pickMin_mem _ nm selected
+  | some best =>
+    rw [bound] at selected
+    cases selected
+    exact (List.mem_filter.mp (pickMin_mem _ _ bound)).1
+
+/-- A matching listener that comes before every other is the one selected: one
+bound to the address before one bound to none, and of two alike the lower. -/
+theorem firstMatchingListener_eq_some {cs : Nat → List (Inc Message)} {pre : List (HostEv Message)}
+    {pair : Pair Address} {nm : Nat} (member : nm ∈ matchingListeners cs pre pair)
+    (first : ∀ other ∈ matchingListeners cs pre pair, other ≠ nm →
+      (nm ∈ boundListeners cs pre pair ∧ other ∉ boundListeners cs pre pair) ∨
+      ((nm ∈ boundListeners cs pre pair ↔ other ∈ boundListeners cs pre pair) ∧ nm ≤ other)) :
+    firstMatchingListener cs pre pair = some nm := by
+  have sub : ∀ other ∈ boundListeners cs pre pair, other ∈ matchingListeners cs pre pair :=
+    fun _ h => (List.mem_filter.mp h).1
+  unfold firstMatchingListener
+  by_cases bound : nm ∈ boundListeners cs pre pair
+  · rw [pickMin_eq_some bound fun other h => ?_, Option.some_or]
+    by_cases same : other = nm
+    · exact Nat.le_of_eq same.symm
+    · rcases first other (sub other h) same with ⟨_, no⟩ | ⟨_, le⟩
+      · exact absurd h no
+      · exact le
+  · have empty : boundListeners cs pre pair = [] := by
+      refine List.eq_nil_iff_forall_not_mem.mpr fun other h => ?_
+      have same : other ≠ nm := fun e => bound (e ▸ h)
+      rcases first other (sub other h) same with ⟨yes, _⟩ | ⟨alike, _⟩
+      · exact bound yes
+      · exact bound (alike.mpr h)
+    rw [empty, pickMin, Option.none_or]
+    refine pickMin_eq_some member fun other h => ?_
+    by_cases same : other = nm
+    · exact Nat.le_of_eq same.symm
+    · rcases first other h same with ⟨yes, _⟩ | ⟨_, le⟩
+      · exact absurd yes bound
+      · exact le
+
 theorem recReads_congr_staleOffer {tl : List (Tagged Message)} {cs : List (Inc Message)}
     {s₁ s₂ : Inc Message → Nat → List (Option Bool)}
     {h₀ : Inc Message → Bool}

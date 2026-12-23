@@ -242,7 +242,7 @@ private theorem declined_general {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hsp, hdp, -⟩ := TcpLayerTopDataTakePredictedDecode.predicted_seg net bytes d decoded w0 seq_wire
     ack_wire w3 i1 i3 i4 header_len hw0 hsq hak hw3 hi1 hi3 hi4 hhl
   rw [hsp, hdp]
-  exact TcpLayerFindFor.find_for_congr_answers counted (TcpLayerFindFor.answers_of_rows rows) named
+  exact TcpLayerFindFor.find_for_congr_rows counted rows named
 
 /-- With one connection per segment, over lawful rows with a count, on a
 host whose clock is `now1`, the native branch read at `take`'s header words
