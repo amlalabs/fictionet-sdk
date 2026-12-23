@@ -153,7 +153,9 @@ theorem fin_at_once_is_early :
     simp only [hq, List.reverse_nil, hr] at h3
     exact absurd h3 (by decide +kernel)
   · intro h
-    have h3 := h _ at3 (by rw [hp, Bool.or_true]) 10 (by decide +kernel)
+    have he : maxOfferedEdge agreed (proj ((closes 13).take 3)) = some 1001 := by decide +kernel
+    have h3 := h _ at3 (by rw [hp, Bool.or_true])
+      (by intro e h; cases he.symm.trans h; decide +kernel) 10 (by decide +kernel)
     simp only [hq, List.reverse_nil, hr] at h3
     exact absurd h3 (by decide +kernel)
 
@@ -186,7 +188,7 @@ theorem fin_after_the_timeout :
     · intro h; exact absurd h (by decide +kernel)
     · trivial
     · intro h; exact absurd h (by decide +kernel)
-    · intro _ z hz
+    · intro _ _ z hz
       have hz' : zeroSinceEff agreed (proj ((closes 1010).take 3)) = some 10 := by decide +kernel
       cases hz'.symm.trans hz
       simp only [hq, List.reverse_nil, hr]

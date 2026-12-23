@@ -52,6 +52,9 @@ The highest edge the peer offered is 1022. Octets 1022..1025 lie past it.
   `ProbeTimingEffOk` rejects its timing at the endpoint, where the literal
   `ProbeTimingOk` accepts it (the literal window never closed).
   `probe_timing` is the real probe, accepted by both.
+* `offers20_events`, `offers20_timing`, `offers20_past_the_window`: the old
+  segment offers 20 octets instead of 0. One octet or a FIN goes at once, and
+  no timing rule takes it for a probe; octets past the window are refused.
 * `laterEdge_exact`, `offer_past_2_30`, `crossing_zero`: `lt32` orders the
   retained edge and a new offer correctly when both lie less than half the
   space past SND.UNA, including across 2^32 -> 0.
@@ -439,9 +442,118 @@ theorem unaByte_timing :
         (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t) = [] := by decide +kernel
     have hr : (rtoAfter EndpointSatisfiable.ecfg.rto agreed (epZ.take 6)).rto = 1000 := by
       decide +kernel
-    have h8 := h7 hp 21 hz
+    have he : maxOfferedEdge agreed (proj (epZ.take 6)) = some 1021 := by decide +kernel
+    have hu : ∀ e, maxOfferedEdge agreed (proj (epZ.take 6)) = some e →
+        lt32 (sndState agreed (proj (epZ.take 6))).una e = false := by
+      intro e h
+      cases he.symm.trans h
+      decide +kernel
+    have h8 := h7 hp hu 21 hz
     simp only [hq, List.reverse_nil, hr] at h8
     exact absurd h8 (by decide +kernel)
+
+/-! ### The same log with an old segment that offers a window
+
+The peer's two octets at 5001 acknowledge 1021 and offer 20 octets, the edge
+1041. SEG.SEQ 5001 < SND.WL1 5003, so SND.WND stays 15 and the effective width
+is 0, as above. But the peer announced a window that takes 1021, and 1021 is
+within SND.UNA + SND.WND = 1036. New data or a FIN there goes into an open
+window; it probes none. -/
+
+def retransOpen : Rx := rx 21 (wire rp lp 5001 1021 24 20 [] [119, 119]) [] 5001
+
+def offers20 : List Event := preZ.take 5 ++ [.received retransOpen]
+
+/-- The FIN alone at SND.UNA 1021, 1 ms after the old segment. -/
+def finOpen : Tx := tx 22 (wire lp rp 1021 5003 17 65535 [] []) []
+
+theorem offers20_state :
+    peerAckWindow agreed offers20 = some (1021, 15) ∧
+    effectiveWindow agreed offers20 = some (1021, 0) ∧
+    maxOfferedEdge agreed offers20 = some 1041 ∧
+    isEffProbe agreed offers20 unaByte.seg = true ∧
+    isFinProbe agreed offers20 finOpen.seg = true := by
+  decide +kernel
+
+theorem evOpenByte : EventOk exNet exWireConfig agreed (offers20, .sent unaByte) := by
+  have h1 : unaByte.loc.held = fun _ => false := rfl
+  have h2 : unaByte.seg.sackValues = [] := rfl
+  have h3 : unaByte.seg.tsValues = [] := rfl
+  have h4 : owedReplies agreed offers20 = [] := by decide +kernel
+  event_rules [h1, h2, h3, h4]
+
+theorem evOpenFin : EventOk exNet exWireConfig agreed (offers20, .sent finOpen) := by
+  have h1 : finOpen.loc.held = fun _ => false := rfl
+  have h2 : finOpen.seg.sackValues = [] := rfl
+  have h3 : finOpen.seg.tsValues = [] := rfl
+  have h4 : owedReplies agreed offers20 = [] := by decide +kernel
+  event_rules [h1, h2, h3, h4]
+
+/-- **Positive.** The octet and the FIN meet every rule of a sent segment. -/
+theorem offers20_events :
+    EventOk exNet exWireConfig agreed (preZ.take 5, .received retransOpen) ∧
+    EventOk exNet exWireConfig agreed (offers20, .sent unaByte) ∧
+    OfferedEdgeOk agreed offers20 unaByte.seg ∧
+    EventOk exNet exWireConfig agreed (offers20, .sent finOpen) ∧
+    OfferedEdgeOk agreed offers20 finOpen.seg :=
+  ⟨by event_rules [], evOpenByte, by decide +kernel, evOpenFin, by decide +kernel⟩
+
+/-- **Negative.** 1036 is past SND.UNA + SND.WND, though before the edge. -/
+theorem offers20_past_the_window :
+    DataWindowOk agreed offers20
+      (tx 22 (wire lp rp 1021 5003 24 65535 [] (List.replicate 15 104)) []).seg ∧
+    ¬ DataWindowOk agreed offers20
+      (tx 22 (wire lp rp 1021 5003 24 65535 [] (List.replicate 16 104)) []).seg := by
+  decide +kernel
+
+/-- The endpoint log of `offers20` and one more send. -/
+def epOpen (x : Tx) : List (Entry Unit) :=
+  epZ.take 5 ++ [.received retransOpen ZeroWindow.recvMore, .sent x ZeroWindow.sendMore]
+
+theorem prefixes_epOpen (x : Tx) : prefixes (epOpen x) =
+    [([], .sent openSyn ZeroWindow.sendMore),
+     (epZ.take 1, .received synAck20 ZeroWindow.recvMore),
+     (epZ.take 2, .sent openAck ZeroWindow.sendMore),
+     (epZ.take 3, .sent data20 ZeroWindow.sendMore),
+     (epZ.take 4, .received aheadAck ZeroWindow.recvMore),
+     (epZ.take 5, .received retransOpen ZeroWindow.recvMore),
+     (epZ.take 5 ++ [.received retransOpen ZeroWindow.recvMore],
+      .sent x ZeroWindow.sendMore)] := rfl
+
+theorem epOpen_timing (x : Tx) :
+    ProbeTimingOk EndpointSatisfiable.ecfg agreed (epOpen x) ∧
+    ProbeTimingEffOk EndpointSatisfiable.ecfg agreed (epOpen x) := by
+  constructor
+  · intro pe hpe
+    rw [prefixes_epOpen] at hpe
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpe
+    rcases hpe with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      first
+      | trivial
+      | (intro h; exact absurd h (by decide +kernel))
+      | (intro _ z hz
+         change zeroSince agreed offers20 = some z at hz
+         rw [show zeroSince agreed offers20 = none by decide +kernel] at hz
+         cases hz)
+  · intro pe hpe
+    rw [prefixes_epOpen] at hpe
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpe
+    rcases hpe with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      first
+      | trivial
+      | (intro h; exact absurd h (by decide +kernel))
+      | (intro _ hu
+         exact absurd (hu 1041 (by change maxOfferedEdge agreed offers20 = _; decide +kernel))
+           (by change ¬ lt32 (sndState agreed offers20).una 1041 = false; decide +kernel))
+
+/-- **Positive, endpoint.** The octet and the FIN go 1 ms after the old
+segment and meet both timing rules. -/
+theorem offers20_timing :
+    (ProbeTimingOk EndpointSatisfiable.ecfg agreed (epOpen unaByte) ∧
+      ProbeTimingEffOk EndpointSatisfiable.ecfg agreed (epOpen unaByte)) ∧
+    ProbeTimingOk EndpointSatisfiable.ecfg agreed (epOpen finOpen) ∧
+    ProbeTimingEffOk EndpointSatisfiable.ecfg agreed (epOpen finOpen) :=
+  ⟨epOpen_timing unaByte, epOpen_timing finOpen⟩
 
 /-! ### The real zero-window probe at the endpoint -/
 
@@ -487,7 +599,7 @@ theorem probe_timing :
     · intro h; exact absurd h (by decide +kernel)
     · trivial
     · intro h; exact absurd h (by decide +kernel)
-    · intro _ z hz
+    · intro _ _ z hz
       have hz' : zeroSinceEff Satisfiable.agreed (proj (epProbe.take 3)) = some 10 := by decide +kernel
       rw [hz'] at hz
       cases hz
