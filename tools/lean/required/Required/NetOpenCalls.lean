@@ -1,17 +1,27 @@
 import RestsOnFoundations
 import NetProofs.Top.Calls.BindUdpRow
 import NetProofs.Top.Calls.OpenNames
+import NetProofs.Top.OpenAnswers
 import NetProofs.Top.OpenCalls
+import NetProofs.Top.OpenRefusals
 import NetProofs.Acceptance.OpenCallsWrong
 
 /-! The release theorems on the calls of `net` that open a socket, take a connection and close, the steps of the
 public trace each one is, the tag of every handle a program gets, and the wrong calls their statement refuses. Each
 rests on Lean's foundations alone (`RestsOnFoundations`).
 
-`NetAccept.OpenCallsAreTheStacks` is not here: of its three parts only the first, what each call runs, is proved. -/
+`NetAccept.OpenCallsAreTheStacks` is not here. Of its three parts the first, what each call runs, is proved whole. Of
+the second, `OpensMeet`, the clauses `binds`, `listenReturns`, `connectReturns` and `bindReturns` are, and of the third,
+`RefusalsMeet`, `bindUdp`. Not proved: `listens`, `listenRefuses`, `connects` (#469), and `listen` and `connect` of
+`RefusalsMeet`. -/
 
 #rests_on_foundations
   NetAccept.native_runs_meet
+  NetAccept.listen_returns
+  NetAccept.connect_returns
+  NetAccept.bind_udp_returns
+  NetAccept.bind_udp_binds
+  NetAccept.bind_udp_refuses
   NetCalls.listen
   NetCalls.connect
   NetCalls.bind_udp

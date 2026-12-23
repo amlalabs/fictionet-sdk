@@ -91,7 +91,8 @@ theorem bind_udp_finds {p : PublicProfile} {T : Type} {into : core.convert.Into 
     have there := same (UScalar.cast .Usize r)
     rw [here, Option.map_some, Option.map_eq_some_iff] at there
     obtain ⟨e', at_, eq⟩ := there
-    obtain ⟨stateEq, generationEq⟩ := Prod.mk.inj eq
+    obtain ⟨stateEq, more⟩ := Prod.mk.inj eq
+    obtain ⟨generationEq, _⟩ := Prod.mk.inj more
     exact (add_udp_finds (udp_table_of r1) added midRead at_ (stateEq.trans state) (generationEq ▸ room) rfl).elim
   | taken => cases refused
   | refused _ _ _ _ _ _ _ _ _ _ e' => cases refused; cases e' <;> nofun

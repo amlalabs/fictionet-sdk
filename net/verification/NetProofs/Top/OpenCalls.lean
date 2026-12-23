@@ -5,10 +5,10 @@ import NetProofs.Top.Calls.Close
 import NetProofs.Top.Calls.Connect
 import NetProofs.Top.Calls.Listen
 
-/-! # `listen`, `connect`, `bind_udp`, `accept` and `close` are the stack's calls (#1072, #1076)
+/-! # `listen`, `connect`, `bind_udp`, `accept` and `close` are the stack's calls
 
-`native_runs_meet` is the first part of `OpenCallsMeet`, for the calls that run. The other two parts are
-not here. -/
+`native_runs_meet` is the first part of `OpenCallsMeet`, for the calls that run. Clauses of the other two are in
+`OpenAnswers.lean` and `OpenRefusals.lean`; the whole is not proved. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
@@ -179,7 +179,7 @@ private theorem close_listener_runs (p : PublicProfile) (n : NetOf p) (listener 
     rw [ends_eq]
     cases status.state <;> rfl
 
-/-- **#1072, and of #1076 what each call runs.** The calls of `net` that open a socket, take a connection
+/-- The calls of `net` that open a socket, take a connection
 and close are the stack's calls, for every network, whether or not they return. -/
 theorem native_runs_meet : RunsMeet nativeOpens where
   listen := listen_runs

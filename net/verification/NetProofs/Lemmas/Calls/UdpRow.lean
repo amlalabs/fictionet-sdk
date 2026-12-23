@@ -14,20 +14,21 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-- Whether a row is free, named or leaving, and its generation. -/
-def udpUse (e : sockets.UdpEntry) : sockets.Use × U32 := (e.state, e.generation)
+/-- Whether a row is free, named or leaving, its generation and its tag. -/
+def udpUse (e : sockets.UdpEntry) : sockets.Use × U32 × U64 := (e.state, e.generation, e.tag)
 
-/-- A row not touched: it has the use and generation it had, or was a closed socket's and is free. -/
+/-- A row not touched: it has the use, generation and tag it had, or was a closed socket's and is free. -/
 def UdpRowBeside (was now : Option sockets.UdpEntry) : Prop :=
   now.map udpUse = was.map udpUse ∨
-    ∃ generation, was.map udpUse = some (.Leaving, generation) ∧ now.map udpUse = some (.Free, generation)
+    ∃ generation tag, was.map udpUse = some (.Leaving, generation, tag) ∧
+      now.map udpUse = some (.Free, generation, tag)
 
 theorem UdpRowBeside.trans {a b c : Option sockets.UdpEntry} (first : UdpRowBeside a b) (next : UdpRowBeside b c) :
     UdpRowBeside a c := by
-  rcases first with same | ⟨generation, was, now⟩
+  rcases first with same | ⟨generation, tag, was, now⟩
   · rw [UdpRowBeside, ← same]; exact next
-  · rcases next with same | ⟨_, was', _⟩
-    · exact .inr ⟨generation, was, same.trans now⟩
+  · rcases next with same | ⟨_, _, was', _⟩
+    · exact .inr ⟨generation, tag, was, same.trans now⟩
     · rw [now] at was'; cases was'
 
 /-- The row of `h`: it was `old`, not in use; it is `new` now, in `use`, its generation one higher.
@@ -83,7 +84,8 @@ theorem UdpRowTurned.earlier {p : PublicProfile} {use : sockets.Use} {before syn
   have at_ := same (UScalar.cast .Usize h.row)
   rw [turned.was, Option.map_some, eq_comm, Option.map_eq_some_iff] at at_
   obtain ⟨was, here, eq⟩ := at_
-  obtain ⟨state, generation⟩ := Prod.mk.inj eq
+  obtain ⟨state, more⟩ := Prod.mk.inj eq
+  obtain ⟨generation, _⟩ := Prod.mk.inj more
   exact ⟨was,
     { turned with
       read

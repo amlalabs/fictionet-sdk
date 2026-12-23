@@ -50,7 +50,7 @@ private theorem beside_of_step {was now : Option sockets.UdpEntry}
     UdpRowBeside was now := by
   rcases step with rfl | ⟨e, rfl, leaving, rfl⟩
   · exact .inl rfl
-  · exact .inr ⟨e.generation, by rw [Option.map_some, udpUse, leaving], rfl⟩
+  · exact .inr ⟨e.generation, e.tag, by rw [Option.map_some, udpUse, leaving], rfl⟩
 
 /-- The table after a row that an add does not take. -/
 theorem passed_table {p : PublicProfile} {capacity : Usize} {mid next : p.UdpTable} {entries}
