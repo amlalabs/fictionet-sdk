@@ -19,6 +19,18 @@ variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {t
   {cfg : EndpointConfig} {tl₁ tl₂ : List (Tagged M)} {xs ys : List (Inc M)}
   {s₁ s₂ : Inc M → Nat → List (Option Bool)} {h₁ h₂ : Inc M → Bool} {c : Inc M}
 
+/-- The peer's stream is the same in two readings of the same events. -/
+theorem octets_at_cut (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
+    (two : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) ys s₂ h₂) (inside : c ∈ xs) {y : Inc M} (insideY : y ∈ ys)
+    {p ext : List Event} (rel : ProtoRel c.proto p) (eq : y.proto = p ++ ext) (syns : SynsWsConsistent c.proto) :
+    peerOctets y.agreed p = peerOctets c.agreed c.proto := by
+  obtain ⟨_, _, _, traceC⟩ := one.2.2.2.2.2.2.2.2 c inside
+  obtain ⟨_, _, _, traceY⟩ := two.2.2.2.2.2.2.2.2 y insideY
+  have valid := TcpLayerCookieTrace.validTraceUntimed_take p.length traceY.valid_trace
+  change ValidTraceUntimed _ _ _ _ _ (y.proto.take p.length) at valid
+  rw [eq, List.take_left] at valid
+  exact (peerOctets_protoRel traceC.valid_trace valid rel syns).symm
+
 /-- What is left to give is the same in two readings of the same events. -/
 theorem rest_at_cut (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     (two : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) ys s₂ h₂) (inside : c ∈ xs) {y : Inc M} (insideY : y ∈ ys)
@@ -26,14 +38,9 @@ theorem rest_at_cut (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     {before : List (Entry M)} (events : proj before = p)
     (given : receivedStream before = receivedStream (entries c.log)) :
     rest y.agreed before = rest c.agreed (entries c.log) := by
-  obtain ⟨_, _, _, traceC⟩ := one.2.2.2.2.2.2.2.2 c inside
-  obtain ⟨_, _, _, traceY⟩ := two.2.2.2.2.2.2.2.2 y insideY
-  have valid := TcpLayerCookieTrace.validTraceUntimed_take p.length traceY.valid_trace
-  change ValidTraceUntimed _ _ _ _ _ (y.proto.take p.length) at valid
-  rw [eq, List.take_left] at valid
   unfold rest
   rw [events, given]
-  exact congrArg _ (peerOctets_protoRel traceC.valid_trace valid rel syns).symm
+  exact congrArg _ (octets_at_cut one two inside insideY rel eq syns)
 
 theorem next_in_rest (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     {x : Tagged M} {more : List (Tagged M)}

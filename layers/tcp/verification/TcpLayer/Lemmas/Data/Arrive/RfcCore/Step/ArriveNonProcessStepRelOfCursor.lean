@@ -862,7 +862,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
         rw [hm0.not_ended] at hend_t; cases hend_t
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have stepLogged : OnlyLogged (toHostLog [ev]) :=
-    OnlyLogged.entry rfl
+    OnlyLogged.arrival (by rcases hact with a | a <;> simp [a])
   have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
     NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,

@@ -6,11 +6,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::{Pulled, Takes};
-use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer, TcpHostCall, TcpName};
+use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpState};
 use fictionet_layer_tcp::{Bound, Ends, State, Syns};
 
 use crate::common::{
-    A_TO_B, F_ACK, F_RST, Host, Opens, Opts, drain, icmp_error, made, pair, settle, with_flags,
+    A_TO_B, F_ACK, F_RST, F_SYN, Host, Opens, Opts, drain, icmp_error, made, made_rows, pair,
+    seq_of, settle, text_at, with_flags,
 };
 
 const TEXT: &[u8] = b"unread";
@@ -192,7 +193,7 @@ fn refused_before_the_handshake_finished() {
             code: 3,
             rest: [0; 4],
         },
-        crate::common::seq_of(&syn),
+        seq_of(&syn),
     );
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     ends(&mut a, 2, TcpError::ConnectionRefused);
@@ -255,4 +256,61 @@ fn a_new_open_names_another_connection() {
         TcpHostAnswer::Taken
     );
     ends(&mut b, 5, TcpError::ConnectionDoesNotExist);
+}
+
+/// A SYN that may reopen TIME-WAIT (RFC 9293 3.6.1 MAY-2) while octets are
+/// unread: the connection stays, and its text is still there. Once they are
+/// read the same SYN goes to the listener, and the name that ended keeps
+/// saying so.
+#[test]
+fn time_wait_with_text_unread_is_not_handed_to_a_listener() {
+    for listener in [false, true] {
+        let (mut a, mut b) = (made(4096, 1), made_rows(2, 4096, 2));
+        let _ = b.listen(0, 80, Bound::Any).unwrap();
+        let ends_of_a = Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        };
+        let _ = a.connect(0, ends_of_a, 1).unwrap();
+        settle(&mut a, &mut b, 1);
+        assert_eq!(a.write_send_at(0, TEXT), Ok(TEXT.len()));
+        settle(&mut a, &mut b, 2);
+        close(&mut b, 3);
+        settle(&mut a, &mut b, 3);
+        close(&mut a, 4);
+        settle(&mut a, &mut b, 4);
+        assert_eq!(b.row_state(0), Some(TcpState::TimeWait));
+        let ended = name(&b);
+        let waiting = listener.then(|| b.listen(1, 80, Bound::Any).unwrap());
+        let last = crate::common::pure_ack(&A_TO_B, &a, 0, 65535, 0);
+        let syn = with_flags(&A_TO_B, &last, F_SYN, F_ACK);
+        let syn = text_at(&A_TO_B, &syn, seq_of(&last).wrapping_add(100_000), &[]);
+
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 5);
+        assert_eq!(b.row_state(0), Some(TcpState::TimeWait));
+        assert_eq!(b.readable(ended).0, TEXT);
+        if waiting.is_some() {
+            assert_eq!(b.row_state(1), Some(TcpState::Listen));
+        }
+        let _ = drain(&mut b, 5);
+        let all = TcpHostCall::ReceiveRead {
+            name: ended,
+            count: 64,
+        };
+        assert_eq!(
+            b.host_call(6, all),
+            TcpHostAnswer::Received(TEXT.len()),
+            "listener: {listener}"
+        );
+
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 7);
+        let (old, new) = if listener {
+            (None, Some(TcpState::SynReceived))
+        } else {
+            (Some(TcpState::TimeWait), None)
+        };
+        assert_eq!((b.row_state(0), b.row_state(1)), (old, new));
+        ends(&mut b, 8, TcpError::ConnectionClosing);
+    }
 }

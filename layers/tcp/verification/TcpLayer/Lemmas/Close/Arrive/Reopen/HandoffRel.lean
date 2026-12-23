@@ -69,7 +69,8 @@ theorem tcpTopRel_after_handoff (before : TcpTopRel mem laws config key cookieKe
     (queue : HostQueueInv mem laws final (l ++ handoffEvents donor listener pair rx more))
     (rows : RowsInv mem laws config key cookieKey deviceMtu final cs (l ++ handoffEvents donor listener pair rx more))
     (notBefore : NotBeforeInv deviceMtu mem laws final cs (l ++ handoffEvents donor listener pair rx more))
-    (due : DueInv deviceMtu mem laws final cs (l ++ handoffEvents donor listener pair rx more)) :
+    (due : DueInv deviceMtu mem laws final cs (l ++ handoffEvents donor listener pair rx more))
+    (processed : rx.d.action = .process) :
     TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ handoffEvents donor listener pair rx more)
       (h ++ [.below input]) := by
   refine
@@ -81,7 +82,10 @@ theorem tcpTopRel_after_handoff (before : TcpTopRel mem laws config key cookieKe
       open_first := before.open_first.appendCalls ?_ }
   · intro n tag entry present shape
     simp only [handoffEvents_log, List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at present
-    rcases present with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases shape <;> rfl
+    rcases present with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases shape
+    · rfl
+    · exact neverLogged_received (by simp [processed])
+    · rfl
   · intro n tag t localAddress group route opens present opening opened
     simp only [handoffEvents_log, List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at present
     rcases present with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases opened

@@ -913,7 +913,7 @@ theorem arrive_reset_step_with
       hother_id_ne hcs2_eq rfl hproto2 hinc_mem hR2 hclk' hq' hRows' hlat2 hnames_eq hact_to_old
       unmatched
   have receiveLogged : OnlyLogged (toHostLog [ev1]) :=
-    OnlyLogged.entry rfl
+    OnlyLogged.arrival (by simp [hrst])
   have noOpenReceive : NoActiveOpen (toHostLog [ev1]) :=
     NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
   have reportLogged : OnlyLogged (toHostLog [ev2]) :=

@@ -866,7 +866,7 @@ theorem lastAck_close_step
         intro tag member _
         rcases List.mem_append.mp member with earlier | report
         · rcases List.mem_cons.mp earlier with rfl | reacted
-          · intro equal; cases equal; rfl
+          · intro equal; cases equal; exact neverLogged_received (by simp [hact_proc])
           · obtain ⟨entry, inQs, rfl⟩ := List.mem_map.mp reacted
             rcases List.mem_append.mp inQs with reaction | close
             · rcases (hrsE entry reaction).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>

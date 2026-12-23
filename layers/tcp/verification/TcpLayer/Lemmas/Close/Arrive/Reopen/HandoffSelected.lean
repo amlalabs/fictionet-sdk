@@ -209,7 +209,7 @@ theorem public_handoff_of_selected_decoded
     rw [receiverPair, donorPair]
     exact below
   exact public_handoff_of_accepted before publicRun clockRead decode segment keep findDonor tick run
-    rx more prefixTime belowRead readAfter clockAfter queueAfter rowsAfter timingAfter dueAfter
+    rx more prefixTime belowRead rfl readAfter clockAfter queueAfter rowsAfter timingAfter dueAfter
     prefixAt prefixOnTime onTime (fun initialRecords => recordsAfter (prefixRecords initialRecords))
 
 /-- The original receive reached its live TIME-WAIT donor and the native

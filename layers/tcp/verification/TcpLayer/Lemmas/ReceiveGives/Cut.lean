@@ -40,7 +40,7 @@ theorem align_longer (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     exact ⟨y, p, ext, atY, start, rel, eq, own, fun is => (nomatch is), fun isLast => (last isLast).1⟩
 
 /-- The protocol events of the logs before the last of `xs` are those of the logs before it in `ys`. -/
-private theorem front_events (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
+theorem front_events (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     (two : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs) :
     ∀ k, k < xs.length → ((xs.take k).map pevs).flatten = ((ys.take k).map pevs).flatten
@@ -56,7 +56,7 @@ private theorem front_events (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s�
     simp [same]
 
 /-- A log of `ys` at a place of `xs` that starts in LISTEN carries no protocol event. -/
-private theorem listen_clean (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
+theorem listen_clean (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     (two : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs) {k : Nat} (inside : k < xs.length)
     {y : Inc M} (atY : ys[k]? = some y) (start : y.start = .listen) : proj (entries y.carried) = [] := by

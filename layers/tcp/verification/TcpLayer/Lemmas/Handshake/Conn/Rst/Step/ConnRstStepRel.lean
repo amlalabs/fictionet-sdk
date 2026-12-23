@@ -440,6 +440,9 @@ theorem connRst_step_rel_rstTx_of_tcb
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have stepLogged : OnlyLogged (toHostLog [ev]) :=
     OnlyLogged.call (fun _ _ _ equal => by simp [ev] at equal)
+      (fun _ _ _ _ _ _ _ same => by
+        obtain ⟨-, -, -, rfl, -⟩ := CallsEv.connRstOwe.inj same
+        simp [hact])
   have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
     NoActiveOpen.call (by intro _ _ _ _ _ _ equal; simp [ev] at equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,

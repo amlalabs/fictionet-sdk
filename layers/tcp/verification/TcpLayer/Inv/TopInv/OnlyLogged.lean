@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.Bridge
+import RfcFormTcpUniqProtoRel
 
 /-! # The entries this host never logs
 
@@ -9,7 +10,10 @@ them is in the log:
 * a cleared RTT estimate: RFC 6298 section 5 leaves the clear a MAY, and the estimator never
   forgets its estimate;
 * a resource manager's request to end a connection (RFC 6429 section 1): the host has no call
-  that makes one.
+  that makes one;
+* a SYN that reopens the connection of its own record from TIME-WAIT (RFC 9293 section 3.6.1,
+  "MAY accept a new SYN segment from the remote TCP endpoint to reopen the connection"): this host
+  gives the SYN to a listener, whose record starts with it, and the old record ends in CLOSED.
 
 A step proves it of the events it adds, with the lemmas here. -/
 
@@ -24,7 +28,12 @@ variable {Message : Type}
 /-- The entries that this host never logs. -/
 def neverLogged : Entry Message → Bool
   | .wire (.closeRequested _) | .rttCleared _ | .reclaimed _ => true
+  | .received x _ => x.d.action == .reopen
   | _ => false
+
+/-- An arrival is one this host logs unless it reopens its own record's connection. -/
+theorem neverLogged_received {x : Rx} {m : RecvMore} (stays : x.d.action ≠ .reopen) :
+    neverLogged (Message := Message) (.received x m) = false := beq_eq_false_iff_ne.mpr stays
 
 /-- No connection event of the log is an entry this host never logs. -/
 def OnlyLogged (log : List (HostEv Message)) : Prop :=
@@ -48,6 +57,31 @@ theorem entry {nm : Nat} {pair opens} {e : Entry Message} (own : neverLogged e =
     OnlyLogged [.conn nm ⟨pair, opens, .entry e⟩] :=
   conn fun _ same => Ev.entry.inj same ▸ own
 
+/-- One arrival of a record. -/
+theorem arrival {nm : Nat} {pair opens} {x : Rx} {m : RecvMore} (stays : x.d.action ≠ .reopen) :
+    OnlyLogged (Message := Message) [.conn nm ⟨pair, opens, .entry (.received x m)⟩] :=
+  entry (neverLogged_received stays)
+
+private theorem listed_entry {xs : List (Ev Message)} {e : Entry Message} (own : .entry e ∈ xs) :
+    e ∈ entries xs := by
+  induction xs with
+  | nil => cases own
+  | cons head rest ih =>
+    rcases List.mem_cons.mp own with rfl | later
+    · exact List.mem_cons_self
+    · cases head <;> simp only [entries, List.mem_cons] <;> first | exact ih later | exact .inr (ih later)
+
+/-- An arrival in the log of a connection that has not ended did not reopen it. -/
+theorem stays_of_live {c : Inc Message} (live : ended c.proto = false) {x : Rx} {m : RecvMore}
+    (own : .entry (.received x m) ∈ c.own) : x.d.action ≠ .reopen := by
+  intro reopens
+  have inProto : Event.received x ∈ c.proto :=
+    List.mem_filterMap.mpr ⟨.received x m, listed_entry (List.mem_append_right _ own), rfl⟩
+  obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp inProto
+  have over : ended c.proto = true :=
+    List.any_eq_true.mpr ⟨_, Uniq.mem_withPrefix_of_getElem? _ at_, by simp [reopens]⟩
+  exact absurd (live.symm.trans over) Bool.false_ne_true
+
 theorem nonConn {event : HostEv Message} (other : ∀ nm tag, event ≠ .conn nm tag) : OnlyLogged [event] :=
   fun nm x _ member => (other nm x (List.mem_singleton.mp member).symm).elim
 
@@ -63,14 +97,24 @@ theorem appendCalls {l es : List (CallsEv Message)} (before : OnlyLogged (toHost
     (added : OnlyLogged (toHostLog es)) : OnlyLogged (toHostLog (l ++ es)) := by
   rw [toHostLog_append]; exact before.append added
 
-/-- Every event of the call layer but a record's own is one this host logs. -/
+/-- Every event of the call layer but a record's own is one this host logs, when the segment a
+reset answers did not reopen the connection. -/
 theorem call {event : CallsEv Message}
-    (own : ∀ nm tag e, event = .host (.conn nm tag) → tag.ev = .entry e → neverLogged e = false) :
+    (own : ∀ nm tag e, event = .host (.conn nm tag) → tag.ev = .entry e → neverLogged e = false)
+    (answered : ∀ t nm pair x m tx more, event = .connRstOwe t nm pair x m tx more →
+      x.d.action ≠ .reopen) :
     OnlyLogged (toHostLog [event]) := by
   cases event with
   | host native =>
     intro nm tag e member shape
     exact own nm tag e (congrArg CallsEv.host (List.mem_singleton.mp member).symm) shape
+  | connRstOwe _ _ _ x _ _ _ =>
+    have stays := answered _ _ _ _ _ _ _ rfl
+    intro nm tag e member shape
+    simp only [toHostLog, List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at member
+    rcases member with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases shape
+    · exact neverLogged_received stays
+    · rfl
   | _ =>
     simp only [toHostLog, OnlyLogged]
     intro nm tag e member shape
@@ -91,15 +135,22 @@ theorem nothing_reclaimed (logged : OnlyLogged log) (nm : Nat) (tag : Tagged Mes
     (member : .conn nm tag ∈ log) : tag.ev ≠ .entry (.reclaimed t) :=
   fun shape => nomatch logged nm tag _ member shape
 
+theorem no_reopen (logged : OnlyLogged log) (nm : Nat) (tag : Tagged Message) (x : Rx) (m : RecvMore)
+    (member : .conn nm tag ∈ log) (shape : tag.ev = .entry (.received x m)) : x.d.action ≠ .reopen :=
+  beq_eq_false_iff_ne.mp (logged nm tag _ member shape)
+
 end OnlyLogged
 
-/-- The clause says exactly these three things. -/
+/-- The clause says exactly these four things. -/
 theorem onlyLogged_iff {log : List (HostEv Message)} : OnlyLogged log ↔
     (∀ nm (tag : Tagged Message) t, .conn nm tag ∈ log → tag.ev ≠ .entry (.wire (.closeRequested t))) ∧
     (∀ nm (tag : Tagged Message) t, .conn nm tag ∈ log → tag.ev ≠ .entry (.rttCleared t)) ∧
-    ∀ nm (tag : Tagged Message) t, .conn nm tag ∈ log → tag.ev ≠ .entry (.reclaimed t) := by
-  refine ⟨fun logged => ⟨logged.no_wire_close, logged.no_rtt_cleared, logged.nothing_reclaimed⟩,
-    fun ⟨closed, cleared, reclaimed⟩ nm tag e member shape => ?_⟩
+    (∀ nm (tag : Tagged Message) t, .conn nm tag ∈ log → tag.ev ≠ .entry (.reclaimed t)) ∧
+    ∀ nm (tag : Tagged Message) x m, .conn nm tag ∈ log → tag.ev = .entry (.received x m) →
+      x.d.action ≠ .reopen := by
+  refine ⟨fun logged => ⟨logged.no_wire_close, logged.no_rtt_cleared, logged.nothing_reclaimed,
+      logged.no_reopen⟩,
+    fun ⟨closed, cleared, reclaimed, stays⟩ nm tag e member shape => ?_⟩
   cases never : neverLogged e with
   | false => rfl
   | true =>
@@ -108,6 +159,7 @@ theorem onlyLogged_iff {log : List (HostEv Message)} : OnlyLogged log ↔
     · exact (closed nm tag _ member shape).elim
     · exact (cleared nm tag _ member shape).elim
     · exact (reclaimed nm tag _ member shape).elim
+    · exact (stays nm tag _ _ member shape (beq_iff_eq.mp never)).elim
     · cases never
 
 end TcpLayerTopInv

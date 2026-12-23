@@ -469,8 +469,18 @@ theorem arrive_process_step_rel_with
       have hgl : (cs (slotRecordId i r0)).getLast? = some inc0 := by
         rw [← hcs_eq]; exact hact_i.2.2.1
       exact ⟨hne_i, hs, hact_i.2.1, hgl, activeRowInc_old hRows hs hact_i.2.1 hgl⟩
+  have received : .entry (.received x m) ∈ inc'.own := by
+    have before := (hR.1 nm hmatch0.in_names).ownEvents
+    have after := (hR'.1 nm hmatch'.in_names).ownEvents
+    rw [hcs_nm] at before
+    rw [hcs'_nm, show l ++ procEv nm inc.pair x m :: rest = l ++ es from rfl, toHostLog_append,
+      TcpLayerTopRecoverable.subLog_append, List.map_append, before] at after
+    simp only [List.map_append, List.flatten_append, List.append_assoc, List.append_cancel_left_eq,
+      List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil] at after
+    rw [← after]
+    exact List.mem_append_right _ (by simp [es, procEv, toHostLog, subLog, ← hnm_def])
   have receiveLogged : OnlyLogged (toHostLog [procEv nm inc.pair x m]) :=
-    OnlyLogged.entry rfl
+    OnlyLogged.arrival (OnlyLogged.stays_of_live hmatch'.not_ended received)
   have stepLogged : OnlyLogged (toHostLog es) :=
     receiveLogged.appendCalls (internalConnEvs_only_logged hrest)
   have ordinary : ∀ n tag time, HostEv.conn n tag ∈ toHostLog es →

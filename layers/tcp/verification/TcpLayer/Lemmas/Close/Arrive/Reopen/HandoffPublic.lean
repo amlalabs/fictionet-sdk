@@ -256,7 +256,8 @@ theorem public_handoff_of_accepted
     (atTime : rx.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment (endsToPair accepted.ends).remoteSocket.address
-        (endsToPair accepted.ends).localSocket.address (rx.input more))) :
+        (endsToPair accepted.ends).localSocket.address (rx.input more)))
+    (processed : rx.d.action = .process) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := (l ++ beforeEvents) ++ events
@@ -281,7 +282,7 @@ theorem public_handoff_of_accepted
   rw [startMtu] at taken
   have related := tcpTopRel_after_handoff before (slotRecordId donor previous)
     (slotRecordId listener next) (endsToPair accepted.ends) rx more input below
-    reads afterClock queue rows notBefore due
+    reads afterClock queue rows notBefore due processed
   let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
     (endsToPair accepted.ends) rx more
   have records : RecordsStep mem laws config key cookieKey deviceMtu original cs final ((l ++ beforeEvents) ++ events) :=

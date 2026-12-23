@@ -9,9 +9,9 @@ import TcpLayer.Top.Calls.Relation
 gave on its name since and those it has unread now (RFC 9293 3.10.3). So none is lost, changed or put before
 another while the application holds the name.
 
-An ABORT discards them (3.10.5), and so do the calls that give the name up. The premise `goesOn` is that the
-connection goes on: it does not go back to LISTEN and is not opened again from TIME-WAIT (`startsAgain`). In the
-code neither happens with octets unread, but the relation of the host does not say so. -/
+It holds across a return to LISTEN: only a connection that never reached ESTABLISHED goes back, and that one has
+nothing unread. A SYN that may reopen a connection in TIME-WAIT (3.6.1) goes to a listener, so the name keeps its
+own connection. An ABORT discards the octets (3.10.5), and so do the calls that give the name up: `kept`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -33,9 +33,7 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (read' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row'))
     (owned : TcpEffect.ownsName row nm.generation) (owned' : TcpEffect.ownsName row' nm.generation)
-    (kept : ¬ RecordGivenUp (subLog (tcpNameId nm) (toHostLog (project (l ++ es)))))
-    (goesOn : ∀ e ∈ proj (entries ((subLog (tcpNameId nm) (toHostLog (project es))).map Tagged.ev)),
-      startsAgain e = false) :
+    (kept : ¬ RecordGivenUp (subLog (tcpNameId nm) (toHostLog (project (l ++ es))))) :
     unreadOf laws row <+:
       receivedStream (entries ((subLog (tcpNameId nm) (toHostLog (project es))).map Tagged.ev)) ++
         unreadOf laws row' := by
@@ -59,18 +57,17 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       rfl
     rw [empty]
     exact List.nil_prefix
-  obtain ⟨inc, last, inNames, over, same⟩ : ∃ inc, (cs (slotRecordId nm.row row)).getLast? = some inc ∧
+  obtain ⟨inc, last, inNames, same⟩ : ∃ inc, (cs (slotRecordId nm.row row)).getLast? = some inc ∧
       slotRecordId nm.row row ∈ HostForm.names (toHostLog (project l)) ∧
-      (ended inc.proto = true → nextStart inc.toConn = .fresh) ∧
       rest inc.agreed (entries inc.log) = (unreadOf laws row).map some := by
     by_cases closed : row.incarnation.state = .Closed
     · have numbered : row.generation ≠ 0#u64 := fun zero => some_ ((rows.2.ends nm.row row slot).fresh closed zero).1
       have inNames := names.named slot numbered
-      obtain ⟨inc, last, -, fresh, same, -⟩ := unread_of_closed own rows base.open_first slot closed numbered
+      obtain ⟨inc, last, -, -, same, -⟩ := unread_of_closed own rows base.open_first slot closed numbered
         owned.2 inNames fun gone => some_ (TcpLayerAcceptance.row_of_given_up before slot numbered owned.2 gone).2.1
-      exact ⟨inc, last, inNames, fun _ => fresh, same⟩
-    · obtain ⟨inc, active, live, same, -⟩ := unread_of_open own rows.rows base.open_first slot closed
-      exact ⟨inc, active.2.2.1, active.in_names, fun is => (nomatch live.symm.trans is), same⟩
+      exact ⟨inc, last, inNames, same⟩
+    · obtain ⟨inc, active, -, same, -⟩ := unread_of_open own rows.rows base.open_first slot closed
+      exact ⟨inc, active.2.2.1, active.in_names, same⟩
   have at_ : (cs (slotRecordId nm.row row))[(cs (slotRecordId nm.row row)).length - 1]? = some inc := by
     rwa [← List.getLast?_eq_getElem?]
   rw [is] at last inNames at_
@@ -109,11 +106,14 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       rw [List.length_map, TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer ring]
     exact some_ (UScalar.eq_of_val_eq (by change _ = 0; omega))
   have two := own'.1 _ inNames'
-  rw [joined, Uniq.subLog_append] at two
+  have openFirst := base'.open_first (tcpNameId nm)
+  have passiveFirst := Uniq.passiveFirst_of_hostRules own'.2 (tcpNameId nm)
+  have stays := stays_of_logged own' base'.only_logged (tcpNameId nm)
+  rw [joined, Uniq.subLog_append] at two openFirst passiveFirst stays
   refine prefix_of_map_some ?_
   rw [List.map_append, ← same, ← same']
   exact rest_later one two (rows.rows.reopen_no_syn_data _ inNames) (rows.rows.listen_start_clean _ inNames)
-    (rows'.rows.listen_start_clean _ inNames') last events
-    (rows.rows.all_syns_ws _ inNames inc (List.mem_of_getLast? last)) over goesOn last' notFresh
+    openFirst passiveFirst stays last events
+    (rows.rows.all_syns_ws _ inNames inc (List.mem_of_getLast? last)) last' notFresh
 
 end TcpTop

@@ -222,7 +222,9 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (OnlyLogged.taggedList (tags := tags) fun tag member e shape => by
       change tag ∈ [_, _] at member
       simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-      rcases member with rfl | rfl <;> cases shape <;> rfl)
+      rcases member with rfl | rfl <;> cases shape
+      · exact neverLogged_received (by simp [action])
+      · rfl)
     (by intro tag h; change tag ∈ [_, _] at h; simp only [List.mem_cons, List.mem_singleton,
         List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> rfl)
     (by intro tag h; change tag ∈ [_, _] at h; simp only [List.mem_cons, List.mem_singleton,

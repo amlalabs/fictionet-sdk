@@ -234,7 +234,7 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
           rw [hm0.not_ended] at hend_t; cases hend_t
         exact Or.inl ⟨hnm_l, hold, hno_l⟩
   have stepLogged : OnlyLogged (toHostLog [ev]) :=
-    OnlyLogged.entry rfl
+    OnlyLogged.arrival (by simp [H.act])
   have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
     NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
   exact ⟨⟨hkept', hclk', hq', ⟨endCs cs nm init inc x m d, hR', hRows', hNB', hDue'⟩,

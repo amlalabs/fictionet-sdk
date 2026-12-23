@@ -145,15 +145,15 @@ theorem pendingReports_append_open (hrest : ∀ e ∈ rest, IsInternalConnEv nm 
   exact pendingReports_append_burst hrest hno
     (by rw [pendingReports_append_rebuilt]; exact hL)
 
-/-- The events are entries this host logs. -/
-theorem onlyLogged_open (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
+/-- The events are entries this host logs: the <ACK> does not reopen the connection. -/
+theorem onlyLogged_open (stays : y.d.action ≠ .reopen) (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
     OnlyLogged (toHostLog (openEvs nm p r rm s sm y ym ++ rest)) := by
   rw [toHostLog_open]
   refine OnlyLogged.append (OnlyLogged.append ?_ ?_) ?_
   · exact OnlyLogged.conn fun _ equal => by cases equal
   · exact OnlyLogged.conn fun _ equal => by cases equal
   · exact (OnlyLogged.conn (nm := nm) (tag := ⟨some p, none, .entry (.received y ym)⟩)
-      (fun _ equal => by cases equal; rfl)).append (internalConnEvs_only_logged hrest)
+      (fun _ equal => by cases equal; exact neverLogged_received stays)).append (internalConnEvs_only_logged hrest)
 
 /-- The events hold no active OPEN. -/
 theorem noActiveOpen_open (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :

@@ -52,10 +52,11 @@ theorem seated_log_fields {l : List (CallsEv Msg)}
     {y : Rx} {ym : RecvMore} {rest : List (CallsEv Msg)}
     (logged : OnlyLogged (toHostLog l))
     (openFirst : OpenFirstLog (toHostLog l))
+    (stays : y.d.action ≠ .reopen)
     (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
     OnlyLogged (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
       OpenFirstLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) :=
-  ⟨logged.appendCalls (onlyLogged_open hrest),
+  ⟨logged.appendCalls (onlyLogged_open stays hrest),
     openFirst.appendCalls (noActiveOpen_open hrest)⟩
 
 /-- **The host groups after a seated cookie confirmation.** See the module
@@ -124,6 +125,15 @@ theorem seated_groups
       OnlyLogged (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
       OpenFirstLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) := by
   have hclk_le : s.clock.val ≤ s'.clock.val := by rw [hs'_clk]; omega
+  have matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
+      (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) (slotRecordId at_ c') c'
+      (openInc inc p a r rm sx sm y ym es) := by
+    cases state : c'.state with
+    | Closed => exact (hst'_cl state).elim
+    | Listen => exact (hok.slot_wf.listener state).2.1
+    | _ => exact (hok.slot_wf.connected (by rw [state]; trivial)).matched.1
+  have stays : y.d.action ≠ .reopen :=
+    OnlyLogged.stays_of_live matched.not_ended (m := ym) (by simp [openInc])
   exact ⟨seated_clockInv hrel.clock_inv hxt synAt synAckAt hrest hs'_clk hs'_key hs'_owed
       hs'_start hs'_len hs'_turn hs'_dm hs'_da hs'_ck hs'_am hs'_dev hs'_cnt hs'_other hs'_at hnow'
       hok.ecn_hold_clock hok.fresh_isn,
@@ -132,7 +142,7 @@ theorem seated_groups
       (hok.live_no_reset hst'_cl) hdef0 hadv' hrep_row hurgent_row,
     seated_notBefore hRows hNB hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok,
     seated_due hRows hDue hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok,
-    seated_log_fields hrel.only_logged hrel.open_first hrest⟩
+    seated_log_fields hrel.only_logged hrel.open_first stays hrest⟩
 
 #print axioms seated_groups
 

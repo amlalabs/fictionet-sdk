@@ -9,7 +9,7 @@ open TcpProtoSpec TcpProtoSpec.HostCalls
 namespace TcpLayerTopHandshakeSynRecv
 
 private theorem receive_not_ready {a : Agreed} {q : List Event} {r : Rx} {rest : List Event}
-    (phaseRead : phase a (q ++ .received r :: rest) = .synReceived) :
+    (phaseRead : phase a (q ++ .received r :: rest) ≠ .synchronized) :
     established a (q ++ [.received r]) = false ∧
       ((peerSyn q).isSome && (ourFinSeq q).isSome) = false := by
   constructor
@@ -17,19 +17,16 @@ private theorem receive_not_ready {a : Agreed} {q : List Event} {r : Rx} {rest :
     intro establishedHere
     have done := phase_synchronized_of_established
       (SendStream.established_append a _ rest establishedHere)
-    simp only [List.append_assoc, List.singleton_append, phaseRead] at done
-    contradiction
+    exact phaseRead (by simpa using done)
   · apply Bool.eq_false_iff.mpr
     intro closed
     obtain ⟨peer, fin⟩ := Bool.and_eq_true_iff.mp closed
-    have done := Uniq.phase_synchronized_append a peer fin (.received r :: rest)
-    rw [phaseRead] at done
-    contradiction
+    exact phaseRead (Uniq.phase_synchronized_append a peer fin (.received r :: rest))
 
-/-- While the handshake is pending, receive positions can be queued, but
+/-- Before the connection is synchronized, receive positions can be queued, but
 no arrival advances the contiguous data cursor. -/
-theorem rcvdData_zero_of_synReceived {a : Agreed} {p : List Event}
-    (phaseRead : phase a p = .synReceived) : rcvdData a p = 0 := by
+theorem rcvdData_zero_of_unsynchronized {a : Agreed} {p : List Event}
+    (phaseRead : phase a p ≠ .synchronized) : rcvdData a p = 0 := by
   unfold rcvdData
   apply List.sum_eq_zero
   intro n hn
@@ -49,6 +46,10 @@ theorem rcvdData_zero_of_synReceived {a : Agreed} {p : List Event}
       cases taken : r.taken <;> cases done : old.finDone <;>
         simp [receiveStep, receiveArrival, taken, done, notEstablished, notFin]
   | _ => rfl
+
+theorem rcvdData_zero_of_synReceived {a : Agreed} {p : List Event}
+    (phaseRead : phase a p = .synReceived) : rcvdData a p = 0 :=
+  rcvdData_zero_of_unsynchronized (by rw [phaseRead]; nofun)
 
 /-- Before establishment, every queued ordinary acknowledgment records the
 same receive sequence. An ACK at RCV.NXT therefore answers each such request. -/
@@ -72,7 +73,7 @@ theorem pending_ack_receive_next {net : Network} {cfg : LocalConfig} {a : Agreed
     rw [Uniq.receiveState_snoc]
     cases ev with
     | received rx =>
-      obtain ⟨notEstablished, notFin⟩ := receive_not_ready phaseBefore
+      obtain ⟨notEstablished, notFin⟩ := receive_not_ready (by rw [phaseBefore]; nofun)
       have previous : ∃ q, receiveState a pre = some q ∧ n = q.next := by
         rcases Replies.owedStep_received_mem debt with kept | demand
         · rw [settleOwed_of_not_enters _ (by simp [entersEstablished, notEstablished])] at kept

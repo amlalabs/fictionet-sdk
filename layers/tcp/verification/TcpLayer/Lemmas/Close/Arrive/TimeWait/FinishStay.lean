@@ -788,7 +788,7 @@ theorem finish_tw_stay
       witness := ⟨cs', hR', hRows', hNb', hDue'⟩
       only_logged := by
         rw [hhost_eq]
-        exact hrel.only_logged.append (OnlyLogged.entry rfl)
+        exact hrel.only_logged.append (OnlyLogged.arrival (by rcases hact_stay with a | a | a <;> simp [a]))
       open_first := by
         rw [hhost_eq]
         exact hrel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)) }

@@ -811,7 +811,7 @@ theorem finish_tw_reset
       witness := ⟨cs', hR', hRows', hNb', hDue'⟩
       only_logged := by
         rw [hhost_eq]
-        exact (hrel.only_logged.append (OnlyLogged.entry rfl)).append
+        exact (hrel.only_logged.append (OnlyLogged.arrival (by simp [hact_rst]))).append
           (OnlyLogged.entry rfl)
       open_first := by
         rw [hhost_eq]
