@@ -429,14 +429,18 @@ theorem addressed6_iff (cfg : HostConfig) (valid : cfg.Valid) (p : List UInt8)
   have scope : (multicast6 d = true ∧ (addr6 d).toNat / 2 ^ 112 % 16 = 0) ↔
       scopeZero6 d = true := by
     simp only [scopeZero6, multicast6, Bool.and_eq_true, beq_iff_eq]; omega
+  have near : (multicast6 d = true ∧ (addr6 d).toNat / 2 ^ 112 % 16 = 1) ↔
+      interfaceLocal6 d = true := by
+    simp only [interfaceLocal6, multicast6, Bool.and_eq_true, beq_iff_eq]; omega
+  have loops : (nodeAddresses cfg).loopback ↔ cfg.loopback = true := Iff.rfl
   unfold Ipv6DestinedForNode Ipv6SourceInvalid
   simp only [FictionetSpec.Ip.v6Unspecified, FictionetSpec.Ip.v6Loopback,
     FictionetSpec.Ip.v6IsMulticast, FictionetSpec.Ip.v6MulticastScope, decide_eq_true_eq,
-    true_and, own, member, loopD, loopS, groupD, groupS, scope, Bool.or_eq_true,
+    true_and, own, member, loopD, loopS, groupD, groupS, scope, near, loops, Bool.or_eq_true,
     Bool.and_eq_true]
   constructor
-  · rintro ⟨notLoop, mine, srcGroup, srcLoop, notReserved⟩
-    refine ⟨⟨?_, by simp [notLoop], by simp [notReserved], ?_⟩, by simp [srcGroup, srcLoop]⟩
+  · rintro ⟨notLoop, mine, srcGroup, srcLoop, notReserved, inside⟩
+    refine ⟨⟨?_, by simp [notLoop], by simp [notReserved], fun h => h.1 (inside h.2), ?_⟩, by simp [srcGroup, srcLoop]⟩
     · intro zero
       have bytes : d = List.replicate 16 0 := by rw [← dround, zero]; decide
       rcases mine with mine | ⟨group, _⟩
@@ -446,9 +450,10 @@ theorem addressed6_iff (cfg : HostConfig) (valid : cfg.Valid) (p : List UInt8)
     · rcases mine with mine | ⟨group, joined⟩
       · exact Or.inl mine
       · exact Or.inr (Or.inr ⟨group, Or.inl joined⟩)
-  · rintro ⟨⟨_, notLoop, notReserved, mine⟩, source⟩
+  · rintro ⟨⟨_, notLoop, notReserved, inside, mine⟩, source⟩
     refine ⟨by simpa using notLoop, ?_, by simpa using fun h => source (Or.inl h),
-      by simpa using fun h => source (Or.inr h), by simpa using notReserved⟩
+      by simpa using fun h => source (Or.inr h), by simpa using notReserved,
+      fun h => Classical.byContradiction fun away => inside ⟨away, h⟩⟩
     rcases mine with mine | loop | ⟨group, joined | nodes | ⟨u, uOwn, solicited⟩⟩
     · exact Or.inl mine
     · exact absurd loop notLoop

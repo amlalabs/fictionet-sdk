@@ -245,7 +245,7 @@ def cfg0 : HostConfig :=
     mtu4 := 1500, mtu6 := 1500, emtu4 := 1500, emtu6 := 1500
     timeout4 := 60000, mdl := 120000
     defaultTtl := 64, defaultHopLimit := 64
-    unreachable6 := true, discover4 := true, discover6 := true }
+    unreachable6 := true, discover4 := true, discover6 := true, loopback := false }
 
 /-- The datagram a sender means by octets `b`. -/
 def sentAs (b : FictionetSpec.Ip.Bytes) : Ipv4Datagram :=

@@ -70,6 +70,31 @@ theorem r3_m2_negative_ts_true_rejected :
   unfold optionsFault4 tsOverflowDatagram4
   decide +kernel
 
+/-- A UDP datagram from another node's address to `ff01::1`, the interface-local all-nodes group. -/
+def toInterfaceLocal6 : List UInt8 :=
+  [0x60, 0, 0, 0, 0, 8, 17, 64] ++ peerIp6 ++ allNodes1 ++ List.replicate 8 0
+
+/-- Positive witness (RFC 4291 2.7): on a loopback interface the host accepts a packet to the
+interface-local all-nodes group. -/
+theorem interfaceLocal6_accepted_on_loopback :
+    Accepted6 { testCfg with loopback := true } toInterfaceLocal6 17 40 := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold toInterfaceLocal6 WellFormed6 peerIp6 allNodes1; decide +kernel
+  · unfold toInterfaceLocal6 Addressed6 testCfg peerIp6 hostIp6 allNodes1 allNodes2 solicitedHost6
+      source6 destination6
+    decide +kernel
+  · unfold toInterfaceLocal6 testCfg peerIp6 hostIp6 allNodes1; decide +kernel
+
+/-- Negative witness (RFC 4291 2.7, erratum 3480): on any other link the same host does not accept
+the same packet. -/
+theorem interfaceLocal6_refused_from_link (protocol position : Nat) :
+    ¬ Accepted6 testCfg toInterfaceLocal6 protocol position := by
+  intro accepted
+  have loopback := accepted.2.1.2.2.2.2.2
+  revert loopback
+  unfold toInterfaceLocal6 testCfg peerIp6 allNodes1 destination6
+  decide +kernel
+
 /-! ## Record Route, link parameters and jumbo urgent sends -/
 
 /-- Completed LSRR recording only `[source]` (case B, 0 intermediate gateways)

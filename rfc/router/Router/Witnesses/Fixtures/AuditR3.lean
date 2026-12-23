@@ -578,7 +578,8 @@ theorem mcHbhPkt_not_bad_dst :
     ¬ ((BitVec.ofNat 128 (v6Dst mcHbhPkt)).toNat = v6Unspecified ∨
        (BitVec.ofNat 128 (v6Dst mcHbhPkt)).toNat = v6Loopback ∨
        (v6IsMulticast (BitVec.ofNat 128 (v6Dst mcHbhPkt)).toNat = true ∧
-        v6MulticastScope (BitVec.ofNat 128 (v6Dst mcHbhPkt)).toNat = 0)) := by
+        (v6MulticastScope (BitVec.ofNat 128 (v6Dst mcHbhPkt)).toNat = 0 ∨
+         v6MulticastScope (BitVec.ofNat 128 (v6Dst mcHbhPkt)).toNat = 1))) := by
   have hdst : BitVec.ofNat 128 (v6Dst mcHbhPkt) = mcDst := by decide +kernel
   rw [hdst]
   simp only [mcDst, v6Unspecified, v6Loopback, v6IsMulticast, v6MulticastScope]

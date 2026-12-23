@@ -660,6 +660,15 @@ RFC 4443 2.4:
         (Section 3.4) reporting an unrecognized IPv6 option (see
         Section 4.2 of [IPv6]) that has the Option Type highest-
         order two bits set to 10).
+
+RFC 4291 2.7:
+  Interface-Local scope spans only a single interface on a node
+  and is useful only for loopback transmission of multicast.
+
+RFC 4291 2.7:
+  Nodes must not originate a packet to a multicast address whose scop
+  field contains the reserved value 0; if such a packet is received, it
+  must be silently dropped.
 -/
 /-- What the router may do with IPv6 packet `b` it does not deliver to
 itself, on port `p`: `rfc/ip`'s `Ipv6Forward` decides the outcome on the
@@ -667,10 +676,12 @@ outgoing link (Hop Limit, size, header errors in what a transit router reads,
 the RFC 4291 address rules) and the reports follow it: Time Exceeded and
 Packet Too Big required, header errors as `HeaderReport6` says, code 2 for a
 link-local source sent beyond its link and code 3 allowed. Multicast is not
-forwarded (no multicast routing), though non-scope-0 multicast packets with
-transit Hop-by-Hop header errors are still reported per RFC 8200 4.2 and
-RFC 4443 2.4(e.3). With no route, the packet is discarded, Destination
-Unreachable code 0 allowed. -/
+forwarded (no multicast routing), though multicast packets with transit
+Hop-by-Hop header errors are still reported per RFC 8200 4.2 and RFC 4443
+2.4(e.3). A packet to a group of scope 0 or 1 is dropped in silence, whatever
+its headers hold: of scope 0 "it must be silently dropped" (RFC 4291 2.7), and one
+of scope 1 from another node must be discarded by RFC Editor erratum 3480 on that
+section (Verified). With no route, the packet is discarded, Destination Unreachable code 0 allowed. -/
 def Forward6 (cfg : Config) (st : State) (a : Arrival) (dec : Decision) (p : Nat)
     (wires : List (Nat × Bytes)) : Prop :=
   let b := a.octets
@@ -678,7 +689,8 @@ def Forward6 (cfg : Config) (st : State) (a : Arrival) (dec : Decision) (p : Nat
   let none' := dec.origin = .nothing ∧ dec.originated = []
   let transitErrs := ipv6TransitErrors cfg.v6 cfg.inspectHopByHop b
   if dst.toNat = v6Unspecified ∨ dst.toNat = v6Loopback ∨
-     (v6IsMulticast dst.toNat = true ∧ v6MulticastScope dst.toNat = 0) then
+     (v6IsMulticast dst.toNat = true ∧
+       (v6MulticastScope dst.toNat = 0 ∨ v6MulticastScope dst.toNat = 1)) then
     dec.fate = .discard .address ∧ none'
   else if transitErrs ≠ [] then
     dec.fate = .discard .header ∧ ∃ e ∈ transitErrs, HeaderReport6 cfg st a e dec

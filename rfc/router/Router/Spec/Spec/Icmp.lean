@@ -104,12 +104,14 @@ RFC 4291 2.1:
 IPv6 address (on every interface) and each interface's link-local address;
 no anycast address (unnumbered interfaces have no subnet, so no Subnet-Router
 anycast address, and none is configured); the groups it joined and the
-All-Routers addresses. -/
+All-Routers addresses. No port is a loopback interface: each leads to another
+node. -/
 def nodeAddrs (cfg : Config) (port : Nat) : Ipv6NodeAddresses where
   ownUnicast a := a = cfg.address6 ∨ ∃ pc ∈ cfg.ports, pc.linkLocal6 = a
   ownUnicastOnIface a := a = cfg.address6 ∨ (cfg.port port).map (·.linkLocal6) = some a
   ownAnycast _ := False
   memberOf a := a ∈ allRouters ∨ a ∈ cfg.groups6
+  loopback := False
 
 /- RFC text (verbatim):
 RFC 1812 3.2:

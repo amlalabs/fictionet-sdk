@@ -43,7 +43,7 @@ def routerAddr : BitVec 128 := 0x20010db80000000000000000000000ff
 
 def routerNode : Ipv6NodeAddresses :=
   { ownUnicast := (· = routerAddr), ownUnicastOnIface := (· = routerAddr),
-    ownAnycast := fun _ => False, memberOf := fun _ => False }
+    ownAnycast := fun _ => False, memberOf := fun _ => False, loopback := False }
 
 def transitArrival : Ipv6Arrival :=
   { packet := transit6, linkGroup := false, srcKnownAnycast := false }

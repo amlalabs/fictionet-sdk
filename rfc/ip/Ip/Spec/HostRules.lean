@@ -316,6 +316,9 @@ structure HostConfig where
   PMTU learned across the set of all paths in use to that destination"). The
   default represents each path by itself. -/
   pmtuPath6 : PathKey → PathKey := id
+  /-- Whether the host's interface is a loopback interface: what arrives on it
+  was sent by this host. -/
+  loopback : Bool
   /-- Whether ingress rejects a source assigned to this host. -/
   rejectOwnSource4 : Bool := false
   /-- RFC 1191 3 requires support for routers reporting zero MTU. Section 5
@@ -1191,6 +1194,18 @@ def scopeZero6 (a : List UInt8) : Bool := multicast6 a && byteAt a 1 % 16 == 0
 
 /- RFC text (verbatim):
 RFC 4291 2.7:
+  Interface-Local scope spans only a single interface on a node
+  and is useful only for loopback transmission of multicast.
+-/
+/-- RFC 4291 2.7: a multicast address of Interface-Local scope, 1. Erratum 3480
+(Verified) corrects the text above to: "Interface-Local scope spans only a
+single interface on a node and is useful only for loopback transmission of
+multicast. Packets with interface-local scope received from another node must be
+discarded." -/
+def interfaceLocal6 (a : List UInt8) : Bool := multicast6 a && byteAt a 1 % 16 == 1
+
+/- RFC text (verbatim):
+RFC 4291 2.7:
   Multicast addresses must not be used as source addresses in IPv6
   packets or appear in any Routing header.
 
@@ -1208,13 +1223,18 @@ source addresses in IPv6 packets"). RFC 4291 2.5.3 forbids a loopback source
 outside the node and requires dropping loopback destinations arriving from
 the network. RFC 4291 2.7: "Nodes must not originate a packet to a multicast
 address whose scop field contains the reserved value 0; if such a packet is
-received, it must be silently dropped", whatever groups are configured.
+received, it must be silently dropped", whatever groups are configured. Nor
+is a group of Interface-Local scope, but on a loopback interface: RFC 4291 2.7:
+"Interface-Local scope spans only a single interface on a node and is useful only
+for loopback transmission of multicast". RFC Editor erratum 3480 on this section
+(Verified) says that a packet of that scope from another node must be discarded.
 Mandatory multicast groups are enforced by `Config.Valid`. -/
 def Addressed6 (cfg : HostConfig) (p : List UInt8) : Prop :=
   loopback6 (destination6 p) = false ∧
   (cfg.own6 (destination6 p) || (multicast6 (destination6 p) && cfg.groups6 (destination6 p))) = true ∧
   multicast6 (source6 p) = false ∧ loopback6 (source6 p) = false ∧
-  scopeZero6 (destination6 p) = false
+  scopeZero6 (destination6 p) = false ∧
+  (interfaceLocal6 (destination6 p) = true → cfg.loopback = true)
 
 /-! ## IPv6 extension headers (RFC 8200 4, 4.2-4.5, 4.7) -/
 
@@ -3596,6 +3616,7 @@ def nodeAddresses (cfg : HostConfig) : FictionetSpec.Ip.Ipv6NodeAddresses where
   ownUnicastOnIface a := cfg.own6 (natBytes 16 a.toNat) = true
   ownAnycast a := cfg.anycast6 (natBytes 16 a.toNat) = true
   memberOf a := cfg.groups6 (natBytes 16 a.toNat) = true
+  loopback := cfg.loopback = true
 
 /-! ## Path MTU Discovery at a host (RFC 1191 3; RFC 8201 1, 3, 4)
 
@@ -3845,65 +3866,6 @@ node with discovery starts every path, on-link or not, at the first-hop MTU,
 and a node without it uses 1280 for every destination. -/
 def Ipv6InitialPmtu (discovery : Bool) (firstHopMtu estimate : Nat) : Prop :=
   if discovery then estimate = firstHopMtu else estimate = 1280
-
-/-! ## Addresses IP gives the link (RFC 4862 5.4, 5.4.5)
-
-IP holds the host's IPv6 address list. It passes each new address down to the
-link (`StackBoundary.AddressRequest.install`) and each address it gives up
-(`withdraw`); the link tests a new address and reports it assigned or a
-duplicate (`StackBoundary.AddressReport`).
-
-RFC 4862 5.4, verbatim:
-
-   An address on which the Duplicate Address Detection procedure is
-   applied is said to be tentative until the procedure has completed
-   successfully.  A tentative address is not considered "assigned to an
-   interface" in the traditional sense.
-
-RFC 4862 5.4, verbatim:
-
-   It should also be noted that Duplicate Address Detection must be
-   performed prior to assigning an address to an interface in order to
-   prevent multiple nodes from using the same address simultaneously.
-   If a node begins using an address in parallel with Duplicate Address
-   Detection, and another node is already using the address, the node
-   performing Duplicate Address Detection will erroneously process
-   traffic intended for the other node, resulting in such possible
-   negative consequences as the resetting of open TCP connections.
-
-RFC 4862 5.4.5, verbatim:
-
-   A tentative address that is determined to be a duplicate as described
-   above MUST NOT be assigned to an interface, and the node SHOULD log a
-   system management error.
--/
-
-/-- One crossing of the host's IPv6 address list between IP and the link: a
-request IP passes down, or a report the link passes up. -/
-inductive AddressEvent where
-  | request (r : StackBoundary.AddressRequest)
-  | report (r : StackBoundary.AddressReport)
-
-/-- After the crossings `h`, oldest first, address `a` is assigned: the link
-reported it assigned after IP last installed it, and since that install IP has
-not withdrawn it, nor installed it again, nor has the link reported it a
-duplicate or invalid ("invalid address - an address that is not assigned to
-any interface", RFC 4862 2). -/
-def AssignedAfter (h : List AddressEvent) (a : List UInt8) : Prop :=
-  ∃ pre mid post anycast preferred valid,
-    h = pre ++ [.request (.install a anycast preferred valid)] ++ mid ++
-      [.report (.assigned a)] ++ post ∧
-    (∀ any p v, AddressEvent.request (.install a any p v) ∉ mid ++ post) ∧
-    AddressEvent.request (.withdraw a) ∉ mid ++ post ∧
-    (∀ disabled, AddressEvent.report (.duplicate a disabled) ∉ mid ++ post) ∧
-    AddressEvent.report (.invalid a) ∉ mid ++ post
-
-/-- IP treats an IPv6 address as its own only after the link reports it
-assigned: every address of `cfg.own6` is assigned after the crossings `h`. A
-tentative address is not "assigned to an interface" (RFC 4862 5.4), and a
-duplicate "MUST NOT be assigned to an interface" (RFC 4862 5.4.5). -/
-def OwnOnlyAssigned (cfg : HostConfig) (h : List AddressEvent) : Prop :=
-  ∀ a, cfg.own6 a = true → AssignedAfter h a
 
 /-! ## The link's parameters (RFC 4861 6.3.2, 6.3.4)
 

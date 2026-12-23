@@ -51,6 +51,7 @@ theorem r3_c7_echo_reply_arrives :
       refine ⟨by unfold v6Unspecified; decide +kernel,
         by simp only [ll0, v6Loopback]; decide,
         by simp only [ll0, v6IsMulticast, v6MulticastScope]; decide,
+        fun ⟨_, _, group, _⟩ => by revert group; simp only [ll0, v6IsMulticast]; decide,
         Or.inl (Or.inr ⟨⟨1500, 4, none, ll0⟩, by simp [r3Cfg], rfl⟩)⟩
   · intro p hp
     match p, hp with

@@ -813,6 +813,7 @@ def rfc6864Cfg : Host.HostConfig where
   unreachable6 := true
   discover4 := false
   discover6 := false
+  loopback := false
 
 end FictionetSpec.Ip.TxFragWitnesses
 

@@ -62,6 +62,7 @@ def testCfg : HostConfig where
   unreachable6 := true
   discover4 := true
   discover6 := true
+  loopback := false
 
 def emptyPaths : HostPaths := ⟨[], [], [], []⟩
 

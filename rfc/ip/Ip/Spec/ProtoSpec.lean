@@ -2396,6 +2396,9 @@ structure Ipv6NodeAddresses where
   /-- Multicast groups the node has joined on the interface the packet arrived on
   ("Multicast addresses of all other groups to which the node belongs", 2.8). -/
   memberOf : BitVec 128 → Prop
+  /-- Whether the interface the packet arrived on is a loopback interface: what
+  arrives on it was sent by this node. -/
+  loopback : Prop
 
 /- RFC text (verbatim):
 RFC 4291 2.8:
@@ -2444,12 +2447,16 @@ the arrival interface, and the multicast groups it belongs to. Excluded:
   packets" (2.5.2), and it "must never be assigned to any node".
 * "Nodes must not originate a packet to a multicast address whose scop field
   contains the reserved value 0; if such a packet is received, it must be
-  silently dropped" (2.7). -/
+  silently dropped" (2.7).
+* "Packets with interface-local scope received from another node must be
+  discarded" (2.7, erratum 3480, Verified): with `arrivedFromNetwork`, only a
+  loopback interface takes a group of scope 1. -/
 def Ipv6DestinedForNode (n : Ipv6NodeAddresses) (arrivedFromNetwork : Bool) (dst : BitVec 128) : Prop :=
   let a := dst.toNat
   a ≠ v6Unspecified ∧
   ¬ (arrivedFromNetwork = true ∧ a = v6Loopback) ∧
   ¬ (v6IsMulticast a = true ∧ v6MulticastScope a = 0) ∧
+  ¬ (arrivedFromNetwork = true ∧ ¬ n.loopback ∧ v6IsMulticast a = true ∧ v6MulticastScope a = 1) ∧
   (n.ownUnicast dst ∨ a = v6Loopback ∨
    (v6IsMulticast a = true ∧
      (n.memberOf dst ∨ v6IsAllNodes a ∨

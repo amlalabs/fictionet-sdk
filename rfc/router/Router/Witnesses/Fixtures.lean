@@ -475,7 +475,7 @@ theorem v6_not_mine : ¬ Ipv6DestinedForNode (nodeAddrs cfg 0) true (BitVec.ofNa
   have hd : BitVec.ofNat 128 (v6Dst (v6pkt 64)) = v6net 0xb 2 := by decide +kernel
   rw [hd]
   simp only [Ipv6DestinedForNode, nodeAddrs]
-  rintro ⟨-, -, -, (h | ⟨pc, hpc, h⟩) | h | ⟨h, -⟩⟩
+  rintro ⟨-, -, -, -, (h | ⟨pc, hpc, h⟩) | h | ⟨h, -⟩⟩
   · revert h; simp only [cfg, v6net]; decide
   · simp only [cfg, List.mem_cons, List.not_mem_nil, or_false] at hpc
     rcases hpc with rfl | rfl <;> revert h <;> simp only [ll0, ll1, v6net] <;> decide
@@ -499,7 +499,8 @@ theorem forward6_allowed : Arrives cfg st3 a4 dec4 st4 := by
       unfold Forward6
       intro b' dst none' transitErrs
       have hbad : ¬ (dst.toNat = v6Unspecified ∨ dst.toNat = v6Loopback ∨
-          (v6IsMulticast dst.toNat = true ∧ v6MulticastScope dst.toNat = 0)) := by
+          (v6IsMulticast dst.toNat = true ∧
+            (v6MulticastScope dst.toNat = 0 ∨ v6MulticastScope dst.toNat = 1))) := by
         simp only [v6Unspecified, v6Loopback, v6IsMulticast, v6MulticastScope]; decide +kernel
       have hte : transitErrs = [] := by decide +kernel
       have hmcll : ¬ (v6IsMulticast dst.toNat = true ∨ v6IsLinkLocal dst.toNat = true) := by

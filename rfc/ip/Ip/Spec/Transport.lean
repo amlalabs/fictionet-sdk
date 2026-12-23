@@ -621,6 +621,7 @@ def exampleHost : HostConfig where
   unreachable6 := true
   discover4 := false
   discover6 := false
+  loopback := false
 
 /-- A UDP datagram from 192.0.2.1 port 5000 to 192.0.2.2 port 53 carrying
 "hi", with no UDP checksum (RFC 768: "An all zero transmitted checksum value

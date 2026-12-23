@@ -136,7 +136,7 @@ def reply6Packet : Ipv6Packet :=
 /-- A node whose one unicast address is `doc6b`, with no anycast address. -/
 def node6 : Ipv6NodeAddresses :=
   { ownUnicast := (· = doc6b), ownUnicastOnIface := (· = doc6b), ownAnycast := fun _ => False,
-    memberOf := fun _ => False }
+    memberOf := fun _ => False, loopback := False }
 
 end Witness
 end FictionetSpec.Ip
