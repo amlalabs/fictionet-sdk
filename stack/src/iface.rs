@@ -226,13 +226,18 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Replaces the addresses with `cidrs`, now, with the routes routed
     /// over them. `false`, with nothing changed, for more than
-    /// [`IFACE_MAX_ADDR_COUNT`] or an address a host may not hold (IP's
-    /// rules, [`InterfaceOf::configure`]).
+    /// [`IFACE_MAX_ADDR_COUNT`], an address a host may not hold (IP's
+    /// rules, [`InterfaceOf::configure`]), or an IPv6 address on a link
+    /// whose MTU is under 1280, which carries no IPv6 (RFC 8200 section 5;
+    /// Linux's `ipv6_add_dev` refuses such a device).
     pub fn set_ip_addrs(&mut self, cidrs: &[GivenCidr]) -> bool {
         let Some(addrs) = GivenAddrs::of(cidrs) else {
             return false;
         };
         let (v4, n4, v6, n6) = addrs.split();
+        if (n6 > 0) & self.stack.link.ipv6_disabled() {
+            return false;
+        }
         let addressing = Addressing {
             v4,
             n4,

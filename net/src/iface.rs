@@ -92,7 +92,9 @@ pub(crate) struct HardwareAddrRefused;
 
 /// [`InterfaceOf::set_ip_addrs`] refused the addresses: one is an address
 /// a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291 sections 2.5
-/// and 2.7), or they are more than [`IFACE_MAX_ADDR_COUNT`].
+/// and 2.7), an IPv6 address was given on a link whose IP MTU is under
+/// 1280 octets (RFC 8200 section 5), or there are more than
+/// [`IFACE_MAX_ADDR_COUNT`] addresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct AddressRefused;
 
@@ -352,7 +354,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// # Errors
     ///
     /// `AddressRefused`, with the addresses as they were, for more than
-    /// [`IFACE_MAX_ADDR_COUNT`], or an address a host may not hold.
+    /// [`IFACE_MAX_ADDR_COUNT`], an address a host may not hold, or an IPv6
+    /// address on a link whose IP MTU is under 1280.
     #[allow(
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects,

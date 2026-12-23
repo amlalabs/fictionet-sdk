@@ -64,11 +64,13 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
     let peer4 = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5000);
     let peer6 = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 5000);
 
-    let mut cidrs = vec![IpCidr::new(ours4, 24).unwrap()];
+    let v4 = IpCidr::new(ours4, 24).unwrap();
+    net.set_ip_addrs(&[v4]).unwrap();
     if held {
-        cidrs.push(IpCidr::new(ours6, 64).unwrap());
+        let v6 = IpCidr::new(ours6, 64).unwrap();
+        assert_eq!(net.set_ip_addrs(&[v4, v6]), Err(Error::Address));
+        assert_eq!(&net.ip_addrs()[..], &[v4]);
     }
-    net.set_ip_addrs(&cidrs).unwrap();
     if polled {
         for ms in 0..30 {
             net.poll(Instant::from_millis(ms * 100), link);
@@ -135,10 +137,10 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
 }
 
 /// On links of IP MTU 68, 576, 1000 and 1279, bare IP and Ethernet, owned and
-/// borrowed memory, IPv6 address configured or not, source named or not,
-/// before and after the first poll, under Want and Do DF modes: every UDP
-/// send to an IPv6 peer is refused at the call with `Unaddressable`, and
-/// nothing is queued.
+/// borrowed memory, with or without a refused attempt to add an IPv6 address,
+/// source named or not, before and after the first poll, under Want and Do DF
+/// modes: every UDP send to an IPv6 peer is refused at the call with
+/// `Unaddressable`, and nothing is queued.
 #[test]
 fn a_udp_send_to_ipv6_on_a_link_below_1280_is_refused_at_the_call() {
     for mtu in [68usize, 576, 1000, 1279] {

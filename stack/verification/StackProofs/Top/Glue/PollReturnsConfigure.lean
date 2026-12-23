@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollReturnsConfigureLink
 import StackProofs.Top.Glue.PollReturnsConfigureIp
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
+import StackProofs.Top.Glue.PollNativeGivenSetters
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
 
@@ -201,24 +202,25 @@ theorem PublicReached.setIpAddrs_returns (reached : PublicReached p before m)
     · exact ⟨_, (IpGiven.given_addrs_of_spec cidrs).1 past⟩
     · obtain ⟨_, kept, -⟩ := (IpGiven.given_addrs_of_spec cidrs).2 (by omega)
       exact ⟨_, kept⟩
-  unfold iface.InterfaceOf.set_ip_addrs
-  rw [listed, Std.bind_ok]
   cases given with
-  | none => exact ⟨_, _, rfl⟩
+  | none => exact ⟨_, _, set_ip_addrs_of_none listed⟩
   | some addrs =>
     obtain ⟨v4, n4, v6, n6, split, -⟩ := IpGiven.given_addrs_split_spec addrs
-    obtain ⟨routing, routed⟩ : ∃ routing, fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs =
-        ok routing := ⟨_, IpGiven.given_routes_routing_spec _ _⟩
-    obtain ⟨⟨accepted, stack⟩, run⟩ := reached.stack_configure_returns v4 n4 v6 n6 routing
-    have configured : ∃ b mid, iface.InterfaceOf.configure before.ifaceState { v4, n4, v6, n6, routing } =
-        ok (b, mid) := by
-      unfold iface.InterfaceOf.configure
-      rw [run, Std.bind_ok, uncurry_apply_pair]
-      cases accepted <;> exact ⟨_, _, rfl⟩
-    obtain ⟨b, mid, configured⟩ := configured
-    simp only [split, routed, Std.bind_ok, uncurry_apply_pair]
-    rw [configured, Std.bind_ok]
-    cases b <;> exact ⟨_, _, rfl⟩
+    by_cases off : 0 < n6.val ∧ before.ifaceState.stack.link.device_mtu.val < 1280
+    · exact ⟨_, _, set_ip_addrs_of_refused listed split off.1 off.2⟩
+    · have carried : 0 < n6.val → 1280 ≤ before.ifaceState.stack.link.device_mtu.val := by
+        intro six
+        omega
+      obtain ⟨routing, routed⟩ : ∃ routing, fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs =
+          ok routing := ⟨_, IpGiven.given_routes_routing_spec _ _⟩
+      obtain ⟨⟨accepted, stack⟩, run⟩ := reached.stack_configure_returns v4 n4 v6 n6 routing
+      have configured : ∃ b mid, iface.InterfaceOf.configure before.ifaceState { v4, n4, v6, n6, routing } =
+          ok (b, mid) := by
+        unfold iface.InterfaceOf.configure
+        rw [run, Std.bind_ok, uncurry_apply_pair]
+        cases accepted <;> exact ⟨_, _, rfl⟩
+      obtain ⟨b, mid, configured⟩ := configured
+      exact ⟨b, _, set_ip_addrs_of_configure listed split carried routed configured⟩
 
 #print axioms PublicReached.setIpAddrs_returns
 #print axioms PublicReached.routes_due_returns

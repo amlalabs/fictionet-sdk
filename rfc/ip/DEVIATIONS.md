@@ -206,3 +206,19 @@
 - **Why** Keep RFC 2675 section 3's required error check while dropping absent
   or cut-short Hop-by-Hop headers silently.
 - **Goes away** No.
+
+## Setting an IPv6 address on a link under 1280 octets refuses the whole list
+
+- **Does** `set_ip_addrs` refuses any address list containing an IPv6 address
+  on a link whose IP MTU is under 1280 octets, refusing the whole list
+  (including any IPv4 addresses given in the same call) and keeping the
+  previously held addresses.
+- **RFC 8200 section 5** "IPv6 requires that every link in the Internet have
+  an MTU of 1280 octets or greater."
+- **Kind** Departs from Linux (Linux disables IPv6 on a device below
+  `IPV6_MIN_MTU` in `ipv6_add_dev`, failing IPv6 address addition with `EINVAL`
+  while allowing IPv4 addresses in separate calls; because `set_ip_addrs`
+  replaces the list atomically, a mixed IPv4 and IPv6 list is refused whole).
+- **Why** Keep `set_ip_addrs` atomic so a refused call never partially replaces
+  the interface's address list.
+- **Goes away** No.

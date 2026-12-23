@@ -38,7 +38,7 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     refine ⟨_, ?_, rfl⟩
     obtain ⟨_, rfl⟩ := PollDelayRead.of_run ran; exact .untouched (.refl _)
   | setIpAddrs _ answer _ ran =>
-    rcases set_ip_addrs_made ran with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, configured, rfl⟩
+    rcases set_ip_addrs_made ran with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, configured, rfl⟩
     · exact ⟨before.ifaceState, .untouched (.refl _), rfl⟩
     · exact ⟨mid, .configure configured, by cases answer <;> rfl⟩
   | setRoutes _ _ _ ran =>

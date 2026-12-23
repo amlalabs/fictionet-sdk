@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollInitialIfaceReadback
+import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollStandardStackCopy
 import IpLayer.Top.Given.Split
 import IpLayer.Top.Given.Routing
@@ -149,20 +150,10 @@ theorem bare_ip_loopback_set_ip_addrs {R MB : Usize} {s mid : iface.InterfaceOf 
       ok fictionet_layer_ip.given.Routing.NONE := by
     rw [IpGiven.given_routes_routing_spec _ a, given]
     simp [fictionet_layer_ip.given.GivenRoutes.list, fictionet_layer_ip.given.GivenRoutes.NONE]
-  refine ⟨a, ?_⟩
-  unfold iface.InterfaceOf.set_ip_addrs
-  rw [of, Std.bind_ok]
-  simp only [split, routing, Std.bind_ok]
   have shape : iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize bareIpLoopbackAddressing.v6 0#usize
       fictionet_layer_ip.given.Routing.NONE = bareIpLoopbackAddressing := by
     unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
-  change (do
-    let (b, self1) ← iface.InterfaceOf.configure s (iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize
-      bareIpLoopbackAddressing.v6 0#usize fictionet_layer_ip.given.Routing.NONE)
-    if b = true then ok (true, { self1 with cx := { self1.cx with given_addrs := a } })
-    else ok (false, self1)) = _
-  rw [shape, configured]
-  simp
+  exact ⟨a, set_ip_addrs_of_configure of split (by intro h; simp at h) routing (shape.symm ▸ configured)⟩
 
 /-- `InterfaceOf.new` gives no routes. -/
 theorem iface_new_given_routes {R MB : Usize} {D : Type} {driver : device.Device D}

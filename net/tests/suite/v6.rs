@@ -90,8 +90,18 @@ fn net(device: &mut Pipe, last: u8, address: u128, limits: Limits) -> V6Net {
         .ip_arenas()
         .build(device, Instant::from_millis(0))
         .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(v6(address), 64).unwrap()])
-        .unwrap();
+    let set = net.set_ip_addrs(&[IpCidr::new(v6(address), 64).unwrap()]);
+    let ip_mtu = match device.medium {
+        Medium::Ethernet => device.mtu - 14,
+        _ => device.mtu,
+    };
+    // A link of IP MTU under 1280 octets takes no IPv6 address.
+    if ip_mtu >= 1280 {
+        assert_eq!(set, Ok(()));
+    } else {
+        assert_eq!(set, Err(Error::Address));
+        assert!(net.ip_addrs().is_empty());
+    }
     net
 }
 

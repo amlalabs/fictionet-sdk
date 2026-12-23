@@ -1,7 +1,7 @@
-//! A connect to an IPv6 peer, and a join of an IPv6 group, on a link too
-//! small for IPv6 are refused: "IPv6 requires that every link in the Internet
-//! have an MTU of 1280 octets or greater" (RFC 8200 section 5). On owned and
-//! on borrowed memory.
+//! A connect to an IPv6 peer, a join of an IPv6 group, and setting an IPv6
+//! address on a link too small for IPv6 are refused: "IPv6 requires that every
+//! link in the Internet have an MTU of 1280 octets or greater" (RFC 8200
+//! section 5). On owned and on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{DadSource, IsnKey, NdSource, PortSource};
@@ -61,19 +61,27 @@ fn config(medium: Medium) -> Config {
     )
 }
 
-/// Connects on a link of IP MTU `mtu`, with the IPv6 address configured on
-/// the interface (`held`) or not, and with it named as the source or not.
+/// Connects on a link of IP MTU `mtu`, with the IPv6 address given to the
+/// interface (`held`) or not, and with it named as the source or not.
 fn connects<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize, held: bool) {
     let ours = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
     let peer = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 80);
     let v4 = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap();
-    if held {
-        net.set_ip_addrs(&[v4, IpCidr::new(ours, 64).unwrap()])
-            .unwrap();
-    } else {
-        net.set_ip_addrs(&[v4]).unwrap();
-    }
     let small = mtu < 1280;
+    net.set_ip_addrs(&[v4]).unwrap();
+    if held {
+        // The host could never use the address on a small link: the list is
+        // refused, all of it, and the addresses held stay. Linux makes no
+        // IPv6 device under `IPV6_MIN_MTU` (`ipv6_add_dev`), so adding the
+        // address fails with `EINVAL` ("IPv6 is disabled on this device").
+        let six = IpCidr::new(ours, 64).unwrap();
+        for list in [&[six][..], &[v4, six]] {
+            let answer = if small { Err(Error::Address) } else { Ok(()) };
+            assert_eq!(net.set_ip_addrs(list), answer, "IP MTU {mtu}, {list:?}");
+            let holds = if small { &[v4][..] } else { list };
+            assert_eq!(&net.ip_addrs()[..], holds, "IP MTU {mtu}, {list:?}");
+        }
+    }
     // The set has one row: a refused connect gives it back.
     for _ in 0..2 {
         let named = net.connect(peer, (ours, 0));

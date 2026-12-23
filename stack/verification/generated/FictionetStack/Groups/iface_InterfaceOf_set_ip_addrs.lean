@@ -5,6 +5,8 @@ public import FictionetLayerIp.Groups.given_GivenAddrs_of_loop
 public import FictionetLayerIp.Groups.given_GivenAddrs_split_loop
 public import FictionetLayerIp.Groups.given_GivenCidr
 public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
+public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.iface_InterfaceOf_configure
 public section
@@ -37,12 +39,20 @@ def iface.InterfaceOf.set_ip_addrs
   | none => ok (false, self)
   | some addrs =>
     let (v4, n4, v6, n6) ← fictionet_layer_ip.given.GivenAddrs.split addrs
-    let r ←
-      fictionet_layer_ip.given.GivenRoutes.routing self.cx.given_routes addrs
-    let (b, self1) ←
-      iface.InterfaceOf.configure self { v4, n4, v6, n6, routing := r }
-    if b
-    then ok (true, { self1 with cx := { self1.cx with given_addrs := addrs } })
-    else ok (false, self1)
+    let b ←
+      fictionet_layer_link.Link.ipv6_disabled
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        self.stack.link
+    if (n6 > 0#usize) && b
+    then ok (false, self)
+    else
+      let r ←
+        fictionet_layer_ip.given.GivenRoutes.routing self.cx.given_routes addrs
+      let (b1, self1) ←
+        iface.InterfaceOf.configure self { v4, n4, v6, n6, routing := r }
+      if b1
+      then
+        ok (true, { self1 with cx := { self1.cx with given_addrs := addrs } })
+      else ok (false, self1)
 
 end fictionet_stack

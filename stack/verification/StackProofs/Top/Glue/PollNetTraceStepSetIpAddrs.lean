@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `setIpAddrs` moves a reached state to a reached state. A list past the cap leaves the interface
+/-- `setIpAddrs` moves a reached state to a reached state. A refused list leaves the interface
 as it was and shows nothing. Any other list is the `configure` of the addressing made from it,
 accepted or refused, with the list kept beside the stack when accepted. -/
 theorem PublicCall.setIpAddrs_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
@@ -20,12 +20,12 @@ theorem PublicCall.setIpAddrs_steps {p : PublicProfile} {before : p.State} {mode
     (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next ran : PublicCall p before
     (before.withIface next)).Steps model := by
   rcases set_ip_addrs_made ran with
-    ⟨refused, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, routed, configured, rfl⟩
+    ⟨refused, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, carried, routed, configured, rfl⟩
   · exact .quiet rfl reached (Or.inl ⟨refused, rfl⟩)
   · cases answer
     all_goals
       obtain ⟨target, seen, valid, there⟩ := reached.configure_steps configured (.setIpAddrs cidrs _ _ ran) rfl
-        (Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, routed, rfl⟩)
+        (Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, carried, routed, rfl⟩)
     · exact ⟨target, seen, valid, there⟩
     · exact ⟨target, seen, valid, there.sameStack (next := { mid with cx := { mid.cx with given_addrs := addrs } })
         rfl rfl rfl⟩

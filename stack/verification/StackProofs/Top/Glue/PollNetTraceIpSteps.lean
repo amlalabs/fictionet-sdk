@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceCall
 import StackProofs.Top.Glue.PollNetTraceIpOnePoll
+import StackProofs.Top.Glue.PollNativeGivenSetters
 
 /-! # The steps of a public call that can call IP -/
 
@@ -13,7 +14,7 @@ namespace StackGlue.Poll
 the calls of IP it made. For a poll they follow its own native run from its first call to its
 last, and no step is left out. A setter of the stack is one call of IP, at the stack's last
 clock; `setIpAddrs` is one, the `configure` of the list `of` kept, split, with the routes kept routed
-over it, unless `of` refused the list.
+over it, unless the list was refused (`RefusedList`).
 Any other call has none, so IP is then the very same. -/
 def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
     (steps : List (IpStepMade p.R p.MB p.UdpTurn)) : Prop :=
@@ -25,9 +26,10 @@ def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : Publ
   | .pollIngressSingle timestamp _ _ _ => PollIngressSingleSteps p before timestamp steps
   | .pollMaintenance timestamp _ _ _ => PollMaintenanceSteps p before.ifaceState timestamp steps
   | .setIpAddrs cidrs answer .. =>
-    (fictionet_layer_ip.given.GivenAddrs.of cidrs = ok none ∧ steps = []) ∨
+    (RefusedList before.ifaceState cidrs ∧ steps = []) ∨
     ∃ addrs v4 n4 v6 n6 routing, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
       fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
+      (0 < n6.val → 1280 ≤ before.ifaceState.stack.link.device_mtu.val) ∧
       fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs = ok routing ∧
       steps = own (.configure v4 n4 v6 n6 routing answer)
   | .setAnyIp on .. => steps = own (.setAnyIp on)
@@ -48,11 +50,11 @@ theorem PublicCall.IpSteps.one {p : PublicProfile} {before after : p.State} {cal
   | pollIngressSingle => exact PollIngressSingleSteps.one x y
   | pollMaintenance => exact PollMaintenanceSteps.one x y
   | setIpAddrs =>
-    rcases x with ⟨refused, rfl⟩ | ⟨_, _, _, _, _, _, listed, split, routed, rfl⟩ <;>
-      rcases y with ⟨refused', rfl⟩ | ⟨_, _, _, _, _, _, listed', split', routed', rfl⟩
+    rcases x with ⟨refused, rfl⟩ | ⟨_, _, _, _, _, _, listed, split, carried, routed, rfl⟩ <;>
+      rcases y with ⟨refused', rfl⟩ | ⟨_, _, _, _, _, _, listed', split', carried', routed', rfl⟩
     · rfl
-    · cases Library.ok_inj (refused.symm.trans listed')
-    · cases Library.ok_inj (listed.symm.trans refused')
+    · exact (refused.not_taken listed' split' carried').elim
+    · exact (refused'.not_taken listed split carried).elim
     · cases Library.ok_inj (listed.symm.trans listed')
       cases Library.ok_inj (split.symm.trans split')
       cases Library.ok_inj (routed.symm.trans routed')
