@@ -186,19 +186,24 @@ private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : 
   exact ⟨six.trans (rechecked4.trans (kept.1.trans (configured.trans routed))),
     sixLen.trans (rechecked4Len.trans (kept.2.trans (configuredLen.trans routedLen)))⟩
 
-/-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for. -/
-theorem native_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
-    (bounds : IpLiveBounds before.ip floor)
+/-- The IPv4 addresses `Stack.configure` reads are the first `n4` of the list, at most all eight. -/
+private theorem configure_front4 {addrs4 : Array Cidr4 8#usize} {n4 len : Usize} (count : address_count n4 = ok len) :
+    len.val ≤ 8 ∧ addrs4.val.take len.val = addrs4.val.take n4.val := by
+  have size : addrs4.val.length = 8 := addrs4.property
+  have count := address_count_val count
+  refine ⟨by omega, ?_⟩
+  by_cases less : n4.val ≤ 8
+  · rw [count, Nat.min_eq_left less]
+  · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
+
+/-- `Stack.configure` accepts no IPv4 address a host may not hold. -/
+theorem native_configure_valid4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
+    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
-    liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) := by
+    ∀ e ∈ addrs4.val.take n4.val, Addr4Ok (addrs4.val.take n4.val) e := by
   obtain ⟨stages⟩ := Stack_configure_native_stages ran
   have size : addrs4.val.length = 8 := addrs4.property
-  have count := address_count_val stages.length4
-  have front : addrs4.val.take stages.len4.val = addrs4.val.take n4.val := by
-    by_cases less : n4.val ≤ 8
-    · rw [count, Nat.min_eq_left less]
-    · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
+  obtain ⟨small, front⟩ := configure_front4 (addrs4 := addrs4) stages.length4
   have slice : stages.valid4.val = addrs4.val.take stages.len4.val := by
     obtain ⟨sl, run, value, _⟩ := Library.ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := stages.len4 } (Array.to_slice addrs4)
@@ -206,14 +211,25 @@ theorem native_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cid
     have same : sl = stages.valid4 := Library.ok_inj (run.symm.trans stages.prefix4)
     rw [← same]
     simpa [List.slice, Array.val_to_slice] using value
-  have valid := Library.ok_of_spec (addrs_valid_spec (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6)
-  obtain ⟨answer, validRun, good⟩ := valid
+  obtain ⟨answer, validRun, good⟩ :=
+    Library.ok_of_spec (addrs_valid_spec (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6)
   obtain rfl := Library.ok_inj (validRun.symm.trans stages.valid)
   have good := (good.mp rfl).1
-  rw [slice] at good
+  rwa [slice, front] at good
+
+/-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for. -/
+theorem native_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
+    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
+    (bounds : IpLiveBounds before.ip floor)
+    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+    liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) := by
+  have good := native_configure_valid4 ran
+  obtain ⟨stages⟩ := Stack_configure_native_stages ran
+  obtain ⟨small, front⟩ := configure_front4 (addrs4 := addrs4) stages.length4
+  rw [← front] at good
   have taken := configure_taken_bounds bounds stages.takeRedirect
   obtain ⟨_, _, _, _, _, _, _, _, _, clearedBounds⟩ := apply_clearAddrs4_exact taken.1
-  have installed := configure_loop1_installs (by omega) good 0#usize
+  have installed := configure_loop1_installs small good 0#usize
     { before.ip with host := { stages.hostTaken with v4_len := 0#usize } } _ _ _ _ clearedBounds (by
       rw [show (0#usize : Usize).val = 0 from rfl, Nat.zero_min]; rfl) stages.address4
   have kept := stages.keeps_v4_after_install
@@ -226,6 +242,7 @@ theorem native_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cid
     congr 1
     exact taken.2
 
+#print axioms native_configure_valid4
 #print axioms native_configure_installs4
 
 end StackGlue.Poll

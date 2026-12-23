@@ -127,21 +127,20 @@ theorem socketSet_release_tcp_keeps_udp
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
     rfl
 
-/-- `TcpSockets.connect` updates only ephemeral port state in `Context`,
-preserving both `device_ip_mtu` and `addressing`. -/
-theorem tcpSockets_connect_keeps_addressing_and_mtu
+/-- `TcpSockets.connect` updates only the ephemeral port state of the `Context`. -/
+theorem tcpSockets_connect_moves_ports
     {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
     {h : sockets.TcpHandle} {remote : sockets.Endpoint} {ep : sockets.ListenEndpoint}
     {res : core.result.Result Unit sockets.tcp.ConnectError}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote ep = ok (res, ts', cx')) :
-    cx'.device_ip_mtu = cx.device_ip_mtu ∧ cx'.addressing = cx.addressing := by
+    cx' = { cx with ports := cx'.ports } := by
   unfold sockets.tcp_calls.TcpSockets.connect at run
   obtain ⟨r, _, run⟩ := Library.bind_ok_inv run
   cases r with
   | Err _ =>
     obtain ⟨_, h2⟩ := Library.ok_pair_inj run
     obtain ⟨_, rfl⟩ := Prod.mk.inj h2
-    exact ⟨rfl, rfl⟩
+    rfl
   | Ok _ =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -153,11 +152,11 @@ theorem tcpSockets_connect_keeps_addressing_and_mtu
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, h2⟩ := Library.ok_pair_inj run
         obtain ⟨_, rfl⟩ := Prod.mk.inj h2
-        exact ⟨rfl, rfl⟩
+        rfl
       | Continue _ =>
         obtain ⟨⟨cx1, _⟩, hcx, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
-        have hcxKeep : cx1.device_ip_mtu = cx.device_ip_mtu ∧ cx1.addressing = cx.addressing := by
+        have hcxKeep : cx1 = { cx with ports := cx1.ports } := by
           split at hcx
           · unfold iface.context.Context.draw_port at hcx
             obtain ⟨⟨_, _⟩, hdp, hcx⟩ := Library.bind_ok_inv hcx
@@ -165,9 +164,9 @@ theorem tcpSockets_connect_keeps_addressing_and_mtu
             obtain ⟨⟨_, _⟩, _, hdp⟩ := Library.bind_ok_inv hdp
             obtain ⟨_, rfl⟩ := Library.ok_pair_inj hdp
             obtain ⟨rfl, _⟩ := Library.ok_pair_inj hcx
-            exact ⟨rfl, rfl⟩
+            rfl
           · obtain ⟨rfl, _⟩ := Library.ok_pair_inj hcx
-            exact ⟨rfl, rfl⟩
+            rfl
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -188,7 +187,17 @@ theorem tcpSockets_connect_keeps_addressing_and_mtu
           exact hcxKeep
     · obtain ⟨_, h2⟩ := Library.ok_pair_inj run
       obtain ⟨_, rfl⟩ := Prod.mk.inj h2
-      exact ⟨rfl, rfl⟩
+      rfl
+
+/-- `TcpSockets.connect` preserves both `device_ip_mtu` and `addressing`. -/
+theorem tcpSockets_connect_keeps_addressing_and_mtu
+    {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
+    {h : sockets.TcpHandle} {remote : sockets.Endpoint} {ep : sockets.ListenEndpoint}
+    {res : core.result.Result Unit sockets.tcp.ConnectError}
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote ep = ok (res, ts', cx')) :
+    cx'.device_ip_mtu = cx.device_ip_mtu ∧ cx'.addressing = cx.addressing :=
+  have moved := tcpSockets_connect_moves_ports run
+  ⟨congrArg (·.device_ip_mtu) moved, congrArg (·.addressing) moved⟩
 
 /-- `EmptySixFitContext` is preserved whenever `device_ip_mtu` and `addressing`
 are unchanged. -/
