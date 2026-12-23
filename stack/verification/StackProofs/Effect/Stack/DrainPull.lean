@@ -6,7 +6,7 @@ import FictionetStack
 import LinkLayer.Effect.DeferredNow
 import LinkLayer.Effect.WakeDeferred
 import LinkLayer.Inv.State.Memory
-import LinkLayer.Inv.State.Ring
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.U64
 import IpLayer.Effect.Ip.Wake

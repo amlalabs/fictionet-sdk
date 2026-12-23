@@ -100,6 +100,23 @@ theorem queue_up_keeps_parts {M A N O N6 R6 D6 Ow OU : Type _}
     LinkRecord.Keeps [.owedUp, .owedUpLen] s s' := by
   frame_same [queue_up_frame mem run]
 
+/-- It reads the ring of notices owed up alone. -/
+theorem queue_up_reads {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    {a b : Link M A N O N6 R6 D6 Ow OU} (ring : b.owed_up = a.owed_up) (start : b.owed_up_start = a.owed_up_start)
+    (count : b.owed_up_len = a.owed_up_len) (item : OwedUp) (limit : Usize) :
+    Link.queue_up mem b item limit = Link.queue_up mem a item limit >>= fun r =>
+      ok (r.1, { b with owed_up := r.2.owed_up, owed_up_len := r.2.owed_up_len }) := by
+  unfold Link.queue_up
+  rw [ring, start, count, up_capacity_same mem ring]
+  by_cases room : a.owed_up_len < limit
+  · rw [ite_eq_left room, ite_eq_left room]
+    simp only [bind_tc_eq, Std.bind_assoc]
+    refine LinkMarkFree.bind_congr' fun _ => LinkMarkFree.bind_congr' fun _ => LinkMarkFree.bind_congr' fun _ =>
+      LinkMarkFree.bind_congr' fun taken => ?_
+    obtain ⟨_, _⟩ := taken
+    simp only [Std.uncurry_apply_pair, Std.bind_assoc, Std.bind_ok]
+  · rw [ite_eq_right room, ite_eq_right room, bind_tc_eq, Std.bind_ok, ← ring, ← start, ← count]
+
 end LinkEffect
 
 namespace LinkMarkFree

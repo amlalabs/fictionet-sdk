@@ -1,3 +1,4 @@
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Lemmas.NoHangs.RankArp
 import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Effect.Constants

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Discovery.RoutersChanged
 import LinkLayer.Effect.RequestHeader
@@ -232,64 +233,14 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
   have kept := LinkEffect.expire_anycast_owed_keeps_parts Mem h
   exact ⟨kept.nd, kept.now, kept.due⟩
 
-private theorem fail_due_arp_loop_preserves_nd_now_due :
-    ∀ (m : Nat) (x y : ArrayLink) (now : U64) (i : Usize),
-      i.val ≤ 8 → 8 - i.val = m →
-      Link.fail_due_arp_loop Mem x now i = ok y →
-      y.nd = x.nd ∧ y.now = x.now ∧ y.due = x.due := by
-  intro m; induction m with
-  | zero =>
-    intro x y now i hi hm h
-    rw [Link.fail_due_arp_loop.eq_1] at h
-    obtain ⟨nlen, hnlen, h⟩ := result_bind_eq_ok h
-    have hnlen8 : nlen = 8#usize := (Library.ok_inj ((neighbours_len_eq x).symm.trans hnlen)).symm
-    subst hnlen8
-    have hnot : ¬ (i < 8#usize) := by scalar_tac
-    rw [ite_eq_right hnot, ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl⟩
-  | succ m ih =>
-    intro x y now i hi hm h
-    rw [Link.fail_due_arp_loop.eq_1] at h
-    obtain ⟨nlen, hnlen, h⟩ := result_bind_eq_ok h
-    have hnlen8 : nlen = 8#usize := (Library.ok_inj ((neighbours_len_eq x).symm.trans hnlen)).symm
-    subst hnlen8
-    have hlt : i < 8#usize := by scalar_tac
-    rw [ite_eq_left hlt] at h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨x1, hx1, h⟩ := result_bind_eq_ok h
-    have hx1_eq : x1.nd = x.nd ∧ x1.now = x.now ∧ x1.due = x.due := by
-      split_ifs at hx1
-      · obtain ⟨b1, -, hx1⟩ := result_bind_eq_ok hx1
-        split_ifs at hx1
-        · obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-          obtain ⟨⟨b2, x2⟩, howe, hx1⟩ := result_bind_eq_ok hx1
-          have ho := queue_up_preserves_nd_now howe
-          simp only [uncurry_apply_pair] at hx1
-          split_ifs at hx1
-          · obtain ⟨⟨_, _⟩, -, hx1⟩ := result_bind_eq_ok hx1
-            obtain ⟨⟨_, _⟩, -, hx1⟩ := result_bind_eq_ok hx1
-            obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-            rw [ok.injEq] at hx1; subst hx1; exact ho
-          · rw [ok.injEq] at hx1; subst hx1; exact ho
-        · rw [ok.injEq] at hx1; subst hx1; exact ⟨rfl, rfl, rfl⟩
-      · rw [ok.injEq] at hx1; subst hx1; exact ⟨rfl, rfl, rfl⟩
-      · rw [ok.injEq] at hx1; subst hx1; exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨i1, hi1, h⟩ := result_bind_eq_ok h
-    obtain ⟨i1', hi1', hi1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (usize_add1_bound (by omega)))
-    have hi1e : i1'.val = i.val + 1 := by simpa using hi1v
-    rw [hi1', ok.injEq] at hi1; subst hi1
-    have hrec := ih x1 y now i1' (by omega) (by omega) h
-    exact ⟨hrec.1.trans hx1_eq.1, hrec.2.1.trans hx1_eq.2.1, hrec.2.2.trans hx1_eq.2.2⟩
-
 private theorem request_header_none_nd_now_due {x y : ArrayLink}
     (h : Link.request_header Mem x = ok (none, y)) :
     y.nd = x.nd ∧ y.now = x.now ∧ y.due = x.due := by
   rcases (LinkEffect.request_header_effect Mem x none y).mp h with ⟨before⟩ | ⟨due, fail, scan⟩
   · exact ⟨rfl, rfl, rfl⟩
-  · have hf := fail_due_arp_loop_preserves_nd_now_due 8 x _ x.now 0#usize (by decide) rfl fail
+  · have kept := LinkEffect.fail_due_arp_keeps_parts Mem fail
     rw [scan.frame]
-    exact hf
+    exact ⟨kept.nd, kept.now, kept.due⟩
 
 /-- `prepare s₀ s.now = ok (none, s)` with `s.due ≤ s.now` and `0 < s.nd.retrans_ms` cannot leave
 a cache full of non-empty non-`.Incomplete` entries containing an expired `.Probe` with `sent ≥ 3`. -/

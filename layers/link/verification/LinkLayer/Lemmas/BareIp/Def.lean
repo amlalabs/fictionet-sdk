@@ -1,3 +1,4 @@
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Inv.State.Invariant
 
 /-! # Bare IP (`Medium::Ip`) invariant and relation

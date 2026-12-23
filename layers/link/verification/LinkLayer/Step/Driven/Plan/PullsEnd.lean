@@ -1,3 +1,4 @@
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Step.Driven.Plan.Rest
 import LinkLayer.Step.Driven.Plan.ArpRest
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet

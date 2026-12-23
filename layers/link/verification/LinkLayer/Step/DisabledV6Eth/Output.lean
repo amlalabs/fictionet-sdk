@@ -72,8 +72,7 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · rw [ite_eq_left hdue] at hs3
         have hdue' : (shadowLink s1).now >= (shadowLink s1).arp_due := hdue
         rw [ite_eq_left hdue']
-        unfold Link.fail_due_arp at hs3 ⊢
-        exact fail_due_arp_withMtu 1500#u32 now1 8 0#usize s1 s3 (by decide) rfl hs3
+        exact fail_due_arp_run_withMtu 1500#u32 hs3
       · rw [ite_eq_right hdue] at hs3
         have hdue' : ¬ ((shadowLink s1).now >= (shadowLink s1).arp_due) := hdue
         rw [ite_eq_right hdue']
@@ -529,7 +528,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       by_cases harp : now1 >= s1.arp_due
       · obtain ⟨s2, failed, hread, trace⟩ := fail_due_arp_read s1 now1 inv1.shadow.owed_up_start_lt inv1.shadow.owed_up_len_le
         obtain ⟨hread_sh, hd2, hnd2, hdue2, ho2, hos2, hol2⟩ :=
-          fail_due_arp_withMtu 1500#u32 now1 8 0#usize s1 s2 (by decide) rfl hread
+          fail_due_arp_run_withMtu 1500#u32 hread
         obtain ⟨s2_sh, failed_sh, hread_sh2, trace_sh⟩ :=
           fail_due_arp_read (shadowLink s1) now1 inv1.shadow.owed_up_start_lt inv1.shadow.owed_up_len_le
         have hs2_sh_eq : s2_sh = shadowLink s2 := ok.injEq.mp (hread_sh2.symm.trans hread_sh)

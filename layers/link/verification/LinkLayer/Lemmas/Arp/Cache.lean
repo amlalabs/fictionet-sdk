@@ -1,3 +1,4 @@
+import LinkLayer.Effect.FreePlace
 import LinkLayer.Effect.FreedAt
 import LinkLayer.Effect.ReadyAt
 import LinkLayer.Inv.State.FrameTactic

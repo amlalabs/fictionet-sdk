@@ -1,3 +1,4 @@
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Learn
@@ -589,71 +590,12 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     | llc => exact hso1
     | client _ _ _ _ _ _ _ h => exact hclient_step _ _ _ _ _ _ _ h hso1
 
-private theorem arp_queue_up_now_eq {s after : ArrayLink} {item : fictionet_layer_link.OwedUp}
-    {limit : Usize} {accepted : Bool} (read : Link.queue_up Mem s item limit = ok (accepted, after)) :
-    after.now = s.now :=
-  (queue_up_now_rs read).left
-
-private theorem arp_failure_scan_now_eq {s after : ArrayLink} {now : U64}
-    (read : Link.fail_due_arp Mem s now = ok after) : after.now = s.now := by
-  have clock : ∀ fuel (cursor : Usize) (before final : ArrayLink), cursor.val ≤ 8 →
-      8 - cursor.val = fuel →
-      Link.fail_due_arp_loop Mem before now cursor = ok final → final.now = before.now := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro cursor before final within exactFuel run
-      have last : cursor = 8#usize := UScalar.eq_of_val_eq (by change cursor.val = 8; omega)
-      rw [Link.fail_due_arp_loop.eq_1, neighbours_len_eq, Std.bind_ok, last] at run
-      simp only [lt_irrefl, ↓reduceIte, ok.injEq] at run
-      rw [← run]
-    | succ fuel ih =>
-      intro cursor before final within exactFuel run
-      have inside : cursor.val < 8 := by omega
-      have inside' : cursor < 8#usize := by scalar_tac
-      rw [Link.fail_due_arp_loop.eq_1, neighbours_len_eq, Std.bind_ok, ite_eq_left inside'] at run
-      obtain ⟨_, _, run⟩ := bind_ok_elim run
-      obtain ⟨_, _, run⟩ := bind_ok_elim run
-      obtain ⟨_, _, run⟩ := bind_ok_elim run
-      obtain ⟨nextState, update, run⟩ := bind_ok_elim run
-      have time : nextState.now = before.now := by
-        split at update
-        · split at update
-          · obtain ⟨_, _, update⟩ := bind_ok_elim update
-            split at update
-            · obtain ⟨_, _, update⟩ := bind_ok_elim update
-              obtain ⟨accepted, queued, pushed, update⟩ := bind_pair_ok_elim update
-              have queuedClock := arp_queue_up_now_eq pushed
-              split at update
-              · obtain ⟨_, _, _, update⟩ := bind_pair_ok_elim update
-                obtain ⟨_, _, _, update⟩ := bind_pair_ok_elim update
-                obtain ⟨_, _, update⟩ := bind_ok_elim update
-                rw [ok.injEq] at update
-                rw [← update]
-                exact queuedClock
-              · rw [ok.injEq] at update
-                rwa [← update]
-            · rw [ok.injEq] at update
-              rw [← update]
-          · rw [ok.injEq] at update
-            rw [← update]
-        · rw [ok.injEq] at update
-          rw [← update]
-      obtain ⟨next, nextRead, remaining⟩ := bind_ok_elim run
-      obtain ⟨increment, exactRead, value⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := cursor) (y := 1#usize) (by scalar_tac))
-      rw [nextRead, ok.injEq] at exactRead
-      subst increment
-      have pos : next.val = cursor.val + 1 := by simpa using value
-      exact (ih next nextState final (by omega) (by omega) remaining).trans time
-  exact clock 8 0#usize s after (by decide) (by decide) read
-
 theorem request_header_now_eq {s s' : ArrayLink}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (h : Link.request_header Mem s = ok (o, s')) : s'.now = s.now := by
   rcases (LinkEffect.request_header_effect Mem s o s').mp h with ⟨before⟩ | ⟨due, fail, scan⟩
   · rfl
-  · have time := arp_failure_scan_now_eq fail
+  · have time := (LinkEffect.fail_due_arp_keeps_parts Mem fail).now
     rw [scan.frame]
     exact time
 

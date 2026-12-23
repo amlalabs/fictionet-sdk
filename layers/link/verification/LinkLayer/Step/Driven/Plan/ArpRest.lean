@@ -1,3 +1,4 @@
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Inv.State.Ring
 
 /-! # The ARP failure pass, run twice at one instant

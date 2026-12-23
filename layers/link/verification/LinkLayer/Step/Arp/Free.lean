@@ -1,3 +1,4 @@
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.RequestHeader
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
@@ -106,7 +107,8 @@ theorem request_header_some_post {c : _root_.Link.Calls.Config} {s final : Array
       obtain ⟨j, inside, found⟩ := List.getElem_of_mem member
       rw [now]
       exact exhausted (by omega) j (Nat.zero_le _) row (List.getElem?_eq_some_iff.mpr ⟨inside, found⟩)
-  have noMore := fail_due_arp_stalled scanned scanned.now stopped
+  have noMore := fail_due_arp_stalled scanned scanned.now
+    (stopped.imp_left fun full => Nat.le_of_eq full.symm)
   have dueNow : ¬ scanned.now < scanned.arp_due := by rwa [now, due']
   refine ⟨(request_header_effect Mem scanned _ scanned).mpr
     (.scanned dueNow noMore (.ready (by rw [now]; exact wanted) len found)), failed, trace⟩
