@@ -154,13 +154,13 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
   exact Ipv6WalkInternal.missing_jumbo_spec hrep p h40 hpl0 hnh hv
 
 /-- What a packet `ipv6::decode` accepts shows about its walk: the bounds it walked in, no Jumbo Payload option
-missing, and `WalkShows` for the tail and the field it returns. -/
-structure DecodeShows (cfg : Ipv6Config) (p : Slice U8) (k : ipv6.Packet) : Prop where
+missing, the walk itself, and `WalkShows` for the tail and the field it returns. -/
+structure DecodeShows (inst : ipv6.Recognizes R) (cfg : Ipv6Config) (p : Slice U8) (k : ipv6.Packet) : Prop where
   no_missing_jumbo : ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
       v6ValidJumboField (wire p.val) = none)
   bounds : ∃ bd : ipv6.Bounds, bd.end = k.end ∧ bd.end.val ≤ p.length ∧ bd.end.val = 40 + bd.payload.val ∧
       bd.payload.val = v6PacketPayloadLength (wire p.val) ∧ bd.base.val = v6PayloadLength (wire p.val) ∧
-      WalkShows cfg p bd k.tail k.field
+      ipv6.walk inst p bd = ok (.Ok (k.tail, k.field)) ∧ WalkShows cfg p bd k.tail k.field
 
 /-- The spec's walk of the whole packet is its walk in the bounds of the packet. -/
 theorem walk_in_bounds {p : Slice U8} {bd : ipv6.Bounds} (hend : bd.end.val = 40 + bd.payload.val)
@@ -207,7 +207,7 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
           40 ≤ (wire p.val).length ∧ 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length ∧
           v6Version (wire p.val) = 6 ∧ k.end.val = 40 + v6PacketPayloadLength (wire p.val) ∧
           k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val) ∧
-          v6EarlyHbhError cfg (wire p.val) = none ∧ DecodeShows cfg p k
+          v6EarlyHbhError cfg (wire p.val) = none ∧ DecodeShows inst cfg p k
       | .Err e => Ipv6HasError cfg (wire p.val) (spec6 e) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   rw [ProtoIp.ipv6_HEADER_eq, ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_PAYLOAD_MAX_eq]
@@ -256,7 +256,7 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
     simp only at hr
     step with be128_spec p 8#usize (by simp only [show (8#usize : Usize).val = 8 from rfl]; omega) as ⟨s8, hs8⟩
     step with be128_spec p 24#usize (by simp only [show (24#usize : Usize).val = 24 from rfl]; omega) as ⟨d24, hd24⟩
-    exact ⟨hr, by omega, hfit, v6, by rw [hi7, hpay], hs8, hd24, hearly, hnot, _, rfl, inside, hi7, hpay, bv,
+    exact ⟨hr, by omega, hfit, v6, by rw [hi7, hpay], hs8, hd24, hearly, hnot, _, rfl, inside, hi7, hpay, bv, run,
       walk_shows hrep p _ inside (by rw [hi7]; omega) run⟩
   | Err e =>
     simp only at hr
@@ -270,7 +270,7 @@ private theorem decode_all (p : Slice U8) :
           40 ≤ (wire p.val).length ∧ 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length ∧
           v6Version (wire p.val) = 6 ∧ k.end.val = 40 + v6PacketPayloadLength (wire p.val) ∧
           k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val) ∧
-          v6EarlyHbhError cfg (wire p.val) = none ∧ DecodeShows cfg p k
+          v6EarlyHbhError cfg (wire p.val) = none ∧ DecodeShows inst cfg p k
       | .Err e => Ipv6HasError cfg (wire p.val) (spec6 e) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   unfold ipv6.decode
@@ -400,7 +400,7 @@ theorem decode_spec (p : Slice U8) :
 
 include hrep hup in
 /-- What an accepted packet shows about its walk. -/
-theorem decode_shows (p : Slice U8) {k : ipv6.Packet} (run : ipv6.decode inst p = ok (.Ok k)) : DecodeShows cfg p k := by
+theorem decode_shows (p : Slice U8) {k : ipv6.Packet} (run : ipv6.decode inst p = ok (.Ok k)) : DecodeShows inst cfg p k := by
   have shown := decode_all hrep hup p
   rw [run, WP.spec_ok] at shown
   obtain ⟨-, -, -, -, -, -, -, -, walked⟩ := shown

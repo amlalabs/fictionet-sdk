@@ -310,11 +310,4 @@ theorem step_shows (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field : Usize)
     (run : ipv6.step inst p bd nx a field first = ok s) : StepShows cfg p bd nx a first s :=
   (step_walks hrep p bd nx a field first hE hpos).1 s run
 
-include hrep in
-/-- Past the fixed header of a packet whose end agrees with its Payload Length, it answers. -/
-theorem step_answers (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field : Usize) (first : Bool)
-    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hpos : a.val ≤ bd.end.val)
-    (hend : bd.end.val = 40 + bd.payload.val) : ∃ s, ipv6.step inst p bd nx a field first = ok s :=
-  (step_walks (cfg := cfg) hrep p bd nx a field first hE hpos).2 ⟨h40, hend⟩
-
 end Ipv6Walk

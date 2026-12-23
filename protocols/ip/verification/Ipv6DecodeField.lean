@@ -41,7 +41,7 @@ theorem decode_field_spec (p : Slice U8) :
   obtain ⟨r, run, result⟩ := ok_of_spec (decode_spec hrep hup p)
   rw [run, WP.spec_ok]
   rintro k a rfl ends
-  obtain ⟨hnot, bd, -, hE, hend, hpay, hbase, nx, m, b, last, first, way, shown⟩ := decode_shows hrep hup p run
+  obtain ⟨hnot, bd, -, hE, hend, hpay, hbase, -, nx, m, b, last, first, way, shown⟩ := decode_shows hrep hup p run
   rw [ends] at shown
   obtain ⟨kind, whole⟩ := shown
   obtain ⟨-, passed, exts, before, field_at⟩ := way.walk hE

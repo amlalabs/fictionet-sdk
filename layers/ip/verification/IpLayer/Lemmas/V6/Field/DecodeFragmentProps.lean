@@ -51,7 +51,7 @@ theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
   have hfitw := hdw.length_ge_payload
   have hv6 := hdw.version
   have hno_mj := hdw.no_missing_jumbo
-  obtain ⟨bd, hbd_end, hbd_le, hbd_40, hbd_pay, hbd_base, nx0, m, b, last, hnx0v, way, shown⟩ := hdw.bounds
+  obtain ⟨bd, hbd_end, hbd_le, hbd_40, hbd_pay, hbd_base, -, nx0, m, b, last, hnx0v, way, shown⟩ := hdw.bounds
   have hlim_eq : bd.end.val = limit6 (wire p.val) := by unfold limit6 payloadLength6; omega
   have h40p : 40 ≤ p.length := by simpa [wire_length] using h40w
   rw [htail] at shown

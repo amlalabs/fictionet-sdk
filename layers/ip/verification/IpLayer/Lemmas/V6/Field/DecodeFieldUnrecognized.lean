@@ -17,8 +17,8 @@ open scoped Classical
 section
 open fictionet_proto_ip
 
-/-- What a successful `ipv6.decode` of `p` into `h` shows: the fixed header is sound, and
-`Ipv6Walk.WalkShows` says how the walk in its bounds came to the tail and the field of `h`. -/
+/-- What a successful `ipv6.decode` of `p` into `h` shows: the fixed header is sound, the
+walk from its bounds gives `h`, and `Ipv6Walk.WalkShows` says how it came to the tail and the field. -/
 structure DecodeWalkOk (p : Slice U8) (h : ipv6.Packet) : Prop where
   length_ge_40 : (wire p.val).length ≥ 40
   length_ge_payload : (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val)
@@ -28,6 +28,7 @@ structure DecodeWalkOk (p : Slice U8) (h : ipv6.Packet) : Prop where
   bounds : ∃ bd : ipv6.Bounds, bd.end = h.end ∧ bd.end.val ≤ p.length ∧
       bd.end.val = 40 + bd.payload.val ∧ bd.payload.val = v6PacketPayloadLength (wire p.val) ∧
       bd.base.val = v6PayloadLength (wire p.val) ∧
+      ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd = ok (.Ok (h.tail, h.field)) ∧
       Ipv6Walk.WalkShows Ipv6Walk.C p bd h.tail h.field
 
 theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
@@ -55,7 +56,7 @@ theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : List Cidr
         { hostOf c e4 e6 g4 g6 with upper6 := fun n => decide (n ≠ pr.val) && (hostOf c e4 e6 g4 g6).upper6 n }
       Ipv6HasError (protocolConfig6 cfg') (wire p.val) (.nextHeaderUnrecognized h.field.val) := by
   have sound := decode_walk_ok p h hdec
-  obtain ⟨bd, bd_end, hE, hend, hpay, hbase, nx, m, b, last, first, way, shown⟩ := sound.bounds
+  obtain ⟨bd, bd_end, hE, hend, hpay, hbase, -, nx, m, b, last, first, way, shown⟩ := sound.bounds
   rw [htail] at shown
   obtain ⟨rfl, rfl, not_esp, not_ah⟩ := shown
   refine ⟨?_, ?_⟩
