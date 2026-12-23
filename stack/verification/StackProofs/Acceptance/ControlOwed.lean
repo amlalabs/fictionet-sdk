@@ -34,7 +34,9 @@ def ErrorLimit (past : List Nat) (now : Nat) : Prop :=
 
 /-- The only reasons for no Destination Unreachable about the refused IPv4 datagram `p`
 (RFC 1122 3.2.2.1: "A host SHOULD generate Destination Unreachable messages"). RFC 1122
-3.2.2 forbids one; the host no longer has the address it was sent to. The host's own: the
+3.2.2 forbids one; the host no longer has the address it was sent to; or it came in a frame
+to a link-layer group, which RFC 1122 does not name and Linux does not answer ("No replies to
+physical multicast/broadcast", `__icmp_send`, net/ipv4/icmp.c, v6.12). The host's own: the
 limit on the rate of errors, the ring of owed messages is full, there is no first hop to the
 source, or the shortest such message is longer than the MTU. -/
 inductive QuietRefusal4 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (past : List Nat) (at_ : U64)
@@ -44,6 +46,7 @@ inductive QuietRefusal4 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState)
           ⟨datagram4 p, link, broadcastTo4 cfg (destination4 p)⟩ ∨
         (errorContext4 cfg cfg.upper4).host.directedBroadcast (addr4 (destination4 p)))
   | gone (h : (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)).local4 (destination4 p) = false)
+  | groupFrame (h : link = .multicast)
   | limit (h : ErrorLimit past at_.val)
   | ring (h : st.q.ring ≤ st.q.owed.length)
   | noHop (h : ¬ ∃ hop, OrderedFirstHopWithStatic
