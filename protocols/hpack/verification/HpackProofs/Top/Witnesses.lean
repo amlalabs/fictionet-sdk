@@ -1,7 +1,6 @@
 module
 
 public import HpackProofs.Lemmas.Decode
-import all FictionetProtoHpack.Groups.decoder_Limits_wide
 
 @[expose] public section
 
@@ -38,17 +37,10 @@ def wideL : Hpack.Limits := ⟨fun _ => 18446744073709551615, fun _ => 11⟩
 theorem wide_spec : ∃ w, decoder.Limits.wide = ok w ∧ limitsOf w = wideL := by
   obtain ⟨lw⟩ := limits_wide_spec
   refine ⟨lw.limits, lw.eq, ?_⟩
-  have heq := lw.eq
   simp only [limitsOf, wideL, Hpack.Limits.mk.injEq]
   constructor <;> funext u <;> cases u <;>
     (first | exact lw.field_val | exact lw.field_oct | exact lw.name_oct |
-      (have : lw.limits = decoder.Limits.mk
-          (decoder.Bound.mk core.num.U64.MAX 11#usize)
-          (decoder.Bound.mk core.num.U64.MAX 11#usize)
-          (decoder.Bound.mk core.num.U64.MAX 11#usize)
-          (decoder.Bound.mk core.num.U64.MAX 11#usize) := by
-        exact Result.ok_injective heq.symm
-       rw [this]; rfl))
+      (rw [lw.limits_eq]; rfl))
 
 def field (nm value : String) : Hpack.Field := ⟨Hpack.ascii nm, Hpack.ascii value⟩
 def decoded (nm value : String) : Hpack.Decoded := ⟨field nm value, false⟩

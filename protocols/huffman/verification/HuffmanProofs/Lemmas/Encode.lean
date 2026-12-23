@@ -53,6 +53,15 @@ theorem tableCode_eq (x : U8) : tableCode x = (code (octetSym (oct x))).1 := by
   rw [he]
   exact codes_match ⟨x.val, u8_lt x⟩
 
+theorem tableCode_lt (b : U8) : tableCode b < 2 ^ tableLen b := by
+  rw [tableCode_eq, tableLen_eq]
+  have hc : code (octetSym (oct b)) = codeTable.getD b.val (0, 0) := by
+    simp only [code, octetSym, oct_toNat]
+  rw [hc]
+  have h : ∀ n : Fin 256,
+      (codeTable.getD n.val (0, 0)).1 < 2 ^ (codeTable.getD n.val (0, 0)).2 := by decide +kernel
+  exact h ⟨b.val, u8_lt b⟩
+
 theorem tableBits_eq_huffBits (l : List U8) : tableBits l = huffBits (l.map oct) := by
   induction l with
   | nil => simp [tableBits, huffBits, symsBits]
@@ -120,7 +129,8 @@ theorem emit_outcome (before : Bits) (hb8 : before.length % 8 = 0) (whole : List
     (e : huffman.Encode) (out : Slice U8)
     (hi : EncState before whole e.rest e.pending.val e.bits.val) :
     Nonempty (EmitSpecOutcome before whole e out) := by
-  obtain ⟨em⟩ := emit_effect before hb8 (huffBits whole) e out ((encLoopState_iff ..).2 hi)
+  obtain ⟨em⟩ := emit_effect tableLen_bounds tableCode_lt before hb8 (huffBits whole) e out
+    ((encLoopState_iff ..).2 hi)
   exact ⟨{
     w := em.w
     done := em.done

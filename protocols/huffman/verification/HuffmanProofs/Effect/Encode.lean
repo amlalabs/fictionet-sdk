@@ -1,13 +1,13 @@
 module
 
+public import FictionetProtoHuffman.Groups.huffman_Body_Insts_Fictionet_codecEmitEmit_emit
 public import HuffmanProofs.Effect.Length
-import all FictionetProtoHuffman.Groups.huffman_CODES
+import all FictionetProtoHuffman.Groups.huffman_Body_Insts_Fictionet_codecEmitEmit_emit
 import all FictionetProtoHuffman.Groups.huffman_Encode_Insts_Fictionet_codecEmitEmit_emit
 import all FictionetProtoHuffman.Groups.huffman_Encode_fill_loop
 import all FictionetProtoHuffman.Groups.huffman_Encode_new
 import all FictionetProtoHuffman.Groups.huffman_Encode_octets_loop
 import all FictionetProtoHuffman.Groups.huffman_Encode_words_loop
-import all FictionetProtoHuffman.Groups.huffman_LENGTHS
 
 @[expose] public section
 
@@ -106,12 +106,6 @@ theorem ones_shift_val (n : Nat) (hn : n < 8) : 255 >>> n = 2 ^ (8 - n) - 1 := b
   have h : ∀ i : Fin 8, 255 >>> i.val = 2 ^ (8 - i.val) - 1 := by decide +kernel
   exact h ⟨n, hn⟩
 
-theorem tableCode_lt (b : U8) : tableCode b < 2 ^ tableLen b := by
-  have h : ∀ n : Fin 256,
-      (huffman.CODES.val[n.val]'(by simp)).val <
-        2 ^ (huffman.LENGTHS.val[n.val]'(by simp; omega)).val := by decide +kernel
-  exact h ⟨b.val, u8_lt b⟩
-
 theorem code_index_effect (x : U8) :
     ∃ c, Array.index_usize huffman.CODES (UScalar.cast .Usize x) = ok c ∧
       c.val = tableCode x := by
@@ -147,11 +141,13 @@ structure ShiftedStep (p : U64) (n : U32) (x l : U8) (c : U32) where
   bitsEq : lowBits (shifted ||| UScalar.cast .U64 c).val bits.val =
     lowBits p.val n.val ++ tableSymBits x
 
-theorem shifted_step (p : U64) (n : U32) (x l : U8) (c : U32)
+theorem shifted_step (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (hcodeLt : ∀ b, tableCode b < 2 ^ tableLen b)
+    (p : U64) (n : U32) (x l : U8) (c : U32)
     (hl : l.val = tableLen x) (hc : c.val = tableCode x) (hn : n.val ≤ 31) :
     Nonempty (ShiftedStep p n x l c) := by
-  have hb := tableLen_bounds x
-  have hcl := tableCode_lt x
+  have hb := hbounds x
+  have hcl := hcodeLt x
   have hlv : (UScalar.cast .U32 l).val = l.val := by
     rw [UScalar.cast_val_eq]
     exact Nat.mod_eq_of_lt (by have := l.hmax; simp at *; omega)
@@ -227,7 +223,9 @@ structure FillLoopOutcome (before stream : List Bool) (s : Slice U8) (p : U64) (
   stopped : rest.length = 0 ∨ 8 ≤ bits.val
   emptyUnchanged : s.length = 0 → rest = s ∧ pending = p ∧ bits = n
 
-theorem fill_loop_effect (before stream : List Bool) (s : Slice U8) (p : U64) (n : U32)
+theorem fill_loop_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (hcodeLt : ∀ b, tableCode b < 2 ^ tableLen b)
+    (before stream : List Bool) (s : Slice U8) (p : U64) (n : U32)
     (hn : n.val ≤ 37) (hc : EncCoded before stream s p.val n.val) :
     Nonempty (FillLoopOutcome before stream s p n) := by
   by_cases h8 : n.val < 8
@@ -248,17 +246,17 @@ theorem fill_loop_effect (before stream : List Bool) (s : Slice U8) (p : U64) (n
     · obtain ⟨fr⟩ := first_rest_step s (by omega)
       obtain ⟨l, hl, hlv⟩ := length_index_effect fr.head
       obtain ⟨c, hcode, hcv⟩ := code_index_effect fr.head
-      obtain ⟨sh⟩ := shifted_step p n fr.head l c hlv hcv (by omega)
+      obtain ⟨sh⟩ := shifted_step hbounds hcodeLt p n fr.head l c hlv hcv (by omega)
       have hc1 : EncCoded before stream fr.tail (sh.shifted ||| UScalar.cast .U64 c).val sh.bits.val := by
         unfold EncCoded at hc ⊢
         rw [sh.bitsEq]
         simpa only [fr.bitsEq, List.append_assoc] using hc
       have hn1 : sh.bits.val ≤ 37 := by
-        have := (tableLen_bounds fr.head).2
+        have := (hbounds fr.head).2
         have := sh.bitsVal
         omega
       have hdec : fr.tail.length < s.length := by have := fr.tailLen; omega
-      obtain ⟨rec⟩ := fill_loop_effect before stream fr.tail (sh.shifted ||| UScalar.cast .U64 c)
+      obtain ⟨rec⟩ := fill_loop_effect hbounds hcodeLt before stream fr.tail (sh.shifted ||| UScalar.cast .U64 c)
         sh.bits hn1 hc1
       exact ⟨{
         rest := rec.rest
@@ -299,10 +297,12 @@ structure FillOutcome (before stream : List Bool) (e : huffman.Encode) where
   stopped : enc.rest.length = 0 ∨ 8 ≤ enc.bits.val
   emptyUnchanged : e.rest.length = 0 → enc = e
 
-theorem fill_effect (before stream : List Bool) (e : huffman.Encode)
+theorem fill_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (hcodeLt : ∀ b, tableCode b < 2 ^ tableLen b)
+    (before stream : List Bool) (e : huffman.Encode)
     (hn : e.bits.val ≤ 37) (hc : EncCoded before stream e.rest e.pending.val e.bits.val) :
     Nonempty (FillOutcome before stream e) := by
-  obtain ⟨fl⟩ := fill_loop_effect before stream e.rest e.pending e.bits hn hc
+  obtain ⟨fl⟩ := fill_loop_effect hbounds hcodeLt before stream e.rest e.pending e.bits hn hc
   refine ⟨{
     enc := huffman.Encode.mk fl.rest fl.pending fl.bits
     call := by
@@ -390,7 +390,9 @@ structure WordsLoopOutcome (before stream : List Bool) (out : Slice U8)
   bitsLt : bits'.val < 32
   coded : EncCoded (before ++ bytesBits (out'.val.take w'.val)) stream rest' pending'.val bits'.val
 
-theorem words_loop_effect (before stream : List Bool) (out : Slice U8)
+theorem words_loop_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (hcodeLt : ∀ b, tableCode b < 2 ^ tableLen b)
+    (before stream : List Bool) (out : Slice U8)
     (w : Usize) (s : Slice U8) (p : U64) (n : U32)
     (hw : w.val ≤ out.length) (hn : n.val < 32)
     (hc : EncCoded (before ++ bytesBits (out.val.take w.val)) stream s p.val n.val) :
@@ -435,13 +437,13 @@ theorem words_loop_effect (before stream : List Bool) (out : Slice U8)
       obtain ⟨fr⟩ := first_rest_step s (by omega)
       obtain ⟨l, hl, hlv⟩ := length_index_effect fr.head
       obtain ⟨c, hcode, hcv⟩ := code_index_effect fr.head
-      obtain ⟨sh⟩ := shifted_step p n fr.head l c hlv hcv (by omega)
+      obtain ⟨sh⟩ := shifted_step hbounds hcodeLt p n fr.head l c hlv hcv (by omega)
       set p1 := sh.shifted ||| UScalar.cast .U64 c
       have hc1 : EncCoded (before ++ bytesBits (out.val.take w.val)) stream fr.tail p1.val sh.bits.val := by
         unfold EncCoded at hc ⊢
         rw [sh.bitsEq]
         simpa only [fr.bitsEq, List.append_assoc] using hc
-      have hlen := tableLen_bounds fr.head
+      have hlen := hbounds fr.head
       have hbitsv := sh.bitsVal
       have hdec : fr.tail.length < s.length := by have := fr.tailLen; omega
       by_cases hfull : 32 ≤ sh.bits.val
@@ -467,7 +469,7 @@ theorem words_loop_effect (before stream : List Bool) (out : Slice U8)
           rw [hw1', hout1b]
           rw [hsplit] at hc1
           simpa only [List.append_assoc] using hc1
-        obtain ⟨rec⟩ := words_loop_effect before stream out1 w1 fr.tail p1 n2
+        obtain ⟨rec⟩ := words_loop_effect hbounds hcodeLt before stream out1 w1 fr.tail p1 n2
           (by rw [hw1', hout1l]; omega) (by omega) hc2
         exact ⟨{
           out' := rec.out'
@@ -488,7 +490,7 @@ theorem words_loop_effect (before stream : List Bool) (out : Slice U8)
           coded := rec.coded
         }⟩
       · have hlt32 : ¬ sh.bits ≥ 32#u32 := by scalar_tac
-        obtain ⟨rec⟩ := words_loop_effect before stream out w fr.tail p1 sh.bits hw (by omega) hc1
+        obtain ⟨rec⟩ := words_loop_effect hbounds hcodeLt before stream out w fr.tail p1 sh.bits hw (by omega) hc1
         exact ⟨{
           out' := rec.out'
           w' := rec.w'
@@ -520,13 +522,15 @@ structure WordsOutcome (before stream : List Bool) (e : huffman.Encode) (out : S
   bitsLt : enc.bits.val < 32
   coded : EncCoded (before ++ bytesBits (out'.val.take w.val)) stream enc.rest enc.pending.val enc.bits.val
 
-theorem words_effect (before stream : List Bool) (e : huffman.Encode) (out : Slice U8)
+theorem words_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (hcodeLt : ∀ b, tableCode b < 2 ^ tableLen b)
+    (before stream : List Bool) (e : huffman.Encode) (out : Slice U8)
     (hn : e.bits.val < 32) (hc : EncCoded before stream e.rest e.pending.val e.bits.val) :
     Nonempty (WordsOutcome before stream e out) := by
   have hc0 : EncCoded (before ++ bytesBits (out.val.take (0#usize).val)) stream
       e.rest e.pending.val e.bits.val := by
     simpa [bytesBits] using hc
-  obtain ⟨wl⟩ := words_loop_effect before stream out 0#usize e.rest e.pending e.bits (by simp) hn hc0
+  obtain ⟨wl⟩ := words_loop_effect hbounds hcodeLt before stream out 0#usize e.rest e.pending e.bits (by simp) hn hc0
   by_cases hr : out.length < 4
   · have hlt : Slice.len out < 4#usize := by scalar_tac
     exact ⟨{
@@ -633,11 +637,13 @@ structure FillStateOutcome (before stream : List Bool) (e : huffman.Encode) wher
     EncEnded before stream enc.rest enc.bits.val
   stopped : enc.rest.length = 0 ∨ 8 ≤ enc.bits.val
 
-theorem fill_state_effect (before stream : List Bool) (e : huffman.Encode) (w room : Nat)
+theorem fill_state_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (hcodeLt : ∀ b, tableCode b < 2 ^ tableLen b)
+    (before stream : List Bool) (e : huffman.Encode) (w room : Nat)
     (hi : OctLoopInv before stream e.rest e.pending.val e.bits.val w room) :
     Nonempty (FillStateOutcome before stream e) := by
   rcases hi with ⟨hc, hn, _⟩ | hend
-  · obtain ⟨fl⟩ := fill_effect before stream e hn hc
+  · obtain ⟨fl⟩ := fill_effect hbounds hcodeLt before stream e hn hc
     exact ⟨{
       enc := fl.enc
       call := fl.call
@@ -650,7 +656,7 @@ theorem fill_state_effect (before stream : List Bool) (e : huffman.Encode) (w ro
     have hc : EncCoded [] [] e.rest e.pending.val e.bits.val := by
       have hr : e.rest.val = [] := List.eq_nil_of_length_eq_zero he
       simp [EncCoded, hn, hr, lowBits, tableBits]
-    obtain ⟨fl⟩ := fill_effect [] [] e (by omega) hc
+    obtain ⟨fl⟩ := fill_effect hbounds hcodeLt [] [] e (by omega) hc
     have he' := fl.emptyUnchanged he
     exact ⟨{
       enc := e
@@ -674,14 +680,16 @@ structure OctetsLoopOutcome (before stream : List Bool) (s : Slice U8) (p : U64)
   state : EncLoopState (before ++ bytesBits (out'.val.take w'.val)) stream rest' pending'.val bits'.val
   progress : w'.val = out.length ∨ (rest'.length = 0 ∧ bits'.val = 0)
 
-theorem octets_loop_effect (before : List Bool) (hb8 : before.length % 8 = 0) (stream : List Bool)
+theorem octets_loop_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (hcodeLt : ∀ b, tableCode b < 2 ^ tableLen b)
+    (before : List Bool) (hb8 : before.length % 8 = 0) (stream : List Bool)
     (s : Slice U8) (p : U64) (n : U32) (out : Slice U8) (w : Usize)
     (hw : w.val ≤ out.length)
     (hi : OctLoopInv (before ++ bytesBits (out.val.take w.val)) stream s p.val n.val w.val out.length) :
     Nonempty (OctetsLoopOutcome before stream s p n out w) := by
   by_cases hr : w.val < out.length
   · have hlt : w < Slice.len out := by scalar_tac
-    obtain ⟨fl⟩ := fill_state_effect (before ++ bytesBits (out.val.take w.val)) stream
+    obtain ⟨fl⟩ := fill_state_effect hbounds hcodeLt (before ++ bytesBits (out.val.take w.val)) stream
       (huffman.Encode.mk s p n) w.val out.length hi
     by_cases hz : fl.enc.bits.val = 0
     · have hbits0 : fl.enc.bits = 0#u32 := UScalar.val_eq_imp _ _ hz
@@ -729,7 +737,7 @@ theorem octets_loop_effect (before : List Bool) (hb8 : before.length % 8 = 0) (s
           simpa only [List.append_assoc] using hc
         have hdec : (out.set w (UScalar.cast .U8 q)).length - w1.val < out.length - w.val := by
           rw [Slice.set_length, hw1']; omega
-        obtain ⟨rec⟩ := octets_loop_effect before hb8 stream fl.enc.rest fl.enc.pending n1
+        obtain ⟨rec⟩ := octets_loop_effect hbounds hcodeLt before hb8 stream fl.enc.rest fl.enc.pending n1
           (out.set w (UScalar.cast .U8 q)) w1
           (by rw [hw1']; simp; omega) (Or.inl ⟨hc1, by have := fl.bitsLe; omega, by have := fl.bitsLe; omega⟩)
         have hlen1 : rec.out'.length = out.length := by simpa only [Slice.set_length] using rec.outLen
@@ -777,7 +785,7 @@ theorem octets_loop_effect (before : List Bool) (hb8 : before.length % 8 = 0) (s
           simp only [← List.append_assoc, hc']
         have hdec : (out.set w (UScalar.cast .U8 pb.q ||| pb.ones)).length - w1.val < out.length - w.val := by
           rw [Slice.set_length, hw1']; omega
-        obtain ⟨rec⟩ := octets_loop_effect before hb8 stream fl.enc.rest fl.enc.pending 0#u32
+        obtain ⟨rec⟩ := octets_loop_effect hbounds hcodeLt before hb8 stream fl.enc.rest fl.enc.pending 0#u32
           (out.set w (UScalar.cast .U8 pb.q ||| pb.ones)) w1 (by rw [hw1']; simp; omega) (Or.inr hend)
         have hlen1 : rec.out'.length = out.length := by simpa only [Slice.set_length] using rec.outLen
         have hwle1 : rec.w'.val ≤ out.length := by simpa only [Slice.set_length] using rec.writtenLe
@@ -833,7 +841,9 @@ structure OctetsOutcome (before stream : List Bool) (e : huffman.Encode) (out : 
   doneIff : done = true ↔ enc.rest.length = 0 ∧ enc.bits.val = 0
   fullWhenNotDone : done = false → w'.val = out.length
 
-theorem octets_effect (before : List Bool) (hb8 : before.length % 8 = 0) (stream : List Bool)
+theorem octets_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (hcodeLt : ∀ b, tableCode b < 2 ^ tableLen b)
+    (before : List Bool) (hb8 : before.length % 8 = 0) (stream : List Bool)
     (e : huffman.Encode) (out : Slice U8) (w : Usize) (hw : w.val ≤ out.length)
     (hi : EncLoopState (before ++ bytesBits (out.val.take w.val)) stream e.rest e.pending.val e.bits.val) :
     Nonempty (OctetsOutcome before stream e out w) := by
@@ -842,7 +852,7 @@ theorem octets_effect (before : List Bool) (hb8 : before.length % 8 = 0) (stream
     rcases hi with ⟨hc, hn⟩ | hend
     · exact Or.inl ⟨hc, by omega, by omega⟩
     · exact Or.inr hend
-  obtain ⟨ol⟩ := octets_loop_effect before hb8 stream e.rest e.pending e.bits out w hw h0
+  obtain ⟨ol⟩ := octets_loop_effect hbounds hcodeLt before hb8 stream e.rest e.pending e.bits out w hw h0
   refine ⟨{
     w' := ol.w'
     done := decide (ol.rest'.length = 0) && decide (ol.bits' = 0#u32)
@@ -882,7 +892,9 @@ structure EmitOutcome (before stream : List Bool) (e : huffman.Encode) (out : Sl
   doneIff : done = true ↔ enc.rest.length = 0 ∧ enc.bits.val = 0
   fullWhenNotDone : done = false → w.val = out.length
 
-theorem emit_effect (before : List Bool) (hb8 : before.length % 8 = 0) (stream : List Bool)
+theorem emit_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (hcodeLt : ∀ b, tableCode b < 2 ^ tableLen b)
+    (before : List Bool) (hb8 : before.length % 8 = 0) (stream : List Bool)
     (e : huffman.Encode) (out : Slice U8)
     (hi : EncLoopState before stream e.rest e.pending.val e.bits.val) :
     Nonempty (EmitOutcome before stream e out) := by
@@ -910,8 +922,8 @@ theorem emit_effect (before : List Bool) (hb8 : before.length % 8 = 0) (stream :
       apply Bool.eq_false_iff.mpr
       simpa only [ne_eq, Bool.and_eq_true, decide_eq_true_eq] using he
     rcases hi with ⟨hc, hn⟩ | hend
-    · obtain ⟨wo⟩ := words_effect before stream e out hn hc
-      obtain ⟨oo⟩ := octets_effect before hb8 stream wo.enc wo.out' wo.w
+    · obtain ⟨wo⟩ := words_effect hbounds hcodeLt before stream e out hn hc
+      obtain ⟨oo⟩ := octets_effect hbounds hcodeLt before hb8 stream wo.enc wo.out' wo.w
         (by rw [wo.outLen]; exact wo.writtenLe) (Or.inl ⟨wo.coded, wo.bitsLt⟩)
       exact ⟨{
         w := oo.w'
@@ -929,7 +941,7 @@ theorem emit_effect (before : List Bool) (hb8 : before.length % 8 = 0) (stream :
         doneIff := oo.doneIff
         fullWhenNotDone := fun h => by rw [oo.fullWhenNotDone h, wo.outLen]
       }⟩
-    · obtain ⟨oo⟩ := octets_effect before hb8 stream e out 0#usize (by simp) hi0
+    · obtain ⟨oo⟩ := octets_effect hbounds hcodeLt before hb8 stream e out 0#usize (by simp) hi0
       exact ⟨{
         w := oo.w'
         done := oo.done
@@ -946,5 +958,23 @@ theorem emit_effect (before : List Bool) (hb8 : before.length % 8 = 0) (stream :
         doneIff := oo.doneIff
         fullWhenNotDone := oo.fullWhenNotDone
       }⟩
+
+/-- `huffman::Body::emit` on a plain body delegates to `PutBytes::emit`. -/
+theorem body_emit_plain_eq (pb : fictionet_codec.emit.PutBytes) (out : Slice U8) :
+    huffman.Body.Insts.Fictionet_codecEmitEmit.emit (.Plain pb) out = (do
+      let (p, pb1, out1) ←
+        fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit.emit pb out
+      ok (p, .Plain pb1, out1)) := by
+  unfold huffman.Body.Insts.Fictionet_codecEmitEmit.emit
+  rfl
+
+/-- `huffman::Body::emit` on a Huffman body delegates to `Encode::emit`. -/
+theorem body_emit_huffman_eq (e : huffman.Encode) (out : Slice U8) :
+    huffman.Body.Insts.Fictionet_codecEmitEmit.emit (.Huffman e) out = (do
+      let (p, e1, out1) ←
+        huffman.Encode.Insts.Fictionet_codecEmitEmit.emit e out
+      ok (p, .Huffman e1, out1)) := by
+  unfold huffman.Body.Insts.Fictionet_codecEmitEmit.emit
+  rfl
 
 end HuffmanProofs.Effect

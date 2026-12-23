@@ -112,6 +112,15 @@ theorem put_next_effect (e : prefix_int.PutInteger) :
           Nat.or_two_pow_eq_add_of_lt hlt]
         rfl
 
+private theorem drop_set_of_lt {α : Type} :
+    ∀ (l : List α) (i n : Nat) (y : α), i < n → (l.set i y).drop n = l.drop n
+  | [], _, _, _, _ => by simp
+  | _ :: _, _, 0, _, h => absurd h (Nat.not_lt_zero _)
+  | _ :: _, 0, _ + 1, _, _ => by simp
+  | _ :: xs, i + 1, n + 1, y, h => by
+    simp only [List.set_cons_succ, List.drop_succ_cons]
+    exact drop_set_of_lt xs i n y (by omega)
+
 /-- Outcome of `PutInteger::emit_loop`. -/
 structure PutEmitLoopOutcome (e : prefix_int.PutInteger) (out : Slice U8) (written : Usize)
     (e' : prefix_int.PutInteger) (out' : Slice U8) (n : Usize) : Prop where
@@ -121,6 +130,7 @@ structure PutEmitLoopOutcome (e : prefix_int.PutInteger) (out : Slice U8) (writt
   lenEq : out'.val.length = out.val.length
   writtenBytes : ∃ W, out'.val.take n.val = out.val.take written.val ++ W ∧
     W.map oct ++ putBytes e' = putBytes e
+  tailEq : out'.val.drop n.val = out.val.drop n.val
   doneIfShort : n.val < out.val.length → putBytes e' = []
 
 theorem put_emit_loop_effect : ∀ (k : Nat) (e : prefix_int.PutInteger)
@@ -141,6 +151,7 @@ theorem put_emit_loop_effect : ∀ (k : Nat) (e : prefix_int.PutInteger)
       leLen := hle
       lenEq := rfl
       writtenBytes := ⟨[], by simp, by simp⟩
+      tailEq := rfl
       doneIfShort := fun h => absurd h (by omega)
     }⟩
   | k + 1, e, out, written, hle, hk => by
@@ -159,6 +170,7 @@ theorem put_emit_loop_effect : ∀ (k : Nat) (e : prefix_int.PutInteger)
         leLen := hle
         lenEq := rfl
         writtenBytes := ⟨[], by simp, by simp [ho.1, ho.2]⟩
+        tailEq := rfl
         doneIfShort := fun _ => ho.2
       }⟩
     | some y =>
@@ -176,6 +188,9 @@ theorem put_emit_loop_effect : ∀ (k : Nat) (e : prefix_int.PutInteger)
         leLen := by have := hrec.leLen; omega
         lenEq := by have := hrec.lenEq; omega
         writtenBytes := ⟨y :: W, ?_, ?_⟩
+        tailEq := by
+          have hwlt : written.val < n.val := by have := hrec.geWritten; omega
+          rw [hrec.tailEq, hsv, Slice.set_val_eq, drop_set_of_lt _ _ _ _ hwlt]
         doneIfShort := fun h => hrec.doneIfShort (by omega)
       }⟩
       · rw [prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop]
@@ -205,6 +220,7 @@ structure PutEmitOutcome (e : prefix_int.PutInteger) (out : Slice U8) (res : Put
   writtenLe : res.written.val ≤ out.val.length
   lenEq : res.out.val.length = out.val.length
   bytesEq : (res.out.val.take res.written.val).map oct ++ putBytes res.enc = putBytes e
+  tailEq : res.out.val.drop res.written.val = out.val.drop res.written.val
   doneIff : res.done = true ↔ putBytes res.enc = []
   doneIfShort : res.written.val < out.val.length → res.done = true
 
@@ -228,6 +244,7 @@ theorem put_emit_effect (e : prefix_int.PutInteger) (out : Slice U8) :
     writtenLe := hrec.leLen
     lenEq := hrec.lenEq
     bytesEq := by rw [hW]; simpa using hWb
+    tailEq := hrec.tailEq
     doneIff := hd
     doneIfShort := fun h => hd.mpr (hrec.doneIfShort h)
   }⟩

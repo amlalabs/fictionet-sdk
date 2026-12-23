@@ -6,6 +6,7 @@ import all Init.Data.List.Control
 public import FictionetProtoHpack
 public import HpackProtoSpec
 public import PrefixIntProofs.Lemmas.Writer
+public import HuffmanProofs.Effect.Encode
 public import HuffmanProofs.Lemmas.Slice
 import all FictionetCodec.Groups.emit_PutBytes_Insts_Fictionet_codecEmitEmit_emit
 import all FictionetCodec.Groups.emit_PutBytes_new
@@ -17,8 +18,6 @@ import all FictionetProtoHpack.Groups.hpack_Literal_emitter
 import all FictionetProtoHpack.Groups.hpack_Put
 import all FictionetProtoHpack.Groups.hpack_Representation_emitter
 import all FictionetProtoHpack.Groups.hpack_check_coding
-import all FictionetProtoHuffman.Groups.huffman_Body_Insts_Fictionet_codecEmitEmit_emit
-import all FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_Insts_Fictionet_codecEmitEmit_emit_loop
 
 @[expose] public section
 
@@ -27,10 +26,8 @@ set_option autoImplicit false
 /-! # Effect lemmas for HPACK representation and literal emitters
 
 Single owning `Effect` module for:
-- `prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.{emit_loop, emit}`
 - `fictionet_codec.emit.room`
 - `fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit.emit`
-- `huffman.Body.Insts.Fictionet_codecEmitEmit.emit`
 - `fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit`
 - `hpack.check_coding`, `hpack.Literal.emitter`
 - `hpack.Put.Insts.Fictionet_codecEmitEmit.emit`
@@ -69,118 +66,6 @@ theorem octs_surj : ∀ (l : List UInt8), ∃ W : List U8, W.map oct = l
     show (BitVec.ofNat 8 b.toNat).toNat = b.toNat
     rw [BitVec.toNat_ofNat]
     exact Nat.mod_eq_of_lt b.toNat_lt
-
-/-! ## `PutInteger` writes its octets -/
-
-theorem drop_set_of_lt : ∀ (l : List U8) (i n : Nat) (y : U8), i < n →
-    (l.set i y).drop n = l.drop n
-  | [], _, _, _, _ => by simp
-  | _ :: _, _, 0, _, h => absurd h (Nat.not_lt_zero _)
-  | _ :: _, 0, _ + 1, _, _ => by simp
-  | _ :: xs, i + 1, n + 1, y, h => by
-    simp only [List.set_cons_succ, List.drop_succ_cons]
-    exact drop_set_of_lt xs i n y (by omega)
-
-/-- Named result of `PutInteger::emit`'s loop. -/
-structure PutIntLoopOut (e : fictionet_proto_prefix_int.prefix_int.PutInteger)
-    (out : Slice U8) (written : Usize) where
-  e' : fictionet_proto_prefix_int.prefix_int.PutInteger
-  out' : Slice U8
-  n : Usize
-  loop_eq : fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop
-    e out written = ok (e', out', n)
-  written_le : written.val ≤ n.val
-  n_le : n.val ≤ out.val.length
-  wp : List U8
-  out_eq : out'.val = out.val.take written.val ++ wp ++ out.val.drop n.val
-  wp_len : wp.length = n.val - written.val
-  bytes_eq : wp.map oct ++ bytesOf e' = bytesOf e
-  done_lt : n.val < out.val.length → bytesOf e' = []
-
-/-- Each pass of `PutInteger::emit`'s loop writes the writer's next octet at
-the position it has reached and touches nothing else. -/
-theorem putInteger_loop : ∀ (k : Nat) (e : fictionet_proto_prefix_int.prefix_int.PutInteger)
-    (out : Slice U8) (written : Usize), written.val ≤ out.val.length →
-    out.val.length - written.val = k →
-    Nonempty (PutIntLoopOut e out written) := by
-  intro k
-  induction k with
-  | zero =>
-    intro e out written hle hk
-    have hnot : ¬ written < Slice.len out := by
-      intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
-    exact ⟨{
-      e' := e
-      out' := out
-      n := written
-      loop_eq := by
-        rw [fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop]
-        simp only [hnot, ↓reduceIte]
-      written_le := Nat.le_refl _
-      n_le := hle
-      wp := []
-      out_eq := by simp
-      wp_len := by simp
-      bytes_eq := by simp
-      done_lt := fun h => absurd h (by omega)
-    }⟩
-  | succ k ih =>
-    intro e out written hle hk
-    have hlt : written.val < out.val.length := by omega
-    have hlt' : written < Slice.len out := by
-      apply (UScalar.lt_equiv _ _).mpr; simpa using hlt
-    obtain ⟨o, e1, hn, ho⟩ := PrefixIntRefines.next_spec e
-    cases o with
-    | none =>
-      exact ⟨{
-        e' := e1
-        out' := out
-        n := written
-        loop_eq := by
-          rw [fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop]
-          simp only [hlt', ↓reduceIte, hn, bind_ok]
-          rfl
-        written_le := Nat.le_refl _
-        n_le := hle
-        wp := []
-        out_eq := by simp
-        wp_len := by simp
-        bytes_eq := by simp [ho.1, ho.2]
-        done_lt := fun _ => ho.2
-      }⟩
-    | some y =>
-      obtain ⟨s, hs, hsv⟩ := ok_of_spec (Slice.update_spec out written y (by simpa using hlt))
-      obtain ⟨w1, hw1, hw1v⟩ := ok_of_spec (Usize.add_spec (x := written) (y := 1#usize)
-        (by have := out.property; scalar_tac))
-      have h1 : (1#usize).val = 1 := rfl
-      rw [h1] at hw1v
-      have hsval : s.val = out.val.set written.val y := by rw [hsv, Slice.set_val_eq]
-      have hslen : s.val.length = out.val.length := by rw [hsval]; simp
-      obtain ⟨lo⟩ := ih e1 s w1 (by omega) (by omega)
-      have hwle := lo.written_le
-      have hnle := lo.n_le
-      exact ⟨{
-        e' := lo.e'
-        out' := lo.out'
-        n := lo.n
-        loop_eq := by
-          rw [fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop]
-          simp only [hlt', ↓reduceIte, hn, bind_ok]
-          change (do let s ← Slice.update out written y
-                     let w1 ← written + 1#usize
-                     fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop e1 s w1) = _
-          rw [hs, bind_tc_ok, hw1, bind_tc_ok]
-          exact lo.loop_eq
-        written_le := by omega
-        n_le := by omega
-        wp := y :: lo.wp
-        out_eq := by
-          rw [lo.out_eq, hw1v, hsval, take_set_succ _ _ _ hlt, drop_set_of_lt _ _ _ _ (by omega)]
-          simp
-        wp_len := by simp only [List.length_cons, lo.wp_len]; omega
-        bytes_eq := by simp only [List.map_cons, List.cons_append, lo.bytes_eq]; exact ho.symm
-        done_lt := fun h => lo.done_lt (by omega)
-      }⟩
 
 /-! ## One call -/
 
@@ -241,48 +126,46 @@ theorem putInteger_call (e : fictionet_proto_prefix_int.prefix_int.PutInteger) (
     (hW : W.map oct = bytesOf e) :
     Call fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit e W := by
   intro out
-  obtain ⟨lo⟩ := putInteger_loop _ e out 0#usize (by simp) rfl
-  have hd : (core.option.Option.is_none lo.e'.first && core.option.Option.is_none lo.e'.rest) = true ↔
-      bytesOf lo.e' = [] := by
-    rw [PrefixIntRefines.bytesOf_nil]
-    cases lo.e'.first <;> cases lo.e'.rest <;> simp [core.option.Option.is_none]
-  have hb := lo.bytes_eq
-  rw [← hW] at hb
+  obtain ⟨res, ho⟩ := PrefixIntRefines.put_emit_effect e out
+  have hb := ho.bytesEq
+  rw [← PrefixIntRefines.bytesOf_eq_putBytes, ← PrefixIntRefines.bytesOf_eq_putBytes, ← hW] at hb
   obtain ⟨a, b, hrest⟩ := List.map_eq_append_iff.mp hb.symm
   have hab := hrest.1
   have ha := hrest.2.1
   have hb2 := hrest.2.2
-  have haW : a = lo.wp := octs_inj ha
+  have haW : a = res.out.val.take res.written.val := octs_inj ha
   subst haW hab
-  have h0 : (0#usize : Usize).val = 0 := rfl
-  have hlen := lo.wp_len
-  have hout := lo.out_eq
-  rw [h0] at hlen hout
-  simp only [List.take_zero, List.nil_append, Nat.sub_zero] at hout hlen
-  have hbnil : bytesOf lo.e' = [] ↔ b = [] := by rw [← hb2]; simp
-  have hnle := lo.n_le
+  have hnle := ho.writtenLe
+  have hlenEq := ho.lenEq
+  have htakeLen : (res.out.val.take res.written.val).length = res.written.val := by
+    rw [List.length_take]; omega
+  have hbnil : PrefixIntRefines.putBytes res.enc = [] ↔ b = [] := by
+    rw [← PrefixIntRefines.bytesOf_eq_putBytes, ← hb2]; simp
+  have hd : res.done = true ↔ b = [] := ho.doneIff.trans hbnil
   exact ⟨{
-    n := lo.n
-    done := core.option.Option.is_none lo.e'.first && core.option.Option.is_none lo.e'.rest
-    state' := lo.e'
-    out' := lo.out'
-    emit_eq := by
-      show fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit
-        e out = _
-      unfold fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit
-      rw [lo.loop_eq]; simp only [bind_ok]; rfl
+    n := res.written
+    done := res.done
+    state' := res.enc
+    out' := res.out
+    emit_eq := ho.call
     len_eq := by
-      simp only [List.length_append]
-      by_cases hlt : lo.n.val < out.val.length
-      · have := hbnil.mp (lo.done_lt hlt)
+      simp only [List.length_append, htakeLen]
+      by_cases hlt : res.written.val < out.val.length
+      · have := hd.mp (ho.doneIfShort hlt)
         subst this
         simp only [List.length_nil, Nat.add_zero]; omega
       · omega
-    out_eq := by rw [hout, List.take_left' (by omega)]
+    out_eq := by
+      have hsplit : res.out.val =
+          res.out.val.take res.written.val ++ res.out.val.drop res.written.val :=
+        (List.take_append_drop res.written.val res.out.val).symm
+      rw [List.take_append_of_le_length (by rw [htakeLen]),
+        List.take_of_length_le (by rw [htakeLen])]
+      exact hsplit.trans (congrArg (res.out.val.take res.written.val ++ ·) ho.tailEq)
     done_iff := by
-      rw [hd, hbnil, List.length_append]
+      rw [hd, List.length_append, htakeLen]
       constructor
-      · intro h; subst h; simp; omega
+      · intro h; subst h; simp
       · intro h; exact List.eq_nil_of_length_eq_zero (by omega)
   }⟩
 
@@ -376,8 +259,7 @@ theorem body_plain_call (pb : fictionet_codec.emit.PutBytes) :
     n := st.n, done := st.done, state' := .Plain st.state', out' := st.out'
     emit_eq := by
       show fictionet_proto_huffman.huffman.Body.Insts.Fictionet_codecEmitEmit.emit (.Plain pb) out = _
-      simp only [fictionet_proto_huffman.huffman.Body.Insts.Fictionet_codecEmitEmit.emit, h1',
-        bind_ok]
+      rw [HuffmanProofs.Effect.body_emit_plain_eq, h1', bind_ok]
       rfl
     len_eq := st.len_eq, out_eq := st.out_eq, done_iff := st.done_iff
   }⟩

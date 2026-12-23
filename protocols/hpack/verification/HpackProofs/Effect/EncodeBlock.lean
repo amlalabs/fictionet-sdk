@@ -2,7 +2,6 @@ module
 
 public import HpackProofs.Effect.Fields
 public import HpackProofs.Effect.Encode
-import all FictionetProtoHpack.Groups.decoder_Fields_len
 import all FictionetProtoHpack.Groups.encoder_Encoder_encode
 import all FictionetProtoHpack.Groups.encoder_Encoder_finish
 import all FictionetProtoHpack.Groups.encoder_Encoder_new
@@ -381,7 +380,7 @@ theorem field_list_loop_spec (f : decoder.Fields) {done : List Hpack.Decoded} {c
       bytes_eq := by simp [hend]
       res := .Ok e
       out' := out
-      eq := by rw [encoder.field_list_loop]; simp only [fields_len, bind_ok, c, ↓reduceIte]
+      eq := by rw [encoder.field_list_loop, fields_len]; simp only [bind_ok, c, ↓reduceIte]
       len_eq := rfl
       outcome := ⟨by simp, Wrote.nil out e.val⟩
     }⟩
@@ -409,8 +408,8 @@ theorem field_list_loop_spec (f : decoder.Fields) {done : List Hpack.Decoded} {c
         res := .Err err
         out' := wf.out'
         eq := by
-          rw [encoder.field_list_loop]
-          simp only [fields_len, bind_ok, c, ↓reduceIte, wf.eq, hrr1, uncurry_apply_pair]
+          rw [encoder.field_list_loop, fields_len]
+          simp only [bind_ok, c, ↓reduceIte, wf.eq, hrr1, uncurry_apply_pair]
         len_eq := wf.len_eq
         outcome := by simp only [List.length_append]; omega
       }⟩
@@ -430,8 +429,8 @@ theorem field_list_loop_spec (f : decoder.Fields) {done : List Hpack.Decoded} {c
           res := .Err err
           out' := wr.out'
           eq := by
-            rw [encoder.field_list_loop]
-            simp only [fields_len, bind_ok, c, ↓reduceIte, wf.eq, hrr1, uncurry_apply_pair,
+            rw [encoder.field_list_loop, fields_len]
+            simp only [bind_ok, c, ↓reduceIte, wf.eq, hrr1, uncurry_apply_pair,
               hi1, wr.eq, hrr2]
           len_eq := wr.len_eq.trans wf.len_eq
           outcome := by have := wf.len_eq; simp only [List.length_append]; omega
@@ -446,8 +445,8 @@ theorem field_list_loop_spec (f : decoder.Fields) {done : List Hpack.Decoded} {c
           res := .Ok e2
           out' := wr.out'
           eq := by
-            rw [encoder.field_list_loop]
-            simp only [fields_len, bind_ok, c, ↓reduceIte, wf.eq, hrr1, uncurry_apply_pair,
+            rw [encoder.field_list_loop, fields_len]
+            simp only [bind_ok, c, ↓reduceIte, wf.eq, hrr1, uncurry_apply_pair,
               hi1, wr.eq, hrr2]
           len_eq := wr.len_eq.trans wf.len_eq
           outcome := ⟨by simp only [List.length_append]; omega, hw1.trans hw2⟩

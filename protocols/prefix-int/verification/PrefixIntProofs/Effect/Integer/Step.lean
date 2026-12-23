@@ -16,9 +16,7 @@ public import PrefixIntProofs.Lemmas.IntegerState
 import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_run_loop
 import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_added
-import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_fail
 import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_first
-import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_give
 import all FictionetProtoPrefixInt.Groups.prefix_int_Integer_group
 
 @[expose] public section
@@ -163,7 +161,8 @@ theorem first_effect {s : prefix_int.Integer} {b m : U8}
           phase := .Done
           out := some (.Err .Overflow) } := by
       unfold prefix_int.Integer.first
-      simp only [hm, lift, bind_ok, fail_spec, give_spec, h1, ↓reduceIte]
+      simp only [hm, lift, bind_ok, h1, ↓reduceIte]
+      rw [fail_spec]
     exact ⟨_, {
       call := hcall
       prefixEq := rfl
@@ -182,7 +181,8 @@ theorem first_effect {s : prefix_int.Integer} {b m : U8}
             phase := .Done
             out := some (.Ok (.Last (core.convert.num.FromU64U8.from (b &&& m)))) } := by
         unfold prefix_int.Integer.first
-        simp only [hm, lift, bind_ok, fail_spec, give_spec, h1, h2, ↓reduceIte]
+        simp only [hm, lift, bind_ok, h1, h2, ↓reduceIte]
+        rw [give_spec]
       exact ⟨_, {
         call := hcall
         prefixEq := rfl
@@ -200,7 +200,8 @@ theorem first_effect {s : prefix_int.Integer} {b m : U8}
               phase := .Done
               out := some (.Err .Overflow) } := by
           unfold prefix_int.Integer.first
-          simp only [hm, lift, bind_ok, fail_spec, give_spec, h1, h2, h3, ↓reduceIte]
+          simp only [hm, lift, bind_ok, h1, h2, h3, ↓reduceIte]
+          rw [fail_spec]
         exact ⟨_, {
           call := hcall
           prefixEq := rfl
@@ -216,7 +217,7 @@ theorem first_effect {s : prefix_int.Integer} {b m : U8}
               octets := 1#usize
               phase := .Rest } := by
           unfold prefix_int.Integer.first
-          simp only [hm, lift, bind_ok, fail_spec, give_spec, h1, h2, h3, ↓reduceIte]
+          simp only [hm, lift, bind_ok, h1, h2, h3, ↓reduceIte]
         exact ⟨_, {
           call := hcall
           prefixEq := rfl
@@ -271,7 +272,8 @@ theorem group_effect {s : prefix_int.Integer} {b : U8} {o : Option U64}
           phase := .Done
           out := some (.Err .Overflow) } := by
       unfold prefix_int.Integer.group
-      simp only [lift, bind_ok, ho, fail_spec, give_spec]
+      simp only [lift, bind_ok, ho]
+      rw [fail_spec]
     exact ⟨_, {
       call := hcall
       prefixEq := rfl
@@ -289,7 +291,8 @@ theorem group_effect {s : prefix_int.Integer} {b : U8} {o : Option U64}
             phase := .Done
             out := some (.Err .Overflow) } := by
         unfold prefix_int.Integer.group
-        simp only [lift, bind_ok, ho, fail_spec, give_spec, h1, ↓reduceIte]
+        simp only [lift, bind_ok, ho, h1, ↓reduceIte]
+        rw [fail_spec]
       exact ⟨_, {
         call := hcall
         prefixEq := rfl
@@ -306,7 +309,8 @@ theorem group_effect {s : prefix_int.Integer} {b : U8} {o : Option U64}
               phase := .Done
               out := some (.Ok (.Last w)) } := by
           unfold prefix_int.Integer.group
-          simp only [lift, bind_ok, ho, fail_spec, give_spec, h1, h2, ↓reduceIte]
+          simp only [lift, bind_ok, ho, h1, h2, ↓reduceIte]
+          rw [give_spec]
         exact ⟨_, {
           call := hcall
           prefixEq := rfl
@@ -324,7 +328,8 @@ theorem group_effect {s : prefix_int.Integer} {b : U8} {o : Option U64}
                 phase := .Done
                 out := some (.Err .Overflow) } := by
             unfold prefix_int.Integer.group
-            simp only [lift, bind_ok, ho, fail_spec, give_spec, h1, h2, h3, ↓reduceIte]
+            simp only [lift, bind_ok, ho, h1, h2, h3, ↓reduceIte]
+            rw [fail_spec]
           exact ⟨_, {
             call := hcall
             prefixEq := rfl
@@ -343,7 +348,7 @@ theorem group_effect {s : prefix_int.Integer} {b : U8} {o : Option U64}
                   shift := z
                   octets := core.num.Usize.saturating_add s.octets 1#usize } := by
               unfold prefix_int.Integer.group
-              simp only [lift, bind_ok, ho, fail_spec, give_spec, h1, h2, h3, h4, ↓reduceIte, hz]
+              simp only [lift, bind_ok, ho, h1, h2, h3, h4, ↓reduceIte, hz]
             exact ⟨_, {
               call := hcall
               prefixEq := rfl
@@ -359,7 +364,7 @@ theorem group_effect {s : prefix_int.Integer} {b : U8} {o : Option U64}
                   value := w
                   octets := core.num.Usize.saturating_add s.octets 1#usize } := by
               unfold prefix_int.Integer.group
-              simp only [lift, bind_ok, ho, fail_spec, give_spec, h1, h2, h3, h4, ↓reduceIte]
+              simp only [lift, bind_ok, ho, h1, h2, h3, h4, ↓reduceIte]
             exact ⟨_, {
               call := hcall
               prefixEq := rfl

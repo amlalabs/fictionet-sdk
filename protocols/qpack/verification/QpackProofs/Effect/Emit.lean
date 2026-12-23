@@ -2,12 +2,12 @@ module
 
 public import QpackProofs.Effect.Read
 public import CodecMeaning.Emit
+public import HuffmanProofs.Effect.Encode
 public import HuffmanProofs.Top.Top
 public import PrefixIntProofs.Lemmas.Writer
 import all FictionetCodec.Groups.emit_PutBytes_new
 import all FictionetCodec.Groups.parse_Seq
 import all FictionetCodec.Groups.parse_Seq_new
-import all FictionetProtoHuffman.Groups.huffman_Body_Insts_Fictionet_codecEmitEmit_emit
 import all FictionetProtoQpack.Groups.qpack_Put_Insts_Fictionet_codecEmitEmit_emit
 
 @[expose] public section
@@ -224,7 +224,8 @@ theorem body_plain_whole {pb : emit.PutBytes} {W : List UInt8}
   refine ⟨{
     n := s.n, next := .Plain s.next, out' := s.out', emits := ?_,
     len := s.len, outLen := s.outLen, written := s.written }⟩
-  simp only [huffman.Body.Insts.Fictionet_codecEmitEmit.emit]
+  change huffman.Body.Insts.Fictionet_codecEmitEmit.emit (.Plain pb) out = _
+  rw [HuffmanProofs.Effect.body_emit_plain_eq]
   rw [show emit.PutBytes.Insts.Fictionet_codecEmitEmit.emit pb out = _ from s.emits]
   simp only [bind_ok]
   rfl
@@ -237,7 +238,8 @@ theorem body_huffman_whole {e : huffman.Encode} {W : List UInt8}
   refine ⟨{
     n := s.n, next := .Huffman s.next, out' := s.out', emits := ?_,
     len := s.len, outLen := s.outLen, written := s.written }⟩
-  simp only [huffman.Body.Insts.Fictionet_codecEmitEmit.emit]
+  change huffman.Body.Insts.Fictionet_codecEmitEmit.emit (.Huffman e) out = _
+  rw [HuffmanProofs.Effect.body_emit_huffman_eq]
   rw [show huffman.Encode.Insts.Fictionet_codecEmitEmit.emit e out = _ from s.emits]
   simp only [bind_ok]
   rfl

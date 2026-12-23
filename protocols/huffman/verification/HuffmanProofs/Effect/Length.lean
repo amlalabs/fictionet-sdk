@@ -1,7 +1,6 @@
 module
 
 public import HuffmanProofs.Effect.Table
-import all FictionetProtoHuffman.Groups.huffman_LENGTHS
 import all FictionetProtoHuffman.Groups.huffman_encoded_len
 import all FictionetProtoHuffman.Groups.huffman_long_len_loop
 import all FictionetProtoHuffman.Groups.huffman_short_len_loop
@@ -34,17 +33,12 @@ theorem sumTableLens_take_succ (l : List U8) (i : Nat) (hi : i < l.length) :
   rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, sumTableLens_append]
   simp [sumTableLens]
 
-theorem tableLen_bounds (b : U8) : 5 ≤ tableLen b ∧ tableLen b ≤ 30 := by
-  have h : ∀ n : Fin 256,
-      5 ≤ (huffman.LENGTHS.val[n.val]'(by simp; omega)).val ∧
-        (huffman.LENGTHS.val[n.val]'(by simp; omega)).val ≤ 30 := by decide +kernel
-  exact h ⟨b.val, u8_lt b⟩
-
-theorem sumTableLens_le (l : List U8) : sumTableLens l ≤ 30 * l.length := by
+theorem sumTableLens_le (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (l : List U8) : sumTableLens l ≤ 30 * l.length := by
   induction l with
   | nil => simp [sumTableLens]
   | cons x xs ih =>
-    have hb := (tableLen_bounds x).2
+    have hb := (hbounds x).2
     simp only [sumTableLens, List.length_cons]
     omega
 
@@ -71,7 +65,8 @@ theorem length_usize_min : 255 ≤ Usize.max := by
   change 255 ≤ 2 ^ System.Platform.numBits - 1
   rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
 
-theorem long_len_loop_effect (plain : Slice U8) (bits : U128) (i : Usize)
+theorem long_len_loop_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (plain : Slice U8) (bits : U128) (i : Usize)
     (hi : i.val ≤ plain.length)
     (hb : bits.val = sumTableLens (plain.val.take i.val)) :
     ∃ r, huffman.long_len_loop plain bits i = ok r ∧
@@ -84,12 +79,12 @@ theorem long_len_loop_effect (plain : Slice U8) (bits : U128) (i : Usize)
     obtain ⟨n, hn, hnv⟩ := length_index_effect x
     have hlen : (UScalar.cast .U128 n).val = tableLen x := by
       rw [UScalar.cast_val_eq, hnv]
-      exact Nat.mod_eq_of_lt (by have := (tableLen_bounds x).2; simp; omega)
+      exact Nat.mod_eq_of_lt (by have := (hbounds x).2; simp; omega)
     have hstep : sumTableLens (plain.val.take (i.val + 1)) = bits.val + tableLen x := by
       rw [sumTableLens_take_succ _ _ ht, hb, hxv]
     have hbound : bits.val + tableLen x ≤ U128.max := by
       rw [← hstep]
-      have h1 := sumTableLens_le (plain.val.take (i.val + 1))
+      have h1 := sumTableLens_le hbounds (plain.val.take (i.val + 1))
       have h2 : (plain.val.take (i.val + 1)).length ≤ Usize.max := by
         simp only [List.length_take]
         have := Slice.length_ineq plain
@@ -102,7 +97,7 @@ theorem long_len_loop_effect (plain : Slice U8) (bits : U128) (i : Usize)
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec
       (x := i) (y := 1#usize) (by scalar_tac))
     simp only [hx, lift, hn, hb1, hi1, bind_ok]
-    exact long_len_loop_effect plain b1 i1 (by rw [hi1v]; simp; omega)
+    exact long_len_loop_effect hbounds plain b1 i1 (by rw [hi1v]; simp; omega)
       (by rw [hb1v, hlen, hi1v, ← hstep]; rfl)
   · have : ¬ i < Slice.len plain := by scalar_tac
     simp only [this, ↓reduceIte]
@@ -112,12 +107,12 @@ theorem long_len_loop_effect (plain : Slice U8) (bits : U128) (i : Usize)
 termination_by plain.length - i.val
 decreasing_by simp_wf; have : i.val < plain.val.length := ht; scalar_tac
 
-theorem long_len_effect (plain : Slice U8) :
+theorem long_len_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30) (plain : Slice U8) :
     ∃ n, huffman.long_len plain = ok n ∧
       n.val = min ((sumTableLens plain.val + 7) / 8) Usize.max := by
-  obtain ⟨bits, hb, hbv⟩ := long_len_loop_effect plain 0#u128 0#usize (by simp)
+  obtain ⟨bits, hb, hbv⟩ := long_len_loop_effect hbounds plain 0#u128 0#usize (by simp)
     (by simp [sumTableLens])
-  have hle := sumTableLens_le plain.val
+  have hle := sumTableLens_le hbounds plain.val
   have hm := length_usize_lt
   have hs := Slice.length_ineq plain
   have hnative : sumTableLens plain.val ≤ 30 * Usize.max :=
@@ -153,7 +148,8 @@ theorem long_len_effect (plain : Slice U8) :
     rw [Nat.mod_eq_of_lt (by omega), ← hov']
     omega
 
-theorem short_len_loop_effect (plain : Slice U8) (short : plain.length ≤ Usize.max / 32)
+theorem short_len_loop_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (plain : Slice U8) (short : plain.length ≤ Usize.max / 32)
     (bits i : Usize) (hi : i.val ≤ plain.length)
     (hb : bits.val = sumTableLens (plain.val.take i.val)) :
     ∃ r, huffman.short_len_loop plain bits i = ok r ∧
@@ -170,7 +166,7 @@ theorem short_len_loop_effect (plain : Slice U8) (short : plain.length ≤ Usize
       rw [sumTableLens_take_succ _ _ ht, hb, hxv]
     have hbound : bits.val + tableLen x ≤ Usize.max := by
       rw [← hstep]
-      have h1 := sumTableLens_le (plain.val.take (i.val + 1))
+      have h1 := sumTableLens_le hbounds (plain.val.take (i.val + 1))
       have h2 : (plain.val.take (i.val + 1)).length ≤ Usize.max / 32 := by
         rw [List.length_take]; omega
       omega
@@ -179,7 +175,7 @@ theorem short_len_loop_effect (plain : Slice U8) (short : plain.length ≤ Usize
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec
       (x := i) (y := 1#usize) (by scalar_tac))
     simp only [hx, lift, hn, hb1, hi1, bind_ok]
-    exact short_len_loop_effect plain short b1 i1 (by rw [hi1v]; simp; omega)
+    exact short_len_loop_effect hbounds plain short b1 i1 (by rw [hi1v]; simp; omega)
       (by rw [hb1v, hlen, hi1v, ← hstep]; rfl)
   · have : ¬ i < Slice.len plain := by scalar_tac
     simp only [this, ↓reduceIte]
@@ -189,12 +185,13 @@ theorem short_len_loop_effect (plain : Slice U8) (short : plain.length ≤ Usize
 termination_by plain.length - i.val
 decreasing_by simp_wf; have : i.val < plain.val.length := ht; scalar_tac
 
-theorem short_len_effect (plain : Slice U8) (short : plain.length ≤ Usize.max / 32) :
+theorem short_len_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30)
+    (plain : Slice U8) (short : plain.length ≤ Usize.max / 32) :
     ∃ n, huffman.short_len plain = ok n ∧
       n.val = (sumTableLens plain.val + 7) / 8 := by
-  obtain ⟨bits, hb, hbv⟩ := short_len_loop_effect plain short 0#usize 0#usize (by simp)
+  obtain ⟨bits, hb, hbv⟩ := short_len_loop_effect hbounds plain short 0#usize 0#usize (by simp)
     (by simp [sumTableLens])
-  have hle := sumTableLens_le plain.val
+  have hle := sumTableLens_le hbounds plain.val
   have hm := length_usize_min
   have hpl : plain.length = plain.val.length := rfl
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := bits) (y := 7#usize) (by
@@ -212,7 +209,7 @@ theorem short_len_effect (plain : Slice U8) (short : plain.length ≤ Usize.max 
     simp only [hb, hi, ho, bind_ok]
   · rw [hov, hiv, hbv]; rfl
 
-theorem encoded_len_effect (plain : Slice U8) :
+theorem encoded_len_effect (hbounds : ∀ b, 5 ≤ tableLen b ∧ tableLen b ≤ 30) (plain : Slice U8) :
     ∃ n, huffman.encoded_len plain = ok n ∧
       n.val = min ((sumTableLens plain.val + 7) / 8) Usize.max := by
   obtain ⟨empty, he, hev⟩ := ok_of_spec (core.slice.Slice.is_empty_spec plain)
@@ -232,15 +229,15 @@ theorem encoded_len_effect (plain : Slice U8) :
     by_cases hsmall : plain.length ≤ Usize.max / 32
     · have hcmp : Slice.len plain ≤ limit := by scalar_tac
       simp only [hcmp, ↓reduceIte]
-      obtain ⟨n, hn, hnv⟩ := short_len_effect plain hsmall
+      obtain ⟨n, hn, hnv⟩ := short_len_effect hbounds plain hsmall
       refine ⟨n, hn, ?_⟩
-      have hle := sumTableLens_le plain.val
+      have hle := sumTableLens_le hbounds plain.val
       have hm := length_usize_min
       have hpl : plain.length = plain.val.length := rfl
       rw [hnv]
       omega
     · have hcmp : ¬ Slice.len plain ≤ limit := by scalar_tac
       simp only [hcmp, ↓reduceIte]
-      exact long_len_effect plain
+      exact long_len_effect hbounds plain
 
 end HuffmanProofs.Effect

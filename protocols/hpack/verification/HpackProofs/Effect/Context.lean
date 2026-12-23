@@ -34,6 +34,11 @@ theorem static_last : decoder.STATIC_LAST = 61#u64 := by
 structure LimitsWideOut where
   limits : decoder.Limits
   eq : decoder.Limits.wide = ok limits
+  limits_eq : limits = decoder.Limits.mk
+    (decoder.Bound.mk core.num.U64.MAX 11#usize)
+    (decoder.Bound.mk core.num.U64.MAX 11#usize)
+    (decoder.Bound.mk core.num.U64.MAX 11#usize)
+    (decoder.Bound.mk core.num.U64.MAX 11#usize)
   field_val : limits.field_index.value_max.val = core.num.U64.MAX.val
   field_oct : limits.field_index.octets_max.val = 11
   name_oct : limits.name_index.octets_max.val = 11
@@ -48,6 +53,7 @@ theorem limits_wide_spec : Nonempty LimitsWideOut := by
   exact ⟨{
     limits := _
     eq := hL
+    limits_eq := rfl
     field_val := rfl
     field_oct := rfl
     name_oct := rfl

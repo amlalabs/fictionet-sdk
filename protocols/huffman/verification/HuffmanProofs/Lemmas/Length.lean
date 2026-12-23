@@ -25,6 +25,15 @@ theorem tableLen_eq (x : U8) : tableLen x = (code (octetSym (oct x))).2 := by
   rw [hc]
   exact lengths_match ⟨x.val, u8_lt x⟩
 
+theorem tableLen_bounds (b : U8) : 5 ≤ tableLen b ∧ tableLen b ≤ 30 := by
+  rw [tableLen_eq]
+  have hc : code (octetSym (oct b)) = codeTable.getD b.val (0, 0) := by
+    simp only [code, octetSym, oct_toNat]
+  rw [hc]
+  have h : ∀ n : Fin 256,
+      5 ≤ (codeTable.getD n.val (0, 0)).2 ∧ (codeTable.getD n.val (0, 0)).2 ≤ 30 := by decide +kernel
+  exact h ⟨b.val, u8_lt b⟩
+
 theorem sumTableLens_eq (l : List U8) :
     sumTableLens l = (huffBits (l.map oct)).length := by
   induction l with
@@ -47,19 +56,19 @@ octet count only. No prefix of the input is discarded on overflow. -/
 theorem long_length_spec (plain : Slice U8) :
     ∃ n, huffman.long_len plain = ok n ∧
       n.val = min (((huffBits (lengthPlain plain)).length + 7) / 8) Usize.max := by
-  obtain ⟨n, hn, hnv⟩ := long_len_effect plain
+  obtain ⟨n, hn, hnv⟩ := long_len_effect tableLen_bounds plain
   exact ⟨n, hn, by rw [hnv, sumTableLens_eq]; rfl⟩
 
 theorem short_length_spec (plain : Slice U8) (short : plain.length ≤ Usize.max / 32) :
     ∃ n, huffman.short_len plain = ok n ∧
       n.val = ((huffBits (lengthPlain plain)).length + 7) / 8 := by
-  obtain ⟨n, hn, hnv⟩ := short_len_effect plain short
+  obtain ⟨n, hn, hnv⟩ := short_len_effect tableLen_bounds plain short
   exact ⟨n, hn, by rw [hnv, sumTableLens_eq]; rfl⟩
 
 theorem encoded_length_spec (plain : Slice U8) :
     ∃ n, huffman.encoded_len plain = ok n ∧
       n.val = min (((huffBits (lengthPlain plain)).length + 7) / 8) Usize.max := by
-  obtain ⟨n, hn, hnv⟩ := encoded_len_effect plain
+  obtain ⟨n, hn, hnv⟩ := encoded_len_effect tableLen_bounds plain
   exact ⟨n, hn, by rw [hnv, sumTableLens_eq]; rfl⟩
 
 theorem encoded_length_exact (plain : Slice U8)
