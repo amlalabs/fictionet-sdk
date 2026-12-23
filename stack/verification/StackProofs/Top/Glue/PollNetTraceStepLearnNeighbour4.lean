@@ -33,7 +33,6 @@ private theorem follows_link (model : PublicModel p) (target : U64) (events : Li
     rw [List.filterMap_map]
     exact List.filterMap_some
   constructor <;> first
-    | exact IpOwedPoint.GoesOn.refl _
     | rfl
     | rw [all]
     | (symm; refine (congrArg _ (only_steps _ (fun _ => rfl) events)).trans (List.append_nil _))

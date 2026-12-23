@@ -4,8 +4,8 @@ import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
 
 /-! # What a step of a poll leaves of the messages IP owes
 
-Some steps never call IP, so the book of its owed messages stays where it was. Others call
-IP and send none of these messages, so the log sends what it sent before. -/
+Some steps never call IP, so its log stays as it was. Others call IP and send none of these
+messages, so the log sends what it sent before. -/
 
 open Aeneas Aeneas.Std fictionet_core
 open Machines Machines.Calls IpLayerTop
@@ -17,10 +17,11 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- IP was not called: the book of its owed messages is at the same point, and no transport
-gave it a unit. -/
+/-- IP was not called: it is at the same point, its log is as it was, and no transport gave it a
+unit. -/
 structure PublicBookStill (m next : PublicModel p) : Prop where
   owed : next.owed = m.owed
+  ipLog : next.ipLog = m.ipLog
   units : next.transportUnits = m.transportUnits
 
 /-- IP sent no message it owed. -/
@@ -49,15 +50,10 @@ theorem PublicPollRan.alone {a b : p.State} {m : PublicModel p} {d : List (Publi
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, _⟩ := ran
   ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, trivial⟩
 
-/-- What the log has sent is what the book has sent. -/
-theorem PublicPollAt.sent {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) :
-    m.owed.book.sent = ipOwedOutputs m.ipLog := at_.lower.owed.sent
-
 /-- A step that did not call IP sent no message IP owed. -/
-theorem PublicBookStill.sent {before after : p.State} {m next : PublicModel p} (still : PublicBookStill m next)
-    (at_ : PublicPollAt p before m) (there : PublicPollAt p after next) : PublicNoneSent m next := by
+theorem PublicBookStill.sent {m next : PublicModel p} (still : PublicBookStill m next) : PublicNoneSent m next := by
   refine ⟨?_, still.units⟩
   unfold PublicSentStill
-  rw [← there.sent, ← at_.sent, still.owed]
+  rw [still.ipLog]
 
 end StackGlue.Poll

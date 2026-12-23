@@ -228,7 +228,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
       PublicTurnUnit turn went calls m next unit ∧ PublicSentStill m next ∧
       ∃ ends, next.ended = m.ended ++ ends ∧ keep next.accepted ends := by
   obtain ⟨_, pairCrossed, tcp, udp, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel⟩,
-    ⟨⟨ipLog, ⟨ipRel, owed, goesOn, owedAt⟩, sentNone⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
+    ⟨⟨ipLog, ipRel, sentNone⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
     ⟨tcpLog, tcpRel⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits⟩ := passed
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,
     logged, st, aligned⟩, holds⟩ := udpSince
@@ -252,9 +252,9 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
   refine ⟨{ m with
       linkLog := m.linkLog ++ linkLog, linkEvents := m.linkEvents ++ link, ipLog := m.ipLog ++ ipLog
       ipEvents := m.ipEvents ++ ip, tcpLog := m.tcpLog ++ tcpLog, tcpEvents := m.tcpEvents ++ tcp, udp := next
-      accepted, ended := m.ended ++ ends, owed },
+      accepted, ended := m.ended ++ ends, owed := ⟨after.ifaceState.stack.ip⟩ },
     publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends,
-    publicStepSeen_follows dev goesOn nextRun nextLog, ?_, ?_, ?_, ?_, ?_, frame.limit, ?_, frame.synced, ?_, ?_,
+    publicStepSeen_follows dev nextRun nextLog, ?_, ?_, ?_, ?_, ?_, frame.limit, ?_, frame.synced, ?_, ?_,
     sentNone, ends, rfl, holds⟩
   · rw [publicStepSeen_device]
     simpa [shown, PublicObservation.device, List.filterMap_map] using native
@@ -277,7 +277,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     constructor
     · exact ⟨.inr ⟨linkRel, ipRel, ipNow⟩, frame.ready, frame.sources, frame.anyIpCopied,
         frame.medium.trans at_.lower.medium, frame.marked, frame.deviceMtu.trans at_.lower.deviceMtu, frame.maxTime,
-        frame.timeRead, frame.installed, owedAt⟩
+        frame.timeRead, frame.installed, ⟨rfl⟩⟩
     · unfold PublicTcpReached; rw [synced]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩
@@ -310,7 +310,7 @@ private theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPo
       (publicView state control).lower [] ∧
     PublicTcpSince m state.sockets.tcp.host [] ∧ PublicUdpOn m state.sockets.udp.udp [] := by
   refine ⟨⟨[], ⟨[], [], ⟨[], by rw [List.append_nil, List.append_nil]; exact ready.2.link⟩,
-    ⟨⟨[], by simpa [IpOwedSent, PublicIpRel] using ⟨ready.2.ip, m.owed, .refl _, at_.lower.owed⟩⟩, clock⟩, Linked.nil, rfl,
+    ⟨⟨[], by simpa [IpOwedSent, PublicIpRel] using (show IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart (publicView state control).lower.upper m.ipLog m.ipEvents from ready.2.ip)⟩, clock⟩, Linked.nil, rfl,
     rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨[], ?_⟩, ⟨_, _, _, _, at_.udpSince⟩⟩
   have live := at_.tcp
   unfold PublicTcpReached at live

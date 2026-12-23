@@ -5,9 +5,8 @@ import StackProofs.Top.Glue.PollNetTraceIpEgressRan
 /-! # Steps of a poll, with the calls of IP they made
 
 A run of native steps moves the model, and it made one list of calls of IP. Here both go
-together: the book of the owed messages goes on by the calls of that very list, the messages
-IP's log sent in the run are those these calls sent, in order, and the units and the datagrams that
-ended as sent are those of its steps. -/
+together: the calls of that very list ran, the messages IP's log sent in the run are those these
+calls sent, in order, and the units and the datagrams that ended as sent are those of its steps. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -55,27 +54,25 @@ theorem PublicPollMade.map (ran : PublicPollMade p a b m d made₁ e) (steps : �
   let ⟨rows, next, seen, listed, more⟩ := ran
   ⟨rows, next, seen, steps _ listed, more⟩
 
-/-- **A step that ran the calls of its list.** The model takes the book those calls leave. `w` is what
-the law says of the units and the ends, and `rows` makes the rows of it, at the model with that book. -/
+/-- **A step that ran the calls of its list.** The model takes the IP layer those calls leave. `w` is what
+the law says of the units and the ends, and `rows` makes the rows of it, at the model with that layer. -/
 theorem PublicPollRan.booked {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {w : PublicModel p → Prop} (at_ : PublicPollAt p a m)
     (ran : PublicPollRan p a b m d fun next => e next ∧ PublicSentBy m next steps ∧ w next)
     (chain : IpCallsRan (ipCallsOf steps) a.ifaceState.stack.ip b.ifaceState.stack.ip)
-    (fits : ∀ call ∈ ipCallsOf steps, call.Fits) (listed : made steps)
+    (listed : made steps)
     (keep : ∀ (next : PublicModel p) owed, e next ∧ w next → e { next with owed := owed } ∧ w { next with owed := owed })
     (rows : ∀ {next seen}, PublicPollAt p b next → m.Follows seen next → w next →
       ∃ rows : List (PublicStepRow p), rows.map (·.step) = steps ∧ PublicStepRows p rows m seen next ∧
         PublicEndsMade p rows m next) : PublicPollMade p a b m d made e := by
-  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, here, sent, units⟩ := ran
+  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, here, -, units⟩ := ran
   have layer := at_.lower.owed.layer
-  obtain ⟨book, calls, last, sent'⟩ := chain.book fits at_.lower.owed.here
-  let owed : IpOwedPoint p.R p.MB := ⟨b.ifaceState.stack.ip, book⟩
-  have ranBy : IpStepsRan steps m.owed owed := by
-    refine ⟨?_, ?_, sent'⟩ <;> rwa [layer]
+  let owed : IpOwedPoint p.R p.MB := ⟨b.ifaceState.stack.ip⟩
+  have ranBy : IpStepsRan steps m.owed owed := ⟨by rwa [layer]⟩
   have lower : PublicLowerReached p b.ifaceState { next with owed := owed } := { there.lower with
-    owed := ⟨rfl, last, sent'.trans ((congrArg (· ++ _) at_.lower.owed.sent).trans sent.symm)⟩ }
+    owed := ⟨rfl⟩ }
   have reached : PublicPollAt p b { next with owed := owed } :=
     ⟨lower, there.tcp, { there.udp with }, { there.crossed with }, there.synced⟩
-  have follows' : m.Follows seen { next with owed := owed } := { follows with owed := ⟨_, ranBy.book⟩ }
+  have follows' : m.Follows seen { next with owed := owed } := { follows with }
   obtain ⟨extra, kept⟩ := keep next owed ⟨here, units⟩
   obtain ⟨rows, same, models, ends⟩ := rows reached follows' kept
   exact ⟨rows, _, seen, by rw [same]; exact listed, ⟨follows', dev, frames, bypass, read, over, limit, reached⟩, extra,
@@ -91,12 +88,12 @@ theorem PublicPollRan.still_ {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (at_
   PublicPollRan.booked (w := fun next => next.transportUnits = m.transportUnits) at_
     (ran.weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, by
       unfold PublicSentBy; rw [ipCallsSent_still fun call here => (idle call here).1, List.append_nil]; exact h.2.sent,
-      h.2.units⟩) chain (fun call here => (idle call here).1.1) listed (fun next owed h => ⟨keep next owed h.1, h.2⟩)
+      h.2.units⟩) chain listed (fun next owed h => ⟨keep next owed h.1, h.2⟩)
     fun there follows units => PublicEndsMade.of_plain at_ there follows (by
       rw [units, ipCallsUnits_none fun call here => (idle call here).2, List.append_nil])
       (at_.none_sent there follows units) others
 
-/-- A run that keeps the book calls IP not at all. -/
+/-- A run that leaves IP where it was calls it not at all. -/
 theorem PublicPollRan.madeNone (at_ : PublicPollAt p a m)
     (ran : PublicPollRan p a b m d fun next => e next ∧ PublicBookStill m next) :
     PublicPollMade p a b m d (PublicNoSteps p) e := by
@@ -108,7 +105,7 @@ theorem PublicPollRan.madeNone (at_ : PublicPollAt p a m)
 
 theorem PublicPollMade.still (at_ : PublicPollAt p a m) (extra : e m) :
     PublicPollMade p a a m (PublicNoDevice a a) (PublicNoSteps p) e :=
-  PublicPollRan.madeNone at_ (.still at_ ⟨extra, rfl, rfl⟩)
+  PublicPollRan.madeNone at_ (.still at_ ⟨extra, rfl, rfl, rfl⟩)
 
 /-! Steps that take no device, and steps that write frames at one clock of the poll. -/
 

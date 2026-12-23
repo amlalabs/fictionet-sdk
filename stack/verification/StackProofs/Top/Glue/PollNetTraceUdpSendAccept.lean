@@ -146,7 +146,7 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
         ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := seen_udp (p := p) run added
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
-      IpOwedPoint.GoesOn.refl, history]
+      history]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpSendSeen] at here
   · intro _ here; rw [read] at here; cases here

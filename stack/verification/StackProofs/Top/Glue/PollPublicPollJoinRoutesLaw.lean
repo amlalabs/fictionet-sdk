@@ -15,9 +15,9 @@ refused, the model goes on by the events of Link and IP, and no device call is m
 theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   intro before next _ ran m reached
   obtain ⟨_, run⟩ := native_interface_routes_due_of_run ran
-  obtain ⟨target, link, ip, _, calls, after⟩ := PublicReached.configured reached run
+  obtain ⟨target, link, ip, owed, -, after⟩ := PublicReached.configured reached run
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
-  refine ⟨_, configurationSeen link ip, m.configured_follows _ target link ip ⟨_, calls⟩, ⟨device, rfl⟩, frames,
+  refine ⟨_, configurationSeen link ip, m.configured_follows _ target link ip (owed := owed), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
     (stack_configure_unbounded run.native).2, after, ?_⟩

@@ -4,9 +4,8 @@ import StackProofs.Top.Glue.PollUdpAnyIpCopied
 
 /-! # The call that sets `any_ip`, on or off
 
-It is one event of IP's log and one native call in the book: the owed messages are checked
-again and none goes out. The stack copies IP's addresses and the setting again. Link, the
-transports and what passed between the layers stay. -/
+It is one event of IP's log and one native call. The stack copies IP's addresses and the setting
+again. Link, the transports and what passed between the layers stay. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls FictionetSpec.Ip.Host IpLayerTop
@@ -43,15 +42,13 @@ theorem ipNativeUnifiedRel_any_ip {R MB : Usize} {c₀ : fictionet_layer_ip.Conf
 /-- The layers below, with the one event of IP. -/
 theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
     {out : Stack p.R p.MB} {on : Bool} (run : Stack.set_any_ip before.stack on = ok out) :
-    ∃ owed, IpOwedCalls [⟨.setAnyIp on, before.stack.last_now, before.stack.ip, out.ip⟩]
-        m.owed.ip m.owed.book owed.ip owed.book ∧
+    ∃ owed, IpCallsRan [⟨.setAnyIp on, before.stack.last_now, before.stack.ip, out.ip⟩]
+        m.owed.ip owed.ip ∧
       PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget []
         [.evolved (.setting (.anyIp on (anyIpReadingOf before.stack)))] owed) := by
   have live := at_.lower.ip
   obtain ⟨next, kept⟩ := ipNativeUnifiedRel_any_ip (before := before.stack) live run
-  obtain ⟨owed, calls, book⟩ := at_.owed.called
-    (more := [.evolved (.setting (.anyIp on (anyIpReadingOf before.stack)))]) (.setAnyIp run) (.set_any_ip run) rfl
-  refine ⟨owed, calls, ?_⟩
+  refine ⟨⟨out.ip⟩, by rw [at_.owed.layer]; exact .one (.setAnyIp run), ?_⟩
   obtain ⟨last, copy⟩ := set_any_ip_copies run
   obtain ⟨link, sameIp, _, clock, due, _⟩ := copied_preserves_layers copy
   have sources : StackUdpSourcesValid out :=
@@ -63,7 +60,7 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
   have ip := kept.ip
   generalize out.ip.host.icmp = ring at ip
   have now : out.ip.host.now = before.stack.ip.host.now := by rw [ip]
-  refine ⟨?_, ⟨?_, ?_, ?_⟩, sources, copiedAny, ?_, marked, at_.deviceMtu, ?_, ?_, ?_, book⟩
+  refine ⟨?_, ⟨?_, ?_, ?_⟩, sources, copiedAny, ?_, marked, at_.deviceMtu, ?_, ?_, ?_, ⟨rfl⟩⟩
   · simp only [PublicModel.configured, List.append_nil]
     rcases at_.lower with staged | aligned
     · refine .inl ⟨?_, ?_, next, ?_⟩
@@ -104,10 +101,10 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
   have joined := lower.joined linked
   obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
   exact ⟨_, {
-    follows := m.configured_follows _ _ [] ip ⟨_, calls⟩
+    follows := m.configured_follows _ _ [] ip (owed := owed)
     device := quiet ▸ device, frames := frames
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
-      .own (m.configured_follows _ _ [] ip ⟨_, calls⟩) calls (by exact nofun) rfl rfl rfl List.prefix_rfl⟩
+      .own (m.configured_follows _ _ [] ip (owed := owed)) calls rfl rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here }, {

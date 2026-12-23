@@ -117,7 +117,7 @@ variable (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mt
 /-- A reached IP has an MTU that IP can have. -/
 theorem publicIp_mtu {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv} (at_ : LayerSince (PublicIpKept m) m.ipLog m.ipEvents s h) :
     m.base.mtu.val ≤ 65535 := by
-  obtain ⟨l, ⟨⟨c, _, _, _, _, _, rel⟩, _⟩, _⟩ := at_
+  obtain ⟨l, ⟨c, _, _, _, _, _, rel⟩, _⟩ := at_
   have small := rel.inv.shadowRouted.cfgOk.mtu_le
   rw [rel.cfgBase] at small
   rw [← m.base.ipMtu]
@@ -321,7 +321,7 @@ between the two before the step began. -/
 theorem publicNet_hands (linked : LinkedRecords m.linkEvents m.ipEvents) :
     HandsOff NetInv (fun x => evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu)) x ∧
       evidenceOk (some Udp.Host.udpArrivalEvidence) x) := by
-  rintro s H x ⟨h₁, h₂, ⟨linkLog, link⟩, ⟨⟨ipLog, ⟨ip, owed⟩, -⟩, -⟩, lk, -, -, -, upIp, -⟩ here
+  rintro s H x ⟨h₁, h₂, ⟨linkLog, link⟩, ⟨⟨ipLog, ip, -⟩, -⟩, lk, -, -, -, upIp, -⟩ here
   have inner : Ev.up (.record x) ∈ h₂ := by
     have out : Told.record x ∈ outs H := List.mem_filterMap.mpr ⟨_, here, rfl⟩
     rw [upIp] at out

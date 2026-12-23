@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 variable (p : PublicProfile)
 
 /-- A native call on the stack or the sockets that takes no device. `kept` is what it leaves of
-the messages IP owes: the book where it was, or at least nothing sent. -/
+the messages IP owes: IP and its log where they were, or at least nothing sent. -/
 abbrev PublicQuietStep (kept : PublicModel p → PublicModel p → Prop) (before after : p.State) : Prop :=
   ∀ m, PublicPollAt p before m → PublicPollRan p before after m (PublicNoDevice before after) (kept m)
 
@@ -141,12 +141,12 @@ def PublicMaintenanceLaw : Prop := ∀ {before : p.State} {timestamp : time.Inst
 theorem PublicQuietStep.sent {p : PublicProfile} {a b : p.State} (step : PublicQuietStep p PublicBookStill a b) :
     PublicQuietStep p PublicNoneSent a b := fun m at_ =>
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, still⟩ := step m at_
-  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, still.sent at_ there⟩
+  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, still.sent⟩
 
 theorem PublicSyncedStep.sent {p : PublicProfile} {a b : p.State} (step : PublicSyncedStep p PublicBookStill a b) :
     PublicSyncedStep p PublicNoneSent a b := fun m at_ synced =>
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, done, still⟩ := step m at_ synced
-  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, done, still.sent at_ there⟩
+  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, done, still.sent⟩
 
 /-- Two quiet steps, one after the other. -/
 theorem PublicQuietStep.then {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop}
@@ -171,7 +171,7 @@ theorem PublicSyncedStep.then {p : PublicProfile} {kept : PublicModel p → Publ
 
 theorem PublicBookStill.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicBookStill x y)
     (b : PublicBookStill y z) : PublicBookStill x z :=
-  ⟨b.owed.trans a.owed, b.units.trans a.units⟩
+  ⟨b.owed.trans a.owed, b.ipLog.trans a.ipLog, b.units.trans a.units⟩
 
 theorem PublicNoneSent.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicNoneSent x y)
     (b : PublicNoneSent y z) : PublicNoneSent x z :=

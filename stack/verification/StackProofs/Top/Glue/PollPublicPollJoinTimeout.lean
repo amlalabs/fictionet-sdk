@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
 
 /-! # The call that sets the reassembly timeout
 
-It is one event of IP's log and one native call in the book, which sends nothing. IP hears the
+It is one event of IP's log and one native call. IP hears the
 call from above and, when it refuses the timeout, answers `refused`; both are the stack's own
 setting, which the transports never see. Link, the transports and what passed between the layers
 stay. -/
@@ -21,23 +21,20 @@ variable {p : PublicProfile}
 theorem PublicLowerReached.timeout_set {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
     {out : Stack p.R p.MB} {timeout : time.Duration} {answer : Bool}
     (run : Stack.set_reassembly_timeout before.stack timeout = ok (answer, out)) :
-    ∃ owed, IpOwedCalls [⟨.setReassembly (StackEffect.millis timeout) answer, before.stack.last_now, before.stack.ip,
-        out.ip⟩] m.owed.ip m.owed.book owed.ip owed.book ∧
+    ∃ owed, IpCallsRan [⟨.setReassembly (StackEffect.millis timeout) answer, before.stack.last_now, before.stack.ip,
+        out.ip⟩] m.owed.ip owed.ip ∧
       PublicLowerReached p { before with stack := out }
         (m.lowerWent m.applied m.linkTarget [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
           (timeoutCalls (StackEffect.millis timeout) answer) owed) := by
   have next := ipNativeUnifiedRel_timeout (before := before.stack) at_.lower.ip run
-  obtain ⟨owed, calls, book⟩ := at_.owed.called
-    (more := [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]) (.setReassembly run)
-    (.setReassembly run) rfl
-  refine ⟨owed, calls, ?_⟩
+  refine ⟨⟨out.ip⟩, by rw [at_.owed.layer]; exact .one (.setReassembly run), ?_⟩
   have shape : ∃ t : U64, out = { before.stack with ip := withTimeout before.stack.ip t } := by
     rcases StackEffect.set_reassembly_timeout_cases run with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
     · exact ⟨_, rfl⟩
     · exact ⟨before.stack.ip.host.config.reassembly_timeout_ms, rfl⟩
   obtain ⟨t, rfl⟩ := shape
   refine ⟨?_, ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩, at_.sources.of_cache_eq rfl rfl,
-    at_.anyIpCopied, at_.medium, at_.marked, at_.deviceMtu, at_.maxTime, at_.timeRead, ?_, book⟩
+    at_.anyIpCopied, at_.medium, at_.marked, at_.deviceMtu, at_.maxTime, at_.timeRead, ?_, ⟨rfl⟩⟩
   · simp only [PublicModel.lowerWent, List.append_nil]
     rcases at_.lower with staged | aligned
     · exact .inl ⟨staged.link, staged.targetTime, next, staged.clock⟩
@@ -66,7 +63,7 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
   have alone := timeoutCalls_alone (StackEffect.millis timeout) answer
   have seen := m.lowerWent_follows m.applied m.linkTarget [] []
     [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
-    (timeoutCalls (StackEffect.millis timeout) answer) (owed := owed) ⟨_, calls⟩
+    (timeoutCalls (StackEffect.millis timeout) answer) (owed := owed)
   have shown : PublicObservation.device (lowerSeen p [] []
       [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
       (timeoutCalls (StackEffect.millis timeout) answer)) = [] := by
@@ -75,7 +72,7 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
     follows := seen
     device := by rw [shown]; exact device
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
-      .own seen calls (by exact nofun) rfl (alone.units rfl) rfl List.prefix_rfl⟩
+      .own seen calls rfl (alone.units rfl) rfl List.prefix_rfl⟩
     frames := by simp [lowerSeen, PublicObservation.links, PublicObservation.deviceLinkFrames, linkDeviceFrames,
       List.filterMap_map]
     bypass := fun _ here => by simp [lowerSeen] at here

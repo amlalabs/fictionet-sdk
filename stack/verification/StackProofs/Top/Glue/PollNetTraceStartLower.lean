@@ -35,35 +35,6 @@ structure PublicUdpStart (p : PublicProfile) (sockets : p.Sockets) where
     m.base.udpRows = udpRows → m.udp = history → m.accepted = [] → m.ended = [] →
     PublicUdpReached p sockets m
 
-/-- A host with an empty log owes nothing, so its book is the empty one. -/
-theorem ipOwedBook_start {R MB : Usize} {c₀ c : fictionet_layer_ip.Config} {e4₀ e4 : List fictionet_layer_ip.Cidr4}
-    {e6 : List fictionet_layer_ip.Cidr6} {r4 : List fictionet_layer_ip.routes.Route4}
-    {r6 : List fictionet_layer_ip.routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {h : List IpEv} {st : IpEvolvedState}
-    (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s [] h st) : IpOwedBook.empty.At s.host := by
-  have routed := at_.inv.shadowRouted
-  have none_ : st.q.owed = [] := by
-    have runs := at_.runs
-    generalize empty : ([] : List IpNativeRoutedEv) = log at runs
-    cases runs with
-    | nil start => exact start.2.2.2.2.1.2.1
-    | snoc _ _ => exact (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _) empty.symm).elim
-  refine ⟨?_, ?_, routed.icmpCountHalf, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · obtain ⟨list, read, inside, _⟩ := routed.addr4
-    obtain rfl := Library.ok_inj read
-    have four : s.host.v4.val.length = 4 := s.host.v4.property
-    simpa [withShadowSix, Slice.length, four] using inside
-  · obtain ⟨list, read, inside, _⟩ := routed.addr6
-    obtain rfl := Library.ok_inj read
-    have four : s.host.v6.val.length = 4 := s.host.v6.property
-    simpa [withShadowSix, Slice.length, four] using inside
-  · have owes : IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) s.host.icmp st.q.owed := routed.owed
-    rw [none_] at owes
-    exact owes
-  · exact .nil
-  · exact .nil
-  all_goals intro _ here; cases here
-
 /-- Every successful construction is a reached state, given UDP's part. -/
 theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStart p state)
     (udp : PublicUdpStart p state.sockets) :
@@ -150,10 +121,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             unfold InstalledRoutesFrom InstalledContextRoutes
             simp only [ipEq]
             exact routes
-          owed := by
-            refine ⟨ipEq.symm, ?_, rfl⟩
-            rw [ipEq]
-            exact ipOwedBook_start ipAt }
+          owed := ⟨ipEq.symm⟩ }
     · refine ⟨⟨?_, ipKept, ⟨rfl, rfl⟩⟩, ipKept, tcpKept, ?_, [], [], ?_, List.Forall₂.nil, ⟨rfl, rfl⟩, .nil⟩
       · change Kept pack.r₁ _ events []
         exact linkKept

@@ -190,11 +190,4 @@ theorem IpAdmissionReads6.next_hop6_run {mem : Mem} {host : HostState} {view : I
   rw [next_hop6_at_static_exact mem host addresses table readAddresses fits readTable, sameAddresses,
     sameTable, reads.config]
 
-theorem IpAdmissionReads.next_hop6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
-    (reads : IpAdmissionReads mem host view) (destination : U128) (clock : U64) :
-    Host.next_hop6_at mem host destination clock =
-      ok ((hop6Of ((selectRoute6 view.routes6 destination clock).getD view.config.gateway6)
-        view.addresses6 destination).map fun hop => .V6 (core.num.U128.to_be_bytes hop)) :=
-  reads.six.next_hop6_run destination clock
-
 end StackGlue.Poll

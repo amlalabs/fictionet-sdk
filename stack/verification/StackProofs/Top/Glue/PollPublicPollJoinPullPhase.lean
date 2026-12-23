@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `spec` is what IP has to meet, with the book of the control messages it owes. -/
+/-- `spec` is what IP has to meet. -/
 theorem public_pull_phase_law {p : PublicProfile} (spec : PublicIpSpec p) : PublicPullPhaseLaw p := by
   intro before quiet next set run m at_ synced
   obtain ⟨drained, copied, heard, pulled, changed, calls⟩ := pull_phase_calls run

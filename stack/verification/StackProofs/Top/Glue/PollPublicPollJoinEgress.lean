@@ -43,8 +43,7 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
     rw [ipCallsOf_one]; exact ipCallsUnits_none fun call here => (lowerStepCalls_fit made call here).2
   refine ⟨calls, made, PublicPollRan.booked (w := fun next => next.transportUnits = m.transportUnits)
     (steps := [⟨.lower, calls⟩]) at_ ((laws.lowerStep (before := ⟨s, dev, set⟩) run m at_).weaken (fun _ h => h)
-      fun _ base _ sent => ⟨here.keep rfl base, ?_, sent.2⟩) (by rw [ipCallsOf_one]; exact chain)
-    (by rw [ipCallsOf_one]; exact fun call here => (lowerStepCalls_fit made call here).1) rfl
+      fun _ base _ sent => ⟨here.keep rfl base, ?_, sent.2⟩) (by rw [ipCallsOf_one]; exact chain) rfl
     (fun _ _ h => ⟨⟨h.1.synced, h.1.medium⟩, h.2⟩)
     fun there follows units => PublicEndsMade.of_plain at_ there follows (by rw [units, none_, List.append_nil])
       (at_.none_sent there follows units) (by simp)⟩

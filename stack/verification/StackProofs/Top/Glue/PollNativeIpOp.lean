@@ -134,7 +134,4 @@ structure IpCallAt (R MB : Usize) where
   before : StackEffect.StackIp R MB
   after : StackEffect.StackIp R MB
 
-/-- The call is the literal one it names. -/
-def IpCallAt.Ran (call : IpCallAt R MB) : Prop := IpNativeCall call.op call.now call.before call.after
-
 end StackGlue.Poll

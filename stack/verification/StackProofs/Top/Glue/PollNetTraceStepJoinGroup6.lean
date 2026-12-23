@@ -16,7 +16,7 @@ theorem PublicCall.joinGroup6_shows {p : PublicProfile} {before : p.State} {mode
           (configurationSeen []
             [.evolved (.setting (.group (groupCallOf (.join6 group) before.ifaceState.stack next answer)))]) ∧
       PublicReached p (before.withStack next) after :=
-  reached.grouped (call := .join6 group) ran (.join6 ran) (.join6 ran) rfl rfl (by exact nofun) rfl
+  reached.grouped (call := .join6 group) ran (.join6 ran) rfl rfl rfl
 
 #print axioms PublicCall.joinGroup6_shows
 

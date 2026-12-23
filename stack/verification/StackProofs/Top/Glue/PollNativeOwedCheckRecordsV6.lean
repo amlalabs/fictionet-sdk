@@ -77,16 +77,6 @@ noncomputable def afterV6Check (current : NativeOwedCheckedQueue Kind) (view : I
       (survivors6_order view clock pending), refreshed6 view clock current.checks,
     refreshed6_aligned view clock current.aligned⟩
 
-/-- An IPv4 occurrence keeps its exact prior certificate through the V6 pass. -/
-theorem v4_record_kept (current : NativeOwedCheckedQueue Kind) (view : IpAdmissionView) (clock : U64)
-    {record : NativeOwedCheckRecord} {id : Nat} {frame : StackBoundary.Frame}
-    (present : record ∈ current.checks) (checked : record.Checks (id, frame))
-    (ipv4 : frame.nextHop.length = 4) :
-    record ∈ (current.afterV6Check view clock).checks := by
-  apply List.mem_filterMap.mpr
-  refine ⟨record, present, ?_⟩
-  rw [checked.2, Option.bind_some, ite_eq_left ipv4]
-
 /-- The run of apply6 has an actual empty skip, or an actual recheck with a
 named installed state and a view reading the exact state that was checked. -/
 theorem apply6 (current : NativeOwedCheckedQueue Kind) {before after : StackEffect.StackIp R MB}

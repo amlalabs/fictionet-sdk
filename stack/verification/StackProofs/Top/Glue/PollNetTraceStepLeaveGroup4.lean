@@ -16,7 +16,7 @@ theorem PublicCall.leaveGroup4_shows {p : PublicProfile} {before : p.State} {mod
           (configurationSeen []
             [.evolved (.setting (.group (groupCallOf (.leave4 group) before.ifaceState.stack next answer)))]) ∧
       PublicReached p (before.withStack next) after :=
-  reached.grouped (call := .leave4 group) ran (.leave4 ran) (.leave4 ran) rfl rfl (by exact nofun) rfl
+  reached.grouped (call := .leave4 group) ran (.leave4 ran) rfl rfl rfl
 
 #print axioms PublicCall.leaveGroup4_shows
 

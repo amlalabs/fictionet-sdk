@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollNativeConfigureOwedOrigins
-import StackProofs.Top.Glue.PollNativeIpAdmissionMade
 import StackProofs.Top.Glue.PollNativeOwedHeadCallbacks
 
 /-! Original birth ordinals across native owed-frame updates and callbacks. -/
@@ -7,7 +6,6 @@ import StackProofs.Top.Glue.PollNativeOwedHeadCallbacks
 open Aeneas Aeneas.Std fictionet_core fictionet_interface_datagrams fictionet_interface_packets
 open fictionet_layer_ip IpLayerQueue IpLayerWire
 open StackEffect.Tx (ipMem)
-open IpLayerTop
 
 set_option autoImplicit false
 
@@ -84,29 +82,6 @@ private theorem birthWires_snoc (births : List (NativeOwedBirth Kind)) (birth : 
       nativeOwedBirthWires births ++ [owedOccurrenceWire (births.length, birth.packet)] := by
   simp only [nativeOwedBirthWires, List.zipIdx_append, Nat.zero_add, List.map_append]
   rfl
-
-/-- A physical writer can append only one packet. A no-push run preserves the
-whole journal; a birth uses the next archive index at the actual writer clock. -/
-theorem of_writer (history : NativeOwedJournal Kind) (kind : Kind)
-    {before after : StackEffect.StackIp R MB} {view : IpAdmissionView} {about : StackBoundary.Frame → Prop}
-    (reached : history.At before)
-    (countBound : before.host.icmp.count.val + before.host.icmp.count.val ≤ Usize.max)
-    (writer : IpAdmissionMade (ipMem R MB) view about before.host after.host) :
-    history.At after ∨
-      ∃ packet, ∃ next : NativeOwedJournal Kind, next.At after ∧ about packet ∧
-        view.recheckBoth before.host.now packet = some packet ∧
-        next.births = history.births ++ [⟨kind, before.host.now, packet⟩] ∧
-        next.consumed = history.consumed ∧
-        next.pending = history.pending ++ [(history.births.length, packet)] := by
-  rcases writer.named countBound history.pending reached history.births.length with same | ⟨packet, owed, keeps, aboutPacket⟩
-  · exact Or.inl same
-  · let birth : NativeOwedBirth Kind := ⟨kind, before.host.now, packet⟩
-    have ordered : (List.map owedOccurrenceWire
-        (history.consumed.map Prod.snd ++ (history.pending ++ [(history.births.length, packet)]))).Sublist (nativeOwedBirthWires (history.births ++ [birth])) := by
-      rw [← List.append_assoc, List.map_append, birthWires_snoc]
-      exact history.ordered.append (.refl _)
-    exact Or.inr ⟨packet, ⟨history.births ++ [birth], history.consumed,
-      history.pending ++ [(history.births.length, packet)], ordered⟩, owed, aboutPacket, keeps, rfl, rfl, rfl⟩
 
 /-- Carry the journal over the exact returned survivor list supplied by the
 native configure receipt. The caller retains its per-ID stage readback. -/

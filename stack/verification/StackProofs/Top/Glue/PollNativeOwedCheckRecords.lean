@@ -127,59 +127,5 @@ theorem setAnyIp (current : NativeOwedCheckedQueue Kind) {before out : Stack R M
       (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now)).journal.At out.ip := by
   exact (stack_set_any_ip_admission laws fits4 fits6 current.journal.pending reached countBound ran).2.2
 
-private theorem appendCheck {checks : List NativeOwedCheckRecord} {pending : List (Nat × StackBoundary.Frame)}
-    {record : NativeOwedCheckRecord} {entry : Nat × StackBoundary.Frame}
-    (aligned : List.Forall₂ NativeOwedCheckRecord.Checks checks pending)
-    (checked : record.Checks entry) :
-    List.Forall₂ NativeOwedCheckRecord.Checks (checks ++ [record]) (pending ++ [entry]) := by
-  induction aligned with
-  | nil => exact .cons checked .nil
-  | cons related _ ih => exact .cons related ih
-
-/-- A writer that adds a packet records its own reading and native clock.
-Existing checks are unchanged, including on a full-ring/no-append return. -/
-theorem writer (current : NativeOwedCheckedQueue Kind) (kind : Kind)
-    {before after : StackEffect.StackIp R MB} {view : IpAdmissionView} {about : StackBoundary.Frame → Prop}
-    (reached : current.journal.At before)
-    (countBound : before.host.icmp.count.val + before.host.icmp.count.val ≤ Usize.max)
-    (ran : IpAdmissionMade (ipMem R MB) view about before.host after.host) :
-    current.journal.At after ∨
-      ∃ packet, ∃ next : NativeOwedCheckedQueue Kind,
-        next.journal.At after ∧ about packet ∧
-        next.journal.births = current.journal.births ++ [⟨kind, before.host.now, packet⟩] ∧
-        next.journal.consumed = current.journal.consumed ∧
-        next.journal.pending = current.journal.pending ++ [(current.journal.births.length, packet)] ∧
-        next.checks = current.checks ++ [⟨current.journal.births.length, view, before.host.now, packet, []⟩] := by
-  rcases current.journal.of_writer kind reached countBound ran with same |
-    ⟨packet, journal, returned, witnessed, checked, births, consumed, pending⟩
-  · exact Or.inl same
-  · let record : NativeOwedCheckRecord := ⟨current.journal.births.length, view, before.host.now, packet, []⟩
-    have aligned : List.Forall₂ NativeOwedCheckRecord.Checks (current.checks ++ [record]) journal.pending := by
-      rw [pending]
-      exact appendCheck current.aligned ⟨rfl, checked⟩
-    exact Or.inr ⟨packet, ⟨journal, current.checks ++ [record], aligned⟩,
-      returned, witnessed, births, consumed, pending, rfl⟩
-
-/-- The checked record returned by a native head callback is the one at the
-selected FIFO occurrence. The other annotations follow the unchanged tail. -/
-theorem of_head (current : NativeOwedCheckedQueue Kind) (after : NativeOwedJournal Kind)
-    {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    {id : Nat} {packet : StackBoundary.Frame} {rest : List (Nat × StackBoundary.Frame)}
-    (selected : NativeOwedHead current.journal.pending hd id packet rest)
-    (remaining : after.pending = rest) :
-    ∃ record tail, current.checks = record :: tail ∧ record.Checks (id, packet) ∧
-      List.Forall₂ NativeOwedCheckRecord.Checks tail after.pending := by
-  have aligned := current.aligned
-  rw [selected.selected] at aligned
-  cases checksEq : current.checks with
-  | nil =>
-    rw [checksEq] at aligned
-    cases aligned
-  | cons record tail =>
-    rw [checksEq] at aligned
-    cases aligned with
-    | cons checked later =>
-      exact ⟨record, tail, rfl, checked, remaining.symm ▸ later⟩
-
 end NativeOwedCheckedQueue
 end StackGlue.Poll

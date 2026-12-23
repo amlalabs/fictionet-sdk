@@ -97,8 +97,8 @@ theorem PublicPollAt.header_bound (at_ : PublicPollAt p before m) (request)
       ok (.Now header, before.ifaceState.stack.ip)) : header.len.val ≤ U32.max := by
   have ip : PublicIpRel m before.ifaceState.stack.ip m.ipLog m.ipEvents := by
     rcases at_.lower.lower with staged | aligned
-    · exact ⟨staged.ip, m.owed, .refl _, at_.lower.owed⟩
-    · exact ⟨aligned.ip, m.owed, .refl _, at_.lower.owed⟩
+    · exact staged.ip
+    · exact aligned.ip
   obtain ⟨_, _, ran, _, _, bounded⟩ := (spec m).header_decision request ip
   refine ((bounded header (Library.ok_pair_inj (ran.symm.trans run)).1).1).trans ?_
   unfold RfcFormIpReading.ipMaxPacketLen

@@ -2,8 +2,6 @@ import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinStackClock
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollPublicPollJoinStackLimit
-import StackProofs.Top.Glue.PollPublicPollJoinStackMaintenanceBook
-import StackProofs.Top.Glue.PollPublicPollJoinIpSpec
 import StackProofs.Top.Glue.PollPublicPollJoinIpLogRead
 import StackProofs.Top.Glue.PollPublicMaintenanceLower
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
@@ -129,10 +127,6 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
       obtain ⟨_, _, _, _, _, _, st⟩ := reached.ip
       exact st.kept
     exact (IpLogShows.of_kept at_.lower.ipKept late).no_unit (no_frame quiet)
-  obtain ⟨point, goesOn, owed⟩ : PublicOwedOutputs m after.ip (m.ipLog ++ ie) := by
-    have start_ : PublicOwedOutputs m before.ifaceState.stack.ip m.ipLog := ⟨m.owed, .refl _, at_.lower.owed⟩
-    rw [sameIp]
-    exact publicOwedOutputs_iff.mpr ((pulled.owed (publicOwedOutputs_iff.mp start_)).log silent)
   have sources' : StackUdpSourcesValid after := sources.of_cache_eq rfl rfl
   have anyIpCopied : (addressListsOf after.addresses).any_ip = after.ip.host.config.any_ip := by
     obtain ⟨_, _, _, _, kept, copied⟩ := maintenance_sync_generation sync
@@ -143,11 +137,11 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
       refine (congrArg (fun s : Stack p.R p.MB => (addressListsOf s.addresses).any_ip) (kept rfl)).trans ?_
       rw [addresses]; exact at_.lower.anyIpCopied.trans routes.anyIp.symm
   have lower' : PublicLowerReached p { before.ifaceState with stack := after }
-      (m.lowerWent m.applied target le (maintenanceLinkEvents taken) ie ihe point) :=
+      (m.lowerWent m.applied target le (maintenanceLinkEvents taken) ie ihe ⟨after.ip⟩) :=
     ⟨reached, ready, sources', anyIpCopied,
       medium.trans at_.lower.medium, marked, at_.lower.deviceMtu, maxTime,
-      timeRead, at_.lower.installed.of_same routes, owed⟩
-  exact .lower_alone goesOn at_ lower' events.alone frames (syncLimit.trans pullLimit)
+      timeRead, at_.lower.installed.of_same routes, ⟨rfl⟩⟩
+  exact .lower_alone at_ lower' events.alone frames (syncLimit.trans pullLimit)
     ⟨(ipOwedOutputs_append _ _).trans (by rw [silent, List.append_nil]), events.alone.units rfl⟩
 
 #print axioms MaintenanceIpEvents.alone

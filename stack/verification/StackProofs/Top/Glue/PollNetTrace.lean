@@ -28,7 +28,6 @@ theorem public_net_trace_correspondence (p : PublicProfile) {initial final : p.S
       p.OwedOutputsValid final initialModel finalModel events ∧
       p.TransportRoutesValid initialModel events ∧
       p.UdpAcceptedOutcomes final initialModel finalModel events ∧
-      p.OwedControlOutcomes steps initialModel finalModel events ∧
       p.DeviceFramesValid events ∧
       p.SentDatagramsWritten calls rows initialModel finalModel events := by
   obtain ⟨model, fresh, reached⟩ := public_net_constructed_reached start
@@ -38,7 +37,7 @@ theorem public_net_trace_correspondence (p : PublicProfile) {initial final : p.S
   obtain ⟨rows, listed, made⟩ := replay.ipSteps
   exact ⟨model, last, events, _, rows, fresh, reached, replay, done, listed, fun _ other => other.one listed, rfl, made,
     .of_reached replay.follows done, .of_reached replay.follows done, .of_reached replay.follows done,
-    .of_steps replay.follows made reached done, replay.frames,
+    replay.frames,
     SentDatagramsWritten.of_ordered ordered listed made.ends⟩
 
 end StackGlue.Poll

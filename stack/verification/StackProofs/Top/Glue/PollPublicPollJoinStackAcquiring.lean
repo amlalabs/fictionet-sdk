@@ -35,20 +35,14 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
       rw [native, Std.bind_ok] at run <;> exact (Library.ok_inj run).symm
   subst written
   have clock : ip.host.now = before.ifaceState.stack.ip.host.now := ip_set_acquiring4_keeps_now native
-  have called : IpNativeCall (.acquiring (match before.ifaceState.stack.link.medium with | .Ethernet => active | .Ip => false))
-      before.ifaceState.stack.last_now before.ifaceState.stack.ip ip := .acquiring native
   obtain ⟨mode, fields⟩ := ip_set_acquiring4_host (ip := before.ifaceState.stack.ip) native
   generalize (match before.ifaceState.stack.link.medium with | .Ethernet => active | .Ip => false) = mark at reached
   have alone : LowerAlone [] [.above (.call (.acquiring mark))] := ⟨⟨rfl, rfl⟩, rfl, rfl⟩
-  obtain ⟨point, goesOn, owed⟩ := at_.lower.owed.quiet (more := [.evolved (.normal (.setAcquiring4 mark))])
-    (by exact trivial) called
-    (by rw [fields]; exact fun family => .refl family _) (.inl (by rw [fields])) (.inl (by rw [fields]; rfl))
-    (by rw [fields]) (by rw [fields]) (by rw [fields]) rfl
-  refine .lower_alone (owed := point) goesOn (applied := m.applied) (target := m.linkTarget) (le := [])
+  refine .lower_alone (owed := ⟨ip⟩) (applied := m.applied) (target := m.linkTarget) (le := [])
     (ie := [.evolved (.normal (.setAcquiring4 mark))]) at_ ?_ alone rfl rfl ⟨synced, (ipOwedOutputs_append _ _).trans (List.append_nil _), alone.units rfl⟩
   refine ⟨?_, ready, ⟨at_.lower.sources.1, at_.lower.sources.2, at_.lower.sources.3, at_.lower.sources.4⟩,
     at_.lower.anyIpCopied.trans (by rw [fields]), at_.lower.medium, at_.lower.marked, at_.lower.deviceMtu, at_.lower.maxTime,
-    at_.lower.timeRead, at_.lower.installed.of_same routes, owed⟩
+    at_.lower.timeRead, at_.lower.installed.of_same routes, ⟨rfl⟩⟩
   simp only [PublicModel.lowerWent, List.append_nil]
   rcases at_.lower.lower with staged | aligned
   · exact .inl ⟨staged.link, staged.targetTime, reached, by change ip.host.now.val ≤ _; rw [clock]; exact staged.clock⟩

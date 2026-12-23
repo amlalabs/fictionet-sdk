@@ -139,11 +139,10 @@ end Since
 
 variable {p : PublicProfile}
 
-/-- IP at its relation, with the book of the messages it owes. -/
+/-- IP at its relation. -/
 def PublicIpRel (m : PublicModel p) (ip : StackDriven.IpState p.R p.MB) (l : List IpNativeRoutedEv)
     (h : List IpEv) : Prop :=
-  IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart ip l h ∧
-    PublicOwedOutputs m ip l
+  IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart ip l h
 
 /-- The same, where the log has sent no owed message since `m`. -/
 abbrev PublicIpKept (m : PublicModel p) : StackDriven.IpState p.R p.MB → List IpNativeRoutedEv → List IpEv → Prop :=
@@ -177,8 +176,7 @@ def publicUdpPollApi (p : PublicProfile) :
   admits := fun _ _ => False
   call := fun _ _ _ => fail .panic
 
-/-- What the composition asks of IP: the admitted-clock laws it has, at the relation
-that also keeps every owed output valid. -/
+/-- What the composition asks of IP: the admitted-clock laws it has. -/
 def PublicIpSpec (p : PublicProfile) : Prop := ∀ m : PublicModel p,
   IpAdmittedClockSpec p.R p.MB (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) RfcFormIpReading.ipReading
     RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp (PublicIpRel m)

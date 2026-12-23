@@ -84,28 +84,6 @@ noncomputable def afterReroute (current : NativeOwedCheckedQueue Kind) (decision
       rw [reroutesPending_wire]),
     current.checks.map (·.afterReroute decision), reroutes_aligned decision current.aligned⟩
 
-/-- A different IPv4 path or IPv6 packet keeps precisely its latest record. -/
-theorem other_record_kept (current : NativeOwedCheckedQueue Kind) (decision : NativeOwedRerouteRecord)
-    {record : NativeOwedCheckRecord} {id : Nat} {packet : StackBoundary.Frame}
-    (present : record ∈ current.checks) (checked : record.Checks (id, packet))
-    (other : ¬ OnPath4 packet decision.key) :
-    record ∈ (current.afterReroute decision).checks := by
-  apply List.mem_map.mpr
-  refine ⟨record, present, ?_⟩
-  unfold NativeOwedCheckRecord.afterReroute
-  simp only [checked.2, ite_eq_right other]
-
-/-- A touched occurrence appends this hop decision to its own prior checks. -/
-theorem path_record_updated (current : NativeOwedCheckedQueue Kind) (decision : NativeOwedRerouteRecord)
-    {record : NativeOwedCheckRecord} {id : Nat} {packet : StackBoundary.Frame}
-    (present : record ∈ current.checks) (checked : record.Checks (id, packet))
-    (onPath : OnPath4 packet decision.key) :
-    { record with reroutes := record.reroutes ++ [decision] } ∈ (current.afterReroute decision).checks := by
-  apply List.mem_map.mpr
-  refine ⟨record, present, ?_⟩
-  unfold NativeOwedCheckRecord.afterReroute
-  simp only [checked.2, ite_eq_left onPath]
-
 /-- An actual native reroute4 call reassigns the stored hop for exactly the
 matching stable IDs. The caller supplies the enclosing stage's actual host. -/
 theorem reroute4 (current : NativeOwedCheckedQueue Kind)

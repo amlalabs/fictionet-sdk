@@ -117,7 +117,7 @@ theorem station_valid {after : p.State} {address : Std.Array U8 6#usize}
     (device : call.DeviceCalls []) (ip : call.IpSteps []) :
     call.Valid p model (model.withStation address individual) [.linkStep (setAddressEv address individual)] := by
   have follows : model.Follows [.linkStep (setAddressEv address individual)] (model.withStation address individual) := by
-    constructor <;> first | exact IpOwedPoint.GoesOn.refl _ | rfl | exact (List.append_nil _).symm
+    constructor <;> first | rfl | exact (List.append_nil _).symm
   constructor
   case follows => exact follows
   case device => exact device

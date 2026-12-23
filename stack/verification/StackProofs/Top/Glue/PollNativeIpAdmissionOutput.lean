@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollNativeIpAdmissionMade
 import IpLayer.Lemmas.Queue.SlotPush
 import FictionetLayerIp
 

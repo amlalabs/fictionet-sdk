@@ -91,7 +91,7 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
         fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms⟩, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
-      IpOwedPoint.GoesOn.refl, history, items']
+      history, items']
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpRanSeen] at here
   · intro _ here; rw [read] at here; cases here

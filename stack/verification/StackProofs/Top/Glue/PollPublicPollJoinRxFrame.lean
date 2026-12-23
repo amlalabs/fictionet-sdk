@@ -157,7 +157,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
         rcases at_.lower.lower with staged | aligned
         · exact ⟨_, .inr ⟨_, staged.link, staged.targetTime, rfl⟩, m.base.linkClock.at_target staged.link, staged.ip⟩
         · exact ⟨_, .inl rfl, aligned.link, aligned.ip⟩
-      obtain ⟨_, told, ipNext⟩ := (spec m).unblocked ⟨ipRel, m.owed, .refl _, at_.lower.owed⟩
+      obtain ⟨_, told, ipNext⟩ := (spec m).unblocked ipRel
       obtain rfl := Library.ok_inj (told.symm.trans over.ip)
       obtain ⟨_, heard, pair⟩ := (publicTransports_lawful (m := m) (T := before.ifaceState.stack.last_now)
         (public_udp_lawful_since p)).unblocked (at_.transports synced initControl)

@@ -62,7 +62,7 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
   udp : m.udp.log = []
   accepted : m.accepted = []
   ended : m.ended = []
-  /-- IP as the constructor made it, which made no control message yet. -/
+  /-- IP as the constructor made it. -/
   owed : m.owed = .start state.ifaceState.stack.ip
 
 end StackGlue.Poll

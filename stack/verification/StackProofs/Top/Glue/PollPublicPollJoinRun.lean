@@ -72,7 +72,7 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
           staged.ip⟩
       · exact ⟨_, .inl rfl, fun _ => rfl, aligned.link, aligned.ip⟩
   refine ⟨link, from_, native, [], [], ⟨[], ⟨[], [], ⟨[], by simpa using rel⟩,
-    ⟨⟨[], by simpa [IpOwedSent, PublicIpRel] using ⟨ip, m.owed, .refl _, at_.lower.owed⟩⟩, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
+    ⟨⟨[], by simpa [IpOwedSent, PublicIpRel] using (show IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart (publicView state control).lower.upper m.ipLog m.ipEvents from ip)⟩, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩, rfl⟩, ⟨[], [], ⟨[], ?_⟩, ?_, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩
   · have live := at_.tcp
@@ -155,7 +155,7 @@ theorem publicStepSeen_over : framesOverLimit Shown = framesOverLimit shown := b
 
 theorem publicStepSeen_follows (dev : ∀ o ∈ shown, o.ofDevice) {m : PublicModel p} {next : PublicSourceHistory}
     {accepted : List PublicUdpOrdinalEntry}
-    {owed : IpOwedPoint p.R p.MB} (goesOn : m.owed.GoesOn owed)
+    {owed : IpOwedPoint p.R p.MB}
     (nextRun : next.ordinary = m.udp.ordinary ++ ordinary) (nextLog : next.log = m.udp.log ++ log) :
     m.Follows Shown { m with
       linkLog := m.linkLog ++ linkLog, linkEvents := m.linkEvents ++ link, ipLog := m.ipLog ++ ipLog
@@ -163,7 +163,6 @@ theorem publicStepSeen_follows (dev : ∀ o ∈ shown, o.ofDevice) {m : PublicMo
       accepted, ended := m.ended ++ ends, owed } := by
   constructor
   · rfl
-  case owed => exact goesOn
   all_goals try first | rw [nextRun] | rw [nextLog]
   all_goals
     congr 1; symm; read_shown
@@ -192,7 +191,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       (∃ more, next.ipEvents = m.ipEvents ++ more ∧ clock after.ifaceState.stack.ip more) ∧
       ColdWildcardIngressLower next.base.link next.base.ipCfg [] [] [] publicInitialSix next.base.ipStart
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents := by
-  obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel⟩, ⟨⟨ipLog, ⟨ipRel, owed, goesOn, owedAt⟩, sent⟩, passedIp⟩, inner, _, cameLink,
+  obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel⟩, ⟨⟨ipLog, ipRel, sent⟩, passedIp⟩, inner, _, cameLink,
     downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨tcp, udp, ⟨tcpLog, tcpRel⟩, udpSince, merged⟩, outer, _, cameNet, downNet,
     _⟩ := reached
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,
@@ -217,8 +216,8 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
   refine ⟨{ m with
       linkLog := m.linkLog ++ linkLog, linkEvents := m.linkEvents ++ link, ipLog := m.ipLog ++ ipLog
       ipEvents := m.ipEvents ++ ip, tcpLog := m.tcpLog ++ tcpLog, tcpEvents := m.tcpEvents ++ tcp, udp := next
-      accepted, ended := m.ended ++ ends, owed },
-    publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends, publicStepSeen_follows dev goesOn nextRun nextLog,
+      accepted, ended := m.ended ++ ends, owed := ⟨after.ifaceState.stack.ip⟩ },
+    publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends, publicStepSeen_follows dev nextRun nextLog,
     ?_, ?_, ?_, ?_, ?_, frame.limit, ?_, frame.synced, ?_⟩
   · rw [publicStepSeen_device]; exact native
   · rw [publicStepSeen_links dev, publicStepSeen_deviceLink, linkFrames, frames]
@@ -234,7 +233,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock
     constructor
     · exact ⟨.inr ⟨linkRel, ipRel, ipNow⟩, frame.ready, frame.sources, frame.anyIpCopied, frame.medium.trans at_.lower.medium,
-        frame.marked, frame.deviceMtu.trans at_.lower.deviceMtu, frame.maxTime, frame.timeRead, frame.installed, owedAt⟩
+        frame.marked, frame.deviceMtu.trans at_.lower.deviceMtu, frame.maxTime, frame.timeRead, frame.installed, ⟨rfl⟩⟩
     · unfold PublicTcpReached; rw [synced]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩

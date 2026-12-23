@@ -163,7 +163,6 @@ private theorem public_bind_model_step {mem : memory.Memory UM U P Rows Addr}
     rw [fields]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-
 private theorem bind_row_checks_true {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (RowsOf mem))
     {c : Cfg} {before after : UdpState}
     (reads : UdpEffect.ReadsAs mem.AddressListInst before.addresses c.addrs)
@@ -392,7 +391,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     ⟨{ reached.lower with }, reached.tcp, udp, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
-      IpOwedPoint.GoesOn.refl, runEq, logEq]
+      runEq, logEq]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpRanSeen] at here
   · intro _ here; rw [read] at here; cases here

@@ -67,31 +67,6 @@ theorem native_lower_full_of_plan
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
 
-/-- A denied or short device loan does not consume the prepared IP front.
-The returned queue still includes the physical changes that happened in that
-same native preparation, including any settlement or expiry-time births. -/
-theorem native_owed_prepare_full
-    {driver : device.Device D} {now : time.Instant} {dev dev' : D}
-    {before staged after : Stack R MB} {plan : tx.IpOnlyPlan}
-    {frames : List StackBoundary.Frame}
-    (prepare : tx.Stack.prepare_lower before = ok (some (.Ip plan), staged))
-    (ran : iface.egress.InterfaceOf.lower_step driver before now dev = ok (.Full, after, dev'))
-    (owed : Owes (ipMem R MB) before.ip.host.icmp frames)
-    (fits4 : before.ip.host.v4_len.val ≤ 4) (fits6 : before.ip.host.v6_len.val ≤ 4) :
-    after = staged ∧ NativeLowerLoanUnavailable driver now dev plan.frame_len dev' ∧
-      ∃ (hd : layer.Header (fictionet_interface_packets.Frame U32)),
-        icmp.Icmp.front (ipMem R MB) after.ip.host.icmp = ok (some hd) ∧
-        plan.request = hd.requested ∧
-        NativeOwedPrepareQueue before.ip after.ip before.last_now (some hd) frames := by
-  obtain ⟨same, denied⟩ := native_lower_full_of_plan prepare rfl ran
-  subst after
-  obtain ⟨_, prepared, entryIp, entryClock, _, _⟩ :=
-    native_prepare_lower_owed_plan_with_entry prepare
-  obtain ⟨hd, _, ipPrepared, front, _, request, _, _⟩ := prepared.headers
-  rw [entryIp, entryClock] at ipPrepared
-  exact ⟨rfl, denied, hd, front, request, native_owed_prepare_queue ipPrepared owed fits4 fits6⟩
-
 #print axioms native_lower_full_of_plan
-#print axioms native_owed_prepare_full
 
 end StackGlue.Poll

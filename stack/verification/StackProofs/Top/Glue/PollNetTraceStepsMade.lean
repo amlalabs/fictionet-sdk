@@ -6,8 +6,8 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEgressPlain
 
 /-! # What the steps of a list did to the model
 
-The steps of a public call that can call IP stand in one list. Along it the book of the owed
-messages goes on, each unit a transport gave to IP is the one a listed `wrap` was given, and each
+The steps of a public call that can call IP stand in one list. Along it the calls of IP ran,
+each unit a transport gave to IP is the one a listed `wrap` was given, and each
 datagram that was sent has its step. The model goes along the same list, with one row for each step:
 a step of UDP has the models of its own native states, before it and after it. -/
 
@@ -110,7 +110,7 @@ structure PublicEndsMade (p : PublicProfile) (rows : List (PublicStepRow p)) (m 
     ∀ {index row turn calls}, rows[index]? = some row → row.step = ⟨.udp turn, calls⟩ → ∀ unit ∈ ipCallsUnits calls,
       ∃ k id, PublicSentSince m next k id unit.2 ∧ place k = index
 
-/-- What the steps did, one row for each: the book, the models between them, the units and the ends. -/
+/-- What the steps did, one row for each: the calls of IP, the models between them, the units and the ends. -/
 structure PublicStepsMade (p : PublicProfile) (rows : List (PublicStepRow p)) (m : PublicModel p)
     (seen : List (PublicObservation p)) (next : PublicModel p) : Prop where
   ran : IpStepsRan (rows.map (·.step)) m.owed next.owed
@@ -215,7 +215,7 @@ theorem PublicStepsMade.trans (first : PublicStepsMade p a m seen mid) (then_ : 
     PublicStepsMade p (a ++ b) m (seen ++ more) next :=
   ⟨by rw [List.map_append]; exact first.ran.trans then_.ran, first.models.trans then_.models, first.ends.trans then_.ends⟩
 
-/-- A call without a step. It gives IP no unit and ends no datagram, and does not touch the book. -/
+/-- A call without a step. It gives IP no unit and ends no datagram, and leaves IP as it was. -/
 theorem PublicStepsMade.none (follows : m.Follows seen next) (owed : next.owed = m.owed)
     (units : next.transportUnits = m.transportUnits) (ended : next.ended = m.ended)
     (accepted : m.accepted.map (·.accepted) <+: next.accepted.map (·.accepted)) : PublicStepsMade p [] m seen next :=
@@ -224,12 +224,11 @@ theorem PublicStepsMade.none (follows : m.Follows seen next) (owed : next.owed =
 
 /-- A public call that is one call of IP, which gives it no unit. -/
 theorem PublicStepsMade.own {call : IpCallAt p.R p.MB} (follows : m.Follows seen next)
-    (calls : IpOwedCalls [call] m.owed.ip m.owed.book next.owed.ip next.owed.book)
-    (sends : ∀ room written, call.op ≠ .emit room written) (given : ipCallUnit call = Option.none)
+    (calls : IpCallsRan [call] m.owed.ip next.owed.ip) (given : ipCallUnit call = Option.none)
     (units : next.transportUnits = m.transportUnits) (ended : next.ended = m.ended)
     (accepted : m.accepted.map (·.accepted) <+: next.accepted.map (·.accepted)) :
     PublicStepsMade p [⟨⟨.own, [call]⟩, m, m⟩] m seen next :=
-  ⟨.own calls sends, .plain (steps := [⟨.own, [call]⟩]) follows (by simp), .none (by
+  ⟨.own calls, .plain (steps := [⟨.own, [call]⟩]) follows (by simp), .none (by
     have quiet : ipCallsUnits (ipCallsOf [(⟨.own, [call]⟩ : IpStepMade p.R p.MB p.UdpTurn)]) = [] := by
       rw [ipCallsOf_one]
       exact ipCallsUnits_none fun one here => by rw [List.mem_singleton.mp here]; exact given

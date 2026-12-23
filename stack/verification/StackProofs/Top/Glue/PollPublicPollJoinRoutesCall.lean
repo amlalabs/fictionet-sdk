@@ -33,12 +33,12 @@ theorem PublicReached.configure_steps {before : p.State} {model : PublicModel p}
     (made : call.IpSteps [⟨.own, [stackCall (.configure addressing.v4 addressing.n4 addressing.v6 addressing.n6
       addressing.routing answer) before.ifaceState.stack next.stack]⟩]) :
     ∃ target seen, call.Valid p model target seen ∧ PublicReached p (before.withIface next) target := by
-  obtain ⟨target, link, ip, _, calls, after⟩ := reached.configured (native_interface_configure_of_run ran)
+  obtain ⟨target, link, ip, owed, calls, after⟩ := reached.configured (native_interface_configure_of_run ran)
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
-  have follows := model.configured_follows (if answer then addressing else model.applied) target link ip ⟨_, calls⟩
+  have follows := model.configured_follows (if answer then addressing else model.applied) target link ip (owed := owed)
   exact ⟨_, configurationSeen link ip, {
     follows := follows, device := by rw [device]; exact device_, frames := frames
-    ipSteps := ⟨[⟨⟨.own, [_]⟩, model, model⟩], made, .own follows calls (by exact nofun) rfl rfl rfl List.prefix_rfl⟩
+    ipSteps := ⟨[⟨⟨.own, [_]⟩, model, model⟩], made, .own follows calls rfl rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here }, after⟩

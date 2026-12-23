@@ -242,8 +242,8 @@ rests only on Lean's standard axioms.
 [`public_net_trace_correspondence`](stack/verification/StackProofs/Top/Glue/PollNetTrace.lean)
 starts from the actual constructor state and follows any finite sequence
 of returned calls to the translated public interface, including the poll
-methods. It accounts for the final model state, ordered device frames,
-accepted UDP datagrams and owed control output. The release checks also
+methods. It accounts for the final model state, ordered device frames
+and accepted UDP datagrams. The release checks also
 cover owned and borrowed loopback exchanges and the TCP close, read,
 settlement and reuse traces.
 

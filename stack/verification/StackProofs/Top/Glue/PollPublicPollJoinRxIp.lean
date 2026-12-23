@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSince
-import StackProofs.Top.Glue.PollPublicPollJoinOwed
 
 /-! # IP from the state where a native step began
 
@@ -160,24 +159,9 @@ theorem IpBoundaryWitness.since (w : IpBoundaryWitness R MB Rel) :
 
 end Since
 
-/-- The same for IP at a model. None of these calls writes the host, so the owed messages stay. -/
-theorem publicIpBoundary {p : PublicProfile} (m : PublicModel p) : IpBoundaryWitness p.R p.MB (PublicIpRel m) where
-  deferredFor retry deferred rel := by
-    obtain ⟨v, e, r'⟩ := ipNativeUnifiedBoundaryWitness.deferredFor retry deferred rel.1
-    exact ⟨v, e, r', rel.2.sameHost (.deferredFor ((ip_deferred_for_after_deferred deferred retry).trans e))
-      (ip_deferred_for_host deferred e)⟩
-  lowerProgress {u l h} rel := by
-    obtain ⟨v, e, r'⟩ := ipNativeUnifiedBoundaryWitness.lowerProgress rel.1
-    refine ⟨v, e, r', rel.2.sameHost (.lowerProgress (now := 0#u64) e) ?_⟩
-    rcases IpEffect.ip_lower_progress_effect (ipMem p.R p.MB) u with same | clear
-    · rw [← Library.ok_inj (same.symm.trans e)]
-    · rw [← Library.ok_inj (clear.symm.trans e)]
-  takeFailedV6 {u l h} rel := by
-    obtain ⟨o, u', e, r'⟩ := ipNativeUnifiedBoundaryWitness.takeFailedV6 rel.1
-    refine ⟨o, u', e, r', rel.2.sameHost (.takeFailed6 (now := 0#u64) e) ?_⟩
-    rw [← (Library.ok_pair_inj ((IpEffect.ip_take_failed_v6_effect (ipMem p.R p.MB) u).symm.trans e)).2]
-  recordFailed t rel := ⟨ipNativeUnifiedBoundaryWitness.recordFailed t rel.1, rel.2⟩
-  recordWaiting t rel := ⟨ipNativeUnifiedBoundaryWitness.recordWaiting t rel.1, rel.2⟩
+/-- The same for IP at a model. -/
+theorem publicIpBoundary {p : PublicProfile} (m : PublicModel p) : IpBoundaryWitness p.R p.MB (PublicIpRel m) :=
+  ipNativeUnifiedBoundaryWitness
 
 #print axioms IpAdmittedClockSpec.lawful_since
 #print axioms IpAdmittedClockSpec.answers_since

@@ -35,17 +35,10 @@ within the limit; a longer one never reaches its decoder. -/
 abbrev unlimitedStack {R MB : Usize} (s : Stack R MB) : Stack R MB :=
   { s with link := { s.link with receive_limit := core.num.Usize.MAX } }
 
-/-- The book of the control messages at `point` is that of IP at `ip`, and the messages it sent
-are those IP's whole log sends, in order: the same clock, octets, TOS and next hop. -/
+/-- The IP layer at `point` is `ip`. -/
 structure PublicOwedAt (ip : StackDriven.IpState p.R p.MB) (l : List IpNativeRoutedEv) (point : IpOwedPoint p.R p.MB) :
     Prop where
   layer : point.ip = ip
-  here : point.book.At ip.host
-  sent : point.book.sent = ipOwedOutputs l
-
-/-- The same for some point that the model's goes on to by native calls of IP, in order. -/
-def PublicOwedOutputs (m : PublicModel p) (ip : StackDriven.IpState p.R p.MB) (l : List IpNativeRoutedEv) : Prop :=
-  ∃ next, m.owed.GoesOn next ∧ PublicOwedAt ip l next
 
 /-- Link and IP at their histories, with what a call reads of the stack's clock. -/
 structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel p) : Prop where

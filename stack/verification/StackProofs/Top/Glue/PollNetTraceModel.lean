@@ -78,7 +78,7 @@ structure PublicModel (p : PublicProfile) where
   accepted : List PublicUdpOrdinalEntry
   /-- The accepted datagrams that ended, in the order they did. -/
   ended : List (Nat × UdpOutcome)
-  /-- IP, and the book of the control messages it made, each with its number. -/
+  /-- IP. -/
   owed : IpOwedPoint p.R p.MB
 
 /-- One thing a call did. The `...Step` cases are the moves of the RFC model, and the
@@ -160,7 +160,6 @@ structure PublicModel.Follows {p : PublicProfile} (before : PublicModel p) (seen
   udpRun : after.udp.ordinary = before.udp.ordinary ++ udpSteps seen
   udpLog : after.udp.log = before.udp.log ++ udps seen
   ended : after.ended = before.ended ++ udpEnds seen
-  owed : before.owed.GoesOn after.owed
 
 theorem PublicModel.Follows.refl {p : PublicProfile} (m : PublicModel p) : m.Follows [] m := by
   constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
@@ -180,6 +179,5 @@ theorem PublicModel.Follows.trans {p : PublicProfile} {a b c : PublicModel p}
   udpRun := by rw [bc.udpRun, ab.udpRun]; simp
   udpLog := by rw [bc.udpLog, ab.udpLog]; simp
   ended := by rw [bc.ended, ab.ended]; simp
-  owed := ab.owed.trans bc.owed
 
 end StackGlue.Poll

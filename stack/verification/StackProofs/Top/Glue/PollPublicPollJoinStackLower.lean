@@ -71,7 +71,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
     rcases at_.lower.lower with staged | aligned
     · exact coldWildcardStaged_lower_step_device_transmit staged ready free
     · exact coldWildcardMany_lower_step_device_transmit aligned ready free
-  obtain ⟨ie', ⟨ip, point, goesOn, owed⟩, outputs⟩ := crossed.ip_went spec ⟨at_.lower.lower.ip, m.owed, .refl _, at_.lower.owed⟩
+  obtain ⟨ie', ip, outputs⟩ := crossed.ip_went spec at_.lower.lower.ip
     (at_.lower.lower.elim (·.clock) (·.clock))
   have written := returned.stack
   have clock : stack.last_now = before.ifaceState.stack.last_now := by
@@ -88,7 +88,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
     have length := congrArg List.length (trace.linkFrames.symm.trans frames)
     rw [List.length_map] at length
     exact Bool.noConfusion (List.filterMap_length_eq_length.mp length _ here)
-  exact .lower_wrote (applied := m.applied) (target := m.linkTarget) goesOn at_
+  exact .lower_wrote (applied := m.applied) (target := m.linkTarget) (owed := ⟨stack.ip⟩) at_
     { at_.lower with
       lower := .inr ⟨returned.lower.link, ip, returned.lower.clock⟩
       ready := ⟨returned.ready.linkDue, returned.ready.linkClock, returned.ready.ipClock⟩
@@ -100,7 +100,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       maxTime := by rw [clock]; exact at_.lower.maxTime
       timeRead := by rw [clock]; exact at_.lower.timeRead
       installed := at_.lower.installed.of_same (lower_step_keeps_installed_routes run)
-      owed }
+      owed := ⟨rfl⟩ }
     crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit
     ⟨fun sent read => by
       change ipOwedOutputs (m.ipLog ++ ie') = _
