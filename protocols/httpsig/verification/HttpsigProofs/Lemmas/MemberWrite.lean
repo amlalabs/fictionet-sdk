@@ -3,7 +3,6 @@ module
 public import HttpsigProofs.Lemmas.ChainWrite
 public import HttpsigProofs.Lemmas.InnerList
 import all FictionetProtoHttpsig.Groups.sf_serialize_emit_inner_loop
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_member
 
 @[expose] public section
 
@@ -63,8 +62,7 @@ private theorem inner_loop_step (input : Slice U8) (nodes : Slice sf.Node)
   have emitMember : sf.serialize.emit_member input nodes writer out node =
       emitThen (sf.serialize.emit_bare input writer out bare)
         (fun next after => sf.serialize.emit_params input nodes next after node.params) := by
-    rw [sf.serialize.emit_member, kind]
-    rfl
+    rw [emit_member_eq, kind]
   rw [emitMember, emit_then_assoc]
   have read := serialize_node_at nodes index node found
   have liveIndex : index.val ≠ sf.NONE.val := fun eq => live (UScalar.eq_imp _ _ eq)
@@ -140,8 +138,7 @@ theorem emit_member_refines (input : Slice U8) (used : Usize) (nodes : Slice sf.
     have run : sf.serialize.emit_member input nodes writer out node =
         emitThen (sf.serialize.emit_inner input nodes writer out node.children)
           (fun next after => sf.serialize.emit_params input nodes next after node.params) := by
-      rw [sf.serialize.emit_member, kind]
-      rfl
+      rw [emit_member_eq, kind]
     rw [run, ← wireEq]
     rw [← wireEq] at room
     apply emits_append writer out body paramWire _ _ room
@@ -153,5 +150,58 @@ theorem emit_member_refines (input : Slice U8) (used : Usize) (nodes : Slice sf.
       rw [paramStart]
       exact emit_parameters_refines input next after used nodes _ _ params parameters paramWire
         paramModel encodedParams enough
+
+theorem emit_inner_eq (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (index : Usize) :
+    sf.serialize.emit_inner input nodes w o index =
+      emitThen (w.push o 40#u8) (fun w o =>
+        sf.serialize.emit_inner_loop input nodes w o index (Slice.len nodes)) := by
+  rw [sf.serialize.emit_inner]; rfl
+
+theorem emit_inner_loop_none (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (left : Usize) :
+    sf.serialize.emit_inner_loop input nodes w o sf.NONE left = w.push o 41#u8 := by
+  rw [sf.serialize.emit_inner_loop]; simp
+
+theorem emit_inner_loop_zero (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (index : Usize) (live : index ≠ sf.NONE) :
+    sf.serialize.emit_inner_loop input nodes w o index 0#usize = .ok (.Err .Syntax, w, o) := by
+  have ne : index.val ≠ sf.NONE.val := fun eq => live (UScalar.eq_imp _ _ eq)
+  rw [sf.serialize.emit_inner_loop]; simp [ne]
+
+theorem emit_inner_loop_step (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (index left rest : Usize)
+    (live : index ≠ sf.NONE) (nz : left ≠ 0#usize) (dec : left - 1#usize = Result.ok rest) :
+    sf.serialize.emit_inner_loop input nodes w o index left = (do
+      let found ← sf.serialize.node_at nodes index
+      let branch ← core.result.Result.Insts.CoreOpsTry.branch found
+      match branch with
+      | .Continue node =>
+        match node.value with
+        | .Item bare =>
+          emitThen (sf.serialize.emit_bare input w o bare) (fun w o =>
+            emitThen (sf.serialize.emit_params input nodes w o node.params) (fun w o =>
+              if node.next = sf.NONE then sf.serialize.emit_inner_loop input nodes w o node.next rest
+              else emitThen (w.push o 32#u8) (fun w o =>
+                sf.serialize.emit_inner_loop input nodes w o node.next rest)))
+        | _ => .ok (.Err .Syntax, w, o)
+      | .Break residual =>
+        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame sf.Error) residual
+        .ok (error, w, o)) := by
+  have test : (index != sf.NONE) = true := by simpa using live
+  rw [sf.serialize.emit_inner_loop]
+  simp only [test, ↓reduceIte, nz, dec, bind_ok]
+  congr 1; funext found; congr 1; funext branch
+  cases branch with
+  | Break => rfl
+  | Continue node =>
+    dsimp only
+    rcases node with ⟨value, key, children, params, next⟩
+    dsimp only
+    cases value with
+    | Item bare =>
+      by_cases last : next = sf.NONE <;> simp [last, emitThen] <;> rfl
+    | _ => rfl
 
 end HttpsigInterface

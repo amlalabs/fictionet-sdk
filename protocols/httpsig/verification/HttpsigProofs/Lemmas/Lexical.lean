@@ -4,6 +4,7 @@ public import HttpsigProofs.Lemmas.Interface
 public import StructuredFields
 public import FictionetProtoHttpsig.Groups.sf_Reader_key_loop
 public import FictionetProtoHttpsig.Groups.sf_Reader_token_loop
+public import FictionetProtoHttpsig.Groups.sf_printable
 public import FictionetProtoHttpsig.Groups.sf_Reader_bare
 import all FictionetProtoHttpsig.Groups.sf_Reader_bare
 import all FictionetProtoHttpsig.Groups.sf_Reader_key_loop
@@ -15,6 +16,7 @@ import all FictionetProtoHttpsig.Groups.sf_digit
 import all FictionetProtoHttpsig.Groups.sf_key_char
 import all FictionetProtoHttpsig.Groups.sf_key_start
 import all FictionetProtoHttpsig.Groups.sf_lower
+import all FictionetProtoHttpsig.Groups.sf_printable
 import all FictionetProtoHttpsig.Groups.sf_token_char
 import all FictionetProtoHttpsig.Groups.sf_token_start
 
@@ -101,6 +103,33 @@ theorem byte_at (input : Slice U8) (pos : Usize) :
 theorem byte_from_drop (input : Slice U8) (pos : Usize) :
     sf.byte input pos = .ok ((input.val.drop pos.val).head?.getD 0#u8) := by
   rw [byte_at, List.head?_eq_getElem?, List.getElem?_drop, Nat.add_zero]
+
+theorem peek_eq (reader : sf.Reader) (input : Slice U8) :
+    sf.Reader.peek reader input = sf.byte input reader.at := by rfl
+
+theorem peek_at (reader : sf.Reader) (input : Slice U8) :
+    sf.Reader.peek reader input = .ok (input.val[reader.at.val]?.getD 0#u8) :=
+  byte_at input reader.at
+
+theorem peek_from_drop (reader : sf.Reader) (input : Slice U8) :
+    sf.Reader.peek reader input = .ok ((input.val.drop reader.at.val).head?.getD 0#u8) :=
+  byte_from_drop input reader.at
+
+theorem lower_eq (c : U8) : sf.lower c = .ok ((c >= 97#u8) && (c <= 122#u8)) := by rfl
+
+theorem digit_eq (c : U8) : sf.digit c = .ok ((c >= 48#u8) && (c <= 57#u8)) := by rfl
+
+theorem printable_eq (c : U8) : sf.printable c = .ok ((c >= 32#u8) && (c <= 126#u8)) := by rfl
+
+theorem printable_visible (c : U8) :
+    sf.printable c = .ok (StructuredFields.visible (charOf c)) := by
+  let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
+  have checked : ∀ i : Fin 256,
+      ((octet i >= 32#u8) && (octet i <= 126#u8)) = StructuredFields.visible (charOf (octet i)) := by
+    decide +kernel
+  let i : Fin 256 := ⟨c.val, by scalar_tac⟩
+  have eq : octet i = c := by apply UScalar.eq_imp; simp [octet, i]
+  rw [printable_eq, ← eq, checked i]
 
 /-- One charge per loop guard, including the stopping guard at a delimiter
     or at end of input. Each continuing guard consumes exactly one octet. -/
@@ -215,6 +244,85 @@ theorem token_dispatch (input : Slice U8) (reader : sf.Reader) (c : U8)
   simp only [sf.Reader.bare, peek, bind_ok]
   unfold TokenBranch at branch
   split <;> first | rfl | exact (branch (by decide)).elim
+
+theorem bare_dispatch_number (input : Slice U8) (reader : sf.Reader) (c : U8)
+    (peek : sf.Reader.peek reader input = .ok c)
+    (hc : charOf c = '-' ∨ StructuredFields.digits (charOf c) = true) :
+    sf.Reader.bare reader input = sf.Reader.number reader input := by
+  have hmem : c = 45#u8 ∨ c = 48#u8 ∨ c = 49#u8 ∨ c = 50#u8 ∨ c = 51#u8 ∨
+      c = 52#u8 ∨ c = 53#u8 ∨ c = 54#u8 ∨ c = 55#u8 ∨ c = 56#u8 ∨ c = 57#u8 := by
+    let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
+    have checked : ∀ i : Fin 256,
+        (charOf (octet i) = '-' ∨ StructuredFields.digits (charOf (octet i)) = true) →
+        octet i = 45#u8 ∨ octet i = 48#u8 ∨ octet i = 49#u8 ∨ octet i = 50#u8 ∨ octet i = 51#u8 ∨
+        octet i = 52#u8 ∨ octet i = 53#u8 ∨ octet i = 54#u8 ∨ octet i = 55#u8 ∨ octet i = 56#u8 ∨
+        octet i = 57#u8 := by decide +kernel
+    let i : Fin 256 := ⟨c.val, by scalar_tac⟩
+    have eq : octet i = c := by apply UScalar.eq_imp; simp [octet, i]
+    rw [← eq] at hc ⊢; exact checked i hc
+  simp only [sf.Reader.bare, peek, bind_ok]
+  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+theorem bare_dispatch_string (input : Slice U8) (reader : sf.Reader)
+    (peek : sf.Reader.peek reader input = .ok 34#u8) :
+    sf.Reader.bare reader input = (do
+      let (r, next) ← sf.payload.Reader.string reader input
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | .Continue span => Result.ok (.Ok (.String span), next)
+      | .Break residual =>
+        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          sf.Bare (core.convert.FromSame sf.Error) residual
+        .ok (error, next)) := by
+  simp only [sf.Reader.bare, peek, bind_ok]; rfl
+
+theorem bare_dispatch_bytes (input : Slice U8) (reader : sf.Reader)
+    (peek : sf.Reader.peek reader input = .ok 58#u8) :
+    sf.Reader.bare reader input = (do
+      let (r, next) ← sf.payload.Reader.bytes reader input
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | .Continue span => Result.ok (.Ok (.Bytes span), next)
+      | .Break residual =>
+        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          sf.Bare (core.convert.FromSame sf.Error) residual
+        .ok (error, next)) := by
+  simp only [sf.Reader.bare, peek, bind_ok]; rfl
+
+theorem bare_dispatch_boolean (input : Slice U8) (reader : sf.Reader)
+    (peek : sf.Reader.peek reader input = .ok 63#u8) :
+    sf.Reader.bare reader input = sf.Reader.boolean reader input := by
+  simp only [sf.Reader.bare, peek, bind_ok]; rfl
+
+theorem bare_dispatch_date (input : Slice U8) (reader : sf.Reader)
+    (peek : sf.Reader.peek reader input = .ok 64#u8) :
+    sf.Reader.bare reader input = sf.Reader.date reader input := by
+  simp only [sf.Reader.bare, peek, bind_ok]; rfl
+
+theorem bare_dispatch_display (input : Slice U8) (reader : sf.Reader)
+    (peek : sf.Reader.peek reader input = .ok 37#u8) :
+    sf.Reader.bare reader input = (do
+      let (r, next) ← sf.payload.Reader.display reader input
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | .Continue span => Result.ok (.Ok (.Display span), next)
+      | .Break residual =>
+        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          sf.Bare (core.convert.FromSame sf.Error) residual
+        .ok (error, next)) := by
+  simp only [sf.Reader.bare, peek, bind_ok]; rfl
+
+theorem bare_byte_cases (c : U8) :
+    c = 34#u8 ∨ c = 37#u8 ∨ c = 58#u8 ∨ c = 63#u8 ∨ c = 64#u8 ∨
+    (charOf c = '-' ∨ StructuredFields.digits (charOf c) = true) ∨ TokenBranch c := by
+  let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
+  have checked : ∀ i : Fin 256,
+      octet i = 34#u8 ∨ octet i = 37#u8 ∨ octet i = 58#u8 ∨ octet i = 63#u8 ∨ octet i = 64#u8 ∨
+      (charOf (octet i) = '-' ∨ StructuredFields.digits (charOf (octet i)) = true) ∨
+      TokenBranch (octet i) := by decide +kernel
+  let i : Fin 256 := ⟨c.val, by scalar_tac⟩
+  have eq : octet i = c := by apply UScalar.eq_imp; simp [octet, i]
+  rw [← eq]; exact checked i
 
 theorem bare_branches (c : U8) :
     TokenBranch c ∨ (charOf c = '-' ∨ StructuredFields.digits (charOf c) = true) ∨

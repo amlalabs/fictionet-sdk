@@ -5,7 +5,6 @@ public import HttpsigProofs.Lemmas.QueryParameter
 import all HttpsigProofs.Lemmas.QueryParameter
 import all SignatureBase.QueryUtf8
 import all SignatureBase
-import all FictionetProtoHttpsig.Groups.signature_value_write_request
 
 @[expose] public section
 
@@ -103,12 +102,11 @@ theorem request_query_parameter_selection_refines (input : Slice U8) (component 
       work.val.length = scratch.bytes.val.length := by
   obtain ⟨result, work, after, run, selected, workSize⟩ :=
     query_write_param_refines query argument scratch.bytes out scratchRoom outRoom
-  obtain ⟨_, branch, rfl⟩ := returns
-    (core.result.Result.Insts.CoreOpsTry.branch_Ok.spec (E := sf.Error) query)
   refine ⟨result, work, after, ?_, selected, workSize⟩
   rw [component_writes_from_request input component context request target identifier argument
     readId readArgument scratch out]
-  simp [signature.value.write_request, classified, readQuery, branch, run]
+  exact write_request_query_param identifier argument query component.flags request context scratch out
+    work after result classified readQuery run
 
 /-- A uniquely selected query parameter writes the canonical value and
     preserves both scratch capacities for later components. -/

@@ -3,7 +3,6 @@ module
 public import HttpsigProofs.Lemmas.SignatureWrite
 public import HttpsigProofs.Lemmas.MemberWrite
 import all HttpsigProofs.Lemmas.ParameterWrite
-import all FictionetProtoHttpsig.Groups.sf_serialize_write_node
 
 @[expose] public section
 
@@ -36,10 +35,10 @@ theorem signature_node_serializes_member (input : Slice U8) (nodes : Slice sf.No
     cases member with
     | item item =>
       obtain ⟨bare, _, _, kind, _, _, _⟩ := model
-      simp [sf.serialize.write_node, nodeRead, try_ok, kind, run]
+      exact write_node_ok_member input nodes index out after node stop nodeRead (.inl ⟨bare, kind⟩) run
     | inner items params =>
       obtain ⟨_, _, _, kind, _⟩ := model
-      simp [sf.serialize.write_node, nodeRead, try_ok, kind, run]
+      exact write_node_ok_member input nodes index out after node stop nodeRead (.inr kind) run
   exact ⟨stop.at, after, write, by simpa using cursor, layout⟩
 
 private def lineChars (line : List U8 × List U8) : List Char :=

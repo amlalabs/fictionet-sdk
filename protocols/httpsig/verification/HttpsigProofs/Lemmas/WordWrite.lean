@@ -5,10 +5,8 @@ public import StructuredFields.ParsedValues
 public import FictionetProtoHttpsig.Groups.sf_key_start
 public import FictionetProtoHttpsig.Groups.sf_key_char
 public import FictionetProtoHttpsig.Groups.sf_serialize_emit_key_loop
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
 import all FictionetProtoHttpsig.Groups.sf_serialize_emit_key_loop
 import all FictionetProtoHttpsig.Groups.sf_serialize_emit_token_loop
-import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 
@@ -195,7 +193,8 @@ theorem token_roundTrip (input out : Slice U8) (span : sf.Span) (value : List Ch
   simp only [List.length_map, List.length_drop, List.length_nil] at consumed
   refine ⟨stop.at, encoded, wire, bare, next, ?_, written.trans size, sameSize, prefixWritten, chars,
     read, by omega, arena, semantic⟩
-  simp [sf.serialize.write_bare, sf.serialize.emit_bare, readSpan, branch_ok, emit, copy]
+  exact write_bare_ok input (.Token span) out encoded stop
+    (by rw [emit_bare_token_ok input ⟨0#usize⟩ out span wire readSpan, emit]; exact copy)
 
 /-- A Token returned by the translated Bare Item parser has a serializable
     RFC value and an exact source span. -/

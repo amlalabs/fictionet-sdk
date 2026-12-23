@@ -2,19 +2,12 @@ module
 
 public import HttpsigProofs.Lemmas.RoundTrip
 import all HttpsigProofs.Lemmas.MemberWrite
-import all FictionetProtoHttpsig.Groups.sf_serialize_node_at
 import FictionetProtoHttpsig.Groups.sf_serialize_emit_collection_loop
 import FictionetProtoHttpsig.Groups.sf_serialize_emit_dict_member
 import FictionetProtoHttpsig.Groups.sf_serialize_emit_inner_loop
 import FictionetProtoHttpsig.Groups.sf_serialize_emit_member
 import FictionetProtoHttpsig.Groups.sf_serialize_emit_params_loop
 import FictionetProtoHttpsig.Groups.sf_serialize_write_node
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_collection_loop
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_dict_member
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_inner_loop
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_member
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_params_loop
-import all FictionetProtoHttpsig.Groups.sf_serialize_write_node
 
 public section
 
@@ -271,32 +264,29 @@ private theorem parameter_work_erases (input : Slice U8) (nodes : Slice sf.Node)
     (w : sf.payload.Writer) (o : Slice U8) (index : Usize) :
     (parameterWork input nodes w o index).result = sf.serialize.emit_params input nodes w o index := by
   unfold parameterWork
-  rw [sf.serialize.emit_params]
+  rw [emit_params_eq]
   apply walkWork_erases (loop := sf.serialize.emit_params_loop input nodes)
   · intro w o left
-    rw [sf.serialize.emit_params_loop]
+    rw [emit_params_loop_none]
     simp [stopped, charge]
   · intro w o index live
-    have ne : index.val ≠ sf.NONE.val := fun eq => live (UScalar.eq_imp _ _ eq)
-    rw [sf.serialize.emit_params_loop]
-    simp [ne, halt]
+    rw [emit_params_loop_zero input nodes w o index live]
+    rfl
   · intro w o index left rest live nz dec
-    have test : (index != sf.NONE) = true := by simpa using live
-    rw [sf.serialize.emit_params_loop]
-    simp only [test, ↓reduceIte, nz, dec, bind_ok, withNode]
-    congr 1
-    funext found
-    congr 1
-    funext branch
+    rw [emit_params_loop_step input nodes w o index left rest live nz dec]
+    simp only [withNode]
+    congr 1; funext found; congr 1; funext branch
     cases branch with
     | Break => rfl
     | Continue node =>
-      cases eq : node.value <;> simp only [parameterStep, eq, halt, charge, thenWork, pushWork]
-      all_goals try (solve | simp [emitThen, branch_error, residual_error])
-      simp only [emit_then_assoc]
-      simp only [withKey_erases]
-      simp only [emitThen]
-      rfl
+      dsimp only
+      cases eq : node.value with
+      | Item bare =>
+        simp only [parameterStep, eq, charge, thenWork, pushWork, emit_then_assoc]
+        simp only [withKey_erases]
+        rfl
+      | _ =>
+        simp [parameterStep, eq, halt, charge, thenWork, emitThen, branch_error, residual_error]
   · simp
 
 private def beforeNext (run : WriterRun) (sep : sf.payload.Writer → Slice U8 → WriterRun)
@@ -361,26 +351,21 @@ private theorem inner_work_erases (input : Slice U8) (nodes : Slice sf.Node)
     (w : sf.payload.Writer) (o : Slice U8) (index : Usize) :
     (innerWork input nodes w o index).result = sf.serialize.emit_inner input nodes w o index := by
   unfold innerWork
-  rw [sf.serialize.emit_inner]
+  rw [emit_inner_eq]
   change emitThen (w.push o 40#u8) _ = emitThen (w.push o 40#u8) _
   congr 1
   funext w o
   apply walkWork_erases (loop := sf.serialize.emit_inner_loop input nodes)
   · intro w o left
-    rw [sf.serialize.emit_inner_loop]
-    simp [pushWork, charge]
+    rw [emit_inner_loop_none]
+    rfl
   · intro w o index live
-    have ne : index.val ≠ sf.NONE.val := fun eq => live (UScalar.eq_imp _ _ eq)
-    rw [sf.serialize.emit_inner_loop]
-    simp [ne, halt]
+    rw [emit_inner_loop_zero input nodes w o index live]
+    rfl
   · intro w o index left rest live nz dec
-    have test : (index != sf.NONE) = true := by simpa using live
-    rw [sf.serialize.emit_inner_loop]
-    simp only [test, ↓reduceIte, nz, dec, bind_ok, withNode]
-    congr 1
-    funext found
-    congr 1
-    funext branch
+    rw [emit_inner_loop_step input nodes w o index left rest live nz dec]
+    simp only [withNode]
+    congr 1; funext found; congr 1; funext branch
     cases branch with
     | Break => rfl
     | Continue node =>
@@ -389,8 +374,8 @@ private theorem inner_work_erases (input : Slice U8) (nodes : Slice sf.Node)
       rw [beforeNext_erases, emit_then_assoc]
       simp only [parameter_work_erases]
       by_cases last : node.next = sf.NONE
-      · simp [last, emitThen]; rfl
-      · simp [last, pushWork, charge, emitThen]; rfl
+      · simp [last, emitThen]
+      · simp [last, pushWork, charge, emitThen]
   · simp
 
 private def memberWork (input : Slice U8) (nodes : Slice sf.Node) : WriteStep := fun w o node =>
@@ -423,9 +408,9 @@ private theorem member_work_bound (input : Slice U8) (nodes : Slice sf.Node)
 private theorem member_work_erases (input : Slice U8) (nodes : Slice sf.Node)
     (w : sf.payload.Writer) (o : Slice U8) (node : sf.Node) :
     (memberWork input nodes w o node).result = sf.serialize.emit_member input nodes w o node := by
+  rw [emit_member_eq]
   cases h : node.value <;>
-    simp [memberWork, sf.serialize.emit_member, h, thenWork, charge, halt, emitThen,
-      inner_work_erases, parameter_work_erases] <;> rfl
+    simp [memberWork, h, thenWork, charge, halt, emitThen, inner_work_erases, parameter_work_erases]
 
 private def dictPayloadWork (input : Slice U8) (nodes : Slice sf.Node) (node : sf.Node)
     (w : sf.payload.Writer) (o : Slice U8) : WriterRun :=
@@ -456,23 +441,23 @@ private theorem dict_work_bound (input : Slice U8) (nodes : Slice sf.Node)
 private theorem dict_work_erases (input : Slice U8) (nodes : Slice sf.Node)
     (w : sf.payload.Writer) (o : Slice U8) (node : sf.Node) :
     (dictWork input nodes w o node).result = sf.serialize.emit_dict_member input nodes w o node := by
-  simp only [dictWork, thenWork, withKey_erases, sf.serialize.emit_dict_member]
-  congr 1
-  funext read
-  congr 1
-  funext branch
+  simp only [dictWork, thenWork, withKey_erases, emit_dict_member_eq]
+  congr 1; funext read; congr 1; funext branch
   cases branch with
   | Break => rfl
   | Continue source =>
-    cases h : node.value <;> try
-      (simp [h, dictPayloadWork, thenWork, pushWork, charge, emitThen, member_work_erases]; rfl)
-    case Item bare =>
-      cases bare <;> try
-        (simp [h, dictPayloadWork, thenWork, pushWork, charge, emitThen, member_work_erases]; rfl)
-      case Boolean truth =>
+    dsimp only
+    cases h : node.value with
+    | Item bare =>
+      cases bare with
+      | Boolean truth =>
         cases truth <;>
           simp [h, dictPayloadWork, thenWork, pushWork, charge, emitThen, member_work_erases,
-            parameter_work_erases] <;> rfl
+            parameter_work_erases]
+      | _ =>
+        simp [h, dictPayloadWork, thenWork, pushWork, charge, emitThen, member_work_erases]
+    | _ =>
+      simp [h, dictPayloadWork, thenWork, pushWork, charge, emitThen, member_work_erases]
 
 private def commaWork (w : sf.payload.Writer) (o : Slice U8) : WriterRun :=
   charge (w.copy o (Array.to_slice (Array.make 2#usize [44#u8, 32#u8]))) 3
@@ -514,24 +499,19 @@ private theorem collection_work_erases (input : Slice U8) (nodes : Slice sf.Node
     (w : sf.payload.Writer) (o : Slice U8) (node : sf.Node) :
     (collectionWork input nodes w o node).result = sf.serialize.emit_collection input nodes w o node := by
   unfold collectionWork
-  rw [sf.serialize.emit_collection]
+  rw [emit_collection_eq]
   apply walkWork_erases (loop := fun w o index left =>
     sf.serialize.emit_collection_loop input nodes w o node.value index left)
   · intro w o left
-    rw [sf.serialize.emit_collection_loop]
-    simp [stopped, charge]
+    rw [emit_collection_loop_none]
+    rfl
   · intro w o index live
-    have ne : index.val ≠ sf.NONE.val := fun eq => live (UScalar.eq_imp _ _ eq)
-    rw [sf.serialize.emit_collection_loop]
-    simp [ne, halt]
+    rw [emit_collection_loop_zero input nodes w o node.value index live]
+    rfl
   · intro w o index left rest live nz dec
-    have test : (index != sf.NONE) = true := by simpa using live
-    rw [sf.serialize.emit_collection_loop]
-    simp only [test, ↓reduceIte, nz, dec, bind_ok, withNode]
-    congr 1
-    funext found
-    congr 1
-    funext branch
+    rw [emit_collection_loop_step input nodes w o node.value index left rest live nz dec]
+    simp only [withNode]
+    congr 1; funext found; congr 1; funext branch
     cases branch with
     | Break => rfl
     | Continue member =>
@@ -540,8 +520,8 @@ private theorem collection_work_erases (input : Slice U8) (nodes : Slice sf.Node
       all_goals
         rw [beforeNext_erases]
         by_cases last : member.next = sf.NONE
-        · simp [last, emitThen, member_work_erases, dict_work_erases]; rfl
-        · simp [last, commaWork, charge, lift, emitThen, member_work_erases, dict_work_erases]; rfl
+        · simp [last, emitThen, member_work_erases, dict_work_erases]
+        · simp [last, commaWork, charge, emitThen, member_work_erases, dict_work_erases]
   · simp
 
 private def rootWork (input : Slice U8) (nodes : Slice sf.Node) (node : sf.Node)
@@ -598,7 +578,7 @@ theorem write_node_work_bound (input : Slice U8) (nodes : Slice sf.Node) (index 
     measured.1 = sf.serialize.write_node input nodes index out ∧
       measured.2 ≤ writeNodeBudget input nodes := by
   constructor
-  · simp only [writeNodeWithWork, sf.serialize.write_node]
+  · simp only [writeNodeWithWork, write_node_eq]
     congr 1
     funext read
     congr 1
@@ -606,6 +586,7 @@ theorem write_node_work_bound (input : Slice U8) (nodes : Slice sf.Node) (index 
     cases branch with
     | Break => rfl
     | Continue node =>
+      dsimp only
       cases kind : node.value <;>
         simp [rootWork, kind, returnWritten, collection_work_erases, member_work_erases] <;> rfl
   · unfold writeNodeWithWork writeNodeBudget

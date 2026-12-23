@@ -188,4 +188,24 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
   obtain ⟨result, out, run, size, search, _, agrees⟩ := parse_item_refines_with_scans input nodes
   exact ⟨result, out, run, size, search, agrees⟩
 
+theorem parse_collection_err (input : Slice U8) (kind : sf.FieldKind) (nodes out : Slice sf.Node)
+    (start next : sf.Reader) (error : sf.Error)
+    (hkind : kind = .List ∨ kind = .Dictionary)
+    (hsp : sf.Reader.spaces ⟨0#usize, 0#usize⟩ input = .ok start)
+    (hcol : sf.Reader.collection start input nodes kind .Overwrite = .ok (.Err error, next, out)) :
+    sf.parse input kind nodes = .ok (.Err error, out) := by
+  rcases hkind with rfl | rfl <;>
+    simp [sf.parse, sf.parse_field, hsp, hcol, branch_error, residual_error]
+
+theorem parse_collection_ok (input : Slice U8) (kind : sf.FieldKind) (nodes out : Slice sf.Node)
+    (start next stop : sf.Reader)
+    (hkind : kind = .List ∨ kind = .Dictionary)
+    (hsp : sf.Reader.spaces ⟨0#usize, 0#usize⟩ input = .ok start)
+    (hcol : sf.Reader.collection start input nodes kind .Overwrite = .ok (.Ok (), next, out))
+    (htrail : sf.Reader.spaces next input = .ok stop)
+    (hend : stop.at = Slice.len input) :
+    sf.parse input kind nodes = .ok (.Ok stop.used, out) := by
+  rcases hkind with rfl | rfl <;>
+    simp [sf.parse, sf.parse_field, hsp, hcol, branch_ok, htrail, hend]
+
 end HttpsigInterface

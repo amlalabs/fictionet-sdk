@@ -1,15 +1,11 @@
 module
 
-public import HttpsigProofs.Lemmas.Lexical
+public import HttpsigProofs.Lemmas.Framing
 public import FictionetProtoHttpsig.Groups.sf_printable
 public import FictionetProtoHttpsig.Groups.sf_payload_Reader_string_loop
 public import FictionetProtoHttpsig.Groups.sf_payload_string_byte
-import all FictionetProtoHttpsig.Groups.sf_Reader
-import all FictionetProtoHttpsig.Groups.sf_Reader_bare
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
 import all FictionetProtoHttpsig.Groups.sf_payload_Reader_string_loop
 import all FictionetProtoHttpsig.Groups.sf_payload_string_byte
-import all FictionetProtoHttpsig.Groups.sf_printable
 
 @[expose] public section
 
@@ -25,14 +21,44 @@ private theorem quoted_classifiers (c : U8) :
   let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
   have checked : ∀ i : Fin 256,
       (charOf (octet i) = '"' ↔ octet i = 34#u8) ∧
-      (charOf (octet i) = '\\' ↔ octet i = 92#u8) ∧
-      ((octet i >= 32#u8) && (octet i <= 126#u8)) =
-        StructuredFields.visible (charOf (octet i)) := by decide +kernel
+      (charOf (octet i) = '\\' ↔ octet i = 92#u8) := by decide +kernel
   let i : Fin 256 := ⟨c.val, by scalar_tac⟩
   have eq : octet i = c := by
     apply UScalar.eq_imp
     simp [octet, i]
-  simpa [eq, sf.printable] using checked i
+  have h := checked i
+  rw [eq] at h
+  exact ⟨h.1, h.2, printable_visible c⟩
+
+theorem string_byte_quote (wire : Slice U8) (pos : Usize)
+    (h : sf.byte wire pos = .ok 34#u8) :
+    sf.payload.string_byte wire pos = .ok (.Err .Syntax, pos) := by
+  simp [sf.payload.string_byte, h, printable_eq]
+
+theorem string_byte_hidden (wire : Slice U8) (pos : Usize) (c : U8)
+    (h : sf.byte wire pos = .ok c) (hvis : StructuredFields.visible (charOf c) = false) :
+    sf.payload.string_byte wire pos = .ok (.Err .Syntax, pos) := by
+  simp [sf.payload.string_byte, h, printable_visible, hvis]
+
+theorem string_byte_literal (wire : Slice U8) (pos next : Usize) (c : U8)
+    (h : sf.byte wire pos = .ok c) (hvis : StructuredFields.visible (charOf c) = true)
+    (hq : c ≠ 34#u8) (hs : c ≠ 92#u8) (hinc : (pos + 1#usize) = Result.ok next) :
+    sf.payload.string_byte wire pos = .ok (.Ok c, next) := by
+  have hsVal : c.val ≠ 92 := fun heq => hs (UScalar.eq_imp _ _ heq)
+  simp [sf.payload.string_byte, h, printable_visible, hvis, hq, hsVal, hinc]
+
+theorem string_byte_escaped (wire : Slice U8) (pos mid next : Usize) (e : U8)
+    (h : sf.byte wire pos = .ok 92#u8) (hinc1 : (pos + 1#usize) = Result.ok mid)
+    (hm : sf.byte wire mid = .ok e) (he : e = 34#u8 ∨ e = 92#u8)
+    (hinc2 : (mid + 1#usize) = Result.ok next) :
+    sf.payload.string_byte wire pos = .ok (.Ok e, next) := by
+  simp [sf.payload.string_byte, h, printable_eq, hinc1, hm, he, hinc2]
+
+theorem string_byte_bad_escape (wire : Slice U8) (pos mid : Usize) (e : U8)
+    (h : sf.byte wire pos = .ok 92#u8) (hinc1 : (pos + 1#usize) = Result.ok mid)
+    (hm : sf.byte wire mid = .ok e) (hq : e ≠ 34#u8) (hs : e ≠ 92#u8) :
+    sf.payload.string_byte wire pos = .ok (.Err .Syntax, mid) := by
+  simp [sf.payload.string_byte, h, printable_eq, hinc1, hm, hq, hs]
 
 private theorem advance_string (input : Slice U8) (pos : Usize) (c : U8) (more : List U8)
     (suffix : input.val.drop pos.val = c :: more) :
@@ -108,9 +134,9 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
       | nil =>
         refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, bounded, rfl, 1, .done ?_ (Nat.le_refl _)⟩
         · rw [sf.payload.Reader.string_loop]
-          simp [sf.Reader.peek, sf.payload.string_byte, byte_from_drop, suffix,
-            sf.printable, bind_ok, branch_syntax, residual_syntax]
-        · simp [stringScanStep, sf.payload.string_byte, byte_from_drop, suffix, sf.printable, bind_ok]
+          simp [peek_from_drop, sf.payload.string_byte, byte_from_drop, suffix,
+            printable_eq, bind_ok, branch_syntax, residual_syntax]
+        · simp [stringScanStep, sf.payload.string_byte, byte_from_drop, suffix, printable_eq, bind_ok]
       | cons c rest =>
         have positive : 0 < fuel := by simp at length; omega
         have peek := byte_from_drop input pos
@@ -122,7 +148,7 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
           refine ⟨.Ok ⟨start, pos⟩, stop, ?_, by omega, bound,
             ⟨pos, rfl, forward, stopVal.symm, bound, ?_⟩, 1, .done ?_ (by omega)⟩
           · rw [sf.payload.Reader.string_loop]
-            simp [sf.Reader.peek, peek, bind_ok, inc]
+            simp [peek_eq, peek, bind_ok, inc]
           · simpa [charOf, StructuredFields.parseString] using congrArg (List.map charOf) drop
           · simp [stringScanStep, peek, bind_ok]
         · have quoteVal : c.val ≠ 34 := by
@@ -140,9 +166,9 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
             | nil =>
               refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, rfl, 1, .done ?_ (by omega)⟩
               · rw [sf.payload.Reader.string_loop]
-                simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
+                simp [peek_eq, peek, bind_ok, sf.payload.string_byte, printable_eq,
                   inc, nextPeek, branch_syntax, residual_syntax]
-              · simp [stringScanStep, peek, bind_ok, sf.payload.string_byte, sf.printable, inc, nextPeek]
+              · simp [stringScanStep, peek, bind_ok, sf.payload.string_byte, printable_eq, inc, nextPeek]
             | cons escaped tail =>
               have escapedCls := quoted_classifiers escaped
               by_cases valid : escaped = 34#u8 ∨ escaped = 92#u8
@@ -152,24 +178,24 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
                   ih (fuel - 1) (by omega) after tail dropAfter (by simp at length; omega) (by omega) afterBound
                 refine ⟨result, stop, ?_, by omega, stopBound, ?_, work + 1, .more ?_ (by omega) trace⟩
                 · rw [sf.payload.Reader.string_loop]
-                  simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
+                  simp [peek_eq, peek, bind_ok, sf.payload.string_byte, printable_eq,
                     inc, nextPeek, valid, incAgain, branch_ok, run]
                 · rcases valid with rfl | rfl <;>
                     cases parsed : StructuredFields.parseString (tail.map charOf) <;>
                     simpa [charOf, StructuredFields.parseString, parsed, StringResult] using checked
-                · simp [stringScanStep, peek, bind_ok, sf.payload.string_byte, sf.printable,
+                · simp [stringScanStep, peek, bind_ok, sf.payload.string_byte, printable_eq,
                     inc, nextPeek, valid, incAgain]
               · have noQuote : charOf escaped ≠ '"' := fun h => valid (.inl (escapedCls.1.mp h))
                 have noEscape : charOf escaped ≠ '\\' := fun h => valid (.inr (escapedCls.2.1.mp h))
                 refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, ?_, 1, .done ?_ (by omega)⟩
                 · rw [sf.payload.Reader.string_loop]
-                  simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
+                  simp [peek_eq, peek, bind_ok, sf.payload.string_byte, printable_eq,
                     inc, nextPeek, valid, branch_syntax, residual_syntax]
                 · change StringResult input start next
                     (StructuredFields.parseString (charOf 92#u8 :: charOf escaped :: tail.map charOf)) _
                   have slash : charOf 92#u8 = '\\' := rfl
                   simp [slash, StructuredFields.parseString.eq_2, noQuote, noEscape, StringResult]
-                · simp [stringScanStep, peek, bind_ok, sf.payload.string_byte, sf.printable,
+                · simp [stringScanStep, peek, bind_ok, sf.payload.string_byte, printable_eq,
                     inc, nextPeek, valid]
           · have escapeVal : c.val ≠ 92 := by
               intro eq
@@ -181,7 +207,7 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
             | false =>
               refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, bounded, ?_, 1, .done ?_ (Nat.le_refl _)⟩
               · rw [sf.payload.Reader.string_loop]
-                simp [sf.Reader.peek, peek, bind_ok, quoteVal, sf.payload.string_byte, cls.2.2,
+                simp [peek_eq, peek, bind_ok, quoteVal, sf.payload.string_byte, cls.2.2,
                   visible, branch_syntax, residual_syntax]
               · rw [List.map_cons, StructuredFields.parseString.eq_4]
                 · simp [visible, StringResult]
@@ -195,7 +221,7 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
                 ih (fuel - 1) (by omega) next rest dropNext (by simp at length; omega) (by omega) nextBound
               refine ⟨result, stop, ?_, by omega, stopBound, ?_, work + 1, .more ?_ (by omega) trace⟩
               · rw [sf.payload.Reader.string_loop]
-                simp [sf.Reader.peek, peek, bind_ok, quoteVal, sf.payload.string_byte, cls.2.2,
+                simp [peek_eq, peek, bind_ok, quoteVal, sf.payload.string_byte, cls.2.2,
                   visible, inc, escapeVal, branch_ok, run]
               · rw [List.map_cons, StructuredFields.parseString.eq_4]
                 · cases parsed : StructuredFields.parseString (rest.map charOf) <;>
@@ -227,9 +253,8 @@ private theorem bare_quoted (reader : sf.Reader) (input : Slice U8)
       | .Break residual =>
         let err ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           sf.Bare (core.convert.FromSame sf.Error) residual
-        .ok (err, next)) := by
-  simp only [sf.Reader.bare, sf.Reader.peek, opening, bind_ok]
-  rfl
+        .ok (err, next)) :=
+  bare_dispatch_string input reader (by rw [peek_eq]; exact opening)
 
 /-- The translated String body scan reached after the opening quote. -/
 def StringScanRun (input : Slice U8) (reader next : sf.Reader) (work : Nat) : Prop :=
@@ -270,7 +295,11 @@ theorem string_refines_with_work (reader : sf.Reader) (input : Slice U8) (body :
       UScalar.le_equiv _ _]
     simpa using inside
   have take : sf.Reader.take reader input 34#u8 = .ok (.Ok (), { reader with «at» := start }) := by
-    simp [sf.Reader.take, atBound, Slice.index_usize, inside, first, bind_ok, inc]
+    have tref := take_refines reader input 34#u8
+    rw [opening] at tref; simp only [ite_true] at tref
+    obtain ⟨n, hrun, hnval, _, _⟩ := tref
+    have hns : n = start := UScalar.eq_imp _ _ (by omega)
+    rwa [hns] at hrun
   obtain ⟨result, stop, run, stopForward, stopBound, checked, work, trace⟩ :=
     string_loop_refines input reader.used start start body.length body drop (Nat.le_refl _) (Nat.le_refl _) bound
   have advances : reader.at.val < stop.val := by omega

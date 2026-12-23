@@ -647,6 +647,144 @@ example : FieldUnfolding .Ascii
   change FieldRun .Ascii [] [98#u8] _
   exact .octet (by simp [AllowedUnfoldedOctet]) .empty
 
+namespace FieldNormalizationInternal
 
+theorem refused_field_byte (byte : U8) (refused : ¬ AllowedUnfoldedOctet .Ascii byte) :
+    signature.value.field_byte byte .Ascii = .ok false := by
+  simp only [AllowedUnfoldedOctet, or_false, not_or, not_and] at refused
+  obtain ⟨notTab, notVisible⟩ := refused
+  have outside : byte.val < 32 ∨ 126 < byte.val := by
+    by_cases low : 32 ≤ byte.val
+    · exact Or.inr (by have := notVisible low; omega)
+    · exact Or.inl (by omega)
+  have bound : byte.val ≤ 255 := by scalar_tac
+  unfold signature.value.field_byte
+  split
+  · exact absurd rfl notTab
+  · split_ifs <;> first | rfl | (exfalso; scalar_tac)
+
+private theorem branch_invalid {α : Type} :
+    core.result.Result.Insts.CoreOpsTry.branch (T := α) (.Err signature.Error.Invalid) =
+      .ok (.Break (.Err signature.Error.Invalid)) := by
+  obtain ⟨_, run, rfl⟩ := returns
+    (core.result.Result.Insts.CoreOpsTry.branch_Err.spec (T := α) signature.Error.Invalid)
+  exact run
+
+private theorem residual_invalid (α : Type) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      α (core.convert.FromSame signature.Error) (.Err .Invalid) = .ok (.Err .Invalid) := by
+  obtain ⟨_, run, rfl⟩ := returns
+    (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual_Err.spec
+      α (core.convert.FromSame signature.Error) .Invalid .Invalid rfl)
+  exact run
+
+theorem obs_fold_end_refuses (value : Slice U8) (index : Usize)
+    (suffix : value.val.drop index.val = 13#u8 :: tail)
+    (notFold : ¬ ∃ first rest, tail = 10#u8 :: first :: rest ∧ fieldOws first = true) :
+    signature.value.obs_fold_end value index = .ok (.Err .Invalid) := by
+  have max := Slice.length_ineq value
+  have suffixLen := congrArg List.length suffix
+  simp only [List.length_drop, List.length_cons] at suffixLen
+  obtain ⟨remaining, subtract, remainingVal⟩ := returns
+    (Usize.sub_spec (x := Slice.len value) (y := index) (by simp; omega))
+  have remainingLen : remaining.val = value.val.length - index.val := by simpa using remainingVal.1
+  rcases tail with _ | ⟨x, _ | ⟨y, rest⟩⟩
+  · have short : ¬ 3 ≤ remaining.val := by simp at suffixLen; omega
+    simp [signature.value.obs_fold_end, subtract, short]
+  · have short : ¬ 3 ≤ remaining.val := by simp at suffixLen; omega
+    simp [signature.value.obs_fold_end, subtract, short]
+  · simp only [List.length_cons] at suffixLen
+    have long : 3 ≤ remaining.val := by omega
+    obtain ⟨lf, addOne, atLf⟩ := returns
+      (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
+    have lfPos : lf.val = index.val + 1 := atLf
+    have lfInside : lf.val < value.val.length := by omega
+    obtain ⟨lfByte, readLf, lfSource⟩ := returns (Slice.index_usize_spec value lf lfInside)
+    have lfEq : lfByte = x := by
+      have octet := congrArg (fun bytes : List U8 => bytes[1]?) suffix
+      simp only [List.getElem?_drop, List.getElem?_cons_succ, List.getElem?_cons_zero] at octet
+      rw [← lfPos, List.getElem?_eq_getElem lfInside, ← lfSource] at octet
+      exact Option.some.inj octet
+    by_cases isLf : x = 10#u8
+    · subst isLf
+      obtain ⟨start, addTwo, atStart⟩ := returns
+        (Usize.add_spec (x := index) (y := 2#usize) (by scalar_tac))
+      have startPos : start.val = index.val + 2 := atStart
+      have startInside : start.val < value.val.length := by omega
+      obtain ⟨wsByte, readWs, wsSource⟩ := returns (Slice.index_usize_spec value start startInside)
+      have wsEq : wsByte = y := by
+        have octet := congrArg (fun bytes : List U8 => bytes[2]?) suffix
+        simp only [List.getElem?_drop, List.getElem?_cons_succ, List.getElem?_cons_zero] at octet
+        rw [← startPos, List.getElem?_eq_getElem startInside, ← wsSource] at octet
+        exact Option.some.inj octet
+      have notWs : fieldOws y = false := by
+        cases ws : fieldOws y
+        · rfl
+        · exact absurd ⟨y, rest, rfl, ws⟩ notFold
+      simp [signature.value.obs_fold_end, subtract, addOne, readLf, lfEq, addTwo, readWs,
+        wsEq, field_ows_refines y, notWs]
+    · have differs : ¬ x.val = 10 := fun eq => isLf (by apply UScalar.eq_imp; exact eq)
+      simp [signature.value.obs_fold_end, subtract, addOne, readLf, lfEq, differs]
+
+theorem write_normalized_eq (value trimmed out : Slice U8) (mode : signature.value.ByteMode)
+    (trim : signature.value.trim value = .ok trimmed) :
+    signature.value.write_normalized value mode out =
+      signature.value.write_normalized_loop mode out trimmed 0#usize 0#usize 0#usize := by
+  simp [signature.value.write_normalized, trim]
+
+theorem write_normalized_loop_fold_ok (value out afterRun afterSpace source : Slice U8)
+    (pos index run textEnd beforeSpace stop afterPos : Usize)
+    (beforeEnd : index ≠ Slice.len value)
+    (read : Slice.index_usize value index = .ok 13#u8)
+    (trimRun : signature.value.ows_start_loop value run index = .ok textEnd)
+    (slice : core.slice.index.SliceIndexRangeUsizeSlice.index ⟨run, textEnd⟩ value = .ok source)
+    (appendRun : signature.append out pos source = .ok (.Ok (), afterRun, beforeSpace))
+    (foldRun : signature.value.obs_fold_end value index = .ok (.Ok stop))
+    (appendSpace : signature.append afterRun beforeSpace (Array.to_slice (Array.make 1#usize [32#u8])) =
+      .ok (.Ok (), afterSpace, afterPos)) :
+    signature.value.write_normalized_loop .Ascii out value pos index run =
+      signature.value.write_normalized_loop .Ascii afterSpace value afterPos stop stop := by
+  rw [signature.value.write_normalized_loop.eq_1]
+  simp [beforeEnd, read, signature.value.ows_start, trimRun, slice, appendRun, try_ok,
+    foldRun, lift, appendSpace]
+
+theorem write_normalized_loop_fold_err (value out afterRun source : Slice U8)
+    (pos index run textEnd beforeSpace : Usize)
+    (beforeEnd : index ≠ Slice.len value)
+    (read : Slice.index_usize value index = .ok 13#u8)
+    (trimRun : signature.value.ows_start_loop value run index = .ok textEnd)
+    (slice : core.slice.index.SliceIndexRangeUsizeSlice.index ⟨run, textEnd⟩ value = .ok source)
+    (appendRun : signature.append out pos source = .ok (.Ok (), afterRun, beforeSpace))
+    (refused : signature.value.obs_fold_end value index = .ok (.Err .Invalid)) :
+    signature.value.write_normalized_loop .Ascii out value pos index run =
+      .ok (.Err .Invalid, afterRun) := by
+  rw [signature.value.write_normalized_loop.eq_1]
+  simp [beforeEnd, read, signature.value.ows_start, trimRun, slice, appendRun, try_ok,
+    refused, branch_invalid, residual_invalid]
+
+theorem write_normalized_loop_octet_ok (value out : Slice U8)
+    (pos index run next : Usize) (byte : U8)
+    (beforeEnd : index ≠ Slice.len value)
+    (read : Slice.index_usize value index = .ok byte)
+    (cr : byte ≠ 13#u8)
+    (allowed : AllowedUnfoldedOctet .Ascii byte)
+    (add : (index + 1#usize) = Result.ok next) :
+    signature.value.write_normalized_loop .Ascii out value pos index run =
+      signature.value.write_normalized_loop .Ascii out value pos next run := by
+  rw [signature.value.write_normalized_loop.eq_1]
+  simp [beforeEnd, read, cr, allowed_field_byte .Ascii byte allowed, add]
+
+theorem write_normalized_loop_octet_err (value out : Slice U8)
+    (pos index run : Usize) (byte : U8)
+    (beforeEnd : index ≠ Slice.len value)
+    (read : Slice.index_usize value index = .ok byte)
+    (cr : byte ≠ 13#u8)
+    (refused : ¬ AllowedUnfoldedOctet .Ascii byte) :
+    signature.value.write_normalized_loop .Ascii out value pos index run =
+      .ok (.Err .Invalid, out) := by
+  rw [signature.value.write_normalized_loop.eq_1]
+  simp [beforeEnd, read, cr, refused_field_byte byte refused]
+
+end FieldNormalizationInternal
 
 end HttpsigInterface

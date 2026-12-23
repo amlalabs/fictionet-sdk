@@ -4,7 +4,6 @@ public import HttpsigProofs.Lemmas.SignatureDerived
 public import HttpsigProofs.Lemmas.Lexical
 import all FictionetProtoHttpsig.Groups.signature_value_lower
 import all FictionetProtoHttpsig.Groups.signature_value_write_lowercase_loop
-import all FictionetProtoHttpsig.Groups.signature_value_write_request
 
 @[expose] public section
 
@@ -123,6 +122,37 @@ theorem request_scheme_value_writes (input : Slice U8) (component : signature.Co
     write_lowercase_refines scheme out nonempty visible (by simpa using room)
   refine ⟨written, scratch, (fun s => s), encoded, ?_, by simpa using count, write, supplied⟩
   rw [component_writes_from_request input component context request target identifier argument readId readArgument scratch out]
-  simp [signature.value.write_request, classified, readScheme, try_ok, run]
+  exact write_request_scheme identifier argument scheme component.flags request context scratch out encoded
+    written classified readScheme run
+
+private theorem branch_error (error : signature.Error) :
+    core.result.Result.Insts.CoreOpsTry.branch (T := Unit) (.Err error) =
+      .ok (.Break (.Err error)) := by
+  obtain ⟨_, run, rfl⟩ := returns
+    (core.result.Result.Insts.CoreOpsTry.branch_Err.spec (T := Unit) error)
+  exact run
+
+private theorem residual_error (error : signature.Error) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Std.Usize (core.convert.FromSame signature.Error) (.Err error) = .ok (.Err error) := by
+  obtain ⟨_, run, rfl⟩ := returns
+    (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual_Err.spec
+      Std.Usize (core.convert.FromSame signature.Error) error error rfl)
+  exact run
+
+theorem write_lowercase_empty (value out : Slice U8) (empty : value.val = []) :
+    signature.value.write_lowercase value out = .ok (.Err .Missing, out) := by
+  simp [signature.value.write_lowercase, empty]
+
+theorem write_lowercase_invalid (value out : Slice U8) (nonempty : value.val ≠ [])
+    (invalid : ¬ VisibleDerivedValue value.val) :
+    signature.value.write_lowercase value out = .ok (.Err .Invalid, out) := by
+  simp [signature.value.write_lowercase, nonempty, validate_derived_exact, invalid,
+    branch_error, residual_error]
+
+theorem write_lowercase_short (value out : Slice U8) (nonempty : value.val ≠ [])
+    (visible : VisibleDerivedValue value.val) (short : out.val.length < value.val.length) :
+    signature.value.write_lowercase value out = .ok (.Err .Capacity, out) := by
+  simp [signature.value.write_lowercase, nonempty, validate_derived_visible value visible, try_ok, short]
 
 end HttpsigInterface

@@ -1,11 +1,10 @@
 module
 
-public import HttpsigProofs.Lemmas.Interface
+public import HttpsigProofs.Lemmas.NumericWrite
 public import StructuredFields
 public import FictionetProtoHttpsig.Groups.sf_serialize_decimal_place_loop
 public import FictionetProtoHttpsig.Groups.sf_serialize_decimal_thousandths
 public import FictionetProtoHttpsig.Groups.sf_serialize_round_decimal
-import all FictionetProtoHttpsig.Groups.sf_serialize_MAX_INTEGER
 import all FictionetProtoHttpsig.Groups.sf_serialize_decimal_place_loop
 import all FictionetProtoHttpsig.Groups.sf_serialize_decimal_thousandths
 import all FictionetProtoHttpsig.Groups.sf_serialize_round_decimal
@@ -92,7 +91,7 @@ private theorem place_spec (e : U32) (fits : 10 ^ e.val ≤ U64.max) :
 private theorem limit_spec :
     ∃ limit : U64, lift (IScalar.hcast .U64 sf.serialize.MAX_INTEGER) = ok limit ∧
       limit.val = 999999999999999 := by
-  have maxValue : sf.serialize.MAX_INTEGER.val = 999999999999999 := by simp [sf.serialize.MAX_INTEGER]
+  have maxValue : sf.serialize.MAX_INTEGER.val = 999999999999999 := max_integer_val
   obtain ⟨limit, cast, limitVal⟩ := returns
     (IScalar.hcast_inBounds_spec .U64 sf.serialize.MAX_INTEGER (by rw [maxValue]; scalar_tac))
   refine ⟨limit, cast, ?_⟩

@@ -260,4 +260,146 @@ theorem derived_request_write_agrees (identifier argument : Slice U8) (flags : U
     simp only [DerivedRequestReadsAgree] at reads
     rw [reads]
 
+theorem signature_input_write_base_of_loop (input : signature.SignatureInput)
+    (selected : sf.Node) (context : signature.Context)
+    (scratchBytes : Slice U8) (scratchNodes : Slice sf.Node) (out final : Slice U8)
+    (written : Usize) (scratch : signature.Scratch)
+    (back : signature.Scratch → Slice U8 × Slice sf.Node)
+    (read : Slice.index_usize input.nodes input.index = .ok selected)
+    (run : signature.write_base_loop (fun s => (s.bytes, s.nodes)) input.input input.nodes input.index
+      context.bytes context.fields context.message ⟨scratchBytes, scratchNodes⟩ out 0#usize selected.children =
+      .ok (.Ok written, scratch, final, back)) :
+    signature.SignatureInput.write_base input context scratchBytes scratchNodes out =
+      .ok (.Ok written, (back scratch).1, (back scratch).2, final) := by
+  simp [signature.SignatureInput.write_base, signature.write_base, read, run]
+
+theorem write_base_loop_done (back : signature.Scratch → Slice U8 × Slice sf.Node)
+    (input : Slice U8) (nodes : Slice sf.Node) (selected : Usize)
+    (bytes : Slice U8) (fields : Slice signature.Field) (message : signature.Message)
+    (scratch : signature.Scratch) (out mid suffix data : Slice U8)
+    (put : Slice U8 → Slice U8) (pos paramsStart written stop : Usize)
+    (prefixRun : signature.append out pos (Array.to_slice (Array.make 21#usize
+      [34#u8, 64#u8, 115#u8, 105#u8, 103#u8, 110#u8, 97#u8, 116#u8, 117#u8, 114#u8,
+        101#u8, 45#u8, 112#u8, 97#u8, 114#u8, 97#u8, 109#u8, 115#u8, 34#u8, 58#u8, 32#u8])) =
+      .ok (.Ok (), mid, paramsStart))
+    (openParams : core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut ⟨paramsStart⟩ mid = .ok (suffix, put))
+    (writeParams : sf.serialize.write_node input nodes selected suffix = .ok (.Ok written, data))
+    (next : (paramsStart + written) = Result.ok stop) :
+    signature.write_base_loop back input nodes selected bytes fields message scratch out pos sf.NONE =
+      .ok (.Ok stop, scratch, put data, back) := by
+  rw [signature.write_base_loop.eq_1]
+  simp [lift, prefixRun, try_ok, openParams, writeParams, next]
+
+theorem write_base_loop_step (back : signature.Scratch → Slice U8 × Slice sf.Node)
+    (input : Slice U8) (nodes : Slice sf.Node) (selected : Usize)
+    (context : signature.Context)
+    (scratch scratchAfter : signature.Scratch) (scratchBack : signature.Scratch → signature.Scratch)
+    (out idSuffix writtenId separated valueSuffix writtenValue lineOut : Slice U8)
+    (putId putValue : Slice U8 → Slice U8)
+    (pos index afterId afterSep afterValue afterLine idLen valLen : Usize)
+    (node : sf.Node) (component : signature.Component)
+    (live : index ≠ sf.NONE)
+    (decode : signature.parse_component input nodes index = .ok (.Ok component))
+    (openId : core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut ⟨pos⟩ out = .ok (idSuffix, putId))
+    (writeId : sf.serialize.write_node input nodes index idSuffix = .ok (.Ok idLen, writtenId))
+    (advanceId : (pos + idLen) = Result.ok afterId)
+    (appendSep : signature.append (putId writtenId) afterId (Array.to_slice (Array.make 2#usize [58#u8, 32#u8])) =
+      .ok (.Ok (), separated, afterSep))
+    (openValue : core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut ⟨afterSep⟩ separated =
+      .ok (valueSuffix, putValue))
+    (writeValue : signature.value.write_component input component context scratch valueSuffix =
+      .ok (.Ok valLen, scratchAfter, scratchBack, writtenValue))
+    (advanceValue : (afterSep + valLen) = Result.ok afterValue)
+    (appendNewline : signature.append (putValue writtenValue) afterValue (Array.to_slice (Array.make 1#usize [10#u8])) =
+      .ok (.Ok (), lineOut, afterLine))
+    (read : Slice.index_usize nodes index = .ok node) :
+    signature.write_base_loop back input nodes selected context.bytes context.fields context.message
+      scratch out pos index =
+    signature.write_base_loop (fun s => back (scratchBack s)) input nodes selected context.bytes
+      context.fields context.message scratchAfter lineOut afterLine node.next := by
+  rw [signature.write_base_loop.eq_1]
+  simp [lift, live, decode, try_ok, openId, writeId, advanceId, appendSep, openValue,
+    writeValue, advanceValue, appendNewline, read]
+
+theorem write_request_field (identifier argument : Slice U8) (flags : U8)
+    (request : signature.Request) (context : signature.Context)
+    (scratch : signature.Scratch) (out : Slice U8)
+    (classified : signature.derived identifier = .ok .Field) :
+    signature.value.write_request identifier argument flags request context scratch out =
+      signature.value.write_field identifier argument flags request.fields context scratch out := by
+  simp [signature.value.write_request, classified]
+
+theorem write_request_direct (identifier argument value : Slice U8) (flags : U8)
+    (request : signature.Request) (context : signature.Context)
+    (scratch : signature.Scratch) (out encoded : Slice U8) (written : Usize)
+    (derived : signature.Derived) (span : sf.Span)
+    (hcase : (derived = .Method ∧ span = request.method) ∨
+      (derived = .Uri ∧ span = request.target_uri) ∨
+      (derived = .Target ∧ span = request.request_target))
+    (classified : signature.derived identifier = .ok derived)
+    (readValue : sf.Span.of span context.bytes = .ok (.Ok value))
+    (nonempty : value.val ≠ [])
+    (emit : signature.value.write_derived value out = .ok (.Ok written, encoded)) :
+    signature.value.write_request identifier argument flags request context scratch out =
+      .ok (.Ok written, scratch, (fun s => s), encoded) := by
+  rcases hcase with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+    simp [signature.value.write_request, classified, readValue, try_ok, nonempty, emit]
+
+theorem write_request_path (identifier argument path : Slice U8) (flags : U8)
+    (request : signature.Request) (context : signature.Context)
+    (scratch : signature.Scratch) (out encoded : Slice U8) (written : Usize)
+    (classified : signature.derived identifier = .ok .Path)
+    (readPath : sf.Span.of request.path context.bytes = .ok (.Ok path))
+    (emit : signature.value.write_path path out = .ok (.Ok written, encoded)) :
+    signature.value.write_request identifier argument flags request context scratch out =
+      .ok (.Ok written, scratch, (fun s => s), encoded) := by
+  simp [signature.value.write_request, classified, readPath, try_ok, emit]
+
+theorem write_request_query (identifier argument query : Slice U8) (flags : U8)
+    (request : signature.Request) (context : signature.Context)
+    (scratch : signature.Scratch) (out mid suffix encoded : Slice U8)
+    (back : Slice U8 → Slice U8) (pos written stop : Usize)
+    (classified : signature.derived identifier = .ok .Query)
+    (prefixRun : signature.append out 0#usize (Array.to_slice (Array.make 1#usize [63#u8])) =
+      .ok (.Ok (), mid, pos))
+    (readQuery : sf.Span.of request.query context.bytes = .ok (.Ok query))
+    (opened : core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut ⟨pos⟩ mid = .ok (suffix, back))
+    (run : signature.value.write_derived query suffix = .ok (.Ok written, encoded))
+    (add : (pos + written) = Result.ok stop) :
+    signature.value.write_request identifier argument flags request context scratch out =
+      .ok (.Ok stop, scratch, (fun s => s), back encoded) := by
+  simp [signature.value.write_request, classified, lift, prefixRun, try_ok, readQuery, opened, run, add]
+
+theorem write_request_scheme (identifier argument scheme : Slice U8) (flags : U8)
+    (request : signature.Request) (context : signature.Context)
+    (scratch : signature.Scratch) (out encoded : Slice U8) (written : Usize)
+    (classified : signature.derived identifier = .ok .Scheme)
+    (readScheme : sf.Span.of request.scheme context.bytes = .ok (.Ok scheme))
+    (run : signature.value.write_lowercase scheme out = .ok (.Ok written, encoded)) :
+    signature.value.write_request identifier argument flags request context scratch out =
+      .ok (.Ok written, scratch, (fun s => s), encoded) := by
+  simp [signature.value.write_request, classified, readScheme, try_ok, run]
+
+theorem write_request_authority (identifier argument authority scheme : Slice U8) (flags : U8)
+    (request : signature.Request) (context : signature.Context)
+    (scratch : signature.Scratch) (out encoded : Slice U8) (written : Usize)
+    (classified : signature.derived identifier = .ok .Authority)
+    (readAuthority : sf.Span.of request.authority context.bytes = .ok (.Ok authority))
+    (readScheme : sf.Span.of request.scheme context.bytes = .ok (.Ok scheme))
+    (wrote : signature.value.write_authority authority scheme out = .ok (.Ok written, encoded)) :
+    signature.value.write_request identifier argument flags request context scratch out =
+      .ok (.Ok written, scratch, (fun s => s), encoded) := by
+  simp [signature.value.write_request, classified, readAuthority, readScheme, try_ok, wrote]
+
+theorem write_request_query_param (identifier argument query : Slice U8) (flags : U8)
+    (request : signature.Request) (context : signature.Context)
+    (scratch : signature.Scratch) (out work after : Slice U8)
+    (result : core.result.Result Usize signature.Error)
+    (classified : signature.derived identifier = .ok .QueryParam)
+    (readQuery : sf.Span.of request.query context.bytes = .ok (.Ok query))
+    (run : signature.query.write_param query argument scratch.bytes out = .ok (result, work, after)) :
+    signature.value.write_request identifier argument flags request context scratch out =
+      .ok (result, { scratch with bytes := work }, (fun s => s), after) := by
+  simp [signature.value.write_request, classified, readQuery, try_ok, run]
+
 end HttpsigInterface

@@ -1,7 +1,6 @@
 module
 
 public import HttpsigProofs.Lemmas.Item
-import all FictionetProtoHttpsig.Groups.sf_NONE
 
 @[expose] public section
 
@@ -158,7 +157,7 @@ theorem arena_chain_append (model : ArenaValue α) (input : Slice U8) (nodes : S
   have fresh : index ≠ sf.NONE := by
     intro sentinel
     rw [sentinel] at indexBound
-    have last : sf.NONE.val = Usize.max := by simp [sf.NONE]
+    have last : sf.NONE.val = Usize.max := none_val
     omega
   by_cases empty : items = []
   · subst items

@@ -4,11 +4,9 @@ public import HttpsigProofs.Lemmas.NumericDigits
 public import HttpsigProofs.Lemmas.Bare
 public import StructuredFields.Bare
 import all FictionetProtoHttpsig.Groups.sf_serialize_MAX_INTEGER
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
 import all FictionetProtoHttpsig.Groups.sf_serialize_emit_decimal
 import all FictionetProtoHttpsig.Groups.sf_serialize_emit_integer
 import all FictionetProtoHttpsig.Groups.sf_serialize_magnitude
-import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 
@@ -32,13 +30,16 @@ private theorem sign_negative (n : Int) (negative : n < 0) : StructuredFields.si
 private theorem sign_nonnegative (n : Int) (nonnegative : 0 ≤ n) : StructuredFields.sign n = [] := by
   cases n <;> simp_all [StructuredFields.sign]
 
+theorem max_integer_val : sf.serialize.MAX_INTEGER.val = 999999999999999 := by
+  simp [sf.serialize.MAX_INTEGER]
+
 private theorem magnitude_refines (writer : sf.payload.Writer) (out : Slice U8) (n : I64)
     (allowed : n.val.natAbs ≤ StructuredFields.maxInteger)
     (room : writer.at.val + (StructuredFields.sign n.val).length ≤ out.val.length) :
     ∃ value next encoded bytes, sf.serialize.magnitude writer out n = .ok (.Ok value, next, encoded) ∧
       value.val = n.val.natAbs ∧ next.at.val = writer.at.val + bytes.length ∧
       bytes.map charOf = StructuredFields.sign n.val ∧ OutputAt out encoded writer.at.val bytes := by
-  have maxValue : sf.serialize.MAX_INTEGER.val = 999999999999999 := by simp [sf.serialize.MAX_INTEGER]
+  have maxValue : sf.serialize.MAX_INTEGER.val = 999999999999999 := max_integer_val
   have minimum : IScalar.min .I64 = -9223372036854775808 := by
     rw [IScalar.min]
     decide +kernel
@@ -125,7 +126,8 @@ theorem emit_date_refines (input : Slice U8) (writer : sf.payload.Writer) (out :
   obtain ⟨stop, encoded, bytes, made, stopAt, chars, wrote⟩ :=
     emit_integer_refines next marked n digits serialized (by rw [nextAt, layout.1]; simp at room; omega)
   refine ⟨stop, encoded, 64#u8 :: bytes, ?_, by simp; omega, ?_, ?_⟩
-  · simp [sf.serialize.emit_bare, marker, branch_ok, made]
+  · rw [emit_bare_date_ok input writer next out marked n marker]
+    exact made
   · simp only [List.map_cons, chars]
     rfl
   · exact outputAt_prepend _ _ _ _ _ _ layout (nextAt ▸ wrote)
@@ -283,8 +285,8 @@ private theorem bare_write_read (input out : Slice U8) (bare : sf.Bare)
     (write : sf.serialize.emit_bare input ⟨0#usize⟩ out bare = .ok (.Ok (), stop, encoded))
     (cursor : stop.at.val = octets.length) (chars : octets.map charOf = wire)
     (layout : OutputAt out encoded 0 octets) : BareWriterRoundTrip input out bare value wire := by
-  have writerRun : sf.serialize.write_bare input bare out = .ok (.Ok stop.at, encoded) := by
-    simp [sf.serialize.write_bare, write, branch_ok]
+  have writerRun : sf.serialize.write_bare input bare out = .ok (.Ok stop.at, encoded) :=
+    write_bare_ok input bare out encoded stop write
   have bounded : octets.length ≤ Usize.max := by scalar_tac
   let body := Slice.from octets bounded
   have visible : body.val.map charOf = wire := by simpa [body] using chars
@@ -314,8 +316,8 @@ theorem integer_roundTrip (input out : Slice U8) (n : I64) (wire : List Char)
     BareWriterRoundTrip input out (.Integer n) (.integer n.val) wire := by
   obtain ⟨stop, encoded, octets, write, cursor, chars, layout⟩ :=
     emit_integer_refines ⟨0#usize⟩ out n wire serialized (by simpa using room)
-  exact bare_write_read input out _ _ wire serialized stop encoded octets write
-    (by simpa using cursor) chars layout
+  exact bare_write_read input out _ _ wire serialized stop encoded octets
+    (by rw [emit_bare_integer]; exact write) (by simpa using cursor) chars layout
 
 theorem date_roundTrip (input out : Slice U8) (n : I64) (wire : List Char)
     (serialized : StructuredFields.serializeBare (.date n.val) = some wire)
@@ -332,7 +334,7 @@ theorem decimal_roundTrip (input out : Slice U8) (n : I64) (wire : List Char)
     BareWriterRoundTrip input out (.Decimal n) (.decimal n.val) wire := by
   obtain ⟨stop, encoded, octets, write, cursor, chars, layout⟩ :=
     emit_decimal_refines ⟨0#usize⟩ out n wire serialized (by simpa using room)
-  exact bare_write_read input out _ _ wire serialized stop encoded octets write
-    (by simpa using cursor) chars layout
+  exact bare_write_read input out _ _ wire serialized stop encoded octets
+    (by rw [emit_bare_decimal]; exact write) (by simpa using cursor) chars layout
 
 end HttpsigInterface

@@ -1,16 +1,11 @@
 module
 
-public import HttpsigProofs.Lemmas.Lexical
+public import HttpsigProofs.Lemmas.Framing
 public import FictionetProtoHttpsig.Groups.sf_lower
 public import FictionetProtoHttpsig.Groups.sf_payload_Reader_bytes
 public import FictionetProtoHttpsig.Groups.sf_payload_base64_digits
 public import FictionetProtoHttpsig.Groups.sf_payload_scan_base64_loop0
 public import FictionetProtoHttpsig.Groups.sf_payload_sextet
-import all FictionetProtoHttpsig.Groups.sf_Reader
-import all FictionetProtoHttpsig.Groups.sf_Reader_bare
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
-import all FictionetProtoHttpsig.Groups.sf_digit
-import all FictionetProtoHttpsig.Groups.sf_lower
 import all FictionetProtoHttpsig.Groups.sf_payload_Reader_bytes
 import all FictionetProtoHttpsig.Groups.sf_payload_base64_digits
 import all FictionetProtoHttpsig.Groups.sf_payload_check_padding
@@ -43,7 +38,7 @@ private theorem sextet_translation (c : U8) :
     have bound : 65#u8 ≤ c := by simp_all
     obtain ⟨v, run, value⟩ := returns (U8.sub_spec (x := c) (y := 65#u8) (by scalar_tac))
     exact ⟨v, run, value.1⟩
-  · simp only [sf.lower, bind_ok]
+  · simp only [lower_eq, bind_ok]
     split
     · rename_i h
       have bound : 97#u8 ≤ c := by simp_all
@@ -51,7 +46,7 @@ private theorem sextet_translation (c : U8) :
       obtain ⟨diff, sub, diffVal⟩ := returns (U8.sub_spec (x := c) (y := 97#u8) (by scalar_tac))
       obtain ⟨v, add, val⟩ := returns (U8.add_spec (x := diff) (y := 26#u8) (by scalar_tac))
       exact ⟨v, by simp [sub, add, bind_ok], by simpa [diffVal] using val⟩
-    · simp only [sf.digit, bind_ok]
+    · simp only [digit_eq, bind_ok]
       split
       · rename_i h
         have bound : 48#u8 ≤ c := by simp_all
@@ -323,30 +318,19 @@ private theorem take64 (reader : sf.Reader) (input : Slice U8) :
         (input.val.drop next.val).map charOf =
           ((input.val.drop reader.at.val).map charOf).tail
     else sf.Reader.take reader input 58#u8 = .ok (.Err .Syntax, reader) := by
+  have tref := take_refines reader input 58#u8
   cases h : input.val.drop reader.at.val with
-  | nil =>
-    have len := congrArg List.length h
-    simp only [List.length_drop, List.length_nil] at len
-    have past : input.val.length ≤ reader.at.val := by omega
-    have bound : Slice.len input ≤ reader.at := (UScalar.le_equiv _ _).mpr (by simpa)
-    simp [sf.Reader.take, bound]
+  | nil => simp [h] at tref ⊢; exact tref
   | cons c rest =>
-    have inside : reader.at.val < input.val.length := by
-      by_contra! past
-      simp [List.drop_eq_nil_of_le past] at h
-    have bound : ¬Slice.len input ≤ reader.at :=
-      fun le => (Nat.not_le_of_lt inside) (by simpa using (UScalar.le_equiv _ _).mp le)
-    have first : input.val[reader.at.val] = c := by
-      exact (List.cons.inj ((List.drop_eq_getElem_cons inside).symm.trans h)).1
-    simp only [List.map_cons, List.head?_cons, Option.some.injEq, (byte64 c).2.2,
-      List.tail_cons]
+    rw [h] at tref
+    dsimp only at tref
+    simp only [List.map_cons, List.head?_cons, Option.some.injEq, (byte64 c).2.2, List.tail_cons]
     by_cases eq : c = 58#u8
-    · obtain ⟨next, add, value, suffix⟩ := advance64 input reader.at c rest h
-      rw [ite_eq_left eq]
-      exact ⟨next, by simp [sf.Reader.take, bound, Slice.index_usize,
-        inside, first, bind_ok, add, eq], value, congrArg (List.map charOf) suffix⟩
-    · have value : c.val ≠ 58 := fun h => eq (by apply UScalar.eq_imp; exact h)
-      simp [sf.Reader.take, bound, Slice.index_usize, inside, first, bind_ok, eq, value]
+    · simp only [eq, ↓reduceIte] at tref ⊢
+      obtain ⟨next, run, nval, _, ntail⟩ := tref
+      exact ⟨next, run, nval, congrArg (List.map charOf) ntail⟩
+    · simp only [eq, ↓reduceIte] at tref ⊢
+      exact tref
 
 private theorem branch_ok {α : Type} (x : α) :
     core.result.Result.Insts.CoreOpsTry.branch (E := sf.Error) (.Ok x) =
@@ -380,9 +364,8 @@ private theorem bare_bytes64 (reader : sf.Reader) (input : Slice U8)
       | .Break residual =>
         let err ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           sf.Bare (core.convert.FromSame sf.Error) residual
-        .ok (err, next)) := by
-  simp only [sf.Reader.bare, sf.Reader.peek, opening, bind_ok]
-  rfl
+        .ok (err, next)) :=
+  bare_dispatch_bytes input reader (by rw [peek_eq]; exact opening)
 
 /-- The two Base64 scans reached after the opening colon. -/
 def ByteSequenceScanRun (input : Slice U8) (reader next : sf.Reader) (work : Nat) : Prop :=

@@ -1,11 +1,8 @@
 module
 
 public import HttpsigProofs.Lemmas.ItemChain
-import all FictionetProtoHttpsig.Groups.sf_Chain
-import all FictionetProtoHttpsig.Groups.sf_Node_new
 import all FictionetProtoHttpsig.Groups.sf_Reader_inner_list_loop
 import all FictionetProtoHttpsig.Groups.sf_Reader_member
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
 
 @[expose] public section
 
@@ -40,7 +37,7 @@ private theorem peek_delimiter (input : Slice U8) (reader : sf.Reader) (c : U8)
     (nonzero : c ≠ 0#u8) :
     sf.Reader.peek reader input = .ok c ↔
       ((input.val.drop reader.at.val).map charOf).head? = some (charOf c) := by
-  rw [sf.Reader.peek, byte_from_drop]
+  rw [peek_from_drop]
   cases input.val.drop reader.at.val with
   | nil => simp [Ne.symm nonzero]
   | cons first more => simp [byte_char_injective.eq_iff]
@@ -60,7 +57,7 @@ theorem read_slot (nodes : Slice sf.Node) (index : Usize) (node : sf.Node)
 def innerRoot : sf.Node :=
   ⟨.InnerList, sf.Span.EMPTY, sf.NONE, sf.NONE, sf.NONE⟩
 
-private theorem fresh_inner_root : sf.Node.new .InnerList = .ok innerRoot := rfl
+private theorem fresh_inner_root : sf.Node.new .InnerList = .ok innerRoot := node_new_eq .InnerList
 
 /-- In the arena, an Inner List stores its Item and Parameter chains
     separately. The Item footprints end before the first Parameter slot. -/
@@ -268,7 +265,7 @@ private theorem inner_close_refines (input : Slice U8) (reader : sf.Reader) (nod
         some ((items, params), tail)) := by
   obtain ⟨pos, inc, afterClose, posBound, suffix⟩ := advance_input input reader.at 41#u8 rest closing
   have peek : sf.Reader.peek reader input = .ok 41#u8 := by
-    simp [sf.Reader.peek, byte_from_drop, closing]
+    simpa [closing] using peek_from_drop reader input
   obtain ⟨back, read, update⟩ := read_slot nodes index innerRoot root
   let withChildren := { innerRoot with children := chain.first }
   let attached := nodes.set index withChildren
@@ -436,7 +433,7 @@ theorem inner_list_loop_refines_with_scans (input : Slice U8) (index : Usize) (f
   | zero => omega
   | succ fuel ih =>
     let bytes := input.val.drop reader.at.val
-    have peek := byte_from_drop input reader.at
+    have peek := peek_from_drop reader input
     by_cases closing : bytes.head? = some 41#u8
     · obtain ⟨rest, shape⟩ : ∃ rest, bytes = 41#u8 :: rest := by
         cases form : bytes with
@@ -453,7 +450,7 @@ theorem inner_list_loop_refines_with_scans (input : Slice U8) (index : Usize) (f
     · have notClosing : ((input.val.drop reader.at.val).map charOf).head? ≠ some ')' := by
         intro h
         have hit := (peek_delimiter input reader 41#u8 (by decide)).mpr h
-        rw [sf.Reader.peek, peek] at hit
+        rw [peek] at hit
         apply closing
         cases form : bytes.head? with
         | none => simp [bytes, form] at hit
@@ -468,8 +465,7 @@ theorem inner_list_loop_refines_with_scans (input : Slice U8) (index : Usize) (f
       · have execute : sf.Reader.inner_list_loop reader input nodes index chain =
             .ok (.Err .Capacity, next, out) := by
           rw [sf.Reader.inner_list_loop]
-          simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
-            run, branch_error, residual_error]
+          simp [peekStart, notCloseByte, run, branch_error, residual_error]
         exact ⟨.Err .Capacity, next, out, execute, forward, bounded, grows, usage, size, parsedCredit,
           work, ⟨_, .itemRejected execute peekStart notCloseByte itemTrace⟩, .inl ⟨rfl, full⟩⟩
       · cases parsed : StructuredFields.item ((input.val.drop reader.at.val).map charOf) with
@@ -479,8 +475,7 @@ theorem inner_list_loop_refines_with_scans (input : Slice U8) (index : Usize) (f
           have execute : sf.Reader.inner_list_loop reader input nodes index chain =
               .ok (.Err .Syntax, next, out) := by
             rw [sf.Reader.inner_list_loop]
-            simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
-              run, branch_error, residual_error]
+            simp [peekStart, notCloseByte, run, branch_error, residual_error]
           exact ⟨.Err .Syntax, next, out, execute, forward, bounded, grows, usage, size, parsedCredit,
             work, ⟨_, .itemRejected execute peekStart notCloseByte itemTrace⟩, .inr rfl⟩
         | some pair =>
@@ -493,8 +488,7 @@ theorem inner_list_loop_refines_with_scans (input : Slice U8) (index : Usize) (f
             arena_chain_append itemArenaValue input out reader.used next.used reader.used (index.val + 1) chain
               acc.reverse item model (by omega) (by rfl) usage represented
           let octet := (input.val.drop next.at.val).head?.getD 0#u8
-          have nextByte : sf.byte input next.at = .ok octet := byte_from_drop _ _
-          have nextPeek : sf.Reader.peek next input = .ok octet := nextByte
+          have nextPeek : sf.Reader.peek next input = .ok octet := peek_from_drop _ _
           have separator : (octet = 32#u8 ∨ octet = 41#u8) ↔ innerSeparator tail := by
             have space := peek_delimiter input next 32#u8 (by decide)
             have close := peek_delimiter input next 41#u8 (by decide)
@@ -526,8 +520,7 @@ theorem inner_list_loop_refines_with_scans (input : Slice U8) (index : Usize) (f
             have execute : sf.Reader.inner_list_loop reader input nodes index chain =
                 .ok (res, final, finalNodes) := by
               rw [sf.Reader.inner_list_loop]
-              simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
-                run, branch_ok, appendRun, nextByte, separator.mpr valid, spacesRun, exec]
+              simp [peekStart, notCloseByte, run, branch_ok, appendRun, nextPeek, separator.mpr valid, spacesRun, exec]
             refine ⟨res, final, finalNodes, execute, by omega, finalHigh, by omega, finalUsage,
               finalSize.trans (linkedSize.trans size), by omega,
               work.append ((HasParameterWork.skipped spacedLow).append restWork), ⟨_,
@@ -544,8 +537,7 @@ theorem inner_list_loop_refines_with_scans (input : Slice U8) (index : Usize) (f
             have execute : sf.Reader.inner_list_loop reader input nodes index chain =
                 .ok (.Err .Syntax, next, linked) := by
               rw [sf.Reader.inner_list_loop]
-              simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
-                run, branch_ok, appendRun, nextByte, notSeparator]
+              simp [peekStart, notCloseByte, run, branch_ok, appendRun, nextPeek, notSeparator]
             refine ⟨.Err .Syntax, next, linked, execute, forward, bounded, grows,
               by simpa only [linkedSize] using usage, linkedSize.trans size, parsedCredit, work,
               ⟨_, .separatorRejected execute peekStart notCloseByte itemTrace appendRun nextPeek notSeparator⟩,
@@ -604,7 +596,7 @@ theorem inner_list_refines_with_scans (input : Slice U8) (reader : sf.Reader) (n
     rw [pushAt, suffix] at spacesTail
     rw [pushAt] at spacesLow
     let empty : sf.Chain := ⟨sf.NONE, sf.NONE⟩
-    have newChain : sf.Chain.new = .ok empty := rfl
+    have newChain : sf.Chain.new = .ok empty := chain_new_eq
     have root : pushed.val[reader.used.val]? = some innerRoot := by
       rw [update, List.getElem?_set_self room]
     have startUsage : start.used.val = reader.used.val + 1 := by rw [sameUsed, pushUsed]
@@ -722,7 +714,7 @@ theorem member_refines_with_scans (input : Slice U8) (reader : sf.Reader) (nodes
           out.val.take reader.used.val = nodes.val.take reader.used.val) := by
   let bytes := input.val.drop reader.at.val
   let octet := bytes.head?.getD 0#u8
-  have peek : sf.Reader.peek reader input = .ok octet := byte_from_drop _ _
+  have peek : sf.Reader.peek reader input = .ok octet := peek_from_drop _ _
   by_cases inner : octet = 40#u8
   · obtain ⟨rest, opening⟩ : ∃ rest, bytes = 40#u8 :: rest := by
       cases form : bytes with

@@ -256,4 +256,65 @@ theorem emit_parameters_refines (input : Slice U8) (writer : sf.payload.Writer) 
       writer out parts encodedParts room
   · contradiction
 
+theorem emit_params_eq (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (index : Usize) :
+    sf.serialize.emit_params input nodes w o index =
+      sf.serialize.emit_params_loop input nodes w o index (Slice.len nodes) := by
+  rw [sf.serialize.emit_params]
+
+theorem emit_params_loop_none (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (left : Usize) :
+    sf.serialize.emit_params_loop input nodes w o sf.NONE left = .ok (.Ok (), w, o) := by
+  rw [sf.serialize.emit_params_loop]
+  simp
+
+theorem emit_params_loop_zero (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (index : Usize) (live : index ≠ sf.NONE) :
+    sf.serialize.emit_params_loop input nodes w o index 0#usize = .ok (.Err .Syntax, w, o) := by
+  have ne : index.val ≠ sf.NONE.val := fun eq => live (UScalar.eq_imp _ _ eq)
+  rw [sf.serialize.emit_params_loop]
+  simp [ne]
+
+theorem emit_params_loop_step (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (index left rest : Usize)
+    (live : index ≠ sf.NONE) (nz : left ≠ 0#usize) (dec : left - 1#usize = Result.ok rest) :
+    sf.serialize.emit_params_loop input nodes w o index left = (do
+      let found ← sf.serialize.node_at nodes index
+      let branch ← core.result.Result.Insts.CoreOpsTry.branch found
+      match branch with
+      | .Continue node =>
+        match node.value with
+        | .Item bare =>
+          emitThen (w.push o 59#u8) (fun w o =>
+            do
+              let read ← sf.Span.of node.key input
+              let branch ← core.result.Result.Insts.CoreOpsTry.branch read
+              match branch with
+              | .Continue source =>
+                emitThen (sf.serialize.emit_key w o source) (fun w o =>
+                  emitThen (sf.serialize.emit_param_value input w o bare) (fun w o =>
+                    sf.serialize.emit_params_loop input nodes w o node.next rest))
+              | .Break residual =>
+                let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame sf.Error) residual
+                .ok (error, w, o))
+        | _ => .ok (.Err .Syntax, w, o)
+      | .Break residual =>
+        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame sf.Error) residual
+        .ok (error, w, o)) := by
+  have test : (index != sf.NONE) = true := by simpa using live
+  rw [sf.serialize.emit_params_loop]
+  simp only [test, ↓reduceIte, nz, dec, bind_ok]
+  congr 1; funext found; congr 1; funext branch
+  cases branch with
+  | Break => rfl
+  | Continue node =>
+    dsimp only
+    rcases node with ⟨value, key, children, params, next⟩
+    dsimp only
+    cases value with
+    | Item bare => simp only [emitThen]; rfl
+    | _ => rfl
+
 end HttpsigInterface

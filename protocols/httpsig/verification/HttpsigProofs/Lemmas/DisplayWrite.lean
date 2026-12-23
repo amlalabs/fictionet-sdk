@@ -10,12 +10,8 @@ import all HttpsigProofs.Lemmas.DisplayString
 import all HttpsigProofs.Lemmas.DisplayDecode
 import all HttpsigProofs.Lemmas.ByteSequenceDecode
 import all FictionetProtoHttpsig.Groups.sf_payload_HEX
-import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_new
 import all FictionetProtoHttpsig.Groups.sf_payload_emit_display_byte
 import all FictionetProtoHttpsig.Groups.sf_payload_emit_display_loop
-import all FictionetProtoHttpsig.Groups.sf_printable
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
-import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 
@@ -82,7 +78,7 @@ private theorem display_wire_stores (writer : sf.payload.Writer) (out : Slice U8
   change writer.at.val + (if literal then _ else (_ : List UInt8)).length ≤ out.val.length at room
   change WritesDisplay writer out (if literal then _ else _) _
   have emit := sf.payload.emit_display_byte.eq_def writer out c
-  simp only [sf.printable, bind_ok] at emit
+  simp only [printable_eq, bind_ok] at emit
   change sf.payload.emit_display_byte writer out c = (if literal then _ else _) at emit
   by_cases plain : literal = true
   · rw [ite_eq_left plain] at room ⊢
@@ -218,7 +214,7 @@ private theorem display_emit_stores (writer : sf.payload.Writer) (wire out : Sli
       value (by simpa using decoded) valid (by simp)
       (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
   refine ⟨stop, final, ?_, ?_, (len.trans quoteLen).trans pctLen, ?_⟩
-  · simp [sf.payload.emit_display, pct, quote, bind_ok, branch_ok, sf.payload.Utf8.new, run]
+  · simp [sf.payload.emit_display, pct, quote, bind_ok, branch_ok, utf8_new_eq, run]
   · simp only [List.length_cons, List.length_append, List.length_nil] at count ⊢
     omega
   · rw [eq, quoteEq, pctEq, quotePos, pctAt]
@@ -321,7 +317,8 @@ theorem emit_display_refines (input out : Slice U8) (writer : sf.payload.Writer)
     display_emit_stores writer source out bytes sourceParsed valid capacity
   refine ⟨stop, encoded, raw.map fromByte, ?_, by simpa only [List.length_map] using cursor, ?_,
     display_output_at out encoded writer.at.val raw size stored capacity⟩
-  · simp [sf.serialize.emit_bare, sliced, branch_ok, run]
+  · rw [emit_bare_display_ok input writer out span source sliced]
+    exact run
   · have allAscii : wire.all (fun c => c.toNat < 128) = true := by
       rw [← wireEq]
       simp only [List.all_cons, List.all_append, StructuredFields.displayBody_ascii]
@@ -354,7 +351,7 @@ theorem display_write_refines (input out : Slice U8) (span : sf.Span) (bytes : L
   have octetLength : octets.length = canonical.length := by
     simpa only [List.length_map] using congrArg List.length chars
   refine ⟨canonical, stop.at, after, serial, ?_, by simpa [octetLength] using cursor, layout.1, ?_⟩
-  · simp [sf.serialize.write_bare, run, branch_ok]
+  · exact write_bare_ok input (.Display span) out after stop run
   · have maps (octet : U8) : toByte octet = UInt8.ofNat (charOf octet).toNat := by
       let check (i : Fin 256) := toByte (displayOctet i) = UInt8.ofNat (charOf (displayOctet i)).toNat
       have checked : ∀ i, check i := by decide +kernel

@@ -1,9 +1,6 @@
 module
 
 public import HttpsigProofs.Lemmas.FieldNormalization.Core
-import all FictionetProtoHttpsig.Groups.signature_value_ByteMode
-import all FictionetProtoHttpsig.Groups.signature_value_obs_fold_end_loop
-import all FictionetProtoHttpsig.Groups.signature_value_write_normalized_loop
 
 @[expose] public section
 
@@ -217,84 +214,6 @@ theorem FieldRun.allowed (scan : FieldRun mode run value bytes) :
       · subst space; simp [AllowedUnfoldedOctet]
       · exact ih (by simp) b rest
 
-private theorem refused_field_byte (byte : U8) (refused : ¬ AllowedUnfoldedOctet .Ascii byte) :
-    signature.value.field_byte byte .Ascii = .ok false := by
-  simp only [AllowedUnfoldedOctet, or_false, not_or, not_and] at refused
-  obtain ⟨notTab, notVisible⟩ := refused
-  have outside : byte.val < 32 ∨ 126 < byte.val := by
-    by_cases low : 32 ≤ byte.val
-    · exact Or.inr (by have := notVisible low; omega)
-    · exact Or.inl (by omega)
-  have bound : byte.val ≤ 255 := by scalar_tac
-  unfold signature.value.field_byte
-  split
-  · exact absurd rfl notTab
-  · split_ifs <;> first | rfl | (exfalso; scalar_tac)
-
-private theorem branch_invalid {α : Type} :
-    core.result.Result.Insts.CoreOpsTry.branch (T := α) (.Err signature.Error.Invalid) =
-      .ok (.Break (.Err signature.Error.Invalid)) := by
-  obtain ⟨_, run, rfl⟩ := returns
-    (core.result.Result.Insts.CoreOpsTry.branch_Err.spec (T := α) signature.Error.Invalid)
-  exact run
-
-private theorem residual_invalid (α : Type) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      α (core.convert.FromSame signature.Error) (.Err .Invalid) = .ok (.Err .Invalid) := by
-  obtain ⟨_, run, rfl⟩ := returns
-    (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual_Err.spec
-      α (core.convert.FromSame signature.Error) .Invalid .Invalid rfl)
-  exact run
-
-/-- `obs_fold_end` refuses a CR that starts no `CRLF RWS`. -/
-private theorem obs_fold_end_refuses (value : Slice U8) (index : Usize)
-    (suffix : value.val.drop index.val = 13#u8 :: tail)
-    (notFold : ¬ ∃ first rest, tail = 10#u8 :: first :: rest ∧ fieldOws first = true) :
-    signature.value.obs_fold_end value index = .ok (.Err .Invalid) := by
-  have max := Slice.length_ineq value
-  have suffixLen := congrArg List.length suffix
-  simp only [List.length_drop, List.length_cons] at suffixLen
-  obtain ⟨remaining, subtract, remainingVal⟩ := returns
-    (Usize.sub_spec (x := Slice.len value) (y := index) (by simp; omega))
-  have remainingLen : remaining.val = value.val.length - index.val := by simpa using remainingVal.1
-  rcases tail with _ | ⟨x, _ | ⟨y, rest⟩⟩
-  · have short : ¬ 3 ≤ remaining.val := by simp at suffixLen; omega
-    simp [signature.value.obs_fold_end, subtract, short]
-  · have short : ¬ 3 ≤ remaining.val := by simp at suffixLen; omega
-    simp [signature.value.obs_fold_end, subtract, short]
-  · simp only [List.length_cons] at suffixLen
-    have long : 3 ≤ remaining.val := by omega
-    obtain ⟨lf, addOne, atLf⟩ := returns
-      (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
-    have lfPos : lf.val = index.val + 1 := atLf
-    have lfInside : lf.val < value.val.length := by omega
-    obtain ⟨lfByte, readLf, lfSource⟩ := returns (Slice.index_usize_spec value lf lfInside)
-    have lfEq : lfByte = x := by
-      have octet := congrArg (fun bytes : List U8 => bytes[1]?) suffix
-      simp only [List.getElem?_drop, List.getElem?_cons_succ, List.getElem?_cons_zero] at octet
-      rw [← lfPos, List.getElem?_eq_getElem lfInside, ← lfSource] at octet
-      exact Option.some.inj octet
-    by_cases isLf : x = 10#u8
-    · subst isLf
-      obtain ⟨start, addTwo, atStart⟩ := returns
-        (Usize.add_spec (x := index) (y := 2#usize) (by scalar_tac))
-      have startPos : start.val = index.val + 2 := atStart
-      have startInside : start.val < value.val.length := by omega
-      obtain ⟨wsByte, readWs, wsSource⟩ := returns (Slice.index_usize_spec value start startInside)
-      have wsEq : wsByte = y := by
-        have octet := congrArg (fun bytes : List U8 => bytes[2]?) suffix
-        simp only [List.getElem?_drop, List.getElem?_cons_succ, List.getElem?_cons_zero] at octet
-        rw [← startPos, List.getElem?_eq_getElem startInside, ← wsSource] at octet
-        exact Option.some.inj octet
-      have notWs : fieldOws y = false := by
-        cases ws : fieldOws y
-        · rfl
-        · exact absurd ⟨y, rest, rfl, ws⟩ notFold
-      simp [signature.value.obs_fold_end, subtract, addOne, readLf, lfEq, addTwo, readWs,
-        wsEq, field_ows_refines y, notWs]
-    · have differs : ¬ x.val = 10 := fun eq => isLf (by apply UScalar.eq_imp; exact eq)
-      simp [signature.value.obs_fold_end, subtract, addOne, readLf, lfEq, differs]
-
 /-- The translated loop refuses with `Invalid` whatever octets have no scan,
     given room for everything it could write before it finds them. -/
 private theorem write_normalized_loop_refuses (value : Slice U8) (n : Nat) :
@@ -362,15 +281,13 @@ private theorem write_normalized_loop_refuses (value : Slice U8) (n : Nat) :
               rw [spaceLayout.1, runLayout.1, spaceCount, runCount, sourceEq]
               simp only [List.length_nil]; omega)
           refine ⟨encoded, ?_⟩
-          rw [signature.value.write_normalized_loop.eq_1]
-          dsimp only [space] at appendSpace
-          simp [beforeEnd, read, foundEq, signature.value.ows_start, trimRun, slice, appendRun, try_ok,
-            foldRun, lift, appendSpace, loop]
+          rw [write_normalized_loop_fold_ok value out afterRun afterSpace source
+            pos index run textEnd beforeSpace stop afterPos
+            beforeEnd (foundEq ▸ read) trimRun slice appendRun foldRun appendSpace]
+          exact loop
         · have refused := obs_fold_end_refuses value index suffix shape
-          refine ⟨afterRun, ?_⟩
-          rw [signature.value.write_normalized_loop.eq_1]
-          simp [beforeEnd, read, foundEq, signature.value.ows_start, trimRun, slice, appendRun, try_ok,
-            refused, branch_invalid, residual_invalid]
+          exact ⟨afterRun, write_normalized_loop_fold_err value out afterRun source
+            pos index run textEnd beforeSpace beforeEnd (foundEq ▸ read) trimRun slice appendRun refused⟩
       · by_cases allowed : AllowedUnfoldedOctet .Ascii byte
         · obtain ⟨next, add, advance⟩ := returns
             (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
@@ -384,11 +301,11 @@ private theorem write_normalized_loop_refuses (value : Slice U8) (n : Nat) :
             (by omega) (by simpa [nextPos] using restEq) extended
             (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
           refine ⟨encoded, ?_⟩
-          rw [signature.value.write_normalized_loop.eq_1]
-          simp [beforeEnd, read, foundEq, cr, allowed_field_byte .Ascii byte allowed, add, loop]
-        · refine ⟨out, ?_⟩
-          rw [signature.value.write_normalized_loop.eq_1]
-          simp [beforeEnd, read, foundEq, cr, refused_field_byte byte allowed]
+          rw [write_normalized_loop_octet_ok value out pos index run next byte
+            beforeEnd (foundEq ▸ read) cr allowed add]
+          exact loop
+        · exact ⟨out, write_normalized_loop_octet_err value out pos index run byte
+            beforeEnd (foundEq ▸ read) cr allowed⟩
 
 /-- The written prefix and the untouched rest of a buffer `OutputAt` describes. -/
 private theorem outputAt_take_drop {out encoded : Slice U8} {bytes : List U8}
@@ -472,7 +389,7 @@ theorem field_value_rfc (value out : Slice U8) :
       write_normalized_loop_refines .Ascii trimmed unfolding out 0#usize 0#usize 0#usize
         (by simp) (by simp) (by simp) (by simp [List.slice]) (by simp; omega)
     obtain ⟨front, rest, len⟩ := outputAt_take_drop (by simpa using layout)
-    refine ⟨written, encoded, by simp [signature.value.write_normalized, trim, run], ?_, ?_, len⟩
+    refine ⟨written, encoded, by rw [write_normalized_eq value trimmed out .Ascii trim]; exact run, ?_, ?_, len⟩
     · have zero : (0#usize).val + bytes.length = bytes.length := by simp
       rw [count, zero, front, spec']; exact same
     · have zero : (0#usize).val + bytes.length = bytes.length := by simp
@@ -489,7 +406,7 @@ theorem field_value_rfc (value out : Slice U8) :
     obtain ⟨encoded, loop⟩ := write_normalized_loop_refuses trimmed trimmed.val.length [] trimmed.val
       (Nat.le_refl _) none out 0#usize 0#usize 0#usize (by simp) (by simp) (by simp)
       (by simp [List.slice]) (by simp; omega)
-    exact ⟨encoded, by simp [signature.value.write_normalized, trim, loop]⟩
+    exact ⟨encoded, by rw [write_normalized_eq value trimmed out .Ascii trim]; exact loop⟩
 
 /-- A field line value has a scan exactly when `asciiOctets` accepts the
     specification's `unfold (trimOWS value)` (RFC 9421 §2.1). -/

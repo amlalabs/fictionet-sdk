@@ -6,9 +6,6 @@ public import HttpsigProofs.Lemmas.ByteSequence
 public import HttpsigProofs.Lemmas.String
 public import HttpsigProofs.Lemmas.DisplayString
 import all HttpsigProofs.Lemmas.String
-import all FictionetProtoHttpsig.Groups.sf_Reader_bare
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
-import all FictionetProtoHttpsig.Groups.sf_Reader_token_loop
 
 @[expose] public section
 
@@ -89,25 +86,53 @@ private theorem bare_token_has_work (input : Slice U8) (reader : sf.Reader) (c :
     ∃ result next work, sf.Reader.bare reader input = .ok (result, next) ∧
       BareRunWork input reader result next work := by
   have dispatch := token_dispatch input reader c peek branch
-  have classified := (word_classifiers c).2.2.1
+  have hdrop : (input.val.drop reader.at.val).head?.getD 0#u8 = c :=
+    Result.ok_injective ((peek_from_drop reader input).symm.trans peek)
+  have tref := token_refines reader input
+  unfold ReadsWord at tref
   cases starts : StructuredFields.tokenStart (charOf c) with
   | false =>
-    rw [starts] at classified
-    have token : sf.Reader.token reader input = .ok (.Err .Syntax, reader) := by
-      simp [sf.Reader.token, peek, bind_ok, classified]
+    have hnone : StructuredFields.word StructuredFields.tokenStart StructuredFields.tokenChar
+        ((input.val.drop reader.at.val).map charOf) = none := by
+      cases hd : input.val.drop reader.at.val with
+      | nil => rfl
+      | cons b rest =>
+        simp only [hd, List.head?_cons, Option.getD_some] at hdrop
+        subst hdrop; simp [StructuredFields.word, starts]
+    rw [hnone] at tref
     have run : sf.Reader.bare reader input = .ok (.Err .Syntax, reader) := by
-      simp [dispatch, token, bind_ok, branch_syntax, residual_syntax sf.Bare]
-    exact ⟨_, _, _, run, .tokenRejected run peek branch classified⟩
+      simp [dispatch, tref, bind_ok, branch_syntax, residual_syntax sf.Bare]
+    exact ⟨_, _, _, run, .tokenRejected run peek branch (by rw [(word_classifiers c).2.2.1, starts])⟩
   | true =>
-    rw [starts] at classified
+    have hne : c ≠ 0#u8 := by intro h; subst h; exact absurd starts (by decide)
+    have hcons : ∃ rest, input.val.drop reader.at.val = c :: rest := by
+      cases hd : input.val.drop reader.at.val with
+      | nil => simp [hd] at hdrop; exact (hne hdrop.symm).elim
+      | cons b rest => simp [hd] at hdrop; exact ⟨rest, hdrop ▸ rfl⟩
+    obtain ⟨rest, hdropEq⟩ := hcons
     obtain ⟨stop, loop, stopValue, _, count, _⟩ := token_loop_work input reader
-    have token : sf.Reader.token reader input =
-        .ok (.Ok ⟨reader.at, stop⟩, {reader with «at» := stop}) := by
-      simp [sf.Reader.token, peek, bind_ok, classified, loop]
+    have hword : StructuredFields.word StructuredFields.tokenStart StructuredFields.tokenChar
+        ((input.val.drop reader.at.val).map charOf) =
+        some (charOf c :: (StructuredFields.takeWhile StructuredFields.tokenChar (rest.map charOf)).1,
+              (StructuredFields.takeWhile StructuredFields.tokenChar (rest.map charOf)).2) := by
+      simp [hdropEq, StructuredFields.word, starts]
+    rw [hword] at tref
+    obtain ⟨stop', tokenRun, stopVal'⟩ := tref
+    have htk : (StructuredFields.takeWhile StructuredFields.tokenChar
+        ((input.val.drop reader.at.val).map charOf)).1.length =
+        (StructuredFields.takeWhile StructuredFields.tokenChar (rest.map charOf)).1.length + 1 := by
+      have hc' : StructuredFields.tokenChar (charOf c) = true := by
+        simp only [StructuredFields.tokenStart, Bool.or_eq_true, beq_iff_eq] at starts
+        rcases starts with ha | hstar
+        · simp [StructuredFields.tokenChar, ha]
+        · rw [hstar]; decide
+      simp [hdropEq, StructuredFields.takeWhile, hc']
+    have hstopEq : stop' = stop := UScalar.eq_imp _ _ (by rw [stopVal', stopValue, htk]; simp)
+    subst hstopEq
     have run : sf.Reader.bare reader input =
-        .ok (.Ok (.Token ⟨reader.at, stop⟩), {reader with «at» := stop}) := by
-      simp [dispatch, token, bind_ok, branch_ok]
-    exact ⟨_, _, _, run, .tokenAccepted run peek branch classified (by omega) loop count⟩
+        .ok (.Ok (.Token ⟨reader.at, stop'⟩), {reader with «at» := stop'}) := by
+      simp [dispatch, tokenRun, bind_ok, branch_ok]
+    exact ⟨_, _, _, run, .tokenAccepted run peek branch (by rw [(word_classifiers c).2.2.1, starts]) (by omega) loop count⟩
 
 private theorem bare_has_work (input : Slice U8) (reader : sf.Reader) :
     ∃ result next work, sf.Reader.bare reader input = .ok (result, next) ∧
@@ -115,11 +140,11 @@ private theorem bare_has_work (input : Slice U8) (reader : sf.Reader) :
   cases opening : input.val.drop reader.at.val with
   | nil =>
     have peek : sf.Reader.peek reader input = .ok 0#u8 := by
-      simp [sf.Reader.peek, byte_from_drop, opening]
+      simp [peek_from_drop, opening]
     exact bare_token_has_work input reader 0#u8 peek (by decide)
   | cons c rest =>
     have peek : sf.Reader.peek reader input = .ok c := by
-      simp [sf.Reader.peek, byte_from_drop, opening]
+      simp [peek_from_drop, opening]
     rcases bare_branches c with token | numeric | rfl | rfl | rfl | rfl | rfl
     · exact bare_token_has_work input reader c peek token
     · obtain ⟨result, next, run, _, forward, _, ⟨work, scan⟩, _⟩ :=
@@ -136,9 +161,8 @@ private theorem bare_has_work (input : Slice U8) (reader : sf.Reader) :
     · have marker : input.val[reader.at.val]? = some 63#u8 := by
         simpa [List.head?_eq_getElem?, List.getElem?_drop] using congrArg List.head? opening
       obtain ⟨result, next, run, _, readDigit⟩ := boolean_refines reader input marker
-      have dispatch : sf.Reader.bare reader input = sf.Reader.boolean reader input := by
-        simp only [sf.Reader.bare, peek, bind_ok]
-        rfl
+      have dispatch : sf.Reader.bare reader input = sf.Reader.boolean reader input :=
+        bare_dispatch_boolean input reader peek
       have forward : reader.at.val ≤ next.at.val := by
         split at readDigit <;> obtain ⟨_, advance⟩ := readDigit <;> omega
       exact ⟨result, next, _, run, .boolean (dispatch ▸ run) forward peek⟩

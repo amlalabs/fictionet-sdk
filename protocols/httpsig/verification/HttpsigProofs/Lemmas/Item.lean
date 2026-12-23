@@ -4,7 +4,6 @@ public import HttpsigProofs.Lemmas.Bare
 public import HttpsigProofs.Lemmas.BareWork
 public import HttpsigProofs.Lemmas.ParameterArena
 public import HttpsigProofs.Lemmas.ReaderWork
-import all FictionetProtoHttpsig.Groups.sf_Node_new
 import all FictionetProtoHttpsig.Groups.sf_Reader_item
 
 @[expose] public section
@@ -196,7 +195,7 @@ theorem item_refines_with_scans (input : Slice U8) (reader : sf.Reader) (nodes :
     obtain ⟨wire, rfl, semantic, suffix⟩ := matchesBare
     have progressed := bare_success_progress input reader afterBare wire cursor read
     let node := itemNode wire
-    have create : sf.Node.new (.Item wire) = .ok node := rfl
+    have create : sf.Node.new (.Item wire) = .ok node := node_new_eq (.Item wire)
     have push := push_capacity afterBare nodes node
     by_cases room : afterBare.used.val < nodes.val.length
     · rw [ite_eq_left room] at push

@@ -2,10 +2,6 @@ module
 
 public import HttpsigProofs.Lemmas.Framing
 public import HttpsigProofs.Lemmas.BareWork
-import all FictionetProtoHttpsig.Groups.sf_Reader_key_loop
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
-import all FictionetProtoHttpsig.Groups.sf_key_start
-import all FictionetProtoHttpsig.Groups.sf_lower
 
 @[expose] public section
 
@@ -59,16 +55,37 @@ inductive KeyScanRun (input : Slice U8) (reader : sf.Reader) :
 theorem key_scan_run (input : Slice U8) (reader next : sf.Reader)
     (run : sf.Reader.key reader input = .ok (result, next)) :
     ∃ visits, KeyScanRun input reader result next visits := by
-  have exec := run
-  simp only [sf.Reader.key, sf.Reader.peek, byte_from_drop, sf.key_start, sf.lower, bind_ok] at exec
-  split at exec
-  · obtain ⟨stop, loop, position, _, counted, _⟩ := key_loop_work input reader
-    simp only [loop, bind_ok, Result.ok.injEq, Prod.mk.injEq] at exec
-    obtain ⟨rfl, rfl⟩ := exec
-    exact ⟨_, .accepted run loop (by omega) counted⟩
-  · simp only [Result.ok.injEq, Prod.mk.injEq] at exec
-    obtain ⟨rfl, rfl⟩ := exec
-    exact ⟨1, .rejected run⟩
+  have kref := key_refines reader input
+  unfold ReadsWord at kref
+  cases hword : StructuredFields.word StructuredFields.keyStart StructuredFields.keyChar
+      ((input.val.drop reader.at.val).map charOf) with
+  | none =>
+    rw [hword] at kref
+    rw [kref, Result.ok.injEq, Prod.mk.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    exact ⟨1, .rejected kref⟩
+  | some pair =>
+    obtain ⟨word, tail⟩ := pair
+    rw [hword] at kref
+    obtain ⟨stop, keyRun, stopVal⟩ := kref
+    rw [keyRun, Result.ok.injEq, Prod.mk.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    obtain ⟨stop', loop, position, _, counted, _⟩ := key_loop_work input reader
+    have hlen : word.length = (StructuredFields.takeWhile StructuredFields.keyChar
+        ((input.val.drop reader.at.val).map charOf)).1.length := by
+      cases hd : input.val.drop reader.at.val with
+      | nil => simp [hd, StructuredFields.word] at hword
+      | cons c rest =>
+        simp only [hd, List.map_cons, StructuredFields.word] at hword
+        cases hs : StructuredFields.keyStart (charOf c) with
+        | false => simp [hs] at hword
+        | true =>
+          simp only [hs, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hword
+          have hk : StructuredFields.keyChar (charOf c) = true := by simp [StructuredFields.keyChar, hs]
+          simp [StructuredFields.takeWhile, hk, ← hword.1]
+    have hstop : stop' = stop := UScalar.eq_imp _ _ (by omega)
+    subst hstop
+    exact ⟨_, .accepted keyRun loop (by omega) counted⟩
 
 theorem KeyScanRun.budget (trace : KeyScanRun input reader result next visits) :
     reader.at.val ≤ next.at.val ∧ visits ≤ next.at.val - reader.at.val + 2 := by

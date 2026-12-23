@@ -549,4 +549,14 @@ theorem byte_sequence_decode_refines (input out : Slice U8) (span : sf.Span) :
   · rw [ite_eq_right valid] at access ⊢
     simp [sf.payload.decode_payload, access, branch_syntax, residual_syntax]
 
+theorem decode_payload_string (input out : Slice U8) (span : sf.Span) (encoded : Slice U8)
+    (sliced : sf.Span.of span input = .ok (.Ok encoded)) :
+    sf.payload.decode_payload input (.String span) out = sf.payload.decode_string encoded out := by
+  simp [sf.payload.decode_payload, sliced, branch_ok]
+
+theorem decode_payload_display (input out : Slice U8) (span : sf.Span) (encoded : Slice U8)
+    (sliced : sf.Span.of span input = .ok (.Ok encoded)) :
+    sf.payload.decode_payload input (.Display span) out = sf.payload.decode_display encoded out := by
+  simp [sf.payload.decode_payload, sliced, branch_ok]
+
 end HttpsigInterface

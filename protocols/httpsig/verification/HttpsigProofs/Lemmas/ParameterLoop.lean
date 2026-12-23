@@ -2,9 +2,7 @@ module
 
 public import HttpsigProofs.Lemmas.Parameter
 public import HttpsigProofs.Lemmas.KeyWork
-import all FictionetProtoHttpsig.Groups.sf_Chain
 import all FictionetProtoHttpsig.Groups.sf_Reader_params_loop
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
 
 @[expose] public section
 
@@ -194,7 +192,7 @@ theorem parameters_scan_run_erases
     sf.Reader.params reader input nodes = .ok (result, next, out) := by
   obtain ⟨tests, trace⟩ := trace
   have run := parameter_search_run_erases (tests := tests) ⟨scans, trace⟩
-  simp [sf.Reader.params, sf.Chain.new, bind_ok, run]
+  simp [sf.Reader.params, chain_new_eq, bind_ok, run]
 
 /-- The Parameters loop guards and key comparisons cost at most two
     arena-sized units per consumed octet plus the terminating guard.
@@ -283,7 +281,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
   | zero => omega
   | succ fuel ih =>
     let bytes := input.val.drop reader.at.val
-    have peek := byte_from_drop input reader.at
+    have peek := peek_from_drop reader input
     by_cases opening : bytes.head? = some 59#u8
     · obtain ⟨body, bodyEq⟩ : ∃ body, bytes = 59#u8 :: body := by
         cases shape : bytes with
@@ -292,8 +290,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
           have eq : c = 59#u8 := by simpa [shape] using opening
           exact ⟨body, by rw [eq]⟩
       have mark : input.val.drop reader.at.val = 59#u8 :: body := bodyEq
-      have peekSemi : sf.byte input reader.at = .ok 59#u8 := by simpa [mark] using peek
-      have tagged : sf.Reader.peek reader input = .ok 59#u8 := peekSemi
+      have tagged : sf.Reader.peek reader input = .ok 59#u8 := by simpa [mark] using peek
       have parameter := parameter_refines_with_scans represents input reader nodes body mark arena bare implicitTrue
       obtain ⟨result, next, out, read, advanced, bounded, usedBound, ⟨scanned, scan, _⟩, agreement⟩ := parameter
       have remaining : input.val.length - next.at.val < fuel := by omega
@@ -309,7 +306,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
         refine ⟨.Err .Syntax, next, nodes, 1, ?_, by omega, bounded, by simp [used], usedBound, rfl,
           by rw [used]; omega, ⟨1 + scanned, .rejected tagged scan advanced.le rfl⟩, ?_⟩
         · rw [sf.Reader.params_loop]
-          simp [sf.Reader.peek, peekSemi, read, branch_error, residual_error]
+          simp [tagged, read, branch_error, residual_error]
         · exact .inr rfl
       | some triple =>
         obtain ⟨key, value, tail⟩ := triple
@@ -334,7 +331,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
             ⟨1 + scanned + remainingScans,
               .inserted tagged scan slot walk valid keys ⟨keyStart, start, finish⟩ writtenSize inserted finalSize trace⟩, ?_⟩
           · rw [sf.Reader.params_loop]
-            simp [sf.Reader.peek, peekSemi, read, branch_ok, inserted, run]
+            simp [tagged, read, branch_ok, inserted, run]
           · rw [tailEq, finalSize] at outcome
             exact outcome
         · rw [ite_eq_right room] at alloc
@@ -343,7 +340,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
           refine ⟨.Err .Capacity, next, nodes, 1, ?_, by omega, bounded, by simp [used], usedBound, rfl,
             by rw [used]; omega, ⟨1 + scanned, .rejected tagged scan advanced.le rfl⟩, ?_⟩
           · rw [sf.Reader.params_loop]
-            simp [sf.Reader.peek, peekSemi, read, branch_error, residual_error]
+            simp [tagged, read, branch_error, residual_error]
           · exact .inl ⟨rfl, by rw [used]; omega⟩
     · have nonSemi : bytes.head?.getD 0#u8 ≠ 59#u8 := by
         intro eq
@@ -365,8 +362,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
       refine ⟨.Ok chain.first, reader, nodes, 1, ?_, Nat.le_refl _, cursor, Nat.le_refl _, arena, rfl, by rfl,
         ⟨1, .stop shows nonSemi⟩, ?_⟩
       · rw [sf.Reader.params_loop]
-        simp only [sf.Reader.peek, peek, bind_ok, show (input.val.drop reader.at.val).head?.getD 0#u8 ≠
-          59#u8 from nonSemi, ite_false]
+        simp only [shows, bind_ok, nonSemi, ↓reduceIte]
       · rw [parameter_rfc_stop _ _ _ noSemiChar]
         exact .inr ⟨chain, rfl, rep, rfl⟩
 
@@ -399,6 +395,6 @@ theorem params_refines (represents : sf.Bare → StructuredFields.Bare → Prop)
     params_loop_refines represents model input bare implicitTrue insertion (chars.length + 1)
       reader nodes ⟨sf.NONE, sf.NONE⟩ [] cursor arena empty enough
   refine ⟨result, next, out, tests, ?_, lower, upper, used, cap, size, credit, work, outcome⟩
-  simp [sf.Reader.params, sf.Chain.new, bind_ok, run]
+  simp [sf.Reader.params, chain_new_eq, bind_ok, run]
 
 end HttpsigInterface

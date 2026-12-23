@@ -5,7 +5,6 @@ public import HttpsigProofs.Lemmas.WordWrite
 public import HttpsigProofs.Lemmas.ByteSequenceEncode
 public import HttpsigProofs.Lemmas.DisplayWrite
 import all HttpsigProofs.Lemmas.Boolean
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
 
 @[expose] public section
 
@@ -57,7 +56,8 @@ private theorem string_bare_emit (input out : Slice U8) (writer : sf.payload.Wri
   obtain ⟨next, encoded, emitted, cursor, layout⟩ :=
     emit_string_refines writer source out decoded visible escaped (by omega)
   refine ⟨next, encoded, octets, ?_, by omega, writeChars, layout⟩
-  simp [sf.serialize.emit_bare, spanRun, branch_ok, emitted]
+  rw [emit_bare_string_ok input writer out span source spanRun]
+  exact emitted
 
 private theorem token_bare_emit (input out : Slice U8) (writer : sf.payload.Writer)
     (span : sf.Span) (value wire : List Char)
@@ -80,7 +80,8 @@ private theorem token_bare_emit (input out : Slice U8) (writer : sf.payload.Writ
   rw [ite_eq_left (by omega)] at copy
   obtain ⟨next, encoded, run, cursor, _, len, written⟩ := copy
   refine ⟨next, encoded, source.val, ?_, cursor, canonical, len, written⟩
-  simp [sf.serialize.emit_bare, spanRun, branch_ok, emits, run]
+  rw [emit_bare_token_ok input writer out span source spanRun, emits]
+  exact run
 
 private theorem byte_bare_emit (input out : Slice U8) (writer : sf.payload.Writer)
     (span : sf.Span) (value : List UInt8) (wire : List Char)
@@ -101,7 +102,8 @@ private theorem byte_bare_emit (input out : Slice U8) (writer : sf.payload.Write
   obtain ⟨next, encoded, octets, run, cursor, layout, chars⟩ :=
     emit_base64_writes source out writer value read (by omega)
   refine ⟨next, encoded, octets, ?_, cursor, ?_, layout⟩
-  · simp [sf.serialize.emit_bare, spanRun, branch_ok, run]
+  · rw [emit_bare_bytes_ok input writer out span source spanRun]
+    exact run
   · rw [chars]
     exact Option.some.inj serialized
 
@@ -141,10 +143,12 @@ theorem emit_bare_refines (input out : Slice U8) (writer : sf.payload.Writer)
   case Integer.integer n value =>
     change n.val = value at represented
     subst value
+    rw [emit_bare_integer]
     exact emit_integer_refines writer out n wire serialized room
   case Decimal.decimal n value =>
     change n.val = value at represented
     subst value
+    rw [emit_bare_decimal]
     exact emit_decimal_refines writer out n wire serialized room
   case String.string span value => exact string_bare_emit input out writer span value wire represented serialized room
   case Token.token span value => exact token_bare_emit input out writer span value wire represented serialized room

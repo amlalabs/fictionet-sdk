@@ -1,6 +1,7 @@
 module
 
 public import HttpsigProofs.Lemmas.Coverage
+public import HttpsigProofs.Lemmas.SignatureChain
 public import HttpsigProofs.Lemmas.FieldCombination
 public import HttpsigProofs.Lemmas.SignatureEquality
 public import FictionetProtoHttpsig.Groups.signature_sections_reject_repeated_labels_loop
@@ -10,7 +11,6 @@ public import FictionetProtoHttpsig.Groups.signature_sections_Sections_reject_re
 public import FictionetProtoHttpsig.Groups.signature_sections_validate_pairs
 public import FictionetProtoHttpsig.Groups.signature_sections_Dictionary_require_labels_in
 public import FictionetProtoHttpsig.Groups.signature_sections_Sections_require_labels_in
-import all FictionetProtoHttpsig.Groups.signature_lookup_loop
 import all FictionetProtoHttpsig.Groups.signature_sections_Dictionary_require_labels_in
 import all FictionetProtoHttpsig.Groups.signature_sections_MessageSignatures_parse
 import all FictionetProtoHttpsig.Groups.signature_sections_Sections_reject_repeated_labels
@@ -21,7 +21,6 @@ import all FictionetProtoHttpsig.Groups.signature_sections_reject_repeated_label
 import all FictionetProtoHttpsig.Groups.signature_sections_require_label_in
 import all FictionetProtoHttpsig.Groups.signature_sections_require_labels_in_loop
 import all FictionetProtoHttpsig.Groups.signature_sections_validate_pairs
-import all FictionetProtoHttpsig.Groups.signature_value_combine_signature_lines
 
 @[expose] public section
 
@@ -66,12 +65,15 @@ private theorem lookup_loop_refines {bytes : Slice U8} {nodes : Slice sf.Node} {
     signature.lookup_loop bytes nodes label first =
       .ok (signatureLabelResult (rows.find? fun row => row.2 == label.val)) := by
   induction chain with
-  | empty => rw [signature.lookup_loop.eq_1]; simp [signatureLabelResult]
+  | empty => exact lookup_loop_none bytes nodes label
   | entry index node key rest live read spelling tail ih =>
-    rw [signature.lookup_loop.eq_1]
     by_cases equal : key.val = label.val
-    · simp [live, read, spelling, signature_equal_refines, equal, signatureLabelResult]
-    · simp [live, read, spelling, signature_equal_refines, equal, ih]
+    · have heq : signature.equal key label = .ok true := by simp [signature_equal_refines, equal]
+      rw [lookup_loop_step_match bytes nodes label key index node live read spelling heq]
+      simp [equal, signatureLabelResult]
+    · have hne : signature.equal key label = .ok false := by simp [signature_equal_refines, equal]
+      rw [lookup_loop_step_skip bytes nodes label key index node live read spelling hne, ih]
+      simp [equal]
 
 private theorem nonempty_root {dict : signature.sections.Dictionary} {root : sf.Node}
     (read : Slice.index_usize dict.nodes 0#usize = .ok root) : dict.nodes.val ≠ [] := by
@@ -87,7 +89,7 @@ theorem signature_section_lookup {dict : signature.sections.Dictionary} {rows}
   | absent empty => simp [signature.sections.lookup_label, empty, signatureLabelResult]
   | present root rows read nonempty chain =>
     have someNodes := nonempty_root read
-    simp [signature.sections.lookup_label, signature.lookup, someNodes, read,
+    simp [signature.sections.lookup_label, someNodes, lookup_eq _ _ _ root read,
       lookup_loop_refines chain]
 
 private theorem first_label_refines {dict : signature.sections.Dictionary} {rows}
@@ -286,12 +288,13 @@ theorem combine_signature_lines_refines (identifier bytes : Slice U8) (fields : 
   | nil =>
     have absent : result = .Err .Missing := represented
     subst result
-    exact ⟨.Err .Missing, encoded, by
-      simp [signature.value.combine_signature_lines, run, try_err, residual_err], layout, rfl, rfl⟩
+    exact ⟨.Err .Missing, encoded,
+      combine_signature_lines_err identifier bytes out encoded fields .Missing run, layout, rfl, rfl⟩
   | cons value rest =>
     obtain ⟨value, registered⟩ := value
     obtain ⟨written, rfl, count⟩ := represented
-    exact ⟨.Ok written, encoded, by simp [signature.value.combine_signature_lines, run, try_ok],
+    exact ⟨.Ok written, encoded,
+      combine_signature_lines_ok identifier bytes out encoded fields written registered run,
       layout, by simp, count⟩
 
 /-- With successful per-section decoding and matching labels, the translated

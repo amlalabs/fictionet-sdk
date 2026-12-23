@@ -5,7 +5,6 @@ public import HttpsigProofs.Lemmas.RawBase64
 import all HttpsigProofs.Lemmas.FieldCombination
 import HttpsigProofs.Lemmas.ParameterArena
 import all FictionetProtoHttpsig.Groups.signature_value_write_binary_field_loop
-import all FictionetProtoHttpsig.Groups.signature_value_write_field
 
 @[expose] public section
 
@@ -225,21 +224,12 @@ theorem normalized_binary_field_value_writes (input : Slice U8) (component : sig
       (fun entry member => (fits entry member).trans supplied.1) (by rwa [← wireSize])
   have same : octets = wire := (List.map_inj_right (fun _ _ eq => byte_char_injective eq)).mp (chars.trans canonical.symm)
   subst octets
-  have active : component.flags.val &&& signature.BS.val ≠ 0 := by
-    intro zero
-    apply binary
-    apply UScalar.eq_imp
-    simpa using zero
   refine ⟨written, { scratch with bytes := after }, (fun s => s), encoded, ?_, count, layout,
     ⟨scratchSize ▸ supplied.1, supplied.2⟩⟩
   rw [component_writes_from_fields input component context fields identifier argument
     target readId readArgument scratch out]
-  unfold signature.value.write_field
-  by_cases trailers : component.flags &&& signature.TR = 0#u8
-  · rw [ite_eq_left trailers] at read
-    simp [lift, trailers, read, try_ok, active, write]
-  · rw [ite_eq_right trailers] at read
-    simp [lift, trailers, read, try_ok, active, write]
+  exact write_field_binary_ok identifier argument component.flags fields context selected scratch out
+    after encoded written read binary write
 
 theorem write_binary_field_refines (identifier bytes : Slice U8) (fields : Slice signature.Field)
     (values : List (Slice U8 × Option sf.FieldKind))
@@ -273,5 +263,113 @@ theorem binary_field_value_writes (input : Slice U8) (component : signature.Comp
   normalized_binary_field_value_writes input component context fields identifier argument target
     readId readArgument selected read binary _ model.normalized
     (by simpa [unfoldedFieldOctets] using present) wire canonical capacity (unfolded_octets_fit values _ fits)
+
+private theorem bind_agrees_fb {α β : Type} (result : Result α) {f g : α → Result β}
+    (next : ∀ x, result = .ok x → f x = g x) :
+    (result >>= f) = (result >>= g) := by
+  cases result with
+  | ret value =>
+    change Aeneas.Std.bind (.ok value) f = Aeneas.Std.bind (.ok value) g
+    simpa only [bind_ok] using next value rfl
+  | vis effect k =>
+    cases effect with
+    | fail error =>
+      change Aeneas.Std.bind (.vis (.fail error) k) f = Aeneas.Std.bind (.vis (.fail error) k) g
+      simp only [bind_vis]; congr 1; funext x; exact x.elim
+  | div =>
+    change Aeneas.Std.bind .div f = Aeneas.Std.bind .div g
+    simp only [bind_div]
+
+theorem write_binary_field_ext (fieldName : Slice U8) (fields : Slice signature.Field)
+    (a b scratch out : Slice U8)
+    (agree : ∀ (index : Usize) (field : signature.Field), Slice.index_usize fields index = .ok field →
+      sf.Span.of field.name a = sf.Span.of field.name b ∧
+      ∀ spelling, sf.Span.of field.name a = .ok (.Ok spelling) →
+        signature.value.equal_ci spelling fieldName = .ok true →
+        sf.Span.of field.value a = sf.Span.of field.value b) :
+    signature.value.write_binary_field fieldName fields a scratch out =
+      signature.value.write_binary_field fieldName fields b scratch out := by
+  have loop : ∀ (remaining : Nat) (scratch out : Slice U8) (index pos : Usize),
+      index.val + remaining = fields.val.length →
+      signature.value.write_binary_field_loop fieldName fields a scratch out index pos =
+        signature.value.write_binary_field_loop fieldName fields b scratch out index pos := by
+    intro remaining
+    induction remaining with
+    | zero =>
+      intro scratch out index pos position
+      have last : index = Slice.len fields := UScalar.eq_imp _ _ (by simpa using position)
+      conv_lhs => rw [signature.value.write_binary_field_loop.eq_1]
+      conv_rhs => rw [signature.value.write_binary_field_loop.eq_1]
+      simp only [last, ite_true]
+    | succ remaining ih =>
+      intro scratch out index pos position
+      have inside : index.val < fields.val.length := by omega
+      have notEnd : index ≠ Slice.len fields := fun eq => by
+        have eqLength : index.val = fields.val.length := by simpa using congrArg UScalar.val eq
+        omega
+      have cap := Slice.length_ineq fields
+      obtain ⟨next, advance, value⟩ := returns (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
+      have nextPos : next.val = index.val + 1 := value
+      have rest (scratch out : Slice U8) (pos : Usize) := ih scratch out next pos (by omega)
+      conv_lhs => rw [signature.value.write_binary_field_loop.eq_1]
+      conv_rhs => rw [signature.value.write_binary_field_loop.eq_1]
+      simp only [ite_eq_right notEnd]
+      apply bind_agrees_fb; intro field fieldRun
+      obtain ⟨nameAgree, valueAgree⟩ := agree index field fieldRun
+      rw [nameAgree]
+      apply bind_agrees_fb; intro r nameRun
+      apply bind_agrees_fb; intro cf control
+      cases cf with
+      | Break _ => rfl
+      | Continue spelling =>
+        have read : r = .Ok spelling := by
+          cases r with
+          | Ok value =>
+            obtain ⟨_, run, rfl⟩ := returns
+              (core.result.Result.Insts.CoreOpsTry.branch_Ok.spec (E := sf.Error) value)
+            cases Result.ok_injective (control.symm.trans run); rfl
+          | Err error =>
+            obtain ⟨_, run, rfl⟩ := returns
+              (core.result.Result.Insts.CoreOpsTry.branch_Err.spec (T := Slice U8) error)
+            cases Result.ok_injective (control.symm.trans run)
+        have selected : sf.Span.of field.name a = .ok (.Ok spelling) := by rw [nameAgree, nameRun, read]
+        apply bind_agrees_fb; intro matched sameName
+        cases matched with
+        | false => simp only [Bool.false_eq_true, ite_false, advance, bind_ok]; exact rest scratch out pos
+        | true =>
+          simp only [ite_true, valueAgree spelling selected sameName]
+          by_cases first : pos = 0#usize
+          on_goal 1 =>
+            have opening : (pos != 0#usize) = false := by simp [first]
+            simp only [opening, Bool.false_eq_true, ite_false]
+          on_goal 2 =>
+            have afterFirst : (pos != 0#usize) = true := bne_iff_ne.mpr first
+            simp only [afterFirst, ite_true]
+            apply bind_agrees_fb; intro separator _
+            apply bind_agrees_fb; rintro ⟨placed, afterSep, nextPos⟩ _
+            apply bind_agrees_fb; intro status _
+            cases status
+            case Break => rfl
+          all_goals
+            apply bind_agrees_fb; intro raw _
+            apply bind_agrees_fb; intro fromSpan _
+            cases fromSpan with
+            | Break _ => rfl
+            | Continue value =>
+              apply bind_agrees_fb; rintro ⟨normalized, afterNormalize⟩ _
+              apply bind_agrees_fb; intro checked _
+              cases checked with
+              | Break _ => rfl
+              | Continue length =>
+                apply bind_agrees_fb; intro bytes _
+                apply bind_agrees_fb; rintro ⟨space, back⟩ _
+                apply bind_agrees_fb; rintro ⟨written, observed⟩ _
+                apply bind_agrees_fb; intro result _
+                cases result with
+                | Break _ => rfl
+                | Continue len =>
+                  apply bind_agrees_fb; intro offset _
+                  simp only [advance, bind_ok]; exact rest afterNormalize (back observed) offset
+  exact loop fields.val.length scratch out 0#usize 0#usize (by simp)
 
 end HttpsigInterface

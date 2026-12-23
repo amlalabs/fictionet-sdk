@@ -2,9 +2,7 @@ module
 
 public import HttpsigProofs.Lemmas.InnerList
 import all FictionetProtoHttpsig.Groups.sf_Node_EMPTY
-import all FictionetProtoHttpsig.Groups.sf_Node_new
 import all FictionetProtoHttpsig.Groups.sf_Reader_dictionary_member
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
 
 @[expose] public section
 
@@ -283,7 +281,7 @@ private theorem implicit_entry_refines (input : Slice U8) (reader : sf.Reader) (
         let (params, tail) ← StructuredFields.parameters (chars.length + 1) [] chars
         some ((key, .item ⟨.boolean true, params⟩), tail)) := by
   let chars := (input.val.drop reader.at.val).map charOf
-  have emptyNode : sf.Node.EMPTY = .ok trueRoot := by rw [sf.Node.EMPTY]; rfl
+  have emptyNode : sf.Node.EMPTY = .ok trueRoot := by rw [sf.Node.EMPTY]; exact node_new_eq _
   have push := push_capacity reader nodes trueRoot
   by_cases room : reader.used.val < nodes.val.length
   · rw [ite_eq_left room] at push
@@ -436,7 +434,7 @@ theorem dictionary_member_refines_with_scans (input : Slice U8) (reader : sf.Rea
       rw [word_parts StructuredFields.keyStart StructuredFields.keyChar parsed, List.drop_left]
     let bytes := input.val.drop keyed.at.val
     let octet := bytes.head?.getD 0#u8
-    have peek : sf.Reader.peek keyed input = .ok octet := byte_from_drop _ _
+    have peek : sf.Reader.peek keyed input = .ok octet := peek_from_drop _ _
     have exec : sf.Reader.dictionary_member reader input nodes =
       if octet = 61#u8 then readExplicitEntry keyed input nodes span
       else readImplicitEntry keyed input nodes span := by

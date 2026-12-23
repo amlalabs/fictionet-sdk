@@ -2,7 +2,6 @@ module
 
 public import HttpsigProofs.Lemmas.FieldCombination
 public import HttpsigProofs.Lemmas.FieldPrefix
-import all FictionetProtoHttpsig.Groups.signature_value_write_field
 
 @[expose] public section
 
@@ -110,12 +109,9 @@ theorem write_normalized_strict_structured_field_refines (identifier key : Slice
   subst octets
   refine ⟨written, ⟨buffer, arena⟩, encoded, ?_, by simpa using count,
     output_prefix out encoded wire layout room, bytesSize, nodeSize⟩
-  unfold signature.value.write_field
-  by_cases trailers : flags &&& signature.TR = 0#u8
-  · rw [ite_eq_left trailers] at read
-    simp [lift, trailers, read, try_ok, structured, noBinary, noKey, combined, readInput, parsed, readNodes, write]
-  · rw [ite_eq_right trailers] at read
-    simp [lift, trailers, read, try_ok, structured, noBinary, noKey, combined, readInput, parsed, readNodes, write]
+  exact write_field_sf_ok identifier key flags fields context selected scratch out input buffer encoded
+    arena nodes length used written (fieldKind value) read structured noKey noBinary
+    combined readInput parsed readNodes write
 
 /-- The `sf` write contract uses the Structured Field type assigned by
     the HTTP adapter for the selected field block. -/

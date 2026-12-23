@@ -101,4 +101,66 @@ theorem write_item_refines (input out : Slice U8) (used : Usize) (nodes : Slice 
     simp [sf.serialize.write_node, read, branch_ok, kind, run]
   · exact emit_item_refines input used nodes index node item wire model serialized ⟨0#usize⟩ out (by simpa)
 
+theorem emit_member_eq (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (node : sf.Node) :
+    sf.serialize.emit_member input nodes w o node =
+      match node.value with
+      | .Item bare => emitThen (sf.serialize.emit_bare input w o bare)
+          (fun w o => sf.serialize.emit_params input nodes w o node.params)
+      | .InnerList => emitThen (sf.serialize.emit_inner input nodes w o node.children)
+          (fun w o => sf.serialize.emit_params input nodes w o node.params)
+      | _ => .ok (.Err .Syntax, w, o) := by
+  cases h : node.value <;> simp [sf.serialize.emit_member, h, emitThen] <;> rfl
+
+theorem write_node_eq (input : Slice U8) (nodes : Slice sf.Node) (index : Usize) (out : Slice U8) :
+    sf.serialize.write_node input nodes index out = (do
+      let read ← sf.serialize.node_at nodes index
+      let branch ← core.result.Result.Insts.CoreOpsTry.branch read
+      match branch with
+      | .Continue node =>
+        let (status, writer, out) ←
+          (match node.value with
+          | .List => sf.serialize.emit_collection input nodes ⟨0#usize⟩ out node
+          | .Dictionary => sf.serialize.emit_collection input nodes ⟨0#usize⟩ out node
+          | .InnerList => sf.serialize.emit_member input nodes ⟨0#usize⟩ out node
+          | .Item _ => sf.serialize.emit_member input nodes ⟨0#usize⟩ out node)
+        let branch ← core.result.Result.Insts.CoreOpsTry.branch status
+        match branch with
+        | .Continue _ => .ok (.Ok writer.at, out)
+        | .Break residual =>
+          let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Usize (core.convert.FromSame sf.Error) residual
+          .ok (error, out)
+      | .Break residual =>
+        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Usize (core.convert.FromSame sf.Error) residual
+        .ok (error, out)) := by
+  simp only [sf.serialize.write_node]
+  congr 1; funext read; congr 1; funext branch
+  cases branch with
+  | Break => rfl
+  | Continue node =>
+    dsimp only
+    rcases node with ⟨value, key, children, params, next⟩
+    dsimp only
+    cases value <;> rfl
+
+theorem write_node_ok_collection (input : Slice U8) (nodes : Slice sf.Node) (index : Usize)
+    (out encoded : Slice U8) (node : sf.Node) (stop : sf.payload.Writer)
+    (read : sf.serialize.node_at nodes index = .ok (.Ok node))
+    (hkind : node.value = .List ∨ node.value = .Dictionary)
+    (run : sf.serialize.emit_collection input nodes ⟨0#usize⟩ out node = .ok (.Ok (), stop, encoded)) :
+    sf.serialize.write_node input nodes index out = .ok (.Ok stop.at, encoded) := by
+  rw [write_node_eq]
+  rcases hkind with h | h <;> simp [read, branch_ok, h, run]
+
+theorem write_node_ok_member (input : Slice U8) (nodes : Slice sf.Node) (index : Usize)
+    (out encoded : Slice U8) (node : sf.Node) (stop : sf.payload.Writer)
+    (read : sf.serialize.node_at nodes index = .ok (.Ok node))
+    (hkind : (∃ bare, node.value = .Item bare) ∨ node.value = .InnerList)
+    (run : sf.serialize.emit_member input nodes ⟨0#usize⟩ out node = .ok (.Ok (), stop, encoded)) :
+    sf.serialize.write_node input nodes index out = .ok (.Ok stop.at, encoded) := by
+  rw [write_node_eq]
+  rcases hkind with ⟨bare, h⟩ | h <;> simp [read, branch_ok, h, run]
+
 end HttpsigInterface

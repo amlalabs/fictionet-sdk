@@ -3,17 +3,9 @@ module
 public import HttpsigProofs.Lemmas.String
 public import HttpsigProofs.Lemmas.Arena
 public import HttpsigProofs.Lemmas.Copy
-public import FictionetProtoHttpsig.Groups.sf_serialize_write_bare
-import all FictionetProtoHttpsig.Groups.sf_Reader_bare
-import all FictionetProtoHttpsig.Groups.sf_Reader_boolean
-import all FictionetProtoHttpsig.Groups.sf_Reader_date
-import all FictionetProtoHttpsig.Groups.sf_Reader_number
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
+public import HttpsigProofs.Lemmas.Boolean
+public import HttpsigProofs.Lemmas.Numeric
 import all FictionetProtoHttpsig.Groups.sf_payload_emit_string_loop
-import all FictionetProtoHttpsig.Groups.sf_payload_string_byte
-import all FictionetProtoHttpsig.Groups.sf_printable
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
-import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 
@@ -38,14 +30,13 @@ private theorem escape_octet (c : U8) :
     sf.printable c = .ok (StructuredFields.visible (charOf c)) := by
   let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
   have checked : ∀ i : Fin 256,
-      (stringEscapeOctet (octet i)).map charOf = StructuredFields.stringEscape (charOf (octet i)) ∧
-      ((octet i >= 32#u8) && (octet i <= 126#u8)) =
-        StructuredFields.visible (charOf (octet i)) := by decide +kernel
+      (stringEscapeOctet (octet i)).map charOf = StructuredFields.stringEscape (charOf (octet i)) := by
+    decide +kernel
   let i : Fin 256 := ⟨c.val, by scalar_tac⟩
   have eq : octet i = c := by
     apply UScalar.eq_imp
     simp [octet, i]
-  simpa [eq, sf.printable] using checked i
+  exact ⟨by simpa [eq] using checked i, printable_visible c⟩
 
 theorem escape_body (value : List U8) :
     (value.flatMap stringEscapeOctet).map charOf =
@@ -83,21 +74,16 @@ private theorem string_step (wire : Slice U8) (pos : Usize) (c : U8) (rest : Lis
     have peekPos := byte_from_drop wire pos
     have peekMid := byte_from_drop wire mid
     simp only [pair, dropMid, List.head?_cons, Option.getD_some] at peekPos peekMid
-    simp [sf.payload.string_byte, peekPos, peekMid, sf.printable, bind_ok, inc, incAgain, escaped]
+    exact string_byte_escaped wire pos mid next c peekPos inc peekMid escaped incAgain
   · have literal : wire.val.drop pos.val = c :: rest := by
       simpa [stringEscapeOctet, escaped] using suffix
     obtain ⟨next, inc, dropNext, bound⟩ := advance pos c rest literal
     refine ⟨next, ?_, dropNext, bound⟩
     have noQuote : c ≠ 34#u8 := fun h => escaped (.inl h)
-    have noSlash : c.val ≠ 92 := by
-      intro h
-      apply escaped
-      right
-      apply UScalar.eq_imp
-      exact h
+    have noSlash : c ≠ 92#u8 := fun h => escaped (.inr h)
     have peek := byte_from_drop wire pos
     simp only [literal, List.head?_cons, Option.getD_some] at peek
-    simp [sf.payload.string_byte, peek, (escape_octet c).2, valid, bind_ok, inc, noQuote, noSlash]
+    exact string_byte_literal wire pos next c peek valid noQuote noSlash inc
 
 private theorem emit_string_body (wire : Slice U8) (writer : sf.payload.Writer) (out : Slice U8)
     (value : List U8)
@@ -217,7 +203,8 @@ theorem string_roundTrip (input out : Slice U8) (span : sf.Span) (value : List U
     omega
   refine ⟨stop.at, encoded, next, ⟨start, finish⟩, ?_, stopEq, output, ?_,
     readEq ▸ parsed, ?_, ?_, sizeEq, used, ?_⟩
-  · simp [sf.serialize.write_bare, sf.serialize.emit_bare, spanRun, bind_ok, branch_ok, emit]
+  · exact write_bare_ok input (.String span) out encoded stop
+      (by rw [emit_bare_string_ok input ⟨0#usize⟩ out span wire spanRun]; exact emit)
   · have wirePrefix : encoded.val.take size = 34#u8 :: body ++ [34#u8] := by
       have length : (34#u8 :: body ++ [34#u8]).length = size := by simp [size]
       rw [output, ← length]
@@ -339,17 +326,33 @@ private theorem residual_no_string (residual : core.result.Result Never sf.Error
 private theorem bare_string_opening (reader : sf.Reader) (input : Slice U8) (span : sf.Span)
     (next : sf.Reader) (run : sf.Reader.bare reader input = .ok (.Ok (.String span), next)) :
     ∃ body, input.val.drop reader.at.val = 34#u8 :: body := by
-  have peek := byte_from_drop input reader.at
-  have opening : (input.val.drop reader.at.val).head?.getD 0#u8 = 34#u8 := by
-    simp only [sf.Reader.bare, sf.Reader.peek, peek, bind_ok] at run
-    split at run <;> try assumption
-    all_goals
-      try simp only [sf.Reader.number, sf.Reader.boolean, sf.Reader.date] at run
+  have hpeek := peek_from_drop reader input
+  generalize hc : (input.val.drop reader.at.val).head?.getD 0#u8 = c at hpeek
+  have opening : c = 34#u8 := by
+    rcases bare_byte_cases c with rfl | rfl | rfl | rfl | rfl | hnum | htok
+    · rfl
+    · rw [bare_dispatch_display input reader hpeek] at run
       repeat' first
         | solve | exact False.elim (residual_no_string _ _ _ _ run) | simp at run
-        | apply bind_success at run
-          obtain ⟨_, run⟩ := run
+        | (apply bind_success at run; obtain ⟨_, run⟩ := run)
         | split at run
+    · rw [bare_dispatch_bytes input reader hpeek] at run
+      repeat' first
+        | solve | exact False.elim (residual_no_string _ _ _ _ run) | simp at run
+        | (apply bind_success at run; obtain ⟨_, run⟩ := run)
+        | split at run
+    · rw [bare_dispatch_boolean input reader hpeek] at run
+      exact False.elim (boolean_ne_string reader next input span run)
+    · rw [bare_dispatch_date input reader hpeek] at run
+      exact False.elim (date_ne_string reader next input span run)
+    · rw [bare_dispatch_number input reader c hpeek hnum] at run
+      exact False.elim (number_ne_string reader next input span run)
+    · rw [token_dispatch input reader c hpeek htok] at run
+      repeat' first
+        | solve | exact False.elim (residual_no_string _ _ _ _ run) | simp at run
+        | (apply bind_success at run; obtain ⟨_, run⟩ := run)
+        | split at run
+  rw [← hc] at opening
   generalize dropEq : input.val.drop reader.at.val = remaining at opening ⊢
   cases remaining with
   | nil => simp at opening

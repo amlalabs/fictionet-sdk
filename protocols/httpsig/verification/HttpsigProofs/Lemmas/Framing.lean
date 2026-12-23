@@ -4,7 +4,6 @@ public import HttpsigProofs.Lemmas.Lexical
 public import FictionetProtoHttpsig.Groups.sf_Reader_ows_loop
 import all FictionetProtoHttpsig.Groups.sf_Reader
 import all FictionetProtoHttpsig.Groups.sf_Reader_ows_loop
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
 import all FictionetProtoHttpsig.Groups.sf_Reader_spaces_loop
 public import FictionetProtoHttpsig.Groups.sf_Reader_spaces_loop
 import all FictionetProtoHttpsig.Groups.sf_Bare_Insts_CoreCmpPartialEqBare_eq
@@ -72,17 +71,17 @@ private theorem scan_whitespace (test : Char → Bool) (loop : sf.Reader → Res
   induction remaining with
   | nil =>
     intro reader bounded suffix
-    exact ⟨reader, by rw [step]; simp [sf.Reader.peek, byte_from_drop, suffix, eof, bind_ok],
+    exact ⟨reader, by rw [step]; simp [peek_from_drop, suffix, eof, bind_ok],
       rfl, Nat.le_refl _, bounded, by rw [suffix]; rfl, by simp [prefixScanWork]⟩
   | cons c rest ih =>
     intro reader bounded suffix
-    have peek := byte_from_drop input reader.at
+    have peek := peek_from_drop reader input
     simp only [suffix, List.head?_cons, Option.getD_some] at peek
     cases matched : test (charOf c) with
     | false =>
       refine ⟨reader, ?_, rfl, Nat.le_refl _, bounded, ?_, by simp [prefixScanWork, matched]⟩
       · rw [step]
-        simp [sf.Reader.peek, peek, bind_ok, matched]
+        simp [peek, bind_ok, matched]
       · simp [suffix, matched]
     | true =>
       obtain ⟨pos, advanceOne, posEq, posBound, dropNext⟩ := advance_input input reader.at c rest suffix
@@ -91,7 +90,7 @@ private theorem scan_whitespace (test : Char → Bool) (loop : sf.Reader → Res
       change pos.val ≤ next.at.val at forward
       refine ⟨next, ?_, used, by omega, bound, ?_, ?_⟩
       · rw [step]
-        simp [sf.Reader.peek, peek, bind_ok, matched, advanceOne, run]
+        simp [peek, bind_ok, matched, advanceOne, run]
       · simpa [List.dropWhile, matched] using tail
       · simp only [prefixScanWork, matched, ite_true]
         change prefixScanWork test rest = next.at.val - pos.val + 1 at work

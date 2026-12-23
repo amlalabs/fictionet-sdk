@@ -3,9 +3,18 @@ module
 public import HttpsigProofs.Lemmas.Interface
 public import FictionetProtoHttpsig.Groups.sf_Reader_push
 public import FictionetProtoHttpsig.Groups.sf_Span_of
+public import FictionetProtoHttpsig.Groups.sf_Chain
+public import FictionetProtoHttpsig.Groups.sf_Node_new
+public import FictionetProtoHttpsig.Groups.sf_serialize_write_bare
+public import FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
 import all FictionetProtoHttpsig.Groups.sf_Error
+import all FictionetProtoHttpsig.Groups.sf_NONE
 import all FictionetProtoHttpsig.Groups.sf_Reader_push
 import all FictionetProtoHttpsig.Groups.sf_Span_of
+import all FictionetProtoHttpsig.Groups.sf_Chain
+import all FictionetProtoHttpsig.Groups.sf_Node_new
+import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
+import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
 
 @[expose] public section
 
@@ -98,5 +107,88 @@ theorem span_bounds (span : sf.Span) (input : Slice U8) :
   · have pastEnd : span.end > Slice.len input :=
       (UScalar.lt_equiv _ _).mpr (by simpa using Nat.lt_of_not_ge ends)
     simp [sf.Span.of, ends, pastEnd]
+
+theorem none_val : sf.NONE.val = Usize.max := by
+  unfold sf.NONE; rfl
+
+theorem node_new_eq (value : sf.Value) :
+    sf.Node.new value = .ok ⟨value, sf.Span.EMPTY, sf.NONE, sf.NONE, sf.NONE⟩ := by rfl
+
+theorem chain_new_eq : sf.Chain.new = .ok ⟨sf.NONE, sf.NONE⟩ := by rfl
+
+private theorem arena_branch_ok {α : Type} (x : α) :
+    core.result.Result.Insts.CoreOpsTry.branch (E := sf.Error) (.Ok x) =
+      .ok (.Continue x) := by
+  obtain ⟨_, run, rfl⟩ := returns
+    (core.result.Result.Insts.CoreOpsTry.branch_Ok.spec (E := sf.Error) x)
+  exact run
+
+private theorem arena_branch_err {α : Type} (e : sf.Error) :
+    core.result.Result.Insts.CoreOpsTry.branch (T := α) (.Err e) =
+      .ok (.Break (.Err e)) := by
+  obtain ⟨_, run, rfl⟩ := returns
+    (core.result.Result.Insts.CoreOpsTry.branch_Err.spec (T := α) e)
+  exact run
+
+private theorem arena_residual_err {α : Type} (e : sf.Error) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      α (core.convert.FromSame sf.Error) (.Err e) = .ok (.Err e) := by
+  obtain ⟨_, run, rfl⟩ := returns
+    (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual_Err.spec
+      α (core.convert.FromSame sf.Error) e e rfl)
+  exact run
+
+theorem emit_bare_integer (input : Slice U8) (writer : sf.payload.Writer) (out : Slice U8) (v : I64) :
+    sf.serialize.emit_bare input writer out (.Integer v) = sf.serialize.emit_integer writer out v := by rfl
+
+theorem emit_bare_decimal (input : Slice U8) (writer : sf.payload.Writer) (out : Slice U8) (v : I64) :
+    sf.serialize.emit_bare input writer out (.Decimal v) = sf.serialize.emit_decimal writer out v := by rfl
+
+theorem emit_bare_string_ok (input : Slice U8) (writer : sf.payload.Writer) (out : Slice U8)
+    (span : sf.Span) (val : Slice U8) (h : sf.Span.of span input = .ok (.Ok val)) :
+    sf.serialize.emit_bare input writer out (.String span) = sf.payload.emit_string writer out val := by
+  simp [sf.serialize.emit_bare, h, arena_branch_ok]
+
+theorem emit_bare_token_ok (input : Slice U8) (writer : sf.payload.Writer) (out : Slice U8)
+    (span : sf.Span) (val : Slice U8) (h : sf.Span.of span input = .ok (.Ok val)) :
+    sf.serialize.emit_bare input writer out (.Token span) = sf.serialize.emit_token writer out val := by
+  simp [sf.serialize.emit_bare, h, arena_branch_ok]
+
+theorem emit_bare_bytes_ok (input : Slice U8) (writer : sf.payload.Writer) (out : Slice U8)
+    (span : sf.Span) (val : Slice U8) (h : sf.Span.of span input = .ok (.Ok val)) :
+    sf.serialize.emit_bare input writer out (.Bytes span) = sf.payload.emit_base64 writer out val := by
+  simp [sf.serialize.emit_bare, h, arena_branch_ok]
+
+theorem emit_bare_display_ok (input : Slice U8) (writer : sf.payload.Writer) (out : Slice U8)
+    (span : sf.Span) (val : Slice U8) (h : sf.Span.of span input = .ok (.Ok val)) :
+    sf.serialize.emit_bare input writer out (.Display span) = sf.payload.emit_display writer out val := by
+  simp [sf.serialize.emit_bare, h, arena_branch_ok]
+
+theorem emit_bare_boolean (input : Slice U8) (writer : sf.payload.Writer) (out : Slice U8) (t : sf.Truth) :
+    sf.serialize.emit_bare input writer out (.Boolean t) =
+      match t with
+      | .False => sf.payload.Writer.copy writer out (Array.to_slice (Array.make 2#usize [63#u8, 48#u8]))
+      | .True => sf.payload.Writer.copy writer out (Array.to_slice (Array.make 2#usize [63#u8, 49#u8])) := by
+  cases t <;> simp [sf.serialize.emit_bare, lift, bind_ok]
+
+theorem emit_bare_date_ok (input : Slice U8) (writer writer1 : sf.payload.Writer) (out out1 : Slice U8) (v : I64)
+    (h : sf.payload.Writer.push writer out 64#u8 = .ok (.Ok (), writer1, out1)) :
+    sf.serialize.emit_bare input writer out (.Date v) = sf.serialize.emit_integer writer1 out1 v := by
+  simp [sf.serialize.emit_bare, h, arena_branch_ok]
+
+theorem emit_bare_date_err (input : Slice U8) (writer writer1 : sf.payload.Writer) (out out1 : Slice U8)
+    (v : I64) (e : sf.Error) (h : sf.payload.Writer.push writer out 64#u8 = .ok (.Err e, writer1, out1)) :
+    sf.serialize.emit_bare input writer out (.Date v) = .ok (.Err e, writer1, out1) := by
+  simp [sf.serialize.emit_bare, h, arena_branch_err, arena_residual_err]
+
+theorem write_bare_ok (input : Slice U8) (bare : sf.Bare) (out out1 : Slice U8) (writer : sf.payload.Writer)
+    (h : sf.serialize.emit_bare input { «at» := 0#usize } out bare = .ok (.Ok (), writer, out1)) :
+    sf.serialize.write_bare input bare out = .ok (.Ok writer.at, out1) := by
+  simp [sf.serialize.write_bare, h, arena_branch_ok]
+
+theorem write_bare_err (input : Slice U8) (bare : sf.Bare) (out out1 : Slice U8) (writer : sf.payload.Writer)
+    (e : sf.Error) (h : sf.serialize.emit_bare input { «at» := 0#usize } out bare = .ok (.Err e, writer, out1)) :
+    sf.serialize.write_bare input bare out = .ok (.Err e, out1) := by
+  simp [sf.serialize.write_bare, h, arena_branch_err, arena_residual_err]
 
 end HttpsigInterface

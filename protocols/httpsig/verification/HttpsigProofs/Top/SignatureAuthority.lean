@@ -3,7 +3,6 @@ module
 public import HttpsigProofs.Lemmas.SignatureEquality
 import HttpsigProofs.Lemmas.ParameterArena
 import all FictionetProtoHttpsig.Groups.signature_value_write_authority_loop0
-import all FictionetProtoHttpsig.Groups.signature_value_write_request
 
 @[expose] public section
 
@@ -265,7 +264,8 @@ theorem request_authority_value_writes (input : Slice U8) (component : signature
     write_authority_refines authority scheme out nonempty visible (by simpa using room)
   refine ⟨written, scratch, (fun s => s), encoded, ?_, by simpa using length, layout, supplied⟩
   rw [component_writes_from_request input component context request target identifier argument readId readArgument scratch out]
-  simp [signature.value.write_request, classified, readAuthority, readScheme, try_ok, wrote]
+  exact write_request_authority identifier argument authority scheme component.flags request context
+    scratch out encoded written classified readAuthority readScheme wrote
 
 /-- HTTP provides the host in its original spelling. A bracketed address
     includes its delimiters, and a port includes every digit after the colon.

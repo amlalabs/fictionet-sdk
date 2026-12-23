@@ -1,7 +1,6 @@
 module
 
 public import HttpsigProofs.Lemmas.SignatureEquality
-import all FictionetProtoHttpsig.Groups.signature_value_write_component
 import all FictionetProtoHttpsig.Groups.signature_value_write_status
 
 @[expose] public section
@@ -94,7 +93,10 @@ theorem response_status_value_writes (input : Slice U8) (component : signature.C
   have atSign : Slice.index_usize identifier 0#usize = .ok 64#u8 := by
     simp [Slice.index_usize, statusName]
   refine ⟨3#usize, scratch, (fun s => s), encoded, ?_, by simp [statusOctets], wrote, supplied⟩
-  simp [signature.value.write_component, readId, readArgument, message, lift, noRelated, atSign,
-    signature_equal_refines, statusName, run]
+  have isStatus : signature.equal identifier (Array.to_slice (Array.make 7#usize
+      [64#u8, 115#u8, 116#u8, 97#u8, 116#u8, 117#u8, 115#u8])) = .ok true := by
+    simp [signature_equal_refines, statusName]
+  exact component_writes_response_status input component context response message identifier argument
+    scratch out encoded readId readArgument noRelated atSign isStatus run
 
 end HttpsigInterface

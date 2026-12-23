@@ -10,8 +10,6 @@ public import FictionetProtoHttpsig.Groups.sf_payload_decode_payload
 import all FictionetProtoHttpsig.Groups.sf_payload_BASE64
 import all FictionetProtoHttpsig.Groups.sf_payload_emit_base64_loop
 import all FictionetProtoHttpsig.Groups.sf_payload_finish_base64
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
-import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 
@@ -513,7 +511,8 @@ theorem byte_sequence_write_refines (input out : Slice U8) (span : sf.Span) (val
   obtain ⟨stop, encoded, written, emitted, count, layout, chars⟩ :=
     emit_base64_writes wire out ⟨0#usize⟩ value wireDecoded (by simpa using room)
   refine ⟨stop.at, encoded, written, ?_, ?_, ?_, ?_⟩
-  · simp [sf.serialize.write_bare, sf.serialize.emit_bare, sliced, branch_ok, emitted]
+  · exact write_bare_ok input (.Bytes span) out encoded stop
+      (by rw [emit_bare_bytes_ok input ⟨0#usize⟩ out span wire sliced]; exact emitted)
   · simpa using count
   · exact outputAt_zero out encoded written layout
   · simp [StructuredFields.serializeBare, chars]

@@ -2,8 +2,6 @@ module
 
 public import HttpsigProofs.Lemmas.SignatureLowercase
 public import SignatureBase
-import all FictionetProtoHttpsig.Groups.signature_value_validate_derived_loop
-import all FictionetProtoHttpsig.Groups.signature_value_write_lowercase_loop
 
 @[expose] public section
 
@@ -26,112 +24,6 @@ namespace HttpsigInterface
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_httpsig
-
-private theorem try_ok {α : Type} (value : α) :
-    core.result.Result.Insts.CoreOpsTry.branch (E := signature.Error) (.Ok value) =
-      .ok (.Continue value) := by
-  obtain ⟨_, run, rfl⟩ := returns
-    (core.result.Result.Insts.CoreOpsTry.branch_Ok.spec (E := signature.Error) value)
-  exact run
-
-private theorem branch_error (error : signature.Error) :
-    core.result.Result.Insts.CoreOpsTry.branch (T := Unit) (.Err error) =
-      .ok (.Break (.Err error)) := by
-  obtain ⟨_, run, rfl⟩ := returns
-    (core.result.Result.Insts.CoreOpsTry.branch_Err.spec (T := Unit) error)
-  exact run
-
-private theorem residual_error (error : signature.Error) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Std.Usize (core.convert.FromSame signature.Error) (.Err error) = .ok (.Err error) := by
-  obtain ⟨_, run, rfl⟩ := returns
-    (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual_Err.spec
-      Std.Usize (core.convert.FromSame signature.Error) error error rfl)
-  exact run
-
-/-- The derived-value loop accepts exactly the octets in 0x20-0x7E. -/
-private theorem validate_loop_exact (value : Slice U8) (work : Nat) :
-    ∀ pos : Usize, value.val.length - pos.val = work → pos.val ≤ value.val.length →
-      signature.value.validate_derived_loop value pos =
-        .ok (if ∀ b ∈ value.val.drop pos.val, 32 ≤ b.val ∧ b.val ≤ 126 then .Ok () else .Err .Invalid) := by
-  induction work with
-  | zero =>
-    intro pos remaining _
-    have ended : ¬ pos < Slice.len value := by
-      simp
-      omega
-    have empty : value.val.drop pos.val = [] := by
-      simp
-      omega
-    rw [signature.value.validate_derived_loop.eq_1]
-    simp [ended, empty]
-  | succ work ih =>
-    intro pos remaining _
-    have bound : pos.val < value.val.length := by omega
-    have within : pos < Slice.len value := by simpa using bound
-    obtain ⟨byte, read, same⟩ := returns (Slice.index_usize_spec value pos bound)
-    have split : value.val.drop pos.val = byte :: value.val.drop (pos.val + 1) := by
-      rw [List.drop_eq_getElem_cons bound, same]
-    by_cases good : 32 ≤ byte.val ∧ byte.val ≤ 126
-    · have max := Slice.length_ineq value
-      obtain ⟨next, advance, step⟩ :=
-        returns (Usize.add_spec (x := pos) (y := 1#usize) (by scalar_tac))
-      have nextPos : next.val = pos.val + 1 := step
-      rw [signature.value.validate_derived_loop.eq_1, split]
-      simp [within, read, good.1, good.2, advance, ih next (by omega) (by omega), nextPos]
-    · have bad : ¬ ∀ b ∈ value.val.drop pos.val, 32 ≤ b.val ∧ b.val ≤ 126 :=
-        fun all => good (all byte (by simp [split]))
-      rw [signature.value.validate_derived_loop.eq_1]
-      simp only [bad, ↓reduceIte]
-      rcases not_and_or.mp good with low | high
-      · simp [within, read, low]
-      · simp [within, read, high]
-
-open Classical in
-/-- The translated derived-value validator accepts exactly visible ASCII
-    with no leading or trailing space, and refuses everything else with
-    `Invalid`. -/
-theorem validate_derived_exact (value : Slice U8) :
-    signature.value.validate_derived value =
-      .ok (if VisibleDerivedValue value.val then .Ok () else .Err .Invalid) := by
-  by_cases visible : VisibleDerivedValue value.val
-  · simp only [visible, ↓reduceIte]
-    exact validate_derived_visible value visible
-  · simp only [visible, ↓reduceIte]
-    have empty : value.val ≠ [] := by
-      intro none
-      apply visible
-      simp [VisibleDerivedValue, none]
-    have size : 0 < value.val.length := by
-      cases h : value.val <;> simp_all
-    obtain ⟨first, readFirst, firstEq⟩ := returns
-      (Slice.index_usize_spec value 0#usize (by simpa using size))
-    change first = value.val[0] at firstEq
-    have head : value.val.head? = some first := by
-      rw [List.head?_eq_getElem?, List.getElem?_eq_getElem size, ← firstEq]
-    by_cases firstSpace : first = 32#u8
-    · simp [signature.value.validate_derived, empty, readFirst, firstSpace]
-    · obtain ⟨lastIndex, subtract, past⟩ := returns
-        (Usize.sub_spec (x := Slice.len value) (y := 1#usize) (by simp; omega))
-      have lastPos : lastIndex.val = value.val.length - 1 := by simpa using past.1
-      have lastBound : lastIndex.val < value.val.length := by omega
-      obtain ⟨last, readLast, lastEq⟩ := returns (Slice.index_usize_spec value lastIndex lastBound)
-      have tail : value.val.getLast? = some last := by
-        rw [List.getLast?_eq_getElem?, ← lastPos, List.getElem?_eq_getElem lastBound, ← lastEq]
-      by_cases lastSpace : last = 32#u8
-      · simp [signature.value.validate_derived, empty, readFirst, subtract, readLast, lastSpace]
-      · have bad : ¬ ∀ b ∈ value.val, 32 ≤ b.val ∧ b.val ≤ 126 := by
-          intro all
-          apply visible
-          refine ⟨all, ?_, ?_⟩
-          · rw [head]
-            simpa using firstSpace
-          · rw [tail]
-            simpa using lastSpace
-        have scan : signature.value.validate_derived_loop value 0#usize = .ok (.Err .Invalid) := by
-          rw [validate_loop_exact value value.val.length 0#usize (by simp) (by simp)]
-          simp [bad]
-        simp [signature.value.validate_derived, empty, readFirst, subtract, readLast, scan]
 
 private theorem printable_lowered (b : U8) :
     SignatureBase.printable (StructuredFields.lowerASCII (Char.ofNat b.val)) =
@@ -248,8 +140,8 @@ theorem scheme_value_rfc (sf : SignatureBase.StructuredFields) (message : Signat
   have resolved := scheme_resolve sf message request control
   rw [scheme] at resolved
   by_cases empty : value.val = []
-  · have rust : signature.value.write_lowercase value out = .ok (.Err .Missing, out) := by
-      simp [signature.value.write_lowercase, empty]
+  · have rust : signature.value.write_lowercase value out = .ok (.Err .Missing, out) :=
+      write_lowercase_empty value out empty
     simp only [empty, ↓reduceIte] at resolved
     rw [resolved]
     refine ⟨fun e refused => Or.inl ⟨?_, rust⟩, fun s accepted => ?_⟩
@@ -278,15 +170,13 @@ theorem scheme_value_rfc (sf : SignatureBase.StructuredFields) (message : Signat
           intro b _
           exact lower_octet_chars b
         · rw [flat, size, List.drop_left]
-      · simp [signature.value.write_lowercase, empty, validate_derived_visible value visible, try_ok,
-          short]
+      · exact write_lowercase_short value out empty visible short
     · have refuse := (refused_iff value.val).2 visible
       simp only [refuse, ↓reduceIte] at resolved
       rw [resolved]
       refine ⟨fun e refused => Or.inr ⟨?_, ?_⟩, fun s accepted => (by cases accepted)⟩
       · simp only [Except.error.injEq] at refused
         exact refused.symm
-      · simp [signature.value.write_lowercase, empty, validate_derived_exact, visible, branch_error,
-          residual_error]
+      · exact write_lowercase_invalid value out empty visible
 
 end HttpsigInterface

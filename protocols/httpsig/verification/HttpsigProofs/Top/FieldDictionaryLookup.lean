@@ -2,9 +2,6 @@ module
 
 public import HttpsigProofs.Lemmas.FieldStructured
 public import HttpsigProofs.Lemmas.SignatureRefinement
-import all FictionetProtoHttpsig.Groups.signature_lookup_loop
-import all FictionetProtoHttpsig.Groups.signature_span
-import all FictionetProtoHttpsig.Groups.signature_value_write_field
 
 @[expose] public section
 
@@ -33,13 +30,10 @@ private theorem lookup_dictionary_chain (input argument : Slice U8) (nodes : Sli
   | entry index node last indices entry entries live bound fresh read model rest ih =>
     obtain ⟨memberName, value⟩ := entry
     obtain ⟨valid, chars, origin, finish, _, _, _, represented⟩ := model
-    obtain ⟨spelling, selected, exactSpan, _⟩ := returns
-      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-        ⟨node.key.start, node.key.end⟩ input (by simpa using valid.1) (by simpa using valid.2))
+    obtain ⟨spelling, readSpelling, exactSpan⟩ :=
+      signature_span_reads input node.key (by simpa using valid.1) (by simpa using valid.2)
     have emitsName : spelling.val.map charOf = memberName := by
       simpa [exactSpan, parameterKeyChars] using chars
-    have readSpelling : signature.span input node.key = .ok spelling := by
-      simpa [signature.span] using selected
     have readNode : Slice.index_usize nodes index = .ok node := by simp [Slice.index_usize, read]
     have sameName : spelling.val = argument.val ↔ memberName = key := by
       rw [← emitsName, ← argumentName]
@@ -51,17 +45,17 @@ private theorem lookup_dictionary_chain (input argument : Slice U8) (nodes : Sli
         simp [signature_equal_refines, sameName.mpr equal]
       have same : member = value := (Option.some.inj found).symm
       subst member
-      refine ⟨index, origin, finish, node, ?_, read, represented⟩
-      rw [signature.lookup_loop.eq_1]
-      simp [live, readNode, readSpelling, picked]
+      exact ⟨index, origin, finish, node,
+        lookup_loop_step_match input nodes argument spelling index node live readNode readSpelling picked,
+        read, represented⟩
     · rw [ite_eq_right equal] at found
       have different : spelling.val ≠ argument.val := fun h => equal (sameName.mp h)
       have skipped : signature.equal spelling argument = .ok false := by
         simp [signature_equal_refines, different]
-      obtain ⟨index, origin, finish, node, lookup, stored, memberRep⟩ := ih found
-      refine ⟨index, origin, finish, node, ?_, stored, memberRep⟩
-      rw [signature.lookup_loop.eq_1]
-      simp [live, readNode, readSpelling, skipped, lookup]
+      obtain ⟨index', origin', finish', node', lookup, stored, memberRep⟩ := ih found
+      refine ⟨index', origin', finish', node', ?_, stored, memberRep⟩
+      rw [lookup_loop_step_skip input nodes argument spelling index node live readNode readSpelling skipped]
+      exact lookup
 
 /-- The translated `key` lookup selects the RFC member, even when an earlier
     Dictionary slot was overwritten by a later occurrence of the same key. -/
@@ -79,7 +73,9 @@ theorem lookup_dictionary_member_refines (input argument : Slice U8) (nodes : Sl
   obtain ⟨index, origin, finish, node, lookup, stored, represented⟩ :=
     lookup_dictionary_chain input argument nodes used chain.first chain.last ((0#usize).val + 1)
       slots slots entries walk key member argumentName found
-  exact ⟨index, origin, finish, node, by simp [signature.lookup, Slice.index_usize, root, lookup],
+  have hroot : Slice.index_usize nodes 0#usize = .ok ⟨.Dictionary, sf.Span.EMPTY, chain.first, sf.NONE, sf.NONE⟩ := by
+    simp [Slice.index_usize, root]
+  exact ⟨index, origin, finish, node, by rw [lookup_eq input nodes argument _ hroot]; exact lookup,
     stored, represented⟩
 
 /-- The `key` path emits the member's canonical value with parameters and
@@ -118,20 +114,10 @@ theorem write_normalized_dictionary_field_member_refines (identifier argument : 
   simp only [fieldKind] at combined parsed
   obtain ⟨written, encoded, write, count, layout⟩ :=
     signature_node_serializes_member input nodes finish index origin node member wire stored memberRep serialized out room
-  have active : flags.val &&& signature.KEY.val ≠ 0 := by
-    intro zero
-    apply keyActive
-    apply UScalar.eq_imp
-    simpa using zero
   refine ⟨written, ⟨buffer, arena⟩, encoded, ?_, count, layout, bytesSize, nodeSize⟩
-  unfold signature.value.write_field
-  by_cases trailers : flags &&& signature.TR = 0#u8
-  · rw [ite_eq_left trailers] at read
-    simp [lift, trailers, read, try_ok, structured, noBinary, active, combined, parsed, readInput, readNodes,
-      lookup, write]
-  · rw [ite_eq_right trailers] at read
-    simp [lift, trailers, read, try_ok, structured, noBinary, active, combined, parsed, readInput, readNodes,
-      lookup, write]
+  exact write_field_key_ok identifier argument flags fields context selected scratch out input buffer
+    encoded arena nodes length used index written read structured keyActive noBinary
+    combined readInput parsed readNodes lookup write
 
 /-- Resolve an RFC Dictionary member against the selected field block. -/
 theorem normalized_dictionary_member_value_writes (input : Slice U8) (component : signature.Component)

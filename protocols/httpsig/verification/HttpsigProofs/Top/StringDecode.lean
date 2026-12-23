@@ -4,10 +4,7 @@ public import HttpsigProofs.Lemmas.StringRoundTrip
 public import HttpsigProofs.Top.FieldRfc
 public import FictionetProtoHttpsig.Groups.sf_payload_decode_string_loop
 import all HttpsigProofs.Lemmas.StringRoundTrip
-import all FictionetProtoHttpsig.Groups.sf_payload_decode_payload
 import all FictionetProtoHttpsig.Groups.sf_payload_decode_string_loop
-import all FictionetProtoHttpsig.Groups.sf_payload_string_byte
-import all FictionetProtoHttpsig.Groups.sf_printable
 
 @[expose] public section
 
@@ -137,7 +134,7 @@ private theorem string_decode_cases (wire : Slice U8) (n : Nat) :
       · subst quote
         refine .inr ⟨out, ?_⟩
         rw [sf.payload.decode_string_loop]
-        simp [more, sf.payload.string_byte, peek, sf.printable, decode_branch_syntax, decode_residual]
+        simp [more, string_byte_quote wire pos peek, decode_branch_syntax, decode_residual]
       · by_cases slash : c = 92#u8
         · subst slash
           have peekMid := byte_from_drop wire mid
@@ -159,8 +156,8 @@ private theorem string_decode_cases (wire : Slice U8) (n : Nat) :
             obtain ⟨w1, o1, push, cursor, layout1⟩ := push_output writer out e (by omega)
             have recursive := ih o1 w1 mid2 (by omega) (by rw [mid2Val, midVal]; omega)
               (by rw [layout1.1, cursor, mid2Val, midVal]; omega)
-            have byteRun : sf.payload.string_byte wire pos = .ok (.Ok e, mid2) := by
-              simp [sf.payload.string_byte, peek, sf.printable, step, peekMid, good, step2]
+            have byteRun : sf.payload.string_byte wire pos = .ok (.Ok e, mid2) :=
+              string_byte_escaped wire pos mid mid2 e peek step peekMid good step2
             rcases recursive with ⟨count, result, octets, run, dropped, allVisible, counted, layout⟩ |
                 ⟨result, run⟩
             · refine .inl ⟨count, result, e :: octets, ?_, ?_, ?_, ?_, ?_⟩
@@ -180,13 +177,12 @@ private theorem string_decode_cases (wire : Slice U8) (n : Nat) :
           · refine .inr ⟨out, ?_⟩
             rw [sf.payload.decode_string_loop]
             simp only [not_or] at good
-            simp [more, sf.payload.string_byte, peek, sf.printable, step, peekMid, good,
+            simp [more, string_byte_bad_escape wire pos mid _ peek step peekMid good.1 good.2,
               decode_branch_syntax, decode_residual]
         · obtain ⟨w1, o1, push, cursor, layout1⟩ := push_output writer out c (by omega)
           have recursive := ih o1 w1 mid (by omega) (by omega) (by rw [layout1.1, cursor, midVal]; omega)
-          have slashVal : c.val ≠ 92 := fun h => slash (by apply UScalar.eq_imp; exact h)
-          have byteRun : sf.payload.string_byte wire pos = .ok (.Ok c, mid) := by
-            simp [sf.payload.string_byte, peek, printable, visible, quote, slashVal, step]
+          have byteRun : sf.payload.string_byte wire pos = .ok (.Ok c, mid) :=
+            string_byte_literal wire pos mid c peek visible quote slash step
           rcases recursive with ⟨count, result, octets, run, dropped, allVisible, counted, layout⟩ |
               ⟨result, run⟩
           · refine .inl ⟨count, result, c :: octets, ?_, ?_, ?_, ?_, ?_⟩
@@ -206,7 +202,7 @@ private theorem string_decode_cases (wire : Slice U8) (n : Nat) :
     · have hidden : StructuredFields.visible (charOf c) = false := by simpa using visible
       refine .inr ⟨out, ?_⟩
       rw [sf.payload.decode_string_loop]
-      simp [more, sf.payload.string_byte, peek, printable, hidden, decode_branch_syntax, decode_residual]
+      simp [more, string_byte_hidden wire pos c peek hidden, decode_branch_syntax, decode_residual]
 
 private theorem canonical_content (content : List U8) (value : List Char)
     (parsed : StructuredFields.parseString (content.map charOf ++ ['"']) = some (value, [])) :
@@ -254,8 +250,7 @@ theorem string_decode_rfc (input out : Slice U8) (span : sf.Span)
   have decodes : ∀ r, sf.payload.decode_string encoded out = r →
       sf.payload.decode_payload input (.String span) out = r := by
     intro r run
-    rw [← run]
-    simp [sf.payload.decode_payload, sliced, decode_branch_ok]
+    rw [decode_payload_string input out span encoded sliced, run]
   have contentEq : ((input.val.drop span.start.val).take (span.end.val - span.start.val)).map
       (fun b => Char.ofNat b.val) = encoded.val.map charOf := by
     rw [content]

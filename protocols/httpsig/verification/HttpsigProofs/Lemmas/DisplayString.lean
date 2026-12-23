@@ -1,14 +1,11 @@
 module
 
+public import HttpsigProofs.Lemmas.Framing
 public import HttpsigProofs.Lemmas.Lexical
 public import FictionetProtoHttpsig.Groups.sf_digit
 public import FictionetProtoHttpsig.Groups.sf_payload_Reader_display_loop
 public import FictionetProtoHttpsig.Groups.sf_payload_display_byte
 public import FictionetProtoHttpsig.Groups.sf_payload_hex_value
-import all FictionetProtoHttpsig.Groups.sf_Reader
-import all FictionetProtoHttpsig.Groups.sf_Reader_bare
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
-import all FictionetProtoHttpsig.Groups.sf_digit
 import all FictionetProtoHttpsig.Groups.sf_payload_Reader_display_loop
 import all FictionetProtoHttpsig.Groups.sf_payload_Utf8
 import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_advance
@@ -17,7 +14,6 @@ import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_new
 import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_set_leading
 import all FictionetProtoHttpsig.Groups.sf_payload_display_byte
 import all FictionetProtoHttpsig.Groups.sf_payload_hex_value
-import all FictionetProtoHttpsig.Groups.sf_printable
 
 @[expose] public section
 
@@ -76,10 +72,10 @@ private theorem display_classifiers (c : U8) :
     sf.printable c = .ok (StructuredFields.visible (charOf c)) := by
   have checked : ∀ i : Fin 256,
       (charOf (displayOctet i) = '"' ↔ displayOctet i = 34#u8) ∧
-      (charOf (displayOctet i) = '%' ↔ displayOctet i = 37#u8) ∧
-      ((displayOctet i >= 32#u8) && (displayOctet i <= 126#u8)) =
-        StructuredFields.visible (charOf (displayOctet i)) := by decide +kernel
-  simpa [octet_val, sf.printable] using checked ⟨c.val, by scalar_tac⟩
+      (charOf (displayOctet i) = '%' ↔ displayOctet i = 37#u8) := by decide +kernel
+  have h := checked ⟨c.val, by scalar_tac⟩
+  rw [octet_val] at h
+  exact ⟨h.1, h.2, printable_visible c⟩
 
 private theorem hex_refines (c : U8) :
     match StructuredFields.hex (charOf c) with
@@ -96,7 +92,7 @@ private theorem hex_refines (c : U8) :
   obtain ⟨digit, lower, value⟩ := classification
   by_cases dec : ((c >= 48#u8) && (c <= 57#u8)) = true
   · obtain ⟨v, step, val⟩ := returns (U8.sub_spec (x := c) (y := 48#u8) (by scalar_tac))
-    simp only [StructuredFields.hex, digit, value, sf.payload.hex_value, sf.digit, bind_ok,
+    simp only [StructuredFields.hex, digit, value, sf.payload.hex_value, digit_eq, bind_ok,
       dec, ite_true]
     change ∃ w : U8, _ ∧ w.val = c.val - 48 ∧ c.val - 48 < 16
     refine ⟨v, by simp [step, bind_ok], val.1, ?_⟩
@@ -104,11 +100,11 @@ private theorem hex_refines (c : U8) :
   · by_cases lo : ((c >= 97#u8) && (c <= 102#u8)) = true
     · obtain ⟨v, step, val⟩ := returns (U8.sub_spec (x := c) (y := 97#u8) (by scalar_tac))
       obtain ⟨w, add, total⟩ := returns (U8.add_spec (x := v) (y := 10#u8) (by scalar_tac))
-      simp only [StructuredFields.hex, digit, lower, value, sf.payload.hex_value, sf.digit,
+      simp only [StructuredFields.hex, digit, lower, value, sf.payload.hex_value, digit_eq,
         bind_ok, dec, lo, ite_true, Bool.false_eq_true, ite_false]
       change ∃ w : U8, _ ∧ w.val = 10 + c.val - 97 ∧ 10 + c.val - 97 < 16
       refine ⟨w, by simp [step, add, bind_ok], ?_, ?_⟩ <;> scalar_tac
-    · simp only [StructuredFields.hex, digit, lower, sf.payload.hex_value, sf.digit,
+    · simp only [StructuredFields.hex, digit, lower, sf.payload.hex_value, digit_eq,
         bind_ok, dec, lo, Bool.false_eq_true, ite_false]
 
 private def byteResult (bytes : List Char) : Option (Nat × List Char) :=
@@ -140,13 +136,13 @@ private theorem display_byte_refines (input : Slice U8) (pos : Usize) (remaining
   cases remaining with
   | nil =>
     refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, inside, rfl⟩
-    simp [sf.payload.display_byte, peek, bind_ok, sf.printable]
+    simp [sf.payload.display_byte, peek, bind_ok, printable_eq]
   | cons c rest =>
     have props := display_classifiers c
     by_cases quote : c = 34#u8
     · subst c
       refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, inside, rfl⟩
-      simp [sf.payload.display_byte, peek, bind_ok, sf.printable]
+      simp [sf.payload.display_byte, peek, bind_ok, printable_eq]
     have charQuote : charOf c ≠ '"' := fun h => quote (props.1.mp h)
     by_cases pct : c = 37#u8
     · subst c
@@ -156,15 +152,15 @@ private theorem display_byte_refines (input : Slice U8) (pos : Usize) (remaining
       cases rest with
       | nil =>
         refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, rfl⟩
-        simp [sf.payload.display_byte, peek, nextPeek, inc, bind_ok, sf.printable,
-          sf.payload.hex_value, sf.digit, branch_syntax, residual_syntax]
+        simp [sf.payload.display_byte, peek, nextPeek, inc, bind_ok, printable_eq,
+          sf.payload.hex_value, digit_eq, branch_syntax, residual_syntax]
       | cons hi more =>
         have highSpec := hex_refines hi
         cases high : StructuredFields.hex (charOf hi) with
         | none =>
           rw [high] at highSpec
           refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, ?_⟩
-          · simp [sf.payload.display_byte, peek, nextPeek, inc, bind_ok, sf.printable,
+          · simp [sf.payload.display_byte, peek, nextPeek, inc, bind_ok, printable_eq,
               highSpec, branch_syntax, residual_syntax]
           · cases more <;> simp [show charOf 37#u8 = '%' from rfl, byteResult, high, DisplayByteResult]
         | some x =>
@@ -176,10 +172,10 @@ private theorem display_byte_refines (input : Slice U8) (pos : Usize) (remaining
           rw [dropAfter] at afterPeek
           cases more with
           | nil =>
-            have zeroHex : sf.payload.hex_value 0#u8 = .ok (.Err .Syntax) := by simp [sf.payload.hex_value, sf.digit, bind_ok]
+            have zeroHex : sf.payload.hex_value 0#u8 = .ok (.Err .Syntax) := by simp [sf.payload.hex_value, digit_eq, bind_ok]
             refine ⟨.Err .Syntax, after, ?_, by omega, afterBound, rfl⟩
             simp [sf.payload.display_byte, peek, nextPeek, afterPeek, inc, incAgain, bind_ok,
-              sf.printable, getHigh, branch_ok, zeroHex, branch_syntax,
+              printable_eq, getHigh, branch_ok, zeroHex, branch_syntax,
               residual_syntax]
           | cons lo tail =>
             have lowSpec := hex_refines lo
@@ -188,7 +184,7 @@ private theorem display_byte_refines (input : Slice U8) (pos : Usize) (remaining
               rw [low] at lowSpec
               refine ⟨.Err .Syntax, after, ?_, by omega, afterBound, ?_⟩
               · simp [sf.payload.display_byte, peek, nextPeek, afterPeek, inc, incAgain, bind_ok,
-                  sf.printable, getHigh, branch_ok, lowSpec, branch_syntax, residual_syntax]
+                  printable_eq, getHigh, branch_ok, lowSpec, branch_syntax, residual_syntax]
               · simp [show charOf 37#u8 = '%' from rfl, byteResult, high, low, DisplayByteResult]
             | some y =>
               rw [low] at lowSpec
@@ -201,7 +197,7 @@ private theorem display_byte_refines (input : Slice U8) (pos : Usize) (remaining
                 (U8.add_spec (x := upper) (y := lowByte) (by scalar_tac))
               refine ⟨.Ok combined, stop, ?_, by omega, stopBound, ?_⟩
               · simp [sf.payload.display_byte, peek, nextPeek, afterPeek, inc, incAgain, lastInc,
-                  bind_ok, sf.printable, getHigh, getLow, branch_ok, mul, add]
+                  bind_ok, printable_eq, getHigh, getLow, branch_ok, mul, add]
               · simp [show charOf 37#u8 = '%' from rfl, byteResult, high, low, DisplayByteResult]
                 exact ⟨by scalar_tac, by omega, by simpa using congrArg (List.map charOf) dropStop⟩
     · have charPct : charOf c ≠ '%' := fun h => pct (props.2.1.mp h)
@@ -260,38 +256,87 @@ private theorem parse_display_step (encoded : List Char) (quote : encoded.head? 
       · intros; simp_all
       · intros; simp_all
 
-private theorem leading_total (state : sf.payload.Utf8) (c : U8) :
-    ∃ next, sf.payload.Utf8.set_leading state c = .ok next := by
-  unfold sf.payload.Utf8.set_leading
-  split
-  · exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+theorem utf8_new_eq : sf.payload.Utf8.new = .ok ⟨0#u8, 128#u8, 191#u8⟩ := by rfl
+
+theorem utf8_finish_eq (state : sf.payload.Utf8) :
+    sf.payload.Utf8.finish state = if state.remaining = 0#u8 then .ok (.Ok ()) else .ok (.Err .Syntax) := by
+  unfold sf.payload.Utf8.finish
+  split <;> rfl
+
+def utf8LeadState (c : U8) : sf.payload.Utf8 :=
+  match c with
+  | 224#uscalar => ⟨2#u8, 160#u8, 191#u8⟩
+  | 237#uscalar => ⟨2#u8, 128#u8, 159#u8⟩
+  | 240#uscalar => ⟨3#u8, 144#u8, 191#u8⟩
+  | 244#uscalar => ⟨3#u8, 128#u8, 143#u8⟩
+  | _ =>
+    let n := 1 + (decide (c ≥ 224#u8)).toNat + (decide (c ≥ 240#u8)).toNat
+    ⟨displayOctet ⟨n, by
+      have h₁ := Bool.toNat_le (decide (c ≥ 224#u8))
+      have h₂ := Bool.toNat_le (decide (c ≥ 240#u8))
+      omega⟩, 128#u8, 191#u8⟩
+
+theorem utf8_set_leading_eq (s : sf.payload.Utf8) (c : U8) :
+    s.set_leading c = .ok (utf8LeadState c) := by
+  unfold sf.payload.Utf8.set_leading utf8LeadState
+  split <;> rename_i he
+  · rfl
+  · rfl
+  · rfl
+  · rfl
   · simp only [lift, bind_ok]
     obtain ⟨initial, inc, value⟩ := returns
       (U8.add_spec (x := 1#u8) (y := UScalar.cast_fromBool .U8 (c >= 224#u8)) (by scalar_tac))
-    obtain ⟨total, add, _⟩ := returns
+    obtain ⟨total, add, totalVal⟩ := returns
       (U8.add_spec (x := initial) (y := UScalar.cast_fromBool .U8 (c >= 240#u8)) (by scalar_tac))
-    exact ⟨⟨total, 128#u8, 191#u8⟩, by simp only [inc, add, bind_ok]⟩
+    rw [inc, bind_ok, add, bind_ok]
+    congr 2
+    apply UScalar.eq_imp
+    simp [displayOctet, totalVal, value]
+
+theorem utf8_advance_idle_eq (state : sf.payload.Utf8) (h : state.remaining = 0#u8) (c : U8) :
+    sf.payload.Utf8.advance state c =
+      if c < 128#u8 then .ok (.Ok (), state)
+      else if (c < 194#u8 || c > 244#u8) = true then .ok (.Err .Syntax, state)
+      else .ok (.Ok (), utf8LeadState c) := by
+  rw [sf.payload.Utf8.advance, ite_eq_left h]
+  unfold sf.payload.Utf8.leading
+  split
+  · rfl
+  · split
+    · rfl
+    · rw [utf8_set_leading_eq, bind_ok]
+
+theorem utf8_advance_cont_ok (state : sf.payload.Utf8) (c smaller : U8)
+    (h : state.remaining ≠ 0#u8) (hb : state.first.val ≤ c.val ∧ c.val ≤ state.last.val)
+    (hsub : (state.remaining - 1#u8) = Result.ok smaller) :
+    sf.payload.Utf8.advance state c = .ok (.Ok (), ⟨smaller, 128#u8, 191#u8⟩) := by
+  simp [sf.payload.Utf8.advance, h, hb, hsub, bind_ok]
+
+theorem utf8_advance_cont_err (state : sf.payload.Utf8) (c : U8)
+    (h : state.remaining ≠ 0#u8) (hb : c.val < state.first.val ∨ state.last.val < c.val) :
+    sf.payload.Utf8.advance state c = .ok (.Err .Syntax, state) := by
+  simp [sf.payload.Utf8.advance, h, hb]
+
+private theorem leading_total (state : sf.payload.Utf8) (c : U8) :
+    ∃ next, sf.payload.Utf8.set_leading state c = .ok next :=
+  ⟨utf8LeadState c, utf8_set_leading_eq state c⟩
 
 private theorem utf8_advance_total (state : sf.payload.Utf8) (c : U8) :
     (∃ next, sf.payload.Utf8.advance state c = .ok (.Ok (), next)) ∨
       sf.payload.Utf8.advance state c = .ok (.Err .Syntax, state) := by
   by_cases empty : state.remaining = 0#u8
-  · by_cases ascii : c < 128#u8
-    · exact .inl ⟨state, by simp [sf.payload.Utf8.advance, sf.payload.Utf8.leading, empty, ascii]⟩
-    · by_cases bad : 194 ≤ c.val ∧ c.val ≤ 244
-      · obtain ⟨next, step⟩ := leading_total state c
-        exact .inl ⟨next, by
-          simp [sf.payload.Utf8.advance, sf.payload.Utf8.leading, empty, ascii, bad, step, bind_ok]⟩
-      · exact .inr (by simp [sf.payload.Utf8.advance, sf.payload.Utf8.leading, empty, ascii, bad])
+  · rw [utf8_advance_idle_eq state empty c]
+    split
+    · exact .inl ⟨state, rfl⟩
+    · split
+      · exact .inr rfl
+      · exact .inl ⟨utf8LeadState c, rfl⟩
   · by_cases bad : state.first.val ≤ c.val ∧ c.val ≤ state.last.val
     · obtain ⟨left, step, _⟩ := returns
         (U8.sub_spec (x := state.remaining) (y := 1#u8) (by scalar_tac))
-      exact .inl ⟨⟨left, 128#u8, 191#u8⟩, by
-        simp [sf.payload.Utf8.advance, empty, bad, step, bind_ok]⟩
-    · exact .inr (by simp [sf.payload.Utf8.advance, empty, bad])
+      exact .inl ⟨⟨left, 128#u8, 191#u8⟩, utf8_advance_cont_ok state c left empty bad step⟩
+    · exact .inr (utf8_advance_cont_err state c empty (by omega))
 
 /-- The translated streaming UTF-8 validator's acceptance on an octet sequence. -/
 def DisplayUtf8Valid (state : sf.payload.Utf8) : List UInt8 → Prop
@@ -364,17 +409,17 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
         · obtain ⟨next, inc, value, suffix, bound⟩ := advance_octet input pos 34#u8 rest h
           refine ⟨.Ok ⟨start, pos⟩, next, ?_, by omega, bound, ?_, 1, .done ?_ (by omega)⟩
           · rw [sf.payload.Reader.display_loop]
-            simp [sf.Reader.peek, peek, bind_ok, sf.payload.Utf8.finish, done, branch_ok, inc]
+            simp [peek_eq, peek, bind_ok, utf8_finish_eq, done, branch_ok, inc]
           · refine ⟨fun _ => ⟨pos, rfl, forward, value.symm, bound, ?_⟩, ?_⟩
             · rw [suffix]
-            · simp [DisplayUtf8Valid, sf.payload.Utf8.finish, done]
+            · simp [DisplayUtf8Valid, utf8_finish_eq, done]
           · simp [displayScanStep, peek, bind_ok]
         · refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, inside, ?_, 1, .done ?_ (Nat.le_refl _)⟩
           · rw [sf.payload.Reader.display_loop]
-            simp [sf.Reader.peek, peek, bind_ok, sf.payload.Utf8.finish, done, branch_syntax,
+            simp [peek_eq, peek, bind_ok, utf8_finish_eq, done, branch_syntax,
               residual_syntax]
           · refine ⟨?_, fun _ => rfl⟩
-            simp [DisplayUtf8Valid, sf.payload.Utf8.finish, done]
+            simp [DisplayUtf8Valid, utf8_finish_eq, done]
           · simp [displayScanStep, peek, bind_ok]
     · have notQuote : (remaining.head?.getD 0#u8).val ≠ 34 := by
         cases h : remaining with
@@ -403,7 +448,7 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
         subst byte
         refine ⟨.Err .Syntax, next, ?_, advances, nextBound, rfl, 1, .done ?_ advances⟩
         · rw [sf.payload.Reader.display_loop]
-          simp [sf.Reader.peek, peek, notQuote, bind_ok, read, branch_syntax, residual_syntax]
+          simp [peek_eq, peek, notQuote, bind_ok, read, branch_syntax, residual_syntax]
         · simp [displayScanStep, peek, bind_ok, read]
       | some pair =>
         obtain ⟨value, tail⟩ := pair
@@ -420,7 +465,7 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
             ih (input.val.length - next.val) shorter next state' (Nat.le_refl _) (by omega) nextBound
           refine ⟨result, stop, ?_, by omega, stopBound, ?_, work + 1, .more ?_ moved trace⟩
           · rw [sf.payload.Reader.display_loop]
-            simp [sf.Reader.peek, peek, notQuote, bind_ok, read, advance, branch_ok, run]
+            simp [peek_eq, peek, notQuote, bind_ok, read, advance, branch_ok, run]
           · rw [suffix] at refined
             cases parsed : StructuredFields.parseDisplay tail with
             | none => simpa [parsed, DisplayResult] using refined
@@ -434,7 +479,7 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
           · simp [displayScanStep, peek, bind_ok, notQuote, read, advance]
         · refine ⟨.Err .Syntax, next, ?_, advances, nextBound, ?_, 1, .done ?_ advances⟩
           · rw [sf.payload.Reader.display_loop]
-            simp [sf.Reader.peek, peek, notQuote, bind_ok, read, reject, branch_ok, branch_syntax,
+            simp [peek_eq, peek, notQuote, bind_ok, read, reject, branch_ok, branch_syntax,
               residual_syntax]
           · cases parsed : StructuredFields.parseDisplay tail with
             | none => simp [parsed, DisplayResult]
@@ -461,16 +506,10 @@ private theorem take_octet (reader : sf.Reader) (input : Slice U8) (c : U8) (res
     (suffix : input.val.drop reader.at.val = c :: rest) :
     ∃ next, sf.Reader.take reader input c = .ok (.Ok (), { reader with «at» := next }) ∧
       next.val = reader.at.val + 1 ∧ input.val.drop next.val = rest := by
-  obtain ⟨next, inc, nextVal, dropped, _⟩ := advance_octet input reader.at c rest suffix
-  have index : input.val[reader.at.val]? = some c := by
-    simpa [List.head?_eq_getElem?, List.getElem?_drop] using congrArg List.head? suffix
-  obtain ⟨inside, first⟩ := List.getElem?_eq_some_iff.mp index
-  have atBound : ¬reader.at ≥ Slice.len input := by
-    rw [show reader.at ≥ Slice.len input ↔ (Slice.len input).val ≤ reader.at.val from
-      UScalar.le_equiv _ _]
-    simpa using inside
-  exact ⟨next, by simp [sf.Reader.take, atBound, Slice.index_usize, inside, first, bind_ok, inc],
-    nextVal, dropped⟩
+  have tref := take_refines reader input c
+  rw [suffix] at tref; simp only [ite_true] at tref
+  obtain ⟨next, run, nval, _, dropped⟩ := tref
+  exact ⟨next, run, nval, dropped⟩
 
 private theorem bare_display (reader : sf.Reader) (input : Slice U8)
     (opening : sf.byte input reader.at = .ok 37#u8) :
@@ -482,9 +521,8 @@ private theorem bare_display (reader : sf.Reader) (input : Slice U8)
       | .Break residual =>
         let err ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           sf.Bare (core.convert.FromSame sf.Error) residual
-        .ok (err, next)) := by
-  simp only [sf.Reader.bare, sf.Reader.peek, opening, bind_ok]
-  rfl
+        .ok (err, next)) :=
+  bare_dispatch_display input reader (by rw [peek_eq]; exact opening)
 
 /-- Display String either rejects the required opening quote or scans a body
     with the translated initial UTF-8 state. -/
@@ -606,28 +644,13 @@ private theorem display_opening_rejected_with_work (reader : sf.Reader) (input :
   simp only [opening, List.head?_cons, Option.getD_some] at peek
   let after := { reader with «at» := next }
   have take : sf.Reader.take after input 34#u8 = .ok (.Err .Syntax, after) := by
+    have tref := take_refines after input 34#u8
+    rw [show after.at = next from rfl, dropped] at tref
     cases rest with
-    | nil =>
-      have outside := List.drop_eq_nil_iff.mp dropped
-      have past : after.at ≥ Slice.len input := by
-        apply (UScalar.le_equiv _ _).mpr
-        simpa [after] using outside
-      simp [sf.Reader.take, past]
-    | cons c more =>
-      have index : input.val[next.val]? = some c := by
-        simpa [List.head?_eq_getElem?, List.getElem?_drop] using congrArg List.head? dropped
-      obtain ⟨inside, first⟩ := List.getElem?_eq_some_iff.mp index
-      have bound : ¬ after.at ≥ Slice.len input := by
-        rw [show after.at ≥ Slice.len input ↔ (Slice.len input).val ≤ after.at.val from
-          UScalar.le_equiv _ _]
-        simpa [after] using inside
-      have unequal : c.val ≠ 34 := by
-        intro eq
-        apply missingQuote
-        simp only [List.head?_cons, Option.some.injEq]
-        apply UScalar.eq_imp
-        exact eq
-      simp [sf.Reader.take, bound, Slice.index_usize, after, inside, first, bind_ok, unequal]
+    | nil => exact tref
+    | cons first tail =>
+      have hne : first ≠ 34#u8 := by simpa using missingQuote
+      simpa [hne] using tref
   refine ⟨after, ?_, rfl, nextVal, .missingQuote takePct take⟩
   have takePct' : sf.Reader.take reader input 37#u8 = .ok (.Ok (), after) := takePct
   simp [bare_display reader input peek, sf.payload.Reader.display, takePct', take, bind_ok,

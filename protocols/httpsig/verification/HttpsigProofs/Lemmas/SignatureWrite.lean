@@ -3,8 +3,6 @@ module
 public import HttpsigProofs.Lemmas.SignatureBuffer
 public import HttpsigProofs.Lemmas.SignatureChain
 public import SignatureBase
-import all FictionetProtoHttpsig.Groups.signature_SignatureInput_write_base
-import all FictionetProtoHttpsig.Groups.signature_write_base_loop
 
 @[expose] public section
 
@@ -142,9 +140,8 @@ private theorem base_loop_refines (input : Slice U8) (nodes : Slice sf.Node) (se
       simp only [signatureWire, List.length_append]
       omega
     refine ⟨stop, scratch, put data, back, ?_, position, ?_⟩
-    · rw [signature.write_base_loop.eq_1]
-      simp only [signatureParamsPrefix] at prefixRun
-      simp [lift, prefixRun, try_ok, openParams, writeParams, next]
+    · exact write_base_loop_done back input nodes selected context.bytes context.fields context.message
+        scratch out mid _ data put pos paramsStart _ stop prefixRun openParams writeParams next
     · exact outputAt_append prefixLayout (prefixPos ▸ layout)
   | line index node component identifier value lines live read decode idWrite resolved rest ih =>
     intro scratch back out pos supplied room
@@ -166,11 +163,11 @@ private theorem base_loop_refines (input : Slice U8) (nodes : Slice sf.Node) (se
       ih scratchAfter (fun s => back (scratchBack s)) lineOut afterLine retained
         (by rw [newlineLayout.1, valueLayout.1, sepLayout.1, idLayout.1]; omega)
     refine ⟨written, after, final, restore, ?_, ?_, ?_⟩
-    · rw [signature.write_base_loop.eq_1]
-      simp only [signatureLineSeparator] at appendSep
-      simp only [signatureLineFeed] at appendNewline
-      simp [lift, live, decode, try_ok, openId, writeId, advanceId,
-        mid, withValue, appendSep, openValue, writeValue, advanceValue, appendNewline, read, run]
+    · rw [write_base_loop_step back input nodes selected context scratch scratchAfter scratchBack
+        out _ writtenId separated _ writtenValue lineOut putId putValue
+        pos index afterId afterSep afterValue afterLine _ _ node component
+        live decode openId writeId advanceId appendSep openValue writeValue advanceValue appendNewline read]
+      exact run
     · simp only [signatureWire, List.length_append]
       omega
     · have pastId : OutputAt mid final (pos.val + identifier.length)
@@ -204,6 +201,7 @@ theorem signature_input_write_refines (input : signature.SignatureInput)
     base_loop_refines input.input input.nodes input.index context capacity parameters metadata selected.children
       lines chain ⟨scratchBytes, scratchNodes⟩ (fun s => (s.bytes, s.nodes)) out 0#usize supplied (by simpa)
   refine ⟨written, (back scratch).1, (back scratch).2, final, ?_, by simpa using position, by simpa using layout⟩
-  simp [signature.SignatureInput.write_base, signature.write_base, read, run]
+  exact signature_input_write_base_of_loop input selected context scratchBytes scratchNodes out final
+    written scratch back read run
 
 end HttpsigInterface

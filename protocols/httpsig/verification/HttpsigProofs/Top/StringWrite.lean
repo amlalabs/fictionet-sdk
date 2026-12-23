@@ -3,7 +3,6 @@ module
 public import HttpsigProofs.Top.FieldRfc
 public import FictionetProtoHttpsig.Groups.sf_payload_write_string_loop
 import all FictionetProtoHttpsig.Groups.sf_payload_write_string_loop
-import all FictionetProtoHttpsig.Groups.sf_printable
 
 @[expose] public section
 
@@ -58,9 +57,6 @@ private theorem escaped_chars (bytes : List U8) :
   | nil => rfl
   | cons b rest ih =>
     simp only [List.flatMap_cons, List.map_append, List.map_cons, ih, (octet_facts b).2]
-
-private theorem printable_eq (c : U8) :
-    sf.printable c = .ok ((c >= 32#u8) && (c <= 126#u8)) := rfl
 
 private theorem loop_continue (value : Slice U8) (start : Usize)
     (inside : start.val < value.val.length) :

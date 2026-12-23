@@ -10,6 +10,7 @@ import all FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromErr
 import all FictionetProtoHttpsig.Groups.signature_SignatureInputs
 import all FictionetProtoHttpsig.Groups.signature_SignatureInputs_get
 import all FictionetProtoHttpsig.Groups.signature_lookup_loop
+import all FictionetProtoHttpsig.Groups.signature_span
 import all FictionetProtoHttpsig.Groups.signature_validate_components_loop
 import all FictionetProtoHttpsig.Groups.signature_validate_inputs_loop
 
@@ -218,5 +219,37 @@ theorem parsed_signature_input_chain (input : Slice U8) (arena : Slice sf.Node)
       lookup_validated parsed.input parsed.nodes label root.children index valid lookup
     exact ⟨node, indices, read, kind, chain, component_chain_bound chain⟩
 
+theorem signature_span_reads (input : Slice U8) (span : sf.Span)
+    (ordered : span.start.val ≤ span.end.val) (inside : span.end.val ≤ input.val.length) :
+    ∃ read, signature.span input span = .ok read ∧
+      read.val = input.val.slice span.start.val span.end.val := by
+  obtain ⟨read, run, contents, _⟩ := returns
+    (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec ⟨span.start, span.end⟩ input ordered inside)
+  exact ⟨read, by simp [signature.span, run], contents⟩
+
+theorem lookup_eq (input : Slice U8) (nodes : Slice sf.Node) (label : Slice U8) (root : sf.Node)
+    (read : Slice.index_usize nodes 0#usize = .ok root) :
+    signature.lookup input nodes label = signature.lookup_loop input nodes label root.children := by
+  simp [signature.lookup, read]
+
+theorem lookup_loop_none (input : Slice U8) (nodes : Slice sf.Node) (label : Slice U8) :
+    signature.lookup_loop input nodes label sf.NONE = .ok (.Err .Missing) := by
+  rw [signature.lookup_loop.eq_1]; simp
+
+theorem lookup_loop_step_match (input : Slice U8) (nodes : Slice sf.Node) (label spelling : Slice U8)
+    (index : Usize) (node : sf.Node)
+    (live : index ≠ sf.NONE) (read : Slice.index_usize nodes index = .ok node)
+    (readKey : signature.span input node.key = .ok spelling)
+    (eq : signature.equal spelling label = .ok true) :
+    signature.lookup_loop input nodes label index = .ok (.Ok index) := by
+  rw [signature.lookup_loop.eq_1]; simp [live, read, readKey, eq]
+
+theorem lookup_loop_step_skip (input : Slice U8) (nodes : Slice sf.Node) (label spelling : Slice U8)
+    (index : Usize) (node : sf.Node)
+    (live : index ≠ sf.NONE) (read : Slice.index_usize nodes index = .ok node)
+    (readKey : signature.span input node.key = .ok spelling)
+    (ne : signature.equal spelling label = .ok false) :
+    signature.lookup_loop input nodes label index = signature.lookup_loop input nodes label node.next := by
+  rw [signature.lookup_loop.eq_1]; simp [live, read, readKey, ne]
 
 end HttpsigInterface

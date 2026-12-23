@@ -5,7 +5,6 @@ public import HttpsigProofs.Lemmas.MemberWrite
 import all HttpsigProofs.Lemmas.ParameterWrite
 import all FictionetProtoHttpsig.Groups.sf_serialize_emit_collection_loop
 import all FictionetProtoHttpsig.Groups.sf_serialize_emit_dict_member
-import all FictionetProtoHttpsig.Groups.sf_serialize_write_node
 
 @[expose] public section
 
@@ -207,8 +206,7 @@ theorem write_list_refines (input out : Slice U8) (used : Usize) (nodes : Slice 
   obtain ⟨parts, encoded, rfl⟩ := Option.map_eq_some_iff.mp serialized
   apply write_field_prefix input nodes index out _ (sf.serialize.emit_collection input nodes ⟨0#usize⟩ out rootNode)
   · intro stop encoded run
-    have kind : rootNode.value = .List := rfl
-    simp [sf.serialize.write_node, read, branch_ok, kind, run]
+    exact write_node_ok_collection input nodes index out encoded rootNode stop read (.inl rfl) run
   · apply emit_collection_refines input nodes rootNode .List (.inl rfl) rfl
       StructuredFields.serializeMember _ _ parts (arena_chain_values represented) encoded
     · intro node value wire writer out represented wrote enough
@@ -232,8 +230,7 @@ theorem write_dictionary_refines (input out : Slice U8) (used : Usize) (nodes : 
   · obtain ⟨parts, encoded, rfl⟩ := Option.map_eq_some_iff.mp serialized
     apply write_field_prefix input nodes index out _ (sf.serialize.emit_collection input nodes ⟨0#usize⟩ out rootNode)
     · intro stop encoded run
-      have kind : rootNode.value = .Dictionary := rfl
-      simp [sf.serialize.write_node, read, branch_ok, kind, run]
+      exact write_node_ok_collection input nodes index out encoded rootNode stop read (.inr rfl) run
     · apply emit_collection_refines input nodes rootNode .Dictionary (.inr rfl) rfl
         StructuredFields.serializeEntry _ _ parts (ordered_chain_values represented) encoded
       · intro node value wire writer out represented wrote enough
@@ -241,5 +238,88 @@ theorem write_dictionary_refines (input out : Slice U8) (used : Usize) (nodes : 
           wrote writer out enough
       · simpa using room
   · contradiction
+
+theorem emit_dict_member_eq (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (node : sf.Node) :
+    sf.serialize.emit_dict_member input nodes w o node = (do
+      let read ← sf.Span.of node.key input
+      let branch ← core.result.Result.Insts.CoreOpsTry.branch read
+      match branch with
+      | .Continue source =>
+        emitThen (sf.serialize.emit_key w o source) (fun w o =>
+          match node.value with
+          | .Item (.Boolean .True) => sf.serialize.emit_params input nodes w o node.params
+          | _ => emitThen (w.push o 61#u8) (fun w o => sf.serialize.emit_member input nodes w o node))
+      | .Break residual =>
+        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame sf.Error) residual
+        .ok (error, w, o)) := by
+  simp only [sf.serialize.emit_dict_member]
+  congr 1; funext read; congr 1; funext branch
+  cases branch with
+  | Break => rfl
+  | Continue source =>
+    dsimp only
+    cases node.value <;> try (simp [emitThen]; rfl)
+    case Item bare =>
+      cases bare <;> try (simp [emitThen]; rfl)
+      case Boolean truth => cases truth <;> simp [emitThen] <;> rfl
+
+theorem emit_collection_eq (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (node : sf.Node) :
+    sf.serialize.emit_collection input nodes w o node =
+      sf.serialize.emit_collection_loop input nodes w o node.value node.children (Slice.len nodes) := by
+  rw [sf.serialize.emit_collection]
+
+theorem emit_collection_loop_none (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (kind : sf.Value) (left : Usize) :
+    sf.serialize.emit_collection_loop input nodes w o kind sf.NONE left = .ok (.Ok (), w, o) := by
+  rw [sf.serialize.emit_collection_loop]; simp
+
+theorem emit_collection_loop_zero (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (kind : sf.Value) (index : Usize) (live : index ≠ sf.NONE) :
+    sf.serialize.emit_collection_loop input nodes w o kind index 0#usize = .ok (.Err .Syntax, w, o) := by
+  have ne : index.val ≠ sf.NONE.val := fun eq => live (UScalar.eq_imp _ _ eq)
+  rw [sf.serialize.emit_collection_loop]; simp [ne]
+
+theorem emit_collection_loop_step (input : Slice U8) (nodes : Slice sf.Node)
+    (w : sf.payload.Writer) (o : Slice U8) (kind : sf.Value) (index left rest : Usize)
+    (live : index ≠ sf.NONE) (nz : left ≠ 0#usize) (dec : left - 1#usize = Result.ok rest) :
+    sf.serialize.emit_collection_loop input nodes w o kind index left = (do
+      let found ← sf.serialize.node_at nodes index
+      let branch ← core.result.Result.Insts.CoreOpsTry.branch found
+      match branch with
+      | .Continue member =>
+        (match (generalizing := false) kind with
+        | .List =>
+          emitThen (sf.serialize.emit_member input nodes w o member) (fun w o =>
+            if member.next = sf.NONE then
+              sf.serialize.emit_collection_loop input nodes w o .List member.next rest
+            else
+              emitThen (w.copy o (Array.to_slice (Array.make 2#usize [44#u8, 32#u8]))) (fun w o =>
+                sf.serialize.emit_collection_loop input nodes w o .List member.next rest))
+        | .Dictionary =>
+          emitThen (sf.serialize.emit_dict_member input nodes w o member) (fun w o =>
+            if member.next = sf.NONE then
+              sf.serialize.emit_collection_loop input nodes w o .Dictionary member.next rest
+            else
+              emitThen (w.copy o (Array.to_slice (Array.make 2#usize [44#u8, 32#u8]))) (fun w o =>
+                sf.serialize.emit_collection_loop input nodes w o .Dictionary member.next rest))
+        | .InnerList => .ok (.Err .Syntax, w, o)
+        | .Item _ => .ok (.Err .Syntax, w, o))
+      | .Break residual =>
+        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame sf.Error) residual
+        .ok (error, w, o)) := by
+  have test : (index != sf.NONE) = true := by simpa using live
+  rw [sf.serialize.emit_collection_loop]
+  simp only [test, ↓reduceIte, nz, dec, bind_ok]
+  congr 1; funext found; congr 1; funext branch
+  cases branch with
+  | Break => rfl
+  | Continue member =>
+    dsimp only
+    cases kind <;> try rfl
+    all_goals by_cases last : member.next = sf.NONE <;> simp [last, emitThen, lift] <;> rfl
 
 end HttpsigInterface

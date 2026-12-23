@@ -1,8 +1,6 @@
 module
 
 public import HttpsigProofs.Lemmas.ParameterLoop
-import all FictionetProtoHttpsig.Groups.sf_Chain_append
-import all FictionetProtoHttpsig.Groups.sf_NONE
 
 @[expose] public section
 
@@ -345,8 +343,7 @@ theorem concrete_parameter_insertion (represents : sf.Bare → StructuredFields.
     have newLive : index ≠ sf.NONE := by
       have limit := Slice.length_ineq nodes
       intro equal
-      rw [equal] at room
-      simp [sf.NONE] at room
+      rw [equal, none_val] at room
       scalar_tac
     have newBound : index.val < used.val := by omega
     have resultEntries : StructuredFields.put key value entries = entries ++ [(key, value)] :=
@@ -386,8 +383,10 @@ theorem concrete_parameter_insertion (represents : sf.Bare → StructuredFields.
     · have endOfChain : chain.first = sf.NONE := not_ne_iff.mp nonempty
       obtain ⟨lastEq, indicesEq, entriesEq⟩ := ordered_chain_empty walk endOfChain
       subst indices entries
+      have run := append_refines chain out index (.inl lastEq)
+      rw [lastEq] at run
       refine ⟨⟨index, index⟩, out, ?_, outSize, nextPrefixBound, outPrefix, [index], ?_, ?_⟩
-      · simp [sf.Chain.append, lastEq]
+      · cases found : out.val[sf.NONE.val]? <;> simpa [found] using run
       · have item := OrderedArenaChain.entry index node sf.NONE [] (key, value) [] newLive newBound (by simp)
           newRead newValue (show ParameterArenaChain represents input used out node.next sf.NONE [] [] from
             closes.symm ▸ OrderedArenaChain.empty)

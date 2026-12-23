@@ -11,8 +11,6 @@ import all FictionetProtoHttpsig.Groups.signature_KEY
 import all FictionetProtoHttpsig.Groups.signature_REQ
 import all FictionetProtoHttpsig.Groups.signature_SF
 import all FictionetProtoHttpsig.Groups.signature_TR
-import all FictionetProtoHttpsig.Groups.signature_span
-import all FictionetProtoHttpsig.Groups.signature_value_write_field
 
 /-! # An HTTP field component against `SignatureBase.resolve` (RFC 9421 §2.1, §2.5)
 
@@ -47,15 +45,6 @@ private theorem err_residual' (α : Type) (e : signature.Error) :
     (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual_Err.spec
       α (core.convert.FromSame signature.Error) e e rfl)
   exact run
-
-/-- A span inside the Signature-Input octets reads those octets. -/
-private theorem signature_span_reads (input : Slice U8) (span : sf.Span)
-    (ordered : span.start.val ≤ span.end.val) (inside : span.end.val ≤ input.val.length) :
-    ∃ read, signature.span input span = .ok read ∧
-      read.val = input.val.slice span.start.val span.end.val := by
-  obtain ⟨read, run, contents, _⟩ := returns
-    (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec ⟨span.start, span.end⟩ input ordered inside)
-  exact ⟨read, by simp [signature.span, run], contents⟩
 
 /-- The adapter's section range inside its field array selects those fields. -/
 private theorem selected_reads (fields : Slice signature.Field) (range : sf.Span)
@@ -381,15 +370,12 @@ theorem field_component_rfc (input : Slice U8) (component : signature.Component)
       signature.value.write_field identifier argument component.flags msgFields context scratch out =
         match result with
         | (.Ok combined, encoded) => .ok (.Ok combined.len_bytes, scratch, fun s => s, encoded)
-        | (.Err e, encoded) => .ok (.Err e, scratch, fun s => s, encoded) := by
-    intro result run
-    obtain ⟨r, encoded⟩ := result
-    unfold signature.value.write_field
-    by_cases trailers : component.flags &&& signature.TR = 0#u8
-    · rw [ite_eq_left trailers] at readRange
-      cases r <;> simp [lift, trailers, readRange, ok_branch', bsBit, plainBit, run, err_branch', err_residual']
-    · rw [ite_eq_right trailers] at readRange
-      cases r <;> simp [lift, trailers, readRange, ok_branch', bsBit, plainBit, run, err_branch', err_residual']
+        | (.Err e, encoded) => .ok (.Err e, scratch, fun s => s, encoded) :=
+    fun result run => by
+      rcases result with ⟨res, encoded⟩
+      cases res <;>
+        exact write_field_plain_result identifier argument component.flags msgFields context selected
+          scratch out readRange bsBit plainBit _ run
   -- the specification's values are the combination's
   have sectionEq : (if trailer then message.trailers else message.headers) =
       selected.val.map (specPair context.bytes) := by

@@ -7,7 +7,6 @@ public import HttpsigProofs.Lemmas.ByteSequence
 public import HttpsigProofs.Lemmas.StringRoundTrip
 public import HttpsigProofs.Lemmas.DisplayUtf8
 public import StructuredFields.Progress
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
 
 @[expose] public section
 
@@ -184,7 +183,7 @@ private theorem bare_eof (input : Slice U8) (reader : sf.Reader)
     (bound : reader.at.val ≤ input.val.length) (opening : input.val.drop reader.at.val = []) :
     BareAt input reader := by
   have peek : sf.Reader.peek reader input = .ok 0#u8 := by
-    rw [sf.Reader.peek, byte_from_drop, opening]
+    rw [peek_from_drop, opening]
     rfl
   have token : sf.Reader.token reader input = .ok (.Err .Syntax, reader) := by
     simpa [ReadsWord, opening, StructuredFields.word] using token_refines reader input
@@ -198,7 +197,7 @@ private theorem bare_token (input : Slice U8) (reader : sf.Reader) (c : U8) (res
     (opening : input.val.drop reader.at.val = c :: rest) (branch : TokenBranch c) :
     BareAt input reader := by
   have peek : sf.Reader.peek reader input = .ok c := by
-    simp only [sf.Reader.peek, byte_from_drop, opening, List.head?_cons, Option.getD_some]
+    simp only [peek_from_drop, opening, List.head?_cons, Option.getD_some]
   have dispatch := token_dispatch input reader c peek branch
   have model : StructuredFields.bare ((input.val.drop reader.at.val).map charOf) =
       (fun pair => (.token pair.1, pair.2)) <$> StructuredFields.token ((input.val.drop reader.at.val).map charOf) := by

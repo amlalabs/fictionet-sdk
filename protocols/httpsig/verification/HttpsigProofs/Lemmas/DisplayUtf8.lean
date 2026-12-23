@@ -3,10 +3,6 @@ module
 public import HttpsigProofs.Lemmas.DisplayString
 import all HttpsigProofs.Lemmas.DisplayString
 import all Init.Data.String.Decode
-import all FictionetProtoHttpsig.Groups.sf_payload_Utf8
-import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_advance
-import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_leading
-import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_set_leading
 
 @[expose] public section
 
@@ -167,39 +163,8 @@ private def acceptedState (r : Result (core.result.Result Unit sf.Error × sf.pa
   | .ok (.Ok (), next) => some (next.remaining, next.first, next.last)
   | _ => none
 
-private def leadState (c : U8) : sf.payload.Utf8 :=
-  match c with
-  | 224#uscalar => ⟨2#u8, 160#u8, 191#u8⟩
-  | 237#uscalar => ⟨2#u8, 128#u8, 159#u8⟩
-  | 240#uscalar => ⟨3#u8, 144#u8, 191#u8⟩
-  | 244#uscalar => ⟨3#u8, 128#u8, 143#u8⟩
-  | _ =>
-    let n := 1 + (decide (c ≥ 224#u8)).toNat + (decide (c ≥ 240#u8)).toNat
-    ⟨displayOctet ⟨n, by
-      have h₁ := Bool.toNat_le (decide (c ≥ 224#u8))
-      have h₂ := Bool.toNat_le (decide (c ≥ 240#u8))
-      omega⟩, 128#u8, 191#u8⟩
-
-private theorem set_leading_run (s : sf.payload.Utf8) (c : U8) :
-    s.set_leading c = .ok (leadState c) := by
-  unfold sf.payload.Utf8.set_leading leadState
-  split <;> rename_i he
-  · rfl
-  · rfl
-  · rfl
-  · rfl
-  · simp only [lift, bind_ok]
-    obtain ⟨initial, inc, value⟩ := returns
-      (U8.add_spec (x := 1#u8) (y := UScalar.cast_fromBool .U8 (c >= 224#u8)) (by scalar_tac))
-    obtain ⟨total, add, totalVal⟩ := returns
-      (U8.add_spec (x := initial) (y := UScalar.cast_fromBool .U8 (c >= 240#u8)) (by scalar_tac))
-    rw [inc, bind_ok, add, bind_ok]
-    congr 2
-    apply UScalar.eq_imp
-    simp [displayOctet, totalVal, value]
-
 private theorem leadState_classified (c : UInt8) (range : 194 ≤ c ∧ c ≤ 244) :
-    let s := leadState (displayOctet ⟨c.toNat, c.toNat_lt⟩)
+    let s := utf8LeadState (displayOctet ⟨c.toNat, c.toNat_lt⟩)
     (s.remaining, s.first, s.last) =
       (remainingFor c,
         displayOctet ⟨(firstLower c).toNat, (firstLower c).toNat_lt⟩,
@@ -207,7 +172,7 @@ private theorem leadState_classified (c : UInt8) (range : 194 ≤ c ∧ c ≤ 24
   let check (i : Fin 256) :=
     let c := UInt8.ofNat i.val
     (194 ≤ c ∧ c ≤ 244) →
-      let s := leadState (displayOctet ⟨c.toNat, c.toNat_lt⟩)
+      let s := utf8LeadState (displayOctet ⟨c.toNat, c.toNat_lt⟩)
       (s.remaining, s.first, s.last) =
         (remainingFor c,
           displayOctet ⟨(firstLower c).toNat, (firstLower c).toNat_lt⟩,
@@ -222,8 +187,7 @@ private theorem idle_advance (c : UInt8) :
       classified c := by
   let b := displayOctet ⟨c.toNat, c.toNat_lt⟩
   change acceptedState (sf.payload.Utf8.advance idle b) = _
-  rw [sf.payload.Utf8.advance, ite_eq_left (show idle.remaining = 0#u8 from rfl)]
-  unfold sf.payload.Utf8.leading
+  rw [utf8_advance_idle_eq idle rfl b]
   have val : b.val = c.toNat := by simp [b, displayOctet]
   have small : b < 128#u8 ↔ c < 128 := by
     rw [UScalar.lt_equiv, val, UInt8.lt_iff_toNat_lt]
@@ -239,9 +203,9 @@ private theorem idle_advance (c : UInt8) :
     simp [classified, ascii, acceptedState, idle]
   · rw [ite_eq_right (mt small.mp ascii)]
     by_cases range : 194 ≤ c ∧ c ≤ 244
-    · rw [ite_eq_right (fun h => legal.mp h range), set_leading_run, bind_ok]
+    · rw [ite_eq_right (fun h => legal.mp h range)]
       have post := leadState_classified c range
-      change ((leadState b).remaining, (leadState b).first, (leadState b).last) = _ at post
+      change ((utf8LeadState b).remaining, (utf8LeadState b).first, (utf8LeadState b).last) = _ at post
       simp only [acceptedState, Result.match.ok, post, classified, ascii, range, ite_false, true_and, ite_true]
     · rw [ite_eq_left (legal.mpr range)]
       simp [classified, ascii, range, acceptedState]
@@ -291,12 +255,14 @@ private theorem cont_step (state : sf.payload.Utf8) (c : UInt8) (n : Nat)
       change smaller.val = state.remaining.val - 1 at this
       simpa [displayOctet, remaining] using this
     have step : state.advance b = .ok (.Ok (), ⟨displayOctet ⟨n, q⟩, 128#u8, 191#u8⟩) := by
-      simp [sf.payload.Utf8.advance, nonzero, bounds, sub, bind_ok, eq]
+      rw [← eq]
+      exact utf8_advance_cont_ok state b smaller nonzero bounds sub
     rw [cons_of_step step]
     simp [← val, bounds]
   · have bad : b.val < state.first.val ∨ state.last.val < b.val := by omega
     have step : acceptedState (state.advance b) = none := by
-      simp [sf.payload.Utf8.advance, nonzero, bad, acceptedState]
+      rw [utf8_advance_cont_err state b nonzero bad]
+      rfl
     rw [← val]
     exact iff_of_false (cons_of_reject step) (fun h => bounds ⟨h.1, h.2.1⟩)
 
@@ -307,7 +273,7 @@ private theorem unfinished (state : sf.payload.Utf8) (h : state.remaining.val �
     apply h
     rw [eq]
     rfl
-  simp [DisplayUtf8Valid, sf.payload.Utf8.finish, nz]
+  simp [DisplayUtf8Valid, utf8_finish_eq, nz]
 
 private def ready (n : U8) (a : UInt8) : sf.payload.Utf8 :=
   ⟨n, displayOctet ⟨(firstLower a).toNat, (firstLower a).toNat_lt⟩,
@@ -600,7 +566,7 @@ private theorem stream_iff_valid (bytes : List UInt8) :
     induction n using Nat.strongRecOn generalizing bytes with
     | ind n ih =>
       cases bytes with
-      | nil => simp [DisplayUtf8Valid, idle, sf.payload.Utf8.finish]
+      | nil => simp [DisplayUtf8Valid, idle, utf8_finish_eq]
       | cons a tail =>
         rw [stream_step a tail, ByteArray.validateUTF8At_eq_isSome_utf8DecodeChar?]
         cases parsed : (a :: tail).toByteArray.utf8DecodeChar? 0 with

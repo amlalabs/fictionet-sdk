@@ -1,12 +1,9 @@
 module
 
 public import HttpsigProofs.Lemmas.Lexical
-import all FictionetProtoHttpsig.Groups.sf_Reader_bare
 import all FictionetProtoHttpsig.Groups.sf_Reader_date
 import all FictionetProtoHttpsig.Groups.sf_Reader_digits_loop
 import all FictionetProtoHttpsig.Groups.sf_Reader_number
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
-import all FictionetProtoHttpsig.Groups.sf_digit
 import all FictionetProtoHttpsig.Groups.sf_finish_digits
 
 @[expose] public section
@@ -33,13 +30,12 @@ private theorem digit_classifier (b : U8) : sf.digit b = .ok (StructuredFields.d
   have eq : octet i = b := by
     apply UScalar.eq_imp
     simp [octet, i]
-  simpa [sf.digit, eq] using checked i
+  simpa [digit_eq, eq] using checked i
 
 private theorem digit_range (b : U8) (digit : StructuredFields.digits (charOf b) = true) :
     48 ≤ b.val ∧ b.val ≤ 57 := by
   have h := digit_classifier b
-  rw [digit, sf.digit] at h
-  change Result.ok ((b >= 48#u8) && (b <= 57#u8)) = Result.ok true at h
+  rw [digit, digit_eq] at h
   simp only [Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at h
   scalar_tac
 
@@ -142,7 +138,7 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
   | nil =>
     obtain ⟨result, run, correct⟩ := digits_stop input start pos value limit.val scanned []
       cursor inside (by simp [drop]) limitBound mag magBound
-    exact ⟨result, pos, by rw [sf.Reader.digits_loop]; simp [sf.digit, bind_ok, run],
+    exact ⟨result, pos, by rw [sf.Reader.digits_loop]; simp [digit_eq, bind_ok, run],
       Nat.le_refl _, inside, by omega, by simpa [StructuredFields.takeWhile] using correct, by simp [digitScanWork]⟩
   | cons c rest ih =>
     cases digit : StructuredFields.digits (charOf c) with
@@ -194,7 +190,7 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
         · rw [sf.Reader.digits_loop]
           simp only [List.head?_cons, Option.getD_some, digit_classifier, digit, bind_ok, ite_true,
             sub, full, ite_false]
-          simp only [mul, subtract, castRun, add, step, sf.Reader.peek, byte_from_drop, nextDrop,
+          simp only [mul, subtract, castRun, add, step, peek_from_drop, nextDrop,
             bind_ok, run]
         · cases scanned : StructuredFields.takeWhile StructuredFields.digits (rest.map charOf) with
           | mk matched suffix =>
@@ -222,7 +218,7 @@ theorem digits_refines_with_work (reader : sf.Reader) (input : Slice U8) (limit 
     (by simp [StructuredFields.numberValue]) (by decide)
   simp only [List.length_nil, Nat.sub_zero] at work
   exact ⟨result, { reader with «at» := stop },
-    by simp only [sf.Reader.digits, sf.Reader.peek, byte_from_drop, run, bind_ok]; rfl, rfl,
+    by simp only [sf.Reader.digits, peek_from_drop, run, bind_ok]; rfl, rfl,
     forward, bounded, scannedBounded, by simpa using correct, work, by omega⟩
 
 theorem digits_refines (reader : sf.Reader) (input : Slice U8) (limit : Usize)
@@ -365,9 +361,7 @@ private theorem read_sign (input : Slice U8) (reader : sf.Reader)
       sign.val = (if negative then -1 else 1) ∧
       StructuredFields.numberSign ((input.val.drop reader.at.val).map charOf) =
         (negative, (input.val.drop unsignedReader.at.val).map charOf) := by
-  have read := byte_from_drop input reader.at
-  unfold sf.Reader.peek
-  rw [read]
+  rw [peek_from_drop]
   generalize drop : input.val.drop reader.at.val = remaining
   cases remaining with
   | nil => exact ⟨0#u8, reader, 1#i64, false, rfl, by simp, Nat.le_refl _, inside, rfl, rfl,
@@ -530,8 +524,8 @@ theorem number_refines_with_work (reader : sf.Reader) (input : Slice U8)
       have power := pow15_bound whole.length short
       omega
     let remaining := input.val.drop afterWhole.at.val
-    have peek : sf.Reader.peek afterWhole input = .ok (remaining.head?.getD 0#u8) :=
-      byte_from_drop input afterWhole.at
+    have peek : sf.Reader.peek afterWhole input = .ok (remaining.head?.getD 0#u8) := by
+      rw [peek_eq]; exact byte_from_drop input afterWhole.at
     by_cases point : remaining.head? = some 46#u8
     · obtain ⟨rest, afterDot⟩ : ∃ rest, remaining = 46#u8 :: rest := by
         cases eq : remaining with
@@ -674,7 +668,7 @@ theorem date_refines_with_work (reader : sf.Reader) (input : Slice U8) (body : L
         (StructuredFields.bare ((input.val.drop reader.at.val).map charOf)) result := by
   obtain ⟨pos, inc, step, bodyEq, inside⟩ := next_octet input reader.at 64#u8 body opening
   have peek : sf.Reader.peek reader input = .ok 64#u8 := by
-    simp only [sf.Reader.peek, byte_from_drop, opening, List.head?_cons, Option.getD_some]
+    simp only [peek_from_drop, opening, List.head?_cons, Option.getD_some]
   let unsignedReader := { reader with «at» := pos }
   obtain ⟨result, next, run, kept, low, high, ⟨work, trace⟩, correct⟩ := number_refines_with_work unsignedReader input inside
   change NumericResult input next (StructuredFields.number ((input.val.drop pos.val).map charOf)) result
@@ -683,9 +677,8 @@ theorem date_refines_with_work (reader : sf.Reader) (input : Slice U8) (body : L
   have lower : reader.at.val ≤ next.at.val := by
     change pos.val ≤ next.at.val at low
     omega
-  have start : sf.Reader.bare reader input = sf.Reader.date reader input := by
-    simp only [sf.Reader.bare, peek, bind_ok]
-    rfl
+  have start : sf.Reader.bare reader input = sf.Reader.date reader input :=
+    bare_dispatch_date input reader peek
   rw [start, sf.Reader.date, inc]
   simp only [bind_ok]
   change sf.Reader.number { reader with «at» := pos } input = .ok (result, next) at run
@@ -758,7 +751,7 @@ theorem number_bare_refines_with_work (reader : sf.Reader) (input : Slice U8) (c
     by_contra! past
     simp [List.drop_eq_nil_of_le (Nat.le_of_lt past)] at opening
   have peek : sf.Reader.peek reader input = .ok c := by
-    simp only [sf.Reader.peek, byte_from_drop, opening, List.head?_cons, Option.getD_some]
+    simp only [peek_from_drop, opening, List.head?_cons, Option.getD_some]
   have choices : c = 45#u8 ∨ c = 48#u8 ∨ c = 49#u8 ∨ c = 50#u8 ∨ c = 51#u8 ∨
       c = 52#u8 ∨ c = 53#u8 ∨ c = 54#u8 ∨ c = 55#u8 ∨ c = 56#u8 ∨ c = 57#u8 := by
     let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
@@ -772,9 +765,8 @@ theorem number_bare_refines_with_work (reader : sf.Reader) (input : Slice U8) (c
       apply UScalar.eq_imp
       simp [octet, i]
     simpa only [eq] using checked i (by simpa only [eq] using numeric)
-  have dispatch : sf.Reader.bare reader input = sf.Reader.number reader input := by
-    simp only [sf.Reader.bare, peek, bind_ok]
-    rcases choices with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  have dispatch : sf.Reader.bare reader input = sf.Reader.number reader input :=
+    bare_dispatch_number input reader c peek numeric
   have rfcDispatch : StructuredFields.bare ((input.val.drop reader.at.val).map charOf) =
       StructuredFields.number ((input.val.drop reader.at.val).map charOf) := by
     rw [opening, List.map_cons]
@@ -792,5 +784,41 @@ theorem number_bare_refines (reader : sf.Reader) (input : Slice U8) (c : U8) (bo
   obtain ⟨result, next, run, used, forward, high, _, correct⟩ :=
     number_bare_refines_with_work reader input c body opening numeric
   exact ⟨result, next, run, used, forward, high, correct⟩
+
+private theorem numeric_bind_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β}
+    (h : (m >>= f) = .ok y) : ∃ x, f x = .ok y := by
+  cases m with
+  | ret x => exact ⟨x, by simpa only [bind_tc_ok] using h⟩
+  | vis _ _ | div => simp at h
+
+private theorem numeric_residual_no_string (residual : core.result.Result Never sf.Error)
+    (reader next : sf.Reader) (span : sf.Span)
+    (run : (do
+      let r ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        sf.Bare (core.convert.FromSame sf.Error) residual
+      ok (r, reader)) = .ok (.Ok (.String span), next)) : False := by
+  cases residual with
+  | Ok never => cases never
+  | Err error =>
+    obtain ⟨_, converted, rfl⟩ := returns
+      (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual_Err.spec
+        sf.Bare (core.convert.FromSame sf.Error) error error rfl)
+    simp [converted] at run
+
+theorem number_ne_string (reader next : sf.Reader) (input : Slice U8) (span : sf.Span)
+    (run : sf.Reader.number reader input = .ok (.Ok (.String span), next)) : False := by
+  simp only [sf.Reader.number] at run
+  repeat' first
+    | solve | exact False.elim (numeric_residual_no_string _ _ _ _ run) | simp at run
+    | (obtain ⟨_, run⟩ := numeric_bind_ok run)
+    | split at run
+
+theorem date_ne_string (reader next : sf.Reader) (input : Slice U8) (span : sf.Span)
+    (run : sf.Reader.date reader input = .ok (.Ok (.String span), next)) : False := by
+  simp only [sf.Reader.date] at run
+  repeat' first
+    | solve | exact False.elim (numeric_residual_no_string _ _ _ _ run) | simp at run
+    | (obtain ⟨_, run⟩ := numeric_bind_ok run)
+    | split at run
 
 end HttpsigInterface

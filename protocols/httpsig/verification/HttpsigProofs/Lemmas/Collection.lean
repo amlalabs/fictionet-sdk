@@ -1,14 +1,9 @@
 module
 
 public import HttpsigProofs.Lemmas.Collection.Core
-import all FictionetProtoHttpsig.Groups.sf_Chain
-import all FictionetProtoHttpsig.Groups.sf_Node_new
+public import HttpsigProofs.Lemmas.ItemEntrypoint
 import all FictionetProtoHttpsig.Groups.sf_Reader_collection_loop0
 import all FictionetProtoHttpsig.Groups.sf_Reader_collection_member
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
-import all FictionetProtoHttpsig.Groups.sf_Reader_spaces_loop
-import all FictionetProtoHttpsig.Groups.sf_parse
-import all FictionetProtoHttpsig.Groups.sf_parse_field
 
 @[expose] public section
 
@@ -153,7 +148,7 @@ private theorem collection_launch_refines (input : Slice U8) (reader : sf.Reader
   · rw [ite_eq_left room] at push
     obtain ⟨start, initial, pushRun, startAt, startUsed, startBound, initialSize, update⟩ := push
     let chain : sf.Chain := ⟨sf.NONE, sf.NONE⟩
-    have newChain : sf.Chain.new = .ok chain := rfl
+    have newChain : sf.Chain.new = .ok chain := chain_new_eq
     have stored : initial.val[reader.used.val]? = some rootNode := by
       rw [update, List.getElem?_set_self room]
     obtain ⟨result, next, out, exec, forward, bounded, grows, usage, size, credit, work, ⟨scans, scan⟩, outcome⟩ :=
@@ -258,7 +253,7 @@ private theorem list_collection_refines (input : Slice U8) (reader : sf.Reader)
         (collectionValues StructuredFields.member (fun entries member => member :: entries)
           (chars.length + 1) [] chars) := by
   let loop := translatedCollectionLoop input .List duplicates
-  have create : sf.Node.new .List = .ok listRoot := rfl
+  have create : sf.Node.new .List = .ok listRoot := node_new_eq .List
   have run : sf.Reader.collection reader input nodes .List duplicates = collectionLaunch loop reader nodes listRoot := by
     simp only [sf.Reader.collection, create, bind_ok]
     rfl
@@ -270,9 +265,12 @@ private theorem list_collection_refines (input : Slice U8) (reader : sf.Reader)
 
 private theorem spaces_at_end (input : Slice U8) (reader : sf.Reader)
     (ended : reader.at = Slice.len input) : reader.spaces input = .ok reader := by
-  have suffix : input.val.drop reader.at.val = [] := by simp [ended]
-  rw [sf.Reader.spaces, sf.Reader.spaces_loop]
-  simp [sf.Reader.peek, byte_from_drop, suffix]
+  have bound : reader.at.val ≤ input.val.length := by simp [ended]
+  obtain ⟨next, run, used, forward, nextBound, _, _⟩ := spaces_refines reader input bound
+  have hlen : reader.at.val = input.val.length := by simpa using congrArg UScalar.val ended
+  have hat : next.at = reader.at := UScalar.eq_imp _ _ (by omega)
+  have hnext : next = reader := by cases next; cases reader; simp_all
+  rwa [hnext] at run
 
 /-- The public translated List parser agrees with the RFC List grammar on
     any input, allowing an exhausted caller-provided arena. -/
@@ -309,7 +307,7 @@ theorem parse_list_refines_with_scans (input : Slice U8) (nodes : Slice sf.Node)
   obtain ⟨result, next, out, readerRun, _, bounds, _, usage, size, credit, allocated, measured, ⟨scans, launch⟩, outcome⟩ :=
     list_collection_refines input start nodes .Overwrite cursor (by simp [startUsed])
   have scan : CollectionReadScanRun input .List start nodes result next out scans :=
-    ⟨readerRun, bounds, _, rfl, launch⟩
+    ⟨readerRun, bounds, _, node_new_eq .List, launch⟩
   have work := measured.full_input bounds
   change CollectionOutcome input result next out nodes start.used listRoot (listModel input start.used) parsed at outcome
   have budget : next.used.val ≤ input.val.length + 1 := by
@@ -317,24 +315,24 @@ theorem parse_list_refines_with_scans (input : Slice U8) (nodes : Slice sf.Node)
     simp only [UScalar.ofNatCore_val_eq] at credit
     omega
   rcases outcome with ⟨rfl, full⟩ | outcome
-  · have run : sf.parse input .List nodes = .ok (.Err .Capacity, out) := by
-      simp [sf.parse, sf.parse_field, spaces, readerRun, branch_error, residual_error]
+  · have run : sf.parse input .List nodes = .ok (.Err .Capacity, out) :=
+      parse_collection_err input .List nodes out start next .Capacity (.inl rfl) spaces readerRun
     exact ⟨.Err .Capacity, out, run, size, work, ⟨_, .rejected run leading scan⟩,
       .inl ⟨rfl, full ▸ budget⟩⟩
   · cases answer : parsed with
     | none =>
       rw [answer] at outcome
       subst result
-      have run : sf.parse input .List nodes = .ok (.Err .Syntax, out) := by
-        simp [sf.parse, sf.parse_field, spaces, readerRun, branch_error, residual_error]
+      have run : sf.parse input .List nodes = .ok (.Err .Syntax, out) :=
+        parse_collection_err input .List nodes out start next .Syntax (.inl rfl) spaces readerRun
       exact ⟨.Err .Syntax, out, run, size, work, ⟨_, .rejected run leading scan⟩, .inr rfl⟩
     | some entries =>
       rw [answer] at outcome
       obtain ⟨rfl, ended, chain, root, model⟩ := outcome
       have rootLive : (0#usize).val < next.used.val := by simpa only [startUsed] using allocated rfl
       have trailing := spaces_scan_run (spaces_at_end input next ended) bounds
-      have run : sf.parse input .List nodes = .ok (.Ok next.used, out) := by
-        simp [sf.parse, sf.parse_field, spaces, readerRun, branch_ok, trailing.run, ended]
+      have run : sf.parse input .List nodes = .ok (.Ok next.used, out) :=
+        parse_collection_ok input .List nodes out start next next (.inl rfl) spaces readerRun trailing.run ended
       refine ⟨.Ok next.used, out, run, size, work, ⟨_, .accepted run leading scan trailing ended⟩,
         .inr ⟨next.used, rfl, usage, budget, rootLive, chain, ?_, ?_⟩⟩
       · simpa only [startUsed, listRoot] using root
@@ -421,7 +419,7 @@ private theorem dictionary_collection_refines (input : Slice U8) (reader : sf.Re
         (DictionaryArena input (reader.used.val + 1))
         (collectionValues StructuredFields.entry dictionaryPut (chars.length + 1) [] chars) := by
   let loop := translatedCollectionLoop input .Dictionary .Overwrite
-  have create : sf.Node.new .Dictionary = .ok dictionaryRoot := rfl
+  have create : sf.Node.new .Dictionary = .ok dictionaryRoot := node_new_eq .Dictionary
   have run : sf.Reader.collection reader input nodes .Dictionary .Overwrite =
       collectionLaunch loop reader nodes dictionaryRoot := by
     simp only [sf.Reader.collection, create, bind_ok]
@@ -478,7 +476,7 @@ theorem parse_dictionary_refines_with_scans (input : Slice U8) (nodes : Slice sf
   obtain ⟨result, next, out, readerRun, _, bounds, _, usage, size, credit, allocated, measured, ⟨scans, launch⟩, outcome⟩ :=
     dictionary_collection_refines input start nodes cursor (by simp [startUsed])
   have scan : CollectionReadScanRun input .Dictionary start nodes result next out scans :=
-    ⟨readerRun, bounds, _, rfl, launch⟩
+    ⟨readerRun, bounds, _, node_new_eq .Dictionary, launch⟩
   have work := measured.full_input bounds
   change CollectionOutcome input result next out nodes start.used dictionaryRoot
     (DictionaryArena input (start.used.val + 1)) parsed at outcome
@@ -487,24 +485,24 @@ theorem parse_dictionary_refines_with_scans (input : Slice U8) (nodes : Slice sf
     simp only [UScalar.ofNatCore_val_eq] at credit
     omega
   rcases outcome with ⟨rfl, full⟩ | outcome
-  · have run : sf.parse input .Dictionary nodes = .ok (.Err .Capacity, out) := by
-      simp [sf.parse, sf.parse_field, spaces, readerRun, branch_error, residual_error]
+  · have run : sf.parse input .Dictionary nodes = .ok (.Err .Capacity, out) :=
+      parse_collection_err input .Dictionary nodes out start next .Capacity (.inr rfl) spaces readerRun
     exact ⟨.Err .Capacity, out, run, size, work, ⟨_, .rejected run leading scan⟩,
       .inl ⟨rfl, full ▸ budget⟩⟩
   · cases answer : parsed with
     | none =>
       rw [answer] at outcome
       subst result
-      have run : sf.parse input .Dictionary nodes = .ok (.Err .Syntax, out) := by
-        simp [sf.parse, sf.parse_field, spaces, readerRun, branch_error, residual_error]
+      have run : sf.parse input .Dictionary nodes = .ok (.Err .Syntax, out) :=
+        parse_collection_err input .Dictionary nodes out start next .Syntax (.inr rfl) spaces readerRun
       exact ⟨.Err .Syntax, out, run, size, work, ⟨_, .rejected run leading scan⟩, .inr rfl⟩
     | some values =>
       rw [answer] at outcome
       obtain ⟨rfl, ended, chain, root, model⟩ := outcome
       have rootLive : (0#usize).val < next.used.val := by simpa only [startUsed] using allocated rfl
       have trailing := spaces_scan_run (spaces_at_end input next ended) bounds
-      have run : sf.parse input .Dictionary nodes = .ok (.Ok next.used, out) := by
-        simp [sf.parse, sf.parse_field, spaces, readerRun, branch_ok, trailing.run, ended]
+      have run : sf.parse input .Dictionary nodes = .ok (.Ok next.used, out) :=
+        parse_collection_ok input .Dictionary nodes out start next next (.inr rfl) spaces readerRun trailing.run ended
       refine ⟨.Ok next.used, out, run, size, work, ⟨_, .accepted run leading scan trailing ended⟩,
         .inr ⟨next.used, rfl, usage, budget, rootLive, chain, ?_, ?_⟩⟩
       · simpa only [startUsed, dictionaryRoot] using root

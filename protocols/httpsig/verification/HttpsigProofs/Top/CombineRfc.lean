@@ -4,10 +4,6 @@ public import HttpsigProofs.Lemmas.FieldCombination
 public import HttpsigProofs.Top.FieldRfc
 import all HttpsigProofs.Lemmas.FieldCombination
 import all HttpsigProofs.Lemmas.FieldNormalization
-import all FictionetProtoHttpsig.Groups.sf_Span_of
-import all FictionetProtoHttpsig.Groups.signature_value_Combined
-import all FictionetProtoHttpsig.Groups.signature_value_FieldOccurrences
-import all FictionetProtoHttpsig.Groups.signature_value_combine_signature_lines
 public import FictionetProtoHttpsig.Groups.signature_value_combine_signature_lines
 
 /-! # Combining field lines against RFC 9110 §5.2, RFC 9651 §4.2 and RFC 9421 §2.1
@@ -52,11 +48,10 @@ private theorem span_reads (span : sf.Span) (bytes : Slice U8)
     (ordered : span.start.val ≤ span.end.val) (inside : span.end.val ≤ bytes.val.length) :
     ∃ read, sf.Span.of span bytes = .ok (.Ok read) ∧
       read.val = bytes.val.slice span.start.val span.end.val := by
-  obtain ⟨read, run, contents, _⟩ := returns
-    (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec ⟨span.start, span.end⟩ bytes ordered inside)
-  have notPast : ¬ span.end > Slice.len bytes := by simp; omega
-  have notBack : ¬ span.start > span.end := by simp; omega
-  exact ⟨read, by simp [sf.Span.of, notPast, notBack, run], contents⟩
+  have h := span_bounds span bytes
+  rw [ite_eq_left ⟨ordered, inside⟩] at h
+  obtain ⟨read, run, contents, _⟩ := h
+  exact ⟨read, run, contents⟩
 
 private theorem charOf_injective : Function.Injective charOf := by
   intro a b same
@@ -161,8 +156,7 @@ private theorem combination_missing (ident bytes : Slice U8) (fields : Slice sig
     have atEnd : index = Slice.len fields := by
       apply UScalar.eq_imp
       simpa using (show index.val = fields.val.length by omega)
-    rw [signature.value.combine_fields_loop.eq_1]
-    simp [atEnd, signature.value.FieldOccurrences.is_absent]
+    exact combine_fields_loop_end_absent ident fields bytes out index pos kind atEnd
   | cons f rest ih =>
     intro spans skipped out index pos kind bounded tail
     obtain ⟨next, read, advance, bound, restDrop, more⟩ := read_field fields index f rest tail
@@ -174,8 +168,9 @@ private theorem combination_missing (ident bytes : Slice U8) (fields : Slice sig
       simp [equal_ci_refines, spellingEq, other]
     have loop := ih (fun g member => spans g (by simp [member]))
       (fun g member => skipped g (by simp [member])) out next pos kind bound restDrop
-    rw [signature.value.combine_fields_loop.eq_1]
-    simp [more, read, readName, ok_branch, notSelected, advance, loop]
+    rw [combine_fields_loop_skip ident bytes out spelling fields f index next pos .Absent kind
+      more read readName notSelected advance]
+    exact loop
 
 /-- A selected field whose normalized value `asciiOctets` refuses: the loop
     refuses with `Invalid`, given room for every value before it. -/
@@ -233,20 +228,15 @@ private theorem combination_refuses (ident bytes : Slice U8) (fields : Slice sig
       · cases occurrences with
         | Absent =>
           obtain ⟨_, back, encoded, opened, write⟩ := here out pos (by omega) refusedHere
-          refine ⟨back encoded, ?_⟩
-          rw [signature.value.combine_fields_loop.eq_1]
-          simp [more, read, readName, ok_branch, selected, signature.value.FieldOccurrences.is_absent,
-            readValue, opened, write, err_branch, err_residual]
+          exact ⟨back encoded, combine_fields_loop_absent_err ident bytes out spelling value _ encoded
+            fields f back index pos kind more read readName selected readValue opened write⟩
         | Present =>
           obtain ⟨separated, afterSep, separatorRun, separatorPos, separation⟩ :=
             signature_append_refines out fieldSeparator pos (by simp [fieldSeparator]; omega)
           obtain ⟨_, back, encoded, opened, write⟩ := here separated afterSep
             (by rw [separation.1, separatorPos]; simp [fieldSeparator]; omega) refusedHere
-          refine ⟨back encoded, ?_⟩
-          rw [signature.value.combine_fields_loop.eq_1]
-          simp only [fieldSeparator] at separatorRun
-          simp [more, read, readName, ok_branch, selected, signature.value.FieldOccurrences.is_absent,
-            lift, separatorRun, readValue, opened, write, err_branch, err_residual]
+          exact ⟨back encoded, combine_fields_loop_present_err ident bytes out separated spelling value _ encoded
+            fields f back index pos afterSep kind more read readName selected separatorRun readValue opened write⟩
       · have later : ∃ g ∈ rest, selects ident bytes g = true ∧
             SignatureBase.asciiOctets (lineOf location bytes g).value = none := by
           obtain ⟨g, member, pick, refused⟩ := bad
@@ -270,9 +260,9 @@ private theorem combination_refuses (ident bytes : Slice U8) (fields : Slice sig
           obtain ⟨encoded, loop⟩ := ih restSpans later (back written) next stop .Present f.structured
             bound restDrop (by rw [layout.1]; omega)
           refine ⟨encoded, ?_⟩
-          rw [signature.value.combine_fields_loop.eq_1]
-          simp [more, read, readName, ok_branch, selected, signature.value.FieldOccurrences.is_absent,
-            readValue, opened, write, increment, advance, loop]
+          rw [combine_fields_loop_absent_ok ident bytes out spelling value _ written fields f back
+            index next pos _ stop kind more read readName selected readValue opened write increment advance]
+          exact loop
         | Present =>
           obtain ⟨separated, afterSep, separatorRun, separatorPos, separation⟩ :=
             signature_append_refines out fieldSeparator pos (by simp [fieldSeparator]; omega)
@@ -282,10 +272,9 @@ private theorem combination_refuses (ident bytes : Slice U8) (fields : Slice sig
           obtain ⟨encoded, loop⟩ := ih restSpans later (back written) next stop .Present kind
             bound restDrop (by rw [layout.1, separation.1, position, separatorPos]; simp [fieldSeparator]; omega)
           refine ⟨encoded, ?_⟩
-          rw [signature.value.combine_fields_loop.eq_1]
-          simp only [fieldSeparator] at separatorRun
-          simp [more, read, readName, ok_branch, selected, signature.value.FieldOccurrences.is_absent,
-            lift, separatorRun, readValue, opened, write, increment, advance, loop]
+          rw [combine_fields_loop_present_ok ident bytes out separated spelling value _ written fields f back
+            index next pos afterSep _ stop kind more read readName selected separatorRun readValue opened write increment advance]
+          exact loop
     · have notSelected : signature.value.equal_ci spelling ident = .ok false := by
         simp only [selects, Bool.not_eq_true, decide_eq_false_iff_not] at chosen
         simp [equal_ci_refines, spellingEq, chosen]
@@ -297,8 +286,9 @@ private theorem combination_refuses (ident bytes : Slice U8) (fields : Slice sig
         · exact ⟨g, inRest, pick, refused⟩
       obtain ⟨encoded, loop⟩ := ih restSpans later out next pos occurrences kind bound restDrop (by omega)
       refine ⟨encoded, ?_⟩
-      rw [signature.value.combine_fields_loop.eq_1]
-      simp [more, read, readName, ok_branch, notSelected, advance, loop]
+      rw [combine_fields_loop_skip ident bytes out spelling fields f index next pos occurrences kind
+        more read readName notSelected advance]
+      exact loop
 
 /-- Every selected value `asciiOctets` accepts: the scan of each gives the
     model the writer's proof uses, whose octets are the specification's. -/
@@ -409,7 +399,7 @@ theorem combine_fields_rfc (ident bytes out : Slice U8) (fields : Slice signatur
       · exact absurd (List.filter_eq_nil_iff.mp missing f member) (by simp [pick])
     have loop := combination_missing ident bytes fields fields.val inside skipped out 0#usize 0#usize none
       (by simp) (by simp)
-    exact ⟨out, by simp [signature.value.combine_fields, loop]⟩
+    exact ⟨out, by rw [combine_fields_eq]; exact loop⟩
   · rw [selected] at bad
     obtain ⟨v, member, refused⟩ := bad
     obtain ⟨f, inFilter, rfl⟩ := List.mem_map.mp member
@@ -417,7 +407,7 @@ theorem combine_fields_rfc (ident bytes out : Slice U8) (fields : Slice signatur
     obtain ⟨encoded, loop⟩ := combination_refuses ident bytes fields location fields.val inside
       ⟨f, inFields, pick, refused⟩ out 0#usize 0#usize .Absent none (by simp) (by simp)
       (by rw [show (0#usize).val = 0 from rfl, Nat.zero_add]; exact room)
-    exact ⟨encoded, by simp [signature.value.combine_fields, loop]⟩
+    exact ⟨encoded, by rw [combine_fields_eq]; exact loop⟩
   · rw [selected] at present good
     obtain ⟨values, model, octets, empty, bound⟩ := combination_model ident bytes location fields.val inside
       (fun f member pick => good _ (List.mem_map.mpr ⟨f, List.mem_filter.mpr ⟨member, pick⟩, rfl⟩))
@@ -473,10 +463,10 @@ theorem combine_rfc (ident bytes out : Slice U8) (fields : Slice signature.Field
     combine_fields_rfc ident bytes out fields location lowercaseName spans room
   refine ⟨fun none => ?_, fun bad => ?_, fun present good => ?_⟩
   · obtain ⟨e, run⟩ := missing none
-    exact ⟨e, by simp [signature.value.combine_signature_lines, run, err_branch, err_residual]⟩
+    exact ⟨e, combine_signature_lines_err ident bytes out e fields .Missing run⟩
   · obtain ⟨e, run⟩ := invalid bad
-    exact ⟨e, by simp [signature.value.combine_signature_lines, run, err_branch, err_residual]⟩
+    exact ⟨e, combine_signature_lines_err ident bytes out e fields .Invalid run⟩
   · obtain ⟨n, kind, e, run, front, back⟩ := written present good
-    exact ⟨n, e, by simp [signature.value.combine_signature_lines, run, ok_branch], front, back⟩
+    exact ⟨n, e, combine_signature_lines_ok ident bytes out e fields n kind run, front, back⟩
 
 end HttpsigInterface

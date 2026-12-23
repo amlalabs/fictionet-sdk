@@ -7,8 +7,6 @@ import all HttpsigProofs.Lemmas.DisplayWrite
 import all HttpsigProofs.Lemmas.DisplayString
 import all HttpsigProofs.Lemmas.DisplayDecode
 import all HttpsigProofs.Lemmas.ByteSequenceDecode
-import all FictionetProtoHttpsig.Groups.sf_payload_Utf8
-import all FictionetProtoHttpsig.Groups.sf_payload_Utf8_new
 import all FictionetProtoHttpsig.Groups.sf_payload_write_display_loop
 
 @[expose] public section
@@ -46,7 +44,7 @@ private theorem display_residual :
 
 private theorem finish_total (state : sf.payload.Utf8) :
     sf.payload.Utf8.finish state = .ok (.Ok ()) ∨ sf.payload.Utf8.finish state = .ok (.Err .Syntax) := by
-  unfold sf.payload.Utf8.finish
+  rw [utf8_finish_eq]
   split
   · exact .inl rfl
   · exact .inr rfl
@@ -223,7 +221,7 @@ theorem display_write_rfc (value out : Slice U8) :
     intro pos
     rw [slots pos, opening]
     rfl
-  have idle : sf.payload.Utf8.new = .ok ⟨0#u8, 128#u8, 191#u8⟩ := rfl
+  have idle : sf.payload.Utf8.new = .ok ⟨0#u8, 128#u8, 191#u8⟩ := utf8_new_eq
   refine ⟨fun refused room => ?_, fun s wire utf8 serialized room => ?_⟩
   · have invalid : ¬ DisplayUtf8Valid ⟨0#u8, 128#u8, 191#u8⟩ ((value.val.drop (0#usize).val).map toByte) := by
       rw [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, displayUtf8Valid_iff_fromUTF8, refused]

@@ -2,12 +2,7 @@ module
 
 public import HttpsigProofs.Lemmas.ReaderScans
 public import HttpsigProofs.Lemmas.Arena
-import all FictionetProtoHttpsig.Groups.sf_Node_new
-import all FictionetProtoHttpsig.Groups.sf_Reader_key_loop
 import all FictionetProtoHttpsig.Groups.sf_Reader_parameter
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
-import all FictionetProtoHttpsig.Groups.sf_key_start
-import all FictionetProtoHttpsig.Groups.sf_lower
 public import FictionetProtoHttpsig.Groups.sf_NONE
 public import FictionetProtoHttpsig.Groups.sf_Node_new
 public import FictionetProtoHttpsig.Groups.sf_Reader_parameter
@@ -266,14 +261,21 @@ theorem parameter_refines_with_scans (represents : sf.Bare → StructuredFields.
       ((input.val.drop spaced.at.val).map charOf) = some (key, suffix) from keyParse] at parsedKey
     simp only [Option.some.injEq, Prod.mk.injEq] at parsedKey
     obtain ⟨rfl, rfl⟩ := parsedKey
-    obtain ⟨keyStop, keyLoop, _, _, keyCount, _⟩ := key_loop_work input spaced
+    obtain ⟨keyStop, keyLoop, keyPos, _, keyCount, _⟩ := key_loop_work input spaced
     have keyStopEq : keyStop = keyEnd := by
-      have exec := keyRun
-      simp only [sf.Reader.key, sf.Reader.peek, byte_from_drop, sf.key_start, sf.lower, bind_ok] at exec
-      split at exec
-      · simp only [keyLoop, bind_ok, Result.ok.injEq, Prod.mk.injEq] at exec
-        exact congrArg sf.Reader.at exec.2
-      · simp [keySpan] at exec
+      have hlen : key.length = (StructuredFields.takeWhile StructuredFields.keyChar
+          ((input.val.drop spaced.at.val).map charOf)).1.length := by
+        cases hd : input.val.drop spaced.at.val with
+        | nil => simp [hd, StructuredFields.key, StructuredFields.word] at keyParse
+        | cons c rest =>
+          simp only [hd, List.map_cons, StructuredFields.key, StructuredFields.word] at keyParse
+          cases hs : StructuredFields.keyStart (charOf c) with
+          | false => simp [hs] at keyParse
+          | true =>
+            simp only [hs, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at keyParse
+            have hk : StructuredFields.keyChar (charOf c) = true := by simp [StructuredFields.keyChar, hs]
+            simp [StructuredFields.takeWhile, hk, ← keyParse.1]
+      exact UScalar.eq_imp _ _ (by omega)
     subst keyStop
     let keyScans := ParameterKeyScan.accepted startEq spaces spacedLow spaceCount keyRun
       (Nat.le_of_lt keyNonempty) keyLoop keyCount
@@ -335,10 +337,10 @@ theorem parameter_refines_with_scans (represents : sf.Bare → StructuredFields.
       apply finishParam keyed (.Boolean .True) (.boolean true) suffix (param _ _ value)
         implicitTrue keyTail keyedUsed (Nat.le_refl _) keyBound
       · intro result next out run stop
-        exact ⟨_, .implicitValue run keyScans (by simpa [sf.Reader.peek] using peek) notEqual stop⟩
+        exact ⟨_, .implicitValue run keyScans (by rw [peek_eq]; exact peek) notEqual stop⟩
       · simp only [List.head?_eq_getElem?, List.getElem?_drop, Nat.add_zero] at notEqual
-        simp [sf.Reader.parameter, inc, spaces, keyRun, branch_ok, sf.Reader.peek, peek,
-          notEqual, sf.Node.new, parameterNode]
+        simp [sf.Reader.parameter, inc, spaces, keyRun, branch_ok, peek_eq, peek,
+          notEqual, node_new_eq, parameterNode]
     have nextByte := byte_from_drop input keyed.at
     generalize remaining : input.val.drop keyed.at.val = bytes at nextByte
     cases bytes with
@@ -357,7 +359,7 @@ theorem parameter_refines_with_scans (represents : sf.Bare → StructuredFields.
         obtain ⟨bareResult, finished, parsedBare, afterEq, finishBound, used, model⟩ := bare bareReader eqBound
         obtain ⟨_, bareScans, _⟩ := bare_run_work input bareReader finished eqBound parsedBare
         have peekEquals : sf.Reader.peek keyed input = .ok 61#u8 := by
-          simpa [sf.Reader.peek] using nextByte
+          rw [peek_eq]; exact nextByte
         have trace (result next out) (run : sf.Reader.parameter reader input nodes = .ok (result, next, out))
             (stop : next.at = finished.at) :
             ∃ visits, ParameterScanRun input reader nodes result next out visits :=
@@ -377,7 +379,7 @@ theorem parameter_refines_with_scans (represents : sf.Bare → StructuredFields.
           have parsedSyntax : bareResult = .Err .Syntax := model
           rw [parsedSyntax] at parsedBare
           have run : sf.Reader.parameter reader input nodes = .ok (.Err .Syntax, finished, nodes) := by
-            simp [sf.Reader.parameter, inc, spaces, keyRun, branch_ok, sf.Reader.peek, nextByte,
+            simp [sf.Reader.parameter, inc, spaces, keyRun, branch_ok, peek_eq, nextByte,
               eqInc, show sf.Reader.bare { keyed with «at» := eqEnd } input =
                 .ok (.Err .Syntax, finished) from parsedBare, branch_syntax, residual_syntax]
           refine ⟨.Err .Syntax, finished, nodes, run, by omega, finishBound,
@@ -394,9 +396,9 @@ theorem parameter_refines_with_scans (represents : sf.Bare → StructuredFields.
           apply finishParam finished wire value tail
             (param _ _ (by simpa [suffixEq, StructuredFields.parameterValue] using rfcBare))
             represented tailEq usedEq forward finishBound trace
-          simp [sf.Reader.parameter, inc, spaces, keyRun, branch_ok, sf.Reader.peek, nextByte,
+          simp [sf.Reader.parameter, inc, spaces, keyRun, branch_ok, peek_eq, nextByte,
             eqInc, show sf.Reader.bare { keyed with «at» := eqEnd } input =
-              .ok (.Ok wire, finished) from parsedBare, sf.Node.new, parameterNode]
+              .ok (.Ok wire, finished) from parsedBare, node_new_eq, parameterNode]
       · have noEqual : charOf c ≠ '=' := fun eq => explicit ((eq_marker c).mp eq)
         apply implicitCase (byte_from_drop input keyed.at)
         · simp [remaining, explicit]

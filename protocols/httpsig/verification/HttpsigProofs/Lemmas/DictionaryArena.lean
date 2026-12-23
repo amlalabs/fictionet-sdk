@@ -2,8 +2,6 @@ module
 
 public import HttpsigProofs.Lemmas.DictionaryMember
 public import HttpsigProofs.Lemmas.KeyWork
-import all FictionetProtoHttpsig.Groups.sf_Chain_append
-import all FictionetProtoHttpsig.Groups.sf_NONE
 
 @[expose] public section
 
@@ -173,12 +171,15 @@ private theorem append_missing_dictionary
   · have first : chain.first = sf.NONE := Classical.byContradiction nonempty
     obtain ⟨last, slotEq, valuesEq⟩ := ordered_chain_empty walk first
     subst slots values
-    refine ⟨⟨index, index⟩, arena, by simp [sf.Chain.append, last], rfl,
+    have run := append_refines chain arena index (.inl last)
+    rw [last] at run
+    refine ⟨⟨index, index⟩, arena, ?_, rfl,
       ⟨[index], ?_, allAbove⟩, rfl⟩
-    have item := OrderedArenaChain.entry index node sf.NONE [] entry [] newLive newBound (by simp)
-      newRead newest (show OrderedArenaChain (DictionaryValue input floor used arena [index]) used arena
-        node.next sf.NONE [] [] from endLink.symm ▸ OrderedArenaChain.empty)
-    simpa only [nextSlots, List.nil_append, endLink, ite_true] using item
+    · cases found : arena.val[sf.NONE.val]? <;> simpa [found] using run
+    · have item := OrderedArenaChain.entry index node sf.NONE [] entry [] newLive newBound (by simp)
+        newRead newest (show OrderedArenaChain (DictionaryValue input floor used arena [index]) used arena
+          node.next sf.NONE [] [] from endLink.symm ▸ OrderedArenaChain.empty)
+      simpa only [nextSlots, List.nil_append, endLink, ite_true] using item
 
 /-- An insertion implements the RFC ordered map update and exposes the
     counted key search over the same arena and chain that the insertion reads. -/
@@ -223,7 +224,7 @@ theorem dictionary_arena_insert_with_work (input : Slice U8) (floor : Nat) (befo
     have indexLive : index ≠ sf.NONE := by
       intro sentinel
       rw [sentinel] at advance
-      have maxIndex : sf.NONE.val = Usize.max := by simp [sf.NONE]
+      have maxIndex : sf.NONE.val = Usize.max := none_val
       have capacity := Slice.length_ineq parsed
       omega
     obtain ⟨next, final, run, sameSize, model, preserved⟩ :=

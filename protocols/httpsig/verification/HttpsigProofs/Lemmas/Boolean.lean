@@ -2,13 +2,9 @@ module
 
 public import HttpsigProofs.Lemmas.Copy
 public import HttpsigProofs.Lemmas.Lexical
+public import HttpsigProofs.Lemmas.Arena
 public import FictionetProtoHttpsig.Groups.sf_Reader_boolean
-public import FictionetProtoHttpsig.Groups.sf_serialize_write_bare
-import all FictionetProtoHttpsig.Groups.sf_Reader_bare
 import all FictionetProtoHttpsig.Groups.sf_Reader_boolean
-import all FictionetProtoHttpsig.Groups.sf_Reader_peek
-import all FictionetProtoHttpsig.Groups.sf_serialize_emit_bare
-import all FictionetProtoHttpsig.Groups.sf_serialize_write_bare
 
 @[expose] public section
 
@@ -43,9 +39,8 @@ private theorem boolean_digit_on_wire (value : Option U8) :
 
 private theorem bare_question (reader : sf.Reader) (input : Slice U8)
     (opening : input.val[reader.at.val]? = some 63#u8) :
-    sf.Reader.bare reader input = sf.Reader.boolean reader input := by
-  simp only [sf.Reader.bare, sf.Reader.peek, byte_at, opening, Option.getD_some, bind_ok]
-  rfl
+    sf.Reader.bare reader input = sf.Reader.boolean reader input :=
+  bare_dispatch_boolean input reader (by rw [peek_at, opening]; rfl)
 
 private theorem digit_in_bounds (input : Slice U8) (pos : Usize)
     (matched : input.val[pos.val]?.getD 0#u8 ≠ 0#u8) : pos.val < input.val.length := by
@@ -72,7 +67,7 @@ theorem boolean_refines (reader : sf.Reader) (input : Slice U8)
     (Usize.add_spec (x := reader.at) (y := 1#usize) (by scalar_tac))
   have digitPosVal : digitPos.val = reader.at.val + 1 := digitPosEq
   rw [bare_question reader input opening, sf.Reader.boolean, consumeMarker]
-  simp only [bind_ok, sf.Reader.peek, byte_at, digitPosVal]
+  simp only [bind_ok, peek_at, digitPosVal]
   generalize digitEq : input.val[reader.at.val + 1]? = digit
   split
   · rename_i digitIsFalse
@@ -210,15 +205,22 @@ private theorem emit_boolean (input out : Slice U8) (writer : sf.payload.Writer)
     (truth : sf.Truth) :
     sf.serialize.emit_bare input writer out (.Boolean truth) =
       sf.payload.Writer.copy writer out (booleanSlice truth) := by
-  cases truth <;> simp [sf.serialize.emit_bare, booleanSlice, booleanOctets, lift, bind_ok]
+  rw [emit_bare_boolean]
+  cases truth <;> rfl
 
-private theorem branch_unit :
-    core.result.Result.Insts.CoreOpsTry.branch (E := sf.Error) (.Ok ()) =
-      .ok (.Continue ()) := by
-  obtain ⟨branch, run, eq⟩ := returns
-    (core.result.Result.Insts.CoreOpsTry.branch_Ok.spec (E := sf.Error) ())
-  subst branch
-  exact run
+private theorem bind_ok_imp {α β : Type} {m : Result α} {f : α → Result β} {y : β}
+    (h : (m >>= f) = .ok y) : ∃ x, f x = .ok y := by
+  cases m with
+  | ret x => exact ⟨x, by simpa only [bind_tc_ok] using h⟩
+  | vis _ _ | div => simp at h
+
+theorem boolean_ne_string (reader next : sf.Reader) (input : Slice U8) (span : sf.Span)
+    (run : sf.Reader.boolean reader input = .ok (.Ok (.String span), next)) : False := by
+  simp only [sf.Reader.boolean] at run
+  repeat' first
+    | simp at run
+    | (obtain ⟨_, run⟩ := bind_ok_imp run)
+    | split at run
 
 /-- With two output slots, translated Boolean serialization writes the
     exact RFC octets and the translated Bare Item decoder reads the same value. -/
@@ -254,17 +256,8 @@ theorem boolean_roundTrip (input out : Slice U8) (truth : sf.Truth)
     cases truth <;> simpa [booleanOctets, booleanDigit, second] using value
   refine ⟨encoded, next, ?_, size, first, second, returned.1 ▸ read, returned.2, used⟩
   have written :
-      sf.payload.Writer.copy ⟨0#usize⟩ out (booleanSlice truth) = .ok (.Ok (), stop, encoded) :=
-    copied
-  simp only [sf.serialize.write_bare, emit_boolean, written, bind_ok]
-  change (do
-    let control ← core.result.Result.Insts.CoreOpsTry.branch (E := sf.Error) (.Ok ())
-    match control with
-    | .Continue _ => ok ((.Ok stop.at : core.result.Result Usize sf.Error), encoded)
-    | .Break residual => do
-      let refusal ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Usize (core.convert.FromSame sf.Error) residual
-      ok (refusal, encoded)) = ok (.Ok 2#usize, encoded)
-  simp only [branch_unit, bind_ok, stopEq]
+      sf.serialize.emit_bare input ⟨0#usize⟩ out (.Boolean truth) = .ok (.Ok (), stop, encoded) := by
+    rw [emit_boolean]; exact copied
+  rw [write_bare_ok input (.Boolean truth) out encoded stop written, stopEq]
 
 end HttpsigInterface
