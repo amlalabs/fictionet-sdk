@@ -487,8 +487,11 @@ where
     /// datagram the interface does not send whole, or, under
     /// [`DfMode::Do`](crate::socket::udp::DfMode::Do), one the path to `to`
     /// is known not to take whole, `Unaddressable` for an unspecified
-    /// remote. What the path takes is judged at the time of the last poll: a
-    /// path MTU that has aged out since still counts until the next one.
+    /// remote, for a source the interface does not hold, and, naming none,
+    /// while it holds no address of the remote's family (an IPv6 address is
+    /// held once its duplicate test ends). What the path takes is judged at
+    /// the time of the last poll: a path MTU that has aged out since still
+    /// counts until the next one.
     #[inline]
     pub fn send_to(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), Error> {
         let to = to.into();

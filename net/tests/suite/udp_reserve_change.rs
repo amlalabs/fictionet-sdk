@@ -265,35 +265,25 @@ fn a_reserved_datagram_from_the_only_address_given_up_is_refused() {
     });
 }
 
-/// No source named and no address left: an IPv4 datagram is refused at the
-/// call, and an IPv6 one waits and goes from the address the host is given
-/// next.
+/// No source named and no address left: the datagram is refused at the call,
+/// and does not go from the address the host is given next.
 #[test]
-fn a_reserved_datagram_with_no_source_and_no_address_left() {
+fn a_reserved_datagram_with_no_source_and_no_address_left_is_refused() {
     on_each(|family, poll, call| {
         let mut host = Host::new(family, &[1]);
         let s = host.net.bind_udp(PORT).unwrap();
         let to = family.peer().into();
         let (mut host, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[]));
-        let (ends, later) = match family {
-            Family::V4 => (refused(Error::Unaddressable), vec![]),
-            Family::V6 => (
-                End {
-                    answer: Ok(()),
-                    queued: 4,
-                    sent: vec![],
-                    left: 4,
-                    error: None,
-                },
-                vec![(family.address(9), b"ping".to_vec())],
-            ),
-        };
-        assert_eq!(end, ends, "{family:?} {poll:?} {call:?}");
+        assert_eq!(
+            end,
+            refused(Error::Unaddressable),
+            "{family:?} {poll:?} {call:?}"
+        );
         host.hold(&[9]);
         host.run(50);
         assert_eq!(
             family.datagrams(&mut host.link),
-            later,
+            [],
             "{family:?} {poll:?} {call:?}"
         );
         assert_eq!(host.net.udp_mut(&s).take_error().unwrap(), None);

@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Arp.HintCoherence
 import LinkLayer.Lemmas.Arp.HintCoherenceNd
 import LinkLayer.Top.Nd.Bridge
+import LinkLayer.Top.Nd.AssignedSource
 import LinkLayer.Top.Address4
 import LinkLayer.Top.Constants
 import LinkLayer.Top.Hardware
