@@ -288,7 +288,7 @@ theorem prepareStepPlus_of_plus_inputs
           trivial, onTime,
           timer_row_emit_plus rowEmitResidual now hd at_ H run hrow kept,
           timerRowUnsent now hd at_ H run hrow kept,
-          timerRowDeferred_plus now hd at_ H run hrow kept⟩
+          (timerRowDeferred_plus now hd at_ H run hrow kept kept).imp fun _ after => ⟨_, after⟩⟩
     · intro eq
       subst o
       exact prepare_none_continuations_plus now H run kept onTime

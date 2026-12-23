@@ -454,7 +454,7 @@ theorem prepareStepPlus_of_minimal
           trivial, onTime,
           timer_row_emit_plus rowEmitPlus now hd at_ H run hrow kept,
           timer_row_unsent_plus_of_minimal now hd at_ H run hrow kept,
-          timerRowDeferred_plus now hd at_ H run hrow kept⟩
+          (timerRowDeferred_plus now hd at_ H run hrow kept kept).imp fun _ after => ⟨_, after⟩⟩
     · intro eq
       subst o
       exact prepare_none_continuations_plus now H run kept onTime

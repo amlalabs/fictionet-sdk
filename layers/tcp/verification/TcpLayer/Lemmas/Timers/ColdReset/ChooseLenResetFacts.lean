@@ -350,6 +350,7 @@ theorem choose_len_reset_facts
     (hcl : Tcp.choose_len mem s now = ok (some len, s'))
     (hreset : s'.prepared = .Reset) :
     0 < s'.owed_len.val ∧
+    s'.clock = effNow s now ∧
     (s'.deferred_mask ≠ 0#u8 → s'.deferred_at = effNow s' now) ∧
     ∃ head,
       Slice.index_usize ((owedLaw laws).view s'.owed) s'.owed_start = ok head ∧
@@ -427,7 +428,7 @@ theorem choose_len_reset_facts
             rw [TcpEffect.owed_wire_len_eq, bind_ok] at hcl
             obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj hcl)
             obtain rfl := (Option.some.inj hlen).symm
-            exact ⟨hpos3, hdef3, head, headAt, rfl⟩
+            exact ⟨hpos3, hclk3, hdef3, head, headAt, rfl⟩
       · have hdowed_f : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = false :=
           Bool.eq_false_iff.mpr hdowed
         simp only [hdowed_f, Bool.false_eq_true, ↓reduceIte] at hcl
@@ -448,7 +449,7 @@ theorem choose_len_reset_facts
         rw [TcpEffect.owed_wire_len_eq, bind_ok] at hcl
         obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj hcl)
         obtain rfl := (Option.some.inj hlen).symm
-        exact ⟨hpos2, hdef2 _ rfl rfl rfl, head, headAt, rfl⟩
+        exact ⟨hpos2, hs2_fields.1, hdef2 _ rfl rfl rfl, head, headAt, rfl⟩
     · simp only [how2, ↓reduceIte] at hcl
       obtain ⟨cnt2, _, hcl⟩ := bind_ok_inv hcl
       split at hcl
@@ -463,7 +464,7 @@ theorem choose_len_reset_facts
             rw [hs2_fields.1]; dsimp only [eff]; rw [effNow_val]; exact Nat.le_max_left _ _)]
           exact hs2_fields.1
         have hclk_eff : s'.clock = eff := hclk'.trans heff_s2
-        refine ⟨hpos', fun hne => ?_, head⟩
+        refine ⟨hpos', hclk_eff, fun hne => ?_, head⟩
         have hda_eff : s'.deferred_at = eff := hda'.trans (hs2_fields.2.2.1 (hdm' ▸ hne))
         have heff_s' : effNow s' now = eff := by
           rw [TcpLayerStepClock.effNow_of_le s' now (by
@@ -483,10 +484,10 @@ theorem choose_len_reset_facts
       obtain ⟨at_, hat_, hcl⟩ := bind_ok_inv hcl
       have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat_
       rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0 mem s now cnt at_ at_ hslt hslt] at hcl
-      obtain ⟨hpos', _, hdm', _, head⟩ :=
+      obtain ⟨hpos', hclk', hdm', _, head⟩ :=
         choose_len_loop0_reset_readback mem laws cnt.val s s' now cnt at_ at_ len
           hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl hreset
-      exact ⟨hpos', fun hne => absurd (hdm'.trans hdm0) hne, head⟩
+      exact ⟨hpos', hclk', fun hne => absurd (hdm'.trans hdm0) hne, head⟩
     · cases (Prod.mk.inj (ok_inj hcl)).1
 
 #print axioms choose_len_reset_facts
