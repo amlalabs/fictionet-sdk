@@ -293,6 +293,25 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
   · rw [Std.WP.spec_ok]
     exact result rfl rfl done
 
+/-- What a request for an address leaves of the rows. An install with a lifetime changes nothing
+(stateless autoconfiguration is outside the claim). -/
+def Requested (a : ArrayLink) : fictionet_interface_packets.AddressRequest → ArrayLink → Prop
+  | .Install address anycast none none, b => Installed a address anycast b
+  | .Install _ _ _ _, b => b = a
+  | .Withdraw address, b => Withdrawn a address b
+
+/-- **A request for an address returns, and leaves the rows `Requested` says.** -/
+theorem request_rows {s : ArrayLink} (ready : LinkReady s) (now : U64)
+    (request : fictionet_interface_packets.AddressRequest) :
+    discovery.Link.request Mem s now request ⦃ s' => Requested s request s' ⦄ := by
+  unfold discovery.Link.request
+  cases request with
+  | Withdraw address => exact withdraw_rows ready address
+  | Install address anycast preferred valid =>
+    cases preferred <;> cases valid
+    case none.none => exact install_rows ready now address anycast
+    all_goals exact (Std.WP.spec_ok _).mpr rfl
+
 end LinkLayerReady
 
 /-! ## The ARP table -/
