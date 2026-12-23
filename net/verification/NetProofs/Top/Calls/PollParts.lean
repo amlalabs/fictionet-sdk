@@ -1,6 +1,6 @@
 import NetProofs.Lemmas.Calls.Base
 
-/-! # `Net::poll_ingress_single`, `Net::poll_egress` and `Net::poll_delay` are the stack's calls -/
+/-! # `Net::poll_ingress_single`, `Net::poll_egress`, `Net::poll_delay` and `Net::poll_maintenance` are the stack's calls -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll
@@ -68,5 +68,15 @@ theorem poll_delay {p : PublicProfile} {n n' : NetOf p} {now : time.Instant} {de
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
   exact ⟨r.2, run, rfl⟩
+
+/-- `Net::poll_maintenance` runs the stack's `poll_maintenance` and nothing else. -/
+theorem poll_maintenance_eq {p : PublicProfile} (n : NetOf p) (now : time.Instant) :
+    fictionet_net.net.Net.poll_maintenance p.tcp p.udp n now = (do
+      let r ← iface.InterfaceOf.poll_maintenance p.tcp p.udp n.iface.core now n.sockets
+      ok { iface := { core := r.1 }, sockets := r.2 }) := by
+  simp only [fictionet_net.net.Net.poll_maintenance, fictionet_net.iface.InterfaceOf.poll_maintenance, Std.bind_assoc]
+  congr 1
+  funext ⟨_, _⟩
+  simp
 
 end NetCalls

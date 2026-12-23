@@ -44,6 +44,18 @@ theorem net_tcp_mut_again {p : PublicProfile} {n : NetOf p} {stream : fictionet_
   obtain ⟨rfl, rfl⟩ := lent
   rw [net_tcp_mut_eq, ← show view.h = stream.h from same]
 
+/-- `Net::listener` lends the TCP table and the listener itself. -/
+theorem net_listener_eq {p : PublicProfile} (n : NetOf p) (listener : fictionet_net.net.handles.TcpListener) :
+    fictionet_net.net.Net.listener p.tcp p.udp n listener = ok { handle := listener, table := n.sockets.tcp } := by
+  simp only [fictionet_net.net.Net.listener, StackEffect.socket_set_tcp_eq, Std.bind_ok]
+
+/-- `Net::listener_mut` lends the same two. What is left in the view is the net's table and the
+listener afterwards, and nothing else of the net changes. -/
+theorem net_listener_mut_eq {p : PublicProfile} (n : NetOf p) (listener : fictionet_net.net.handles.TcpListener) :
+    fictionet_net.net.Net.listener_mut p.tcp p.udp n listener = ok ({ handle := listener, table := n.sockets.tcp },
+      fun view => ({ n with sockets := { n.sockets with tcp := view.table } }, view.handle)) := by
+  simp only [fictionet_net.net.Net.listener_mut, StackEffect.socket_set_tcp_mut_eq, Std.bind_ok, Std.uncurry]
+
 /-! ## UDP -/
 
 /-- `Net::udp` lends the UDP table, with the socket's handle. -/
