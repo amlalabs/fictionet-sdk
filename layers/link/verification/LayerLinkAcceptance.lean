@@ -196,7 +196,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, LinkEffect.min_frame_eq, zero] at etherType)
-  (pin := 4294392790899315010)
+  (pin := 357598883748168905)
 
 #rfc_acceptance Link.Calls.request_meets_rfc
   (witness := by

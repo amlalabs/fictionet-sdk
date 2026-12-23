@@ -69,6 +69,9 @@ const IPV6: u16 = 0x86dd;
 const ARP_LEN: usize = 28;
 /// The broadcast address.
 pub const BROADCAST: [u8; 6] = [0xff; 6];
+/// 169.254.255.255, "the broadcast address for the Link-Local prefix" (RFC
+/// 3927 section 2.6.2): a broadcast on every link, whatever its networks.
+const LINK_LOCAL_BROADCAST: u32 = 0xa9fe_ffff;
 /// How many IPv4 neighbours the ARP cache holds by default
 /// (`Config::neighbours`).
 pub const NEIGHBOURS: usize = 8;
@@ -687,7 +690,7 @@ impl<M: Memory> Link<M> {
         self.broadcasts_len = at;
         let mut at = 0;
         while at < self.neighbours_used {
-            if self.broadcast4(self.neighbours.as_ref()[at].address) {
+            if self.broadcast_hop4(self.neighbours.as_ref()[at].address) {
                 self.forget_neighbour_hint(at);
                 let now = self.now;
                 let n = &mut self.neighbours.as_mut()[at];
@@ -738,6 +741,13 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         false
+    }
+
+    /// Whether a datagram whose next hop is `address` goes to all stations:
+    /// a broadcast address of [`Link::broadcast4`], or the one of the
+    /// link-local prefix.
+    fn broadcast_hop4(&self, address: u32) -> bool {
+        address == LINK_LOCAL_BROADCAST || self.broadcast4(address)
     }
 
     fn arp_group4(&self, address: u32) -> bool {
@@ -1497,6 +1507,10 @@ impl<M: Memory> Link<M> {
         match *hop {
             Address::V4(a) => {
                 let address = u32::from_be_bytes(a);
+                // Before the table: ARP may have a pair for it.
+                if address == LINK_LOCAL_BROADCAST {
+                    return (Some(BROADCAST), usize::MAX);
+                }
                 if let Some(link) = self.cached_link(address, self.now) {
                     return (Some(link), usize::MAX);
                 }

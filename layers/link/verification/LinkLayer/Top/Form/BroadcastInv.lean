@@ -97,7 +97,7 @@ private theorem row_became {c : _root_.Link.Calls.Config} {s s0 : ArrayLink} {q 
     (place : Nat) (old n : Neighbour) (here : s.neighbours.val[place]? = some old)
     (there : s0.neighbours.val[place]? = some n) : Became station clock old n := by
   obtain ⟨struck, others⟩ := LinkLayerTop.set_ipv4_broadcasts_row run place old n here there
-  rw [broadcast4_iff_station_isIpv4Broadcast agree, ok.injEq] at struck others
+  rw [broadcast_hop4_iff_station_isIpv4Broadcast agree, ok.injEq] at struck others
   have member := List.mem_of_getElem? here
   cases b : isIpv4BroadcastBool station (bytes4 old.address) with
   | false => exact Or.inl ⟨b, others fun h => by rw [b] at h; cases h.2⟩

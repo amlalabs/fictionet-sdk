@@ -72,11 +72,13 @@ inductive LinkTold : List (Nat × List U8) → ArrayLink → Prop
       LinkTold ((claim frame.bytes.val).toList ++ told) s_
   | other {told s s_} (before : LinkTold told s) (call : OtherCall s s_) : LinkTold told s_
 
-/-- `address` is a broadcast address of the interface: 255.255.255.255, or a directed broadcast set for
-it whose host number, of two bits or more, is all ones (RFC 1122 section 3.2.1.3). -/
+/-- `address` is a broadcast address of the interface: 255.255.255.255, a directed broadcast set for it
+whose host number, of two bits or more, is all ones (RFC 1122 section 3.2.1.3), or 169.254.255.255, "the
+broadcast address for the Link-Local prefix" (RFC 3927 section 2.6.2). -/
 def ToAll (s : ArrayLink) (address : U32) : Prop :=
   address.val = 2 ^ 32 - 1 ∨
-    address.val % 4 = 3 ∧ address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val
+    address.val % 4 = 3 ∧ address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val ∨
+    address.val = 0xa9feffff
 
 instance (s : ArrayLink) (address : U32) : Decidable (ToAll s address) := by
   unfold ToAll

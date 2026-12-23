@@ -626,12 +626,12 @@ theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
     (agree : ArpBroadcastsAgree s cfg) {wire : _root_.Link.Bytes}
     (native : LinkStationSend.IsIpv4Broadcast s.ipv4_broadcasts.to_slice s.broadcasts_len wire) :
     cfg.isIpv4Broadcast wire := by
-  rcases native with limited | ⟨array, octets, limited | ⟨mask, configured⟩⟩
+  rcases native with limited | ⟨array, octets, limited | ⟨mask, configured⟩ | linkLocal⟩
   · exact Or.inl limited
   · left
     rw [octets, ← bytes4_from_be_bytes, limited]
     decide
-  · right
+  · right; right
     let address := core.num.U32.from_be_bytes array
     change (address &&& 3#u32) = 3#u32 at mask
     have hwire : wire = bytes4 address := octets.trans (bytes4_from_be_bytes array).symm
@@ -650,6 +650,9 @@ theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
       _root_.Link.ofWire (Wire.byte (address.val / 256)),
       _root_.Link.ofWire (Wire.byte address.val), by simpa [bytes4, Wire.beBytes] using hwire,
       last, listed⟩
+  · right; left
+    rw [octets, ← bytes4_from_be_bytes, linkLocal, LinkEffect.link_local_broadcast_eq]
+    decide
 
 /-- What `header4_network_refusal` gives about `es`, `q'`. -/
 structure Header4NetworkRefusalPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

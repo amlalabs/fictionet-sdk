@@ -171,8 +171,8 @@ theorem link_send_to_broadcast_eq_self {l l' : StackDriven.LinkState}
         have hlEq : ({ l with medium := .Ethernet } : StackDriven.LinkState) = l := by
           cases l; simp only at hMed; subst hMed; rfl
         rw [hlEq] at hdec
-        unfold fictionet_layer_link.Link.destination_slot at hdec
-        simp only [lift, Std.bind_ok, hBcast, hNoCache, ↓reduceIte, Std.uncurry_apply_pair] at hdec
+        rw [LinkEffect.destination_slot_broadcast linkMem l a hBcast hNoCache] at hdec
+        simp only [Std.bind_ok, Std.uncurry_apply_pair] at hdec
         obtain ⟨b3, -, hdec⟩ := Library.bind_ok_inv hdec
         cases b3 with
         | true =>

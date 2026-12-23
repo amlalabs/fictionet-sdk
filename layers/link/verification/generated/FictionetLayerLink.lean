@@ -204,6 +204,7 @@ public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.ARP_LEN
 public import FictionetLayerLink.Groups.BROADCAST
+public import FictionetLayerLink.Groups.LINK_LOCAL_BROADCAST
 public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.LOCK_MS
@@ -278,6 +279,7 @@ public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_trim_neighbours_loop
 public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
 public import FictionetLayerLink.Groups.Link_broadcast4_loop
+public import FictionetLayerLink.Groups.Link_broadcast_hop4
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLink.Groups.Link_has_ipv4_broadcasts_loop
 public import FictionetLayerLink.Groups.Link_arp_group4

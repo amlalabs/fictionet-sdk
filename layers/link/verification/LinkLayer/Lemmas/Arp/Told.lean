@@ -157,7 +157,7 @@ theorem ToldRows.set_ipv4_broadcasts {broadcasts : Slice U32} (h : ToldRows told
   have old := List.getElem?_eq_getElem low
   obtain ⟨struck, others⟩ := LinkLayerTop.set_ipv4_broadcasts_row ran i _ _ old (List.getElem?_eq_getElem inside)
   rw [(set_ipv4_broadcasts_settings ran).1] at live
-  by_cases is : i < a.neighbours_used.val ∧ Link.broadcast4 Mem b (a.neighbours.val[i]).address = ok true
+  by_cases is : i < a.neighbours_used.val ∧ Link.broadcast_hop4 Mem b (a.neighbours.val[i]).address = ok true
   · exfalso
     rcases struck is.1 is.2 with ⟨gone, _⟩ | ⟨stays, _⟩
     · rw [gone, LinkEffect.no_neighbour_eq] at live
@@ -179,6 +179,6 @@ theorem ToldRows.set_ipv4_broadcasts {broadcasts : Slice U32} (h : ToldRows told
       have yes : answer = true := iff.mpr (by
         rw [Array.val_to_slice]
         exact broadcast_iff.mpr broadcast)
-      exact is ⟨used, by rw [run, yes]⟩
+      exact is ⟨used, LinkStationSend.broadcast_hop4_of_broadcast4 Mem b _ (by rw [run, yes])⟩
 
 end LinkLayerArp
