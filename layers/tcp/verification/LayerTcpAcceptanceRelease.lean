@@ -1,6 +1,7 @@
 import RfcAcceptance
 import LayerTcpAcceptance.ReleaseMutants
 import LayerTcpAcceptance.HeapStorage
+import LayerTcpAcceptance.ConstructorMeets
 
 /-! # RFC acceptance: TCP's release theorem
 
@@ -16,6 +17,7 @@ answers listed at the head of `TcpLayer/Top/Calls/MeetsRfc.lean`.
 * `borrow_meets_rfc_release` and `heap_meets_rfc_release` are the theorem on the two storages that
   run, `net`'s borrowed one and its vectors, with every premise proven.
 * The mutant drops every arrival without a word.
+* `startTcp_gives_hosts` says when the constructor gives a host (`LayerTcpAcceptance/Constructor.lean`).
 
 `LayerTcpAcceptance/ReleaseMutants.lean` proves more about what the theorem sees of `Tcp::settle`:
 false of one that does not return (`failing_settle_refused`), still true of one that answers `true`
@@ -67,6 +69,7 @@ theorem heap_meets_rfc_release : type_of% (TcpTop.tcp_meets_rfc heapMem heap_law
 #print axioms failing_settle_refused
 #print axioms settle_yes_unchecked
 #print axioms settle_no_unchecked
+#print axioms startTcp_gives_hosts
 
 end TcpLayerAcceptance
 

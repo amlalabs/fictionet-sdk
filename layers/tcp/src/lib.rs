@@ -693,6 +693,13 @@ impl<M: Memory> Tcp<M> {
     /// `key`; `None` when an arena is smaller than `layout(config)` says,
     /// or the owed arena has no place (a host that can hold no reset could
     /// take no segment).
+    ///
+    /// An arena can also be too large. `config.receive_bytes`,
+    /// `config.send_bytes`, the two buffers of every row and the owed arena
+    /// are each at most [`MAX_HALF`], half of `usize::MAX`. A receive buffer
+    /// must also give the window scale that `config.receive_bytes` gives (the
+    /// least shift, up to 14, that brings the size to 65535 or less, RFC 7323
+    /// section 2.2): 65536 octets are refused where 65535 are configured.
     #[must_use]
     pub fn new(config: &Config, mut arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
         if (config.receive_bytes > MAX_HALF) | (config.send_bytes > MAX_HALF) {
