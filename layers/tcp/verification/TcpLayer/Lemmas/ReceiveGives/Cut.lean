@@ -17,6 +17,18 @@ variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {t
   {cfg : EndpointConfig} {tl₁ tl₂ : List (Tagged M)} {xs ys : List (Inc M)}
   {s₁ s₂ : Inc M → Nat → List (Option Bool)} {h₁ h₂ : Inc M → Bool}
 
+/-- The logs before a place have no more protocol events than those before a later one. -/
+theorem front_le (zs : List (Inc M)) {j k : Nat} (le : j ≤ k) :
+    ((zs.take j).map pevs).flatten.length ≤ ((zs.take k).map pevs).flatten.length := by
+  obtain ⟨more, is⟩ := List.take_prefix_take_left (l := zs) le
+  rw [← is, List.map_append, List.flatten_append, List.length_append]
+  omega
+
+/-- One log more. -/
+theorem front_succ {zs : List (Inc M)} {k : Nat} {z : Inc M} (at_ : zs[k]? = some z) :
+    ((zs.take (k + 1)).map pevs).flatten.length = ((zs.take k).map pevs).flatten.length + (pevs z).length := by
+  rw [List.take_add_one, at_]; simp
+
 /-- `recReads_proto_align_at` for a log with a protocol event, ended or not. -/
 theorem align_longer (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     (two : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) ys s₂ h₂)

@@ -54,6 +54,18 @@ theorem unread_of_open
       (by change HasFourTuple row.incarnation.state; cases state : row.incarnation.state <;> trivial)]
     exact List.cons_ne_nil _ _
 
+/-- The last log of a CLOSED row's name ended. -/
+theorem ended_of_closed (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (slot : SlotSome mem s i row) (closed : row.incarnation.state = .Closed)
+    (named : slotRecordId i row ∈ names (toHostLog l)) :
+    ∀ c, (cs (slotRecordId i row)).getLast? = some c → ended c.proto = true := fun c last => by
+  refine (rows.1.closed_inc_ended _ named c (List.mem_of_getLast? last) ?_).1
+  rintro ⟨other, found, ⟨_, _, _, there⟩, live, same, -⟩
+  obtain rfl : other = i := congrArg fictionet_interface_streams.tcp.TcpName.row (tcpNameId_inj same)
+  obtain ⟨_, _, _, here⟩ := slot
+  obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans here))
+  exact live closed
+
 /-- A CLOSED row that the application still holds, and the log of the connection that ended. -/
 theorem unread_of_closed
     (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)

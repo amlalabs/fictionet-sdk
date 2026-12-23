@@ -1,4 +1,6 @@
-import TcpLayer.Lemmas.ReceiveGives.Next
+import LayerTcpAcceptance.GivenUpRow
+import TcpLayer.Lemmas.Cookie.OpensFrame
+import TcpLayer.Lemmas.ReceiveGives.Aborted
 import TcpLayer.Lemmas.ReceiveGives.Row
 import TcpLayer.Lemmas.ReceiveGives.Waits
 import TcpLayer.Top.Calls.Relation
@@ -9,7 +11,8 @@ import TcpLayer.Top.Calls.Relation
 the first octets of what its row has unread, and no others (RFC 9293 3.10.3). A RECEIVE is the next one when no
 other event of the name is between.
 
-It holds in every state of the row; in CLOSED, when the connection was not aborted.
+It holds in every state of the row. After an ABORT, and for a place no OPEN has taken, the row has nothing unread
+and no RECEIVE gives octets, not even an empty one (`no_receive_aborted`, `no_receive_first`).
 
 `receive_before_open`: in LISTEN, SYN-SENT and SYN-RECEIVED the next RECEIVE gives no octet (RFC 9293 3.10.3:
 "Queue for processing after entering ESTABLISHED state"). -/
@@ -31,35 +34,71 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem receive_gives_unread (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : TcpEffect.ownsName row nm.generation)
-    (kept : row.incarnation.state = .Closed → nm.generation ≠ 0#u64 ∧
-      ¬ RecordGivenUp (subLog (tcpNameId nm) (toHostLog (project l))))
     {more : List (HostEv Msg)} {x : Tagged Msg} {after : List (Tagged Msg)} {t : Nat} {d : Bytes}
     (next : subLog (tcpNameId nm) more = x :: after) (receive : x.ev = .entry (.user t (.receive d)))
     {ds : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l) ++ more) ds (tcpCookieTags cookieKey)) :
     d <+: unreadOf laws row := by
+  have before := rel
   obtain ⟨-, _, base, names, -⟩ := rel
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [owned.1]
+  have two := reads.1 (tcpNameId nm) (by
+    refine TcpLayerCookie.mem_names_of_subLog_ne_nil' ?_
+    rw [Uniq.subLog_append, next]
+    simp)
+  rw [Uniq.subLog_append, next] at two
+  -- A name that no OPEN gave has no event before the RECEIVE.
+  by_cases numbered : nm.generation = 0#u64
+  · exfalso
+    have none_ : subLog (tcpNameId nm) (toHostLog (project l)) = [] := by
+      by_contra some_
+      have := (rows.rows.gen_mono nm.row nm.generation (TcpLayerCookie.mem_names_of_subLog_ne_nil' some_)).1
+      rw [numbered] at this
+      exact absurd this (by decide)
+    rw [none_, List.nil_append] at two
+    have events := two.2.2.2.2.2.1
+    rw [List.map_cons, receive] at events
+    obtain ⟨k, z, u, v, atZ, own', front, -⟩ := locate (before := []) events.symm
+    obtain ⟨quiet, rfl⟩ := List.append_eq_nil_iff.mp front.symm
+    exact no_receive_first two atZ quiet own'
+  have numbered' : row.generation ≠ 0#u64 := owned.1 ▸ numbered
+  by_cases gone : RecordGivenUp (subLog (slotRecordId nm.row row) (toHostLog (project l)))
+  · exfalso
+    obtain ⟨closed, -⟩ := TcpLayerAcceptance.row_of_given_up before slot numbered' owned.2 gone
+    have inNames := names.named slot numbered'
+    obtain ⟨before, y, since, split, ⟨e, is', discards⟩, noOpen⟩ := gone
+    have inside : y ∈ subLog (slotRecordId nm.row row) (toHostLog (project l)) := by rw [split]; simp
+    have one := own.1 _ inNames
+    have over := ended_of_closed rows slot closed inNames
+    rw [split] at one
+    rw [← is, split] at two
+    refine no_receive_aborted one two (rows.rows.reopen_no_syn_data _ inNames)
+      (rows.rows.listen_start_clean _ inNames) over (t := e.time) ?_ noOpen receive
+    cases e with
+    | user t call =>
+      cases call with
+      | abort => exact is'
+      | release => exact nomatch owned.2.symm.trans ((names.rows nm.row row slot).released.2 ⟨y, inside, t, is'⟩)
+      | _ => cases discards
+    | reclaimed t => exact nomatch base.only_logged _ _ _ (Uniq.mem_subLog inside) is'
+    | _ => cases discards
   obtain ⟨inc, last, inNames, fresh, same, notFresh⟩ : ∃ inc, (cs (slotRecordId nm.row row)).getLast? = some inc ∧
       slotRecordId nm.row row ∈ HostForm.names (toHostLog (project l)) ∧
       (ended inc.proto = true → nextStart inc.toConn = .fresh) ∧
       rest inc.agreed (entries inc.log) = (unreadOf laws row).map some ∧
       ∀ k, (cs (slotRecordId nm.row row))[k + 1]? = some inc → inc.start ≠ .fresh := by
     by_cases closed : row.incarnation.state = .Closed
-    · obtain ⟨numbered, kept⟩ := kept closed
-      have inNames := names.named slot (owned.1 ▸ numbered)
+    · have inNames := names.named slot numbered'
       obtain ⟨inc, last, -, fresh, same, notFresh⟩ := unread_of_closed own rows base.open_first slot closed
-        (owned.1 ▸ numbered) owned.2 inNames (is ▸ kept)
+        numbered' owned.2 inNames gone
       exact ⟨inc, last, inNames, fun _ => fresh, same, notFresh⟩
     · obtain ⟨inc, active, live, same, notFresh⟩ := unread_of_open own rows.rows base.open_first slot closed
       exact ⟨inc, active.2.2.1, active.in_names, fun over => (nomatch live.symm.trans over), same, notFresh⟩
   rw [is] at last inNames notFresh
   have one := own.1 _ inNames
-  have two := reads.1 (tcpNameId nm) (by rw [Uniq.names_append]; exact List.mem_append_left _ inNames)
-  rw [Uniq.subLog_append, next] at two
   have cleanReopen := rows.rows.reopen_no_syn_data _ inNames
   have cleanListen := rows.rows.listen_start_clean _ inNames
   have syns := rows.rows.all_syns_ws _ inNames
@@ -81,8 +120,7 @@ theorem receive_before_open (rel : TcpRel mem laws config key cookieKey deviceMt
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l) ++ more) ds (tcpCookieTags cookieKey)) :
     d = [] := by
-  have gives := receive_gives_unread rel read owned
-    (fun closed => by rw [closed] at waits; rcases waits with h | h | h <;> cases h) next receive reads
+  have gives := receive_gives_unread rel read owned next receive reads
   obtain ⟨-, _, base, -, -⟩ := rel
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
