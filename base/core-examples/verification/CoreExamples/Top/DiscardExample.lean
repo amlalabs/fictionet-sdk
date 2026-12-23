@@ -2,7 +2,7 @@ module
 
 public import FictionetCoreExamples
 public import LayerRfc
-import all FictionetCore.Groups.layer_Layer_unblocked_default
+public import LayerJoin.Effect.LayerDefaults
 import all FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_prepare
 import all FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_wake
 import all FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_arrive
@@ -226,7 +226,7 @@ theorem meets (back : layer.NoUnit → Slice U8 → Prop) (backUp : layer.NoUnit
       cases hhd
     · intro _
       exact ⟨onTime _ _ _ _, fun _ => ⟨fun _ _ _ => id, fun _ _ _ _ => trivial⟩⟩
-  unblocked := fun hr => ⟨_, rfl, hr⟩
+  unblocked := fun hr => ⟨_, unblocked_default layer.NoUnit layer.NoUnit layer.NoUnit _, hr⟩
   wake := by
     intro s l h _
     exact ⟨core.num.U64.MAX, rfl, fun _ t ht => absurd (recoverable l t) ht⟩

@@ -4,10 +4,10 @@ public import FictionetCoreExamples
 public import CoreExamples.Top.DiscardExample
 public import StackForm
 public import LayerJoin.JoinResolutionParts
+public import LayerJoin.Effect.LayerDefaults
 public import LayerJoin.Effect.PairLearned
 import all FictionetCore.Groups.layer_Chain
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLearns_learned
-import all FictionetCore.Groups.layer_Layer_failed_v6_default
 import all FictionetCore.Groups.layer_Pair
 import all FictionetCoreExamples.Groups.discard_Discard_new
 import all FictionetCoreExamples.Groups.discard_Rfc6335_Insts_Fictionet_core_examplesDiscardPorts_reserved
@@ -386,8 +386,8 @@ theorem top_failed {g : List (Crossed quiet_stack.Packet layer.NoUnit layer.NoUn
     ∃ a', topOf.LayerInst.failed_v6 a now t = ok a' ∧
       Within (Related quiet_stack.Top.taken) topRfc g T a' (h ++ [.failed t.val]) := by
   obtain ⟨l, ⟨rfl, al, cnt⟩, st⟩ := i
-  refine ⟨a, rfl, l ++ [.failed t.val], ⟨rfl, allowed_append al ?_, ?_⟩,
-    st.grow (at_all _ _) (onTime _ _ _ _)⟩
+  refine ⟨a, failed_v6_default layer.NoUnit layer.NoUnit layer.NoUnit a now t,
+    l ++ [.failed t.val], ⟨rfl, allowed_append al ?_, ?_⟩, st.grow (at_all _ _) (onTime _ _ _ _)⟩
   · intro i x hi
     cases i <;> simp at hi
   · simpa [belows_append] using cnt
@@ -427,12 +427,18 @@ theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
   · intro g T
     exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
   · intro g T
-    exact JoinResolution.pairUpper (fun {l _} i => ⟨none, l, rfl, by simpa using i⟩)
-      (fun _ _ => rfl) (fun now t _ _ _ i => top_failed now t i)
+    exact JoinResolution.pairUpper
+      (fun {l _} i => ⟨none, l, take_failed_v6_default layer.NoUnit layer.NoUnit layer.NoUnit l,
+        by simpa using i⟩)
+      (resolving_v6_default layer.NoUnit layer.NoUnit layer.NoUnit)
+      (fun now t _ _ _ i => top_failed now t i)
       (fun now t _ _ _ i => top_failed now t i)
   · intro g T
-    exact JoinResolution.chainUpper (fun {l _} i => ⟨none, l, rfl, by simpa using i⟩)
-      (fun {l _} _ i => ⟨none, l, rfl, by simpa using i⟩)
+    exact JoinResolution.chainUpper
+      (fun {l _} i => ⟨none, l, take_failed_v6_default layer.NoUnit layer.NoUnit layer.NoUnit l,
+        by simpa using i⟩)
+      (fun {l _} q i => ⟨none, l, resolving_v6_default layer.NoUnit layer.NoUnit layer.NoUnit l q,
+        by simpa using i⟩)
 
 /-- The translated stack meets the stack form from every state accepted by its constructor. -/
 theorem quiet_stack_meets_rfc (port : U16) (s₀ : QuietState)
