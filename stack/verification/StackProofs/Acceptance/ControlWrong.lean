@@ -385,6 +385,7 @@ theorem no_reason {c₀ : Config} (mtu : c₀.mtu.val = 1500) {st : IpEvolvedSta
       show (a == natBytes 4 _ || false) = _
       rw [Bool.or_false]
       exact congrArg (a == ·) (by decide)) h
+  | groupFrame h => cases h
   | gone h => rw [wide, rest] at h; exact Bool.noConfusion (show true = false from h)
   | limit h =>
     refine h fun t w => ?_
