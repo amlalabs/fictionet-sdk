@@ -138,13 +138,21 @@ def Dial.path (d : Dial) : PathKey :=
   pathOf (RfcFormIpReading.ipAddrOf d.source) (RfcFormIpReading.ipAddrOf d.remote.address)
     (serviceNow r d.nm)
 
+/-- `remote` is on a network of the interface for packets from `source`: over IPv4 on that of `source` itself ("If the IP
+destination address bits extracted by the address mask match the IP source address bits extracted by the same mask, then
+the destination is on the corresponding connected network", RFC 1122 3.3.1.1), over IPv6 on any (RFC 4861 5.2: "a longest
+prefix match against the Prefix List"). -/
+def OnNetworkFrom (addressing : iface.Addressing) (source remote : addresses.Address) : Prop :=
+  ∃ c ∈ heldBy addressing (isV6 remote), (isV6 remote = false → c.1 = valueOf source) ∧
+    Shares (isV6 remote) c (valueOf remote)
+
 /-- Why a segment of `d` is not among the frames that went out, by what the program knows of its addresses
 and of the frames. -/
 inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop where
   | source (gone : ¬ HoldsNow addressing d.source)
   /-- Duplicate Address Detection has not ended for the IPv6 source, or found a duplicate. -/
   | tentative (no : Tentative s r addressing d.source)
-  | noRoute (far : ¬ OnNetwork addressing d.remote.address) (no : ¬ ∃ hop, GoesTo s r (msOf clock) (d.path r) hop)
+  | noRoute (far : ¬ OnNetworkFrom addressing d.source d.remote.address) (no : ¬ ∃ hop, GoesTo s r (msOf clock) (d.path r) hop)
   /-- The host asked for the link address of the next hop, on the device, and waits for the answer
   or had none since the dial. -/
   | asked (hop : List UInt8) (goes : GoesTo s r (msOf clock) (d.path r) hop)
