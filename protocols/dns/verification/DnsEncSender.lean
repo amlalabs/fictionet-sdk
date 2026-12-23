@@ -637,4 +637,11 @@ theorem sender_record_spec (record : dns_message.Record) (sec : dns_message.Sect
         refine ⟨r, s, h1, h2, h3, ?_, h5⟩
         exact ⟨fun hr => ⟨hm0, fun hk => absurd hk h41, fun _ => h4.1 hr⟩, fun h => h4.2 (h.2.2 h41)⟩
 
+theorem sig0_ne24 (record : dns_message.Record) (bytes : Slice U8)
+    (hk : record.kind.val ≠ 24) : dns_message.sig0 record bytes = ok false := by
+  have hk' : record.kind ≠ 24#u16 := fun e => hk (by rw [e]; rfl)
+  have hb : (record.kind != 24#u16) = true := bne_iff_ne.2 hk'
+  unfold dns_message.sig0
+  simp [hb]
+
 end DnsEncSender

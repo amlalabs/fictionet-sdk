@@ -46,7 +46,7 @@ theorem loop_a6 (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend : Nat)
   by_cases h128 : 128 < b0.val
   · have hgt : b0 > 128#u8 := by simp only [GT.gt, UScalar.lt_equiv]; exact h128
     have hpb : dns_message.DataRule.plain_byte .A6 b0 m.offset = ok (.Err .Rdata, .A6) := by
-      simp [dns_message.DataRule.plain_byte, dns_message.DataRule.a6_byte, hgt]
+      simp [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_a6_byte_eq, hgt]
     have hb := data_byte_of_plain .A6 _ b0 m.offset m.lengths m.labels (fun _ h => by cases h) rfl _ hpb
     obtain ⟨mErr, hrb, hErrP⟩ : ∃ mErr : RM,
         rbyte { m with data := .A6 } b0 = ok mErr ∧
@@ -56,7 +56,7 @@ theorem loop_a6 (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend : Nat)
         rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨t1, ht1, hstep⟩ := run_loop_plain_step m bytes taken y rest 1#usize .A6 mErr hs ho hdrop
       (by omega) (by rw [hE, hylen]; omega) (by rw [hylen]; omega) (by rw [hd]; rfl)
-      (by rw [hd]; simp [dns_message.DataRule.run_length]) (by decide)
+      (by rw [hd]; simp [DnsChars.dataRule_run_length_eq]) (by decide)
       (fun sk _ => by rw [hd]; rfl)
       (fun i3 hi3 => by
         have hi : i3 = m.offset := UScalar.eq_of_val_eq (by rw [hi3, h1min]; simp)
@@ -88,19 +88,18 @@ theorem loop_a6 (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend : Nat)
         simp [lf, h0, this]
     have hpb : dns_message.DataRule.plain_byte .A6 b0 m.offset =
         ok (.Ok (), .Names suf lf (.Fixed 0#u8) ⟨.Ok false, nm, 0#u8, 0#u8, none, 0#usize, .Refused⟩) := by
-      simp only [dns_message.DataRule.plain_byte, dns_message.DataRule.a6_byte, hngt, ↓reduceIte,
-        hq8, bind_ok, hsuf, lift, hoff1, hnm, dns_message.NameScan.new, lf]
-      by_cases h0 : b0 = 0#u8 <;> simp [h0]
-    have hb := data_byte_of_plain .A6 _ b0 m.offset m.lengths m.labels (fun _ h => by cases h) rfl _ hpb
+      simp only [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_a6_byte_eq, hngt, ↓reduceIte,
+        hq8, bind_ok, hsuf, hoff1, hnm, DnsName.nameScan_new_eq, lf]
+    have hb := data_byte_of_plain .A6 _ b0 m.offset m.lengths m.labels (fun _ h => by cases h) (by rw [DnsChars.dataRule_at_name_eq]) _ hpb
     by_cases hlt1 : m.offset.val + 1 < rend
     · obtain ⟨o1, ho1, hm1⟩ := (rbyte_plain { m with data := .A6 } b0
         (.Names suf lf (.Fixed 0#u8) ⟨.Ok false, nm, 0#u8, 0#u8, none, 0#usize, .Refused⟩) hs ho
         (by simp only; omega) hb).2.1 (fun _ h => by cases h) (by simp only; omega)
       simp only at ho1
       obtain ⟨t1, ht1, hstep⟩ := run_loop_plain_step m bytes taken y rest 1#usize .A6 _ hs ho hdrop
-        (by omega) (by rw [hE, hylen]; omega) (by rw [hylen]; omega) (by rw [hd]; rfl)
-        (by rw [hd]; simp [dns_message.DataRule.run_length]) (by decide)
-        (fun sk _ => by rw [hd]; rfl)
+        (by omega) (by rw [hE, hylen]; omega) (by rw [hylen]; omega) (by rw [hd, DnsChars.dataRule_at_name_eq])
+        (by rw [hd]; simp [DnsChars.dataRule_run_length_eq]) (by decide)
+        (fun sk _ => by rw [hd, DnsChars.dataRule_skip_eq])
         (fun i3 hi3 => by
           have hi : i3 = m.offset := UScalar.eq_of_val_eq (by rw [hi3, h1min]; simp)
           have h0 : y[min (1#usize).val y.length - 1]'(by omega) = b0 := by simp [h1min, hy_eq]
@@ -111,7 +110,7 @@ theorem loop_a6 (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend : Nat)
       obtain ⟨tf, mf, hloop, hout⟩ := loop_names_gen msg bytes rest rend suf lf (.Fixed 0#u8) .Refused
         (fun p => p = rend)
         (fun fr hfr => by
-          simp [dns_message.TailRule.finish, dns_message.whole] at hfr; subst hfr; simp)
+          simp [DnsTail.tailRule_finish_eq, DnsTail.whole_eq] at hfr; subst hfr; simp)
         (fun m0 tk0 sc0 hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0 => by
           obtain ⟨t', m'', hrun', hout'⟩ := tail_fixed_spec m0 bytes tk0
             ((msg.drop m0.offset.val).take (rend - m0.offset.val)) rest 0#u8 sc0 hs0 ho0 hd0 hdr0
@@ -148,16 +147,16 @@ theorem loop_a6 (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend : Nat)
           ok (.Err .Rdata) := by
         by_cases h0 : b0 = 0#u8
         · have hs16 : suf ≠ 0#u8 := fun h => by rw [h, h0] at hsufv'; simp at hsufv'
-          simp [dns_message.DataRule.finish, hs16]
+          simp [DnsChars.dataRule_finish_eq, hs16]
         · have hl1 : lf ≠ 0#u8 := by simp [lf, h0]
-          by_cases hs0 : suf = 0#u8 <;> simp [dns_message.DataRule.finish, hs0, hl1]
+          by_cases hs0 : suf = 0#u8 <;> simp [DnsChars.dataRule_finish_eq, hs0, hl1]
       obtain ⟨m1, hm1, -, herr1⟩ := (rbyte_plain { m with data := .A6 } b0
         (.Names suf lf (.Fixed 0#u8) ⟨.Ok false, nm, 0#u8, 0#u8, none, 0#usize, .Refused⟩) hs ho
         (by simp only; omega) hb).2.2 (fun _ h => by cases h) (by simp only; omega) hs1 hs3 hcnt (.Err .Rdata) hfin
       obtain ⟨hout1, hst1', hopt1, hsec1, hhv1, hfx1⟩ := herr1 .Rdata rfl
       obtain ⟨t1, ht1, hstep⟩ := run_loop_plain_step m bytes taken y rest 1#usize .A6 m1 hs ho hdrop
         (by omega) (by rw [hE, hylen]; omega) (by rw [hylen]; omega) (by rw [hd]; rfl)
-        (by rw [hd]; simp [dns_message.DataRule.run_length]) (by decide)
+        (by rw [hd]; simp [DnsChars.dataRule_run_length_eq]) (by decide)
         (fun sk _ => by rw [hd]; rfl)
         (fun i3 hi3 => by
           have hi : i3 = m.offset := UScalar.eq_of_val_eq (by rw [hi3, h1min]; simp)
@@ -221,9 +220,9 @@ theorem loop_naptr_str (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend
   have hsk0 : dns_message.DataRule.skip (.Naptr 0#u8 0#u8 s) 0#usize = ok (.Naptr 0#u8 0#u8 s) := by
     have hss0 : core.num.U8.saturating_sub 0#u8 (UScalar.cast .U8 0#usize) = 0#u8 :=
       UScalar.eq_of_val_eq (by rw [DnsName.u8_sat_sub_val]; simp)
-    simp [dns_message.DataRule.skip, lift, hss0]
+    simp [DnsChars.dataRule_skip_eq, hss0]
   have hrl1 : dns_message.DataRule.run_length (.Naptr 0#u8 0#u8 s) = ok 1#usize := by
-    simp [dns_message.DataRule.run_length]
+    simp [DnsChars.dataRule_run_length_eq]
   have h1min : min (1#usize).val y.length = 1 := by show min 1 y.length = 1; omega
   by_cases hb0z : b0 = 0#u8
   · -- Empty string: `p = m.offset.val + 1`.
@@ -238,18 +237,18 @@ theorem loop_naptr_str (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend
     have hpb : dns_message.DataRule.plain_byte (.Naptr 0#u8 0#u8 s) b0 m.offset = ok (.Ok (), rNext) := by
       by_cases hs2 : s.val = 2
       · have hs13 : s1 = 3#u8 := UScalar.eq_of_val_eq (by rw [hs1v, hs2]; rfl)
-        simp [dns_message.DataRule.plain_byte, dns_message.DataRule.naptr_byte, lift, hb0z,
-          s1, hs13, ho1, core.option.Option.ok_or, Library.result_branch_ok, dns_message.NameScan.new,
+        simp [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_naptr_byte_eq, hb0z,
+          s1, hs13, ho1, core.option.Option.ok_or, Library.result_branch_ok, DnsName.nameScan_new_eq,
           rNext, hs2]
       · have hs13 : s1 ≠ 3#u8 := fun h => hs2 (by
           have := congrArg UScalar.val h; rw [hs1v] at this; simp at this; omega)
-        simp [dns_message.DataRule.plain_byte, dns_message.DataRule.naptr_byte, lift, hb0z,
+        simp [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_naptr_byte_eq, hb0z,
           s1, hs13, rNext, hs2]
     have hb := data_byte_of_plain _ _ b0 m.offset m.lengths m.labels (fun _ h => by cases h) rfl _ hpb
     constructor
     · intro hpe
       have hfin : dns_message.DataRule.finish rNext = ok (.Err .Rdata) := by
-        by_cases hs2 : s.val = 2 <;> simp [rNext, hs2, dns_message.DataRule.finish]
+        by_cases hs2 : s.val = 2 <;> simp [rNext, hs2, DnsChars.dataRule_finish_eq]
       obtain ⟨m1, hm1, -, herr1⟩ := (rbyte_plain { m with data := .Naptr 0#u8 0#u8 s } b0 rNext hs ho
         (by simp only; omega) hb).2.2 (by intro e h; by_cases hs2 : s.val = 2 <;> simp [rNext, hs2] at h)
         (by simp only; omega) hs1 hs3 hcnt (.Err .Rdata) hfin
@@ -291,7 +290,7 @@ theorem loop_naptr_str (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend
       · exact h
     have hpb0 : dns_message.DataRule.plain_byte (.Naptr 0#u8 0#u8 s) b0 m.offset =
         ok (.Ok (), .Naptr 0#u8 b0 s1) := by
-      simp [dns_message.DataRule.plain_byte, dns_message.DataRule.naptr_byte, lift, hb0z, s1]
+      simp [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_naptr_byte_eq, hb0z, s1]
     have hb0_rule := data_byte_of_plain _ _ b0 m.offset m.lengths m.labels (fun _ h => by cases h) rfl _ hpb0
     by_cases hlt1 : m.offset.val + 1 < rend
     · obtain ⟨o1, ho1v, hm1⟩ := (rbyte_plain { m with data := .Naptr 0#u8 0#u8 s } b0 (.Naptr 0#u8 b0 s1)
@@ -317,7 +316,7 @@ theorem loop_naptr_str (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend
       have hrl_b0 : dns_message.DataRule.run_length (.Naptr 0#u8 b0 s1) = ok rl := by
         have hne0 : rl ≠ 0#usize := fun h => by
           have := congrArg UScalar.val h; rw [hrlv] at this; simp at this; omega
-        simp [dns_message.DataRule.run_length, rl, hne0]
+        simp [DnsChars.dataRule_run_length_eq, rl, hne0]
       let cnt := min b0.val y1.length
       have hcnt0 : 0 < cnt := by simp only [cnt]; omega
       have hb0255 : b0.val < 256 := by scalar_tac
@@ -331,7 +330,7 @@ theorem loop_naptr_str (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend
         have heq : core.num.U8.saturating_sub b0 (UScalar.cast .U8 sk) = b1 := by
           apply UScalar.eq_of_val_eq
           rw [DnsName.u8_sat_sub_val, u8_cast_val sk (by rw [hsk, hrlv]; omega), hsk, hrlv, hb1v]
-        simp [dns_message.DataRule.skip, lift, heq]
+        simp [DnsChars.dataRule_skip_eq, heq]
       obtain ⟨i30, hi30⟩ : ∃ i30 : Usize, i30.val = o1.val + (cnt - 1) :=
         ⟨mkUsize (o1.val + (cnt - 1)), mkUsize_val _ (by omega)⟩
       by_cases hfit : m.offset.val + 1 + b0.val ≤ rend
@@ -350,19 +349,19 @@ theorem loop_naptr_str (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend
           have hsub0 : core.num.U8.saturating_sub b1 1#u8 = 0#u8 := by rw [hb1_1]; decide
           by_cases hs2 : s.val = 2
           · have hs13 : s1 = 3#u8 := UScalar.eq_of_val_eq (by rw [hs1v, hs2]; rfl)
-            simp [dns_message.DataRule.plain_byte, dns_message.DataRule.naptr_byte, lift, hb1nz,
+            simp [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_naptr_byte_eq, hb1nz,
               hsub0, hs13, ho2, core.option.Option.ok_or, Library.result_branch_ok,
-              dns_message.NameScan.new, rNext, hs2]
+              DnsName.nameScan_new_eq, rNext, hs2]
           · have hs13 : s1 ≠ 3#u8 := fun h => hs2 (by
               have := congrArg UScalar.val h; rw [hs1v] at this; simp at this; omega)
-            simp [dns_message.DataRule.plain_byte, dns_message.DataRule.naptr_byte, lift, hb1nz,
+            simp [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_naptr_byte_eq, hb1nz,
               hsub0, hs13, rNext, hs2]
         have hb2 := data_byte_of_plain _ _ (y1[cnt - 1]'(by omega)) i30 m.lengths m.labels
           (fun _ h => by cases h) rfl _ (hpb2 _)
         constructor
         · intro hpe
           have hfin : dns_message.DataRule.finish rNext = ok (.Err .Rdata) := by
-            by_cases hs2 : s.val = 2 <;> simp [rNext, hs2, dns_message.DataRule.finish]
+            by_cases hs2 : s.val = 2 <;> simp [rNext, hs2, DnsChars.dataRule_finish_eq]
           obtain ⟨m2, hm2, -, herr2⟩ := (rbyte_plain { m with offset := i30, data := .Naptr 0#u8 b1 s1 }
             (y1[cnt - 1]'(by omega)) rNext hs ho (by simp only; rw [hi30]; omega) hb2).2.2
             (by intro e h; by_cases hs2 : s.val = 2 <;> simp [rNext, hs2] at h)
@@ -406,7 +405,7 @@ theorem loop_naptr_str (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend
           simp at this; omega
         have hpb2 : ∀ x : U8, dns_message.DataRule.plain_byte (.Naptr 0#u8 b1 s1) x i30 =
             ok (.Ok (), .Naptr 0#u8 b2 s1) := by
-          intro x; simp [dns_message.DataRule.plain_byte, dns_message.DataRule.naptr_byte, lift, hb1nz, b2, hb2nz]
+          intro x; simp [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_naptr_byte_eq, hb1nz, b2, hb2nz]
         have hb2 := data_byte_of_plain _ _ (y1[cnt - 1]'(by omega)) i30 m.lengths m.labels
           (fun _ h => by cases h) rfl _ (hpb2 _)
         obtain ⟨m2, hm2, -, herr2⟩ := (rbyte_plain { m with offset := i30, data := .Naptr 0#u8 b1 s1 }
@@ -475,17 +474,17 @@ theorem loop_naptr (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend : N
   have hsk2v : sk2.val = 4 - cnt := by rw [DnsName.u8_sat_sub_val, hsk1v]; simp; omega
   have hrl4 : dns_message.DataRule.run_length (.Naptr 4#u8 0#u8 0#u8) = ok 4#usize := by
     have h4c : UScalar.cast .Usize 4#u8 = 4#usize := UScalar.eq_of_val_eq (by rw [u8_to_usize_val]; rfl)
-    simp [dns_message.DataRule.run_length, h4c, show (4#usize : Usize) ≠ 0#usize by decide]
+    simp [DnsChars.dataRule_run_length_eq, h4c, show (4#usize : Usize) ≠ 0#usize by decide]
   have hsk_fn : ∀ sk : Usize, sk.val = min (4#usize).val y.length - 1 →
       dns_message.DataRule.skip (.Naptr 4#u8 0#u8 0#u8) sk = ok (.Naptr sk1 0#u8 0#u8) := by
     intro sk hsk
     have heq : core.num.U8.saturating_sub 4#u8 (UScalar.cast .U8 sk) = sk1 := by
       apply UScalar.eq_of_val_eq
       rw [DnsName.u8_sat_sub_val, u8_cast_val sk (by rw [hsk]; simp; omega), hsk, hsk1v]; rfl
-    simp [dns_message.DataRule.skip, lift, heq]
+    simp [DnsChars.dataRule_skip_eq, heq]
   have hpb : ∀ (x : U8) (o : Usize),
       dns_message.DataRule.plain_byte (.Naptr sk1 0#u8 0#u8) x o = ok (.Ok (), .Naptr sk2 0#u8 0#u8) := by
-    intro x o; simp [dns_message.DataRule.plain_byte, dns_message.DataRule.naptr_byte, lift, hsk1nz, sk2]
+    intro x o; simp [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_naptr_byte_eq, hsk1nz, sk2]
   obtain ⟨i30, hi30⟩ : ∃ i30 : Usize, i30.val = m.offset.val + (cnt - 1) :=
     ⟨mkUsize (m.offset.val + (cnt - 1)), mkUsize_val _ (by omega)⟩
   have hcs_bounds : ∀ p q a, Dns.decodeCharString wire(msg) rend p = .ok (a, q) → p < q ∧ q ≤ rend := by
@@ -611,7 +610,7 @@ theorem loop_naptr (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend : N
                     List.drop_take, List.drop_drop, ha1, ha2]
                 obtain ⟨tf, mf, hloop, hout⟩ := loop_names_zero_skip msg bytes rest rend (.Fixed 0#u8) .Allowed
                   (fun p => p = rend)
-                  (fun fr hfr => by simp [dns_message.TailRule.finish, dns_message.whole] at hfr; subst hfr; simp)
+                  (fun fr hfr => by simp [DnsTail.tailRule_finish_eq, DnsTail.whole_eq] at hfr; subst hfr; simp)
                   (fun m0 tk0 sc0 hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0 => by
                     obtain ⟨t', m'', hrun', hout'⟩ := tail_fixed_spec m0 bytes tk0
                       ((msg.drop m0.offset.val).take (rend - m0.offset.val)) rest 0#u8 sc0 hs0 ho0 hd0 hdr0

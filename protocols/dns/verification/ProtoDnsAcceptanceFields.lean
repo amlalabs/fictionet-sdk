@@ -233,7 +233,7 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
     intro h
     obtain ⟨s0, hs0, st, hf, hd⟩ := h extLabel 12#usize 13 [] zeros rows zeros_rep (by simp)
       (by simp [extLabel]) (by scalar_tac)
-    simp only [dns_message.NameScan.new, ok.injEq] at hs0
+    simp only [DnsName.nameScan_new_eq, ok.injEq] at hs0
     subst hs0
     obtain ⟨err, herr⟩ := extLabel_refused []
     simp only [show (12#usize).val = 12 from rfl] at hd
@@ -251,7 +251,7 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
     intro h
     obtain ⟨s0, hs0, st, hf, hd⟩ := h extLabel 12#usize 13 [] zeros rows zeros_rep (by simp)
       (by simp [extLabel]) (by scalar_tac)
-    simp only [dns_message.NameScan.new, ok.injEq] at hs0
+    simp only [DnsName.nameScan_new_eq, ok.injEq] at hs0
     subst hs0
     obtain ⟨err, herr⟩ := extLabel_refused []
     simp only [show (12#usize).val = 12 from rfl] at hd
@@ -331,7 +331,7 @@ def oneWindow : List U8 := [0#u8, 1#u8, 1#u8]
     intro h
     obtain ⟨t0, ht0, fin, hf, hiff⟩ :=
       h oneWindow (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneWindow) 0 [] (by simp)
-    simp only [dns_message.TailRule.new, ok.injEq] at ht0
+    simp only [DnsTail.tailRule_new_eq, ok.injEq] at ht0
     subst ht0
     simp [oneWindow, List.foldlM] at hf
     subst hf
@@ -344,7 +344,7 @@ def oneWindow : List U8 := [0#u8, 1#u8, 1#u8]
     obtain ⟨t, ht, hfin⟩ := hiff.mpr ⟨by simp [oneWindow], by simpa [oneWindow] using hspec⟩
     simp only [core.result.Result.Ok.injEq] at ht
     subst ht
-    simp [dns_message.TailRule.finish, dns_message.Bitmaps.whole, dns_message.whole] at hfin)
+    simp [DnsTail.tailRule_finish_eq, DnsTail.bitmaps_whole_eq, DnsTail.whole_eq] at hfin)
   (pin := 4688265023609671284)
 
 /-- One parameter: key 1, length 0, no value. -/
@@ -357,7 +357,7 @@ def oneParam : List U8 := [0#u8, 1#u8, 0#u8, 0#u8]
     intro h
     obtain ⟨t0, ht0, fin, hf, hiff⟩ :=
       h oneParam (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneParam) 0 [] (by simp)
-    simp only [dns_message.TailRule.new, ok.injEq] at ht0
+    simp only [DnsTail.tailRule_new_eq, ok.injEq] at ht0
     subst ht0
     simp [oneParam, List.foldlM] at hf
     subst hf
@@ -409,7 +409,7 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
     simp [oneEmpty, List.foldlM, ho'] at hf
     subst hf
     have := hiff.mpr txt_one
-    simp [dns_message.DataRule.finish] at this)
+    simp [DnsChars.dataRule_finish_eq] at this)
   (pin := 1414512902245906872)
 
 #rfc_acceptance DnsChars.hinfo_rfc
@@ -426,7 +426,7 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
     simp [twoEmpty, List.foldlM, ho1, ho2] at hf
     subst hf
     have := hiff.mpr hinfo_two
-    simp [dns_message.DataRule.finish] at this)
+    simp [DnsChars.dataRule_finish_eq] at this)
   (pin := 16059222662747350739)
 
 /-! ## Character-strings through the reader's loop, `ReadMessage::run` -/

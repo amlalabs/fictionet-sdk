@@ -53,52 +53,6 @@ theorem step_open (s : dns_message.NameScan) (L : Std.Array U8 16384#usize)
   simp only [hr]
   cases dns_message.NameScan.byte s b off L B <;> simp [ho']
 
-/-! ## `octet` and `byte` -/
-
-theorem octet_tag (s s2 : dns_message.NameScan) (b : U8) (L : Std.Array U8 16384#usize)
-    (B : Std.Array (U16 × U8) 128#usize)
-    (ht : dns_message.NameScan.take s b = ok (.Ok .Tag, s2)) :
-    dns_message.NameScan.octet s b L B = ok (.Ok false, s2, L) := by
-  simp [dns_message.NameScan.octet, ht, Library.result_branch_ok]
-
-theorem octet_err (s s2 : dns_message.NameScan) (b : U8) (L : Std.Array U8 16384#usize)
-    (B : Std.Array (U16 × U8) 128#usize) (e : dns_message.Error)
-    (ht : dns_message.NameScan.take s b = ok (.Err e, s2)) :
-    dns_message.NameScan.octet s b L B = ok (.Err e, s2, L) := by
-  simp [dns_message.NameScan.octet, ht, Library.result_branch_err, Library.result_residual_same]
-
-theorem octet_root (s s2 : dns_message.NameScan) (b : U8) (L : Std.Array U8 16384#usize)
-    (B : Std.Array (U16 × U8) 128#usize)
-    (ht : dns_message.NameScan.take s b = ok (.Ok .Root, s2)) :
-    dns_message.NameScan.octet s b L B = (do
-      let (r, L1) ← dns_message.NameScan.finish_name s2 0#u8 L B
-      ok (r, s2, L1)) := by
-  simp [dns_message.NameScan.octet, ht, Library.result_branch_ok]
-
-theorem octet_ptr (s s2 : dns_message.NameScan) (b : U8) (L : Std.Array U8 16384#usize)
-    (B : Std.Array (U16 × U8) 128#usize) (t : Usize) (htl : t.val < 16384)
-    (ht : dns_message.NameScan.take s b = ok (.Ok (.Pointer t), s2)) :
-    dns_message.NameScan.octet s b L B =
-      if L.val[t.val]! = 0#u8 then ok (.Err .Pointer, s2, L) else (do
-        let (r, L1) ← dns_message.NameScan.finish_name s2 (L.val[t.val]!) L B
-        ok (r, s2, L1)) := by
-  have hlt : t.val < L.val.length := by simp; omega
-  simp [dns_message.NameScan.octet, ht, Library.result_branch_ok, lift, core.slice.Slice.get,
-    Slice.getElem?_Usize_eq, Array.to_slice, List.getElem?_eq_getElem hlt,
-    List.getElem!_eq_getElem?_getD]
-
-/-- `NameScan::byte` while the field is open is `advance_byte`, its result
-kept in the scan. -/
-theorem byte_open (s : dns_message.NameScan) (b : U8) (off : Usize)
-    (L : Std.Array U8 16384#usize) (B : Std.Array (U16 × U8) 128#usize)
-    (hr : s.result = .Ok false) :
-    dns_message.NameScan.byte s b off L B = (do
-      let (r, s1, L1, B1) ← dns_message.NameScan.advance_byte s b off L B
-      ok ({ s1 with result := r }, L1, B1)) := by
-  have hs : { s with result := core.result.Result.Ok false } = s := by
-    cases s; simp_all
-  simp [dns_message.NameScan.byte, hr, hs]
-
 /-! ## One octet of the fold -/
 
 theorem fold_cons (st st' : St) (b : U8) (l : List U8) (h : step st b = ok st') :
@@ -875,7 +829,7 @@ theorem name_field (msg : List U8) (pos : Usize) (limit : Nat) (tbl : Dns.Table)
           | some n => Dns.Name.wireLength n
           | none => 0
       | .error _ => st.1.result ≠ .Ok true := by
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, nameScan_new_eq pos .Allowed, ?_⟩
   obtain ⟨st, hfold, hout⟩ := name_field_gen msg pos limit .Allowed tbl L B hrep hprior hlim hmax
   refine ⟨st, hfold, ?_⟩
   simpa [tblRead, extra] using hout
@@ -914,7 +868,7 @@ theorem name_field_literal (msg : List U8) (pos : Usize) (limit : Nat) (tbl : Dn
           | some n => Dns.Name.wireLength n
           | none => 0
       | .error _ => st.1.result ≠ .Ok true := by
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, nameScan_new_eq pos .Refused, ?_⟩
   obtain ⟨st, hfold, hout⟩ := name_field_gen msg pos limit .Refused tbl L B hrep hprior hlim hmax
   refine ⟨st, hfold, ?_⟩
   simpa [tblRead, extra] using hout

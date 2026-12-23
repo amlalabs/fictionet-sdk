@@ -80,7 +80,7 @@ theorem fixed_tail : ∀ (xs : List U8) (t tl' : dns_message.TailRule) (k : U8),
       unfold TailFold at hf; simp only [List.foldlM_nil, pure, ok.injEq] at hf
       cases hf; rfl
     subst this
-    simp only [dns_message.TailRule.finish, dns_message.whole] at hfin
+    simp only [DnsTail.tailRule_finish_eq, DnsTail.whole_eq] at hfin
     by_cases h : k = 0#u8
     · subst h; rfl
     · simp [h] at hfin
@@ -91,14 +91,14 @@ theorem fixed_tail : ∀ (xs : List U8) (t tl' : dns_message.TailRule) (k : U8),
     obtain ⟨st, hst, hf⟩ := DnsNameRun.bind_ok_inv hf
     by_cases h : k = 0#u8
     · subst h
-      simp [DnsTail.tstep, dns_message.TailRule.byte] at hst
+      simp [DnsTail.tstep, DnsTail.tailRule_byte_eq] at hst
       subst hst
       rw [DnsTail.fold_err] at hf
       simp at hf
     · obtain ⟨k1, hk1, hk1v⟩ := Library.ok_of_spec (U8.sub_spec (x := k) (y := 1#u8) (by
         have : k.val ≠ 0 := fun h0 => h (UScalar.eq_of_val_eq (by simp [h0]))
         simp; omega))
-      simp [DnsTail.tstep, dns_message.TailRule.byte, h, hk1] at hst
+      simp [DnsTail.tstep, DnsTail.tailRule_byte_eq, h, hk1] at hst
       subst hst
       have := fixed_tail xs _ tl' k1 rfl hf hfin
       simp only [List.length_cons, this]
@@ -537,17 +537,19 @@ theorem walk_nonames (bytes : Slice U8) (s e : Nat) (r0 : dns_message.DataRule)
 theorem pb_chars (l : U8) (c : Usize) (pr : Bool) (b : U8) (a : Usize) res r1
     (h : dns_message.DataRule.plain_byte (.Characters l c pr) b a = ok (res, r1)) :
     ∃ l' c', r1 = .Characters l' c' pr := by
-  rw [dns_message.DataRule.plain_byte] at h
-  split at h
-  · simp only [lift, bind_ok, ok.injEq, Prod.mk.injEq] at h; exact ⟨_, _, h.2.symm⟩
-  · obtain ⟨o, -, h⟩ := DnsNameRun.bind_ok_inv h
+  rw [DnsChars.dataRule_plain_byte_eq] at h
+  dsimp only at h
+  by_cases hl : l != 0#u8
+  · simp only [hl, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h; exact ⟨_, _, h.2.symm⟩
+  · simp only [hl] at h
     obtain ⟨rr, -, h⟩ := DnsNameRun.bind_ok_inv h
     obtain ⟨cf, -, h⟩ := DnsNameRun.bind_ok_inv h
-    split at h
-    · split at h
-      · split at h <;> (simp only [ok.injEq, Prod.mk.injEq] at h; exact ⟨_, _, h.2.symm⟩)
-      · simp only [ok.injEq, Prod.mk.injEq] at h; exact ⟨_, _, h.2.symm⟩
-    · obtain ⟨r2, -, h⟩ := DnsNameRun.bind_ok_inv h
+    cases cf with
+    | Continue val =>
+      dsimp only at h
+      split at h <;> (simp only [ok.injEq, Prod.mk.injEq] at h; exact ⟨_, _, h.2.symm⟩)
+    | Break residual =>
+      obtain ⟨r2, -, h⟩ := DnsNameRun.bind_ok_inv h
       simp only [ok.injEq, Prod.mk.injEq] at h; exact ⟨_, _, h.2.symm⟩
 
 theorem clean_chars : ∀ (xs : List U8) (l : U8) (c : Usize) (pr : Bool) (a : Usize)
@@ -626,7 +628,7 @@ theorem spec_chars (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dns_mes
   rw [DnsChars.new_chars kind cls _ _ hk, ok.injEq, core.result.Result.Ok.injEq] at hnew
   subst hnew
   obtain ⟨r1, hc, hfin⟩ := walk_nonames bytes s e _ (fun a xs r h => by
-    obtain ⟨l', c', rfl⟩ := clean_chars xs _ _ _ a r h; rfl) hw
+    obtain ⟨l', c', rfl⟩ := clean_chars xs _ _ _ a r h; rw [DnsChars.dataRule_at_name_eq]) hw
   have hle : e ≤ bytes.val.length := he
   have hl : (octs bytes s (e - s)).length = e - s := octs_len_le bytes s (e - s) (by omega)
   have hsv : (⟨BitVec.ofNat _ s⟩ : Usize).val = s := mk_val s (by scalar_tac)
@@ -702,7 +704,7 @@ theorem spec_chars (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dns_mes
 /-! ## The rule `DataRule::new` gives a TYPE with a layout -/
 
 theorem tail_new_ok (tl : dns_message.Tail) : ∃ tr, dns_message.TailRule.new tl = ok tr := by
-  cases tl <;> exact ⟨_, rfl⟩
+  cases tl <;> exact ⟨_, DnsTail.tailRule_new_eq _⟩
 
 /-- The rule for a TYPE and CLASS with a layout (`rdata_layout`). -/
 theorem names_rule (kind cls : U16) (len off : Usize) (sk lf : U8) (tl : dns_message.Tail)
@@ -736,7 +738,7 @@ theorem names_rule (kind cls : U16) (len off : Usize) (sk lf : U8) (tl : dns_mes
     simp [hca, lift, core.option.Option.ok_or, Library.result_branch_err,
       Library.result_residual_same] at hnew
   | some v =>
-    obtain ⟨sc, hsc⟩ : ∃ x, dns_message.NameScan.new v c = ok x := ⟨_, rfl⟩
+    obtain ⟨sc, hsc⟩ : ∃ x, dns_message.NameScan.new v c = ok x := ⟨_, DnsName.nameScan_new_eq v c⟩
     simp only [hca, lift, core.option.Option.ok_or, bind_ok, Library.result_branch_ok, hsc,
       ok.injEq, core.result.Result.Ok.injEq] at hnew
     exact ⟨tr, sc, htr, hnew.symm⟩

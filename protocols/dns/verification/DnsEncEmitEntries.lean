@@ -1,5 +1,6 @@
 import DnsEncEmitDefs
 import DnsEncName
+import DnsEncEmitNext
 import DnsRData
 
 /-! # The pieces of one question or record
@@ -23,16 +24,6 @@ it is not empty, none when it is. -/
 def nonemptyList (a b : Usize) : List dns_message.Piece :=
   if a < b then [.Bytes { start := a, «end» := b }] else []
 
-/-- The cursor `Cursor::new x e`. -/
-abbrev freshCur (x e : Usize) : dns_message.Cursor :=
-  { «at» := x, start := x, limit := e, size := 0#usize, inline := true,
-    «end» := x, done := false }
-
-/-- The state after a record's or question's owner is set (`Pieces::advance`
-at `Part::Start`). -/
-abbrev ownerSt (P : dns_message.Pieces) (r : dns_message.Record) : dns_message.Pieces :=
-  { P with part := .Owner, cursor := freshCur r.name.wire.start r.name.wire.end, record := r }
-
 /-- The record of a question, as `Pieces::entry` gives it. -/
 abbrev entryRec (q : dns_message.Question) : dns_message.Record :=
   { «name» := q.name, kind := q.kind, «class» := q.class, ttl := 0#u32, data := fictionet_codec.parse.Span.EMPTY }
@@ -40,10 +31,6 @@ abbrev entryRec (q : dns_message.Question) : dns_message.Record :=
 /-- The owner's state with the fixed fields next. -/
 abbrev fixedState (P : dns_message.Pieces) (c : dns_message.Cursor) : dns_message.Pieces :=
   { P with cursor := c, part := .Fixed }
-
-/-- The state after the fixed fields of a record: its RDATA's names next. -/
-abbrev recPrefix (P : dns_message.Pieces) (w : dns_message.Walk) : dns_message.Pieces :=
-  { P with part := .Prefix, names_at := w.names, names := w.count }
 
 /-! ## Moves of `advance` as `Adv` steps -/
 
@@ -231,89 +218,6 @@ theorem entry_none (P : dns_message.Pieces) (qs : Slice dns_message.Question)
 
 /-! ## Steps of `advance` -/
 
-theorem advance_start (P : dns_message.Pieces) (qs : Slice dns_message.Question)
-    (an ns ar : Slice dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
-    (r : dns_message.Record) (hp : P.part = .Start)
-    (he : dns_message.Pieces.entry P qs an ns ar = ok (some r)) :
-    dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok none, ownerSt P r) := by
-  unfold dns_message.Pieces.advance
-  simp [hp, he, ownerSt, dns_message.Cursor.new]
-
-theorem advance_start_none (P : dns_message.Pieces) (qs : Slice dns_message.Question)
-    (an ns ar : Slice dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
-    (hp : P.part = .Start) (he : dns_message.Pieces.entry P qs an ns ar = ok none)
-    (i : Usize) (hz : P.section + 1#usize = ok i) :
-    dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok none,
-      { P with «section» := i, index := 0#usize }) := by
-  unfold dns_message.Pieces.advance
-  simp [hp, he, hz]
-
-theorem advance_owner (P : dns_message.Pieces) (qs : Slice dns_message.Question)
-    (an ns ar : Slice dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
-    (hp : P.part = .Owner) :
-    dns_message.Pieces.advance P qs an ns ar bytes ch =
-      dns_message.Pieces.name P bytes ch .Fixed := by
-  unfold dns_message.Pieces.advance
-  simp [hp]
-
-theorem advance_fixed_q (P : dns_message.Pieces) (qs : Slice dns_message.Question)
-    (an ns ar : Slice dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
-    (hp : P.part = .Fixed) (hsec : P.section = 0#usize) (i : Usize)
-    (hz : P.index + 1#usize = ok i) :
-    dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok (some (.Question
-      P.record.kind P.record.class)), { P with index := i, part := .Start }) := by
-  unfold dns_message.Pieces.advance
-  simp [hp, dns_message.Pieces.fixed_piece, dns_message.Pieces.finished, hsec, hz]
-
-theorem advance_fixed_rec (P : dns_message.Pieces) (qs : Slice dns_message.Question)
-    (an ns ar : Slice dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
-    (w : dns_message.Walk) (hp : P.part = .Fixed) (hsec : P.section ≠ 0#usize)
-    (hw : dns_message.rdata_walk P.record bytes ch = ok (.Ok w)) (hsz : w.size.val < 2 ^ 16) :
-    dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok (some (.Record P.record.kind
-      P.record.class P.record.ttl ⟨BitVec.ofNat _ w.size.val⟩)),
-      { P with part := .Prefix, names_at := w.names, names := w.count }) := by
-  have hc : UScalar.cast .U16 w.size = ⟨BitVec.ofNat _ w.size.val⟩ :=
-    UScalar.eq_of_val_eq (by
-      rw [UScalar.cast_val_eq]
-      show w.size.val % 2 ^ 16 = (BitVec.ofNat 16 w.size.val).toNat
-      rw [BitVec.toNat_ofNat])
-  have hi : (core.convert.num.FromUsizeU16.from core.num.U16.MAX).val = 65535 := by
-    rw [core.convert.num.FromUsizeU16.from_val_eq]
-    rfl
-  have hlt : ¬ (U16.rMax < w.size.val) := by
-    have hr : U16.rMax = 65535 := rfl
-    omega
-  unfold dns_message.Pieces.advance
-  simp [hp, dns_message.Pieces.fixed_piece, hsec, hw, lift, bind_ok, Library.result_branch_ok,
-    hc, hlt]
-
-/-- The state after the octets before the name fields: the name fields follow
-when there are some, the tail otherwise. -/
-abbrev prefSt (P : dns_message.Pieces) : dns_message.Pieces :=
-  { P with part := (if P.names = 0#u8 then .Tail else .Names), cursor := freshCur P.names_at P.record.data.end }
-
-theorem advance_prefix (P : dns_message.Pieces) (qs : Slice dns_message.Question)
-    (an ns ar : Slice dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
-    (hp : P.part = .Prefix) :
-    dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok
-      (if P.record.data.start < P.names_at then
-        some (.Bytes { start := P.record.data.start, «end» := P.names_at }) else none),
-      prefSt P) := by
-  unfold dns_message.Pieces.advance
-  by_cases hA : P.record.data.start < P.names_at <;> by_cases hB : P.names = 0#u8 <;>
-    simp [hp, prefSt, hA, hB, dns_message.nonempty, dns_message.Cursor.new, freshCur]
-
-theorem advance_tail (P : dns_message.Pieces) (qs : Slice dns_message.Question)
-    (an ns ar : Slice dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
-    (hp : P.part = .Tail) (i : Usize) (hz : P.index + 1#usize = ok i) :
-    dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok
-      (if P.cursor.end < P.record.data.end then
-        some (.Bytes { start := P.cursor.end, «end» := P.record.data.end }) else none),
-      { P with index := i, part := .Start }) := by
-  unfold dns_message.Pieces.advance
-  simp [hp, dns_message.Pieces.finished, hz, dns_message.nonempty]
-  split <;> simp_all
-
 /-- The owner's name: one span, then the move to the fixed fields. -/
 theorem owner_step (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
     (P : dns_message.Pieces) (bytes : Slice U8) (ch : dns_message.Chains)
@@ -333,47 +237,6 @@ theorem owner_step (qs : Slice dns_message.Question) (an ns ar : Slice dns_messa
     exact hname
   · rw [advance_owner { P with cursor := c1 } qs an ns ar bytes ch hp]
     exact hnext _ rfl
-
-/-- The last name field of a run: its move past the name leaves the tail. -/
-theorem adv_names_last (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
-    (bytes : Slice U8) (ch : dns_message.Chains) (P : dns_message.Pieces)
-    (hp : P.part = .Names) (hd : P.cursor.done = true) (h1 : P.names.val = 1) :
-    ∃ P2 : dns_message.Pieces,
-      dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok none, P2) ∧
-      P2.part = .Tail ∧ P2.cursor = P.cursor ∧ P2.section = P.section ∧
-      P2.index = P.index ∧ P2.header = P.header ∧ P2.record = P.record := by
-  have hn : core.num.U8.saturating_sub P.names 1#u8 = 0#u8 :=
-    UScalar.eq_of_val_eq (by rw [u8_sat_one, h1]; rfl)
-  refine ⟨{ P with part := .Tail, names := core.num.U8.saturating_sub P.names 1#u8 },
-    ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  unfold dns_message.Pieces.advance
-  simp only [hp]
-  rw [DnsEncName.pieces_name_after P bytes ch .Names P.cursor rfl hd]
-  simp [hn, lift, bind_ok, Library.result_branch_ok, dns_message.Cursor.new]
-
-/-- A name field of a run with more to come: its move past the name starts
-the cursor of the next. -/
-theorem adv_names_mid (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
-    (bytes : Slice U8) (ch : dns_message.Chains) (P : dns_message.Pieces)
-    (hp : P.part = .Names) (hd : P.cursor.done = true) (h2 : 2 ≤ P.names.val) :
-    ∃ P2 : dns_message.Pieces,
-      dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok none, P2) ∧
-      P2.part = .Names ∧ P2.cursor = freshCur P.cursor.end P.record.data.end ∧
-      P2.names.val = P.names.val - 1 ∧ P2.section = P.section ∧
-      P2.index = P.index ∧ P2.header = P.header ∧ P2.record = P.record := by
-  have hne : core.num.U8.saturating_sub P.names 1#u8 ≠ 0#u8 := by
-    intro h
-    have h3 := congrArg UScalar.val h
-    rw [u8_sat_one] at h3
-    have h0 : (0#u8).val = 0 := rfl
-    omega
-  refine ⟨{ P with cursor := freshCur P.cursor.end P.record.data.end, names := core.num.U8.saturating_sub P.names 1#u8 }, ?_, hp, rfl, ?_, rfl, rfl, rfl, rfl⟩
-  · unfold dns_message.Pieces.advance
-    simp only [hp]
-    rw [DnsEncName.pieces_name_after P bytes ch .Names P.cursor rfl hd]
-    simp [hne, lift, bind_ok, Library.result_branch_ok, dns_message.Cursor.new]
-  · show (core.num.U8.saturating_sub P.names 1#u8).val = P.names.val - 1
-    exact u8_sat_one _
 
 /-- The name fields of a record's RDATA written in full, from the first one
 to the tail: one span per field, and the last move to the tail. -/
@@ -399,11 +262,8 @@ theorem names_run (qs : Slice dns_message.Question) (an ns ar : Slice dns_messag
     obtain ⟨ev, c1, hev, hdone, hend, hname, -⟩ :=
       DnsEncName.pieces_name_flat P bytes ch .Names x e hcur hd' he
     have hadv1 : dns_message.Pieces.advance P qs an ns ar bytes ch =
-        ok (.Ok (some (.Bytes { start := x, «end» := ev })), { P with cursor := c1 }) := by
-      unfold dns_message.Pieces.advance
-      simp only [hpart]
-      rw [hname]
-      simp [bind_ok, Library.result_branch_ok, hpart]
+        ok (.Ok (some (.Bytes { start := x, «end» := ev })), { P with cursor := c1 }) :=
+      (advance_names qs an ns ar bytes ch P hpart _ _ hname).1 _ rfl
     rcases Nat.eq_zero_or_pos k with hk0 | hkpos
     · subst hk0
       have hq : p1 = q := by

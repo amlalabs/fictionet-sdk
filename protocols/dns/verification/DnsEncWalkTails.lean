@@ -77,15 +77,15 @@ theorem fmt_svcb (k c : Nat) (h : Dns.rdataFormat k c = .svcb) :
 
 theorem layout_47 (cls : U16) :
     dns_message.rdata_layout 47#u16 cls = ok (some ⟨0#u8, 1#u8, .Bitmaps, .Refused⟩) := by
-  rfl
+  rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
 
 theorem layout_30 (cls : U16) :
     dns_message.rdata_layout 30#u16 cls = ok (some ⟨0#u8, 1#u8, .Nxt, .Allowed⟩) := by
-  rfl
+  rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
 
 theorem layout_svcb (k : U16) (hk : k = 64#u16 ∨ k = 65#u16) :
     dns_message.rdata_layout k 1#u16 = ok (some ⟨2#u8, 1#u8, .SvcParams, .Refused⟩) := by
-  rcases hk with rfl | rfl <;> rfl
+  rcases hk with rfl | rfl <;> (rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec])
 
 /-! ## The spec's reading of each format (`Dns.decodeRData`, no table) -/
 
@@ -386,11 +386,11 @@ theorem fold_caa (bytes : Slice U8) (p e : Nat) (hp : p ≤ e) (hE : e ≤ bytes
 
 /-! ## The layouts as `DataRule::new` rules -/
 
-theorem tsig_htr : dns_message.TailRule.new .Tsig = ok (.Tsig ⟨.Head, 0#u8, 0#u16⟩) := rfl
+theorem tsig_htr : dns_message.TailRule.new .Tsig = ok (.Tsig ⟨.Head, 0#u8, 0#u16⟩) := by rw [DnsTail.tailRule_new_eq]
 
-theorem nxt_htr : dns_message.TailRule.new .Nxt = ok (.Nxt ⟨0#u16, 0#u8, 0#u8, 0#u8⟩) := rfl
+theorem nxt_htr : dns_message.TailRule.new .Nxt = ok (.Nxt ⟨0#u16, 0#u8, 0#u8, 0#u8⟩) := by rw [DnsTail.tailRule_new_eq]
 
-theorem caa_htr : dns_message.TailRule.new .Caa = ok (.Caa ⟨0#u8, 0#u8⟩) := rfl
+theorem caa_htr : dns_message.TailRule.new .Caa = ok (.Caa ⟨0#u8, 0#u8⟩) := by rw [DnsTail.tailRule_new_eq]
 
 theorem new_svcb (kind : U16) (len off : Usize) (T : dns_message.TailRule)
     (hk : kind = 64#u16 ∨ kind = 65#u16) (htr : dns_message.TailRule.new .SvcParams = ok T)
@@ -433,7 +433,7 @@ theorem walkPath_tails (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     rw [h] at hd
     obtain ⟨n, p1, t1, hdn, hpe, hbm⟩ := spec_nsec _ s e rd t hd
     have hp1 : p1 ≤ e := name_le _ _ _ _ _ _ _ hdn
-    obtain ⟨T, htr⟩ : ∃ T, dns_message.TailRule.new .Bitmaps = ok T := ⟨_, rfl⟩
+    obtain ⟨T, htr⟩ : ∃ T, dns_message.TailRule.new .Bitmaps = ok T := ⟨_, DnsTail.tailRule_new_eq _⟩
     obtain ⟨tr', hfold, hfin⟩ := fold_bitmaps bytes p1 e T htr hp1 hE hpe hbm
     obtain ⟨ns, hnew⟩ := new_layout 47#u16 cls ⟨BitVec.ofNat _ (e - s)⟩ ⟨BitVec.ofNat _ s⟩
       ⟨0#u8, 1#u8, .Bitmaps, .Refused⟩ T (by decide) (by decide) (by decide) (by decide)
@@ -450,7 +450,7 @@ theorem walkPath_tails (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     rw [h] at hd
     obtain ⟨hs2, n, p1, t1, hdn, hsp⟩ := spec_svcb _ s e rd t hd
     have hp1 : p1 ≤ e := name_le _ _ _ _ _ _ _ hdn
-    obtain ⟨T, htr⟩ : ∃ T, dns_message.TailRule.new .SvcParams = ok T := ⟨_, rfl⟩
+    obtain ⟨T, htr⟩ : ∃ T, dns_message.TailRule.new .SvcParams = ok T := ⟨_, DnsTail.tailRule_new_eq _⟩
     obtain ⟨tr', hfold, hfin⟩ := fold_svcb bytes p1 e T htr hp1 hE hsp
     obtain ⟨ns, hnew⟩ := new_svcb kind ⟨BitVec.ofNat _ (e - s)⟩ ⟨BitVec.ofNat _ s⟩ T hk' htr
       (by rw [usize_val s hsu]; omega)

@@ -1,4 +1,5 @@
 import DnsEncWalkOctets
+import DnsEncBackPass
 import DnsEncWalkOpaque
 import DnsEncWalkChars
 import DnsEncWalkNames
@@ -409,3 +410,329 @@ theorem rdata_check_path (record : dns_message.Record) (bytes : Slice U8) (ch : 
       htk1 hat2 hd2 htk2 hc2 hfin
 
 end DnsEncWalk
+
+namespace DnsEncBack
+
+open DnsEncWalk DnsEncEmit
+
+theorem walk_new_inv (record : dns_message.Record) (bytes : Slice U8) (W0 : dns_message.Walk)
+    (h : dns_message.Walk.new record bytes = ok (.Ok W0)) :
+    record.data.start.val ≤ record.data.end.val ∧ record.data.end.val ≤ bytes.length ∧
+      ∃ r0, dns_message.DataRule.new record.kind record.class
+          ⟨BitVec.ofNat _ (record.data.end.val - record.data.start.val)⟩ record.data.start =
+          ok (.Ok r0) ∧
+        W0 = ⟨record.data.end, 0#u8, 0#usize, r0, record.data.start⟩ := by
+  unfold dns_message.Walk.new at h
+  obtain ⟨o, ho, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨r, hr, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨cf, hcf, h⟩ := DnsNameRun.bind_ok_inv h
+  cases o with
+  | none =>
+    simp only [core.option.Option.ok_or, ok.injEq] at hr
+    subst hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+    obtain ⟨v, -, h⟩ := DnsNameRun.bind_ok_inv h
+    simp at h
+  | some v =>
+  have hspan : record.data.start ≤ record.data.end ∧ record.data.end ≤ Slice.length bytes := by
+    unfold fictionet_codec.parse.Span.of at ho
+    simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get] at ho
+    by_contra hc
+    simp only [hc, ↓reduceIte] at ho
+    simp at ho
+  have hse : record.data.start.val ≤ record.data.end.val := by
+    have := hspan.1; scalar_tac
+  have hel : record.data.end.val ≤ bytes.length := by
+    exact hspan.2
+  refine ⟨hse, hel, ?_⟩
+  simp only [core.option.Option.ok_or, ok.injEq] at hr
+  subst hr
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+  subst hcf
+  obtain ⟨len, hlen, h⟩ := DnsNameRun.bind_ok_inv h
+  have hlenv : len = ⟨BitVec.ofNat _ (record.data.end.val - record.data.start.val)⟩ := by
+    unfold fictionet_codec.parse.Span.len at hlen
+    rw [ok.injEq] at hlen
+    rw [← hlen]
+    exact rd_usize_eq (by scalar_tac) (usize_sat_val _ _)
+  subst hlenv
+  obtain ⟨r1, hr1, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨cf1, hcf1, h⟩ := DnsNameRun.bind_ok_inv h
+  cases r1 with
+  | Err err =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf1
+    subst hcf1
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+  | Ok r0 =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf1
+    subst hcf1
+    simp only [ok.injEq, core.result.Result.Ok.injEq] at h
+    exact ⟨r0, hr1, h.symm⟩
+
+theorem done_inv (w : dns_message.Walk) (e : Usize)
+    (h : dns_message.Walk.done w e = ok (.Ok ())) :
+    w.at = e ∧ dns_message.DataRule.finish w.rule = ok (.Ok ()) := by
+  unfold dns_message.Walk.done at h
+  by_cases hne : w.at = e
+  · refine ⟨hne, ?_⟩
+    simp only [hne, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨r, hr, h⟩ := DnsNameRun.bind_ok_inv h
+    cases r with
+    | Ok u => cases u; exact hr
+    | Err err =>
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+  · simp [hne] at h
+
+theorem take_name_inv (w : dns_message.Walk) (sz after : Usize) (W2 : dns_message.Walk)
+    (h : dns_message.Walk.take_name w sz after = ok W2) :
+    W2.names = (if w.count = 0#u8 then w.at else w.names) ∧
+      W2.count = core.num.U8.saturating_add w.count 1#u8 ∧
+      W2.size = core.num.Usize.saturating_add w.size sz ∧
+      dns_message.DataRule.name_taken w.rule after = ok W2.rule ∧ W2.at = after := by
+  unfold dns_message.Walk.take_name at h
+  obtain ⟨i, hi, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨i1, hi1, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨i2, hi2, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨dr, hdr, h⟩ := DnsNameRun.bind_ok_inv h
+  simp only [lift, ok.injEq] at hi1 hi2 h
+  subst hi1 hi2 h
+  refine ⟨?_, rfl, rfl, hdr, rfl⟩
+  show i = _
+  by_cases hc : w.count = 0#u8 <;> simp [hc] at hi ⊢ <;> exact hi.symm
+
+/-- Name fields one after another, each measured by `name_size` and taken
+by `name_taken`, from `p` to `q`: `k` of them, `tot` octets in all. -/
+inductive SizesPath (bytes : Slice U8) (ch : dns_message.Chains) (E : Usize) :
+    Nat → dns_message.DataRule → Usize → Usize → dns_message.DataRule → Nat → Prop
+  | nil (p : Usize) (r : dns_message.DataRule) : SizesPath bytes ch E 0 r p p r 0
+  | cons (k : Nat) (r r1 r' : dns_message.DataRule) (p p1 q sz : Usize) (tot : Nat)
+      (hat : dns_message.DataRule.at_name r = ok true)
+      (hns : dns_message.name_size bytes ch p E = ok (.Ok (sz, p1)))
+      (htk : dns_message.DataRule.name_taken r p1 = ok r1)
+      (h : SizesPath bytes ch E k r1 p1 q r' tot) :
+      SizesPath bytes ch E (k + 1) r p q r' (sz.val + tot)
+
+theorem branch_err_absurd {α : Type} (err : dns_message.Error) (x : α)
+    (h : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual α
+      (core.convert.FromSame dns_message.Error) (core.result.Result.Err err) = ok (.Ok x)) : False := by
+  simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+
+theorem sat_u8_0_1 : (core.num.U8.saturating_add 0#u8 1#u8).val = 1 := by
+  rw [DnsEncWalk.sat_0_1]; rfl
+
+theorem sat_u8_1_1 : (core.num.U8.saturating_add 1#u8 1#u8).val = 2 := by
+  rw [DnsEncWalk.sat_1_1]; rfl
+
+/-- **What `rdata_walk` returning a walk says.** -/
+theorem rdata_walk_inv (record : dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
+    (w : dns_message.Walk) (h : dns_message.rdata_walk record bytes ch = ok (.Ok w)) :
+    record.data.start.val ≤ record.data.end.val ∧ record.data.end.val ≤ bytes.length ∧
+    ∃ r0, dns_message.DataRule.new record.kind record.class
+        ⟨BitVec.ofNat _ (record.data.end.val - record.data.start.val)⟩ record.data.start =
+        ok (.Ok r0) ∧
+    ∃ (p q : Usize) (k tot : Nat) (r1 r2 r3 : dns_message.DataRule),
+      k ≤ 2 ∧ record.data.start.val ≤ p.val ∧ q.val ≤ record.data.end.val ∧
+      Clean r0 record.data.start (octs bytes record.data.start.val
+        (p.val - record.data.start.val)) r1 ∧
+      (p.val = record.data.end.val ∨ dns_message.DataRule.at_name r1 = ok true) ∧
+      SizesPath bytes ch record.data.end k r1 p q r2 tot ∧
+      (k < 2 → dns_message.DataRule.at_name r2 = ok false) ∧
+      Clean r2 q (octs bytes q.val (record.data.end.val - q.val)) r3 ∧
+      dns_message.DataRule.finish r3 = ok (.Ok ()) ∧
+      w.count.val = k ∧ (k = 0 → w.names = record.data.end) ∧ (k ≠ 0 → w.names = p) ∧
+      w.size.val = min ((p.val - record.data.start.val) + tot + (record.data.end.val - q.val))
+        Usize.max := by
+  unfold dns_message.rdata_walk at h
+  obtain ⟨r, hr, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨cf, hcf, h⟩ := DnsNameRun.bind_ok_inv h
+  cases r with
+  | Err err =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    exact (branch_err_absurd err w h).elim
+  | Ok W0 =>
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+  subst hcf
+  obtain ⟨hse, hel, r0, hnew, rfl⟩ := walk_new_inv _ _ _ hr
+  refine ⟨hse, hel, r0, hnew, ?_⟩
+  obtain ⟨⟨rr1, W1⟩, ho1, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨cf1, hcf1, h⟩ := DnsNameRun.bind_ok_inv h
+  cases rr1 with
+  | Err err =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf1
+    subst hcf1
+    exact (branch_err_absurd err w h).elim
+  | Ok u1 =>
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf1
+  subst hcf1
+  obtain ⟨hn1, hc1, hle1, hle1e, hsz1, hcl1, hst1⟩ :=
+    octets_inv _ W1 bytes record.data.end hel hse ho1
+  dsimp only at hn1 hc1 hle1 hsz1 hcl1
+  obtain ⟨b, hb, h⟩ := DnsNameRun.bind_ok_inv h
+  cases b with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨⟨rr2, W2⟩, ho2, h⟩ := DnsNameRun.bind_ok_inv h
+    obtain ⟨cf2, hcf2, h⟩ := DnsNameRun.bind_ok_inv h
+    cases rr2 with
+    | Err err =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf2
+      subst hcf2
+      exact (branch_err_absurd err w h).elim
+    | Ok u2 =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf2
+    subst hcf2
+    obtain ⟨hn2, hc2, hle2, hle2e, hsz2, hcl2, hst2⟩ :=
+      octets_inv W1 W2 bytes record.data.end hel hle1e ho2
+    obtain ⟨rr3, hr3, h⟩ := DnsNameRun.bind_ok_inv h
+    obtain ⟨cf3, hcf3, h⟩ := DnsNameRun.bind_ok_inv h
+    cases rr3 with
+    | Err err =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf3
+      subst hcf3
+      exact (branch_err_absurd err w h).elim
+    | Ok u3 =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf3
+    subst hcf3
+    simp only [ok.injEq, core.result.Result.Ok.injEq] at h
+    subst h
+    cases u3
+    obtain ⟨hat2, hfin⟩ := done_inv _ _ hr3
+    have hp : W1.at.val = record.data.end.val := by
+      rcases hst1 with h1 | h1
+      · exact h1
+      · rw [hb] at h1; simp at h1
+    refine ⟨W1.at, W1.at, 0, 0, W1.rule, W1.rule, W2.rule, by omega, hle1, le_of_eq hp, hcl1,
+      Or.inl hp, SizesPath.nil _ _, fun _ => hb, ?_, hfin, ?_, fun _ => by rw [hn2, hn1], fun h => absurd rfl h, ?_⟩
+    · rw [← hat2]; exact hcl2
+    · rw [hc2, hc1]; rfl
+    · have h0 : (0#usize : Usize).val = 0 := rfl
+      rw [hsz2, hsz1, hat2, h0]
+      omega
+  | true =>
+    simp only [↓reduceIte] at h
+    obtain ⟨rr2, hr2, h⟩ := DnsNameRun.bind_ok_inv h
+    obtain ⟨cf2, hcf2, h⟩ := DnsNameRun.bind_ok_inv h
+    cases rr2 with
+    | Err err =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf2
+      subst hcf2
+      exact (branch_err_absurd err w h).elim
+    | Ok val2 =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf2
+    subst hcf2
+    obtain ⟨sz1, after1⟩ := val2
+    obtain ⟨W3, htk3, h⟩ := DnsNameRun.bind_ok_inv h
+    obtain ⟨hn3, hc3, hsz3, hnt3, hat3⟩ := take_name_inv _ _ _ _ htk3
+    obtain ⟨b1, hb1, h⟩ := DnsNameRun.bind_ok_inv h
+    have hc0 : W1.count = 0#u8 := by rw [hc1]
+    cases b1 with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨⟨rr4, W4⟩, ho4, h⟩ := DnsNameRun.bind_ok_inv h
+      obtain ⟨cf4, hcf4, h⟩ := DnsNameRun.bind_ok_inv h
+      cases rr4 with
+      | Err err =>
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf4
+        subst hcf4
+        exact (branch_err_absurd err w h).elim
+      | Ok u4 =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf4
+      subst hcf4
+      obtain ⟨rr5, hr5, h⟩ := DnsNameRun.bind_ok_inv h
+      obtain ⟨cf5, hcf5, h⟩ := DnsNameRun.bind_ok_inv h
+      cases rr5 with
+      | Err err =>
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf5
+        subst hcf5
+        exact (branch_err_absurd err w h).elim
+      | Ok u5 =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf5
+      subst hcf5
+      simp only [ok.injEq, core.result.Result.Ok.injEq] at h
+      subst h
+      cases u5
+      obtain ⟨hat4, hfin⟩ := done_inv _ _ hr5
+      by_cases hle3 : W3.at.val ≤ record.data.end.val
+      · obtain ⟨hn4, hc4, hle4, hle4e, hsz4, hcl4, -⟩ :=
+          octets_inv W3 W4 bytes record.data.end hel hle3 ho4
+        refine ⟨W1.at, W3.at, 1, sz1.val, W1.rule, W3.rule, W4.rule, by omega, hle1, hle3, hcl1,
+          hst1, ?_, fun _ => hb1, by rw [← hat4]; exact hcl4, hfin, ?_, fun h => absurd h (by omega),
+          fun _ => ?_, ?_⟩
+        · have := SizesPath.cons 0 W1.rule W3.rule W3.rule W1.at after1 W3.at sz1 0 hb hr2
+            hnt3 (by rw [hat3]; exact SizesPath.nil _ _)
+          simpa using this
+        · rw [hc4, hc3, hc0, sat_u8_0_1]
+        · rw [hn4, hn3, hc0]; rfl
+        · have h0 : (0#usize : Usize).val = 0 := rfl
+          rw [hsz4, hsz3, sat_val, hsz1, hat4, h0]
+          omega
+      · have := octets_stuck W3 W4 bytes record.data.end hle3 ho4
+        subst this
+        rw [hat4] at hle3
+        exact absurd (le_refl _) hle3
+    | true =>
+      simp only [↓reduceIte] at h
+      obtain ⟨rr4, hr4, h⟩ := DnsNameRun.bind_ok_inv h
+      obtain ⟨cf4, hcf4, h⟩ := DnsNameRun.bind_ok_inv h
+      cases rr4 with
+      | Err err =>
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf4
+        subst hcf4
+        exact (branch_err_absurd err w h).elim
+      | Ok val4 =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf4
+      subst hcf4
+      obtain ⟨sz2, after2⟩ := val4
+      obtain ⟨W5, htk5, h⟩ := DnsNameRun.bind_ok_inv h
+      obtain ⟨hn5, hc5, hsz5, hnt5, hat5⟩ := take_name_inv _ _ _ _ htk5
+      obtain ⟨⟨rr6, W6⟩, ho6, h⟩ := DnsNameRun.bind_ok_inv h
+      obtain ⟨cf6, hcf6, h⟩ := DnsNameRun.bind_ok_inv h
+      cases rr6 with
+      | Err err =>
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf6
+        subst hcf6
+        exact (branch_err_absurd err w h).elim
+      | Ok u6 =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf6
+      subst hcf6
+      obtain ⟨rr7, hr7, h⟩ := DnsNameRun.bind_ok_inv h
+      obtain ⟨cf7, hcf7, h⟩ := DnsNameRun.bind_ok_inv h
+      cases rr7 with
+      | Err err =>
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf7
+        subst hcf7
+        exact (branch_err_absurd err w h).elim
+      | Ok u7 =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf7
+      subst hcf7
+      simp only [ok.injEq, core.result.Result.Ok.injEq] at h
+      subst h
+      cases u7
+      obtain ⟨hat6, hfin⟩ := done_inv _ _ hr7
+      have hc31 : W3.count = 1#u8 := by rw [hc3, hc0, DnsEncWalk.sat_0_1]
+      by_cases hle5 : W5.at.val ≤ record.data.end.val
+      · obtain ⟨hn6, hc6, hle6, hle6e, hsz6, hcl6, -⟩ :=
+          octets_inv W5 W6 bytes record.data.end hel hle5 ho6
+        refine ⟨W1.at, W5.at, 2, sz1.val + sz2.val, W1.rule, W5.rule, W6.rule, le_refl _, hle1,
+          hle5, hcl1, hst1, ?_, fun h => absurd h (by omega), by rw [← hat6]; exact hcl6, hfin, ?_,
+          fun h => absurd h (by omega), fun _ => ?_, ?_⟩
+        · have h2 := SizesPath.cons 0 W3.rule W5.rule W5.rule W3.at after2 W5.at sz2 0 hb1 hr4
+            hnt5 (by rw [hat5]; exact SizesPath.nil _ _)
+          have h1 := SizesPath.cons 1 W1.rule W3.rule W5.rule W1.at after1 W5.at sz1 (sz2.val + 0)
+            hb hr2 hnt3 (by rw [← hat3]; exact h2)
+          simpa using h1
+        · rw [hc6, hc5, hc31, sat_u8_1_1]
+        · rw [hn6, hn5, hc31, hn3, hc0]; simp
+        · have h0 : (0#usize : Usize).val = 0 := rfl
+          rw [hsz6, hsz5, sat_val, hsz3, sat_val, hsz1, hat6, h0]
+          omega
+      · have := octets_stuck W5 W6 bytes record.data.end hle5 ho6
+        subst this
+        rw [hat6] at hle5
+        exact absurd (le_refl _) hle5
+
+end DnsEncBack

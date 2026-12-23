@@ -177,25 +177,24 @@ theorem fixed_byte_short (m : RM) (b : U8) (need : Nat)
   refine ⟨o1, h1, fx1, ho1v, hh1v, hfx1, ?_⟩
   have hfull : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m = ok false := by
     rcases hst with ⟨hs, _⟩ | ⟨hs, _⟩ | ⟨hs, _⟩ <;>
-      simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, hs, ho]
-  unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.byte
-    dns_message.ReadMessage.advance_byte
+      simp [DnsData.full_eq, hs, ho]
+  rw [DnsData.byte_eq]
   rcases hst with ⟨hs, rfl⟩ | ⟨hs, rfl⟩ | ⟨hs, rfl⟩
   · have hne12 : h1 ≠ 12#usize := fun h => by have := congrArg UScalar.val h; simp at this; omega
-    simp [hfull, lift, ho1, core.option.Option.ok_or, Library.result_branch_ok, hs,
-      Array.to_slice_mut, core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
-      List.getElem?_eq_getElem (by omega : m.have.val < m.fixed.val.length),
-      hh1, dns_message.ReadMessage.fixed_size, hne12, dns_message.ReadMessage.settle, fx1]
+    have hadv := DnsData.advance_byte_fixed_short m b o1 h1 12#usize (Or.inl hs) ho1 hh1
+      (by omega : m.have.val < m.fixed.val.length) fx1 rfl
+      (by simp [dns_message.ReadMessage.fixed_size, hs]) hne12
+    simp [hfull, hadv, DnsData.settle_eq]
   · have hne4 : h1 ≠ 4#usize := fun h => by have := congrArg UScalar.val h; simp at this; omega
-    simp [hfull, lift, ho1, core.option.Option.ok_or, Library.result_branch_ok, hs,
-      Array.to_slice_mut, core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
-      List.getElem?_eq_getElem (by omega : m.have.val < m.fixed.val.length),
-      hh1, dns_message.ReadMessage.fixed_size, hne4, dns_message.ReadMessage.settle, fx1]
+    have hadv := DnsData.advance_byte_fixed_short m b o1 h1 4#usize (Or.inr (Or.inl hs)) ho1 hh1
+      (by omega : m.have.val < m.fixed.val.length) fx1 rfl
+      (by simp [dns_message.ReadMessage.fixed_size, hs]) hne4
+    simp [hfull, hadv, DnsData.settle_eq]
   · have hne10 : h1 ≠ 10#usize := fun h => by have := congrArg UScalar.val h; simp at this; omega
-    simp [hfull, lift, ho1, core.option.Option.ok_or, Library.result_branch_ok, hs,
-      Array.to_slice_mut, core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
-      List.getElem?_eq_getElem (by omega : m.have.val < m.fixed.val.length),
-      hh1, dns_message.ReadMessage.fixed_size, hne10, dns_message.ReadMessage.settle, fx1]
+    have hadv := DnsData.advance_byte_fixed_short m b o1 h1 10#usize (Or.inr (Or.inr hs)) ho1 hh1
+      (by omega : m.have.val < m.fixed.val.length) fx1 rfl
+      (by simp [dns_message.ReadMessage.fixed_size, hs]) hne10
+    simp [hfull, hadv, DnsData.settle_eq]
 
 /-- Running `runLoop` from a fixed-field stage when fewer than `need` bytes remain
 consumes every remaining byte into `fixed`, stays in `m.stage` with `out = none`,
@@ -220,7 +219,7 @@ theorem fixed_short_loop (bytes : Slice U8) (need : Nat) :
     intro m taken hst ho hh hmax hdrop htle
     have hfull : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m = ok false := by
       rcases hst with ⟨hs, _⟩ | ⟨hs, _⟩ | ⟨hs, _⟩ <;>
-        simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, hs, ho]
+        simp [DnsData.full_eq, hs, ho]
     have hrem_nil : (Slice.drop bytes taken).val = [] := by simpa [Slice.drop] using hdrop
     have hget_rem := DnsData.get_from bytes taken htle
     have hget0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8)
@@ -239,18 +238,19 @@ theorem fixed_short_loop (bytes : Slice U8) (need : Nat) :
       rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
     refine ⟨taken, m.offset, m.have, m.fixed, by simp, by simp, by simp,
       fun _ _ => rfl, fun _ h => by simp at h, ?_⟩
-    rw [DnsData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+    rw [DnsData.runLoop, DnsData.run_loop_eq]
     rcases hst with ⟨hs, _⟩ | ⟨hs, _⟩ | ⟨hs, _⟩ <;> (
-      simp [hfull, hget_rem, dns_message.ReadMessage.run_stage, hs, hrf, hget0, lift, hsat]
-      rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-      simp; cases m; simp at hs; subst hs; rfl)
+      simp [hfull, hget_rem, DnsData.run_stage_eq, hs, hrf, hget0, hsat]
+      rw [DnsData.run_loop_eq]
+      simp
+      cases m; simp at hs; subst hs; rfl)
   | cons b ys ih =>
     intro m taken hst ho hh hmax hdrop htle
     have hlen_rem : (Slice.drop bytes taken).val.length = ys.length + 1 := by
       simp [Slice.drop, hdrop]
     have hfull : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m = ok false := by
       rcases hst with ⟨hs, _⟩ | ⟨hs, _⟩ | ⟨hs, _⟩ <;>
-        simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, hs, ho]
+        simp [DnsData.full_eq, hs, ho]
     have hget_rem := DnsData.get_from bytes taken htle
     have hget0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8)
         (Slice.drop bytes taken) 0#usize = ok (some b) := by
@@ -308,9 +308,9 @@ theorem fixed_short_loop (bytes : Slice U8) (need : Nat) :
       | succ j' =>
         have := hnew j' (by simp at hj; omega)
         simpa [hh1v, Nat.add_assoc, Nat.add_comm 1 j'] using this
-    · rw [DnsData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+    · rw [DnsData.runLoop, DnsData.run_loop_eq]
       rcases hst with ⟨hs, _⟩ | ⟨hs, _⟩ | ⟨hs, _⟩ <;> (
-        simp [hfull, hget_rem, dns_message.ReadMessage.run_stage, hs, hrf, hget0, hbyte, lift]
+        simp [hfull, hget_rem, DnsData.run_stage_eq, hs, hrf, hget0, hbyte]
         simpa [hs, DnsData.runLoop, tk1, show (1#usize != 0#usize) = true by decide] using hloop)
 
 /-! ## Header stage -/
@@ -336,7 +336,7 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
       DnsRData.TableRep p1.lengths [] ∧
       p1.out = some (.Ok (if 4 ≤ s'.val then .Last (.Header h) else .More (.Header h))) := by
   obtain ⟨p0, hp0⟩ : ∃ p0, dns_message.Message.parser = ok p0 :=
-    ⟨_, by simp only [dns_message.Message.parser, dns_message.NameScan.new, bind_ok]; rfl⟩
+    ⟨_, by simp only [dns_message.Message.parser, DnsName.nameScan_new_eq, bind_ok]; rfl⟩
   have hp0_eq : p0 = {
       lengths := Array.repeat 16384#usize 0#u8,
       offset := 0#usize,
@@ -354,7 +354,7 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
       data := .Opaque,
       opt_seen := false,
       out := none } := by
-    simp only [dns_message.Message.parser, dns_message.NameScan.new, bind_ok, ok.injEq] at hp0
+    simp only [dns_message.Message.parser, DnsName.nameScan_new_eq, bind_ok, ok.injEq] at hp0
     exact hp0.symm
   obtain ⟨fixed, hget_fixed, hfixed_val⟩ := DnsData.get_to msg 12#usize (by simpa using h12)
   have hfixed_len : fixed.length = 12 := by simp [Slice.length, hfixed_val, h12]
@@ -456,17 +456,16 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
     simp only [dns_message.ReadMessage.fixed_size, hp0_st, hp0_hv, bne_self_eq_false, Bool.false_eq_true,
       ↓reduceIte, hget_fixed, bind_ok, hg0_fx, hg1_fx, ha1_fx, ha2_fx, hp0_off, lift, hsat12]
     rw [hfd, bind_ok]
-    simp [dns_message.ReadMessage.settle]
+    simp [DnsData.settle_eq]
   have hrun : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run p0 msg = ok (12#usize, p1) := by
-    unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
-    rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+    rw [DnsData.run_eq, DnsData.run_loop_eq]
     have hfull0 : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full p0 = ok false := by
-      simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, hp0_st, hp0_out]
+      simp [DnsData.full_eq, hp0_st, hp0_out]
     have hget0 := DnsData.get_from msg 0#usize (by simp)
     have hdrop0 : Slice.drop msg 0#usize = msg := by
       apply Slice.ext; simp [Slice.drop]
     rw [hdrop0] at hget0
-    simp [hfull0, hget0, dns_message.ReadMessage.run_stage, hp0_st, hrf, lift, hsat12]
+    simp [hfull0, hget0, DnsData.run_stage_eq, hp0_st, hrf, hsat12]
     exact DnsData.loop_out p1 msg 12#usize
       (.Ok (if 4 ≤ s'.val then .Last (.Header h) else .More (.Header h))) rfl
   refine ⟨p0, hp0, h, s', c, p1, hrun, hdh_msg, hid_msg, hc_map, by simpa [mMid, hp0_sec] using hs',
@@ -474,169 +473,12 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
 
 /-! ## `NameScan` preserves `start` -/
 
-theorem nameScan_take_start (s : dns_message.NameScan) (b : U8)
-    (r : core.result.Result dns_message.Octet dns_message.Error) (s' : dns_message.NameScan)
-    (h : dns_message.NameScan.take s b = ok (r, s')) :
-    s'.start = s.start := by
-  unfold dns_message.NameScan.take at h
-  cases hl : (s.left != 0#u8) with
-  | true =>
-    simp only [hl, ↓reduceIte, lift, bind_ok, ok.injEq, Prod.mk.injEq] at h
-    rw [← h.2]
-  | false =>
-    simp only [hl, Bool.false_eq_true, ↓reduceIte] at h
-    cases hptr : s.pointer with
-    | none =>
-      simp only [hptr, core.option.Option.take, lift, bind_ok] at h
-      split at h
-      · obtain ⟨r1, -, hr1⟩ := DnsNameRun.bind_ok_inv h
-        obtain ⟨cf, -, hcf⟩ := DnsNameRun.bind_ok_inv hr1
-        cases cf with
-        | Continue val =>
-          simp only at hcf
-          by_cases hb0 : b = 0#u8
-          · simp only [hb0, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcf; rw [← hcf.2]
-          · simp only [hb0, ↓reduceIte] at hcf
-            by_cases h255 : val = 255#u8 <;>
-              (simp only [h255, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcf; rw [← hcf.2])
-        | Break res =>
-          simp only at hcf
-          obtain ⟨r2, -, hr2⟩ := DnsNameRun.bind_ok_inv hcf
-          simp only [ok.injEq, Prod.mk.injEq] at hr2; rw [← hr2.2]
-      · cases hc : s.compressed <;> (simp [hc] at h; rw [← h.2])
-      · simp at h; rw [← h.2]
-    | some high =>
-      simp only [hptr, core.option.Option.take, lift, bind_ok] at h
-      obtain ⟨i1, -, hi1⟩ := DnsNameRun.bind_ok_inv h
-      split at hi1
-      · simp only [ok.injEq, Prod.mk.injEq] at hi1; rw [← hi1.2]
-      · split at hi1 <;> (simp only [ok.injEq, Prod.mk.injEq] at hi1; rw [← hi1.2])
-
-theorem nameScan_record_start (s : dns_message.NameScan) (o : Usize)
-    (B : Std.Array (U16 × U8) 128#usize) (r : core.result.Result Unit dns_message.Error)
-    (s' : dns_message.NameScan) (B' : Std.Array (U16 × U8) 128#usize)
-    (h : dns_message.NameScan.record s o B = ok (r, s', B')) :
-    s'.start = s.start := by
-  unfold dns_message.NameScan.record at h
-  obtain ⟨⟨s0, back0⟩, -, h0⟩ := DnsNameRun.bind_ok_inv h
-  obtain ⟨⟨opt, back⟩, -, h1⟩ := DnsNameRun.bind_ok_inv h0
-  cases opt with
-  | none =>
-    have h1' : ok (core.result.Result.Err dns_message.Error.Name, s, back0 (back none)) = ok (r, s', B') := h1
-    simp only [ok.injEq, Prod.mk.injEq] at h1'; rw [← h1'.2.1]
-  | some _ =>
-    simp only [lift, bind_ok] at h1
-    obtain ⟨r0, -, hr0⟩ := DnsNameRun.bind_ok_inv h1
-    obtain ⟨cf, -, hcf⟩ := DnsNameRun.bind_ok_inv hr0
-    cases cf with
-    | Continue val =>
-      simp only [ok.injEq, Prod.mk.injEq] at hcf; rw [← hcf.2.1]
-    | Break res =>
-      simp only at hcf
-      obtain ⟨r1, -, hr1⟩ := DnsNameRun.bind_ok_inv hcf
-      simp only [ok.injEq, Prod.mk.injEq] at hr1; rw [← hr1.2.1]
-
-theorem nameScan_octet_start (s : dns_message.NameScan) (b : U8)
-    (L : Std.Array U8 16384#usize) (B : Std.Array (U16 × U8) 128#usize)
-    (r : core.result.Result Bool dns_message.Error) (s' : dns_message.NameScan)
-    (L' : Std.Array U8 16384#usize)
-    (h : dns_message.NameScan.octet s b L B = ok (r, s', L')) :
-    s'.start = s.start := by
-  unfold dns_message.NameScan.octet at h
-  obtain ⟨⟨r0, s1⟩, ht, h1⟩ := DnsNameRun.bind_ok_inv h
-  have hc1 := nameScan_take_start s b r0 s1 ht
-  obtain ⟨cf, -, hcf⟩ := DnsNameRun.bind_ok_inv h1
-  cases cf with
-  | Break res =>
-    simp only at hcf
-    obtain ⟨r1, -, hr1⟩ := DnsNameRun.bind_ok_inv hcf
-    simp only [ok.injEq, Prod.mk.injEq] at hr1; rw [← hr1.2.1, hc1]
-  | Continue val =>
-    simp only at hcf
-    cases val with
-    | Payload | Tag =>
-      have hcf' : ok (core.result.Result.Ok false, s1, L) = ok (r, s', L') := hcf
-      simp only [ok.injEq, Prod.mk.injEq] at hcf'; rw [← hcf'.2.1, hc1]
-    | Root =>
-      obtain ⟨⟨r1, L1⟩, -, hr1⟩ := DnsNameRun.bind_ok_inv hcf
-      have hr1' : ok (r1, s1, L1) = ok (r, s', L') := hr1
-      simp only [ok.injEq, Prod.mk.injEq] at hr1'; rw [← hr1'.2.1, hc1]
-    | Pointer target =>
-      obtain ⟨sl, -, hsl⟩ := DnsNameRun.bind_ok_inv hcf
-      obtain ⟨opt, -, h2⟩ := DnsNameRun.bind_ok_inv hsl
-      obtain ⟨r1, -, h3⟩ := DnsNameRun.bind_ok_inv h2
-      obtain ⟨cf1, -, h4⟩ := DnsNameRun.bind_ok_inv h3
-      cases cf1 with
-      | Break res =>
-        simp only at h4
-        obtain ⟨r2, -, hr2⟩ := DnsNameRun.bind_ok_inv h4
-        simp only [ok.injEq, Prod.mk.injEq] at hr2; rw [← hr2.2.1, hc1]
-      | Continue v1 =>
-        simp only at h4
-        by_cases hv : v1 = 0#u8
-        · have h4' : ok (core.result.Result.Err dns_message.Error.Pointer, s1, L) = ok (r, s', L') := by
-            simpa [hv] using h4
-          simp only [ok.injEq, Prod.mk.injEq] at h4'; rw [← h4'.2.1, hc1]
-        · have h4'' : (do let (r2, L1) ← s1.finish_name v1 L B; ok (r2, s1, L1)) = ok (r, s', L') := by
-            simpa [hv] using h4
-          obtain ⟨⟨r2, L1⟩, -, hr2⟩ := DnsNameRun.bind_ok_inv h4''
-          have hr2' : ok (r2, s1, L1) = ok (r, s', L') := hr2
-          simp only [ok.injEq, Prod.mk.injEq] at hr2'; rw [← hr2'.2.1, hc1]
-
 theorem nameScan_byte_start (s : dns_message.NameScan) (b : U8) (o : Usize)
     (L : Std.Array U8 16384#usize) (B : Std.Array (U16 × U8) 128#usize)
     (s' : dns_message.NameScan) (L' : Std.Array U8 16384#usize) (B' : Std.Array (U16 × U8) 128#usize)
     (h : dns_message.NameScan.byte s b o L B = ok (s', L', B')) :
-    s'.start = s.start := by
-  unfold dns_message.NameScan.byte at h
-  obtain ⟨⟨r0, flag⟩, -, h1⟩ := DnsNameRun.bind_ok_inv h
-  cases flag with
-  | false =>
-    change ok ({ s with result := r0 }, L, B) = ok (s', L', B') at h1
-    simp only [ok.injEq, Prod.mk.injEq] at h1; rw [← h1.1]
-  | true =>
-    change (do
-      let (r1, self1, lengths1, labels1) ← dns_message.NameScan.advance_byte { s with result := r0 } b o L B
-      ok ({ self1 with result := r1 }, lengths1, labels1)) = ok (s', L', B') at h1
-    obtain ⟨⟨r1, s1, L1, B1⟩, ha, h2⟩ := DnsNameRun.bind_ok_inv h1
-    have h2' : ok ({ s1 with result := r1 }, L1, B1) = ok (s', L', B') := h2
-    simp only [ok.injEq, Prod.mk.injEq] at h2'; rw [← h2'.1]
-    unfold dns_message.NameScan.advance_byte at ha
-    obtain ⟨atTag, -, ha1⟩ := DnsNameRun.bind_ok_inv ha
-    cases atTag with
-    | false =>
-      change (do
-        let (r2, self1, lengths1) ← dns_message.NameScan.octet { s with result := r0 } b L B
-        ok (r2, self1, lengths1, B)) = ok (r1, s1, L1, B1) at ha1
-      obtain ⟨⟨r2, s2, L2⟩, ho, h3⟩ := DnsNameRun.bind_ok_inv ha1
-      have h3' : ok (r2, s2, L2, B) = ok (r1, s1, L1, B1) := h3
-      simp only [ok.injEq, Prod.mk.injEq] at h3'
-      have hc := nameScan_octet_start _ _ _ _ _ _ _ ho
-      rw [← h3'.2.1]; exact hc
-    | true =>
-      simp only [↓reduceIte, lift, bind_ok] at ha1
-      split at ha1
-      · obtain ⟨⟨rr, sr, Br⟩, hrec, ha2⟩ := DnsNameRun.bind_ok_inv ha1
-        have hcr := nameScan_record_start _ _ _ _ _ _ hrec
-        obtain ⟨cf, -, hcf⟩ := DnsNameRun.bind_ok_inv ha2
-        cases cf with
-        | Break res =>
-          simp only at hcf
-          obtain ⟨r2, -, h3⟩ := DnsNameRun.bind_ok_inv hcf
-          have h3' : ok (r2, sr, L, Br) = ok (r1, s1, L1, B1) := h3
-          simp only [ok.injEq, Prod.mk.injEq] at h3'; rw [← h3'.2.1, hcr]
-        | Continue _ =>
-          simp only at hcf
-          obtain ⟨⟨r2, s2, L2⟩, ho, h3⟩ := DnsNameRun.bind_ok_inv hcf
-          have h3' : ok (r2, s2, L2, Br) = ok (r1, s1, L1, B1) := h3
-          simp only [ok.injEq, Prod.mk.injEq] at h3'
-          have hc := nameScan_octet_start _ _ _ _ _ _ _ ho
-          rw [← h3'.2.1, hc, hcr]
-      · obtain ⟨⟨r2, s2, L2⟩, ho, h3⟩ := DnsNameRun.bind_ok_inv ha1
-        have h3' : ok (r2, s2, L2, B) = ok (r1, s1, L1, B1) := h3
-        simp only [ok.injEq, Prod.mk.injEq] at h3'
-        have hc := nameScan_octet_start _ _ _ _ _ _ _ ho
-        rw [← h3'.2.1]; exact hc
+    s'.start = s.start :=
+  (DnsName.nameScan_byte_preserves s b o L B s' L' B' h).1
 
 theorem nameScan_fold_start : ∀ (l : List U8) (st0 st : DnsName.St),
     st0.2.2.2.val + l.length ≤ Usize.max →
@@ -662,5 +504,279 @@ theorem nameScan_fold_start : ∀ (l : List U8) (st0 st : DnsName.St),
     · rw [DnsName.step] at hstep; simp only [hr0, ok.injEq] at hstep; subst hstep
       exact ih _ st (by simp at hmax ⊢; omega) hrest
 
+theorem parser_eq :
+    dns_message.Message.parser = ok {
+      lengths := Array.repeat 16384#usize 0#u8,
+      offset := 0#usize,
+      stage := .Header,
+      counts := Array.repeat 4#usize 0#u16,
+      «section» := 0#usize,
+      «name» := { wire := fictionet_codec.parse.Span.EMPTY },
+      scan := ⟨.Ok false, 12#usize, 0#u8, 0#u8, none, 0#usize, .Allowed⟩,
+      labels := Array.repeat 128#usize (0#u16, 0#u8),
+      fixed := Array.repeat 12#usize 0#u8,
+      «have» := 0#usize,
+      record := { «name» := { wire := fictionet_codec.parse.Span.EMPTY },
+                  kind := 0#u16, «class» := 0#u16, ttl := 0#u32,
+                  data := fictionet_codec.parse.Span.EMPTY },
+      data := .Opaque,
+      opt_seen := false,
+      out := none } := by
+  simp only [dns_message.Message.parser, DnsName.nameScan_new_eq, bind_ok]
+
+theorem fixed_size_eq (m : RM) :
+    dns_message.ReadMessage.fixed_size m = match m.stage with
+      | .Header => ok 12#usize
+      | .Question => ok 4#usize
+      | _ => ok 10#usize := by
+  unfold dns_message.ReadMessage.fixed_size
+  cases m.stage <;> rfl
+
+theorem run_fixed_eq (m : RM) (bytes : Slice U8) :
+    dns_message.ReadMessage.run_fixed m bytes = (do
+      let need ← dns_message.ReadMessage.fixed_size m
+      if m.have != 0#usize then ok (0#usize, m)
+      else
+        let o ← core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice U8) bytes { «end» := need }
+        match o with
+        | none => ok (0#usize, m)
+        | some fixed =>
+          let o1 ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) fixed 0#usize
+          let o2 ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) fixed 1#usize
+          let a ← match o1, o2 with
+            | some high, some low =>
+              let a1 ← Array.update m.fixed 0#usize high
+              Array.update a1 1#usize low
+            | _, _ => ok m.fixed
+          let i := core.num.Usize.saturating_add m.offset need
+          let (result, self1) ← dns_message.ReadMessage.fixed_done { m with offset := i, fixed := a, «have» := need } fixed
+          let self2 ← dns_message.ReadMessage.settle self1 result
+          ok (need, self2)) := by
+  unfold dns_message.ReadMessage.run_fixed
+  congr 1; funext need
+  by_cases hh : m.have != 0#usize
+  · simp [hh]
+  · simp only [hh, ↓reduceIte, lift, bind_ok]
+    refine congrArg (Std.bind _) (funext fun o => ?_)
+    cases o with
+    | none => rfl
+    | some fixed =>
+      dsimp only
+      refine congrArg (Std.bind _) (funext fun o1 => ?_)
+      refine congrArg (Std.bind _) (funext fun o2 => ?_)
+      cases o1 <;> cases o2 <;> rfl
+
+theorem name_step_eq (m : RM) :
+    dns_message.ReadMessage.name_step m =
+      match m.scan.result with
+      | .Ok true =>
+        ok (.Ok (), { m with
+          stage := if m.section = 0#usize then .Question else .Record,
+          «name» := { wire := { start := m.scan.start, «end» := m.offset } } })
+      | .Ok false => ok (.Ok (), m)
+      | .Err err => ok (.Err err, m) := by
+  unfold dns_message.ReadMessage.name_step
+  cases h : m.scan.result with
+  | Ok b =>
+    cases b with
+    | false => simp [Library.result_branch_ok]
+    | true => by_cases hs : m.section = 0#usize <;> simp [Library.result_branch_ok, hs]
+  | Err e => simp [Library.result_branch_err, Library.result_residual_same]
+
+theorem run_name_eq (m : RM) (bytes : Slice U8) :
+    dns_message.ReadMessage.run_name m bytes = (do
+      let (taken, ns, a, a1) ← dns_message.NameScan.run m.scan bytes m.offset m.lengths m.labels
+      let i := core.num.Usize.saturating_add m.offset taken
+      let (result, self1) ← dns_message.ReadMessage.name_step
+        { m with lengths := a, offset := i, scan := ns, labels := a1 }
+      let self2 ← dns_message.ReadMessage.settle self1 result
+      ok (taken, self2)) := by
+  unfold dns_message.ReadMessage.run_name
+  simp only [lift, bind_ok]
+
+theorem next_eq (m : RM) :
+    dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next m =
+      ok (m.out, { m with out := none }) := by
+  unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
+  cases m.out <;> simp [core.option.Option.take]
+
+theorem end_eq (m : RM) :
+    dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end m =
+      if m.offset = 0#usize then ok (.Ok (), m)
+      else match m.stage with
+        | .Done => ok (.Ok (), m)
+        | _ => ok (.Err (.Shape .Cut), { m with stage := .Done }) := by
+  unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
+  by_cases ho : m.offset = 0#usize
+  · simp [ho]
+  · simp only [ho, ↓reduceIte]
+    rcases m with ⟨lengths, offset, stage, counts, sec, nm, scan, labels, fixed, hv, rec, data, opt, out⟩
+    cases stage <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+      core.convert.IntoFrom.into, dns_message.Error.Insts.CoreConvertFromFlaw.from]
+
+theorem fixed_done_question_eq (m : RM) (fixed : Slice U8) (hs : m.stage = .Question) :
+    dns_message.ReadMessage.fixed_done m fixed = (do
+      let o ← fictionet_pz.split 4#usize fixed
+      match o with
+      | none => ok (.Err (.Shape .Cut), m)
+      | some (a, _) =>
+        let k0 ← Array.index_usize a 0#usize
+        let k1 ← Array.index_usize a 1#usize
+        let c0 ← Array.index_usize a 2#usize
+        let c1 ← Array.index_usize a 3#usize
+        let i := core.num.U16.from_be_bytes (Array.make 2#usize [k0, k1])
+        let i1 := core.num.U16.from_be_bytes (Array.make 2#usize [c0, c1])
+        dns_message.ReadMessage.complete m (.Question { «name» := m.name, kind := i, «class» := i1 })) := by
+  rcases m with ⟨lengths, offset, stage, counts, sec, nm, scan, labels, fx, hv, rec, data, opt, out⟩
+  simp only at hs; subst hs
+  unfold dns_message.ReadMessage.fixed_done
+  simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, lift]
+  refine congrArg (Std.bind _) (funext fun o => ?_)
+  cases o with
+  | none => simp [core.convert.IntoFrom.into, dns_message.Error.Insts.CoreConvertFromFlaw.from]
+  | some p =>
+    rcases p with ⟨a, rest⟩
+    simp only [uncurry_apply_pair]
+
+theorem fixed_done_record_eq (m : RM) (fixed : Slice U8) (hs : m.stage = .Record) :
+    dns_message.ReadMessage.fixed_done m fixed = (do
+      let o ← fictionet_pz.split 10#usize fixed
+      match o with
+      | none => ok (.Err (.Shape .Cut), m)
+      | some (a, _) =>
+        let k0 ← Array.index_usize a 0#usize
+        let k1 ← Array.index_usize a 1#usize
+        let c0 ← Array.index_usize a 2#usize
+        let c1 ← Array.index_usize a 3#usize
+        let t0 ← Array.index_usize a 4#usize
+        let t1 ← Array.index_usize a 5#usize
+        let t2 ← Array.index_usize a 6#usize
+        let t3 ← Array.index_usize a 7#usize
+        let l0 ← Array.index_usize a 8#usize
+        let l1 ← Array.index_usize a 9#usize
+        let kind := core.num.U16.from_be_bytes (Array.make 2#usize [k0, k1])
+        let cls := core.num.U16.from_be_bytes (Array.make 2#usize [c0, c1])
+        let length := core.num.U16.from_be_bytes (Array.make 2#usize [l0, l1])
+        let ttl := core.num.U32.from_be_bytes (Array.make 4#usize [t0, t1, t2, t3])
+        let r ← core.option.Option.ok_or (Usize.checked_add m.offset (core.convert.num.FromUsizeU16.from length)) dns_message.Error.Length
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | .Continue val =>
+          let record1 : dns_message.Record :=
+            { «name» := m.name, kind, «class» := cls, ttl, data := { start := m.offset, «end» := val } }
+          if kind = 41#u16 then
+            if m.section != 3#usize then ok (.Err (.Opt .OutsideAdditional), { m with record := record1 })
+            else
+              let i2 ← fictionet_codec.parse.Span.len m.name.wire
+              if i2 != 1#usize then ok (.Err (.Opt .NameNotRoot), { m with record := record1 })
+              else if m.opt_seen then ok (.Err (.Opt .Multiple), { m with record := record1 })
+              else
+                let r1 ← dns_message.DataRule.new kind cls (core.convert.num.FromUsizeU16.from length) m.offset
+                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+                match cf1 with
+                | .Continue val1 =>
+                  if length = 0#u16 then
+                    let (r2, self1) ← dns_message.ReadMessage.record_done
+                      { m with stage := .Data, record := record1, data := val1, opt_seen := true }
+                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+                    match cf2 with
+                    | .Continue _ => ok (.Ok (), self1)
+                    | .Break residual =>
+                      let r3 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        Unit (core.convert.FromSame dns_message.Error) residual
+                      ok (r3, self1)
+                  else ok (.Ok (), { m with stage := .Data, record := record1, data := val1, opt_seen := true })
+                | .Break residual =>
+                  let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame dns_message.Error) residual
+                  ok (r2, { m with record := record1, opt_seen := true })
+          else
+            let r1 ← dns_message.DataRule.new kind cls (core.convert.num.FromUsizeU16.from length) m.offset
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf1 with
+            | .Continue val1 =>
+              if length = 0#u16 then
+                let (r2, self1) ← dns_message.ReadMessage.record_done
+                  { m with stage := .Data, record := record1, data := val1 }
+                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+                match cf2 with
+                | .Continue _ => ok (.Ok (), self1)
+                | .Break residual =>
+                  let r3 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame dns_message.Error) residual
+                  ok (r3, self1)
+              else ok (.Ok (), { m with stage := .Data, record := record1, data := val1 })
+            | .Break residual =>
+              let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame dns_message.Error) residual
+              ok (r2, { m with record := record1 })
+        | .Break residual =>
+          let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame dns_message.Error) residual
+          ok (r1, m)) := by
+  rcases m with ⟨lengths, offset, stage, counts, sec, nm, scan, labels, fx, hv, rec0, data, opt, out⟩
+  simp only at hs; subst hs
+  unfold dns_message.ReadMessage.fixed_done
+  simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, lift]
+  refine congrArg (Std.bind _) (funext fun o => ?_)
+  cases o with
+  | none => simp [core.convert.IntoFrom.into, dns_message.Error.Insts.CoreConvertFromFlaw.from]
+  | some p =>
+    rcases p with ⟨a, rest⟩
+    simp only [uncurry_apply_pair]
+    refine congrArg (Std.bind _) (funext fun k0 => ?_)
+    refine congrArg (Std.bind _) (funext fun k1 => ?_)
+    refine congrArg (Std.bind _) (funext fun c0 => ?_)
+    refine congrArg (Std.bind _) (funext fun c1 => ?_)
+    refine congrArg (Std.bind _) (funext fun t0 => ?_)
+    refine congrArg (Std.bind _) (funext fun t1 => ?_)
+    refine congrArg (Std.bind _) (funext fun t2 => ?_)
+    refine congrArg (Std.bind _) (funext fun t3 => ?_)
+    refine congrArg (Std.bind _) (funext fun l0 => ?_)
+    refine congrArg (Std.bind _) (funext fun l1 => ?_)
+    refine congrArg (Std.bind _) (funext fun r => ?_)
+    refine congrArg (Std.bind _) (funext fun cf => ?_)
+    cases cf with
+    | Break residual => rfl
+    | Continue val =>
+      by_cases h41 : core.num.U16.from_be_bytes (Array.make 2#usize [k0, k1]) = 41#u16
+      · simp only [h41, ↓reduceIte]
+        by_cases hsec : sec != 3#usize
+        · simp only [hsec, ↓reduceIte]
+        · simp only [hsec, ↓reduceIte]
+          refine congrArg (Std.bind _) (funext fun i2 => ?_)
+          by_cases hi2 : i2 != 1#usize
+          · simp only [hi2, ↓reduceIte]
+          · simp only [hi2, ↓reduceIte]
+            cases opt
+            · simp only [Bool.false_eq_true, ↓reduceIte]
+              refine congrArg (Std.bind _) (funext fun r1 => ?_)
+              refine congrArg (Std.bind _) (funext fun cf1 => ?_)
+              cases cf1 with
+              | Break residual => rfl
+              | Continue val1 =>
+                by_cases hl0 : core.num.U16.from_be_bytes (Array.make 2#usize [l0, l1]) = 0#u16
+                · simp only [hl0, ↓reduceIte]
+                  refine congrArg (Std.bind _) (funext fun p2 => ?_)
+                  rcases p2 with ⟨r2, self1⟩
+                  simp only [uncurry_apply_pair]
+                  refine congrArg (Std.bind _) (funext fun cf2 => ?_)
+                  cases cf2 <;> rfl
+                · simp only [hl0, ↓reduceIte]
+            · simp only [↓reduceIte]
+      · simp only [h41, ↓reduceIte]
+        refine congrArg (Std.bind _) (funext fun r1 => ?_)
+        refine congrArg (Std.bind _) (funext fun cf1 => ?_)
+        cases cf1 with
+        | Break residual => rfl
+        | Continue val1 =>
+          by_cases hl0 : core.num.U16.from_be_bytes (Array.make 2#usize [l0, l1]) = 0#u16
+          · simp only [hl0, ↓reduceIte]
+            refine congrArg (Std.bind _) (funext fun p2 => ?_)
+            rcases p2 with ⟨r2, self1⟩
+            simp only [uncurry_apply_pair]
+            refine congrArg (Std.bind _) (funext fun cf2 => ?_)
+            cases cf2 <;> rfl
+          · simp only [hl0, ↓reduceIte]
 
 end DnsMessage

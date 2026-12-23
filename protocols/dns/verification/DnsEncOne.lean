@@ -1,5 +1,7 @@
 import DnsEncBackCursor
+import DnsEncBackEmit
 import DnsEncEmitEntries
+import DnsEncCheck
 
 /-! # A one-record message the encoder accepts and writes back over its RDATA
 
@@ -17,195 +19,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_dns
 
 namespace DnsEncBack
 
-open DnsEncWalk DnsEncEmit
-
-/-! ## `Message::emitter` -/
-
-theorem err_path (e : dns_message.Error) (X : dns_message.Scratch) (wm : dns_message.WriteMessage)
-    (sc' : dns_message.Scratch)
-    (h : (do
-      let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.WriteMessage (core.convert.FromSame dns_message.Error) (core.result.Result.Err e)
-      ok (r1, X)) = ok (core.result.Result.Ok wm, sc')) : False := by
-  obtain ⟨r1, hr1, h⟩ := DnsNameRun.bind_ok_inv h
-  obtain ⟨e', rfl⟩ := residual_err _ _ hr1
-  simp at h
-
-/-- One check of the emitter: its value, or an error path. -/
-macro "chk1 " h:ident : tactic => `(tactic| (
-  obtain ⟨r, -, $h:ident⟩ := DnsNameRun.bind_ok_inv $h:ident
-  obtain ⟨cf, hcf, $h:ident⟩ := DnsNameRun.bind_ok_inv $h:ident
-  cases r
-  case Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    exact (err_path _ _ _ _ $h:ident).elim
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-  subst hcf))
-
-macro "chk2 " h:ident : tactic => `(tactic| (
-  obtain ⟨⟨r, _⟩, -, $h:ident⟩ := DnsNameRun.bind_ok_inv $h:ident
-  obtain ⟨cf, hcf, $h:ident⟩ := DnsNameRun.bind_ok_inv $h:ident
-  cases r
-  case Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    exact (err_path _ _ _ _ $h:ident).elim
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-  subst hcf))
-
-macro "chk3 " h:ident : tactic => `(tactic| (
-  obtain ⟨⟨r, _, _⟩, -, $h:ident⟩ := DnsNameRun.bind_ok_inv $h:ident
-  obtain ⟨cf, hcf, $h:ident⟩ := DnsNameRun.bind_ok_inv $h:ident
-  cases r
-  case Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    exact (err_path _ _ _ _ $h:ident).elim
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-  subst hcf))
-
-/-- What `Message::emitter` accepting a message returns: a writer over the
-same fields, at the start of a fresh `Pieces` over the header. -/
-theorem emitter_inv (msg : dns_message.Message) (bytes : Slice U8) (sc : dns_message.Scratch)
-    (wm : dns_message.WriteMessage) (sc' : dns_message.Scratch)
-    (h : dns_message.Message.emitter msg bytes sc = ok (.Ok wm, sc')) :
-    ∃ hd P0, dns_message.Pieces.new hd = ok P0 ∧
-      wm = { questions := msg.questions, answers := msg.answers, authorities := msg.authorities,
-             additionals := msg.additionals, bytes, chains := sc'.chains, pieces := P0,
-             current := none, «at» := 0#usize } := by
-  unfold dns_message.Message.emitter at h
-  obtain ⟨i, -, h⟩ := DnsNameRun.bind_ok_inv h
-  split at h
-  · simp at h
-  chk1 h
-  chk1 h
-  chk1 h
-  chk1 h
-  obtain ⟨hd, -, h⟩ := DnsNameRun.bind_ok_inv h
-  chk1 h
-  obtain ⟨_, -, h⟩ := DnsNameRun.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := DnsNameRun.bind_ok_inv h
-  chk2 h
-  chk3 h
-  chk3 h
-  chk3 h
-  chk1 h
-  obtain ⟨P0, hP0, h⟩ := DnsNameRun.bind_ok_inv h
-  simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  exact ⟨hd, P0, hP0, rfl⟩
-
-/-! ## `Pieces::next` and `WriteMessage::emit` one piece at a time -/
-
-section Writer
-
-variable (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record) (bytes : Slice U8)
-  (ch : dns_message.Chains)
-
-theorem next_skip (P P1 : dns_message.Pieces) (hh : P.header = none) (hs : P.section.val < 4)
-    (h : dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok none, P1)) :
-    dns_message.Pieces.next P qs an ns ar bytes ch = dns_message.Pieces.next P1 qs an ns ar bytes ch := by
-  have hh1 : P1.header = none := (advance_hdr P qs an ns ar bytes ch _ P1 h).trans hh
-  have hP : ∀ Q : dns_message.Pieces, Q.header = none → ({ Q with header := none } : dns_message.Pieces) = Q := by
-    intro Q hq; cases Q; simp_all
-  unfold dns_message.Pieces.next
-  rw [hh, hh1, Library.option_take]
-  simp only [Aeneas.Std.uncurry_apply_pair]
-  rw [hP P hh, hP P1 hh1, nl_skip P P1 qs an ns ar bytes ch hs h]
-
-theorem next_give (P P1 : dns_message.Pieces) (x : dns_message.Piece) (hh : P.header = none)
-    (hs : P.section.val < 4)
-    (h : dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok (some x), P1)) :
-    dns_message.Pieces.next P qs an ns ar bytes ch = ok (.Ok (some x), P1) :=
-  next_of_loop qs an ns ar bytes ch P P1 (some x) hh (nl_give P P1 qs an ns ar bytes ch x hs h)
-
-theorem next_err (P P1 : dns_message.Pieces) (e : dns_message.Error) (hh : P.header = none)
-    (hs : P.section.val < 4)
-    (h : dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Err e, P1)) :
-    dns_message.Pieces.next P qs an ns ar bytes ch = ok (.Err e, P1) := by
-  have hl : dns_message.Pieces.next_loop P qs an ns ar bytes ch none none = ok (P1, none, some e) := by
-    rw [dns_message.Pieces.next_loop]
-    have hlt : P.section < 4#usize := by
-      rw [UScalar.lt_equiv]; simp only [show (4#usize).val = 4 from rfl]; omega
-    simp [hlt, h, core.option.Option.is_none]
-    rw [dns_message.Pieces.next_loop]
-    simp [core.option.Option.is_none]
-  have hP : ({ P with header := none } : dns_message.Pieces) = P := by cases P; simp_all
-  unfold dns_message.Pieces.next
-  rw [hh, Library.option_take]
-  simp only [Aeneas.Std.uncurry_apply_pair]
-  rw [hP, hl]
-  simp
-
-/-- The writer's loop where the next piece ends the run (an error, or none
-left): it reports what it had written. -/
-theorem emit_stop (P P1 : dns_message.Pieces) (i written : Usize) (out : Slice U8)
-    (r : core.result.Result (Option dns_message.Piece) dns_message.Error)
-    (hr : r = .Ok none ∨ ∃ e, r = .Err e)
-    (hn : dns_message.Pieces.next P qs an ns ar bytes ch = ok (r, P1)) (R : _)
-    (h : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
-      P i out written = ok R) : R.1 = written ∧ R.2.2.2.2.2 = out := by
-  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take] at h
-  simp only [Aeneas.Std.uncurry_apply_pair] at h
-  obtain ⟨⟨rr, p1⟩, hnx, h⟩ := DnsNameRun.bind_ok_inv h
-  rw [hn, ok.injEq, Prod.mk.injEq] at hnx
-  obtain ⟨rfl, rfl⟩ := hnx
-  rcases hr with rfl | ⟨e, rfl⟩
-  · have h' : (ok (written, true, P1, (none : Option dns_message.Piece), 0#usize, out) : Result _) =
-      ok R := h
-    rw [ok.injEq] at h'; subst h'; exact ⟨rfl, rfl⟩
-  · have h' : (ok (written, true, P1, (none : Option dns_message.Piece), 0#usize, out) : Result _) =
-      ok R := h
-    rw [ok.injEq] at h'; subst h'; exact ⟨rfl, rfl⟩
-
-/-- **One piece of the writer's loop**, when the loop goes on past it: the
-piece was copied whole at `written`, and the loop goes on from there. -/
-theorem emit_step_full (P P1 : dns_message.Pieces) (x : dns_message.Piece) (i written : Usize)
-    (out : Slice U8) (hn : dns_message.Pieces.next P qs an ns ar bytes ch = ok (.Ok (some x), P1))
-    (R : _) (h : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar
-      bytes ch P i out written = ok R)
-    (hd : R.2.1 = true) (hlt : written.val < R.1.val) (hw : written.val ≤ out.length) :
-    ∃ (tk : Usize) (out1 : Slice U8),
-      PieceOk bytes x ∧ tk.val = (pieceOcts bytes x).length ∧ written.val + tk.val ≤ out.length ∧
-      spec out1 = (spec out).take written.val ++ pieceOcts bytes x ++
-        (spec out).drop (written.val + tk.val) ∧ out1.length = out.length ∧
-      (core.num.Usize.saturating_add written tk).val = written.val + tk.val ∧
-      dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch P1
-        (core.num.Usize.saturating_add 0#usize tk) out1
-        (core.num.Usize.saturating_add written tk) = ok R := by
-  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take] at h
-  simp only [Aeneas.Std.uncurry_apply_pair] at h
-  obtain ⟨⟨rr, p1⟩, hnx, h⟩ := DnsNameRun.bind_ok_inv h
-  rw [hn, ok.injEq, Prod.mk.injEq] at hnx
-  obtain ⟨rfl, rfl⟩ := hnx
-  obtain ⟨⟨o3, out1⟩, hc, h⟩ := DnsNameRun.bind_ok_inv h
-  have hcg := copy_gen _ bytes _ out written o3 out1 hc
-  cases o3 with
-  | none =>
-    have h' : (ok (written, true, P1, (none : Option dns_message.Piece), 0#usize, out1) : Result _) =
-      ok R := h
-    rw [ok.injEq] at h'; subst h'; simp at hlt
-  | some p2 =>
-    obtain ⟨tk, cp⟩ := p2
-    simp only [Aeneas.Std.uncurry_apply_pair] at h
-    obtain ⟨i1, hi1, h⟩ := DnsNameRun.bind_ok_inv h
-    obtain ⟨w1, hw1, h⟩ := DnsNameRun.bind_ok_inv h
-    simp only [lift, ok.injEq] at hi1 hw1
-    subst hi1 hw1
-    cases cp with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
-      subst h; simp at hd
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨hok, htk, hroom, hsp⟩ := copy_full x bytes out written tk out1 hw hc
-      refine ⟨tk, out1, hok, htk, hroom, hsp, hcg.1, ?_, h⟩
-      have h1 : written.val + tk.val ≤ out.val.length := hroom
-      have h2 : out.val.length ≤ Usize.max := by scalar_tac
-      rw [sat_val]; omega
-
-end Writer
+open DnsEncWalk DnsEncEmit DnsEncName
 
 /-! ## Name fields in the writer -/
 
@@ -214,95 +28,10 @@ theorem litRun_ge {bytes : Slice U8} {E p q : Nat} (h : LitRun bytes E p q) : p 
   | nil => exact le_refl _
   | cons p q hp h0 h64 hfit h ih => omega
 
-theorem next_none_done (c : dns_message.Cursor) (bytes : Slice U8) (ch : dns_message.Chains)
-    (c1 : dns_message.Cursor) (h : dns_message.Cursor.next c bytes ch = ok (.Ok none, c1)) :
-    c.done = true := by
-  by_contra hd
-  have hd' : c.done = false := by simpa using hd
-  rcases next_cases c bytes ch _ c1 hd' h with hl | ⟨-, -, ⟨c0, -, hl⟩ | ⟨err, he⟩⟩
-  · exact literal_not_none c bytes c1 hl
-  · exact literal_not_none c0 bytes c1 hl
-  · cases he
-
-/-- What `Pieces::name` leaves: the same pieces, the cursor moved, and the
-part changed only when the cursor was past the root. -/
-theorem name_shape (P : dns_message.Pieces) (bytes : Slice U8) (ch : dns_message.Chains)
-    (th : dns_message.Part) (r : core.result.Result (Option dns_message.Piece) dns_message.Error)
-    (P' : dns_message.Pieces) (h : dns_message.Pieces.name P bytes ch th = ok (r, P')) :
-    (r ≠ .Ok none → P' = { P with cursor := P'.cursor }) ∧
-    (r = .Ok none → P.cursor.done = true) := by
-  unfold dns_message.Pieces.name at h
-  obtain ⟨⟨rr, c⟩, hn, h⟩ := DnsNameRun.bind_ok_inv h
-  obtain ⟨cf, hcf, h⟩ := DnsNameRun.bind_ok_inv h
-  cases rr with
-  | Err err =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    obtain ⟨r1, hr1, h⟩ := DnsNameRun.bind_ok_inv h
-    obtain ⟨e, rfl⟩ := residual_err _ _ hr1
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨fun _ => rfl, fun h => by cases h⟩
-  | Ok val =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    cases val with
-    | none =>
-      have h' : (ok (core.result.Result.Ok none, { P with part := th, cursor := c }) : Result _) =
-        ok (r, P') := h
-      simp only [ok.injEq, Prod.mk.injEq] at h'
-      obtain ⟨rfl, rfl⟩ := h'
-      exact ⟨fun hh => absurd rfl hh, fun _ => next_none_done _ bytes ch c hn⟩
-    | some first =>
-      obtain ⟨⟨r1, c1⟩, hl, h⟩ := DnsNameRun.bind_ok_inv h
-      simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      refine ⟨fun _ => rfl, fun hr => ?_⟩
-      subst hr
-      exact absurd rfl (name_loop_end bytes ch first.start c first.end _ hl).1
-
 section Writer2
 
 variable (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record) (bytes : Slice U8)
   (ch : dns_message.Chains)
-
-theorem advance_names (P : dns_message.Pieces) (hp : P.part = .Names)
-    (r : core.result.Result (Option dns_message.Piece) dns_message.Error) (P1 : dns_message.Pieces)
-    (h : dns_message.Pieces.name P bytes ch .Names = ok (r, P1)) :
-    (∀ x, r = .Ok (some x) →
-      dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok (some x), P1)) ∧
-    (∀ e, r = .Err e → ∃ e', dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Err e', P1)) := by
-  refine ⟨fun x hx => ?_, fun e he => ?_⟩
-  · subst hx
-    unfold dns_message.Pieces.advance
-    simp only [hp]
-    rw [h]
-    simp [core.result.Result.Insts.CoreOpsTry.branch, core.option.Option.is_none]
-  · subst he
-    unfold dns_message.Pieces.advance
-    simp only [hp]
-    rw [h]
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-
-theorem name_ok_of_next (P : dns_message.Pieces) (hp : P.part = .Names) (hh : P.header = none)
-    (hs : P.section.val < 4) (v : _)
-    (h : dns_message.Pieces.next P qs an ns ar bytes ch = ok v) :
-    ∃ r P1, dns_message.Pieces.name P bytes ch .Names = ok (r, P1) := by
-  have hP : ({ P with header := none } : dns_message.Pieces) = P := by cases P; simp_all
-  unfold dns_message.Pieces.next at h
-  rw [hh, Library.option_take] at h
-  simp only [Aeneas.Std.uncurry_apply_pair, hP] at h
-  obtain ⟨t, ht, -⟩ := DnsNameRun.bind_ok_inv h
-  rw [dns_message.Pieces.next_loop] at ht
-  have hlt : P.section < 4#usize := by
-    rw [UScalar.lt_equiv]; simp only [show (4#usize).val = 4 from rfl]; omega
-  simp only [core.option.Option.is_none, Option.isNone_none, hlt, ↓reduceIte] at ht
-  obtain ⟨a, ha, -⟩ := DnsNameRun.bind_ok_inv ht
-  unfold dns_message.Pieces.advance at ha
-  simp only [hp] at ha
-  obtain ⟨⟨r, P1⟩, hn, -⟩ := DnsNameRun.bind_ok_inv ha
-  exact ⟨r, P1, hn⟩
 
 /-- The writer's loop at the start of the piece after a name's: where the
 name's piece came from. -/
@@ -315,20 +44,14 @@ theorem emit_names_next (P : dns_message.Pieces) (hp : P.part = .Names) (hh : P.
       ((∃ e, r = .Err e) → R.1 = w) ∧
       (∀ x, r = .Ok (some x) →
         dns_message.Pieces.next P qs an ns ar bytes ch = ok (.Ok (some x), P1)) := by
-  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take] at h
-  simp only [Aeneas.Std.uncurry_apply_pair] at h
-  obtain ⟨⟨rr, p1⟩, hnx, h'⟩ := DnsNameRun.bind_ok_inv h
-  obtain ⟨r, P1, hn⟩ := name_ok_of_next qs an ns ar bytes ch P hp hh hs _ hnx
+  obtain ⟨v, hnx⟩ := emit_next_ok qs an ns ar bytes ch P i w out R h
+  obtain ⟨r, P1, hn⟩ := name_ok_of_next qs an ns ar bytes ch P hp hh hs v hnx
   obtain ⟨hsome, herr⟩ := advance_names qs an ns ar bytes ch P hp r P1 hn
   refine ⟨r, P1, hn, (name_shape P bytes ch .Names r P1 hn).2, fun ⟨e, he⟩ => ?_,
     fun x hx => next_give qs an ns ar bytes ch P P1 x hh hs (hsome x hx)⟩
   obtain ⟨e', hadv⟩ := herr e he
-  have := next_err qs an ns ar bytes ch P P1 e' hh hs hadv
-  have hR := emit_stop qs an ns ar bytes ch P P1 i w out _ (Or.inr ⟨e', rfl⟩) this R (by
-    rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take]
-    simp only [Aeneas.Std.uncurry_apply_pair]
-    exact h)
-  exact hR.1
+  have hne := next_err qs an ns ar bytes ch P P1 e' hh hs hadv
+  exact (emit_stop qs an ns ar bytes ch P P1 i w out _ (Or.inr ⟨e', rfl⟩) hne R h).1
 
 theorem spec_getD (out : Slice U8) (j : Nat) (h : j < out.val.length) :
     (spec out).getD j 0 = UInt8.ofBitVec (out.val[j]'h).bv := by
@@ -473,43 +196,6 @@ section Writer4
 variable (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record) (bytes : Slice U8)
   (ch : dns_message.Chains)
 
-/-- A move of `Pieces::advance` giving no piece does not change the writer's loop. -/
-theorem emit_skip (P P1 : dns_message.Pieces) (hh : P.header = none) (hs : P.section.val < 4)
-    (h : dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok none, P1)) (i w : Usize)
-    (out : Slice U8) :
-    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
-      P i out w =
-    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
-      P1 i out w := by
-  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop,
-    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take]
-  simp only [Aeneas.Std.uncurry_apply_pair]
-  rw [next_skip qs an ns ar bytes ch P P1 hh hs h]
-
-theorem advance_ok_of_next (P : dns_message.Pieces) (hh : P.header = none) (hs : P.section.val < 4)
-    (v : _) (h : dns_message.Pieces.next P qs an ns ar bytes ch = ok v) :
-    ∃ r P1, dns_message.Pieces.advance P qs an ns ar bytes ch = ok (r, P1) := by
-  have hP : ({ P with header := none } : dns_message.Pieces) = P := by cases P; simp_all
-  unfold dns_message.Pieces.next at h
-  rw [hh, Library.option_take] at h
-  simp only [Aeneas.Std.uncurry_apply_pair, hP] at h
-  obtain ⟨t, ht, -⟩ := DnsNameRun.bind_ok_inv h
-  rw [dns_message.Pieces.next_loop] at ht
-  have hlt : P.section < 4#usize := by
-    rw [UScalar.lt_equiv]; simp only [show (4#usize).val = 4 from rfl]; omega
-  simp only [core.option.Option.is_none, Option.isNone_none, hlt, ↓reduceIte] at ht
-  obtain ⟨⟨r, P1⟩, ha, -⟩ := DnsNameRun.bind_ok_inv ht
-  exact ⟨r, P1, ha⟩
-
-theorem emit_next_ok (P : dns_message.Pieces) (i w : Usize) (out : Slice U8) (R : _)
-    (h : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
-      P i out w = ok R) :
-    ∃ v, dns_message.Pieces.next P qs an ns ar bytes ch = ok v := by
-  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take] at h
-  simp only [Aeneas.Std.uncurry_apply_pair] at h
-  obtain ⟨v, hv, -⟩ := DnsNameRun.bind_ok_inv h
-  exact ⟨v, hv⟩
-
 /-- A name field written in full, in the writer: its piece, then the move
 past it, to the next name field or the tail. -/
 theorem name_field_next (P : dns_message.Pieces) (p e : Usize) (hp : P.part = .Names)
@@ -556,55 +242,6 @@ theorem name_field_next (P : dns_message.Pieces) (p e : Usize) (hp : P.part = .N
       fun h => absurd h h1, fun _ => ⟨hpart2, ev, hev, ?_, hnm2⟩, hcont⟩
     rw [hcur2]
     simp only [hend, hrec]
-
-/-- `Pieces::advance` at a record's fixed fields: the walk passed and its
-size fits RDLENGTH, and the piece is the fixed fields; or an error. -/
-theorem fixed_inv (P : dns_message.Pieces) (hp : P.part = .Fixed) (hsec : P.section ≠ 0#usize)
-    (r : core.result.Result (Option dns_message.Piece) dns_message.Error) (P1 : dns_message.Pieces)
-    (h : dns_message.Pieces.advance P qs an ns ar bytes ch = ok (r, P1)) :
-    (∃ e, r = .Err e) ∨ ∃ w : dns_message.Walk,
-      dns_message.rdata_walk P.record bytes ch = ok (.Ok w) ∧ w.size.val < 2 ^ 16 ∧
-      r = .Ok (some (.Record P.record.kind P.record.class P.record.ttl ⟨BitVec.ofNat _ w.size.val⟩)) ∧
-      P1 = recPrefix P w := by
-  unfold dns_message.Pieces.advance at h
-  simp only [hp] at h
-  unfold dns_message.Pieces.fixed_piece at h
-  simp only [hsec, ↓reduceIte] at h
-  obtain ⟨rw, hrw, h⟩ := DnsNameRun.bind_ok_inv h
-  obtain ⟨cf, hcf, h⟩ := DnsNameRun.bind_ok_inv h
-  cases rw with
-  | Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    obtain ⟨r1, hr1, h⟩ := DnsNameRun.bind_ok_inv h
-    obtain ⟨e', rfl⟩ := residual_err _ _ hr1
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    exact Or.inl ⟨e', h.1.symm⟩
-  | Ok w =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    obtain ⟨i, hi, h⟩ := DnsNameRun.bind_ok_inv h
-    simp only [lift, ok.injEq] at hi
-    subst hi
-    have hiv : (core.convert.num.FromUsizeU16.from core.num.U16.MAX).val = 65535 := by
-      rw [core.convert.num.FromUsizeU16.from_val_eq]; rfl
-    split at h
-    · simp only [ok.injEq, Prod.mk.injEq] at h
-      exact Or.inl ⟨_, h.1.symm⟩
-    · rename_i hgt
-      have hsz : w.size.val < 2 ^ 16 := by
-        rw [gt_iff_lt, UScalar.lt_equiv, hiv] at hgt; omega
-      obtain ⟨i1, hi1, h⟩ := DnsNameRun.bind_ok_inv h
-      simp only [lift, ok.injEq] at hi1
-      subst hi1
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      have hc : UScalar.cast .U16 w.size = ⟨BitVec.ofNat _ w.size.val⟩ :=
-        UScalar.eq_of_val_eq (by
-          rw [UScalar.cast_val_eq]
-          show w.size.val % 2 ^ 16 = (BitVec.ofNat 16 w.size.val).toNat
-          rw [BitVec.toNat_ofNat])
-      refine Or.inr ⟨w, hrw, hsz, ?_, h.2.symm⟩
-      rw [← h.1, hc]
 
 end Writer4
 
@@ -686,34 +323,25 @@ theorem one_record_rdata (msg : dns_message.Message) (rec : dns_message.Record) 
           rec.data.start.val rec.data.end.val = .ok (rd, t) ∧
         Dns.slice (spec bytes) rec.data.start.val (rec.data.end.val - rec.data.start.val) =
           Dns.flatRData rd ∧ rec.data.end.val - rec.data.start.val < 2 ^ 16 := by
-  obtain ⟨hd, P0, hP0, rfl⟩ := emitter_inv msg bytes sc wm sc' hem
-  simp [dns_message.Pieces.new, dns_message.Cursor.new] at hP0
-  have hh0 : P0.header = some hd := by rw [← hP0]
-  have hs0 : P0.section = 0#usize := by rw [← hP0]
-  have hi0 : P0.index = 0#usize := by rw [← hP0]
-  have hp0 : P0.part = .Start := by rw [← hP0]
+  obtain ⟨hd, P0, hP0, rfl⟩ := DnsEncAccept.emitter_inv msg bytes sc wm sc' hem
+  obtain ⟨hs0, hi0, hp0, hh0⟩ := pieces_new_fields hd P0 hP0
   clear hP0
   have hbl : bytes.length = bytes.val.length := rfl
   have hspo := DnsEncFlat.decodeName_nil (spec bytes) _ _ hown (by rw [spec_length]; exact hoe)
-  unfold dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit at hemit
-  obtain ⟨R, hR, hemit⟩ := DnsNameRun.bind_ok_inv hemit
-  obtain ⟨Rn, Rd, RP, Rc, Ri, Rout⟩ := R
-  simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hemit
-  obtain ⟨⟨hRn, hRd⟩, -, hRo⟩ := hemit
-  subst hRn hRd hRo
+  obtain ⟨RP, Rc, Ri, hR⟩ := emit_inv _ wm' out out' n true hemit
   set qs := msg.questions
   set an := msg.answers
   set au := msg.authorities
   set ad := msg.additionals
   set ch := sc'.chains
-  set R := (Rn, true, RP, Rc, Ri, Rout)
+  set R := (n, true, RP, Rc, Ri, out')
   have hR0 : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an au ad bytes ch
       P0 0#usize out 0#usize = ok R := hR
   clear hR
   -- the header
   obtain ⟨tk0, out0, -, htk0, hroom0, -, hol0, hsat0, h1⟩ :=
     emit_step_full qs an au ad bytes ch P0 _ _ 0#usize 0#usize out
-      (next_header qs an au ad bytes ch P0 hd hh0) R hR0 rfl (by show 0 < Rn.val; omega) (by simp)
+      (next_header qs an au ad bytes ch P0 hd hh0) R hR0 rfl (by show 0 < n.val; omega) (by simp)
   rw [pieceOcts_len_header] at htk0
   have hz0 : (0#usize).val = 0 := rfl
   rw [hz0, htk0] at hsat0
@@ -739,7 +367,7 @@ theorem one_record_rdata (msg : dns_message.Message) (rec : dns_message.Record) 
   obtain ⟨tk1, out1, -, htk1, hroom1, -, hol1, hsat1, h2⟩ :=
     emit_step_full qs an au ad bytes ch (ownerSt S2 rec) _ _ _ _ out0
       (next_give qs an au ad bytes ch (ownerSt S2 rec) _ _ rfl hs2 ha3) R h1 rfl
-      (by rw [hsat0]; show _ < Rn.val; omega) (by rw [hsat0, hol0]; rw [hz0] at hroom0; omega)
+      (by rw [hsat0]; show _ < n.val; omega) (by rw [hsat0, hol0]; rw [hz0] at hroom0; omega)
   have htk1v : tk1.val = rec.name.wire.end.val - rec.name.wire.start.val := by
     rw [htk1]; simp only [pieceOcts]
     rw [slice_length _ (by rw [spec_length, hev]; omega), hev]
@@ -756,12 +384,12 @@ theorem one_record_rdata (msg : dns_message.Message) (rec : dns_message.Record) 
   · have := (emit_stop qs an au ad bytes ch S5 P6 _ _ out1 _ (Or.inr ⟨e5, rfl⟩)
       (next_err qs an au ad bytes ch S5 P6 e5 rfl hs2 ha5) R h2).1
     have := congrArg UScalar.val this
-    change Rn.val = _ at this
+    change n.val = _ at this
     rw [hsat1] at this; omega
   obtain ⟨tk2, out2, -, htk2, hroom2, -, hol2, hsat2, h3⟩ :=
     emit_step_full qs an au ad bytes ch S5 _ _ _ _ out1
       (next_give qs an au ad bytes ch S5 _ _ rfl hs2 ha5) R h2 rfl
-      (by rw [hsat1]; show _ < Rn.val; omega) (by rw [hsat1, hol1]; rw [hsat0, htk1v] at hroom1; omega)
+      (by rw [hsat1]; show _ < n.val; omega) (by rw [hsat1, hol1]; rw [hsat0, htk1v] at hroom1; omega)
   rw [pieceOcts_len_record] at htk2
   rw [hsat1, htk2] at hsat2
   obtain ⟨hse, hel, r0, hnew, p, q, k, tot, r1, r2, r3, hk2, hsp, hqe, hcl1, hpe, hS, hk2', hcl2,
@@ -795,7 +423,7 @@ theorem one_record_rdata (msg : dns_message.Message) (rec : dns_message.Record) 
         obtain ⟨tk3, out4, -, htk3, hroom3, -, hol3, hsat3, h5⟩ :=
           emit_step_full qs an au ad bytes ch S6 _ _ _ _ out2
             (next_give qs an au ad bytes ch S6 _ _ rfl hs2 ha6) R h3 rfl
-            (by rw [hsat2]; show _ < Rn.val; omega)
+            (by rw [hsat2]; show _ < n.val; omega)
             (by rw [hsat2, hol2]; rw [hsat1, htk2] at hroom2; omega)
         have htk3v : tk3.val = p.val - rec.data.start.val := by
           rw [htk3]; simp only [pieceOcts]
@@ -819,7 +447,7 @@ theorem one_record_rdata (msg : dns_message.Message) (rec : dns_message.Record) 
       show freshCur w.names rec.data.end = _
       rw [hnm]
     exact names_run bytes ch qs an au ad rec.data.end hel hS (prefSt S6) i3 w3 out3 R hpart hcur rfl
-      hs2 rfl hcount hk1 h4 rfl hw3 (by rw [hw3v]; show _ ≤ Rn.val; omega) (fun j hj => by
+      hs2 rfl hcount hk1 h4 rfl hw3 (by rw [hw3v]; show _ ≤ n.val; omega) (fun j hj => by
         have := hcmp (p.val - rec.data.start.val + j) (by omega)
         rw [hw3v, show 22 + (rec.name.wire.end.val - rec.name.wire.start.val) +
           (p.val - rec.data.start.val) + j = 12 + (rec.name.wire.end.val - rec.name.wire.start.val) +

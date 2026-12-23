@@ -75,7 +75,7 @@ theorem fixed_end (bytes : Slice U8) (q e : Nat) (k : U8) (tr tl' : dns_message.
     (hf : TailFold tr (octs bytes q (e - q)) tl')
     (hfin : dns_message.TailRule.finish tl' = ok (.Ok ())) (hq : q ≤ e) (he : e ≤ bytes.length) :
     e - q = k.val := by
-  have ht : tr = .Fixed k := by simpa [dns_message.TailRule.new] using htr.symm
+  have ht : tr = .Fixed k := by simpa [DnsTail.tailRule_new_eq] using htr.symm
   have := fixed_tail _ tr tl' k ht hf hfin
   rwa [octs_len_le bytes q (e - q) (by have : e ≤ bytes.val.length := he; omega)] at this
 
@@ -363,7 +363,7 @@ theorem stuck_walk (bytes : Slice U8) (e : Nat) (r1 : dns_message.DataRule) (p :
   | cons _ _ _ _ _ _ _ _ _ hat => rw [hn] at hat; simp at hat
 
 theorem naptr_finish (x y z : U8) : dns_message.DataRule.finish (.Naptr x y z) ≠ ok (.Ok ()) := by
-  simp [dns_message.DataRule.finish]
+  simp [DnsChars.dataRule_finish_eq]
 
 /-- NAPTR's path: four octets, three character-strings, one name filling the
 RDATA. -/
@@ -377,11 +377,11 @@ theorem naptr_walk (bytes : Slice U8) (s e : Nat) (hw : WalkPath bytes s e (.Nap
   have hlen : (octs bytes s (p - s)).length = p - s := octs_len_le bytes s (p - s) (by omega)
   rcases naptr_skip 4 _ 4#u8 _ r1 rfl hc1 with ⟨-, k', hr1⟩ | ⟨hl, a', -, hc'⟩
   · subst hr1
-    exact (stuck_walk bytes e _ p rfl (naptr_finish _ _ _) hpe k q r2 r3 hnp hc2 hfin).elim
+    exact (stuck_walk bytes e _ p (by rw [DnsChars.dataRule_at_name_eq]) (naptr_finish _ _ _) hpe k q r2 r3 hnp hc2 hfin).elim
   · rcases naptr_strs _ 0#u8 0#u8 a' r1 hc' (by decide) (by decide) (by simp) with
       ⟨x, y, z, hr1⟩ | ⟨⟨sc, hr1⟩, -, hcs⟩
     · subst hr1
-      exact (stuck_walk bytes e _ p rfl (naptr_finish _ _ _) hpe k q r2 r3 hnp hc2 hfin).elim
+      exact (stuck_walk bytes e _ p (by rw [DnsChars.dataRule_at_name_eq]) (naptr_finish _ _ _) hpe k q r2 r3 hnp hc2 hfin).elim
     · subst hr1
       rw [hlen] at hl
       rw [octs_drop, octs_drop] at hcs
@@ -432,12 +432,12 @@ theorem a6_walk (bytes : Slice U8) (s e : Nat) (hw : WalkPath bytes s e .A6)
   obtain ⟨p, q, k, r1, r2, r3, hk, hsp, hqe, hc1, hpe, hnp, hk2, hc2, hfin⟩ := hw
   have hle : e ≤ bytes.val.length := he
   have hpq := namesPath_le hnp
-  have ha6f : dns_message.DataRule.finish .A6 ≠ ok (.Ok ()) := by simp [dns_message.DataRule.finish]
+  have ha6f : dns_message.DataRule.finish .A6 ≠ ok (.Ok ()) := by simp [DnsChars.dataRule_finish_eq]
   by_cases hps : p = s
   · subst hps
     simp only [Nat.sub_self, octs_nil] at hc1
     rw [DnsEncWalk.clean_nil_eq hc1] at hpe hnp
-    exact (stuck_walk bytes e _ p rfl ha6f hpe k q r2 r3 hnp hc2 hfin).elim
+    exact (stuck_walk bytes e _ p (by rw [DnsChars.dataRule_at_name_eq]) ha6f hpe k q r2 r3 hnp hc2 hfin).elim
   have hsl : s < bytes.val.length := by omega
   rw [show p - s = (p - s - 1) + 1 by omega, DnsEncWalk.octs_cons bytes s _ hsl] at hc1
   obtain ⟨-, -, r', a1, hp, ha1, hc1'⟩ := DnsEncWalk.clean_head hc1
@@ -450,7 +450,7 @@ theorem a6_walk (bytes : Slice U8) (s e : Nat) (hw : WalkPath bytes s e .A6)
     by_contra hc
     have hgt : b0 > 128#u8 := by
       simp only [GT.gt, UScalar.lt_equiv, show (128#u8 : U8).val = 128 from rfl]; omega
-    simp [dns_message.DataRule.plain_byte, dns_message.DataRule.a6_byte, hgt] at hp
+    simp [DnsChars.dataRule_plain_byte_eq, DnsChars.dataRule_a6_byte_eq, hgt] at hp
   obtain ⟨sf, hsf, sc, hst⟩ := DnsEncWalk.step_a6 b0 s hb128 (by scalar_tac)
   rw [show (⟨BitVec.ofNat _ s⟩ : Usize) = DnsRData.mkUsize s from rfl, hst, ok.injEq,
     Prod.mk.injEq] at hp
@@ -552,7 +552,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_ns _ _ hf
     obtain rfl : kind = 2#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -562,7 +562,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_md _ _ hf
     obtain rfl : kind = 3#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -572,7 +572,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_mf _ _ hf
     obtain rfl : kind = 4#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -582,7 +582,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_cname _ _ hf
     obtain rfl : kind = 5#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -592,7 +592,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_mb _ _ hf
     obtain rfl : kind = 7#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -602,7 +602,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_mg _ _ hf
     obtain rfl : kind = 8#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -612,7 +612,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_mr _ _ hf
     obtain rfl : kind = 9#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -622,7 +622,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_ptr _ _ hf
     obtain rfl : kind = 12#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -632,14 +632,14 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_soa _ _ hf
     obtain rfl : kind = 6#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 2#u8 (.Fixed 20#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 2#u8 (.Fixed 20#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 20#u8 tr tl' htr htf hfin hqe he
     exact spec_soa bytes s e q (by simpa using hns) (by simpa using hl) (by simpa using hq) he hse
   | minfo =>
     have hk := fk_minfo _ _ hf
     obtain rfl : kind = 14#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 2#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 2#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -648,7 +648,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_mx _ _ hf
     obtain rfl : kind = 15#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      2#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      2#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -657,7 +657,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_rp _ _ hf
     obtain rfl : kind = 17#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 2#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 2#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -667,7 +667,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_afsdb _ _ hf
     obtain rfl : kind = 18#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      2#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      2#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -677,7 +677,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_rt _ _ hf
     obtain rfl : kind = 21#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      2#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      2#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -688,7 +688,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     obtain rfl : kind = 26#u16 := u16_eq hk.1 _ rfl
     obtain rfl : cls = 1#u16 := u16_eq hk.2 _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ _ bytes s e r0
-      2#u8 2#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      2#u8 2#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -699,7 +699,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     obtain rfl : kind = 33#u16 := u16_eq hk.1 _ rfl
     obtain rfl : cls = 1#u16 := u16_eq hk.2 _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ _ bytes s e r0
-      6#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) rfl hnew hw (by decide) he
+      6#u8 1#u8 (.Fixed 0#u8) .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -710,7 +710,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     obtain rfl : kind = 36#u16 := u16_eq hk.1 _ rfl
     obtain rfl : cls = 1#u16 := u16_eq hk.2 _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ _ bytes s e r0
-      2#u8 1#u8 (.Fixed 0#u8) .Refused (by decide) rfl hnew hw (by decide) he
+      2#u8 1#u8 (.Fixed 0#u8) .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -720,7 +720,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_dname _ _ hf
     obtain rfl : kind = 39#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 (.Fixed 0#u8) .Refused (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 (.Fixed 0#u8) .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     have hq := fixed_end bytes q e 0#u8 tr tl' htr htf hfin hqe he
     have hqe' : q = e := by simp at hq; omega
     rw [hqe'] at hns
@@ -730,59 +730,59 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     have hk := fk_sig _ _ hf
     obtain rfl : kind = 24#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      18#u8 1#u8 .Rest .Allowed (by decide) rfl hnew hw (by decide) he
+      18#u8 1#u8 .Rest .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     exact spec_ext_rest bytes .sig s e 18 q (by simp) (by rw [hl]; rfl) (by simpa using hsk)
       (by simpa using hns) he
   | rrsig =>
     have hk := fk_rrsig _ _ hf
     obtain rfl : kind = 46#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      18#u8 1#u8 .Rest .Refused (by decide) rfl hnew hw (by decide) he
+      18#u8 1#u8 .Rest .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     exact spec_ext_rest bytes .rrsig s e 18 q (by simp) (by rw [hl]; rfl) (by simpa using hsk)
       (by simpa using hns) he
   | key =>
     rcases fk_key _ _ hf with hk | hk | hk
     · obtain rfl : kind = 25#u16 := u16_eq hk _ rfl
       obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-        4#u8 0#u8 .Rest .Refused (by decide) rfl hnew hw (by decide) he
+        4#u8 0#u8 .Rest .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
       exact spec_ext_rest bytes .key s e 4 q (by simp) (by rw [hl]; rfl) (by simpa using hsk)
         (by simpa using hns) he
     · obtain rfl : kind = 48#u16 := u16_eq hk _ rfl
       obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-        4#u8 0#u8 .Rest .Refused (by decide) rfl hnew hw (by decide) he
+        4#u8 0#u8 .Rest .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
       exact spec_ext_rest bytes .key s e 4 q (by simp) (by rw [hl]; rfl) (by simpa using hsk)
         (by simpa using hns) he
     · obtain rfl : kind = 60#u16 := u16_eq hk _ rfl
       obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-        4#u8 0#u8 .Rest .Refused (by decide) rfl hnew hw (by decide) he
+        4#u8 0#u8 .Rest .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
       exact spec_ext_rest bytes .key s e 4 q (by simp) (by rw [hl]; rfl) (by simpa using hsk)
         (by simpa using hns) he
   | ds =>
     rcases fk_ds _ _ hf with hk | hk
     · obtain rfl : kind = 43#u16 := u16_eq hk _ rfl
       obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-        4#u8 0#u8 .Rest .Refused (by decide) rfl hnew hw (by decide) he
+        4#u8 0#u8 .Rest .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
       exact spec_ext_rest bytes .ds s e 4 q (by simp) (by rw [hl]; rfl) (by simpa using hsk)
         (by simpa using hns) he
     · obtain rfl : kind = 59#u16 := u16_eq hk _ rfl
       obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-        4#u8 0#u8 .Rest .Refused (by decide) rfl hnew hw (by decide) he
+        4#u8 0#u8 .Rest .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
       exact spec_ext_rest bytes .ds s e 4 q (by simp) (by rw [hl]; rfl) (by simpa using hsk)
         (by simpa using hns) he
   | nxt =>
     have hk := fk_nxt _ _ hf
     obtain rfl : kind = 30#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 .Nxt .Allowed (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 .Nxt .Allowed (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     obtain rfl : tr = .Nxt ⟨0#u16, 0#u8, 0#u8, 0#u8⟩ := by
-      simpa [dns_message.TailRule.new] using htr.symm
+      simpa [DnsTail.tailRule_new_eq] using htr.symm
     obtain ⟨hne, hbits⟩ := tail_nxt bytes q e tl' htf hfin hqe he
     exact spec_ext_nxt bytes s e q (by rw [hl]; rfl) hse (by simpa using hns) he hne hbits
   | nsec =>
     have hk := fk_nsec _ _ hf
     obtain rfl : kind = 47#u16 := u16_eq hk _ rfl
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
-      0#u8 1#u8 .Bitmaps .Refused (by decide) rfl hnew hw (by decide) he
+      0#u8 1#u8 .Bitmaps .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
     obtain ⟨hne, hbm⟩ := tail_nsec bytes q e tl' tr htr htf hfin hqe he
     exact spec_ext_nsec bytes s e q (by rw [hl]; rfl) hse (by simpa using hns) he hne hbm
   | svcb =>
@@ -791,12 +791,12 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     rcases hk.1 with hk1 | hk1
     · obtain rfl : kind = 64#u16 := u16_eq hk1 _ rfl
       obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ _ bytes s e r0
-        2#u8 1#u8 .SvcParams .Refused (by decide) rfl hnew hw (by decide) he
+        2#u8 1#u8 .SvcParams .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
       have hsv := tail_svcb bytes q e tl' tr htr htf hfin hqe he
       exact spec_ext_svcb bytes s e q (by rw [hl]; rfl) (by simpa using hsk) (by simpa using hns) he hsv
     · obtain rfl : kind = 65#u16 := u16_eq hk1 _ rfl
       obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ _ bytes s e r0
-        2#u8 1#u8 .SvcParams .Refused (by decide) rfl hnew hw (by decide) he
+        2#u8 1#u8 .SvcParams .Refused (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hnew hw (by decide) he
       have hsv := tail_svcb bytes q e tl' tr htr htf hfin hqe he
       exact spec_ext_svcb bytes s e q (by rw [hl]; rfl) (by simpa using hsk) (by simpa using hns) he hsv
   | tsig =>
@@ -805,7 +805,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
       0#u8 1#u8 .Tsig .Refused (by decide) (DnsRData.rdata_layout_250 cls) hnew hw (by decide) he
     obtain rfl : tr = .Tsig ⟨.Head, 0#u8, 0#u16⟩ := by
-      simpa [dns_message.TailRule.new] using htr.symm
+      simpa [DnsTail.tailRule_new_eq] using htr.symm
     obtain ⟨h1, h2, h3⟩ := tail_tsig bytes q e tl' htf hfin hqe he
     exact spec_ext_tsig bytes s e q (by rw [hl]; rfl) hse (by simpa using hns) he h1 h2 h3
   | caa =>
@@ -814,7 +814,7 @@ theorem walkPath_decode (kind cls : U16) (bytes : Slice U8) (s e : Nat) (r0 : dn
     obtain ⟨tr, htr, hsk, q, ns, hl, hns, hqe, tl', htf, hfin⟩ := names_case _ cls bytes s e r0
       0#u8 0#u8 .Caa .Refused (by decide) (DnsRData.rdata_layout_257 cls) hnew hw (by decide) he
     obtain rfl : tr = .Caa ⟨0#u8, 0#u8⟩ := by
-      simpa [dns_message.TailRule.new] using htr.symm
+      simpa [DnsTail.tailRule_new_eq] using htr.symm
     have hns0 : ns = [] := List.eq_nil_of_length_eq_zero (by simpa using hl)
     subst hns0
     have hqs : q = s := by simpa using namesAt_nil hns

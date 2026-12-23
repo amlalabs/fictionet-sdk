@@ -213,6 +213,15 @@ theorem run_fold (s0 : dns_message.NameScan) (bytes : Slice U8) (offset : Usize)
   obtain ⟨⟨r, a, b, c, d, e, f⟩, L', B', o'⟩ := st
   simp [dns_message.NameScan.run, hloop, out]
 
+theorem nameScan_run_empty (s : dns_message.NameScan) (bytes : Slice U8) (offset : Usize)
+    (L : Std.Array U8 16384#usize) (B : Std.Array (U16 × U8) 128#usize)
+    (hnil : bytes.val = []) (hres : s.result = .Ok false) :
+    dns_message.NameScan.run s bytes offset L B = ok (0#usize, s, L, B) := by
+  have hg0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) bytes 0#usize = ok none := by
+    simp [core.slice.Slice.get, Slice.getElem?_Usize_eq, hnil]
+  rw [dns_message.NameScan.run, dns_message.NameScan.run_loop]
+  cases s; simp at hres; subst hres; simp [hg0]
+
 /-! ## The name field against `decodeName` -/
 
 theorem name_run_gen (msg : List U8) (pos : Usize) (limit : Nat) (c : dns_message.Compressed)
@@ -282,7 +291,7 @@ theorem name_run (msg : List U8) (pos : Usize) (limit : Nat) (tbl : Dns.Table)
           | some n => Dns.Name.wireLength n
           | none => 0
       | .error _ => s.result ≠ .Ok true := by
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, DnsName.nameScan_new_eq pos .Allowed, ?_⟩
   obtain ⟨t, s, L', B', hrun, hout⟩ :=
     name_run_gen msg pos limit .Allowed tbl L B hrep hprior hlim hmax bytes hbytes
   exact ⟨t, s, L', B', hrun, by simpa [DnsName.tblRead, DnsName.extra] using hout⟩
@@ -314,7 +323,7 @@ theorem name_run_literal (msg : List U8) (pos : Usize) (limit : Nat) (tbl : Dns.
           | some n => Dns.Name.wireLength n
           | none => 0
       | .error _ => s.result ≠ .Ok true := by
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, DnsName.nameScan_new_eq pos .Refused, ?_⟩
   obtain ⟨t, s, L', B', hrun, hout⟩ :=
     name_run_gen msg pos limit .Refused tbl L B hrep hprior hlim hmax bytes hbytes
   exact ⟨t, s, L', B', hrun, by simpa [DnsName.tblRead, DnsName.extra] using hout⟩

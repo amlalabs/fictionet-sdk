@@ -710,4 +710,197 @@ theorem svc_params_rfc (x : List U8) (msg : Dns.Bytes) (s : Nat) (post : Dns.Byt
   rw [hacc]
   rfl
 
+theorem whole_eq (b : Bool) :
+    dns_message.whole b = ok (if b then .Ok () else .Err .Rdata) := by
+  cases b <;> rfl
+
+theorem bitmaps_whole_eq (bm : dns_message.Bitmaps) :
+    dns_message.Bitmaps.whole bm =
+      ok (if bm.head = 0#u8 then core.option.Option.is_some bm.previous else false) := by
+  unfold dns_message.Bitmaps.whole
+  split <;> rfl
+
+theorem tailRule_new_eq (t : dns_message.Tail) :
+    dns_message.TailRule.new t = match t with
+      | .Fixed count => ok (.Fixed count)
+      | .Rest => ok .Rest
+      | .Bitmaps => ok (.Bitmaps { previous := none, head := 0#u8, window := 0#u8, left := 0#u8 })
+      | .SvcParams => ok (.SvcParams { previous := none, head := 0#u8, key := 0#u16, left := 0#u16 })
+      | .Tsig => ok (.Tsig { part := .Head, «have» := 0#u8, left := 0#u16 })
+      | .Nxt => ok (.Nxt { count := 0#u16, first := 0#u8, fourth := 0#u8, last := 0#u8 })
+      | .Caa => ok (.Caa { head := 0#u8, left := 0#u8 }) := by
+  cases t <;> rfl
+
+theorem nxt_byte_eq (n : dns_message.Nxt) (byte : U8) :
+    dns_message.Nxt.byte n byte = ok
+      { count := core.num.U16.saturating_add n.count 1#u16
+        first := if n.count = 0#u16 then byte else n.first
+        fourth := if n.count = 3#u16 then byte else n.fourth
+        last := byte } := by
+  unfold dns_message.Nxt.byte
+  by_cases h0 : n.count = 0#u16 <;> by_cases h3 : n.count = 3#u16 <;> simp [h0, h3, lift]
+
+theorem nxt_whole_eq (n : dns_message.Nxt) :
+    dns_message.Nxt.whole n = (do
+      if n.count != 0#u16 then
+        if n.first ≥ 128#u8 then ok true
+        else if n.count ≥ 4#u16 then
+          if n.count ≤ 16#u16 then
+            if n.last != 0#u8 then
+              let i ← n.fourth >>> 1#i32
+              let i1 ← lift (i &&& 1#u8)
+              ok (i1 = 1#u8)
+            else ok false
+          else ok false
+        else ok false
+      else ok false) := rfl
+
+theorem ascii_alphanumeric_eq (byte : U8) :
+    dns_message.ascii_alphanumeric byte =
+      ok ((decide (48#u8 ≤ byte) && decide (byte ≤ 57#u8)) ||
+          (decide (65#u8 ≤ byte) && decide (byte ≤ 90#u8)) ||
+          (decide (97#u8 ≤ byte) && decide (byte ≤ 122#u8))) := by
+  unfold dns_message.ascii_alphanumeric
+  by_cases h1 : 48#u8 ≤ byte <;> by_cases h2 : byte ≤ 57#u8 <;>
+    by_cases h3 : 65#u8 ≤ byte <;> by_cases h4 : byte ≤ 90#u8 <;>
+    by_cases h5 : 97#u8 ≤ byte <;> by_cases h6 : byte ≤ 122#u8 <;>
+    simp [h1, h2, h3, h4, h5, h6]
+
+theorem caa_byte_eq (c : dns_message.Caa) (byte : U8) :
+    dns_message.Caa.byte c byte =
+      if c.head = 0#u8 then ok (core.result.Result.Ok (), { c with head := 1#u8 })
+      else if c.head = 1#u8 then
+        if byte = 0#u8 then ok (core.result.Result.Err dns_message.Error.Rdata, c)
+        else ok (core.result.Result.Ok (), { head := 2#u8, left := byte })
+      else if c.head = 2#u8 then (do
+        let b ← dns_message.ascii_alphanumeric byte
+        if b then
+          let i := core.num.U8.saturating_sub c.left 1#u8
+          if i = 0#u8 then ok (core.result.Result.Ok (), { head := 3#u8, left := i })
+          else ok (core.result.Result.Ok (), { c with left := i })
+        else ok (core.result.Result.Err dns_message.Error.Rdata, c))
+      else ok (core.result.Result.Ok (), c) := by
+  unfold dns_message.Caa.byte
+  split
+  · rename_i h; change c.head = 0#u8 at h; rw [ite_eq_left h]
+  · rename_i h; change c.head = 1#u8 at h; rw [ite_eq_right (show ¬ c.head = 0#u8 by rw [h]; decide), ite_eq_left h]
+  · rename_i h; change c.head = 2#u8 at h
+    rw [ite_eq_right (show ¬ c.head = 0#u8 by rw [h]; decide),
+        ite_eq_right (show ¬ c.head = 1#u8 by rw [h]; decide), ite_eq_left h]
+    congr 1; funext b; cases b <;> simp [lift]
+  · rename_i h0 h1 h2
+    change c.head ≠ 0#u8 at h0; change c.head ≠ 1#u8 at h1; change c.head ≠ 2#u8 at h2
+    rw [ite_eq_right h0, ite_eq_right h1, ite_eq_right h2]
+
+theorem tsig_byte_eq (t : dns_message.Tsig) (byte : U8) :
+    dns_message.Tsig.byte t byte = match t.part with
+      | .Head => (do
+        let i ← t.have + 1#u8
+        if i = 9#u8 then
+          let i2 ← (core.convert.num.FromU16U8.from byte) <<< 8#i32
+          ok (.Ok (), { part := .Head, «have» := i, left := i2 })
+        else if i = 10#u8 then
+          let i2 := t.left ||| core.convert.num.FromU16U8.from byte
+          if i2 = 0#u16 then ok (.Ok (), { part := .Trailer, «have» := 0#u8, left := i2 })
+          else ok (.Ok (), { part := .Mac, «have» := 0#u8, left := i2 })
+        else ok (.Ok (), { t with «have» := i }))
+      | .Mac =>
+        let i := core.num.U16.saturating_sub t.left 1#u16
+        if i = 0#u16 then ok (.Ok (), { t with part := .Trailer, left := i })
+        else ok (.Ok (), { t with left := i })
+      | .Trailer => (do
+        let i ← t.have + 1#u8
+        if i = 5#u8 then
+          let i2 ← (core.convert.num.FromU16U8.from byte) <<< 8#i32
+          ok (.Ok (), { part := .Trailer, «have» := i, left := i2 })
+        else if i = 6#u8 then
+          let i2 := t.left ||| core.convert.num.FromU16U8.from byte
+          if i2 = 0#u16 then ok (.Ok (), { part := .Done, «have» := 0#u8, left := i2 })
+          else ok (.Ok (), { part := .Other, «have» := 0#u8, left := i2 })
+        else ok (.Ok (), { t with «have» := i }))
+      | .Other =>
+        let i := core.num.U16.saturating_sub t.left 1#u16
+        if i = 0#u16 then ok (.Ok (), { t with part := .Done, left := i })
+        else ok (.Ok (), { t with left := i })
+      | .Done => ok (.Err .Rdata, t) := by
+  rcases t with ⟨part, hv, lf⟩
+  cases part <;> unfold dns_message.Tsig.byte <;> simp [lift]
+
+theorem tailRule_byte_eq (t : dns_message.TailRule) (byte : U8) :
+    dns_message.TailRule.byte t byte = match t with
+      | .Fixed left =>
+        if left = 0#u8 then ok (.Err .Rdata, .Fixed left)
+        else (do let left1 ← left - 1#u8; ok (.Ok (), .Fixed left1))
+      | .Rest => ok (.Ok (), .Rest)
+      | .Bitmaps bm => (do let (r, bm1) ← dns_message.Bitmaps.byte bm byte; ok (r, .Bitmaps bm1))
+      | .SvcParams sp => (do let (r, sp1) ← dns_message.SvcParams.byte sp byte; ok (r, .SvcParams sp1))
+      | .Tsig ts => (do let (r, ts1) ← dns_message.Tsig.byte ts byte; ok (r, .Tsig ts1))
+      | .Nxt nx => (do let nx1 ← dns_message.Nxt.byte nx byte; ok (.Ok (), .Nxt nx1))
+      | .Caa c => (do let (r, c1) ← dns_message.Caa.byte c byte; ok (r, .Caa c1)) := by
+  cases t <;> rfl
+
+theorem tailRule_finish_eq (t : dns_message.TailRule) :
+    dns_message.TailRule.finish t = match t with
+      | .Fixed left => dns_message.whole (left = 0#u8)
+      | .Rest => ok (.Ok ())
+      | .Bitmaps bm => (do let b ← dns_message.Bitmaps.whole bm; dns_message.whole b)
+      | .SvcParams sp => dns_message.whole (sp.head = 0#u8)
+      | .Tsig ts => dns_message.whole (match ts.part with | .Done => true | _ => false)
+      | .Nxt nx => (do let b ← dns_message.Nxt.whole nx; dns_message.whole b)
+      | .Caa c => dns_message.whole (c.head = 3#u8) := by
+  cases t with
+  | Tsig ts =>
+    rcases ts with ⟨part, _, _⟩
+    cases part <;> (unfold dns_message.TailRule.finish; simp)
+  | _ => rfl
+
+theorem tailRule_run_length_eq (t : dns_message.TailRule) :
+    dns_message.TailRule.run_length t = match t with
+      | .Fixed count => ok (if count != 0#u8 then UScalar.cast .Usize count else 1#usize)
+      | .Rest => ok core.num.Usize.MAX
+      | .Bitmaps b => ok (if b.head = 2#u8 ∧ b.left != 0#u8 then UScalar.cast .Usize b.left else 1#usize)
+      | .SvcParams sp => ok (if sp.head = 4#u8 ∧ sp.left != 0#u16 then UScalar.cast .Usize sp.left else 1#usize)
+      | .Tsig ts => match ts.part with
+        | .Mac => ok (if ts.left != 0#u16 then UScalar.cast .Usize ts.left else 1#usize)
+        | .Other => ok (if ts.left != 0#u16 then UScalar.cast .Usize ts.left else 1#usize)
+        | _ => ok 1#usize
+      | .Nxt _ => ok 1#usize
+      | .Caa c => ok (if c.head = 3#u8 then core.num.Usize.MAX else 1#usize) := by
+  cases t with
+  | Fixed count => unfold dns_message.TailRule.run_length; by_cases h : count != 0#u8 <;> simp [h]
+  | Rest => rfl
+  | Bitmaps b =>
+    unfold dns_message.TailRule.run_length; dsimp only
+    split
+    · rename_i h; change b.head = 2#u8 at h; by_cases hl : b.left != 0#u8 <;> simp [h, hl]
+    · rename_i h; change b.head ≠ 2#u8 at h; simp [h]
+  | SvcParams sp =>
+    unfold dns_message.TailRule.run_length; dsimp only
+    split
+    · rename_i h; change sp.head = 4#u8 at h; by_cases hl : sp.left != 0#u16 <;> simp [h, hl]
+    · rename_i h; change sp.head ≠ 4#u8 at h; simp [h]
+  | Tsig ts =>
+    rcases ts with ⟨part, hv, lf⟩
+    cases part with
+    | Mac => unfold dns_message.TailRule.run_length; dsimp only; by_cases hl : lf != 0#u16 <;> simp [hl]
+    | Other => unfold dns_message.TailRule.run_length; dsimp only; by_cases hl : lf != 0#u16 <;> simp [hl]
+    | _ => rfl
+  | Nxt _ => rfl
+  | Caa c =>
+    unfold dns_message.TailRule.run_length; dsimp only
+    split
+    · rename_i h; change c.head = 3#u8 at h; simp [h]
+    · rename_i h; change c.head ≠ 3#u8 at h; simp [h]
+
+theorem tailRule_skip_eq (t : dns_message.TailRule) (count : Usize) :
+    dns_message.TailRule.skip t count = match t with
+      | .Fixed left => ok (.Fixed (core.num.U8.saturating_sub left (UScalar.cast .U8 count)))
+      | .Rest => ok .Rest
+      | .Bitmaps b => ok (.Bitmaps { b with left := core.num.U8.saturating_sub b.left (UScalar.cast .U8 count) })
+      | .SvcParams sp => ok (.SvcParams { sp with left := core.num.U16.saturating_sub sp.left (UScalar.cast .U16 count) })
+      | .Tsig ts => ok (.Tsig { ts with left := core.num.U16.saturating_sub ts.left (UScalar.cast .U16 count) })
+      | .Nxt nx => ok (.Nxt nx)
+      | .Caa c => ok (.Caa c) := by
+  cases t <;> unfold dns_message.TailRule.skip <;> simp [lift]
+
 end DnsTail

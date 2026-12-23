@@ -83,4 +83,9 @@ theorem header_octs (bytes : Slice U8) (id flags qd an ns ar : U16) (h : dns_mes
   rw [encode_header_flags _ _ _ _ _ _ (by scalar_tac)]
   simp only [List.append_assoc]
 
+theorem header_new_ok (a b c d e f : U16) : ∃ h, dns_message.Header.new a b c d e f = ok h := by
+  unfold dns_message.Header.new
+  simp only [Pz.u16_new, bind_ok]
+  exact ⟨_, rfl⟩
+
 end DnsEncEmit

@@ -67,7 +67,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
   have hrest_val : rest.val = (msg.val.drop m.offset.val).take (msg.val.length - m.offset.val) := by
     simp [rest, Slice.drop]
   have hfull : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m = ok false := by
-    simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, hs, ho]
+    simp [DnsData.full_eq, hs, ho]
   have hget0 : core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
       rest { start := 0#usize } = ok (some rest) := by
     have := DnsData.get_from rest 0#usize (by simp)
@@ -131,14 +131,14 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
       scan := st.1,
       labels := st.2.2.1 }
     have hrn : dns_message.ReadMessage.run_name m rest = ok (tn, mR) := by
-      unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
+      simp only [DnsMessage.run_name_eq, DnsMessage.name_step_eq]
       simp [hnr', lift, hres, Library.result_branch_ok, hsec_ne0,
-        dns_message.ReadMessage.settle, mR, oN]
+        DnsData.settle_eq, mR, oN]
     have hstep1 : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m rest =
         DnsData.runLoop mR rest tn true := by
-      unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
-      rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-      simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, htn_val_nz, lift,
+      simp only [DnsData.run_eq]
+      rw [DnsData.run_loop_eq]
+      simp [hfull, hget0, DnsData.run_stage_eq, hs, hrn, htn_ne0, htn_val_nz,
         hsat0_tn, DnsData.runLoop]
     have hdropR : rest.val.drop tn.val = msg.val.drop eN := by
       simp [rest, Slice.drop, List.drop_drop, htn_eq]
@@ -186,7 +186,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
     · simp only [Bind.bind, Except.bind, h10, ↓reduceIte]
       have h10le : eN + 10 ≤ msg.val.length := by omega
       have hfullR : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full mR = ok false := by
-        simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, mR, ho]
+        simp [DnsData.full_eq, mR, ho]
       have hget_remR := DnsData.get_from rest tn htn_le
       have hremR_val : (Slice.drop rest tn).val = msg.val.drop eN := by simpa [Slice.drop] using hdropR
       obtain ⟨fx10, hget_fx10, hfx10_val⟩ := DnsData.get_to (Slice.drop rest tn) 10#usize
@@ -317,13 +317,13 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         intro rF mD hfd
         have hset : ∃ mS, dns_message.ReadMessage.settle mD rF = ok mS := by
           cases rF with
-          | Ok _ => exact ⟨mD, by simp [dns_message.ReadMessage.settle]⟩
+          | Ok _ => exact ⟨mD, by simp [DnsData.settle_eq]⟩
           | Err err => exact ⟨{ mD with stage := .Done, out := some (.Err err) },
-              by simp [dns_message.ReadMessage.settle]⟩
+              by simp [DnsData.settle_eq]⟩
         obtain ⟨mS, hms⟩ := hset
         refine ⟨mS, hms, ?_⟩
-        unfold dns_message.ReadMessage.run_fixed
-        simp only [dns_message.ReadMessage.fixed_size, mR, hhv, bne_self_eq_false,
+        simp only [DnsMessage.run_fixed_eq]
+        simp only [DnsMessage.fixed_size_eq, mR, hhv, bne_self_eq_false,
           Bool.false_eq_true, ↓reduceIte, hget_fx10, bind_ok]
         have ha1' : Array.update m.fixed 0#usize (fx10.val[0]'hlt0) = ok a1 := ha1
         simp only [core.slice.Slice.get, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hlt0,
@@ -454,7 +454,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
           have hoE' : Usize.checked_add oS
               (core.convert.num.FromUsizeU16.from
                 (core.num.U16.from_be_bytes (Array.make 2#usize [b8, b9]))) = some oE := hoE
-          unfold dns_message.ReadMessage.fixed_done
+          rw [DnsMessage.fixed_done_record_eq _ _ rfl]
           simp [hsp10, hi0, hi1, hi2, hi3, hi4, hi5, hi6, hi7, hi8, hi9, lift, hoE',
             core.option.Option.ok_or, Library.result_branch_ok, kind, cls, ttl, rdlen]
           rfl
@@ -467,9 +467,9 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
             ok (tk10, { mD with stage := .Done, out := some (.Err err) }) := by
         intro err mD hfd
         obtain ⟨mS, hms, hrf⟩ := hrf_to_done (.Err err) mD hfd
-        simp only [dns_message.ReadMessage.settle, ok.injEq] at hms; subst hms
-        rw [DnsData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-        simp [hfullR, hget_remR, dns_message.ReadMessage.run_stage, mR, hrf, lift, tk10,
+        simp only [DnsData.settle_eq, ok.injEq] at hms; subst hms
+        rw [DnsData.runLoop, DnsData.run_loop_eq]
+        simp [hfullR, hget_remR, DnsData.run_stage_eq, mR, hrf, tk10,
           show (10#usize != 0#usize) = true by decide]
         exact DnsData.loop_out _ rest tk10 (.Err err) rfl
       have hrun10_next : ∀ (mD : RM),
@@ -478,9 +478,9 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
           DnsData.runLoop mR rest tn true = DnsData.runLoop mD rest tk10 true := by
         intro mD hfd
         obtain ⟨mS, hms, hrf⟩ := hrf_to_done (.Ok ()) mD hfd
-        simp only [dns_message.ReadMessage.settle, ok.injEq] at hms; subst hms
-        rw [DnsData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-        simp [hfullR, hget_remR, dns_message.ReadMessage.run_stage, mR, hrf, lift, tk10,
+        simp only [DnsData.settle_eq, ok.injEq] at hms; subst hms
+        rw [DnsData.runLoop, DnsData.run_loop_eq]
+        simp [hfullR, hget_remR, DnsData.run_stage_eq, mR, hrf, tk10,
           show (10#usize != 0#usize) = true by decide, DnsData.runLoop]
       -- Now dispatch on `kind = 41#u16` vs `kind ≠ 41#u16`!
       by_cases hk41 : kind = 41#u16
@@ -537,7 +537,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                 | true => exact absurd hm hseen
               have hnew41 : dns_message.DataRule.new 41#u16 cls (core.convert.num.FromUsizeU16.from rdlen) oS =
                   ok (.Ok (.Options 0#u8 0#u16 0#u16)) := by
-                unfold dns_message.DataRule.new; simp only [↓reduceIte]
+                rw [DnsChars.dataRule_new_eq]; simp only [↓reduceIte]
               by_cases hcut : eN + 10 + Dns.be16 wire(msg.val) (eN + 8) > msg.val.length
               · -- Truncated OPT RDATA!
                 simp only [hcut, ↓reduceIte, throw, throwThe, MonadExceptOf.throw]
@@ -808,7 +808,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
               | none => exact ⟨.Err .Length, by simp [core.option.Option.ok_or, Library.result_branch_err,
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]⟩
               | some v =>
-                simp only [core.option.Option.ok_or, Library.result_branch_ok, bind_ok, dns_message.NameScan.new]
+                simp only [core.option.Option.ok_or, Library.result_branch_ok, bind_ok, DnsName.nameScan_new_eq]
                 exact ⟨_, rfl⟩
           obtain ⟨rNew, hrNew⟩ := hnew_ex
           cases rNew with

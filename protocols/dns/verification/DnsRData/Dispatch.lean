@@ -114,7 +114,7 @@ theorem data_names_dispatch (msg : List U8) (bytes : Slice U8) (rest : List U8) 
     · by_cases hlf0 : left = 0#u8
       · obtain ⟨fr, hfr⟩ := tail_finish_ok tr
         have hfin : dns_message.DataRule.finish mData.data = ok fr := by
-          simp [mData, dns_message.DataRule.finish, hsk0, hlf0, hfr]
+          simp [mData, DnsChars.dataRule_finish_eq, hsk0, hlf0, hfr]
         obtain ⟨res, m', hrd, hok, herr⟩ := record_done_spec mData hs1 hs3 hcnt fr hfin
         refine ⟨res, m', hrd, ?_, ?_⟩
         · intro hcond
@@ -127,12 +127,12 @@ theorem data_names_dispatch (msg : List U8) (bytes : Slice U8) (rest : List U8) 
           · exact absurd ⟨by rw [hsk0]; rfl, by rw [hlf0]; rfl, (htail_empty tr (.Ok ()) htr hfr).mp rfl⟩ hnc
           · exact ⟨err, herr err rfl⟩
       · have hfin : dns_message.DataRule.finish mData.data = ok (.Err .Rdata) := by
-          simp [mData, dns_message.DataRule.finish, hsk0, hlf0]
+          simp [mData, DnsChars.dataRule_finish_eq, hsk0, hlf0]
         obtain ⟨res, m', hrd, -, herr⟩ := record_done_spec mData hs1 hs3 hcnt (.Err .Rdata) hfin
         exact ⟨res, m', hrd, fun h => absurd (UScalar.eq_of_val_eq (by simpa using h.2.1)) hlf0,
           fun _ => ⟨.Rdata, herr .Rdata rfl⟩⟩
     · have hfin : dns_message.DataRule.finish mData.data = ok (.Err .Rdata) := by
-        simp [mData, dns_message.DataRule.finish, hsk0]
+        simp [mData, DnsChars.dataRule_finish_eq, hsk0]
       obtain ⟨res, m', hrd, -, herr⟩ := record_done_spec mData hs1 hs3 hcnt (.Err .Rdata) hfin
       exact ⟨res, m', hrd, fun h => absurd (UScalar.eq_of_val_eq (by simpa using h.1)) hsk0,
         fun _ => ⟨.Rdata, herr .Rdata rfl⟩⟩
@@ -147,8 +147,8 @@ theorem data_names_dispatch (msg : List U8) (bytes : Slice U8) (rest : List U8) 
 theorem tail_bitmaps_empty (tr : dns_message.TailRule) (fr : core.result.Result Unit dns_message.Error)
     (htr : dns_message.TailRule.new .Bitmaps = ok tr) (hfr : dns_message.TailRule.finish tr = ok fr) :
     fr = .Ok () ↔ False := by
-  simp [dns_message.TailRule.new] at htr; subst htr
-  simp [dns_message.TailRule.finish, dns_message.Bitmaps.whole, dns_message.whole] at hfr; subst hfr; simp
+  simp [DnsTail.tailRule_new_eq] at htr; subst htr
+  simp [DnsTail.tailRule_finish_eq, DnsTail.bitmaps_whole_eq, DnsTail.whole_eq] at hfr; subst hfr; simp
 
 theorem tail_bitmaps_nonempty (msg : List U8) (bytes : Slice U8) (rest : List U8) (rend : Nat)
     (hlim : rend ≤ msg.length) (hmax : rend + 1 ≤ Usize.max)
@@ -166,7 +166,7 @@ theorem tail_bitmaps_nonempty (msg : List U8) (bytes : Slice U8) (rest : List U8
   have hat : Dns.Wire.At wire(msg) m0.offset.val wire(y) := at_take_drop msg m0.offset.val rend (by omega)
   obtain ⟨fin, hfin, hacc⟩ := DnsTail.bitmaps_from y y.length 0 ⟨none, 0#u8, 0#u8, 0#u8⟩ (by simp) (by omega) rfl
   rw [List.drop_zero] at hfin
-  simp [dns_message.TailRule.new] at htr; subst htr
+  simp [DnsTail.tailRule_new_eq] at htr; subst htr
   obtain ⟨t, m', hrun, hout⟩ := loop_tail_fold bytes rest y.length m0 tk0 y _ sc0 fin rfl
     (by omega) hdr0 hs0 ho0 hd0 (by rw [hE0, hylen]; omega) (by rw [hylen]; omega) hs10 hs30 hcnt0 hfin
   have hin := Dns.Wire.typeBitmaps_in hat wire(y).length 0 (by simp) none
@@ -191,7 +191,7 @@ theorem tail_svc_nonempty (msg : List U8) (bytes : Slice U8) (rest : List U8) (r
   have hat : Dns.Wire.At wire(msg) m0.offset.val wire(y) := at_take_drop msg m0.offset.val rend (by omega)
   obtain ⟨fin, hfin, hacc⟩ := DnsTail.svc_from y y.length 0 ⟨none, 0#u8, 0#u16, 0#u16⟩ (by simp) (by omega) rfl
   rw [List.drop_zero] at hfin
-  simp [dns_message.TailRule.new] at htr; subst htr
+  simp [DnsTail.tailRule_new_eq] at htr; subst htr
   obtain ⟨t, m', hrun, hout⟩ := loop_tail_fold bytes rest y.length m0 tk0 y _ sc0 fin rfl
     (by omega) hdr0 hs0 ho0 hd0 (by rw [hE0, hylen]; omega) (by rw [hylen]; omega) hs10 hs30 hcnt0 hfin
   have hin := Dns.Wire.svcParams_in hat wire(y).length 0 (by simp) none
@@ -218,7 +218,7 @@ theorem tail_tsig_nonempty (msg : List U8) (bytes : Slice U8) (rest : List U8) (
   have hylen : y.length = rend - m0.offset.val := by simp [y]; omega
   have hat : Dns.Wire.At wire(msg) m0.offset.val wire(y) := at_take_drop msg m0.offset.val rend (by omega)
   obtain ⟨fin, hfin, hacc⟩ := tsig_fold_spec y
-  simp [dns_message.TailRule.new] at htr; subst htr
+  simp [DnsTail.tailRule_new_eq] at htr; subst htr
   obtain ⟨t, m', hrun, hout⟩ := loop_tail_fold bytes rest y.length m0 tk0 y _ sc0 fin rfl
     (by omega) hdr0 hs0 ho0 hd0 (by rw [hE0, hylen]; omega) (by rw [hylen]; omega) hs10 hs30 hcnt0 hfin
   have hiff : DnsTail.Accepts fin ↔
@@ -258,7 +258,7 @@ theorem tail_nxt_nonempty (msg : List U8) (bytes : Slice U8) (rest : List U8) (r
   have hylen : y.length = rend - m0.offset.val := by simp [y]; omega
   have hat : Dns.Wire.At wire(msg) m0.offset.val wire(y) := at_take_drop msg m0.offset.val rend (by omega)
   obtain ⟨fin, hfin, hacc⟩ := nxt_fold_spec y
-  simp [dns_message.TailRule.new] at htr; subst htr
+  simp [DnsTail.tailRule_new_eq] at htr; subst htr
   obtain ⟨t, m', hrun, hout⟩ := loop_tail_fold bytes rest y.length m0 tk0 y _ sc0 fin rfl
     (by omega) hdr0 hs0 ho0 hd0 (by rw [hE0, hylen]; omega) (by rw [hylen]; omega) hs10 hs30 hcnt0 hfin
   have ho0' : Dns.octet wire(msg) m0.offset.val = Dns.octet wire(y) 0 := by
@@ -302,7 +302,7 @@ theorem tail_caa_nonempty (msg : List U8) (bytes : Slice U8) (rest : List U8) (r
   have hylen : y.length = rend - m0.offset.val := by simp [y]; omega
   have hat : Dns.Wire.At wire(msg) m0.offset.val wire(y) := at_take_drop msg m0.offset.val rend (by omega)
   obtain ⟨fin, hfin, hacc⟩ := caa_fold_spec y
-  simp [dns_message.TailRule.new] at htr; subst htr
+  simp [DnsTail.tailRule_new_eq] at htr; subst htr
   obtain ⟨t, m', hrun, hout⟩ := loop_tail_fold bytes rest y.length m0 tk0 y _ sc0 fin rfl
     (by omega) hdr0 hs0 ho0 hd0 (by rw [hE0, hylen]; omega) (by rw [hylen]; omega) hs10 hs30 hcnt0 hfin
   have hiff : DnsTail.Accepts fin ↔
@@ -351,55 +351,36 @@ theorem dataRule_new_nonchars (kind cls : U16) (len off : Usize)
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               dns_message.DataRule (core.convert.FromSame dns_message.Error) residual) :
       Result (core.result.Result dns_message.DataRule dns_message.Error)) := by
-  unfold dns_message.DataRule.new
-  rw [ite_eq_right h41]
-  split
-  · exact absurd rfl h13
-  · exact absurd rfl h16
-  · rw [bind_ok, ite_eq_right (by decide : ¬ false = true)]
-    by_cases hc : cls = 1#u16
-    · subst hc
-      rw [ite_eq_left rfl]
-      split
-      · have h1 : (1#16#uscalar : U16) = 1#u16 := rfl
-        have h28 : (1#16#uscalar : U16) ≠ 28#u16 := by decide
-        have h11 : (1#16#uscalar : U16) ≠ 11#u16 := by decide
-        by_cases h4 : len = 4#usize <;> (simp [h4, h1, h28, h11]; try rfl)
-      · have h1 : (28#16#uscalar : U16) ≠ 1#u16 := by decide
-        have h28 : (28#16#uscalar : U16) = 28#u16 := rfl
-        have h11 : (28#16#uscalar : U16) ≠ 11#u16 := by decide
-        by_cases h16' : len = 16#usize <;> (simp [h16', h1, h28, h11]; try rfl)
-      · have h1 : (11#16#uscalar : U16) ≠ 1#u16 := by decide
-        have h28 : (11#16#uscalar : U16) ≠ 28#u16 := by decide
-        have h11 : (11#16#uscalar : U16) = 11#u16 := rfl
-        by_cases h5 : len < 5#usize <;> (simp [h5, h1, h28, h11]; try rfl)
-      · rename_i hk1 hk28 hk11
-        have h1' : kind ≠ 1#u16 := fun h => hk1 (by rw [h]; rfl)
-        have h28' : kind ≠ 28#u16 := fun h => hk28 (by rw [h]; rfl)
-        have h11' : kind ≠ 11#u16 := fun h => hk11 (by rw [h]; rfl)
-        rw [bind_ok, ite_eq_right (by decide : ¬ false = true)]
-        simp [h1', h28', h11']; rfl
-    · simp [hc]; rfl
+  rw [DnsChars.dataRule_new_eq]
+  simp only [h41, h13, h16, or_self, ↓reduceIte, lift, bind_ok]
+  split_ifs
+  · rfl
+  · rfl
+  · rfl
+  · congr 1
 
 theorem dataRule_new_a (len off : Usize) :
     dns_message.DataRule.new 1#u16 1#u16 len off =
       if len = 4#usize then ok (.Ok .Opaque) else ok (.Err .Rdata) := by
   rw [dataRule_new_nonchars 1#u16 1#u16 len off (by decide) (by decide) (by decide)]
-  have hrl : dns_message.rdata_layout 1#u16 1#u16 = ok none := rfl
+  have hrl : dns_message.rdata_layout 1#u16 1#u16 = ok none := by
+    rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
   by_cases h : len = 4#usize <;> simp [h, hrl]
 
 theorem dataRule_new_aaaa (len off : Usize) :
     dns_message.DataRule.new 28#u16 1#u16 len off =
       if len = 16#usize then ok (.Ok .Opaque) else ok (.Err .Rdata) := by
   rw [dataRule_new_nonchars 28#u16 1#u16 len off (by decide) (by decide) (by decide)]
-  have hrl : dns_message.rdata_layout 28#u16 1#u16 = ok none := rfl
+  have hrl : dns_message.rdata_layout 28#u16 1#u16 = ok none := by
+    rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
   by_cases h : len = 16#usize <;> simp [h, hrl]
 
 theorem dataRule_new_wks (len off : Usize) :
     dns_message.DataRule.new 11#u16 1#u16 len off =
       if len < 5#usize then ok (.Err .Rdata) else ok (.Ok .Opaque) := by
   rw [dataRule_new_nonchars 11#u16 1#u16 len off (by decide) (by decide) (by decide)]
-  have hrl : dns_message.rdata_layout 11#u16 1#u16 = ok none := rfl
+  have hrl : dns_message.rdata_layout 11#u16 1#u16 = ok none := by
+    rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
   by_cases h : len < 5#usize <;> simp [h, hrl]
 
 theorem dataRule_new_a6 (len off : Usize) :

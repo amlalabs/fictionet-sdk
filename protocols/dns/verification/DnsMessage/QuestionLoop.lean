@@ -24,22 +24,22 @@ theorem next_some (p : RM) (v : core.result.Result (fictionet_codec.parse.Fed dn
     (ho : p.out = some v) :
     dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p =
       ok (some v, { p with out := none }) := by
-  unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
+  simp only [DnsMessage.next_eq]
   simp [ho, core.option.Option.take]
 
 theorem next_none (p : RM) (ho : p.out = none) :
     dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p =
       ok (none, p) := by
-  unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
+  simp only [DnsMessage.next_eq]
   cases p; simp at ho; subst ho; rfl
 
 theorem end_cut (p : RM) (hoff : p.offset ≠ 0#usize)
     (hst : p.stage = .Header ∨ p.stage = .Name ∨ p.stage = .Question ∨ p.stage = .Record ∨ p.stage = .Data) :
     dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end p =
       ok (.Err (.Shape .Cut), { p with stage := .Done }) := by
-  unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
+  simp only [DnsMessage.end_eq]
   rcases hst with h | h | h | h | h <;>
-    simp [hoff, h, core.convert.IntoFrom.into, dns_message.Error.Insts.CoreConvertFromFlaw.from]
+    simp [hoff, h]
 
 /-- Invariant describing an active parser state ready to read the next item
 at `(sec, c0, c1, c2, c3)` with `sec ∈ {0, 1, 2, 3}` (or `stage = .Done` when all remaining counts are 0). -/

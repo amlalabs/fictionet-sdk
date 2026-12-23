@@ -42,14 +42,14 @@ theorem names_plain_skip (sk lf : U8) (tl : dns_message.TailRule) (sc : dns_mess
     (b : U8) (a : Usize) (hsk : sk ≠ 0#u8) :
     dns_message.DataRule.plain_byte (.Names sk lf tl sc) b a =
       ok (.Ok (), .Names (core.num.U8.saturating_sub sk 1#u8) lf tl sc) := by
-  simp [dns_message.DataRule.plain_byte, hsk, lift]
+  simp [DnsChars.dataRule_plain_byte_eq, hsk]
 
 /-- `plain_byte` on a `Names` rule in its tail. -/
 theorem names_plain_tail (tl : dns_message.TailRule) (sc : dns_message.NameScan)
     (b : U8) (a : Usize) (r : dns_message.DataRule)
     (h : dns_message.DataRule.plain_byte (.Names 0#u8 0#u8 tl sc) b a = ok (.Ok (), r)) :
     ∃ tl', DnsTail.tstep (.Ok tl) b = ok (.Ok tl') ∧ r = .Names 0#u8 0#u8 tl' sc := by
-  simp only [dns_message.DataRule.plain_byte, bne_self_eq_false, Bool.false_eq_true,
+  simp only [DnsChars.dataRule_plain_byte_eq, bne_self_eq_false, Bool.false_eq_true,
     ↓reduceIte] at h
   obtain ⟨⟨r1, tl1⟩, hb, h⟩ := DnsNameRun.bind_ok_inv h
   cases r1 with
@@ -127,7 +127,7 @@ theorem names_name_taken (sk lf : U8) (tl : dns_message.TailRule) (sc : dns_mess
     (q : Usize) (r : dns_message.DataRule)
     (h : dns_message.DataRule.name_taken (.Names sk lf tl sc) q = ok r) :
     ∃ sc', r = .Names sk (core.num.U8.saturating_sub lf 1#u8) tl sc' := by
-  simp only [dns_message.DataRule.name_taken, lift, bind_ok] at h
+  simp only [DnsChars.dataRule_name_taken_eq] at h
   obtain ⟨sc', hsc, h⟩ := DnsNameRun.bind_ok_inv h
   rw [ok.injEq] at h
   exact ⟨sc', h.symm⟩
@@ -160,7 +160,7 @@ theorem namesPath_names : ∀ (k : Nat) (bytes : Slice U8) (e : Nat) (lf : U8)
 theorem names_finish (sk lf : U8) (tl : dns_message.TailRule) (sc : dns_message.NameScan)
     (h : dns_message.DataRule.finish (.Names sk lf tl sc) = ok (.Ok ())) :
     sk = 0#u8 ∧ lf = 0#u8 ∧ dns_message.TailRule.finish tl = ok (.Ok ()) := by
-  simp only [dns_message.DataRule.finish] at h
+  simp only [DnsChars.dataRule_finish_eq] at h
   by_cases hs : sk = 0#u8
   · by_cases hl : lf = 0#u8
     · subst hs hl; simp at h; exact ⟨rfl, rfl, h⟩

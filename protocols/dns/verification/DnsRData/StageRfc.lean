@@ -84,7 +84,7 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
   -- Case 1: OPT (kind = 41)
   by_cases hk41 : kind = 41#u16
   · subst hk41
-    refine ⟨.Ok (.Options 0#u8 0#u16 0#u16), by simp [dns_message.DataRule.new], ?_, ?_⟩
+    refine ⟨.Ok (.Options 0#u8 0#u16 0#u16), by simp [DnsChars.dataRule_new_eq], ?_, ?_⟩
     · intro h0; subst h0
       have hoff_eq : m.offset = m.record.data.end := UScalar.eq_of_val_eq (by rw [hE, hrend]; rfl)
       obtain ⟨res, m', hrd, hok, -⟩ := record_done_spec { m with stage := .Data, data := .Options 0#u8 0#u16 0#u16 }
@@ -120,7 +120,7 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
     refine ⟨.Ok (.Characters 0#u8 0#usize (decide (kind = 13#u16))), hnew, ?_, ?_⟩
     · intro h0; subst h0
       have hfin : dns_message.DataRule.finish (.Characters 0#u8 0#usize (decide (kind = 13#u16))) = ok (.Err .Rdata) := by
-        rcases hkchars with rfl | rfl <;> simp [dns_message.DataRule.finish]
+        rcases hkchars with rfl | rfl <;> simp [DnsChars.dataRule_finish_eq]
       obtain ⟨res, m', hrd, -, herr⟩ := record_done_spec
         { m with stage := .Data, data := .Characters 0#u8 0#usize (decide (kind = 13#u16)) }
         hs1 hs3 hcnt (.Err .Rdata) hfin
@@ -367,7 +367,7 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
     obtain ⟨tr, htr⟩ : ∃ tr, dns_message.TailRule.new tl = ok tr := by cases tl <;> exact ⟨_, rfl⟩
     refine ⟨tr, s0, htr, by rw [hs0v, core.convert.num.FromUsizeU8.from_val_eq], ?_⟩
     rw [hnew_layout, hlay, bind_ok]
-    simp [htr, lift, hs0, core.option.Option.ok_or, Library.result_branch_ok, dns_message.NameScan.new]
+    simp [htr, lift, hs0, core.option.Option.ok_or, Library.result_branch_ok, DnsName.nameScan_new_eq]
   -- Helper for opaque (`rdata_layout = ok none`) when `rdataFormat = .null` or `.unknown`.
   have hopaque_done : dns_message.rdata_layout kind cls = ok none →
       (Dns.rdataFormat kind.val cls.val = .null ∨ Dns.rdataFormat kind.val cls.val = .unknown) →
@@ -446,14 +446,14 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
     obtain ⟨h0_disp, hpos_disp⟩ := data_names_dispatch msg bytes rest rend m taken tbl sk lf (.Fixed fk) c
       (fun p => p + fk.val = rend)
       (fun tr' fr htr' hfr => by
-        simp [dns_message.TailRule.new] at htr'; subst htr'
-        simp only [dns_message.TailRule.finish, dns_message.whole] at hfr
+        simp [DnsTail.tailRule_new_eq] at htr'; subst htr'
+        simp only [DnsTail.tailRule_finish_eq, DnsTail.whole_eq] at hfr
         by_cases h : fk = 0#u8
         · subst h; simp at hfr; subst hfr; simp
         · have hnz : fk.val ≠ 0 := fun h0 => h (UScalar.eq_of_val_eq (by simpa using h0))
           simp [h] at hfr; subst hfr; simp [hnz])
       (fun tr' m0 tk0 sc0 htr' hs0' ho0' hd0' hE0' hlt0' hdr0' hs10' hs30' hcnt0' => by
-        simp [dns_message.TailRule.new] at htr'; subst htr'
+        simp [DnsTail.tailRule_new_eq] at htr'; subst htr'
         obtain ⟨t', m'', hrun', hout'⟩ := tail_fixed_spec m0 bytes tk0
           ((msg.drop m0.offset.val).take (rend - m0.offset.val)) rest fk sc0 hs0' ho0' hd0' hdr0'
           (by simp; omega) (by rw [hE0']; simp; omega) (by simp; omega) hs10' hs30' hcnt0'
@@ -553,9 +553,9 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
     obtain ⟨tr, s0, htr, hs0v, hnew⟩ := hrow_ok sk lf .Rest c hlay hsk18
     obtain ⟨h0_disp, hpos_disp⟩ := data_names_dispatch msg bytes rest rend m taken tbl sk lf .Rest c
       (fun _ => True)
-      (fun tr' fr htr' hfr => by simp [dns_message.TailRule.new] at htr'; subst htr'; simp [dns_message.TailRule.finish] at hfr; subst hfr; simp)
+      (fun tr' fr htr' hfr => by simp [DnsTail.tailRule_new_eq] at htr'; subst htr'; simp [DnsTail.tailRule_finish_eq] at hfr; subst hfr; simp)
       (fun tr' m0 tk0 sc0 htr' hs0' ho0' hd0' hE0' hlt0' hdr0' hs10' hs30' hcnt0' => by
-        simp [dns_message.TailRule.new] at htr'; subst htr'
+        simp [DnsTail.tailRule_new_eq] at htr'; subst htr'
         exact tail_rest_spec m0 bytes tk0 ((msg.drop m0.offset.val).take (rend - m0.offset.val)) rest sc0
           hs0' ho0' hd0' hdr0' (by simp; omega) (by rw [hE0']; simp; omega) (by simp; omega) hs10' hs30' hcnt0')
       hrep hprior h12 hE (by omega) hlim hmax hdrop' hs1 hs3 hcnt tr htr s0 hs0v ho
@@ -757,8 +757,8 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
         4 ≤ rend - p ∧ rend - p ≤ 16 ∧ Dns.octet wire(msg) (rend - 1) ≠ 0 ∧ Dns.octet wire(msg) (p + 3) / 2 % 2 = 1))
       hlay (by decide)
       (fun tr fr htr hfr => by
-        simp [dns_message.TailRule.new] at htr; subst htr
-        simp [dns_message.TailRule.finish, dns_message.Nxt.whole, dns_message.whole] at hfr; subst hfr; simp)
+        simp [DnsTail.tailRule_new_eq] at htr; subst htr
+        simp [DnsTail.tailRule_finish_eq, DnsTail.nxt_whole_eq, DnsTail.whole_eq] at hfr; subst hfr; simp)
       (fun tr m0 tk0 sc0 htr hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0 =>
         tail_nxt_nonempty msg bytes rest rend hlim (by omega) tr m0 tk0 sc0 htr hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0)
       heq
@@ -773,8 +773,8 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
       (fun p => Dns.svcParams wire(msg) rend p = true)
       hlay (by decide)
       (fun tr fr htr hfr => by
-        simp [dns_message.TailRule.new] at htr; subst htr
-        simp [dns_message.TailRule.finish, dns_message.whole] at hfr; subst hfr
+        simp [DnsTail.tailRule_new_eq] at htr; subst htr
+        simp [DnsTail.tailRule_finish_eq, DnsTail.whole_eq] at hfr; subst hfr
         rw [Dns.svcParams]; simp)
       (fun tr m0 tk0 sc0 htr hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0 =>
         tail_svc_nonempty msg bytes rest rend hlim (by omega) tr m0 tk0 sc0 htr hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0)
@@ -786,8 +786,8 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
           Dns.be16 wire(msg) (p + 10 + Dns.be16 wire(msg) (p + 8) + 4) = rend)
       hlay (by decide)
       (fun tr fr htr hfr => by
-        simp [dns_message.TailRule.new] at htr; subst htr
-        simp [dns_message.TailRule.finish, dns_message.whole] at hfr; subst hfr; simp)
+        simp [DnsTail.tailRule_new_eq] at htr; subst htr
+        simp [DnsTail.tailRule_finish_eq, DnsTail.whole_eq] at hfr; subst hfr; simp)
       (fun tr m0 tk0 sc0 htr hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0 =>
         tail_tsig_nonempty msg bytes rest rend hlim (by omega) tr m0 tk0 sc0 htr hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0)
       heq
@@ -799,8 +799,8 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
           (97 ≤ b.toNat && b.toNat ≤ 122)) = true)
       hlay (by decide)
       (fun tr fr htr hfr => by
-        simp [dns_message.TailRule.new] at htr; subst htr
-        simp [dns_message.TailRule.finish, dns_message.whole] at hfr; subst hfr; simp)
+        simp [DnsTail.tailRule_new_eq] at htr; subst htr
+        simp [DnsTail.tailRule_finish_eq, DnsTail.whole_eq] at hfr; subst hfr; simp)
       (fun tr m0 tk0 sc0 htr hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0 =>
         tail_caa_nonempty msg bytes rest rend hlim (by omega) tr m0 tk0 sc0 htr hs0 ho0 hd0 hE0 hlt0 hdr0 hs10 hs30 hcnt0)
       heq

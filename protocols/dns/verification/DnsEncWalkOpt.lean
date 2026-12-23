@@ -27,7 +27,7 @@ theorem off_succ (p : Nat) (h : p + 1 ≤ Usize.max) :
 
 theorem at_name_opt (h : U8) (l lft : U16) :
     dns_message.DataRule.at_name (.Options h l lft) = ok false := by
-  simp [dns_message.DataRule.at_name]
+  simp [DnsChars.dataRule_at_name_eq]
 
 /-- Clean runs concatenate, the second starting where the first ends. -/
 theorem clean_append_opt {r : dns_message.DataRule} {a : Usize} {xs : List U8}
@@ -72,20 +72,20 @@ theorem byte_code_high (l lft : U16) (o : Usize) (x : U8) :
     dns_message.DataRule.plain_byte (.Options 0#u8 l lft) x o =
       ok (.Ok (), .Options 1#u8 l lft) := by
   have h01 : (0#u8 : U8) + 1#u8 = ok 1#u8 := DnsRData.u8_add_ok 0#u8 1#u8 1#u8 rfl
-  simp [dns_message.DataRule.plain_byte, h01]
+  simp [DnsChars.dataRule_plain_byte_eq, h01]
 
 theorem byte_code_low (l lft : U16) (o : Usize) (x : U8) :
     dns_message.DataRule.plain_byte (.Options 1#u8 l lft) x o =
       ok (.Ok (), .Options 2#u8 l lft) := by
   have h12 : (1#u8 : U8) + 1#u8 = ok 2#u8 := DnsRData.u8_add_ok 1#u8 1#u8 2#u8 rfl
-  simp [dns_message.DataRule.plain_byte, h12]
+  simp [DnsChars.dataRule_plain_byte_eq, h12]
 
 theorem byte_length_high (l lft : U16) (o : Usize) (x : U8) (z : U16)
     (hz : (core.convert.num.FromU16U8.from x) <<< 8#i32 = ok z) :
     dns_message.DataRule.plain_byte (.Options 2#u8 l lft) x o =
       ok (.Ok (), .Options 3#u8 z lft) := by
   have h23 : (2#u8 : U8) + 1#u8 = ok 3#u8 := DnsRData.u8_add_ok 2#u8 1#u8 3#u8 rfl
-  simp [dns_message.DataRule.plain_byte, lift, hz, h23]
+  simp [DnsChars.dataRule_plain_byte_eq, hz, h23]
 
 theorem byte_length_low (z lft : U16) (o : Usize) (x : U8) (olen : U16)
     (ho : z ||| core.convert.num.FromU16U8.from x = olen) :
@@ -94,15 +94,15 @@ theorem byte_length_low (z lft : U16) (o : Usize) (x : U8) (olen : U16)
   have h34 : (3#u8 : U8) + 1#u8 = ok 4#u8 := DnsRData.u8_add_ok 3#u8 1#u8 4#u8 rfl
   subst ho
   by_cases h0 : z ||| core.convert.num.FromU16U8.from x = 0#u16
-  · simp [dns_message.DataRule.plain_byte, lift, h34, h0]
-  · simp [dns_message.DataRule.plain_byte, lift, h34, h0]
+  · simp [DnsChars.dataRule_plain_byte_eq, h34, h0]
+  · simp [DnsChars.dataRule_plain_byte_eq, h34, h0]
 
 theorem byte_data_end (L m : U16) (o : Usize) (b : U8) (hm : m.val = 1) :
     dns_message.DataRule.plain_byte (.Options 4#u8 L m) b o =
       ok (.Ok (), .Options 0#u8 L (core.num.U16.saturating_sub m 1#u16)) := by
   have hz : core.num.U16.saturating_sub m 1#u16 = 0#u16 :=
     UScalar.eq_of_val_eq (by rw [DnsTail.u16_sat_sub_val]; simp [hm])
-  simp [dns_message.DataRule.plain_byte, lift, hz]
+  simp [DnsChars.dataRule_plain_byte_eq, hz]
 
 theorem byte_data_mid (L m : U16) (o : Usize) (b : U8) (hm : 2 ≤ m.val) :
     dns_message.DataRule.plain_byte (.Options 4#u8 L m) b o =
@@ -113,7 +113,7 @@ theorem byte_data_mid (L m : U16) (o : Usize) (b : U8) (hm : 2 ≤ m.val) :
     rw [DnsTail.u16_sat_sub_val] at hv
     simp at hv
     omega
-  simp [dns_message.DataRule.plain_byte, lift, hne]
+  simp [DnsChars.dataRule_plain_byte_eq, hne]
 
 /-! ## The option data run and the option header -/
 
@@ -257,13 +257,13 @@ theorem walkPath_opt (cls : U16) (bytes : Slice U8) (s e : Nat) {os : List Dns.E
       ok (.Ok r0) ∧ WalkPath bytes s e r0 := by
   obtain ⟨x, y, hcl⟩ := opts_clean bytes hmax (e - s) s e os (by omega) he hd 0#u16 0#u16
   refine ⟨.Options 0#u8 0#u16 0#u16, ?_, ?_⟩
-  · simp [dns_message.DataRule.new]
+  · simp [DnsChars.dataRule_new_eq]
   · unfold WalkPath
     refine ⟨e, e, 0, .Options 0#u8 x y, .Options 0#u8 x y, .Options 0#u8 x y, by norm_num,
       hse, le_refl e, hcl, Or.inl rfl, NamesPath.nil e _, fun _ => at_name_opt _ _ _, ?_,
       ?_⟩
     · rw [Nat.sub_self, octs_zero_opt]
       exact Clean.nil _ _
-    · simp [dns_message.DataRule.finish]
+    · simp [DnsChars.dataRule_finish_eq]
 
 end DnsEncWalk

@@ -265,4 +265,180 @@ theorem copy_fixed_fit {N : Usize} (part : Std.Array U8 N) (out : Slice U8) (wri
   · simp only [Slice.length, hbk]
     exact setSlice_length _ _ _
 
+theorem take_setSlice (l d : List U8) (a : Nat) : (l.setSlice! a d).take a = l.take a := by
+  simp only [List.setSlice!, List.append_assoc]
+  by_cases ha : a ≤ l.length
+  · rw [List.take_append_of_le_length (by simp; omega)]
+    simp
+  · have h0 : min d.length (l.length - a) = 0 := by omega
+    rw [h0]
+    simp only [List.take_zero, List.nil_append, Nat.add_zero]
+    rw [List.drop_eq_nil_of_le (by omega), List.append_nil,
+      List.take_of_length_le (show l.length ≤ a by omega), List.take_of_length_le (show l.length ≤ a by omega)]
+
+/-- What a range write of a slice gives back: the slice's length, the
+octets before the range. -/
+theorem get_mut_gen (s : Slice U8) (a b : Usize) (o : Option (Slice U8))
+    (back : Option (Slice U8) → Slice U8)
+    (h : core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) s
+      { start := a, «end» := b } = ok (o, back)) :
+    ∀ x, (back x).length = s.length ∧ (back x).val.take a.val = s.val.take a.val := by
+  unfold core.slice.Slice.get_mut at h
+  simp only [core.slice.index.SliceIndexRangeUsizeSlice.get_mut] at h
+  split at h
+  · simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    intro x
+    cases x with
+    | none => exact ⟨rfl, rfl⟩
+    | some t =>
+      dsimp only
+      split
+      · refine ⟨?_, ?_⟩
+        · simp only [Slice.length, Slice.from_val]; exact List.length_setSlice! _ _ _
+        · rw [Slice.from_val]; exact take_setSlice _ _ _
+      · exact ⟨rfl, rfl⟩
+  · simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    intro x
+    exact ⟨rfl, rfl⟩
+
+/-- `copy_part` keeps the output's length and its octets before `written`. -/
+theorem copy_part_gen (part : Slice U8) (at' : Usize) (out : Slice U8) (written : Usize)
+    (r : Usize × Bool) (out1 : Slice U8)
+    (h : dns_message.copy_part part at' out written = ok (r, out1)) :
+    out1.length = out.length ∧ out1.val.take written.val = out.val.take written.val := by
+  unfold dns_message.copy_part at h
+  obtain ⟨i1, -, h⟩ := bind_inv _ _ _ h
+  obtain ⟨i3, -, h⟩ := bind_inv _ _ _ h
+  obtain ⟨tk, -, h⟩ := bind_inv _ _ _ h
+  obtain ⟨en, -, h⟩ := bind_inv _ _ _ h
+  obtain ⟨oe, -, h⟩ := bind_inv _ _ _ h
+  obtain ⟨o, -, h⟩ := bind_inv _ _ _ h
+  obtain ⟨⟨o1, back⟩, hgm, h⟩ := bind_inv _ _ _ h
+  obtain ⟨out2, ho2, h⟩ := bind_inv _ _ _ h
+  simp only [ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨-, rfl⟩ := h
+  have hg := get_mut_gen out written _ o1 back hgm
+  split at ho2
+  · rw [ok.injEq] at ho2; rw [← ho2]; exact hg _
+  · split at ho2
+    · rw [ok.injEq] at ho2; rw [← ho2]; exact hg _
+    · obtain ⟨t, -, ho2⟩ := bind_inv _ _ _ ho2
+      rw [ok.injEq] at ho2; rw [← ho2]; exact hg _
+
+/-- `copy_fixed` keeps the output's length and its octets before `written`. -/
+theorem copy_fixed_gen {N : Usize} (part : Std.Array U8 N) (at' : Usize) (out : Slice U8)
+    (written : Usize) (r : Usize × Bool) (out1 : Slice U8)
+    (h : dns_message.copy_fixed part at' out written = ok (r, out1)) :
+    out1.length = out.length ∧ out1.val.take written.val = out.val.take written.val := by
+  unfold dns_message.copy_fixed at h
+  split at h
+  · obtain ⟨i, -, h⟩ := bind_inv _ _ _ h
+    obtain ⟨⟨o, back⟩, hgm, h⟩ := bind_inv _ _ _ h
+    have hg := get_mut_gen out written _ o back hgm
+    simp only [Aeneas.Std.uncurry_apply_pair] at h
+    split at h
+    · obtain ⟨s, -, h⟩ := bind_inv _ _ _ h
+      obtain ⟨hl, ht⟩ := copy_part_gen _ _ _ _ _ _ h
+      obtain ⟨hl', ht'⟩ := hg none
+      exact ⟨hl.trans hl', ht.trans ht'⟩
+    · split at h
+      · obtain ⟨s, -, h⟩ := bind_inv _ _ _ h
+        obtain ⟨t1, -, h⟩ := bind_inv _ _ _ h
+        simp only [ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨-, rfl⟩ := h
+        exact hg _
+      · obtain ⟨s, -, h⟩ := bind_inv _ _ _ h
+        obtain ⟨hl, ht⟩ := copy_part_gen _ _ _ _ _ _ h
+        obtain ⟨hl', ht'⟩ := hg _
+        exact ⟨hl.trans hl', ht.trans ht'⟩
+  · obtain ⟨s, -, h⟩ := bind_inv _ _ _ h
+    exact copy_part_gen _ _ _ _ _ _ h
+
+theorem copy_part_complete (part out : Slice U8) (written tk : Usize) (out1 : Slice U8)
+    (hw : written.val ≤ out.length)
+    (h : dns_message.copy_part part 0#usize out written = ok ((tk, true), out1)) :
+    written.val + part.length ≤ out.length := by
+  unfold dns_message.copy_part at h
+  obtain ⟨i1, hi1, h⟩ := bind_inv _ _ _ h
+  obtain ⟨i3, hi3, h⟩ := bind_inv _ _ _ h
+  obtain ⟨t, ht, h⟩ := bind_inv _ _ _ h
+  obtain ⟨en, hen, h⟩ := bind_inv _ _ _ h
+  obtain ⟨oe, -, h⟩ := bind_inv _ _ _ h
+  obtain ⟨o, -, h⟩ := bind_inv _ _ _ h
+  obtain ⟨⟨o1, back⟩, -, h⟩ := bind_inv _ _ _ h
+  obtain ⟨out2, -, h⟩ := bind_inv _ _ _ h
+  simp only [lift, ok.injEq] at hi1 hi3 ht hen
+  subst hi1 hi3 ht hen
+  simp only [ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨⟨-, hc⟩, -⟩ := h
+  have hc0 : Slice.len part ≤
+      core.num.Usize.saturating_add 0#usize (core.cmp.impls.OrdUsize.min
+        (core.num.Usize.saturating_sub (Slice.len part) 0#usize)
+        (core.num.Usize.saturating_sub (Slice.len out) written)) := by
+    simpa using hc
+  have hc' := (UScalar.le_equiv _ _).mp hc0
+  rw [sat_val, ord_usize_min_val, sat_sub_eq, sat_sub_eq, Slice.len_val, Slice.len_val] at hc'
+  simp only [Slice.length]
+  have h0 : (0#usize : Usize).val = 0 := rfl
+  rw [h0] at hc'
+  have : out.val.length ≤ Usize.max := by scalar_tac
+  simp only [Slice.length] at *
+  omega
+
+theorem copy_fixed_complete {N : Usize} (part : Std.Array U8 N) (out : Slice U8) (written tk : Usize)
+    (out1 : Slice U8) (hw : written.val ≤ out.length)
+    (h : dns_message.copy_fixed part 0#usize out written = ok ((tk, true), out1)) :
+    written.val + N.val ≤ out.length := by
+  have hpl : (Array.to_slice part).length = N.val := by
+    rw [Slice.length, Array.val_to_slice]; exact part.length_eq
+  unfold dns_message.copy_fixed at h
+  simp only [↓reduceIte] at h
+  obtain ⟨i, hi, h⟩ := bind_inv _ _ _ h
+  obtain ⟨⟨o, back⟩, hgm, h⟩ := bind_inv _ _ _ h
+  simp only [Aeneas.Std.uncurry_apply_pair] at h
+  simp only [lift, ok.injEq] at hi
+  subst hi
+  cases o with
+  | none =>
+    obtain ⟨sl, hsl, h⟩ := bind_inv _ _ _ h
+    simp only [lift, ok.injEq] at hsl; subst hsl
+    have := copy_part_complete _ _ written tk out1 (by rw [(get_mut_gen _ _ _ _ _ hgm none).1]; exact hw) h
+    rw [hpl, (get_mut_gen _ _ _ _ _ hgm none).1] at this
+    exact this
+  | some t0 =>
+    have hrange : written ≤ core.num.Usize.saturating_add written N ∧
+        (core.num.Usize.saturating_add written N).val ≤ out.length := by
+      unfold core.slice.Slice.get_mut at hgm
+      simp only [core.slice.index.SliceIndexRangeUsizeSlice.get_mut] at hgm
+      split at hgm
+      · rename_i hc; exact hc
+      · simp at hgm
+    have hto : t0.length = (core.num.Usize.saturating_add written N).val - written.val := by
+      unfold core.slice.Slice.get_mut at hgm
+      simp only [core.slice.index.SliceIndexRangeUsizeSlice.get_mut, hrange.1, hrange.2, and_self,
+        ↓reduceIte, ok.injEq, Prod.mk.injEq, Option.some.injEq] at hgm
+      rw [← hgm.1]
+      simp [Slice.length, List.slice]
+      have := hrange.1; scalar_tac
+    split at h
+    · rename_i heq; simp at heq
+    rename_i to' heq
+    simp only [Option.some.injEq] at heq
+    subst heq
+    split at h
+    · rename_i hN
+      have hNv : t0.length = N.val := by
+        have := congrArg UScalar.val hN; rw [Slice.len_val] at this; exact this
+      have h1 := (UScalar.le_equiv _ _).mp hrange.1
+      have h2 := hrange.2
+      omega
+    · obtain ⟨sl, hsl, h⟩ := bind_inv _ _ _ h
+      simp only [lift, ok.injEq] at hsl; subst hsl
+      have hb := get_mut_gen _ _ _ _ _ hgm (some t0)
+      have := copy_part_complete _ _ written tk out1 (by rw [hb.1]; exact hw) h
+      rw [hpl, hb.1] at this
+      exact this
+
 end DnsEncEmit

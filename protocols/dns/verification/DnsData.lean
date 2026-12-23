@@ -87,7 +87,7 @@ theorem advance_ok (m : RM) : ∃ m', dns_message.ReadMessage.advance m = ok m' 
   obtain ⟨⟨a, i, a1, i1, nm, a2, a3, r, dr, b, o⟩, hr, -⟩ := advance_loop_ok _ m rfl
   refine ⟨⟨a, i, (if 4 ≤ i1.val then dns_message.Stage.Done else dns_message.Stage.Name), a1, i1,
     nm, ⟨.Ok false, i, 0#u8, 0#u8, none, 0#usize, .Allowed⟩, a2, a3, 0#usize, r, dr, b, o⟩, ?_⟩
-  by_cases h4 : 4 ≤ i1.val <;> simp [dns_message.ReadMessage.advance, hr, h4, dns_message.NameScan.new]
+  by_cases h4 : 4 ≤ i1.val <;> simp [dns_message.ReadMessage.advance, hr, h4, DnsName.nameScan_new_eq]
 
 /-- What `advance` returns. -/
 noncomputable def adv (m : RM) : RM := Classical.choose (advance_ok m)
@@ -312,7 +312,7 @@ theorem stage_chars (m : RM) (y rest : List U8) (z : Slice U8) (left : U8) (c : 
     by_cases h0 : left.val = 0
     · have hcast : UScalar.cast .Usize left = 0#usize := UScalar.eq_of_val_eq (by
         rw [UScalar.cast_val_eq, h0]; rfl)
-      exact ⟨1#usize, by simp [dns_message.DataRule.run_length, lift, hcast], by simp [rlN, h0]⟩
+      exact ⟨1#usize, by simp [DnsChars.dataRule_run_length_eq, hcast], by simp [rlN, h0]⟩
     · have hcast : UScalar.cast .Usize left ≠ 0#usize := fun h => h0 (by
         have := congrArg UScalar.val h
         rw [UScalar.cast_val_eq] at this
@@ -322,7 +322,7 @@ theorem stage_chars (m : RM) (y rest : List U8) (z : Slice U8) (left : U8) (c : 
           omega
         rw [Nat.mod_eq_of_lt h256] at this
         simpa using this)
-      refine ⟨UScalar.cast .Usize left, by simp [dns_message.DataRule.run_length, lift, hcast], ?_⟩
+      refine ⟨UScalar.cast .Usize left, by simp [DnsChars.dataRule_run_length_eq, hcast], ?_⟩
       have h256 : left.val < 2 ^ UScalarTy.Usize.numBits := by
         have : (256 : Nat) ≤ 2 ^ UScalarTy.Usize.numBits := by
           cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *]
@@ -362,7 +362,7 @@ theorem stage_chars (m : RM) (y rest : List U8) (z : Slice U8) (left : U8) (c : 
   have hl1v : left1.val = left.val - (cnt - 1) := by rw [← hl1, DnsName.u8_sat_sub_val, hskc]
   have hskip : dns_message.DataRule.skip (.Characters left c pair) sk =
       ok (.Characters left1 c pair) := by
-    simp [dns_message.DataRule.skip, lift, hl1]
+    simp [DnsChars.dataRule_skip_eq, hl1]
   -- `run_stage` is the octet `b` through `ReadMessage::byte`, after the skip.
   have hstage : ∀ m1, rbyte { m with offset := i3, data := .Characters left1 c pair } b = ok m1 →
       dns_message.ReadMessage.run_stage m z = ok (count, m1) := by
@@ -373,7 +373,7 @@ theorem stage_chars (m : RM) (y rest : List U8) (z : Slice U8) (left : U8) (c : 
     simp only [rbyte] at hm1
     rw [hs] at hm1
     simp [hc0', dns_message.ReadMessage.run_stage, hs, dns_message.ReadMessage.run_data, lift, hen', hd,
-      dns_message.DataRule.at_name, hrl, hi2, hcount, hpart, hsk, hlast, hlast', hi3, hskip, hm1,
+      DnsChars.dataRule_at_name_eq, hrl, hi2, hcount, hpart, hsk, hlast, hlast', hi3, hskip, hm1,
       hc0]
   -- The state `ReadMessage::byte` gets.
   have hcount_eq : count.val = cnt := hcountv
@@ -416,9 +416,9 @@ theorem stage_chars (m : RM) (y rest : List U8) (z : Slice U8) (left : U8) (c : 
       rw [hfail, ok.injEq] at hrest
       subst hrest
       refine ⟨count, m1, hstage m1 hm1, by omega, by omega, Or.inr ⟨⟨_, hout1⟩, ?_, ?_⟩⟩
-      · intro h; simp [dns_message.DataRule.finish] at h
+      · intro h; simp [DnsChars.dataRule_finish_eq] at h
       · constructor
-        · intro h; simp [dns_message.DataRule.finish] at h
+        · intro h; simp [DnsChars.dataRule_finish_eq] at h
         · rintro ⟨f, hf⟩; rw [hout1] at hf; cases hf
     · simp only [hf, ↓reduceIte] at hb1 hrest
       by_cases hlast : cnt < y.length
@@ -643,5 +643,277 @@ theorem hinfo_read (x : List U8) (msg : Dns.Bytes) (s : Nat) (post : Dns.Bytes)
   obtain ⟨t, m', hrun, hout, hfin, hiff⟩ := read_chars 13#u16 (Or.inr rfl) x cls len m rest bytes
     hs ho hnew hE hx hmax hs1 hs3 hcnt hb st (by rw [← DnsChars.step_eq_fun] at hfold; exact hfold)
   exact ⟨t, m', hrun, hout, by rw [← hacc, hiff], fun h => hfin (hacc.mpr h)⟩
+
+private theorem bind_congr {α β : Type} (x : Result α) {f g : α → Result β}
+    (h : ∀ a, f a = g a) : (do let a ← x; f a) = (do let a ← x; g a) := by
+  congr 1; funext a; exact h a
+
+theorem full_eq (m : RM) :
+    dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m =
+      ok (core.option.Option.is_some m.out || match m.stage with | .Done => true | _ => false) := by
+  unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full
+  cases m.out with
+  | some _ => rfl
+  | none => cases m.stage <;> rfl
+
+theorem settle_eq (m : RM) (res : core.result.Result Unit dns_message.Error) :
+    dns_message.ReadMessage.settle m res = match res with
+      | .Ok _ => ok m
+      | .Err err => ok { m with stage := .Done, out := some (.Err err) } := by
+  cases res <;> rfl
+
+theorem byte_eq (m : RM) (byte : U8) :
+    dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.byte m byte = (do
+      let b ← dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m
+      if b then ok m
+      else
+        let (result, self1) ← dns_message.ReadMessage.advance_byte m byte
+        dns_message.ReadMessage.settle self1 result) := rfl
+
+theorem run_eq (m : RM) (bytes : Slice U8) :
+    dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m bytes =
+      dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop m bytes 0#usize true := rfl
+
+theorem run_loop_eq (m : RM) (bytes : Slice U8) (taken : Usize) (going : Bool) :
+    dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop m bytes taken going =
+      if going then (do
+        let b ← dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m
+        if b then ok (taken, m)
+        else
+          let o ← core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8) bytes { start := taken }
+          match o with
+          | none => ok (taken, m)
+          | some rest =>
+            let (step, self1) ← dns_message.ReadMessage.run_stage m rest
+            let taken1 := core.num.Usize.saturating_add taken step
+            dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop self1 bytes taken1 (step != 0#usize))
+      else ok (taken, m) := by
+  rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+  cases going with
+  | false => rfl
+  | true =>
+    simp only [↓reduceIte, lift, bind_ok]
+    apply bind_congr; intro b; cases b with
+    | true => rfl
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      apply bind_congr; intro o; cases o with
+      | none => rfl
+      | some rest =>
+        apply bind_congr; intro p; rcases p with ⟨step, self1⟩
+        simp only [lift, bind_ok]
+
+theorem run_stage_eq (m : RM) (bytes : Slice U8) :
+    dns_message.ReadMessage.run_stage m bytes =
+      match m.stage with
+      | .Done => ok (0#usize, m)
+      | st => (do
+        let (taken, self1) ← match st with
+          | .Header => dns_message.ReadMessage.run_fixed m bytes
+          | .Name => dns_message.ReadMessage.run_name m bytes
+          | .Question => dns_message.ReadMessage.run_fixed m bytes
+          | .Record => dns_message.ReadMessage.run_fixed m bytes
+          | .Data => dns_message.ReadMessage.run_data m bytes
+          | .Done => ok (0#usize, m)
+        if taken != 0#usize then ok (taken, self1)
+        else
+          let o ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) bytes 0#usize
+          match o with
+          | none => ok (0#usize, self1)
+          | some byte =>
+            let self2 ← dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.byte self1 byte
+            ok (1#usize, self2)) := by
+  rcases m with ⟨lengths, offset, stage, counts, sec, nm, scan, labels, fixed, hv, rec, data, opt, out⟩
+  cases stage <;> rfl
+
+theorem run_data_eq (m : RM) (bytes : Slice U8) :
+    dns_message.ReadMessage.run_data m bytes = (do
+      let endRem := core.num.Usize.saturating_sub m.record.data.end m.offset
+      let b ← dns_message.DataRule.at_name m.data
+      if b then
+        let i1 := core.cmp.impls.OrdUsize.min (Slice.len bytes) endRem
+        let o ← core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice U8) bytes { «end» := i1 }
+        match o with
+        | none => ok (0#usize, m)
+        | some part =>
+          let (taken, dr, a, a1) ← dns_message.DataRule.run_name m.data part m.offset m.lengths m.labels
+          let i2 := core.num.Usize.saturating_add m.offset taken
+          let (self1, result) ← match dr with
+            | .Failed err => ok ({ m with lengths := a, offset := i2, labels := a1, data := dr }, core.result.Result.Err err)
+            | other =>
+              if i2 = m.record.data.end then
+                let (r1, s2) ← dns_message.ReadMessage.record_done
+                  { m with lengths := a, offset := i2, labels := a1, data := other }
+                ok (s2, r1)
+              else ok ({ m with lengths := a, offset := i2, labels := a1, data := other }, core.result.Result.Ok ())
+          let self2 ← dns_message.ReadMessage.settle self1 result
+          ok (taken, self2)
+      else
+        let i1 ← dns_message.DataRule.run_length m.data
+        let count := core.cmp.impls.OrdUsize.min (core.cmp.impls.OrdUsize.min (Slice.len bytes) i1) endRem
+        let o ← core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice U8) bytes { «end» := count }
+        match o with
+        | none => ok (0#usize, m)
+        | some part =>
+          match Usize.checked_sub count 1#usize with
+          | none => ok (0#usize, m)
+          | some skipped =>
+            let o2 ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) part skipped
+            match o2 with
+            | none => ok (0#usize, m)
+            | some last =>
+              let i3 := core.num.Usize.saturating_add m.offset skipped
+              let dr ← dns_message.DataRule.skip m.data skipped
+              let self1 ← dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.byte
+                { m with offset := i3, data := dr } last
+              ok (count, self1)) := by
+  unfold dns_message.ReadMessage.run_data
+  simp only [lift, bind_ok]
+  apply bind_congr; intro b; cases b with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    apply bind_congr; intro i1
+    apply bind_congr; intro o; cases o with
+    | none => rfl
+    | some part =>
+      cases Usize.checked_sub (core.cmp.impls.OrdUsize.min (core.cmp.impls.OrdUsize.min (Slice.len bytes) i1) (core.num.Usize.saturating_sub m.record.data.end m.offset)) 1#usize with
+      | none => rfl
+      | some skipped =>
+        apply bind_congr; intro o2; cases o2 with
+        | none => rfl
+        | some last => rfl
+  | true =>
+    simp only [↓reduceIte, lift, bind_ok]
+    apply bind_congr; intro o; cases o with
+    | none => rfl
+    | some part =>
+      apply bind_congr; intro p; rcases p with ⟨taken, dr, a, a1⟩
+      simp [lift]
+      cases dr with
+      | Failed err => rfl
+      | _ =>
+        by_cases he : core.num.Usize.saturating_add m.offset taken = m.record.data.end <;> simp [he]
+
+theorem advance_loop_eq (m : RM) :
+    dns_message.ReadMessage.advance_loop m =
+      if m.section < Slice.len (Array.to_slice m.counts) then (do
+        let i1 ← Array.index_usize m.counts m.section
+        if i1 = 0#u16 then
+          dns_message.ReadMessage.advance_loop
+            { m with «section» := core.num.Usize.saturating_add m.section 1#usize }
+        else ok (m.lengths, m.offset, m.counts, m.section, m.name, m.labels, m.fixed, m.record, m.data, m.opt_seen, m.out))
+      else ok (m.lengths, m.offset, m.counts, m.section, m.name, m.labels, m.fixed, m.record, m.data, m.opt_seen, m.out) := by
+  rw [dns_message.ReadMessage.advance_loop]
+  simp only [lift, bind_ok]
+
+theorem advance_eq (m : RM) :
+    dns_message.ReadMessage.advance m = (do
+      let (a, i, a1, i1, n, a2, a3, r, dr, b, o) ← dns_message.ReadMessage.advance_loop m
+      let s := if i1 ≥ 4#usize then dns_message.Stage.Done else dns_message.Stage.Name
+      let ns ← dns_message.NameScan.new i .Allowed
+      ok { lengths := a, offset := i, stage := s, counts := a1, «section» := i1, «name» := n,
+           scan := ns, labels := a2, fixed := a3, «have» := 0#usize, record := r, data := dr,
+           opt_seen := b, out := o }) := by
+  unfold dns_message.ReadMessage.advance
+  apply bind_congr; intro p; rcases p with ⟨a, i, a1, i1, n, a2, a3, r, dr, b, o⟩
+  by_cases h : 4 ≤ i1.val <;> simp [h, lift]
+
+theorem complete_eq (m : RM) (event : dns_message.Event) :
+    dns_message.ReadMessage.complete m event = (do
+      let (s, to_slice_mut_back) := Array.to_slice_mut m.counts
+      let (o, get_mut_back) ← core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice U16) s m.section
+      match o with
+      | none => ok (core.result.Result.Err dns_message.Error.Length, { m with counts := to_slice_mut_back (get_mut_back none) })
+      | some left =>
+        let r ← core.option.Option.ok_or (U16.checked_sub left 1#u16) dns_message.Error.Length
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | .Continue val =>
+          let self1 ← dns_message.ReadMessage.advance
+            { m with counts := to_slice_mut_back (get_mut_back (some val)) }
+          match self1.stage with
+          | .Done => ok (core.result.Result.Ok (), { self1 with out := some (core.result.Result.Ok (.Last event)) })
+          | _ => ok (core.result.Result.Ok (), { self1 with out := some (core.result.Result.Ok (.More event)) })
+        | .Break residual =>
+          let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame dns_message.Error) residual
+          ok (r1, { m with counts := to_slice_mut_back (get_mut_back (some left)) })) := by
+  unfold dns_message.ReadMessage.complete
+  simp only [lift, bind_ok]
+  apply bind_congr; intro p; rcases p with ⟨o, get_mut_back⟩
+  cases o with
+  | none => rfl
+  | some left =>
+    apply bind_congr; intro r; apply bind_congr; intro cf
+    cases cf with
+    | Break => rfl
+    | Continue val =>
+      apply bind_congr; intro self1
+      rcases self1 with ⟨lengths, offset, stage, counts, sec, nm, scan, labels, fixed, hv, rec, data, opt, out⟩
+      cases stage <;> simp
+
+theorem record_done_body (m : RM) :
+    dns_message.ReadMessage.record_done m = (do
+      let r ← dns_message.DataRule.finish m.data
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | .Continue _ =>
+        match m.section.val with
+        | 1 => dns_message.ReadMessage.complete m (.Record .Answer m.record)
+        | 2 => dns_message.ReadMessage.complete m (.Record .Authority m.record)
+        | 3 => dns_message.ReadMessage.complete m (.Record .Additional m.record)
+        | _ => ok (.Err .Length, m)
+      | .Break residual =>
+        let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame dns_message.Error) residual
+        ok (r1, m)) := rfl
+
+theorem advance_byte_data (m : RM) (byte : U8) (val : Usize)
+    (hs : m.stage = .Data) (ho : Usize.checked_add m.offset 1#usize = some val) :
+    dns_message.ReadMessage.advance_byte m byte = (do
+      let (dr, a, a1) ← dns_message.DataRule.byte m.data byte m.offset m.lengths m.labels
+      match dr with
+      | .Failed err => ok (.Err err, { m with lengths := a, offset := val, labels := a1, data := .Failed err })
+      | other =>
+        if val = m.record.data.end then
+          let (r1, self1) ← dns_message.ReadMessage.record_done
+            { m with lengths := a, offset := val, labels := a1, data := other }
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | .Continue _ => ok (.Ok (), self1)
+          | .Break residual =>
+            let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame dns_message.Error) residual
+            ok (r2, self1)
+        else ok (.Ok (), { m with lengths := a, offset := val, labels := a1, data := other })) := by
+  unfold dns_message.ReadMessage.advance_byte
+  simp only [lift, bind_ok, ho, core.option.Option.ok_or, Library.result_branch_ok, hs]
+  apply bind_congr; intro p; rcases p with ⟨dr, a, a1⟩
+  cases dr with
+  | Failed err => simp
+  | _ =>
+    by_cases he : val = m.record.data.end
+    · simp [he]
+      apply bind_congr; intro p1; rcases p1 with ⟨r1, self1⟩
+      apply bind_congr; intro cf1; cases cf1 <;> rfl
+    · simp [he]
+
+theorem advance_byte_fixed_short (m : RM) (byte : U8) (o1 h1 needU : Usize)
+    (hs : m.stage = .Header ∨ m.stage = .Question ∨ m.stage = .Record)
+    (ho1 : Usize.checked_add m.offset 1#usize = some o1)
+    (hh1 : Usize.checked_add m.have 1#usize = some h1)
+    (hbound : m.have.val < m.fixed.val.length)
+    (fx1 : Std.Array U8 12#usize)
+    (hfx : fx1 = m.fixed.from_slice (m.fixed.to_slice.set_opt m.have (some byte)))
+    (hfs : dns_message.ReadMessage.fixed_size { m with offset := o1, fixed := fx1, «have» := h1 } = ok needU)
+    (hne : h1 ≠ needU) :
+    dns_message.ReadMessage.advance_byte m byte =
+      ok (.Ok (), { m with offset := o1, fixed := fx1, «have» := h1 }) := by
+  unfold dns_message.ReadMessage.advance_byte
+  rcases hs with hs | hs | hs <;> (
+    rw [hs] at hfs
+    simp [lift, ho1, core.option.Option.ok_or, Library.result_branch_ok, hs,
+      Array.to_slice_mut, core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+      List.getElem?_eq_getElem hbound, hh1, ← hfx, hfs, hne])
 
 end DnsData

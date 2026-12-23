@@ -34,7 +34,7 @@ set_option linter.unusedSimpArgs false
     rw [hlen12, show List.range 14 = 0 :: List.range' 1 13 by decide] at hfold
     rw [hfold_step _ _ (core.num.Usize.saturating_add 0#usize 0#usize,
         { p0 with out := none }, [], some (.Shape .Cut), true) 0 (List.range' 1 13)
-      (by simp [dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next,
+      (by simp [DnsMessage.next_eq,
             core.option.Option.take])
       (fun s _ hs => by simp [hs]) rfl] at hfold
     simp only [ok.injEq, Prod.mk.injEq] at hfold
@@ -159,7 +159,7 @@ binary label. -/
     · simp [binLabel]
     · rw [range_two_add]
       apply hfold_step
-      · simp [dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next,
+      · simp [DnsMessage.next_eq,
           core.option.Option.take]
       · intro s _ hs
         simp [hs]
@@ -186,7 +186,7 @@ octets, and the rule forbids that. -/
     rw [hfold_step _ _ (core.num.Usize.saturating_add 0#usize 0#usize,
         { p0 with out := none }, [], some (.Shape .Cut), true) 0
       (List.range' 1 (msg.val.length + 1))
-      (by simp [dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next,
+      (by simp [DnsMessage.next_eq,
             core.option.Option.take])
       (fun _ _ hs => by simp [hs]) rfl] at hfold
     simp at hfold)
@@ -206,7 +206,7 @@ FORMERR, is accepted with no error, which the rule forbids. -/
     rw [hfold_step _ _ (core.num.Usize.saturating_add 0#usize (Slice.len (Slice.drop q3s 0#usize)),
         { p0 with out := none }, [.Header h0], none, true) 0
       (List.range' 1 (q3s.val.length + 1))
-      (by simp [dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next,
+      (by simp [DnsMessage.next_eq,
             core.option.Option.take])
       (fun _ _ hs => by simp [hs]) rfl] at hfold
     simp only [ok.injEq, Prod.mk.injEq] at hfold

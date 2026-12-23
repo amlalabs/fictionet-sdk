@@ -67,7 +67,7 @@ theorem clean_skip_rest (sc : dns_message.NameScan) (lf : U8) :
         (fun e h => by cases h) ?_ ?_ ha1 (ih sk1 xs' (mkUsize (a.val + 1)) hv1 hxs' (by omega))
       · rw [at_name_names]
         simp [hne]
-      · simp [dns_message.DataRule.plain_byte, hsk0, hsk1, lift]
+      · simp [DnsChars.dataRule_plain_byte_eq, hsk0, hsk1]
 
 /-- Clean octets under `Rest` with no skip and no name field: any octets. -/
 theorem clean_rest_zero (sc : dns_message.NameScan) :
@@ -87,7 +87,7 @@ theorem clean_rest_zero (sc : dns_message.NameScan) :
       (fun e h => by cases h) ?_ ?_ ha1 (ih (mkUsize (a.val + 1)) (by omega))
     · rw [at_name_names]
       simp
-    · simp [dns_message.DataRule.plain_byte, dns_message.TailRule.byte,
+    · simp [DnsChars.dataRule_plain_byte_eq, DnsTail.tailRule_byte_eq,
         core.result.Result.Insts.CoreOpsTry.branch]
 
 /-- Clean runs concatenate. -/
@@ -110,8 +110,8 @@ theorem name_taken_one_rest (sc : dns_message.NameScan) (e : Usize) :
     ∃ sc2, dns_message.DataRule.name_taken (.Names 0#u8 1#u8 .Rest sc) e =
       ok (.Names 0#u8 0#u8 .Rest sc2) := by
   have hs11 : core.num.U8.saturating_sub 1#u8 1#u8 = 0#u8 := by decide
-  obtain ⟨sc2, hsc2⟩ : ∃ sc2, dns_message.NameScan.new e sc.compressed = ok sc2 := ⟨_, rfl⟩
-  exact ⟨sc2, by simp [dns_message.DataRule.name_taken, lift, hs11, hsc2]⟩
+  obtain ⟨sc2, hsc2⟩ : ∃ sc2, dns_message.NameScan.new e sc.compressed = ok sc2 := ⟨_, DnsName.nameScan_new_eq _ _⟩
+  exact ⟨sc2, by simp [DnsChars.dataRule_name_taken_eq, hs11, hsc2]⟩
 
 theorem rdf_sig (t c : Nat) (h : Dns.rdataFormat t c = .sig) : t = 24 := by
   unfold Dns.rdataFormat at h
@@ -704,7 +704,7 @@ theorem new_names_rest (kind cls : U16) (len off : Usize) (sk lf : U8) (c : dns_
     | some v =>
       simp only [hca] at hs
       exact ⟨v, rfl, by omega⟩
-  obtain ⟨sc, hsc⟩ : ∃ sc, dns_message.NameScan.new v c = ok sc := ⟨_, rfl⟩
+  obtain ⟨sc, hsc⟩ : ∃ sc, dns_message.NameScan.new v c = ok sc := ⟨_, DnsName.nameScan_new_eq _ _⟩
   refine ⟨sc, ?_⟩
   rw [dataRule_new_nonchars kind cls len off h41 h13 h16]
   have hc1 : ¬ (cls = 1#u16 ∧ ((kind = 1#u16 ∧ len ≠ 4#usize) ∨
@@ -715,7 +715,7 @@ theorem new_names_rest (kind cls : U16) (len off : Usize) (sk lf : U8) (c : dns_
     · exact hk11 h
   have hc2 : ¬ (cls = 1#u16 ∧ kind = 38#u16) := fun h => hk38 h.2
   rw [ite_eq_right hc1, ite_eq_right hc2, ite_eq_right hk35, hlay]
-  simp [lift, dns_message.TailRule.new, hv, core.option.Option.ok_or,
+  simp [lift, DnsTail.tailRule_new_eq, hv, core.option.Option.ok_or,
     Library.result_branch_ok, hsc]
 
 /-- A SIG or RRSIG: 18 fixed octets, one name, then any octets. -/
@@ -757,7 +757,7 @@ theorem walk_names18 (kind cls : U16) (bytes : Slice U8) (s e : Nat) (c : dns_me
       omega)
   have hfin : dns_message.DataRule.finish (.Names 0#u8 0#u8 .Rest sc2) =
       ok (core.result.Result.Ok ()) := by
-    simp [dns_message.DataRule.finish, dns_message.TailRule.finish]
+    simp [DnsChars.dataRule_finish_eq, DnsTail.tailRule_finish_eq]
   have hat2 : dns_message.DataRule.at_name (.Names 0#u8 0#u8 .Rest sc2) = ok false := by
     rw [at_name_names]
     simp
@@ -806,7 +806,7 @@ theorem walk_key4 (kind cls : U16) (bytes : Slice U8) (s e : Nat) (c : dns_messa
     exact Clean.nil _ _
   have hfin : dns_message.DataRule.finish (.Names 0#u8 0#u8 .Rest sc) =
       ok (core.result.Result.Ok ()) := by
-    simp [dns_message.DataRule.finish, dns_message.TailRule.finish]
+    simp [DnsChars.dataRule_finish_eq, DnsTail.tailRule_finish_eq]
   have hat2 : dns_message.DataRule.at_name (.Names 0#u8 0#u8 .Rest sc) = ok false := by
     rw [at_name_names]
     simp
@@ -815,10 +815,10 @@ theorem walk_key4 (kind cls : U16) (bytes : Slice U8) (s e : Nat) (c : dns_messa
     NamesPath.nil e _, fun _ => hat2, hemp, hfin⟩
 
 theorem rdata_layout_24 (cls : U16) :
-    dns_message.rdata_layout 24#u16 cls = ok (some ⟨18#u8, 1#u8, .Rest, .Allowed⟩) := rfl
+    dns_message.rdata_layout 24#u16 cls = ok (some ⟨18#u8, 1#u8, .Rest, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
 
 theorem rdata_layout_46 (cls : U16) :
-    dns_message.rdata_layout 46#u16 cls = ok (some ⟨18#u8, 1#u8, .Rest, .Refused⟩) := rfl
+    dns_message.rdata_layout 46#u16 cls = ok (some ⟨18#u8, 1#u8, .Rest, .Refused⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
 
 theorem walkPath_rest (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns.RData}
     {t : Dns.Table}
@@ -850,19 +850,19 @@ theorem walkPath_rest (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns.
   · rcases rdf_key _ _ hm with h | h | h
     · obtain rfl : kind = 25#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
       have h4 := dec_key4 (spec bytes) s e (Or.inl hm) hd
-      exact walk_key4 (25#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) rfl hse he' hmax' h4
+      exact walk_key4 (25#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hse he' hmax' h4
     · obtain rfl : kind = 48#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
       have h4 := dec_key4 (spec bytes) s e (Or.inl hm) hd
-      exact walk_key4 (48#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) rfl hse he' hmax' h4
+      exact walk_key4 (48#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hse he' hmax' h4
     · obtain rfl : kind = 60#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
       have h4 := dec_key4 (spec bytes) s e (Or.inl hm) hd
-      exact walk_key4 (60#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) rfl hse he' hmax' h4
+      exact walk_key4 (60#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hse he' hmax' h4
   · rcases rdf_ds _ _ hm with h | h
     · obtain rfl : kind = 43#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
       have h4 := dec_key4 (spec bytes) s e (Or.inr hm) hd
-      exact walk_key4 (43#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) rfl hse he' hmax' h4
+      exact walk_key4 (43#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hse he' hmax' h4
     · obtain rfl : kind = 59#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
       have h4 := dec_key4 (spec bytes) s e (Or.inr hm) hd
-      exact walk_key4 (59#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) rfl hse he' hmax' h4
+      exact walk_key4 (59#u16) cls bytes s e .Refused (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) hse he' hmax' h4
 
 end DnsEncWalk

@@ -23,13 +23,11 @@ theorem header_stage_empty (msg : Slice U8) (h0 : msg.val.length = 0) :
   obtain ⟨p0, hp0, hp0_eq⟩ : ∃ p0 : RM, dns_message.Message.parser = ok p0 ∧
       p0.offset = 0#usize ∧ p0.stage = .Header ∧ p0.section = 0#usize ∧
       p0.have = 0#usize ∧ p0.opt_seen = false ∧ p0.out = none := by
-    unfold dns_message.Message.parser dns_message.NameScan.new
-    simp only [bind_ok]
-    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨_, DnsMessage.parser_eq, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hoff, hst, hsec, hhv, hopt, hout⟩ := hp0_eq
   have hnil : msg.val = [] := List.eq_nil_of_length_eq_zero h0
   have hfull : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full p0 = ok false := by
-    simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, hst, hout]
+    simp [DnsData.full_eq, hst, hout]
   have hget0 : core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
       msg { start := 0#usize } = ok (some msg) := by
     have := DnsData.get_from msg 0#usize (by simp)
@@ -38,24 +36,22 @@ theorem header_stage_empty (msg : Slice U8) (h0 : msg.val.length = 0) :
   have hg0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) msg 0#usize = ok none := by
     simp [core.slice.Slice.get, Slice.getElem?_Usize_eq, hnil]
   have hrf0 : dns_message.ReadMessage.run_fixed p0 msg = ok (0#usize, p0) := by
-    unfold dns_message.ReadMessage.run_fixed
+    simp only [DnsMessage.run_fixed_eq]
     have hgt : core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice U8)
         msg { «end» := 12#usize } = ok none := by
       simp [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get, Slice.length, h0]
-    simp [dns_message.ReadMessage.fixed_size, hst, hhv, hgt]
+    simp [DnsMessage.fixed_size_eq, hst, hhv, hgt]
   have hrun : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run p0 msg = ok (0#usize, p0) := by
-    unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
-    rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-    simp [hfull, hget0, dns_message.ReadMessage.run_stage, hst, hrf0, hg0, lift]
+    simp only [DnsData.run_eq]
+    rw [DnsData.run_loop_eq]
+    simp [hfull, hget0, DnsData.run_stage_eq, hst, hrf0, hg0]
     have hsat : core.num.Usize.saturating_add 0#usize 0#usize = 0#usize := by
       apply UScalar.eq_of_val_eq
       simp [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]
-    rw [hsat, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]; simp
+    rw [hsat, DnsData.run_loop_eq]; simp
   refine ⟨p0, hp0, hrun, ?_, ?_, ?_⟩
-  · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
-    cases p0; simp at hout; subst hout; rfl
-  · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
-    simp [hoff]
+  · rw [DnsMessage.next_eq]; cases p0; simp at hout; subst hout; rfl
+  · rw [DnsMessage.end_eq]; simp [hoff]
   · rw [opt_present_eq]; simp [hopt, hsec]
 
 theorem header_stage_short (msg : Slice U8) (hpos : 0 < msg.val.length) (h12 : msg.val.length < 12) :
@@ -69,9 +65,7 @@ theorem header_stage_short (msg : Slice U8) (hpos : 0 < msg.val.length) (h12 : m
   obtain ⟨p0, hp0, hp0_eq⟩ : ∃ p0 : RM, dns_message.Message.parser = ok p0 ∧
       p0.offset = 0#usize ∧ p0.stage = .Header ∧ p0.section = 0#usize ∧
       p0.have = 0#usize ∧ p0.opt_seen = false ∧ p0.out = none := by
-    unfold dns_message.Message.parser dns_message.NameScan.new
-    simp only [bind_ok]
-    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨_, DnsMessage.parser_eq, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hoff, hst, hsec, hhv, hopt, hout⟩ := hp0_eq
   obtain ⟨tf, of, hf, fxf, htfv, hofv, -, -, -, hloop⟩ :=
     fixed_short_loop msg 12 msg.val p0 0#usize (Or.inl ⟨hst, rfl⟩) hout
@@ -82,12 +76,9 @@ theorem header_stage_short (msg : Slice U8) (hpos : 0 < msg.val.length) (h12 : m
     have := congrArg UScalar.val h; rw [hofv, hoff] at this
     change 0 + msg.val.length = 0 at this; omega
   refine ⟨p0, tf, p1, hp0, ?_, by simpa using htfv, ?_, ?_, ?_⟩
-  · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run; exact hloop
-  · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
-    simp [p1, hout, core.option.Option.take]
-  · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
-    simp [p1, hof_ne0, hst, core.convert.IntoFrom.into,
-      dns_message.Error.Insts.CoreConvertFromFlaw.from]
+  · rw [DnsData.run_eq]; exact hloop
+  · rw [DnsMessage.next_eq]; simp [p1, hout]
+  · rw [DnsMessage.end_eq]; simp [p1, hof_ne0, hst]
   · rw [opt_present_eq]; simp [p1, hopt, hsec]
 
 
@@ -164,22 +155,22 @@ theorem record_step_name_err_open (msg : Slice U8) (m : RM)
     scan := st.1,
     labels := st.2.2.1 }
   have hrn : dns_message.ReadMessage.run_name m rest = ok (tn, m1) := by
-    unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-    simp [hnr', lift, hres, Library.result_branch_ok, dns_message.ReadMessage.settle, m1]
+    simp only [DnsMessage.run_name_eq, DnsMessage.name_step_eq]
+    simp [hnr', lift, hres, Library.result_branch_ok, DnsData.settle_eq, m1]
   refine ⟨tn, m1, ?_, ⟨ho, Or.inl hs,
     fun h => by have := congrArg UScalar.val h; simp [m1, ho1_val] at this; omega, by omega⟩, ?_⟩
   · change dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m rest = ok (tn, m1)
-    unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
-    rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+    simp only [DnsData.run_eq]
+    rw [DnsData.run_loop_eq]
     by_cases htn0 : tn = 0#usize
     · have hnil : rest.val = [] := by
         rw [← List.length_eq_zero_iff]; rw [htn0] at htn_all; simpa using htn_all.symm
       have hg0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8)
           rest 0#usize = ok none := by
         simp [core.slice.Slice.get, Slice.getElem?_Usize_eq, hnil]
-      simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn0, hg0, lift]
+      simp [hfull, hget0, DnsData.run_stage_eq, hs, hrn, htn0, hg0]
       rw [htn0] at hsat0_tn; rw [hsat0_tn]
-      rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]; simp
+      rw [DnsData.run_loop_eq]; simp
     · have htn_val_nz : tn.val ≠ 0 := fun h => htn0 (UScalar.eq_of_val_eq h)
       have hget_end := DnsData.get_from rest tn htn_le
       have hdrop_nil : (Slice.drop rest tn).val = [] := by simp [Slice.drop, htn_all]
@@ -187,26 +178,25 @@ theorem record_step_name_err_open (msg : Slice U8) (m : RM)
           (Slice.drop rest tn) 0#usize = ok none := by
         simp [core.slice.Slice.get, Slice.getElem?_Usize_eq, hdrop_nil]
       have hnr0 : dns_message.NameScan.run m1.scan (Slice.drop rest tn) m1.offset m1.lengths m1.labels =
-          ok (0#usize, m1.scan, m1.lengths, m1.labels) := by
-        rw [dns_message.NameScan.run, dns_message.NameScan.run_loop]; simp [m1, hres, hg0]
-        cases hst1 : st.1; rw [hst1] at hres; simp at hres; subst hres; rfl
+          ok (0#usize, m1.scan, m1.lengths, m1.labels) :=
+        DnsNameRun.nameScan_run_empty m1.scan (Slice.drop rest tn) m1.offset m1.lengths m1.labels hdrop_nil hres
       have hsat_o1 : core.num.Usize.saturating_add m1.offset 0#usize = m1.offset := by
         apply UScalar.eq_of_val_eq
         rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
       have hrn0 : dns_message.ReadMessage.run_name m1 (Slice.drop rest tn) = ok (0#usize, m1) := by
-        unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-        simp [hnr0, lift, hsat_o1, m1, hres, Library.result_branch_ok, dns_message.ReadMessage.settle]
+        simp only [DnsMessage.run_name_eq, DnsMessage.name_step_eq]
+        simp [hnr0, lift, hsat_o1, m1, hres, Library.result_branch_ok, DnsData.settle_eq]
       have hfull1 : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m1 = ok false := by
-        simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, m1, hs, ho]
+        simp [DnsData.full_eq, m1, hs, ho]
       have hsat_tn0 : core.num.Usize.saturating_add tn 0#usize = tn := by
         apply UScalar.eq_of_val_eq
         rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
       have htn_ne0 : (tn != 0#usize) = true := by simp [htn0]
       have hm1_st : m1.stage = .Name := hs
-      simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn0, htn_val_nz, htn_ne0, lift, hsat0_tn]
-      rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-      simp [hfull1, hget_end, dns_message.ReadMessage.run_stage, hm1_st, hrn0, hg0, lift, hsat_tn0]
-      rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]; simp
+      simp [hfull, hget0, DnsData.run_stage_eq, hs, hrn, htn0, htn_val_nz, htn_ne0, hsat0_tn]
+      rw [DnsData.run_loop_eq]
+      simp [hfull1, hget_end, DnsData.run_stage_eq, hm1_st, hrn0, hg0, hsat_tn0]
+      rw [DnsData.run_loop_eq]; simp
   · rw [opt_present_eq]; simp [m1, hhv]
 
 theorem record_step_name_err_fail (msg : Slice U8) (m : RM)
@@ -236,10 +226,10 @@ theorem record_step_name_err_fail (msg : Slice U8) (m : RM)
     labels := st.2.2.1,
     out := some (.Err e) }
   have hrn : dns_message.ReadMessage.run_name m rest = ok (tn, m1) := by
-    unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
+    simp only [DnsMessage.run_name_eq, DnsMessage.name_step_eq]
     simp [hnr', lift, hres, Library.result_branch_err,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      dns_message.ReadMessage.settle, m1]
+      DnsData.settle_eq, m1]
   have htn_pos : 0 < tn.val := by
     have hlt_off := (DnsRData.nameScan_fold_props rest.val _ st hmax_rest (by rw [hrest_val]; exact hfold)).2.2 (by simp [hscan])
       (by intro hnil; rw [← hrest_val, hnil] at hfold; simp only [List.foldlM_nil, pure, ok.injEq] at hfold; rw [← hfold] at hres; simp [hscan] at hres)
@@ -249,9 +239,9 @@ theorem record_step_name_err_fail (msg : Slice U8) (m : RM)
     simp only [bne_iff_ne, ne_eq]; intro h; rw [h] at htn_pos; simp at htn_pos
   refine ⟨tn, m1, ?_, ⟨e, rfl, rfl⟩, ?_⟩
   · change dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m rest = ok (tn, m1)
-    unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
-    rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-    simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, htn_val_nz, lift, hsat0_tn]
+    simp only [DnsData.run_eq]
+    rw [DnsData.run_loop_eq]
+    simp [hfull, hget0, DnsData.run_stage_eq, hs, hrn, htn_ne0, htn_val_nz, hsat0_tn]
     exact DnsData.loop_out m1 rest tn (.Err e) rfl
   · rw [opt_present_eq]; simp [m1, hhv]
 

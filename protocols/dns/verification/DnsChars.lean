@@ -3,6 +3,7 @@ import Library
 import Dns.Facts.ProtoSpec
 import Dns.Facts.Wire
 import DnsName
+import DnsTail
 
 /-! # Character-strings: TXT and HINFO RDATA against the RFC spec
 
@@ -482,5 +483,489 @@ theorem hinfo_rfc (x : List U8) (msg : Dns.Bytes) (s : Nat) (post : Dns.Bytes)
     simp only [List.length_map, Nat.add_zero] at hin
     rw [hin]
     simp [Counted]
+
+def rdataLayoutSpec (kind cls : U16) : Option dns_message.DataLayout :=
+  if kind = 2#u16 ∨ kind = 3#u16 ∨ kind = 4#u16 ∨ kind = 5#u16 ∨
+      kind = 7#u16 ∨ kind = 8#u16 ∨ kind = 9#u16 ∨ kind = 12#u16 then
+    some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩
+  else if kind = 6#u16 then some ⟨0#u8, 2#u8, .Fixed 20#u8, .Allowed⟩
+  else if kind = 14#u16 ∨ kind = 17#u16 then some ⟨0#u8, 2#u8, .Fixed 0#u8, .Allowed⟩
+  else if kind = 15#u16 ∨ kind = 18#u16 ∨ kind = 21#u16 then some ⟨2#u8, 1#u8, .Fixed 0#u8, .Allowed⟩
+  else if kind = 24#u16 then some ⟨18#u8, 1#u8, .Rest, .Allowed⟩
+  else if kind = 25#u16 ∨ kind = 48#u16 ∨ kind = 60#u16 ∨ kind = 43#u16 ∨ kind = 59#u16 then
+    some ⟨4#u8, 0#u8, .Rest, .Refused⟩
+  else if kind = 26#u16 ∧ cls = 1#u16 then some ⟨2#u8, 2#u8, .Fixed 0#u8, .Allowed⟩
+  else if kind = 30#u16 then some ⟨0#u8, 1#u8, .Nxt, .Allowed⟩
+  else if kind = 33#u16 ∧ cls = 1#u16 then some ⟨6#u8, 1#u8, .Fixed 0#u8, .Allowed⟩
+  else if kind = 36#u16 ∧ cls = 1#u16 then some ⟨2#u8, 1#u8, .Fixed 0#u8, .Refused⟩
+  else if kind = 39#u16 then some ⟨0#u8, 1#u8, .Fixed 0#u8, .Refused⟩
+  else if kind = 46#u16 then some ⟨18#u8, 1#u8, .Rest, .Refused⟩
+  else if kind = 47#u16 then some ⟨0#u8, 1#u8, .Bitmaps, .Refused⟩
+  else if (kind = 64#u16 ∨ kind = 65#u16) ∧ cls = 1#u16 then
+    some ⟨2#u8, 1#u8, .SvcParams, .Refused⟩
+  else if kind = 250#u16 then some ⟨0#u8, 1#u8, .Tsig, .Refused⟩
+  else if kind = 257#u16 then some ⟨0#u8, 0#u8, .Caa, .Refused⟩
+  else none
+
+private theorem bind_congr {α β : Type} (x : Result α) {f g : α → Result β}
+    (h : ∀ a, f a = g a) : (do let a ← x; f a) = (do let a ← x; g a) := by
+  congr 1; funext a; exact h a
+
+theorem rdata_layout_eq (kind cls : U16) :
+    dns_message.rdata_layout kind cls = ok (rdataLayoutSpec kind cls) := by
+  unfold dns_message.rdata_layout rdataLayoutSpec
+  split
+  all_goals try (simp (config := { decide := true }); done)
+  all_goals try (split <;> [simp (config := { decide := true });
+    (rename_i hcls; change cls ≠ 1#u16 at hcls; split <;> [exact absurd rfl hcls; simp (config := { decide := true }) [hcls]])]; done)
+  rename_i h2 h3 h4 h5 h7 h8 h9 h12 h6 h14 h17 h15 h18 h21 h24 h25 h48 h60 h43 h59 h26 h30 h33 h36 h39 h46 h47
+  change kind ≠ 2#u16 at h2; change kind ≠ 3#u16 at h3; change kind ≠ 4#u16 at h4; change kind ≠ 5#u16 at h5; change kind ≠ 7#u16 at h7; change kind ≠ 8#u16 at h8; change kind ≠ 9#u16 at h9; change kind ≠ 12#u16 at h12; change kind ≠ 6#u16 at h6
+  change kind ≠ 14#u16 at h14; change kind ≠ 17#u16 at h17; change kind ≠ 15#u16 at h15; change kind ≠ 18#u16 at h18; change kind ≠ 21#u16 at h21; change kind ≠ 24#u16 at h24; change kind ≠ 25#u16 at h25; change kind ≠ 48#u16 at h48; change kind ≠ 60#u16 at h60
+  change kind ≠ 43#u16 at h43; change kind ≠ 59#u16 at h59; change kind ≠ 26#u16 at h26; change kind ≠ 30#u16 at h30; change kind ≠ 33#u16 at h33; change kind ≠ 36#u16 at h36; change kind ≠ 39#u16 at h39; change kind ≠ 46#u16 at h46; change kind ≠ 47#u16 at h47
+  split
+  · split
+    all_goals try (simp (config := { decide := true }); done)
+    rename_i h64 h65; change kind ≠ 64#u16 at h64; change kind ≠ 65#u16 at h65
+    split
+    all_goals try (simp (config := { decide := true }); done)
+    rename_i h250 h257; change kind ≠ 250#u16 at h250; change kind ≠ 257#u16 at h257
+    simp only [h2, h3, h4, h5, h7, h8, h9, h12, h6, h14, h17, h15, h18, h21, h24,
+      h25, h48, h60, h43, h59, h26, h30, h33, h36, h39, h46, h47, h64, h65, h250, h257,
+      or_self, false_and, ↓reduceIte]
+  · rename_i hcls; change cls ≠ 1#u16 at hcls
+    split
+    all_goals try (simp (config := { decide := true }); done)
+    rename_i h250 h257; change kind ≠ 250#u16 at h250; change kind ≠ 257#u16 at h257
+    simp only [h2, h3, h4, h5, h7, h8, h9, h12, h6, h14, h17, h15, h18, h21, h24,
+      h25, h48, h60, h43, h59, h26, h30, h33, h36, h39, h46, h47, hcls, h250, h257,
+      or_self, and_false, false_and, ↓reduceIte]
+
+theorem dataRule_new_eq (kind cls : U16) (length start : Usize) :
+    dns_message.DataRule.new kind cls length start =
+      if kind = 41#u16 then ok (core.result.Result.Ok (dns_message.DataRule.Options 0#u8 0#u16 0#u16))
+      else if kind = 13#u16 ∨ kind = 16#u16 then
+        ok (core.result.Result.Ok (dns_message.DataRule.Characters 0#u8 0#usize (kind = 13#u16)))
+      else if cls = 1#u16 ∧
+          ((kind = 1#u16 ∧ length ≠ 4#usize) ∨ (kind = 28#u16 ∧ length ≠ 16#usize) ∨
+           (kind = 11#u16 ∧ length < 5#usize)) then
+        ok (core.result.Result.Err dns_message.Error.Rdata)
+      else if cls = 1#u16 ∧ kind = 38#u16 then ok (core.result.Result.Ok dns_message.DataRule.A6)
+      else if kind = 35#u16 then ok (core.result.Result.Ok (dns_message.DataRule.Naptr 4#u8 0#u8 0#u8))
+      else (do
+        let o ← dns_message.rdata_layout kind cls
+        match o with
+        | none => ok (core.result.Result.Ok dns_message.DataRule.Opaque)
+        | some layout =>
+          let tr ← dns_message.TailRule.new layout.tail
+          let i := core.convert.num.FromUsizeU8.from layout.skip
+          let o1 := Usize.checked_add start i
+          let r ← core.option.Option.ok_or o1 dns_message.Error.Length
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | .Continue val =>
+            let ns ← dns_message.NameScan.new val layout.compressed
+            ok (core.result.Result.Ok (dns_message.DataRule.Names layout.skip layout.names tr ns))
+          | .Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              dns_message.DataRule (core.convert.FromSame dns_message.Error) residual) := by
+  unfold dns_message.DataRule.new
+  by_cases h41 : kind = 41#u16
+  · simp [h41]
+  · simp only [h41, ↓reduceIte]
+    split
+    · simp (config := { decide := true })
+    · simp (config := { decide := true })
+    · rename_i h13 h16
+      change kind ≠ 13#u16 at h13; change kind ≠ 16#u16 at h16
+      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, h13, h16, or_self]
+      by_cases hc : cls = 1#u16
+      · simp only [hc, ↓reduceIte, true_and]
+        split
+        · by_cases hl : length = 4#usize <;> (simp (config := { decide := true }) [hl]; try (apply bind_congr; intro o; cases o with | none => rfl | some layout => apply bind_congr; intro tr; simp only [lift, bind_ok]; apply bind_congr; intro r; apply bind_congr; intro cf; cases cf <;> rfl))
+        · by_cases hl : length = 16#usize <;> (simp (config := { decide := true }) [hl]; try (apply bind_congr; intro o; cases o with | none => rfl | some layout => apply bind_congr; intro tr; simp only [lift, bind_ok]; apply bind_congr; intro r; apply bind_congr; intro cf; cases cf <;> rfl))
+        · by_cases hl : length < 5#usize <;> (simp (config := { decide := true }) [hl]; try (apply bind_congr; intro o; cases o with | none => rfl | some layout => apply bind_congr; intro tr; simp only [lift, bind_ok]; apply bind_congr; intro r; apply bind_congr; intro cf; cases cf <;> rfl))
+        · rename_i h1 h28 h11
+          change kind ≠ 1#u16 at h1; change kind ≠ 28#u16 at h28; change kind ≠ 11#u16 at h11
+          simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, h1, h28, h11, false_and, or_self]
+          by_cases h38 : kind = 38#u16
+          · simp [h38]
+          · simp only [h38, ↓reduceIte]
+            by_cases h35 : kind = 35#u16
+            · simp [h35]
+            · simp only [h35, ↓reduceIte]; apply bind_congr; intro o; cases o with | none => rfl | some layout => apply bind_congr; intro tr; simp only [lift, bind_ok]; apply bind_congr; intro r; apply bind_congr; intro cf; cases cf <;> rfl
+      · simp only [hc, ↓reduceIte, false_and]
+        by_cases h35 : kind = 35#u16
+        · simp [h35]
+        · simp only [h35, ↓reduceIte]; apply bind_congr; intro o; cases o with | none => rfl | some layout => apply bind_congr; intro tr; simp only [lift, bind_ok]; apply bind_congr; intro r; apply bind_congr; intro cf; cases cf <;> rfl
+
+theorem dataRule_at_name_eq (r : dns_message.DataRule) :
+    dns_message.DataRule.at_name r = match r with
+      | .Names i left _ _ => ok (decide (i = 0#u8) && (left != 0#u8))
+      | _ => ok false := by
+  cases r with
+  | Names i left _ _ =>
+    unfold dns_message.DataRule.at_name; dsimp only
+    split
+    · by_cases hl : left != 0#u8 <;> simp (config := { decide := true }) [hl]
+    · rename_i h; change i ≠ 0#u8 at h; simp [h]
+  | _ => rfl
+
+theorem dataRule_finish_eq (r : dns_message.DataRule) :
+    dns_message.DataRule.finish r = match r with
+      | .Failed err => ok (.Err err)
+      | .Opaque => ok (.Ok ())
+      | .Characters left count pair =>
+        if left != 0#u8 then ok (.Err .Rdata)
+        else if pair then
+          if count = 2#usize then ok (.Ok ()) else ok (.Err .Rdata)
+        else if count > 0#usize then ok (.Ok ()) else ok (.Err .Rdata)
+      | .Naptr _ _ _ => ok (.Err .Rdata)
+      | .A6 => ok (.Err .Rdata)
+      | .Names skip left tail _ =>
+        if skip != 0#u8 then ok (.Err .Rdata)
+        else if left != 0#u8 then ok (.Err .Rdata)
+        else dns_message.TailRule.finish tail
+      | .Options head _ _ =>
+        if head = 0#u8 then ok (.Ok ()) else ok (.Err (.Opt .OptionPastEnd)) := by
+  cases r <;> rfl
+
+theorem dataRule_name_taken_eq (r : dns_message.DataRule) (endPos : Usize) :
+    dns_message.DataRule.name_taken r endPos = match r with
+      | .Names i left tr scan => (do
+        let scan1 ← dns_message.NameScan.new endPos scan.compressed
+        ok (.Names i (core.num.U8.saturating_sub left 1#u8) tr scan1))
+      | other => ok other := by
+  cases r <;> simp [dns_message.DataRule.name_taken, lift]
+
+theorem dataRule_a6_byte_eq (r : dns_message.DataRule) (byte : U8) (offset : Usize) :
+    dns_message.DataRule.a6_byte r byte offset =
+      if byte > 128#u8 then ok (core.result.Result.Err dns_message.Error.Rdata, r)
+      else (do
+        let i ← byte / 8#u8
+        let suffix ← 16#u8 - i
+        let i2 ← 1#usize + UScalar.cast .Usize suffix
+        match Usize.checked_add offset i2 with
+        | none => ok (core.result.Result.Err dns_message.Error.Length, r)
+        | some nm =>
+          let i3 := if byte = 0#u8 then 0#u8 else 1#u8
+          let ns ← dns_message.NameScan.new nm dns_message.Compressed.Refused
+          ok (core.result.Result.Ok (), dns_message.DataRule.Names suffix i3 (dns_message.TailRule.Fixed 0#u8) ns)) := by
+  unfold dns_message.DataRule.a6_byte
+  by_cases hgt : byte > 128#u8
+  · simp [hgt]
+  · simp only [hgt, ↓reduceIte, lift, bind_ok]
+    apply bind_congr; intro i
+    apply bind_congr; intro suffix
+    apply bind_congr; intro i2
+    cases Usize.checked_add offset i2 with
+    | none => rfl
+    | some nm =>
+      by_cases hb0 : byte = 0#u8 <;> simp [hb0]
+
+theorem dataRule_naptr_byte_eq (r : dns_message.DataRule) (byte : U8) (offset : Usize) :
+    dns_message.DataRule.naptr_byte r byte offset = match r with
+      | .Naptr skip left strings =>
+        let (skip1, left1, strings1) :=
+          if skip != 0#u8 then (core.num.U8.saturating_sub skip 1#u8, left, strings)
+          else if left != 0#u8 then (skip, core.num.U8.saturating_sub left 1#u8, strings)
+          else (skip, byte, core.num.U8.saturating_add strings 1#u8)
+        if skip1 = 0#u8 ∧ left1 = 0#u8 ∧ strings1 = 3#u8 then (do
+          let r ← core.option.Option.ok_or (Usize.checked_add offset 1#usize) dns_message.Error.Length
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | .Continue val =>
+            let ns ← dns_message.NameScan.new val dns_message.Compressed.Allowed
+            ok (core.result.Result.Ok (), dns_message.DataRule.Names 0#u8 1#u8 (dns_message.TailRule.Fixed 0#u8) ns)
+          | .Break residual =>
+            let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame dns_message.Error) residual
+            ok (r1, dns_message.DataRule.Naptr skip1 left1 strings1))
+        else ok (core.result.Result.Ok (), dns_message.DataRule.Naptr skip1 left1 strings1)
+      | other => ok (core.result.Result.Err dns_message.Error.Rdata, other) := by
+  cases r with
+  | Naptr skip left strings =>
+    unfold dns_message.DataRule.naptr_byte
+    by_cases hs : skip != 0#u8
+    · simp only [hs, ↓reduceIte, lift, bind_ok]
+      by_cases h1 : core.num.U8.saturating_sub skip 1#u8 = 0#u8 <;>
+        by_cases h2 : left = 0#u8 <;> by_cases h3 : strings = 3#u8 <;>
+        (simp [h1, h2, h3, lift]; try (apply bind_congr; intro r; apply bind_congr; intro cf; cases cf <;> rfl))
+    · simp only [hs, ↓reduceIte, lift, bind_ok]
+      by_cases hl : left != 0#u8
+      · by_cases h1 : skip = 0#u8 <;>
+          by_cases h2 : core.num.U8.saturating_sub left 1#u8 = 0#u8 <;>
+          by_cases h3 : strings = 3#u8 <;>
+          (simp [hl, h1, h2, h3, lift]; try (apply bind_congr; intro r; apply bind_congr; intro cf; cases cf <;> rfl))
+      · by_cases h1 : skip = 0#u8 <;> by_cases h2 : byte = 0#u8 <;>
+          by_cases h3 : core.num.U8.saturating_add strings 1#u8 = 3#u8 <;>
+          (simp [hl, h1, h2, h3, lift]; try (apply bind_congr; intro r; apply bind_congr; intro cf; cases cf <;> rfl))
+  | _ => rfl
+
+theorem dataRule_plain_byte_eq (r : dns_message.DataRule) (byte : U8) (offset : Usize) :
+    dns_message.DataRule.plain_byte r byte offset = match r with
+      | .Failed err => ok (core.result.Result.Err err, .Failed err)
+      | .Opaque => ok (core.result.Result.Ok (), .Opaque)
+      | .Characters left count pair =>
+        if left != 0#u8 then ok (core.result.Result.Ok (), .Characters (core.num.U8.saturating_sub left 1#u8) count pair)
+        else (do
+          let r ← core.option.Option.ok_or (Usize.checked_add count 1#usize) dns_message.Error.Length
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | .Continue val =>
+            if pair ∧ val > 2#usize then ok (core.result.Result.Err dns_message.Error.Rdata, .Characters left val pair)
+            else ok (core.result.Result.Ok (), .Characters byte val pair)
+          | .Break residual =>
+            let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame dns_message.Error) residual
+            ok (r1, .Characters left count pair))
+      | .Naptr skip left strings => dns_message.DataRule.naptr_byte (.Naptr skip left strings) byte offset
+      | .A6 => dns_message.DataRule.a6_byte .A6 byte offset
+      | .Names skip left tail ns =>
+        if skip != 0#u8 then ok (core.result.Result.Ok (), .Names (core.num.U8.saturating_sub skip 1#u8) left tail ns)
+        else if left != 0#u8 then ok (core.result.Result.Err dns_message.Error.Rdata, .Names skip left tail ns)
+        else (do
+          let (r, tail1) ← dns_message.TailRule.byte tail byte
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | .Continue _ => ok (core.result.Result.Ok (), .Names skip left tail1 ns)
+          | .Break residual =>
+            let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame dns_message.Error) residual
+            ok (r1, .Names skip left tail1 ns))
+      | .Options head length left =>
+        if head = 4#u8 then
+          let left1 := core.num.U16.saturating_sub left 1#u16
+          ok (core.result.Result.Ok (), .Options (if left1 = 0#u16 then 0#u8 else head) length left1)
+        else (do
+          let length1 ←
+            if head = 2#u8 then (core.convert.num.FromU16U8.from byte) <<< 8#i32
+            else if head = 3#u8 then ok (length ||| core.convert.num.FromU16U8.from byte)
+            else ok length
+          let head1 ← head + 1#u8
+          if head1 = 4#u8 then
+            ok (core.result.Result.Ok (), .Options (if length1 = 0#u16 then 0#u8 else head1) length1 length1)
+          else ok (core.result.Result.Ok (), .Options head1 length1 left)) := by
+  cases r with
+  | Characters left count pair =>
+    unfold dns_message.DataRule.plain_byte
+    by_cases hl : left != 0#u8
+    · simp [hl, lift]
+    · simp only [hl, ↓reduceIte, lift, bind_ok]
+      apply bind_congr; intro r
+      apply bind_congr; intro cf
+      cases cf with
+      | Break => rfl
+      | Continue val => cases pair <;> by_cases hv : val > 2#usize <;> simp [hv]
+  | Names skip left tail ns =>
+    unfold dns_message.DataRule.plain_byte
+    by_cases hs : skip != 0#u8
+    · simp [hs, lift]
+    · by_cases hl : left != 0#u8
+      · simp [hs, hl, lift]
+      · simp only [hs, hl, ↓reduceIte, lift, bind_ok]
+        apply bind_congr; intro p; rcases p with ⟨r, tail1⟩
+        apply bind_congr; intro cf; cases cf <;> rfl
+  | Options head length left =>
+    unfold dns_message.DataRule.plain_byte
+    by_cases h4 : head = 4#u8
+    · simp only [h4, ↓reduceIte, lift, bind_ok]
+      by_cases hl1 : core.num.U16.saturating_sub left 1#u16 = 0#u16 <;> simp [hl1]
+    · simp only [h4, ↓reduceIte, lift, bind_ok]
+      by_cases h2 : head = 2#u8
+      · simp only [h2, ↓reduceIte, lift, bind_ok]
+        apply bind_congr; intro length1
+        apply bind_congr; intro head1
+        by_cases hh4 : head1 = 4#u8
+        · simp only [hh4, ↓reduceIte]
+          by_cases hl0 : length1 = 0#u16 <;> simp [hl0]
+        · simp [hh4]
+      · by_cases h3 : head = 3#u8
+        · simp [h2, h3, lift]
+          apply bind_congr; intro head1
+          by_cases hh4 : head1 = 4#u8
+          · simp only [hh4, ↓reduceIte]
+            split <;> rfl
+          · simp [hh4]
+        · simp only [h2, h3, ↓reduceIte, lift, bind_ok]
+          apply bind_congr; intro head1
+          by_cases hh4 : head1 = 4#u8
+          · simp only [hh4, ↓reduceIte]
+            by_cases hl0 : length = 0#u16 <;> simp [hl0]
+          · simp [hh4]
+  | _ => rfl
+
+theorem dataRule_run_length_eq (r : dns_message.DataRule) :
+    dns_message.DataRule.run_length r = match r with
+      | .Failed _ => ok 0#usize
+      | .Opaque => ok core.num.Usize.MAX
+      | .Characters left _ _ =>
+        let count := UScalar.cast .Usize left
+        ok (if count = 0#usize then 1#usize else count)
+      | .Naptr skip left _ =>
+        let count := if skip != 0#u8 then UScalar.cast .Usize skip else UScalar.cast .Usize left
+        ok (if count = 0#usize then 1#usize else count)
+      | .A6 => ok 1#usize
+      | .Names skip left tail scan =>
+        if skip != 0#u8 then
+          let count := UScalar.cast .Usize skip
+          ok (if count = 0#usize then 1#usize else count)
+        else if left != 0#u8 then
+          let count := UScalar.cast .Usize scan.left
+          ok (if count = 0#usize then 1#usize else count)
+        else dns_message.TailRule.run_length tail
+      | .Options head _ left =>
+        let count := if head = 4#u8 then UScalar.cast .Usize left else 1#usize
+        ok (if count = 0#usize then 1#usize else count) := by
+  cases r with
+  | Characters left _ _ =>
+    unfold dns_message.DataRule.run_length
+    by_cases hc : UScalar.cast .Usize left = 0#usize <;> simp [hc, lift]
+  | Naptr skip left _ =>
+    unfold dns_message.DataRule.run_length
+    by_cases hs : skip != 0#u8
+    · by_cases hc : UScalar.cast .Usize skip = 0#usize <;> simp [hs, hc, lift]
+    · by_cases hc : UScalar.cast .Usize left = 0#usize <;> simp [hs, hc, lift]
+  | A6 => rfl
+  | Names skip left tail scan =>
+    unfold dns_message.DataRule.run_length
+    by_cases hs : skip != 0#u8
+    · by_cases hc : UScalar.cast .Usize skip = 0#usize <;> simp [hs, hc, lift]
+    · by_cases hl : left != 0#u8
+      · by_cases hc : UScalar.cast .Usize scan.left = 0#usize <;> simp [hs, hl, hc, lift]
+      · simp [hs, hl]
+  | Options head _ left =>
+    unfold dns_message.DataRule.run_length; dsimp only
+    split
+    · by_cases hl : UScalar.cast .Usize left = 0#usize <;> simp (config := { decide := true }) [hl]
+    · rename_i h; change head ≠ 4#u8 at h; simp [h]
+  | _ => rfl
+
+theorem dataRule_skip_eq (r : dns_message.DataRule) (count : Usize) :
+    dns_message.DataRule.skip r count = match r with
+      | .Failed err => ok (.Failed err)
+      | .Opaque => ok .Opaque
+      | .Characters left c pair =>
+        ok (.Characters (core.num.U8.saturating_sub left (UScalar.cast .U8 count)) c pair)
+      | .Naptr skip left strings =>
+        if skip != 0#u8 then
+          ok (.Naptr (core.num.U8.saturating_sub skip (UScalar.cast .U8 count)) left strings)
+        else
+          ok (.Naptr skip (core.num.U8.saturating_sub left (UScalar.cast .U8 count)) strings)
+      | .A6 => ok .A6
+      | .Names skip left tail scan =>
+        if skip != 0#u8 then
+          ok (.Names (core.num.U8.saturating_sub skip (UScalar.cast .U8 count)) left tail scan)
+        else if left != 0#u8 then
+          ok (.Names skip left tail { scan with left := core.num.U8.saturating_sub scan.left (UScalar.cast .U8 count) })
+        else (do
+          let tail1 ← dns_message.TailRule.skip tail count
+          ok (.Names skip left tail1 scan))
+      | .Options h len left =>
+        ok (.Options h len (core.num.U16.saturating_sub left (UScalar.cast .U16 count))) := by
+  cases r with
+  | Naptr skip left strings =>
+    unfold dns_message.DataRule.skip
+    by_cases hs : skip != 0#u8 <;> simp [hs, lift]
+  | Names skip left tail scan =>
+    unfold dns_message.DataRule.skip
+    by_cases hs : skip != 0#u8
+    · simp [hs, lift]
+    · by_cases hl : left != 0#u8 <;> simp [hs, hl, lift]
+  | _ => unfold dns_message.DataRule.skip; simp [lift]
+
+theorem dataRule_advance_byte_eq (r : dns_message.DataRule) (byte : U8) (offset : Usize)
+    (lengths : Std.Array U8 16384#usize) (labels : Std.Array (U16 × U8) 128#usize) :
+    dns_message.DataRule.advance_byte r byte offset lengths labels =
+      match r with
+      | .Names i left tr scan =>
+        if i = 0#u8 ∧ left != 0#u8 then (do
+          let (scan1, lengths1, labels1) ← dns_message.NameScan.byte scan byte offset lengths labels
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch scan1.result
+          match cf with
+          | .Continue val =>
+            if val then
+              let r ← core.option.Option.ok_or (Usize.checked_add offset 1#usize) dns_message.Error.Length
+              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf1 with
+              | .Continue val1 =>
+                let self1 ← dns_message.DataRule.name_taken (.Names i left tr scan1) val1
+                ok (core.result.Result.Ok (), self1, lengths1, labels1)
+              | .Break residual =>
+                let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame dns_message.Error) residual
+                ok (r1, .Names i left tr scan1, lengths1, labels1)
+            else ok (core.result.Result.Ok (), .Names i left tr scan1, lengths1, labels1)
+          | .Break residual =>
+            let r ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame dns_message.Error) residual
+            ok (r, .Names i left tr scan1, lengths1, labels1))
+        else (do
+          let (res, r1) ← dns_message.DataRule.plain_byte (.Names i left tr scan) byte offset
+          ok (res, r1, lengths, labels))
+      | other => (do
+        let (res, r1) ← dns_message.DataRule.plain_byte other byte offset
+        ok (res, r1, lengths, labels)) := by
+  cases r with
+  | Names i left tr scan =>
+    unfold dns_message.DataRule.advance_byte; dsimp only
+    split
+    · by_cases hl : left != 0#u8
+      · simp (config := { decide := true }) only [hl, ↓reduceIte, and_true]
+        apply bind_congr; intro p; rcases p with ⟨scan1, lengths1, labels1⟩
+        apply bind_congr; intro cf
+        cases cf with
+        | Break => rfl
+        | Continue val =>
+          cases val with
+          | false => rfl
+          | true =>
+            simp only [↓reduceIte, lift, bind_ok]
+            apply bind_congr; intro r
+            apply bind_congr; intro cf1; cases cf1 <;> rfl
+      · simp (config := { decide := true }) [hl]
+    · rename_i h; change i ≠ 0#u8 at h; simp [h]
+  | _ => rfl
+
+theorem dataRule_byte_eq (r : dns_message.DataRule) (byte : U8) (offset : Usize)
+    (lengths : Std.Array U8 16384#usize) (labels : Std.Array (U16 × U8) 128#usize) :
+    dns_message.DataRule.byte r byte offset lengths labels =
+      match r with
+      | .Failed err => ok (.Failed err, lengths, labels)
+      | other => (do
+        let (res, r1, lengths1, labels1) ← dns_message.DataRule.advance_byte other byte offset lengths labels
+        match res with
+        | .Ok _ => ok (r1, lengths1, labels1)
+        | .Err err => ok (.Failed err, lengths1, labels1)) := by
+  cases r with
+  | Failed err => unfold dns_message.DataRule.byte; simp
+  | _ =>
+    unfold dns_message.DataRule.byte; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+    apply bind_congr; intro p; rcases p with ⟨res, r1, lengths1, labels1⟩
+    cases res <;> rfl
+
+theorem dataRule_run_name_eq (r : dns_message.DataRule) (bytes : Slice U8) (offset : Usize)
+    (lengths : Std.Array U8 16384#usize) (labels : Std.Array (U16 × U8) 128#usize) :
+    dns_message.DataRule.run_name r bytes offset lengths labels =
+      match r with
+      | .Names i i1 tr scan => (do
+        let (taken, scan1, lengths1, labels1) ← dns_message.NameScan.run scan bytes offset lengths labels
+        match scan1.result with
+        | .Ok b =>
+          if b then
+            let i2 := core.num.Usize.saturating_add offset taken
+            let self1 ← dns_message.DataRule.name_taken (.Names i i1 tr scan1) i2
+            ok (taken, self1, lengths1, labels1)
+          else ok (taken, .Names i i1 tr scan1, lengths1, labels1)
+        | .Err error => ok (taken, .Failed error, lengths1, labels1))
+      | other => ok (0#usize, other, lengths, labels) := by
+  cases r with
+  | Names i i1 tr scan =>
+    unfold dns_message.DataRule.run_name; dsimp only
+    apply bind_congr; intro p; rcases p with ⟨taken, scan1, lengths1, labels1⟩
+    simp only [lift, bind_ok]
+    cases scan1.result with
+    | Err => rfl
+    | Ok b => cases b <;> rfl
+  | _ => rfl
 
 end DnsChars

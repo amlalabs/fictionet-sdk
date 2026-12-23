@@ -186,33 +186,11 @@ theorem rdata_spec_ext_rest (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
 
 theorem rdata_layout_250 (cls : U16) :
     dns_message.rdata_layout 250#u16 cls = ok (some ⟨0#u8, 1#u8, .Tsig, .Refused⟩) := by
-  by_cases hc : cls = 1#u16
-  · subst hc; rfl
-  · suffices h : ∀ k : U16, k = 250#u16 →
-        dns_message.rdata_layout k cls = ok (some ⟨0#u8, 1#u8, .Tsig, .Refused⟩) from h 250#u16 rfl
-    intro k hk
-    unfold dns_message.rdata_layout
-    split
-    all_goals first
-      | (exfalso; revert hk; decide)
-      | (split
-         · exact absurd rfl hc
-         · subst hk; rfl)
+  rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
 
 theorem rdata_layout_257 (cls : U16) :
     dns_message.rdata_layout 257#u16 cls = ok (some ⟨0#u8, 0#u8, .Caa, .Refused⟩) := by
-  by_cases hc : cls = 1#u16
-  · subst hc; rfl
-  · suffices h : ∀ k : U16, k = 257#u16 →
-        dns_message.rdata_layout k cls = ok (some ⟨0#u8, 0#u8, .Caa, .Refused⟩) from h 257#u16 rfl
-    intro k hk
-    unfold dns_message.rdata_layout
-    split
-    all_goals first
-      | (exfalso; revert hk; decide)
-      | (split
-         · exact absurd rfl hc
-         · subst hk; rfl)
+  rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
 
 theorem rdataFormat_opaque_of_other (kind cls : U16)
     (hnot13 : kind ≠ 13#u16) (hnot16 : kind ≠ 16#u16)
@@ -330,65 +308,21 @@ theorem rdata_layout_none (kind cls : U16)
     (h64 : ¬ (kind = 64#u16 ∧ cls = 1#u16))
     (h65 : ¬ (kind = 65#u16 ∧ cls = 1#u16)) :
     dns_message.rdata_layout kind cls = ok none := by
-  unfold dns_message.rdata_layout
-  split
-  · exact absurd rfl h2
-  · exact absurd rfl h3
-  · exact absurd rfl h4
-  · exact absurd rfl h5
-  · exact absurd rfl h7
-  · exact absurd rfl h8
-  · exact absurd rfl h9
-  · exact absurd rfl h12
-  · exact absurd rfl h6
-  · exact absurd rfl h14
-  · exact absurd rfl h17
-  · exact absurd rfl h15
-  · exact absurd rfl h18
-  · exact absurd rfl h21
-  · exact absurd rfl h24
-  · exact absurd rfl h25
-  · exact absurd rfl h48
-  · exact absurd rfl h60
-  · exact absurd rfl h43
-  · exact absurd rfl h59
-  · split
-    · exact absurd ⟨rfl, rfl⟩ h26
-    · rename_i hne; split
-      · exact absurd rfl hne
-      · rfl
-  · exact absurd rfl h30
-  · split
-    · exact absurd ⟨rfl, rfl⟩ h33
-    · rename_i hne; split
-      · exact absurd rfl hne
-      · rfl
-  · split
-    · exact absurd ⟨rfl, rfl⟩ h36
-    · rename_i hne; split
-      · exact absurd rfl hne
-      · rfl
-  · exact absurd rfl h39
-  · exact absurd rfl h46
-  · exact absurd rfl h47
-  · split
-    · split
-      · exact absurd ⟨rfl, rfl⟩ h64
-      · exact absurd ⟨rfl, rfl⟩ h65
-      · split
-        · exact absurd rfl h250
-        · exact absurd rfl h257
-        · rfl
-    · split
-      · exact absurd rfl h250
-      · exact absurd rfl h257
-      · rfl
+  rw [DnsChars.rdata_layout_eq]
+  simp only [DnsChars.rdataLayoutSpec, h2, h3, h4, h5, h6, h7, h8, h9, h12, h14, h15, h17, h18,
+    h21, h24, h25, h48, h60, h43, h59, h30, h39, h46, h47, h250, h257, h26, h33, h36,
+    or_self, ↓reduceIte]
+  have h645 : ¬ ((kind = 64#u16 ∨ kind = 65#u16) ∧ cls = 1#u16) := by
+    rintro ⟨h | h, hc⟩
+    · exact h64 ⟨h, hc⟩
+    · exact h65 ⟨h, hc⟩
+  simp [h645]
 
 theorem rdata_spec_soa (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat) (cls : U16) (hsle : s ≤ rend) :
     RDataKindSpec M tbl s rend 6#u16 cls := by
   have hfmt : Dns.rdataFormat (6#u16).val cls.val = .soa := by
     simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa]
-  refine .fixed 0#u8 2#u8 20#u8 .Allowed rfl (by decide) (fun d hd => ?_)
+  refine .fixed 0#u8 2#u8 20#u8 .Allowed (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) (fun d hd => ?_)
   rw [hd, hfmt]
   have hdec : Dns.decodeRData M true tbl .soa s rend =
       (do let (mn, p, tbl') ← Dns.decodeName M tbl rend s
@@ -428,7 +362,7 @@ theorem rdata_spec_minfo (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat) (cls :
     simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname,
       Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks,
       Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo]
-  refine .fixed 0#u8 2#u8 0#u8 .Allowed rfl (by decide) (fun d hd => ?_)
+  refine .fixed 0#u8 2#u8 0#u8 .Allowed (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) (fun d hd => ?_)
   rw [hd, hfmt]
   have hdec : Dns.decodeRData M true tbl .minfo s rend =
       (do let (a, p, tbl') ← Dns.decodeName M tbl rend s
@@ -464,7 +398,7 @@ theorem rdata_spec_mx (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat) (cls : U1
     simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname,
       Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks,
       Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx]
-  refine .fixed 2#u8 1#u8 0#u8 .Allowed rfl (by decide) (fun d hd => ?_)
+  refine .fixed 2#u8 1#u8 0#u8 .Allowed (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) (fun d hd => ?_)
   rw [hd, hfmt]; simp only [Dns.decodeRData, Bind.bind, Except.bind, pure, Except.pure]
   by_cases hfit : s + 2 ≤ rend
   · simp only [show ¬ s + 2 > rend by omega, hfit, ↓reduceIte, true_and]
@@ -492,7 +426,7 @@ theorem rdata_spec_nxt (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat) (cls : U
     simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname,
       Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks,
       Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa]
-  refine .nxt rfl (fun d hd => ?_)
+  refine .nxt (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (fun d hd => ?_)
   rw [hd, hfmt]
   simp only [Dns.decodeRData, Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy,
     Bool.and_true, Bind.bind, Except.bind, pure, Except.pure, show (0#u8 : U8).val = 0 from rfl,
@@ -521,7 +455,7 @@ theorem rdata_spec_nsec (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat) (cls : 
     simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname,
       Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks,
       Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa]
-  refine .nsec rfl (fun d hd => ?_)
+  refine .nsec (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (fun d hd => ?_)
   rw [hd, hfmt]
   simp only [Dns.decodeRData, Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy,
     Bool.and_false, Bind.bind, Except.bind, pure, Except.pure, show (0#u8 : U8).val = 0 from rfl,
@@ -556,7 +490,7 @@ theorem rdata_spec_svcb (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
         Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt,
         Dns.RRType.aaaa]
   have hlay : dns_message.rdata_layout kind 1#u16 = ok (some ⟨2#u8, 1#u8, .SvcParams, .Refused⟩) := by
-    rcases hk with rfl | rfl <;> rfl
+    rcases hk with rfl | rfl <;> (rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec])
   refine .svcb hlay (fun d hd => ?_)
   rw [hd, hfmt]
   simp only [Dns.decodeRData, Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy,
@@ -655,28 +589,28 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   -- Standard 1-name types: NS(2), MD(3), MF(4), CNAME(5), MB(7), MG(8), MR(9), PTR(12)
   by_cases h2 : kind = 2#u16
   · subst h2; exact rdata_spec_oneName M tbl s rend 2#u16 cls .ns .ns hsle
-      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns]) rfl rfl
+      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns]) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) rfl
   by_cases h3 : kind = 3#u16
   · subst h3; exact rdata_spec_oneName M tbl s rend 3#u16 cls .md .md hsle
-      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md]) rfl rfl
+      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md]) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) rfl
   by_cases h4 : kind = 4#u16
   · subst h4; exact rdata_spec_oneName M tbl s rend 4#u16 cls .mf .mf hsle
-      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf]) rfl rfl
+      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf]) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) rfl
   by_cases h5 : kind = 5#u16
   · subst h5; exact rdata_spec_oneName M tbl s rend 5#u16 cls .cname .cname hsle
-      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname]) rfl rfl
+      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname]) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) rfl
   by_cases h7 : kind = 7#u16
   · subst h7; exact rdata_spec_oneName M tbl s rend 7#u16 cls .mb .mb hsle
-      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb]) rfl rfl
+      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb]) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) rfl
   by_cases h8 : kind = 8#u16
   · subst h8; exact rdata_spec_oneName M tbl s rend 8#u16 cls .mg .mg hsle
-      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg]) rfl rfl
+      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg]) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) rfl
   by_cases h9 : kind = 9#u16
   · subst h9; exact rdata_spec_oneName M tbl s rend 9#u16 cls .mr .mr hsle
-      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr]) rfl rfl
+      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr]) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) rfl
   by_cases h12k : kind = 12#u16
   · subst h12k; exact rdata_spec_oneName M tbl s rend 12#u16 cls .ptr .ptr hsle
-      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr]) rfl rfl
+      (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr]) (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) rfl
   -- SOA(6), MINFO(14), MX(15)
   by_cases h6 : kind = 6#u16
   · subst h6; exact rdata_spec_soa M tbl s rend cls hsle
@@ -689,7 +623,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   · subst h17
     exact rdata_spec_ext_fixed0 M tbl s rend 17#u16 cls .rp 0#u8 2#u8 .Allowed
       (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt])
-      rfl (by decide) rfl (by
+      (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) rfl (by
         simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_true,
           Bind.bind, Except.bind, pure, Except.pure, Dns.expectEnd, show (0#u8 : U8).val = 0 from rfl,
           show (2#u8 : U8).val = 2 from rfl, compBool, show ¬ s + 0 > rend by omega, ↓reduceIte]
@@ -700,7 +634,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   · subst h18
     exact rdata_spec_ext_fixed0 M tbl s rend 18#u16 cls .afsdb 2#u8 1#u8 .Allowed
       (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt])
-      rfl (by decide) rfl (by
+      (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) rfl (by
         simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_true,
           Bind.bind, Except.bind, pure, Except.pure, Dns.expectEnd, show (2#u8 : U8).val = 2 from rfl,
           show (1#u8 : U8).val = 1 from rfl, compBool]
@@ -714,7 +648,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   · subst h21
     exact rdata_spec_ext_fixed0 M tbl s rend 21#u16 cls .rt 2#u8 1#u8 .Allowed
       (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt])
-      rfl (by decide) rfl (by
+      (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) rfl (by
         simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_true,
           Bind.bind, Except.bind, pure, Except.pure, Dns.expectEnd, show (2#u8 : U8).val = 2 from rfl,
           show (1#u8 : U8).val = 1 from rfl, compBool]
@@ -728,7 +662,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   · obtain ⟨rfl, rfl⟩ := h26
     exact rdata_spec_ext_fixed0 M tbl s rend 26#u16 1#u16 .px 2#u8 2#u8 .Allowed
       (by simp [Dns.rdataFormat, Dns.RRClass.inet, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt])
-      rfl (by decide) rfl (by
+      (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) rfl (by
         simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_true,
           Bind.bind, Except.bind, pure, Except.pure, Dns.expectEnd, show (2#u8 : U8).val = 2 from rfl, compBool]
         by_cases h : s + 2 > rend
@@ -741,7 +675,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   · obtain ⟨rfl, rfl⟩ := h33
     exact rdata_spec_ext_fixed0 M tbl s rend 33#u16 1#u16 .srv 6#u8 1#u8 .Allowed
       (by simp [Dns.rdataFormat, Dns.RRClass.inet, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa])
-      rfl (by decide) rfl (by
+      (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) rfl (by
         simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_true,
           Bind.bind, Except.bind, pure, Except.pure, Dns.expectEnd, show (6#u8 : U8).val = 6 from rfl,
           show (1#u8 : U8).val = 1 from rfl, compBool]
@@ -755,7 +689,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   · obtain ⟨rfl, rfl⟩ := h36
     exact rdata_spec_ext_fixed0 M tbl s rend 36#u16 1#u16 .kx 2#u8 1#u8 .Refused
       (by simp [Dns.rdataFormat, Dns.RRClass.inet, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa])
-      rfl (by decide) rfl (by
+      (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) rfl (by
         simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_false,
           Bind.bind, Except.bind, pure, Except.pure, Dns.expectEnd, show (2#u8 : U8).val = 2 from rfl,
           show (1#u8 : U8).val = 1 from rfl, compBool]
@@ -769,7 +703,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   · subst h39
     exact rdata_spec_ext_fixed0 M tbl s rend 39#u16 cls .dname 0#u8 1#u8 .Refused
       (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa])
-      rfl (by decide) rfl (by
+      (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) rfl (by
         simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_false,
           Bind.bind, Except.bind, pure, Except.pure, Dns.expectEnd, show (0#u8 : U8).val = 0 from rfl,
           show (1#u8 : U8).val = 1 from rfl, compBool, show ¬ s + 0 > rend by omega, ↓reduceIte]
@@ -781,7 +715,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   · subst h24
     exact rdata_spec_ext_rest M tbl s rend 24#u16 cls .sig 18#u8 1#u8 .Allowed
       (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt])
-      rfl (by decide) rfl (by
+      (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) rfl (by
         simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_true,
           Bind.bind, Except.bind, pure, Except.pure, show (18#u8 : U8).val = 18 from rfl, show (1#u8 : U8).val = 1 from rfl, compBool]
         by_cases h : s + 18 > rend
@@ -792,7 +726,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
   · subst h46
     exact rdata_spec_ext_rest M tbl s rend 46#u16 cls .rrsig 18#u8 1#u8 .Refused
       (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa])
-      rfl (by decide) rfl (by
+      (by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]) (by decide) rfl (by
         simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_false,
           Bind.bind, Except.bind, pure, Except.pure, show (18#u8 : U8).val = 18 from rfl, show (1#u8 : U8).val = 1 from rfl, compBool]
         by_cases h : s + 18 > rend
@@ -804,7 +738,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
       rcases hkey with rfl | rfl | rfl <;>
         simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa]
     have hlay : dns_message.rdata_layout kind cls = ok (some ⟨4#u8, 0#u8, .Rest, .Refused⟩) := by
-      rcases hkey with rfl | rfl | rfl <;> rfl
+      rcases hkey with rfl | rfl | rfl <;> (rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec])
     exact rdata_spec_ext_rest M tbl s rend kind cls .key 4#u8 0#u8 .Refused hfmt hlay (by decide) rfl (by
       simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_false,
         Bind.bind, Except.bind, pure, Except.pure, show (4#u8 : U8).val = 4 from rfl, show (0#u8 : U8).val = 0 from rfl, compBool]
@@ -816,7 +750,7 @@ theorem rdata_kind_classify (M : Dns.Bytes) (tbl : Dns.Table) (s rend : Nat)
       rcases hds with rfl | rfl <;>
         simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa]
     have hlay : dns_message.rdata_layout kind cls = ok (some ⟨4#u8, 0#u8, .Rest, .Refused⟩) := by
-      rcases hds with rfl | rfl <;> rfl
+      rcases hds with rfl | rfl <;> (rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec])
     exact rdata_spec_ext_rest M tbl s rend kind cls .ds 4#u8 0#u8 .Refused hfmt hlay (by decide) rfl (by
       simp only [Dns.decodeExtension, Dns.extensionLayout, Dns.RDataFormat.legacy, Bool.and_false,
         Bind.bind, Except.bind, pure, Except.pure, show (4#u8 : U8).val = 4 from rfl, show (0#u8 : U8).val = 0 from rfl, compBool]

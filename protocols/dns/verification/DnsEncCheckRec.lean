@@ -96,10 +96,8 @@ theorem sig0_isSig0 (record : dns_message.Record) (bytes : Slice U8)
     by_cases hA : Dns.octet (spec bytes) record.data.start.val = 0 <;>
       by_cases hB : Dns.octet (spec bytes) (record.data.start.val + 1) = 0 <;>
       simp [hk, hA, hB]
-  · have hk' : record.kind ≠ 24#u16 := fun e => hk (by rw [e]; rfl)
-    have hb : (record.kind != 24#u16) = true := bne_iff_ne.2 hk'
-    unfold dns_message.sig0
-    simp [hb, isSig0, hk]
+  · rw [sig0_ne24 record bytes hk]
+    simp [isSig0, hk]
 
 theorem sig_pre {bytes : Slice U8} {sec : Nat} {r : dns_message.Record}
     (hyp : RecHyp bytes sec r) : r.kind.val = 24 → r.data.start.val + 2 ≤ bytes.length := by

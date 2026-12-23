@@ -352,17 +352,6 @@ theorem bind_six_ok {α1 α2 α3 α4 α5 α6 β : Type} (x1 : α1) (x2 : α2) (x
   simp only [bind_ok]
   rfl
 
-/-- With a header, `Pieces::next` gives the header piece and the pieces with
-no header. -/
-theorem next_header (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
-    (bytes : Slice U8) (ch : dns_message.Chains) (P : dns_message.Pieces)
-    (h : dns_message.Header) (hh : P.header = some h) :
-    dns_message.Pieces.next P qs an ns ar bytes ch =
-      ok (.Ok (some (.Header h)), { P with header := none }) := by
-  unfold dns_message.Pieces.next
-  rw [hh, Library.option_take]
-  rfl
-
 theorem emit_pieces (w : dns_message.WriteMessage) (out : Slice U8) (h : dns_message.Header)
     (ps : List dns_message.Piece) (p2 : dns_message.Pieces)
     (hcur : w.current = none) (hhdr : w.pieces.header = some h)
@@ -424,5 +413,350 @@ theorem emit_pieces (w : dns_message.WriteMessage) (out : Slice U8) (h : dns_mes
     have hr1 : len.val + (ps.flatMap (pieceOcts w.bytes)).length ≤ out1.val.length := by
       simpa [Slice.length, hsa] using hroom1
     omega
+
+/-- One bind of a hypothesis `x >>= f = ok y`, forgetting `x`'s value. -/
+local macro "eat " h:ident : tactic => `(tactic| obtain ⟨_, -, $h:ident⟩ := bind_inv _ _ _ $h:ident)
+
+/-- `Piece::copy` keeps the output's length and its octets before `written`. -/
+theorem copy_gen (x : dns_message.Piece) (bytes : Slice U8) (at' : Usize) (out : Slice U8)
+    (written : Usize) (r : Option (Usize × Bool)) (out1 : Slice U8)
+    (h : dns_message.Piece.copy x bytes at' out written = ok (r, out1)) :
+    out1.length = out.length ∧ out1.val.take written.val = out.val.take written.val := by
+  unfold dns_message.Piece.copy at h
+  split at h
+  · eat h
+    obtain ⟨⟨p, o⟩, hc, h⟩ := bind_inv _ _ _ h
+    simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    exact copy_fixed_gen _ _ _ _ _ _ hc
+  · eat h; eat h; eat h; eat h; eat h; eat h
+    obtain ⟨⟨p, o⟩, hc, h⟩ := bind_inv _ _ _ h
+    simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    exact copy_fixed_gen _ _ _ _ _ _ hc
+  · eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h
+    eat h
+    obtain ⟨⟨p, o⟩, hc, h⟩ := bind_inv _ _ _ h
+    simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    exact copy_fixed_gen _ _ _ _ _ _ hc
+  · obtain ⟨o, -, h⟩ := bind_inv _ _ _ h
+    cases o with
+    | none =>
+      simp only [ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h
+      exact ⟨rfl, rfl⟩
+    | some part =>
+      obtain ⟨⟨p, o⟩, hc, h⟩ := bind_inv _ _ _ h
+      simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h
+      exact copy_part_gen _ _ _ _ _ _ hc
+
+theorem take_take_le (l m : List U8) (a b : Nat) (hab : a ≤ b) (h : l.take b = m.take b) :
+    l.take a = m.take a := by
+  have h1 : (l.take b).take a = (m.take b).take a := by rw [h]
+  simpa [List.take_take, Nat.min_eq_left hab] using h1
+
+theorem sat_ge (x y : Usize) : x.val ≤ (core.num.Usize.saturating_add x y).val := by
+  rw [sat_val]; have := x.hBounds; scalar_tac
+
+/-- After a copy: the loop's result keeps what the copy kept. -/
+theorem after_copy (out out1 out' : Slice U8) (written written1 : Usize)
+    (h1 : out1.length = out.length ∧ out1.val.take written.val = out.val.take written.val)
+    (hw : written.val ≤ written1.val)
+    (h2 : out'.length = out1.length ∧ out'.val.take written1.val = out1.val.take written1.val) :
+    out'.length = out.length ∧ out'.val.take written.val = out.val.take written.val :=
+  ⟨h2.1.trans h1.1, (take_take_le _ _ _ _ hw h2.2).trans h1.2⟩
+
+/-- **`WriteMessage::emit`'s loop keeps the output's length and its octets
+before `written`, and reports at least `written`**, whatever the pieces. -/
+theorem emit_loop_gen (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) :
+    ∀ (o : Option dns_message.Piece) (P : dns_message.Pieces) (i : Usize) (out : Slice U8)
+      (written : Usize),
+      Ok (dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop o qs an ns ar bytes ch P i
+        out written) (fun r => written.val ≤ r.1.val ∧ r.2.2.2.2.2.length = out.length ∧
+          r.2.2.2.2.2.val.take written.val = out.val.take written.val) := by
+  apply dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop.fixpoint_induct
+    qs an ns ar bytes ch
+    (motive := fun f => ∀ o P i out written, Ok (f o P i out written) (fun r =>
+      written.val ≤ r.1.val ∧ r.2.2.2.2.2.length = out.length ∧
+        r.2.2.2.2.2.val.take written.val = out.val.take written.val))
+  · exact Ok.admissible5 _
+  · intro f ih o P i out written r h
+    dsimp only at h
+    rw [Library.option_take] at h
+    simp only [Aeneas.Std.uncurry_apply_pair] at h
+    have hcont : ∀ (out1 : Slice U8) (j tk : Usize) (cp : Bool) (P1 : dns_message.Pieces)
+        (kont : Option dns_message.Piece),
+        out1.length = out.length ∧ out1.val.take written.val = out.val.take written.val →
+        (do
+          let i1 ← lift (core.num.Usize.saturating_add j tk)
+          let written1 ← lift (core.num.Usize.saturating_add written tk)
+          if cp = true then f none P1 i1 out1 written1
+          else ok (written1, false, P1, kont, i1, out1)) = ok r →
+        written.val ≤ r.1.val ∧ r.2.2.2.2.2.length = out.length ∧
+          r.2.2.2.2.2.val.take written.val = out.val.take written.val := by
+      intro out1 j tk cp P1 kont hcg h
+      obtain ⟨i1, hi1, h⟩ := bind_inv _ _ _ h
+      obtain ⟨w1, hw1, h⟩ := bind_inv _ _ _ h
+      simp only [lift, ok.injEq] at hi1 hw1
+      subst hi1 hw1
+      have hge := sat_ge written tk
+      cases cp with
+      | true =>
+        simp only [↓reduceIte] at h
+        obtain ⟨hw, hl, ht⟩ := ih none P1 _ out1 _ r h
+        exact ⟨le_trans hge hw, (after_copy out out1 r.2.2.2.2.2 written _ hcg hge ⟨hl, ht⟩)⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
+        subst h
+        exact ⟨hge, hcg⟩
+    cases o with
+    | none =>
+      obtain ⟨⟨rr, p1⟩, hn, h⟩ := bind_inv _ _ _ h
+      cases rr with
+      | Err err =>
+        have h' : (ok (written, true, p1, (none : Option dns_message.Piece), 0#usize, out) :
+          Result _) = ok r := h
+        rw [ok.injEq] at h'; subst h'
+        exact ⟨le_refl _, rfl, rfl⟩
+      | Ok piece =>
+        cases piece with
+        | none =>
+          have h' : (ok (written, true, p1, (none : Option dns_message.Piece), 0#usize, out) :
+            Result _) = ok r := h
+          rw [ok.injEq] at h'; subst h'
+          exact ⟨le_refl _, rfl, rfl⟩
+        | some piece1 =>
+          obtain ⟨⟨o3, out1⟩, hc, h⟩ := bind_inv _ _ _ h
+          have hcg := copy_gen _ bytes _ out written o3 out1 hc
+          cases o3 with
+          | none =>
+            have h' : (ok (written, true, p1, (none : Option dns_message.Piece), 0#usize, out1) :
+              Result _) = ok r := h
+            rw [ok.injEq] at h'; subst h'
+            exact ⟨le_refl _, hcg⟩
+          | some p2 =>
+            obtain ⟨tk, cp⟩ := p2
+            simp only [Aeneas.Std.uncurry_apply_pair] at h
+            exact hcont out1 0#usize tk cp p1 (some piece1) hcg h
+    | some piece =>
+      obtain ⟨⟨o3, out1⟩, hc, h⟩ := bind_inv _ _ _ h
+      have hcg := copy_gen _ bytes _ out written o3 out1 hc
+      cases o3 with
+      | none =>
+        have h' : (ok (written, true, P, (none : Option dns_message.Piece), i, out1) :
+          Result _) = ok r := h
+        rw [ok.injEq] at h'; subst h'
+        exact ⟨le_refl _, hcg⟩
+      | some p2 =>
+        obtain ⟨tk, cp⟩ := p2
+        simp only [Aeneas.Std.uncurry_apply_pair] at h
+        exact hcont out1 i tk cp P (some piece) hcg h
+
+/-- `WriteMessage::emit` keeps the output's length. -/
+theorem emit_len (w w' : dns_message.WriteMessage) (out out' : Slice U8) (n : Usize) (d : Bool)
+    (h : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit w out = ok ((n, d), w', out')) :
+    out'.length = out.length := by
+  unfold dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit at h
+  obtain ⟨r, hr, h⟩ := bind_inv _ _ _ h
+  obtain ⟨-, hl, -⟩ := emit_loop_gen _ _ _ _ _ _ _ _ _ _ _ r hr
+  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := r
+  simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+  rw [← h.2.2]; exact hl
+
+theorem emit_inv (w w' : dns_message.WriteMessage) (out out' : Slice U8) (n : Usize) (d : Bool)
+    (h : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit w out = ok ((n, d), w', out')) :
+    ∃ RP Rc Ri,
+      dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop w.current w.questions w.answers
+        w.authorities w.additionals w.bytes w.chains w.pieces w.at out 0#usize =
+        ok (n, d, RP, Rc, Ri, out') := by
+  unfold dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit at h
+  obtain ⟨⟨Rn, Rd, RP, Rc, Ri, Rout⟩, hR, h⟩ := bind_inv _ _ _ h
+  simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨⟨rfl, rfl⟩, -, rfl⟩ := h
+  exact ⟨RP, Rc, Ri, hR⟩
+
+theorem pieceOcts_len_header (bytes : Slice U8) (hd : dns_message.Header) :
+    (pieceOcts bytes (.Header hd)).length = 12 := by
+  simp [pieceOcts]
+
+theorem pieceOcts_len_question (bytes : Slice U8) (k c : U16) :
+    (pieceOcts bytes (.Question k c)).length = 4 := by
+  simp [pieceOcts, Dns.beBytes]
+
+theorem pieceOcts_len_record (bytes : Slice U8) (k c : U16) (t : U32) (l : U16) :
+    (pieceOcts bytes (.Record k c t l)).length = 10 := by
+  simp [pieceOcts, Dns.beBytes]
+
+/-- **A copy reported complete, from the piece's start, wrote the whole
+piece** at `written`. -/
+theorem copy_full (x : dns_message.Piece) (bytes out : Slice U8) (written tk : Usize)
+    (out1 : Slice U8) (hw : written.val ≤ out.length)
+    (h : dns_message.Piece.copy x bytes 0#usize out written = ok (some (tk, true), out1)) :
+    PieceOk bytes x ∧ tk.val = (pieceOcts bytes x).length ∧
+      written.val + tk.val ≤ out.length ∧
+      spec out1 = (spec out).take written.val ++ pieceOcts bytes x ++
+        (spec out).drop (written.val + tk.val) := by
+  have hfit : PieceOk bytes x ∧ written.val + (pieceOcts bytes x).length ≤ out.length := by
+    cases x with
+    | Header hd =>
+      unfold dns_message.Piece.copy at h
+      eat h
+      obtain ⟨⟨p, o⟩, hc, h⟩ := bind_inv _ _ _ h
+      simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have := copy_fixed_complete _ out written tk _ hw hc
+      rw [pieceOcts_len_header]
+      exact ⟨trivial, by simpa using this⟩
+    | Question k c =>
+      unfold dns_message.Piece.copy at h
+      eat h; eat h; eat h; eat h; eat h; eat h
+      obtain ⟨⟨p, o⟩, hc, h⟩ := bind_inv _ _ _ h
+      simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have := copy_fixed_complete _ out written tk _ hw hc
+      rw [pieceOcts_len_question]
+      exact ⟨trivial, by simpa using this⟩
+    | Record k c t l =>
+      unfold dns_message.Piece.copy at h
+      eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h
+      eat h
+      obtain ⟨⟨p, o⟩, hc, h⟩ := bind_inv _ _ _ h
+      simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have := copy_fixed_complete _ out written tk _ hw hc
+      rw [pieceOcts_len_record]
+      exact ⟨trivial, by simpa using this⟩
+    | Bytes sp =>
+      unfold dns_message.Piece.copy at h
+      obtain ⟨o, ho, h⟩ := bind_inv _ _ _ h
+      cases o with
+      | none => simp at h
+      | some part =>
+        obtain ⟨⟨p, o⟩, hc, h⟩ := bind_inv _ _ _ h
+        simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        have hsp : sp.start ≤ sp.end ∧ sp.end.val ≤ bytes.length := by
+          unfold fictionet_codec.parse.Span.of at ho
+          simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get] at ho
+          by_contra hc
+          simp only [hc, ↓reduceIte] at ho
+          simp at ho
+        have hpart : part.val = (bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val) := by
+          unfold fictionet_codec.parse.Span.of at ho
+          simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, hsp,
+            and_self, ↓reduceIte, ok.injEq, Option.some.injEq] at ho
+          rw [← ho, Slice.from_val]
+          simp [List.slice]
+        have hse := (UScalar.le_equiv _ _).mp hsp.1
+        have := copy_part_complete part out written tk _ hw hc
+        have hpl : part.length = (pieceOcts bytes (.Bytes sp)).length := by
+          simp only [Slice.length, hpart, pieceOcts, Dns.slice, spec, List.length_take,
+            List.length_drop, List.length_map]
+        refine ⟨⟨hse, hsp.2⟩, by rw [← hpl]; exact this⟩
+  obtain ⟨hok, hroom⟩ := hfit
+  obtain ⟨len, out', hc, hl, hol, hsp⟩ := copy_piece x bytes out written hok hroom
+  rw [hc, ok.injEq, Prod.mk.injEq, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨⟨rfl, -⟩, rfl⟩ := h
+  exact ⟨hok, hl, by rw [hl]; exact hroom, hsp⟩
+
+/-- The writer's loop where the next piece ends the run (an error, or none
+left): it reports what it had written. -/
+theorem emit_stop (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) (P P1 : dns_message.Pieces)
+    (i written : Usize) (out : Slice U8)
+    (r : core.result.Result (Option dns_message.Piece) dns_message.Error)
+    (hr : r = .Ok none ∨ ∃ e, r = .Err e)
+    (hn : dns_message.Pieces.next P qs an ns ar bytes ch = ok (r, P1)) (R : _)
+    (h : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
+      P i out written = ok R) : R.1 = written ∧ R.2.2.2.2.2 = out := by
+  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take] at h
+  simp only [Aeneas.Std.uncurry_apply_pair] at h
+  obtain ⟨⟨rr, p1⟩, hnx, h⟩ := bind_inv _ _ _ h
+  rw [hn, ok.injEq, Prod.mk.injEq] at hnx
+  obtain ⟨rfl, rfl⟩ := hnx
+  rcases hr with rfl | ⟨e, rfl⟩
+  · have h' : (ok (written, true, P1, (none : Option dns_message.Piece), 0#usize, out) : Result _) =
+      ok R := h
+    rw [ok.injEq] at h'; subst h'; exact ⟨rfl, rfl⟩
+  · have h' : (ok (written, true, P1, (none : Option dns_message.Piece), 0#usize, out) : Result _) =
+      ok R := h
+    rw [ok.injEq] at h'; subst h'; exact ⟨rfl, rfl⟩
+
+/-- **One piece of the writer's loop**, when the loop goes on past it: the
+piece was copied whole at `written`, and the loop goes on from there. -/
+theorem emit_step_full (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) (P P1 : dns_message.Pieces)
+    (x : dns_message.Piece) (i written : Usize) (out : Slice U8)
+    (hn : dns_message.Pieces.next P qs an ns ar bytes ch = ok (.Ok (some x), P1))
+    (R : _) (h : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar
+      bytes ch P i out written = ok R)
+    (hd : R.2.1 = true) (hlt : written.val < R.1.val) (hw : written.val ≤ out.length) :
+    ∃ (tk : Usize) (out1 : Slice U8),
+      PieceOk bytes x ∧ tk.val = (pieceOcts bytes x).length ∧ written.val + tk.val ≤ out.length ∧
+      spec out1 = (spec out).take written.val ++ pieceOcts bytes x ++
+        (spec out).drop (written.val + tk.val) ∧ out1.length = out.length ∧
+      (core.num.Usize.saturating_add written tk).val = written.val + tk.val ∧
+      dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch P1
+        (core.num.Usize.saturating_add 0#usize tk) out1
+        (core.num.Usize.saturating_add written tk) = ok R := by
+  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take] at h
+  simp only [Aeneas.Std.uncurry_apply_pair] at h
+  obtain ⟨⟨rr, p1⟩, hnx, h⟩ := bind_inv _ _ _ h
+  rw [hn, ok.injEq, Prod.mk.injEq] at hnx
+  obtain ⟨rfl, rfl⟩ := hnx
+  obtain ⟨⟨o3, out1⟩, hc, h⟩ := bind_inv _ _ _ h
+  have hcg := copy_gen _ bytes _ out written o3 out1 hc
+  cases o3 with
+  | none =>
+    have h' : (ok (written, true, P1, (none : Option dns_message.Piece), 0#usize, out1) : Result _) =
+      ok R := h
+    rw [ok.injEq] at h'; subst h'; simp at hlt
+  | some p2 =>
+    obtain ⟨tk, cp⟩ := p2
+    simp only [Aeneas.Std.uncurry_apply_pair] at h
+    obtain ⟨i1, hi1, h⟩ := bind_inv _ _ _ h
+    obtain ⟨w1, hw1, h⟩ := bind_inv _ _ _ h
+    simp only [lift, ok.injEq] at hi1 hw1
+    subst hi1 hw1
+    cases cp with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
+      subst h; simp at hd
+    | true =>
+      simp only [↓reduceIte] at h
+      obtain ⟨hok, htk, hroom, hsp⟩ := copy_full x bytes out written tk out1 hw hc
+      refine ⟨tk, out1, hok, htk, hroom, hsp, hcg.1, ?_, h⟩
+      have h1 : written.val + tk.val ≤ out.val.length := hroom
+      have h2 : out.val.length ≤ Usize.max := by scalar_tac
+      rw [sat_val]; omega
+
+/-- A move of `Pieces::advance` giving no piece does not change the writer's loop. -/
+theorem emit_skip (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) (P P1 : dns_message.Pieces)
+    (hh : P.header = none) (hs : P.section.val < 4)
+    (h : dns_message.Pieces.advance P qs an ns ar bytes ch = ok (.Ok none, P1)) (i w : Usize)
+    (out : Slice U8) :
+    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
+      P i out w =
+    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
+      P1 i out w := by
+  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop,
+    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take]
+  simp only [Aeneas.Std.uncurry_apply_pair]
+  rw [next_skip qs an ns ar bytes ch P P1 hh hs h]
+
+theorem emit_next_ok (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) (P : dns_message.Pieces) (i w : Usize)
+    (out : Slice U8) (R : _)
+    (h : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
+      P i out w = ok R) :
+    ∃ v, dns_message.Pieces.next P qs an ns ar bytes ch = ok v := by
+  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take] at h
+  simp only [Aeneas.Std.uncurry_apply_pair] at h
+  obtain ⟨v, hv, -⟩ := bind_inv _ _ _ h
+  exact ⟨v, hv⟩
 
 end DnsEncEmit

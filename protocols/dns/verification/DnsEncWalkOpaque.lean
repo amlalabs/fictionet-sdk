@@ -34,7 +34,8 @@ theorem opq_clean : ∀ (xs : List U8) (a : Usize), a.val + xs.length ≤ Usize.
     have ha : (DnsRData.mkUsize (a.val + 1)).val = a.val + 1 :=
       DnsRData.mkUsize_val _ (by omega)
     exact Clean.cons dns_message.DataRule.Opaque a (DnsRData.mkUsize (a.val + 1)) b xs
-      dns_message.DataRule.Opaque dns_message.DataRule.Opaque (fun _ hr => by cases hr) rfl rfl ha
+      dns_message.DataRule.Opaque dns_message.DataRule.Opaque (fun _ hr => by cases hr)
+      (by rw [DnsChars.dataRule_at_name_eq]) (by rw [DnsChars.dataRule_plain_byte_eq]) ha
       (ih _ (by rw [ha]; omega))
 
 /-- A walk over RDATA under `Opaque` with no name field. -/
@@ -44,7 +45,8 @@ theorem opq_walk (bytes : Slice U8) (s e : Nat) (hse : s ≤ e) (he : e ≤ byte
   unfold WalkPath
   refine ⟨e, e, 0, dns_message.DataRule.Opaque, dns_message.DataRule.Opaque,
     dns_message.DataRule.Opaque, by omega, hse, le_refl e, ?_, Or.inl rfl,
-    NamesPath.nil e dns_message.DataRule.Opaque, fun _ => rfl, ?_, rfl⟩
+    NamesPath.nil e dns_message.DataRule.Opaque, fun _ => by rw [DnsChars.dataRule_at_name_eq], ?_,
+    by rw [DnsChars.dataRule_finish_eq]⟩
   · have hl := opq_octs_length_le bytes s (e - s)
     exact opq_clean _ _ (by rw [opq_uval s (by omega)]; omega)
   · have h0 : octs bytes e (e - e) = [] := by simp [octs]

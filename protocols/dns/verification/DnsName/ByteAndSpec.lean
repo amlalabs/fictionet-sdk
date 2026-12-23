@@ -666,5 +666,230 @@ theorem rl_ptr (M : Dns.Bytes) (tbl : Dns.Table) (limit q b : Nat) (hq : q < lim
   have h64 : ¬ b < 64 := by omega
   simp [hq, h, h0, h64, hb]; rfl
 
+/-! ## `NameScan::new`, `octet`, `byte` and field preservation -/
+
+theorem nameScan_new_eq (start : Usize) (c : dns_message.Compressed) :
+    dns_message.NameScan.new start c = ok ⟨.Ok false, start, 0#u8, 0#u8, none, 0#usize, c⟩ := rfl
+
+theorem octet_tag (s s2 : dns_message.NameScan) (b : U8) (L : Std.Array U8 16384#usize)
+    (B : Std.Array (U16 × U8) 128#usize)
+    (ht : dns_message.NameScan.take s b = ok (.Ok .Tag, s2)) :
+    dns_message.NameScan.octet s b L B = ok (.Ok false, s2, L) := by
+  simp [dns_message.NameScan.octet, ht, Library.result_branch_ok]
+
+theorem octet_err (s s2 : dns_message.NameScan) (b : U8) (L : Std.Array U8 16384#usize)
+    (B : Std.Array (U16 × U8) 128#usize) (e : dns_message.Error)
+    (ht : dns_message.NameScan.take s b = ok (.Err e, s2)) :
+    dns_message.NameScan.octet s b L B = ok (.Err e, s2, L) := by
+  simp [dns_message.NameScan.octet, ht, Library.result_branch_err, Library.result_residual_same]
+
+theorem octet_root (s s2 : dns_message.NameScan) (b : U8) (L : Std.Array U8 16384#usize)
+    (B : Std.Array (U16 × U8) 128#usize)
+    (ht : dns_message.NameScan.take s b = ok (.Ok .Root, s2)) :
+    dns_message.NameScan.octet s b L B = (do
+      let (r, L1) ← dns_message.NameScan.finish_name s2 0#u8 L B
+      ok (r, s2, L1)) := by
+  simp [dns_message.NameScan.octet, ht, Library.result_branch_ok]
+
+theorem octet_ptr (s s2 : dns_message.NameScan) (b : U8) (L : Std.Array U8 16384#usize)
+    (B : Std.Array (U16 × U8) 128#usize) (t : Usize) (htl : t.val < 16384)
+    (ht : dns_message.NameScan.take s b = ok (.Ok (.Pointer t), s2)) :
+    dns_message.NameScan.octet s b L B =
+      if L.val[t.val]! = 0#u8 then ok (.Err .Pointer, s2, L) else (do
+        let (r, L1) ← dns_message.NameScan.finish_name s2 (L.val[t.val]!) L B
+        ok (r, s2, L1)) := by
+  have hlt : t.val < L.val.length := by simp; omega
+  simp [dns_message.NameScan.octet, ht, Library.result_branch_ok, lift, core.slice.Slice.get,
+    Slice.getElem?_Usize_eq, Array.to_slice, List.getElem?_eq_getElem hlt,
+    List.getElem!_eq_getElem?_getD]
+
+/-- `NameScan::byte` while the field is open is `advance_byte`, its result
+kept in the scan. -/
+theorem byte_open (s : dns_message.NameScan) (b : U8) (off : Usize)
+    (L : Std.Array U8 16384#usize) (B : Std.Array (U16 × U8) 128#usize)
+    (hr : s.result = .Ok false) :
+    dns_message.NameScan.byte s b off L B = (do
+      let (r, s1, L1, B1) ← dns_message.NameScan.advance_byte s b off L B
+      ok ({ s1 with result := r }, L1, B1)) := by
+  have hs : { s with result := core.result.Result.Ok false } = s := by
+    cases s; simp_all
+  simp [dns_message.NameScan.byte, hr, hs]
+
+private theorem bind_inv_ns {α β : Type} {x : Result α} {f : α → Result β} {y : β}
+    (h : (x >>= f) = ok y) : ∃ a, x = ok a ∧ f a = ok y := by
+  cases x with
+  | ret a => exact ⟨a, rfl, by simpa using h⟩
+  | vis e k => simp at h
+  | div => simp at h
+
+theorem nameScan_take_preserves (s : dns_message.NameScan) (b : U8)
+    (r : core.result.Result dns_message.Octet dns_message.Error) (s' : dns_message.NameScan)
+    (h : dns_message.NameScan.take s b = ok (r, s')) :
+    s'.start = s.start ∧ s'.compressed = s.compressed := by
+  unfold dns_message.NameScan.take at h
+  cases hl : (s.left != 0#u8) with
+  | true =>
+    simp only [hl, ↓reduceIte, lift, bind_ok, ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]; exact ⟨rfl, rfl⟩
+  | false =>
+    simp only [hl, Bool.false_eq_true, ↓reduceIte] at h
+    cases hptr : s.pointer with
+    | none =>
+      simp only [hptr, core.option.Option.take, lift, bind_ok] at h
+      split at h
+      · obtain ⟨r1, -, hr1⟩ := bind_inv_ns h
+        obtain ⟨cf, -, hcf⟩ := bind_inv_ns hr1
+        cases cf with
+        | Continue val =>
+          simp only at hcf
+          by_cases hb0 : b = 0#u8
+          · simp only [hb0, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcf; rw [← hcf.2]; exact ⟨rfl, rfl⟩
+          · simp only [hb0, ↓reduceIte] at hcf
+            by_cases h255 : val = 255#u8 <;>
+              (simp only [h255, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcf; rw [← hcf.2]; exact ⟨rfl, rfl⟩)
+        | Break res =>
+          simp only at hcf
+          obtain ⟨r2, -, hr2⟩ := bind_inv_ns hcf
+          simp only [ok.injEq, Prod.mk.injEq] at hr2; rw [← hr2.2]; exact ⟨rfl, rfl⟩
+      · cases hc : s.compressed with
+        | Allowed =>
+          have h' : ok (core.result.Result.Ok dns_message.Octet.Tag,
+              { s with pointer := some b, compressed := .Allowed }) = ok (r, s') := by simpa [hc] using h
+          simp only [ok.injEq, Prod.mk.injEq] at h'; rw [← h'.2]; exact ⟨rfl, rfl⟩
+        | Refused =>
+          have h' : ok (core.result.Result.Err dns_message.Error.Pointer,
+              { s with pointer := none, compressed := .Refused }) = ok (r, s') := by simpa [hc] using h
+          simp only [ok.injEq, Prod.mk.injEq] at h'; rw [← h'.2]; exact ⟨rfl, rfl⟩
+      · have h' : ok (core.result.Result.Err dns_message.Error.Name, { s with pointer := none }) = ok (r, s') := h
+        simp only [ok.injEq, Prod.mk.injEq] at h'; rw [← h'.2]; exact ⟨rfl, rfl⟩
+    | some high =>
+      simp only [hptr, core.option.Option.take, lift, bind_ok] at h
+      obtain ⟨i1, -, hi1⟩ := bind_inv_ns h
+      split at hi1
+      · simp only [ok.injEq, Prod.mk.injEq] at hi1; rw [← hi1.2]; exact ⟨rfl, rfl⟩
+      · split at hi1 <;> (simp only [ok.injEq, Prod.mk.injEq] at hi1; rw [← hi1.2]; exact ⟨rfl, rfl⟩)
+
+theorem nameScan_record_preserves (s : dns_message.NameScan) (o : Usize)
+    (B : Std.Array (U16 × U8) 128#usize) (r : core.result.Result Unit dns_message.Error)
+    (s' : dns_message.NameScan) (B' : Std.Array (U16 × U8) 128#usize)
+    (h : dns_message.NameScan.record s o B = ok (r, s', B')) :
+    s'.start = s.start ∧ s'.compressed = s.compressed := by
+  unfold dns_message.NameScan.record at h
+  obtain ⟨⟨s0, back0⟩, -, h0⟩ := bind_inv_ns h
+  obtain ⟨⟨opt, back⟩, -, h1⟩ := bind_inv_ns h0
+  cases opt with
+  | none =>
+    have h1' : ok (core.result.Result.Err dns_message.Error.Name, s, back0 (back none)) = ok (r, s', B') := h1
+    simp only [ok.injEq, Prod.mk.injEq] at h1'; rw [← h1'.2.1]; exact ⟨rfl, rfl⟩
+  | some _ =>
+    simp only [lift, bind_ok] at h1
+    obtain ⟨r0, -, hr0⟩ := bind_inv_ns h1
+    obtain ⟨cf, -, hcf⟩ := bind_inv_ns hr0
+    cases cf with
+    | Continue val =>
+      simp only [ok.injEq, Prod.mk.injEq] at hcf; rw [← hcf.2.1]; exact ⟨rfl, rfl⟩
+    | Break res =>
+      simp only at hcf
+      obtain ⟨r1, -, hr1⟩ := bind_inv_ns hcf
+      simp only [ok.injEq, Prod.mk.injEq] at hr1; rw [← hr1.2.1]; exact ⟨rfl, rfl⟩
+
+theorem nameScan_octet_preserves (s : dns_message.NameScan) (b : U8)
+    (L : Std.Array U8 16384#usize) (B : Std.Array (U16 × U8) 128#usize)
+    (r : core.result.Result Bool dns_message.Error) (s' : dns_message.NameScan)
+    (L' : Std.Array U8 16384#usize)
+    (h : dns_message.NameScan.octet s b L B = ok (r, s', L')) :
+    s'.start = s.start ∧ s'.compressed = s.compressed := by
+  unfold dns_message.NameScan.octet at h
+  obtain ⟨⟨r0, s1⟩, ht, h1⟩ := bind_inv_ns h
+  have hc1 := nameScan_take_preserves s b r0 s1 ht
+  obtain ⟨cf, -, hcf⟩ := bind_inv_ns h1
+  cases cf with
+  | Break res =>
+    simp only at hcf
+    obtain ⟨r1, -, hr1⟩ := bind_inv_ns hcf
+    simp only [ok.injEq, Prod.mk.injEq] at hr1; rw [← hr1.2.1]; exact hc1
+  | Continue val =>
+    cases val with
+    | Payload | Tag =>
+      have hcf' : ok (core.result.Result.Ok false, s1, L) = ok (r, s', L') := hcf
+      simp only [ok.injEq, Prod.mk.injEq] at hcf'; rw [← hcf'.2.1]; exact hc1
+    | Root =>
+      obtain ⟨⟨r1, L1⟩, -, hr1⟩ := bind_inv_ns hcf
+      have hr1' : ok (r1, s1, L1) = ok (r, s', L') := hr1
+      simp only [ok.injEq, Prod.mk.injEq] at hr1'; rw [← hr1'.2.1]; exact hc1
+    | Pointer target =>
+      obtain ⟨sl, -, hsl⟩ := bind_inv_ns hcf
+      obtain ⟨opt, -, h2⟩ := bind_inv_ns hsl
+      obtain ⟨r1, -, h3⟩ := bind_inv_ns h2
+      obtain ⟨cf1, -, h4⟩ := bind_inv_ns h3
+      cases cf1 with
+      | Break res =>
+        simp only at h4
+        obtain ⟨r2, -, hr2⟩ := bind_inv_ns h4
+        simp only [ok.injEq, Prod.mk.injEq] at hr2; rw [← hr2.2.1]; exact hc1
+      | Continue v1 =>
+        by_cases hv : v1 = 0#u8
+        · have h4' : ok (core.result.Result.Err dns_message.Error.Pointer, s1, L) = ok (r, s', L') := by
+            simpa [hv] using h4
+          simp only [ok.injEq, Prod.mk.injEq] at h4'; rw [← h4'.2.1]; exact hc1
+        · have h4'' : (do let (r2, L1) ← s1.finish_name v1 L B; ok (r2, s1, L1)) = ok (r, s', L') := by
+            simpa [hv] using h4
+          obtain ⟨⟨r2, L1⟩, -, hr2⟩ := bind_inv_ns h4''
+          have hr2' : ok (r2, s1, L1) = ok (r, s', L') := hr2
+          simp only [ok.injEq, Prod.mk.injEq] at hr2'; rw [← hr2'.2.1]; exact hc1
+
+theorem nameScan_byte_preserves (s : dns_message.NameScan) (b : U8) (o : Usize)
+    (L : Std.Array U8 16384#usize) (B : Std.Array (U16 × U8) 128#usize)
+    (s' : dns_message.NameScan) (L' : Std.Array U8 16384#usize) (B' : Std.Array (U16 × U8) 128#usize)
+    (h : dns_message.NameScan.byte s b o L B = ok (s', L', B')) :
+    s'.start = s.start ∧ s'.compressed = s.compressed := by
+  unfold dns_message.NameScan.byte at h
+  obtain ⟨⟨r0, flag⟩, -, h1⟩ := bind_inv_ns h
+  cases flag with
+  | false =>
+    change ok ({ s with result := r0 }, L, B) = ok (s', L', B') at h1
+    simp only [ok.injEq, Prod.mk.injEq] at h1; rw [← h1.1]; exact ⟨rfl, rfl⟩
+  | true =>
+    change (do
+      let (r1, self1, lengths1, labels1) ← dns_message.NameScan.advance_byte { s with result := r0 } b o L B
+      ok ({ self1 with result := r1 }, lengths1, labels1)) = ok (s', L', B') at h1
+    obtain ⟨⟨r1, s1, L1, B1⟩, ha, h2⟩ := bind_inv_ns h1
+    have h2' : ok ({ s1 with result := r1 }, L1, B1) = ok (s', L', B') := h2
+    simp only [ok.injEq, Prod.mk.injEq] at h2'; rw [← h2'.1]
+    unfold dns_message.NameScan.advance_byte at ha
+    obtain ⟨atTag, -, ha1⟩ := bind_inv_ns ha
+    cases atTag with
+    | false =>
+      change (do
+        let (r2, self1, lengths1) ← dns_message.NameScan.octet { s with result := r0 } b L B
+        ok (r2, self1, lengths1, B)) = ok (r1, s1, L1, B1) at ha1
+      obtain ⟨⟨r2, s2, L2⟩, ho, h3⟩ := bind_inv_ns ha1
+      have h3' : ok (r2, s2, L2, B) = ok (r1, s1, L1, B1) := h3
+      simp only [ok.injEq, Prod.mk.injEq] at h3'
+      have hc := nameScan_octet_preserves _ _ _ _ _ _ _ ho
+      rw [← h3'.2.1]; exact hc
+    | true =>
+      simp only [↓reduceIte, lift, bind_ok] at ha1
+      split at ha1
+      · obtain ⟨⟨rr, sr, Br⟩, hrec, ha2⟩ := bind_inv_ns ha1
+        have hcr := nameScan_record_preserves _ _ _ _ _ _ hrec
+        obtain ⟨cf, -, hcf⟩ := bind_inv_ns ha2
+        cases cf with
+        | Break res =>
+          simp only at hcf
+          obtain ⟨r2, -, h3⟩ := bind_inv_ns hcf
+          have h3' : ok (r2, sr, L, Br) = ok (r1, s1, L1, B1) := h3
+          simp only [ok.injEq, Prod.mk.injEq] at h3'; rw [← h3'.2.1]; exact hcr
+        | Continue _ =>
+          obtain ⟨⟨r2, s2, L2⟩, ho, h3⟩ := bind_inv_ns hcf
+          have h3' : ok (r2, s2, L2, Br) = ok (r1, s1, L1, B1) := h3
+          simp only [ok.injEq, Prod.mk.injEq] at h3'
+          have hc := nameScan_octet_preserves _ _ _ _ _ _ _ ho
+          rw [← h3'.2.1]; exact ⟨hc.1.trans hcr.1, hc.2.trans hcr.2⟩
+      · obtain ⟨⟨r2, s2, L2⟩, ho, h3⟩ := bind_inv_ns ha1
+        have h3' : ok (r2, s2, L2, B) = ok (r1, s1, L1, B1) := h3
+        simp only [ok.injEq, Prod.mk.injEq] at h3'
+        have hc := nameScan_octet_preserves _ _ _ _ _ _ _ ho
+        rw [← h3'.2.1]; exact hc
 
 end DnsName

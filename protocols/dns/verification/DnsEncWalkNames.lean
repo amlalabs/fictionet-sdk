@@ -28,22 +28,21 @@ theorem octs_length_names (bytes : Slice U8) (a n : Nat) (h : a + n ≤ bytes.va
   omega
 
 theorem at_name_names_one (tl : dns_message.TailRule) (sc : dns_message.NameScan) :
-    dns_message.DataRule.at_name (.Names 0#u8 1#u8 tl sc) = ok true := rfl
+    dns_message.DataRule.at_name (.Names 0#u8 1#u8 tl sc) = ok true := by
+  rw [DnsChars.dataRule_at_name_eq]; rfl
 
 theorem at_name_names_zero (tl : dns_message.TailRule) (sc : dns_message.NameScan) :
-    dns_message.DataRule.at_name (.Names 0#u8 0#u8 tl sc) = ok false := rfl
+    dns_message.DataRule.at_name (.Names 0#u8 0#u8 tl sc) = ok false := by
+  rw [DnsChars.dataRule_at_name_eq]; rfl
 
 theorem at_name_names_two (tl : dns_message.TailRule) (sc : dns_message.NameScan) :
-    dns_message.DataRule.at_name (.Names 0#u8 2#u8 tl sc) = ok true := rfl
+    dns_message.DataRule.at_name (.Names 0#u8 2#u8 tl sc) = ok true := by
+  rw [DnsChars.dataRule_at_name_eq]; rfl
 
 theorem at_name_names_ne (sk lf : U8) (tl : dns_message.TailRule) (sc : dns_message.NameScan)
     (hne : sk ≠ 0#u8) : dns_message.DataRule.at_name (.Names sk lf tl sc) = ok false := by
-  unfold dns_message.DataRule.at_name
-  split <;> (try split) <;>
-    all_goals
-      (first
-        | rfl
-        | exact absurd (dns_message.DataRule.Names.inj ‹_›).1 hne)
+  rw [DnsChars.dataRule_at_name_eq]
+  simp [hne]
 
 /-- The skip octets of a `Names` rule: `plain_byte` takes each one. -/
 theorem clean_skip_names : ∀ (n : Nat) (sk lf : U8) (tl : dns_message.TailRule)
@@ -72,7 +71,7 @@ theorem clean_skip_names : ∀ (n : Nat) (sk lf : U8) (tl : dns_message.TailRule
         (.Names (core.num.U8.saturating_sub sk 1#u8) lf tl sc) (.Names 0#u8 lf tl sc)
         (fun e h => by cases h) ?_ ?_ ?_ ?_
       · exact at_name_names_ne sk lf tl sc hne
-      · simp [dns_message.DataRule.plain_byte, hne, lift]
+      · simp [DnsChars.dataRule_plain_byte_eq, hne]
       · rw [uz_val (a + 1) (by omega), uz_val a (by omega)]
       · exact clean_skip_names n _ lf tl sc (a + 1) xs' hsub hxs' (by omega)
 
@@ -105,7 +104,7 @@ theorem clean_tail_names : ∀ (n : Nat) (t : U8) (sc : dns_message.NameScan) (a
         (.Names 0#u8 0#u8 (.Fixed t1) sc) (.Names 0#u8 0#u8 (.Fixed 0#u8) sc)
         (fun e h => by cases h) ?_ ?_ ?_ ?_
       · exact at_name_names_zero _ _
-      · simp [dns_message.DataRule.plain_byte, dns_message.TailRule.byte, hne, ht1,
+      · simp [DnsChars.dataRule_plain_byte_eq, DnsTail.tailRule_byte_eq, hne, ht1,
           Library.result_branch_ok]
       · rw [uz_val (a + 1) (by omega), uz_val a (by omega)]
       · exact clean_tail_names n t1 sc (a + 1) xs' hv1 hxs' (by omega)
@@ -114,19 +113,19 @@ theorem clean_tail_names : ∀ (n : Nat) (t : U8) (sc : dns_message.NameScan) (a
 theorem name_taken_one_names (tl : dns_message.TailRule) (sc : dns_message.NameScan) (q : Nat) :
     ∃ sc2, dns_message.DataRule.name_taken (.Names 0#u8 1#u8 tl sc) (uz q) =
       ok (.Names 0#u8 0#u8 tl sc2) := by
-  obtain ⟨sc2, hsc⟩ : ∃ s, dns_message.NameScan.new (uz q) sc.compressed = ok s := ⟨_, rfl⟩
+  obtain ⟨sc2, hsc⟩ : ∃ s, dns_message.NameScan.new (uz q) sc.compressed = ok s := ⟨_, DnsName.nameScan_new_eq _ _⟩
   refine ⟨sc2, ?_⟩
   have h10 : core.num.U8.saturating_sub 1#u8 1#u8 = 0#u8 := by decide
-  simp [dns_message.DataRule.name_taken, hsc, lift, h10]
+  simp [DnsChars.dataRule_name_taken_eq, hsc, h10]
 
 /-- `name_taken` at the end of the first of two names. -/
 theorem name_taken_two (tl : dns_message.TailRule) (sc : dns_message.NameScan) (q : Nat) :
     ∃ sc1, dns_message.DataRule.name_taken (.Names 0#u8 2#u8 tl sc) (uz q) =
       ok (.Names 0#u8 1#u8 tl sc1) := by
-  obtain ⟨sc1, hsc⟩ : ∃ s, dns_message.NameScan.new (uz q) sc.compressed = ok s := ⟨_, rfl⟩
+  obtain ⟨sc1, hsc⟩ : ∃ s, dns_message.NameScan.new (uz q) sc.compressed = ok s := ⟨_, DnsName.nameScan_new_eq _ _⟩
   refine ⟨sc1, ?_⟩
   have h21 : core.num.U8.saturating_sub 2#u8 1#u8 = 1#u8 := by decide
-  simp [dns_message.DataRule.name_taken, hsc, lift, h21]
+  simp [DnsChars.dataRule_name_taken_eq, hsc, h21]
 
 theorem namesPath_one (bytes : Slice U8) (e p q : Nat) (tl : dns_message.TailRule)
     (sc sc2 : dns_message.NameScan) (n : Dns.Name) (t' : Dns.Table)
@@ -172,7 +171,7 @@ theorem walk_one (bytes : Slice U8) (s e : Nat) (sk t : U8) (sc : dns_message.Na
   · have hlen : (octs bytes q (e - q)).length = t.val := by
       rw [octs_length_names bytes q (e - q) (by omega)]; omega
     exact clean_tail_names t.val t sc2 q (octs bytes q (e - q)) rfl hlen (by omega)
-  · simp [dns_message.DataRule.finish, dns_message.TailRule.finish, dns_message.whole]
+  · simp [DnsChars.dataRule_finish_eq, DnsTail.tailRule_finish_eq, DnsTail.whole_eq]
 
 /-- A format with two names after `sk` octets and `t` octets after them. -/
 theorem walk_two (bytes : Slice U8) (s e : Nat) (sk t : U8) (sc : dns_message.NameScan)
@@ -196,7 +195,7 @@ theorem walk_two (bytes : Slice U8) (s e : Nat) (sk t : U8) (sc : dns_message.Na
   · have hlen : (octs bytes q (e - q)).length = t.val := by
       rw [octs_length_names bytes q (e - q) (by omega)]; omega
     exact clean_tail_names t.val t sc2 q (octs bytes q (e - q)) rfl hlen (by omega)
-  · simp [dns_message.DataRule.finish, dns_message.TailRule.finish, dns_message.whole]
+  · simp [DnsChars.dataRule_finish_eq, DnsTail.tailRule_finish_eq, DnsTail.whole_eq]
 
 
 /-! ## The rule `DataRule::new` gives a names layout -/
@@ -236,10 +235,10 @@ theorem new_names (kind cls : U16) (len off : Usize) (sk lf t : U8)
     rw [core.convert.num.FromUsizeU8.from_val_eq] at hs'
     omega
   | some v =>
-    obtain ⟨sc, hsc⟩ : ∃ x, dns_message.NameScan.new v comp = ok x := ⟨_, rfl⟩
+    obtain ⟨sc, hsc⟩ : ∃ x, dns_message.NameScan.new v comp = ok x := ⟨_, DnsName.nameScan_new_eq _ _⟩
     refine ⟨sc, ?_⟩
     simp [hca, hsc, core.option.Option.ok_or, Library.result_branch_ok, lift,
-      dns_message.TailRule.new, bind_ok]
+      DnsTail.tailRule_new_eq, bind_ok]
 
 /-! ## What the spec reads -/
 
@@ -609,28 +608,28 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     subst hk'
     have hF : Dns.rdataFormat (2#u16).val cls.val = .ns := by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa, Dns.RRClass.inet]
     rw [hF] at hd
-    have hlay : dns_message.rdata_layout 2#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 2#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     obtain ⟨n, t', hn⟩ := one_decode (spec bytes) s e Dns.RData.ns .ns rd t rfl hd
     exact grp_one_names bytes s e 2#u16 cls 0#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax n t' (by simpa using hn)
   · have hk' : kind = 3#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
     have hF : Dns.rdataFormat (3#u16).val cls.val = .md := by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa, Dns.RRClass.inet]
     rw [hF] at hd
-    have hlay : dns_message.rdata_layout 3#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 3#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     obtain ⟨n, t', hn⟩ := one_decode (spec bytes) s e Dns.RData.md .md rd t rfl hd
     exact grp_one_names bytes s e 3#u16 cls 0#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax n t' (by simpa using hn)
   · have hk' : kind = 4#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
     have hF : Dns.rdataFormat (4#u16).val cls.val = .mf := by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa, Dns.RRClass.inet]
     rw [hF] at hd
-    have hlay : dns_message.rdata_layout 4#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 4#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     obtain ⟨n, t', hn⟩ := one_decode (spec bytes) s e Dns.RData.mf .mf rd t rfl hd
     exact grp_one_names bytes s e 4#u16 cls 0#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax n t' (by simpa using hn)
   · have hk' : kind = 5#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
     have hF : Dns.rdataFormat (5#u16).val cls.val = .cname := by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa, Dns.RRClass.inet]
     rw [hF] at hd
-    have hlay : dns_message.rdata_layout 5#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 5#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     obtain ⟨n, t', hn⟩ := one_decode (spec bytes) s e Dns.RData.cname .cname rd t rfl hd
     exact grp_one_names bytes s e 5#u16 cls 0#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax n t' (by simpa using hn)
   · have hk' : kind = 6#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
@@ -642,34 +641,34 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     subst hrd
     simp only [Dns.flatRData] at hflat
     obtain ⟨t3, hn2, hp12⟩ := two_flat (spec bytes) s e hse (by simpa [spec] using he) mn rn p1 p2 t1 t2 _ h1 h2 hflat
-    have hlay : dns_message.rdata_layout 6#u16 cls = ok (some ⟨0#u8, 2#u8, .Fixed 20#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 6#u16 cls = ok (some ⟨0#u8, 2#u8, .Fixed 20#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_two_names bytes s e 6#u16 cls 0#u8 20#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax mn rn t1 t3 p1 p2 (by simpa using h1) hn2 hp12 (by simpa using hp2)
   · have hk' : kind = 7#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
     have hF : Dns.rdataFormat (7#u16).val cls.val = .mb := by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa, Dns.RRClass.inet]
     rw [hF] at hd
-    have hlay : dns_message.rdata_layout 7#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 7#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     obtain ⟨n, t', hn⟩ := one_decode (spec bytes) s e Dns.RData.mb .mb rd t rfl hd
     exact grp_one_names bytes s e 7#u16 cls 0#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax n t' (by simpa using hn)
   · have hk' : kind = 8#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
     have hF : Dns.rdataFormat (8#u16).val cls.val = .mg := by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa, Dns.RRClass.inet]
     rw [hF] at hd
-    have hlay : dns_message.rdata_layout 8#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 8#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     obtain ⟨n, t', hn⟩ := one_decode (spec bytes) s e Dns.RData.mg .mg rd t rfl hd
     exact grp_one_names bytes s e 8#u16 cls 0#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax n t' (by simpa using hn)
   · have hk' : kind = 9#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
     have hF : Dns.rdataFormat (9#u16).val cls.val = .mr := by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa, Dns.RRClass.inet]
     rw [hF] at hd
-    have hlay : dns_message.rdata_layout 9#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 9#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     obtain ⟨n, t', hn⟩ := one_decode (spec bytes) s e Dns.RData.mr .mr rd t rfl hd
     exact grp_one_names bytes s e 9#u16 cls 0#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax n t' (by simpa using hn)
   · have hk' : kind = 12#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
     have hF : Dns.rdataFormat (12#u16).val cls.val = .ptr := by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa, Dns.RRClass.inet]
     rw [hF] at hd
-    have hlay : dns_message.rdata_layout 12#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 12#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     obtain ⟨n, t', hn⟩ := one_decode (spec bytes) s e Dns.RData.ptr .ptr rd t rfl hd
     exact grp_one_names bytes s e 12#u16 cls 0#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax n t' (by simpa using hn)
   · have hk' : kind = 14#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
@@ -680,14 +679,14 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     subst hrd
     simp only [Dns.flatRData] at hflat
     obtain ⟨t3, hn2, hp12⟩ := two_flat (spec bytes) s e hse (by simpa [spec] using he) rn en p1 p2 t1 t2 [] h1 h2 (by simpa using hflat)
-    have hlay : dns_message.rdata_layout 14#u16 cls = ok (some ⟨0#u8, 2#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 14#u16 cls = ok (some ⟨0#u8, 2#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_two_names bytes s e 14#u16 cls 0#u8 0#u8 .Allowed (by decide) hlay (by simpa using hse) he hmax rn en t1 t3 p1 p2 (by simpa using h1) hn2 hp12 (by simpa using hp2)
   · have hk' : kind = 15#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
     have hF : Dns.rdataFormat (15#u16).val cls.val = .mx := by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa, Dns.RRClass.inet]
     rw [hF] at hd
     obtain ⟨hs2, x, t', hx⟩ := mx_decode (spec bytes) s e rd t hd
-    have hlay : dns_message.rdata_layout 15#u16 cls = ok (some ⟨2#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 15#u16 cls = ok (some ⟨2#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_one_names bytes s e 15#u16 cls 2#u8 .Allowed (by decide) hlay (by simpa using hs2) he hmax x t' (by simpa using hx)
   · have hk' : kind = 17#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
@@ -695,7 +694,7 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     rw [hF] at hd
     have hd' : Dns.decodeExtension (spec bytes) false [] Dns.RDataFormat.rp s e = .ok (rd, t) := hd
     obtain ⟨hs2, n1, n2, p1, t1, t2, h1, h2⟩ := ext_two_names (spec bytes) s e 0 .rp (Or.inl rfl) rd t hd' rfl
-    have hlay : dns_message.rdata_layout 17#u16 cls = ok (some ⟨0#u8, 2#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 17#u16 cls = ok (some ⟨0#u8, 2#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_two_names bytes s e 17#u16 cls 0#u8 0#u8 .Allowed (by decide) hlay (by simpa using hs2) he hmax n1 n2 t1 t2 p1 e (by simpa using h1) h2 (Dns.Work.decodeName_progress h1).2 (by simp)
   · have hk' : kind = 18#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
@@ -703,7 +702,7 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     rw [hF] at hd
     have hd' : Dns.decodeExtension (spec bytes) false [] Dns.RDataFormat.afsdb s e = .ok (rd, t) := hd
     obtain ⟨hsk, n, t', hn⟩ := ext_one_names (spec bytes) s e 2 .afsdb (Or.inl rfl) rd t hd' rfl
-    have hlay : dns_message.rdata_layout 18#u16 cls = ok (some ⟨2#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 18#u16 cls = ok (some ⟨2#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_one_names bytes s e 18#u16 cls 2#u8 .Allowed (by decide) hlay (by simpa using hsk) he hmax n t' (by simpa using hn)
   · have hk' : kind = 21#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
@@ -711,7 +710,7 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     rw [hF] at hd
     have hd' : Dns.decodeExtension (spec bytes) false [] Dns.RDataFormat.rt s e = .ok (rd, t) := hd
     obtain ⟨hsk, n, t', hn⟩ := ext_one_names (spec bytes) s e 2 .rt (Or.inr (Or.inl rfl)) rd t hd' rfl
-    have hlay : dns_message.rdata_layout 21#u16 cls = ok (some ⟨2#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 21#u16 cls = ok (some ⟨2#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_one_names bytes s e 21#u16 cls 2#u8 .Allowed (by decide) hlay (by simpa using hsk) he hmax n t' (by simpa using hn)
   · have hk' : kind = 26#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
@@ -726,7 +725,7 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     rw [hF] at hd
     have hd' : Dns.decodeExtension (spec bytes) false [] Dns.RDataFormat.px s e = .ok (rd, t) := hd
     obtain ⟨hs2, n1, n2, p1, t1, t2, h1, h2⟩ := ext_two_names (spec bytes) s e 2 .px (Or.inr rfl) rd t hd' rfl
-    have hlay : dns_message.rdata_layout 26#u16 1#u16 = ok (some ⟨2#u8, 2#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 26#u16 1#u16 = ok (some ⟨2#u8, 2#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_two_names bytes s e 26#u16 1#u16 2#u8 0#u8 .Allowed (by decide) hlay (by simpa using hs2) he hmax n1 n2 t1 t2 p1 e (by simpa using h1) h2 (Dns.Work.decodeName_progress h1).2 (by simp)
   · have hk' : kind = 33#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
@@ -741,7 +740,7 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     rw [hF] at hd
     have hd' : Dns.decodeExtension (spec bytes) false [] Dns.RDataFormat.srv s e = .ok (rd, t) := hd
     obtain ⟨hsk, n, t', hn⟩ := ext_one_names (spec bytes) s e 6 .srv (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) rd t hd' rfl
-    have hlay : dns_message.rdata_layout 33#u16 1#u16 = ok (some ⟨6#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := rfl
+    have hlay : dns_message.rdata_layout 33#u16 1#u16 = ok (some ⟨6#u8, 1#u8, .Fixed 0#u8, .Allowed⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_one_names bytes s e 33#u16 1#u16 6#u8 .Allowed (by decide) hlay (by simpa using hsk) he hmax n t' (by simpa using hn)
   · have hk' : kind = 36#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
@@ -756,7 +755,7 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     rw [hF] at hd
     have hd' : Dns.decodeExtension (spec bytes) false [] Dns.RDataFormat.kx s e = .ok (rd, t) := hd
     obtain ⟨hsk, n, t', hn⟩ := ext_one_names (spec bytes) s e 2 .kx (Or.inr (Or.inr (Or.inl rfl))) rd t hd' rfl
-    have hlay : dns_message.rdata_layout 36#u16 1#u16 = ok (some ⟨2#u8, 1#u8, .Fixed 0#u8, .Refused⟩) := rfl
+    have hlay : dns_message.rdata_layout 36#u16 1#u16 = ok (some ⟨2#u8, 1#u8, .Fixed 0#u8, .Refused⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_one_names bytes s e 36#u16 1#u16 2#u8 .Refused (by decide) hlay (by simpa using hsk) he hmax n t' (by simpa using hn)
   · have hk' : kind = 39#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     subst hk'
@@ -764,7 +763,7 @@ theorem walkPath_names (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns
     rw [hF] at hd
     have hd' : Dns.decodeExtension (spec bytes) false [] Dns.RDataFormat.dname s e = .ok (rd, t) := hd
     obtain ⟨hsk, n, t', hn⟩ := ext_one_names (spec bytes) s e 0 .dname (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) rd t hd' rfl
-    have hlay : dns_message.rdata_layout 39#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Refused⟩) := rfl
+    have hlay : dns_message.rdata_layout 39#u16 cls = ok (some ⟨0#u8, 1#u8, .Fixed 0#u8, .Refused⟩) := by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec]
     exact grp_one_names bytes s e 39#u16 cls 0#u8 .Refused (by decide) hlay (by simpa using hsk) he hmax n t' (by simpa using hn)
 
 end DnsEncWalk

@@ -1,6 +1,7 @@
 import FictionetProtoDns
 import Dns.Facts.ProtoSpec
 import Library
+import DnsChars
 
 /-! # RDATA layouts on receipt: the translated table against the spec
 
@@ -51,7 +52,7 @@ theorem rdata_layout_srv :
     dns_message.rdata_layout 33#u16 1#u16 =
       ok (some (⟨6#u8, 1#u8, dns_message.Tail.Fixed 0#u8,
         dns_message.Compressed.Allowed⟩ : dns_message.DataLayout)) := by
-  rfl
+  rw [DnsChars.rdata_layout_eq]; rfl
 
 /-- RFC 3597 section 2: SRV outside class IN is an unknown type (`none` / `.unknown`). -/
 theorem srv_non_in_unknown (cls : U16) (hcls : cls ≠ 1#u16) :
@@ -59,16 +60,8 @@ theorem srv_non_in_unknown (cls : U16) (hcls : cls ≠ 1#u16) :
       Dns.rdataFormat 33 cls.val = .unknown := by
   have hval : cls.val ≠ Dns.RRClass.inet := fun h => hcls (UScalar.eq_of_val_eq h)
   refine ⟨?_, ?_⟩
-  · have hstep : ∀ c : U16, dns_message.rdata_layout 33#u16 c =
-      (match c with
-       | 1#uscalar => ok (some ⟨6#u8, 1#u8, .Fixed 0#u8, .Allowed⟩)
-       | _ => match c with
-              | 1#uscalar => ok none
-              | _ => ok none) := fun _ => rfl
-    rw [hstep cls]
-    split
-    · exact absurd rfl hcls
-    · split <;> rfl
+  · rw [DnsChars.rdata_layout_eq]
+    simp (config := { decide := true }) [DnsChars.rdataLayoutSpec, hcls]
   · simp [Dns.rdataFormat, hval, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf,
       Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr,
       Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo,
@@ -84,7 +77,7 @@ theorem dname_layout (cls : U16) (msg : Dns.Bytes) (s e : Nat) :
           dns_message.Compressed.Refused⟩ : dns_message.DataLayout)) ∧
       Dns.rdataFormat 39 cls.val = .dname ∧ Dns.extensionLayout msg .dname s e = .ok (0, 1) ∧
       Dns.RDataFormat.legacy .dname = false := by
-  refine ⟨rfl, ?_, rfl, rfl⟩
+  refine ⟨by rw [DnsChars.rdata_layout_eq]; simp (config := { decide := true }) [DnsChars.rdataLayoutSpec], ?_, rfl, rfl⟩
   simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf,
     Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr,
     Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo,
@@ -111,29 +104,19 @@ theorem dataRule_new_srv (length start : Usize) (h : start.val + 6 ≤ Usize.max
     (by rw [core.convert.num.FromUsizeU8.from_val_eq]; simpa using h)
   rw [core.convert.num.FromUsizeU8.from_val_eq] at hzv
   obtain ⟨ns, hns, hstart, hcomp⟩ : ∃ ns, dns_message.NameScan.new z .Allowed = ok ns ∧
-      ns.start = z ∧ ns.compressed = .Allowed := ⟨_, rfl, rfl, rfl⟩
+      ns.start = z ∧ ns.compressed = .Allowed := ⟨_, DnsName.nameScan_new_eq z .Allowed, rfl, rfl⟩
   refine ⟨ns, ?_, by rw [hstart]; simpa using hzv, hcomp⟩
-  have h41 : ¬ (33#u16 = 41#u16) := by decide
-  unfold dns_message.DataRule.new
-  simp only [h41, ↓reduceIte]
-  split
-  · rename_i heq; exact absurd heq (by decide)
-  · rename_i heq; exact absurd heq (by decide)
-  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-  split
-  · rename_i heq; exact absurd heq (by decide)
-  · rename_i heq; exact absurd heq (by decide)
-  · rename_i heq; exact absurd heq (by decide)
-  simp [rdata_layout_srv, dns_message.TailRule.new, lift, hz,
-    Library.result_branch_ok, hns]
+  rw [DnsChars.dataRule_new_eq]
+  simp (config := { decide := true }) [rdata_layout_srv, DnsTail.tailRule_new_eq, hz,
+    core.option.Option.ok_or, Library.result_branch_ok, hns]
 /-- `DataRule::finish` on a names rule with a fixed tail accepts exactly
 when the fixed octets, the names and the tail have all been read. -/
 theorem finish_names_fixed (skip left t : U8) (ns : dns_message.NameScan) :
     dns_message.DataRule.finish (.Names skip left (.Fixed t) ns) =
       ok (if skip = 0#u8 ∧ left = 0#u8 ∧ t = 0#u8 then .Ok () else .Err .Rdata) := by
-  unfold dns_message.DataRule.finish dns_message.TailRule.finish dns_message.whole
+  rw [DnsChars.dataRule_finish_eq]
   by_cases h1 : skip = 0#u8 <;> by_cases h2 : left = 0#u8 <;> by_cases h3 : t = 0#u8 <;>
-    simp [h1, h2, h3]
+    simp [h1, h2, h3, DnsTail.tailRule_finish_eq, DnsTail.whole_eq]
 
 /-- The spec refuses SRV RDATA with fewer than its six fixed octets
 (RFC 2782), in both receiver profiles. -/

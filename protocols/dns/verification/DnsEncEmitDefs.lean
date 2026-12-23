@@ -62,4 +62,96 @@ inductive NamesSeq (bytes : Slice U8) (e : Nat) : Nat → Nat → Nat → Prop
       (hd : Dns.decodeName (spec bytes) [] e p = .ok (n, p1, t))
       (h : NamesSeq bytes e k p1 q) : NamesSeq bytes e (k + 1) p q
 
+/-- The cursor `Cursor::new x e`. -/
+abbrev freshCur (x e : Usize) : dns_message.Cursor :=
+  { «at» := x, start := x, limit := e, size := 0#usize, inline := true,
+    «end» := x, done := false }
+
+/-- Every `ok` result of `x` meets `P`. -/
+def Ok {α : Type _} (x : Result α) (P : α → Prop) : Prop := ∀ a, x = ok a → P a
+
+section
+unseal Result
+
+theorem returns_admissible {α : Type} (value : α) (property : Prop) :
+    Lean.Order.admissible (fun call : Result α => call = ok value → property) := by
+  intro chain isChain proved returns
+  exact proved _ (Aeneas.Data.Coinductive.ITree.csup_ret_mem (c := chain) (value := value) isChain
+    returns) rfl
+
+end
+
+theorem Ok.admissible {α : Type} (P : α → Prop) :
+    Lean.Order.admissible (fun call : Result α => Ok call P) := by
+  apply Lean.Order.admissible_pi
+  intro a
+  exact returns_admissible a (P a)
+
+theorem Ok.admissible1 {α : Sort _} {γ : Type} (P : α → γ → Prop) :
+    Lean.Order.admissible (fun f : α → Result γ => ∀ a, Ok (f a) (P a)) := by
+  apply Lean.Order.admissible_pi
+  intro a
+  exact Lean.Order.admissible_apply (fun a (call : Result γ) => Ok call (P a)) a
+    (Ok.admissible (P a))
+
+theorem Ok.admissible2 {α β : Sort _} {γ : Type} (P : α → β → γ → Prop) :
+    Lean.Order.admissible (fun f : α → β → Result γ => ∀ a b, Ok (f a b) (P a b)) := by
+  apply Lean.Order.admissible_pi
+  intro a
+  exact Lean.Order.admissible_apply (fun a (g : β → Result γ) => ∀ b, Ok (g b) (P a b)) a
+    (Ok.admissible1 (P a))
+
+theorem Ok.admissible3 {α β δ : Sort _} {γ : Type} (P : α → β → δ → γ → Prop) :
+    Lean.Order.admissible (fun f : α → β → δ → Result γ => ∀ a b d, Ok (f a b d) (P a b d)) := by
+  apply Lean.Order.admissible_pi
+  intro a
+  exact Lean.Order.admissible_apply (fun a (g : β → δ → Result γ) => ∀ b d, Ok (g b d) (P a b d))
+    a (Ok.admissible2 (P a))
+
+theorem Ok.admissible4 {α β δ ε : Sort _} {γ : Type} (P : α → β → δ → ε → γ → Prop) :
+    Lean.Order.admissible
+      (fun f : α → β → δ → ε → Result γ => ∀ a b d e, Ok (f a b d e) (P a b d e)) := by
+  apply Lean.Order.admissible_pi
+  intro a
+  exact Lean.Order.admissible_apply
+    (fun a (g : β → δ → ε → Result γ) => ∀ b d e, Ok (g b d e) (P a b d e)) a
+    (Ok.admissible3 (P a))
+
+theorem Ok.admissible5 {α β δ ε ζ : Sort _} {γ : Type} (P : α → β → δ → ε → ζ → γ → Prop) :
+    Lean.Order.admissible
+      (fun f : α → β → δ → ε → ζ → Result γ => ∀ a b d e z, Ok (f a b d e z) (P a b d e z)) := by
+  apply Lean.Order.admissible_pi
+  intro a
+  exact Lean.Order.admissible_apply
+    (fun a (g : β → δ → ε → ζ → Result γ) => ∀ b d e z, Ok (g b d e z) (P a b d e z)) a
+    (Ok.admissible4 (P a))
+
+/-- A bind of a `Result` that is `ok` gives its first step `ok`. -/
+theorem bind_inv {α β : Type} (x : Result α) (f : α → Result β) (y : β)
+    (h : (x >>= f) = ok y) : ∃ v, x = ok v ∧ f v = ok y := by
+  cases x with
+  | ret v => exact ⟨v, rfl, by simpa using h⟩
+  | vis e k => simp at h
+  | div => simp at h
+
+theorem sat_val (x y : Usize) :
+    (core.num.Usize.saturating_add x y).val = min (x.val + y.val) Usize.max := by
+  rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq, Nat.min_comm]
+
+theorem ord_usize_min_val (a b : Usize) :
+    (core.cmp.impls.OrdUsize.min a b).val = min a.val b.val := by
+  simp only [core.cmp.impls.OrdUsize.min]
+  split <;> rename_i h
+  · rw [UScalar.lt_equiv] at h; omega
+  · rw [UScalar.lt_equiv] at h; omega
+
+theorem residual_err {α : Type} (err : dns_message.Error) (r1 : core.result.Result α dns_message.Error)
+    (h : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual α
+      (core.convert.FromSame dns_message.Error) (core.result.Result.Err err) = ok r1) :
+    ∃ e, r1 = .Err e := by
+  unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual at h
+  obtain ⟨v, -, h⟩ := bind_inv _ _ _ h
+  rw [ok.injEq] at h
+  exact ⟨v, h.symm⟩
+
 end DnsEncEmit

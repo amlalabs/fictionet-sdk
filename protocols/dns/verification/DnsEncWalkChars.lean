@@ -331,7 +331,7 @@ theorem step_chars (left : U8) (count off : Usize) (pair : Bool) (b : U8)
     obtain ⟨o1, hv, hs⟩ := DnsChars.step_eq _ b off L B _ hb ho
     have hl' : left ≠ 0#u8 := fun h => hl (by rw [h]; rfl)
     refine ⟨o1, _, hv, hs, Or.inr ⟨_, count, by omega, rfl, ?_⟩⟩
-    simp [dns_message.DataRule.plain_byte, hl', lift, bind_ok]
+    simp [DnsChars.dataRule_plain_byte_eq, hl']
   · have hl0 : left = 0#u8 := UScalar.eq_of_val_eq (by simp at hl; simp [hl])
     rw [ite_eq_right hl] at hb
     by_cases hp : pair = true ∧ 2 < count.val + 1
@@ -345,13 +345,13 @@ theorem step_chars (left : U8) (count off : Usize) (pair : Bool) (b : U8)
       refine ⟨o1, _, hv, hs, Or.inr ⟨b, c1, by omega, rfl, ?_⟩⟩
       subst hl0
       cases pair
-      · simp [dns_message.DataRule.plain_byte, hc1', lift, core.option.Option.ok_or,
+      · simp [DnsChars.dataRule_plain_byte_eq, hc1', core.option.Option.ok_or,
           Library.result_branch_ok, bind_ok]
       · have hle : c1.val ≤ 2 := by
           have hp' := hp
           simp only [true_and, not_lt] at hp'
           omega
-        simp [dns_message.DataRule.plain_byte, hc1', lift, core.option.Option.ok_or,
+        simp [DnsChars.dataRule_plain_byte_eq, hc1', core.option.Option.ok_or,
           Library.result_branch_ok, bind_ok, hle]
 
 /-- The character-string rule's octets, one at a time, as `Clean`: a run
@@ -386,7 +386,7 @@ theorem clean_fold (pair : Bool) : ∀ (xs : List U8) (left : U8) (count off : U
     · have hih := ih l' c o1 L B st (by simp at hoff; omega) (by simp at hcnt; omega) h hnf
       refine ⟨hih.1, ?_⟩
       exact Clean.cons _ off o1 b xs _ st.1 (fun e h => by cases h)
-        (by simp [dns_message.DataRule.at_name]) hplain hv hih.2
+        (by simp [DnsChars.dataRule_at_name_eq]) hplain hv hih.2
 
 /-- A whole pass over character-string RDATA written in full: the walk with
 no name field, the rule accepting at the end. -/
@@ -406,14 +406,14 @@ theorem walk_core (bytes : Slice U8) (s e : Nat) (pair : Bool)
   have hnf : ∀ x, st.1 ≠ .Failed x := by
     intro x hx
     rw [hx] at hfin
-    simp [dns_message.DataRule.finish] at hfin
+    simp [DnsChars.dataRule_finish_eq] at hfin
   obtain ⟨⟨l, c, hst⟩, hcl⟩ := clean_fold pair (octs bytes s (e - s)) 0#u8 0#usize
     ⟨BitVec.ofNat _ s⟩ L B st (by rw [hoff, hlen]; omega)
     (by rw [hlen]; have : (0#usize : Usize).val = 0 := rfl; omega) hf hnf
   have hnil : octs bytes e (e - e) = [] := by simp [octs]
   refine ⟨e, e, 0, st.1, st.1, st.1, by norm_num, hse, le_refl e, hcl, Or.inl rfl,
     NamesPath.nil _ _, fun _ => ?_, ?_, hfin⟩
-  · rw [hst]; simp [dns_message.DataRule.at_name]
+  · rw [hst]; simp [DnsChars.dataRule_at_name_eq]
   · rw [hnil]; exact Clean.nil _ _
 
 /-- The spec's octets from `s` are the octets of `[s, e)` written in full,

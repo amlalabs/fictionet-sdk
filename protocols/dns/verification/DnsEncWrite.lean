@@ -351,10 +351,7 @@ theorem write_message (msg : dns_message.Message) (bytes : Slice U8) (m : Dns.Me
       (spec out').take n.val = Dns.Encode.message m ∧ out'.length = out.length := by
   obtain ⟨hAn, hAu, hAd⟩ := accepts_recs msg bytes hacc
   obtain ⟨hmh, hmq, hma, hmau, hmad⟩ := hm
-  have hpf : p.section = 0#usize ∧ p.index = 0#usize ∧ p.part = .Start ∧ p.header = some h := by
-    simp only [dns_message.Pieces.new, dns_message.Cursor.new, bind_ok, Result.ok.injEq] at hp
-    subst hp
-    simp
+  have hpf := pieces_new_fields h p hp
   have hqlen : msg.questions.length = m.question.length := hmq.length_eq
   have hanlen : msg.answers.length = m.answer.length := hma.length_eq
   have haulen : msg.authorities.length = m.authority.length := hmau.length_eq

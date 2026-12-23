@@ -1,4 +1,6 @@
 import DnsEncCheckLoop
+import DnsEncEmitHeader
+import DnsEncEmitNext
 
 /-! # `Message::emitter` on fields that stand for a message
 
@@ -21,15 +23,11 @@ theorem u16_z_eq_zero (flags : U16) :
   show flags.val &&& 2 ^ 6 = 0 ↔ _
   exact and_pow_two_eq_zero_iff _ _
 
-theorem header_new_ok (a b c d e f : U16) : ∃ h, dns_message.Header.new a b c d e f = ok h := by
-  unfold dns_message.Header.new
-  simp only [Pz.u16_new, bind_ok]
-  exact ⟨_, rfl⟩
+theorem header_new_ok (a b c d e f : U16) : ∃ h, dns_message.Header.new a b c d e f = ok h :=
+  DnsEncEmit.header_new_ok a b c d e f
 
-theorem pieces_new_ok (h : dns_message.Header) : ∃ p, dns_message.Pieces.new h = ok p := by
-  unfold dns_message.Pieces.new dns_message.Cursor.new
-  simp only [bind_ok]
-  exact ⟨_, rfl⟩
+theorem pieces_new_ok (h : dns_message.Header) : ∃ p, dns_message.Pieces.new h = ok p :=
+  DnsEncEmit.pieces_new_ok h
 
 /-- A bind of a pair the emitter's checks return (`let (x, y) ← ok (a, b)`). -/
 theorem bind_pair_ok {α β γ : Type} (x : α) (y : β) (K : α → β → Result γ) :
@@ -260,5 +258,79 @@ theorem emitter_accepts (msg : dns_message.Message) (bytes : Slice U8) (sc : dns
         · rw [hc1, Slice.len_val]
         · rw [hc2, Slice.len_val]
         · rw [hc3, Slice.len_val]
+
+private theorem err_path (e : dns_message.Error) (X : dns_message.Scratch) (wm : dns_message.WriteMessage)
+    (sc' : dns_message.Scratch)
+    (h : (do
+      let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        dns_message.WriteMessage (core.convert.FromSame dns_message.Error) (core.result.Result.Err e)
+      ok (r1, X)) = ok (core.result.Result.Ok wm, sc')) : False := by
+  obtain ⟨r1, hr1, h⟩ := DnsEncEmit.bind_inv _ _ _ h
+  obtain ⟨e', rfl⟩ := DnsEncEmit.residual_err _ _ hr1
+  simp at h
+
+local macro "chk1 " h:ident : tactic => `(tactic| (
+  obtain ⟨r, -, $h:ident⟩ := DnsEncEmit.bind_inv _ _ _ $h:ident
+  obtain ⟨cf, hcf, $h:ident⟩ := DnsEncEmit.bind_inv _ _ _ $h:ident
+  cases r
+  case Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    exact (err_path _ _ _ _ $h:ident).elim
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+  subst hcf))
+
+local macro "chk2 " h:ident : tactic => `(tactic| (
+  obtain ⟨⟨r, _⟩, -, $h:ident⟩ := DnsEncEmit.bind_inv _ _ _ $h:ident
+  obtain ⟨cf, hcf, $h:ident⟩ := DnsEncEmit.bind_inv _ _ _ $h:ident
+  cases r
+  case Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    exact (err_path _ _ _ _ $h:ident).elim
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+  subst hcf))
+
+local macro "chk3 " h:ident : tactic => `(tactic| (
+  obtain ⟨⟨r, _, _⟩, -, $h:ident⟩ := DnsEncEmit.bind_inv _ _ _ $h:ident
+  obtain ⟨cf, hcf, $h:ident⟩ := DnsEncEmit.bind_inv _ _ _ $h:ident
+  cases r
+  case Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    exact (err_path _ _ _ _ $h:ident).elim
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+  subst hcf))
+
+/-- What `Message::emitter` accepting a message returns: a writer over the
+same fields, at the start of a fresh `Pieces` over the header. -/
+theorem emitter_inv (msg : dns_message.Message) (bytes : Slice U8) (sc : dns_message.Scratch)
+    (wm : dns_message.WriteMessage) (sc' : dns_message.Scratch)
+    (h : dns_message.Message.emitter msg bytes sc = ok (.Ok wm, sc')) :
+    ∃ hd P0, dns_message.Pieces.new hd = ok P0 ∧
+      wm = { questions := msg.questions, answers := msg.answers, authorities := msg.authorities,
+             additionals := msg.additionals, bytes, chains := sc'.chains, pieces := P0,
+             current := none, «at» := 0#usize } := by
+  unfold dns_message.Message.emitter at h
+  obtain ⟨i, -, h⟩ := DnsEncEmit.bind_inv _ _ _ h
+  split at h
+  · simp at h
+  chk1 h
+  chk1 h
+  chk1 h
+  chk1 h
+  obtain ⟨hd, -, h⟩ := DnsEncEmit.bind_inv _ _ _ h
+  chk1 h
+  obtain ⟨_, -, h⟩ := DnsEncEmit.bind_inv _ _ _ h
+  obtain ⟨_, -, h⟩ := DnsEncEmit.bind_inv _ _ _ h
+  chk2 h
+  chk3 h
+  chk3 h
+  chk3 h
+  chk1 h
+  obtain ⟨P0, hP0, h⟩ := DnsEncEmit.bind_inv _ _ _ h
+  simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨hd, P0, hP0, rfl⟩
 
 end DnsEncAccept
