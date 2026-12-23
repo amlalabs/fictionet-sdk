@@ -25,10 +25,12 @@ def Unspecified (a : addresses.Address) : Prop := valueOf a = 0
 
 /-- No connection goes to it: unspecified, multicast or the limited broadcast address
 (RFC 9293 3.9.2.3: "A TCP implementation MUST reject as an error a local OPEN call for an invalid
-remote IP address"). -/
+remote IP address"); nor to 127.0.0.0/8 ("Addresses of this form MUST NOT appear outside a host", RFC 1122
+3.2.1.3 (g)) or 0.0.0.0/8 ("It MUST NOT be sent, except as a source address as part of an initialization
+procedure by which the host learns its full IP address", (b)). -/
 def NoRemote : addresses.Address → Prop
   | .V4 octets => let a := (core.num.U32.from_be_bytes octets).val
-      a = 0 ∨ a / 2 ^ 28 = 14 ∨ a = 2 ^ 32 - 1
+      a / 2 ^ 24 = 0 ∨ a / 2 ^ 24 = 127 ∨ a / 2 ^ 28 = 14 ∨ a = 2 ^ 32 - 1
   | .V6 octets => let a := (core.num.U128.from_be_bytes octets).val
       a = 0 ∨ a / 2 ^ 120 = 255
 
