@@ -16,6 +16,7 @@ import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.PruneOwed
 import LinkLayer.Lemmas.Nd.Core.Query.Routers
 import LinkLayer.Lemmas.Nd.Core.Router
+import LinkLayer.Lemmas.Nd.Core.RowsQuiet
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.Sending6
 import LinkLayer.Lemmas.Nd.Wire.NextDue
@@ -446,19 +447,9 @@ export LinkLayerNdCore (arp_scan_keeps_upper_queue owed_up_zero_of_pull_nothing 
 (even when `s.now ≥ U64.max - 1` and `activeAt` clamps). -/
 theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hown : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
-      (o.dad.sent.val = 1 ∧ s.now.val < o.last.val + s.nd.retrans_ms.val) ∨
-      (o.dad.sent.val = 0 ∧ s.now.val < ownRetryAt o s.nd.retrans_ms))
-    (hcache : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false →
-      (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
-      ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
-        s.now.val < n.since.val + s.nd.retrans_ms.val))
-    (hns : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
-      match n.ns_spaced_from with
-      | .Never => False
-      | .At t => s.now.val < t.val + s.nd.retrans_ms.val)
-    (hrouters : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
+    (quiet : LinkLayerNdCore.RowsQuiet s) :
     ¬ TimerPassed c q.nd (s.now.val + 1) := by
+  obtain ⟨hown, hcache, hns, hrouters⟩ := quiet
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl

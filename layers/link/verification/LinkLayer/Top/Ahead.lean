@@ -8,8 +8,10 @@ import LinkLayer.Top.Nd.Bridge
 
 `Ahead c₀ l t`: at every state the rules reach by the history `l`, nothing is overdue at `t`, whatever slack
 the timers have and whatever the device put off, and also when an earlier deadline was missed. It holds at the
-next time after a `prepare` that has nothing to send (`LinkConfigRel.ahead_of_prepare`), and at every later time
-up to the one the link asks to be woken at (`LinkConfigRel.ahead_of_wake`). Both ask that the device put
+next time after a `prepare` that has nothing to send (`LinkConfigRel.ahead_of_prepare`), also when packets were
+taken from above after it in the same millisecond (`LinkConfigRel.quiet_of_prepare`, then
+`LinkConfigRel.quiet_of_wrap` for each packet, then `LinkConfigRel.ahead_of_quiet`), and at every later time
+up to the one the link asks to be woken at (`LinkConfigRel.ahead_of_wake`). The first and the last ask that the device put
 nothing off at the link's time.
 
 The link drops an answer for an anycast address that it could not send in its second. The rules then owe it
@@ -81,17 +83,66 @@ private theorem ahead_of (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit 
       { cs'.state with nd := { cs'.state.nd with deferrals } } := { agree with deferrals_eq := rfl }
   exact (passed_of_overdue_under ((moved.overdue_iff t).mpr overdue)).elim timers answers
 
+/-- With no row's deadline reached, nothing is overdue at the next time. -/
+theorem LinkConfigRel.ahead_of_quiet (rel : LinkConfigRel c₀ s l h) (rows : LinkLayerNdCore.RowsQuiet s)
+    (none_ : NoAnycast l) : Ahead c₀ l (s.now.val + 1) := by
+  obtain ⟨cs, body⟩ := rel
+  exact ahead_of body.runs (LinkLayerWakeProgress.timers_ahead_of_raw_quiet body.inv rows)
+    (no_answer_of_no_anycast (none_.own body.runs))
+
+/-- A `prepare` that has nothing to send, with nothing put off, leaves no row whose deadline is reached. -/
+theorem LinkConfigRel.quiet_of_prepare {now : U64} (before : LinkConfigRel c₀ s l h)
+    (run : linkLayer.prepare s now = ok (none, s')) (after : LinkConfigRel c₀ s' l' h')
+    (free : LinkEffect.deferredAt s'.deferred s'.now = false) : LinkLayerNdCore.RowsQuiet s' := by
+  obtain ⟨cs, body⟩ := before
+  obtain ⟨cs', body'⟩ := after
+  rcases LinkLayerWakeProgress.prepare_none_cases body.inv body.cap_fresh.1 body'.inv run with ⟨held, -⟩ | ⟨-, -, rows⟩
+  · rw [held] at free
+    simp [LinkEffect.deferredAt] at free
+  · exact rows
+
+/-- A packet taken from above at the link's time leaves it so: a neighbor whose entry was STALE, or
+REACHABLE for too long, starts its DELAY now, and is probed 5 seconds later. -/
+theorem LinkConfigRel.quiet_of_wrap {now : U64} {rq : fictionet_interface_packets.Frame U32}
+    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device} {prepared : ArrayLink} {out out' : Slice U8}
+    (rel : LinkConfigRel c₀ s l h) (rows : LinkLayerNdCore.RowsQuiet s)
+    (header : linkLayer.header s rq = ok (.Now hd, prepared)) (same : now.val ≤ s.now.val)
+    (room : hd.len.val ≤ out.length) (size : out.length - hd.len.val = rq.bytes.val)
+    (run : linkLayer.wrap prepared now rq out = ok (s', out')) :
+    LinkLayerNdCore.RowsQuiet s' ∧ s'.now = s.now := by
+  obtain ⟨cs, body⟩ := rel
+  have answer := LinkEffect.header_answer_of_ok Mem s prepared rq _ header
+  obtain ⟨next, header', stable, frame, coherent⟩ := LinkLayerArp.header_from_run_stable s rq
+    (LinkLayerArp.LinkCoherent.of_stateInv body.inv) _ ((LinkEffect.header_effect Mem s rq _).mp answer)
+  obtain rfl : next = prepared := (Library.ok_pair_inj (header'.symm.trans header)).2
+  have now_ : next.now = s.now := by rw [frame]
+  have rows' : LinkLayerNdCore.RowsQuiet next := rows.unread (by rw [frame]; rfl)
+  have inv : StateInv (effectiveConfig c₀ cs) next cs.state := by
+    rw [frame]
+    exact LinkLayerArp.stateInv_with_hint body.inv _ (by rwa [← frame])
+  have answer' := LinkEffect.header_answer_of_ok Mem next next rq _ stable
+  rw [← now_] at same ⊢
+  cases hop : rq.next_hop with
+  | V4 a =>
+    obtain ⟨o, post⟩ := LinkLayerArp.header_v4_spec inv rq a hop
+    obtain rfl := Library.ok_inj (post.run.symm.trans answer')
+    obtain ⟨-, wraps⟩ := post.now_case _ rfl
+    obtain ⟨s₁, out₁, _, run', kept, -⟩ := wraps now out room size
+    obtain rfl := (Library.ok_pair_inj (run'.symm.trans run)).1
+    exact ⟨rows'.unread (by rw [kept]; rfl), by rw [kept]⟩
+  | V6 a =>
+    obtain ⟨s₁, out₁, _, q₁, post⟩ := LinkLayerTop.wrap_v6_full inv rq a hop hd answer' now out room size
+    obtain rfl := (Library.ok_pair_inj (post.run.symm.trans run)).1
+    refine ⟨post.quiet same rows', UScalar.eq_of_val_eq ?_⟩
+    rw [← post.inv.clock_eq, post.clock_eq]
+    omega
+
 /-- After a `prepare` that has nothing to send, nothing is overdue at the next time. -/
 theorem LinkConfigRel.ahead_of_prepare {now : U64} (before : LinkConfigRel c₀ s l h)
     (run : linkLayer.prepare s now = ok (none, s')) (after : LinkConfigRel c₀ s' l' h')
     (free : LinkEffect.deferredAt s'.deferred s'.now = false) (none_ : NoAnycast l') :
-    Ahead c₀ l' (s'.now.val + 1) := by
-  obtain ⟨cs, body⟩ := before
-  obtain ⟨cs', body'⟩ := after
-  rcases LinkLayerWakeProgress.prepare_none_cases body.inv body.cap_fresh.1 body'.inv run with ⟨held, -⟩ | ⟨-, -, timers⟩
-  · rw [held] at free
-    simp [LinkEffect.deferredAt] at free
-  · exact ahead_of body'.runs timers (no_answer_of_no_anycast (none_.own body'.runs))
+    Ahead c₀ l' (s'.now.val + 1) :=
+  after.ahead_of_quiet (before.quiet_of_prepare run after free) none_
 
 /-- Nothing is overdue at any later time up to the one the link asks to be woken at. -/
 theorem LinkConfigRel.ahead_of_wake {w : U64} (rel : LinkConfigRel c₀ s l h) (wakes : linkLayer.wake s = ok w)

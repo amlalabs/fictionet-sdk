@@ -38,14 +38,14 @@ open LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 /-- What `prepare` leaves when it answers none: a deferral at the link's time, with the timers that have
-no frame quiet; or no frame owed, and no deadline passed at the next time. -/
+no frame quiet; or no frame owed, and no row's deadline reached. -/
 theorem prepare_none_cases {c c' : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {now : U64} {s' : ArrayLink} {q' : _root_.Link.Calls.State}
     (inv : StateInv c s q) (cap : ResolutionCapacity s) (inv' : StateInv c' s' q')
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = ok (none, s')) :
     (s'.deferred = .At s'.now ∧ SettledQuiet s') ∨
       (LinkEffect.deferredAt s'.deferred s'.now = false ∧ s'.owed_len.val = 0 ∧
-        ¬ TimerPassed c' q'.nd (s'.now.val + 1)) := by
+        RowsQuiet s') := by
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
@@ -137,7 +137,7 @@ theorem prepare_none_cases {c c' : _root_.Link.Calls.Config} {s : ArrayLink}
     refine .inr ⟨by rw [hs'_now, ← hs3_now, show s'.deferred = s3.deferred by rw [hs'_eq3]]; exact hdef, howed', ?_⟩
     by_cases hlt_d : s3.now.val < s3.due.val
     · have hlt_d' : s'.now.val < s'.due.val := by rw [hs'_due_lt hlt_d, hs'_now, ← hs3_now]; exact hlt_d
-      exact LinkLayerProgress.timers_ahead_of_lt_due inv' hlt_d'
+      exact RowsQuiet.of_due inv' hlt_d'
     · have hge_d : s3.due.val ≤ s3.now.val := by omega
       have hnd0 := hndl0 hge_d
       obtain ⟨len, dad, ns, src, rs, nd_ready_len_post⟩ :=
@@ -161,7 +161,7 @@ theorem prepare_none_cases {c c' : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [hns, ok.injEq] at hns'; subst hns'
       rw [hsrc, ok.injEq] at hsrc'; subst hsrc'
       obtain ⟨qo, qc, qr⟩ := hs3_quiet
-      refine timers_ahead_of_raw_quiet inv' ?_ ?_ ?_ ?_
+      refine ⟨?_, ?_, ?_, ?_⟩
       · intro i hi o ho hst
         rw [hs'_nd] at hi ho ⊢; rw [hs'_now]
         have hdad_not := hdad_prev i (by omega) o ho
@@ -226,13 +226,13 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hnm : q'.nd.missedDeadline = false)
     (hno : ¬ q'.nd.Overdue c s'.now.val) :
     ¬ q'.nd.Overdue c (s'.now.val + 1) := by
-  rcases prepare_none_cases inv cap inv' hprep with ⟨held, quiet⟩ | ⟨-, empty, ahead⟩
+  rcases prepare_none_cases inv cap inv' hprep with ⟨held, quiet⟩ | ⟨-, empty, rows⟩
   · have deferred : (q'.nd.deferrals s'.now.val).isSome := by
       rw [inv'.deferrals_rel s'.now.val (by omega), inv'.deferred_last _ held]
       simp [LinkEffect.whenAt]
     exact not_overdue_next_of_held inv' late deferred quiet
   · obtain ⟨live, hperm, hlive⟩ := clean_owedNa_of_not_overdue inv' hnm hno
-    exact fun overdue => (passed_of_overdue overdue).elim ahead (no_answer_of_empty hperm hlive empty _)
+    exact fun overdue => (passed_of_overdue overdue).elim (timers_ahead_of_raw_quiet inv' rows) (no_answer_of_empty hperm hlive empty _)
 
 end LinkLayerWakeProgress
 

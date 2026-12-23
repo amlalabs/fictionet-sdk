@@ -10,6 +10,7 @@ import LinkLayer.Lemmas.Nd.Core.DropOwed
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Router
+import LinkLayer.Lemmas.Nd.Core.RowsQuiet
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
@@ -311,6 +312,7 @@ structure NeighbourTimerAgedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLi
   cache_set : s'.nd.cache.val = s.nd.cache.val.set place.val nb'
   address_eq : nb'.address = n.address
   entry_stale : nb'.entry = { n.entry with reach := .Stale }
+  quiet : RowsQuiet s → RowsQuiet s'
   inv : StateInv c s' q'
 
 /-- RFC 4861 7.3.3: the timer of a `Reachable` entry whose ReachableTime has run out moves it to
@@ -393,6 +395,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                                                                                   cache_set := hcache,
                                                                                   address_eq := haddr,
                                                                                   entry_stale := hentry,
+                                                                                  quiet := fun quiet => quiet.apply6 inv hinv' hpost (by rw [hs'_eq]) (.inl rfl),
                                                                                   inv := hinv' }⟩
 
 end LinkLayerNdCore

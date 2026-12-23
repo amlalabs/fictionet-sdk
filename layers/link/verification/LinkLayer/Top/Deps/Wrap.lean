@@ -444,6 +444,7 @@ structure WrapV6FullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
       (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))
   clock_eq : q1.arp.clock = max s.now.val (min now.val (U64.max - 1))
   inv : StateInv c s1 q1
+  quiet : now.val ≤ s.now.val → LinkLayerNdCore.RowsQuiet s → LinkLayerNdCore.RowsQuiet s1
   clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 (max s.now.val (min now.val (U64.max - 1))))
   clean_next : Quiet c s q → CleanAt c s q (max s.now.val (min now.val (U64.max - 1)) + 1) →
     CleanAt c s1 q1 (max s.now.val (min now.val (U64.max - 1)) + 1)
@@ -526,7 +527,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
       have htrue := hb_iff.mpr ⟨hff, ⟨nb.entry, hen, hnb_stale⟩, hge8⟩
       cases htrue
   obtain ⟨s1, es_pre, q1, m, es_post, q', hwrap6, hrun_pre, hsil_pre, hq1_clk, hq1_en, hq1_pre,
-      hm_at, hrun_post, hsil_post, inv'⟩ :=
+      hm_at, quietAfter, hrun_post, hsil_post, inv'⟩ :=
     LinkLayerNdCore.wrapping6_spec inv now addr out haddr_nz hstale_active
   have hs1_addr : s1.address = s.address := by
     have h1 : macOf s1.address = macOf s.address := inv'.station_mac.symm.trans inv.station_mac
@@ -627,6 +628,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
                               time_ok := ?_,
                               clock_eq := by rw [inv'.clock_eq, hs1_now],
                               inv := inv',
+                              quiet := quietAfter,
                               clean := clean,
                               clean_next := clean_next }⟩
   · dsimp only [es]; rw [List.flatMap_append, List.flatMap_append, hb_pre, hb_post]
