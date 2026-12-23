@@ -215,6 +215,9 @@ theorem path_data_pz_size :
   unfold quic.PathData.Insts.Fictionet_pzFromBytes quic.PathData.Insts.Fictionet_pzFromBytes.SIZE
   rfl
 
+theorem pathData_bytes_eq (v : quic.PathData) :
+    quic.PathData.bytes v = v.data.val := rfl
+
 theorem pathData_took (r : quic.wire.Reader) (h : Ok' r) :
     quic.PathData.Insts.Fictionet_proto_quicQuicWireWire.read_from r ⦃ res r' =>
       match res with

@@ -180,7 +180,8 @@ theorem vn_took (r0 r1 : quic.wire.Reader) (first : U8) (lf : quic.LongFields) (
       simp only [beq_iff_eq] at hm
       step as ⟨q, hq, _⟩
       step as ⟨i2, hi2⟩
-      simp only [list_new_eq, bind_ok]
+      rw [list_new_eq]
+      simp only [bind_ok]
       rw [spec_ok]
       obtain ⟨vs, hvl, hvlt, hvs⟩ := chunks4 (spanBytes r1.bytes rest) (by rw [hlr]; simpa using hm)
       have hf := bits8 first.val (u8_lt first)
@@ -650,7 +651,8 @@ theorem packet_took (bytes : Slice U8) (cidLen : Usize) :
   · rename_i hlen
     have h20 : cidLen.val ≤ 20 := by
       simp only [max_cid_len_eq, gt_iff_lt, UScalar.lt_equiv, not_lt] at hlen; simpa using hlen
-    simp only [reader_new_eq, bind_ok]
+    rw [reader_new_eq]
+    simp only [bind_ok]
     have h0 : Ok' (quic.wire.Reader.mk bytes 0#usize (Slice.len bytes)) :=
       ⟨by simp, by simp [Slice.len, Slice.length]⟩
     step with byte_took _ h0 as ⟨res, r1, hres⟩
@@ -668,7 +670,9 @@ theorem packet_took (bytes : Slice U8) (cidLen : Usize) :
         | Err e => perr
         | Ok p =>
           obtain ⟨c, hpr⟩ := hres2
-          simp only [bind_ok, reader_at_eq]
+          simp only [bind_ok]
+          rw [reader_at_eq]
+          simp only [bind_ok]
           split
           · rw [spec_ok]; exact trivial
           · rw [spec_ok]
@@ -684,7 +688,9 @@ theorem packet_took (bytes : Slice U8) (cidLen : Usize) :
         | Err e => perr
         | Ok p =>
           obtain ⟨c, hpr⟩ := hres2
-          simp only [bind_ok, reader_at_eq]
+          simp only [bind_ok]
+          rw [reader_at_eq]
+          simp only [bind_ok]
           split
           · rw [spec_ok]; exact trivial
           · rw [spec_ok]

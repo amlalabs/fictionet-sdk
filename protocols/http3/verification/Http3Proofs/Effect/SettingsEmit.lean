@@ -55,8 +55,9 @@ theorem settings_emitter_ok_eff (st : http3.Settings) (bytes sl : Slice U8)
   have h0 : (0#usize).val = 0 := rfl
   simp only [http3.Settings.emitter, ho, core.option.Option.ok_or, Library.result_branch_ok,
     bind_ok, hs0, loop_eq sl _ s0 0#usize rfl, h0, List.drop_zero, hrun, hend, uncurry_apply_pair,
-    readSettings_next_eq, hout, fed_found_last, hcnt, bne_self_eq_false, Bool.false_eq_true,
-    ↓reduceIte, hpb]
+    readSettings_next_eq, hout]
+  rw [fed_found_last]
+  simp only [bind_ok, hcnt, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hpb]
 
 /-- Inversion of `http3.Settings.emitter st bytes = ok (.Ok pb)`. -/
 structure SettingsEmitInv (st : http3.Settings) (bytes : Slice U8)
@@ -100,7 +101,9 @@ theorem settings_emitter_inv_eff (st : http3.Settings) (bytes : Slice U8)
     rcases hout : s2.out with _ | ⟨fed | e2⟩
     · simp [hout, core.result.Result.Insts.CoreOpsTry.branch, residual_flaw] at h2
     · rcases fed with found | found
-      · simp only [hout, Library.result_branch_ok, bind_ok, fed_found_more] at h2
+      · simp only [hout, Library.result_branch_ok, bind_ok] at h2
+        rw [fed_found_more] at h2
+        simp only [bind_ok] at h2
         split at h2
         · simp at h2
         · obtain ⟨pb', hpb', -⟩ := putBytes_new_spec sl
@@ -111,7 +114,9 @@ theorem settings_emitter_inv_eff (st : http3.Settings) (bytes : Slice U8)
             s' := s', ran := hrun, s2 := s2, ended := hend, fed := .More found,
             out_eq := hout
           }⟩
-      · simp only [hout, Library.result_branch_ok, bind_ok, fed_found_last] at h2
+      · simp only [hout, Library.result_branch_ok, bind_ok] at h2
+        rw [fed_found_last] at h2
+        simp only [bind_ok] at h2
         split at h2
         · simp at h2
         · obtain ⟨pb', hpb', -⟩ := putBytes_new_spec sl

@@ -99,6 +99,10 @@ theorem preferred_head_pz_size :
   rfl
 
 /-- The 25 octets of a preferred address's fixed part. -/
+theorem preferredHead_bytes_eq (v : quic.PreferredHead) :
+    quic.PreferredHead.bytes v =
+      v.ipv4.val ++ (v.ipv4_port.val ++ (v.ipv6.val ++ (v.ipv6_port.val ++ [v.cid_len]))) := rfl
+
 theorem head_took (r : quic.wire.Reader) (h : Ok' r) :
     quic.wire.Reader.read quic.PreferredHead.Insts.Fictionet_pzFromBytes r ⦃ res r' =>
       match res with
@@ -234,7 +238,9 @@ theorem read_value_spec (id : U64) (body : quic.wire.Reader) (h : Ok' body) :
     | Err e => err_case
     | Ok n =>
       obtain ⟨c, t, enc, -⟩ := hres
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, left_val]
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      rw [left_val]
+      simp only [bind_ok]
       split
       · simp
       · rename_i hz
@@ -247,7 +253,9 @@ theorem read_value_spec (id : U64) (body : quic.wire.Reader) (h : Ok' body) :
     | Err e => err_case
     | Ok n =>
       obtain ⟨c, t, enc, -⟩ := hres
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, left_val]
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      rw [left_val]
+      simp only [bind_ok]
       split
       · simp
       · rename_i hz
@@ -260,7 +268,9 @@ theorem read_value_spec (id : U64) (body : quic.wire.Reader) (h : Ok' body) :
     | Err e => err_case
     | Ok a =>
       obtain ⟨c, t, enc⟩ := hres
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, left_val]
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      rw [left_val]
+      simp only [bind_ok]
       split
       · simp
       · rename_i hz
@@ -275,7 +285,9 @@ theorem read_value_spec (id : U64) (body : quic.wire.Reader) (h : Ok' body) :
         | Err e => err_case
         | Ok n =>
           obtain ⟨c, t, enc, -⟩ := hres
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, left_val]
+          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          rw [left_val]
+          simp only [bind_ok]
           split
           · simp
           · rename_i hz
@@ -284,7 +296,8 @@ theorem read_value_spec (id : U64) (body : quic.wire.Reader) (h : Ok' body) :
             rw [took_all t hz]
             exact enc
       · step with rest_took body h as ⟨sp, r1, hrest⟩
-        simp only [left_val, bind_ok]
+        rw [left_val]
+        simp only [bind_ok]
         split
         · simp
         · rename_i hz
@@ -293,7 +306,8 @@ theorem read_value_spec (id : U64) (body : quic.wire.Reader) (h : Ok' body) :
           rw [took_all hrest.took hz]
           exact rfl
     · step with rest_took body h as ⟨sp, r1, hrest⟩
-      simp only [left_val, bind_ok]
+      rw [left_val]
+      simp only [bind_ok]
       split
       · simp
       · rename_i hz
@@ -342,7 +356,9 @@ theorem param_took (r : quic.wire.Reader) (h : Ok' r) :
       have h2 := took_ok h1 t2
       have hs := sat_sub_val r2.end r2.at
       have hc := cast_u64_val (core.num.Usize.saturating_sub r2.end r2.at)
-      simp only [bind_ok, left_val, lift]
+      simp only [bind_ok]
+      rw [left_val]
+      simp only [bind_ok, lift]
       split
       · simp
       · rename_i hgt

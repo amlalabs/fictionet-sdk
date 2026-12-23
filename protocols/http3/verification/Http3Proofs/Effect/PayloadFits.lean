@@ -79,24 +79,35 @@ theorem payload_size_maxPushId (v : quic.varint.VarInt) :
     http3.Payload.size (.MaxPushId v) = quic.varint.VarInt.size v := rfl
 
 theorem payload_size_settings (st : http3.Settings) :
-    http3.Payload.size (.Settings st) = fictionet_codec.parse.Span.len st.entries.span := rfl
+    http3.Payload.size (.Settings st) = fictionet_codec.parse.Span.len st.entries.span := by
+  unfold http3.Payload.size
+  exact Settings.settings_size_eq st
 
 theorem pushPromise_size_eq (pp : http3.PushPromise) (z : Usize)
     (hz : fictionet_codec.parse.Span.len pp.field_section = ok z) :
     http3.Payload.size (.PushPromise pp) =
       ok (core.num.Usize.saturating_add (UScalar.cast UScalarTy.Usize pp.push_id.width) z) := by
-  simp [http3.Payload.size, http3.PushPromise.size, varint_size_spec, hz]
+  unfold http3.Payload.size http3.PushPromise.size
+  dsimp only
+  rw [varint_size_spec]
+  simp [hz]
 
 theorem priorityUpdateRequest_size_eq (p : http3.PriorityUpdate) (z : Usize)
     (hz : fictionet_codec.parse.Span.len p.value = ok z) :
     http3.Payload.size (.PriorityUpdateRequest p) =
       ok (core.num.Usize.saturating_add (UScalar.cast UScalarTy.Usize p.element.width) z) := by
-  simp [http3.Payload.size, http3.PriorityUpdate.size, varint_size_spec, hz]
+  unfold http3.Payload.size http3.PriorityUpdate.size
+  dsimp only
+  rw [varint_size_spec]
+  simp [hz]
 
 theorem priorityUpdatePush_size_eq (p : http3.PriorityUpdate) (z : Usize)
     (hz : fictionet_codec.parse.Span.len p.value = ok z) :
     http3.Payload.size (.PriorityUpdatePush p) =
       ok (core.num.Usize.saturating_add (UScalar.cast UScalarTy.Usize p.element.width) z) := by
-  simp [http3.Payload.size, http3.PriorityUpdate.size, varint_size_spec, hz]
+  unfold http3.Payload.size http3.PriorityUpdate.size
+  dsimp only
+  rw [varint_size_spec]
+  simp [hz]
 
 end Http3Rfc.Frame

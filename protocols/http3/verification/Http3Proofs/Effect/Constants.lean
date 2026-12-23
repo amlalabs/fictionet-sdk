@@ -1,6 +1,7 @@
 import FictionetProtoHttp3
 import Library
 import Http3.Facts.ProtoSpec
+import QuicProofs.Effect.FrameBodies
 
 set_option autoImplicit false
 
@@ -48,18 +49,8 @@ structure ErrorCodesRfc : Prop where
 
 /-- `MAX_VARINT` is `2^62 - 1`. -/
 theorem max_varint : http3.MAX_VARINT = ok 4611686018427387903#u64 := by
-  unfold http3.MAX_VARINT fictionet_proto_quic.quic.MAX_VARINT
-  obtain ⟨z, hz, hzv, -⟩ := Library.ok_of_spec
-    (U64.ShiftLeft_IScalar_spec (1#u64) (62#i32) (by decide) (by decide))
-  have hz62 : z.val = 4611686018427387904 := by
-    rw [hzv]
-    simp [U64.size, U64.numBits, Nat.shiftLeft_eq]
-  obtain ⟨y, hy, hyv⟩ := Library.ok_of_spec (U64.sub_spec (x := z) (y := 1#u64) (by scalar_tac))
-  rw [hz, bind_ok, hy]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  rw [hyv.1, hz62]
-  rfl
+  unfold http3.MAX_VARINT
+  exact QuicFrameFacts.max_varint_eq
 
 /-- Effect lemma for `http3.is_reserved`. -/
 theorem is_reserved_spec (v : U64) :

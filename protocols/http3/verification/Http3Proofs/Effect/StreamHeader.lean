@@ -60,7 +60,11 @@ theorem sh_advance_none (s : http3.ReadStreamHeader) (c : U8) (m : Usize)
   simp only [shByte, http3.ReadStreamHeader.Insts.Fictionet_codecParseBytewise.byte,
     full_open s hd ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
     http3.ReadStreamHeader.advance_byte, lift, hm, core.option.Option.ok_or,
-    Library.result_branch_ok, hi, int_next_eq, hout, found_none, uncurry_apply_pair]
+    Library.result_branch_ok, hi]
+  rw [int_next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_none]
+  simp only [bind_ok, Library.result_branch_ok, uncurry_apply_pair]
 
 theorem sh_advance_kind_push (s : http3.ReadStreamHeader) (c : U8) (m : Usize)
     (hm : Usize.checked_add s.used 1#usize = some m)
@@ -72,8 +76,13 @@ theorem sh_advance_kind_push (s : http3.ReadStreamHeader) (c : U8) (m : Usize)
   simp only [shByte, http3.ReadStreamHeader.Insts.Fictionet_codecParseBytewise.byte,
     full_open s hd ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
     http3.ReadStreamHeader.advance_byte, lift, hm, core.option.Option.ok_or,
-    Library.result_branch_ok, hi, int_next_eq, hout, found_last, uncurry_apply_pair, hk, h1,
-    reset_eq]
+    Library.result_branch_ok, hi]
+  rw [int_next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_last]
+  simp only [bind_ok, Library.result_branch_ok, hk, h1, ↓reduceIte]
+  rw [reset_eq]
+  simp only [bind_ok, uncurry_apply_pair]
 
 theorem sh_advance_kind_other (s : http3.ReadStreamHeader) (c : U8) (m : Usize)
     (hm : Usize.checked_add s.used 1#usize = some m)
@@ -87,7 +96,11 @@ theorem sh_advance_kind_other (s : http3.ReadStreamHeader) (c : U8) (m : Usize)
   simp only [shByte, http3.ReadStreamHeader.Insts.Fictionet_codecParseBytewise.byte,
     full_open s hd ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
     http3.ReadStreamHeader.advance_byte, lift, hm, core.option.Option.ok_or,
-    Library.result_branch_ok, hi, int_next_eq, hout, found_last, uncurry_apply_pair, hk, h1]
+    Library.result_branch_ok, hi]
+  rw [int_next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_last]
+  simp only [bind_ok, Library.result_branch_ok, hk, h1, ↓reduceIte, uncurry_apply_pair]
 
 theorem sh_advance_push_done (s : http3.ReadStreamHeader) (c : U8) (m : Usize)
     (hm : Usize.checked_add s.used 1#usize = some m)
@@ -101,6 +114,10 @@ theorem sh_advance_push_done (s : http3.ReadStreamHeader) (c : U8) (m : Usize)
   simp only [shByte, http3.ReadStreamHeader.Insts.Fictionet_codecParseBytewise.byte,
     full_open s hd ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
     http3.ReadStreamHeader.advance_byte, lift, hm, core.option.Option.ok_or,
-    Library.result_branch_ok, hi, int_next_eq, hout, found_last, uncurry_apply_pair, hk]
+    Library.result_branch_ok, hi]
+  rw [int_next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_last]
+  simp only [bind_ok, Library.result_branch_ok, hk, uncurry_apply_pair]
 
 end Http3Rfc.StreamHeader

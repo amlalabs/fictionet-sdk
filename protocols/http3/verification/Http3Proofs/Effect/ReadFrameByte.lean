@@ -52,8 +52,12 @@ theorem head_none (s : http3.ReadFrame) (c : U8) (u : Usize)
   simp only [frByte, http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte,
     full_open s (by simp [ha]) ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
     http3.ReadFrame.advance_byte, lift, hu, core.option.Option.ok_or, Library.result_branch_ok,
-    at_eq, ha, decide_true, hrp, Pair.next_eq, uncurry_apply_pair, hout, found_none,
-    clear_head rp hout, settle_none]
+    at_eq, ha, decide_true, hrp]
+  rw [Pair.next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_none]
+  simp only [bind_ok, Library.result_branch_ok, clear_head rp hout, uncurry_apply_pair]
+  rw [settle_none]
 
 /-- A header octet the header reader refuses. -/
 theorem head_err (s : http3.ReadFrame) (c : U8) (u : Usize)
@@ -65,8 +69,12 @@ theorem head_err (s : http3.ReadFrame) (c : U8) (u : Usize)
   simp only [frByte, http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte,
     full_open s (by simp [ha]) ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
     http3.ReadFrame.advance_byte, lift, hu, core.option.Option.ok_or, Library.result_branch_ok,
-    at_eq, ha, decide_true, hrp, Pair.next_eq, uncurry_apply_pair, hout, found_err,
-    Library.result_branch_err, Library.result_residual_same, settle_err]
+    at_eq, ha, decide_true, hrp]
+  rw [Pair.next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_err]
+  simp only [bind_ok, Library.result_branch_err, Library.result_residual_same, uncurry_apply_pair]
+  rw [settle_err]
 
 /-- The last header octet: `begin`. -/
 theorem head_hdr (s : http3.ReadFrame) (c : U8) (u : Usize)
@@ -80,6 +88,10 @@ theorem head_hdr (s : http3.ReadFrame) (c : U8) (u : Usize)
   simp only [frByte, http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte,
     full_open s (by simp [ha]) ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
     http3.ReadFrame.advance_byte, lift, hu, core.option.Option.ok_or, Library.result_branch_ok,
-    at_eq, ha, decide_true, hrp, Pair.next_eq, uncurry_apply_pair, hout, found_last]
+    at_eq, ha, decide_true, hrp]
+  rw [Pair.next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_last]
+  simp only [bind_ok, Library.result_branch_ok]
 
 end Http3Rfc.Frame

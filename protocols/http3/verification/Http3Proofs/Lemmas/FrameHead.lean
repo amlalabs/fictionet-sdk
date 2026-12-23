@@ -126,7 +126,8 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
         let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
         http3.ReadFrame.settle s2 o) = ok s1 ∧ s1.at = .Done ∧ s1.out = some (.Err .Limit) := by
       rw [b1 hov]
-      simp only [bind_ok, uncurry_apply_pair, settle_err]
+      simp only [bind_ok, uncurry_apply_pair]
+      rw [settle_err]
       exact ⟨_, rfl, rfl, rfl⟩
     refine ⟨{
       s1 := s1, begin_eq := hbeg, s' := s1, run_eq := foldlM_stays _ _ (byte_done _ hdone) l,
@@ -146,7 +147,8 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
           let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
           http3.ReadFrame.settle s2 o) = ok s1 ∧ s1.at = .Done ∧ s1.out = some (.Err .Length) := by
         rw [b3 hov hz hid]
-        simp only [bind_ok, uncurry_apply_pair, settle_err]
+        simp only [bind_ok, uncurry_apply_pair]
+        rw [settle_err]
         exact ⟨_, rfl, rfl, rfl⟩
       refine ⟨{
         s1 := s1, begin_eq := hbeg, s' := s1, run_eq := foldlM_stays _ _ (byte_done _ hdone) l,
@@ -184,8 +186,8 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
             let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
             http3.ReadFrame.settle s2 o) = ok s1 := by
           rw [b4 hov hz hid, sf.fin_eq]
-          simp only [bind_ok, uncurry_apply_pair, settle_some]
-          rfl
+          simp only [bind_ok, uncurry_apply_pair]
+          rw [settle_some]
         refine ⟨{
           s1 := s1, begin_eq := hbeg, s' := s1, run_eq := foldlM_stays _ _ (byte_done _ rfl) l,
           claim := ?_ }⟩
@@ -228,8 +230,8 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
             let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
             http3.ReadFrame.settle s2 o) = ok s1 := by
           rw [b4 hov hz hid, finish_spanned _ hk]
-          simp only [bind_ok, uncurry_apply_pair, settle_some]
-          rfl
+          simp only [bind_ok, uncurry_apply_pair]
+          rw [settle_some]
         refine ⟨{
           s1 := s1, begin_eq := hbeg, s' := s1, run_eq := foldlM_stays _ _ (byte_done _ rfl) l,
           claim := ?_ }⟩
@@ -279,7 +281,8 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
         http3.ReadFrame.settle s2 o) =
         ok (begun { s with head := { rp with out := none }, used := u } H) := by
       rw [b2 hov hz]
-      simp only [bind_ok, uncurry_apply_pair, settle_none]
+      simp only [bind_ok, uncurry_apply_pair]
+      rw [settle_none]
     have hbody : Body (begun { s with head := { rp with out := none }, used := u } H) H hdr [] := {
       header := rfl
       used := by simp [begun, hu]

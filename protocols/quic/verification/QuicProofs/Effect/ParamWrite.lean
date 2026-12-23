@@ -113,7 +113,8 @@ theorem preferred_wrote (a : quic.PreferredAddress) (bytes : Slice U8) (w : quic
               refine QuicParamFacts.preferredAddressEnc_of (by simp [QuicParamFacts.addressOf])
                 a.ipv4_port.hBounds (by simp [QuicParamFacts.addressOf])
                 a.ipv6_port.hBounds hcl (by simp [QuicParamFacts.addressOf]) ?_
-              simp only [QuicParamFacts.addressOf, quic.PreferredHead.bytes, QuicSpec.beBytes,
+              simp only [QuicParamFacts.addressOf, QuicParamFacts.preferredHead_bytes_eq,
+                QuicSpec.beBytes,
                 u16_to_be_bytes, List.map_append, List.map_cons, oct_ofNat, hcast,
                 List.append_assoc, List.cons_append, List.nil_append, Array.to_slice,
                 Slice.from_val, List.length_map]

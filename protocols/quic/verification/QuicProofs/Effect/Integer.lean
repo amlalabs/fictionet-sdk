@@ -27,6 +27,12 @@ structure ByteDone (s1 : quic.varint.Integer) (v w : Nat) (x : quic.varint.VarIn
   val_eq : x.value.val = v
   width_eq : x.width.val = w
 
+theorem integer_empty_have : quic.varint.Integer.EMPTY.have.val = 0 := by
+  simp [quic.varint.Integer.EMPTY]
+
+theorem integer_empty_given : quic.varint.Integer.EMPTY.given = false := by
+  simp [quic.varint.Integer.EMPTY]
+
 theorem integer_empty_out : quic.varint.Integer.EMPTY.out = none := by
   simp [quic.varint.Integer.EMPTY]
 
@@ -119,17 +125,18 @@ theorem byte_mid_spec (s : quic.varint.Integer) (first : U8) (stored : List U8) 
     · simp; omega
     · rw [hv1, hval]; simp
 
-/-- The first octet: its two high bits say the width. -/
-theorem byte_first_spec (b : U8) :
-    B quic.varint.Integer.EMPTY b ⦃ s1 =>
+/-- The first octet on any fresh reader: its two high bits say the width. -/
+theorem byte_fresh_spec (s : quic.varint.Integer) (hh : s.have.val = 0)
+    (hg : s.given = false) (ho : s.out = none) (b : U8) :
+    B s b ⦃ s1 =>
       (2 ^ (b.val / 64) = 1 →
         ∃ x : quic.varint.VarInt, ByteDone s1 (b.val % 64) 1 x) ∧
       (1 < 2 ^ (b.val / 64) → Mid s1 b []) ⦄ := by
+  have hh0 : s.have = 0#u8 := UScalar.eq_of_val_eq hh
   unfold B quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
     quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full quic.varint.Integer.take
-    quic.varint.Integer.EMPTY
-  simp only [Bool.false_eq_true, Option.isSome_none, core.option.Option.is_some, ↓reduceIte,
-    bind_ok]
+  simp only [hh0, hg, ho, Bool.false_eq_true, Option.isSome_none, core.option.Option.is_some,
+    ↓reduceIte, bind_ok]
   step as ⟨i2, hi2, _⟩
   have hi2' : i2.val = b.val / 64 := by rw [hi2, Nat.shiftRight_eq_div_pow]
   have h4 := width_lt b
@@ -163,5 +170,14 @@ theorem byte_first_spec (b : U8) :
     · rw [hsat]; simp
     · simpa using hlt
     · rw [hmask]; simp [Wire.beNat]
+
+/-- The first octet: its two high bits say the width. -/
+theorem byte_first_spec (b : U8) :
+    B quic.varint.Integer.EMPTY b ⦃ s1 =>
+      (2 ^ (b.val / 64) = 1 →
+        ∃ x : quic.varint.VarInt, ByteDone s1 (b.val % 64) 1 x) ∧
+      (1 < 2 ^ (b.val / 64) → Mid s1 b []) ⦄ :=
+  byte_fresh_spec quic.varint.Integer.EMPTY integer_empty_have integer_empty_given
+    integer_empty_out b
 
 end QuicIntegerEffect

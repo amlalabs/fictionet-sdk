@@ -204,7 +204,9 @@ theorem octets_took (r : quic.wire.Reader) (h : Ok' r) :
     obtain ⟨c, t1, henc, hcl⟩ := hres
     have h1 := took_ok h t1
     have hs := sat_sub_val r1.end r1.at
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, left_val, lift]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    rw [left_val]
+    simp only [bind_ok, lift]
     have hc := cast_u64_val (core.num.Usize.saturating_sub r1.end r1.at)
     by_cases hgt : r1.end.val - r1.at.val < v.value.val
     · have : v.value > UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at) := by
@@ -484,15 +486,31 @@ theorem applicationClose_took (r : quic.wire.Reader) (h : Ok' r) :
       · exact varints_octets (vs := [_]) (varints_one e1) ho.enc
       · rw [ho.data_eq, spanBytes, t1.bytes]
 
+theorem max_varint_eq : quic.MAX_VARINT = ok 4611686018427387903#u64 := by
+  have hs : quic.MAX_VARINT ⦃ y => y = 4611686018427387903#u64 ⦄ := by
+    unfold quic.MAX_VARINT
+    step as ⟨z, hz, _⟩
+    have hz62 : z.val = 4611686018427387904 := by
+      rw [hz]; simp [Nat.shiftLeft_eq, U64.size, U64.numBits]
+    step as ⟨y, hy⟩
+    apply UScalar.eq_of_val_eq
+    rw [hy, hz62]
+    rfl
+  cases h : quic.MAX_VARINT with
+  | ret y =>
+    rw [h] at hs
+    simp only [spec_ok] at hs
+    rw [hs]
+  | vis _ _ => rw [h] at hs; simp at hs
+  | div => rw [h] at hs; simp at hs
+
 theorem end_fits_ok (o : U64) (l : Usize) : quic.end_fits o l ⦃ _ => True ⦄ := by
-  unfold quic.end_fits quic.MAX_VARINT
+  unfold quic.end_fits
+  rw [max_varint_eq]
   simp only [lift, bind_ok]
   split
   · simp
-  · step as ⟨m, hm, _⟩
-    have : (1 : Nat) ≤ m.val := by
-      rw [hm]; simp [Nat.shiftLeft_eq, U64.size, U64.numBits]
-    step as ⟨m1, hm1⟩
+  · simp
 
 theorem crypto_check_ok (x : quic.Crypto) : quic.Crypto.check x ⦃ _ => True ⦄ := by
   unfold quic.Crypto.check
@@ -734,7 +752,9 @@ theorem ack_took (r : quic.wire.Reader) (h : Ok' r) :
   | Ok hd =>
     obtain ⟨c0, t0, e0, hfirst⟩ := hres
     have h1 := took_ok h t0
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, reader_at_eq]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    rw [reader_at_eq]
+    simp only [bind_ok]
     step with ackHead_low hd as ⟨res2, h2⟩
     cases res2 with
     | Err e => err_case
@@ -746,8 +766,11 @@ theorem ack_took (r : quic.wire.Reader) (h : Ok' r) :
       | Err e => err_case
       | Ok u =>
         obtain ⟨c, rs, hrt⟩ := h3
-        simp only [bind_ok, lift,
-          list_new_eq, spec_ok]
+        simp only [bind_ok, lift]
+        rw [reader_at_eq]
+        simp only [bind_ok]
+        rw [list_new_eq]
+        simp only [bind_ok, spec_ok]
         refine ⟨c0, c, rs, AckTook.mk (took_trans t0 hrt.took) e0 hrt.len_eq hrt.enc ?_ ?_⟩
         · have hb := took_bytes h1 hrt.took
           simp only [spanBytes]

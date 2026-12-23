@@ -261,7 +261,9 @@ theorem ack_wrote (x : quic.Ack) (bytes : Slice U8) (w : quic.wire.Writer) (hw :
         | Err e => err_case
         | Ok u =>
           obtain ⟨c, rs, hrt⟩ := h3
-          simp only [bind_ok, left_val]
+          simp only [bind_ok]
+          rw [left_val]
+          simp only [bind_ok]
           split
           · simp
           · rename_i hz

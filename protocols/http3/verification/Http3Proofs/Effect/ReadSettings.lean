@@ -62,8 +62,11 @@ theorem adv_none (s : http3.ReadSettings) (c : U8) (u : Usize)
     full_open s hd ho, Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadSettings.advance_byte,
     lift, hu, max_bytes, not_gt u hle]
   simp only [pairByte] at hrp
-  simp only [hrp, bind_ok, Pair.next_eq, hout, found_none, Library.result_branch_ok,
-    uncurry_apply_pair, clear_pair rp hout]
+  simp only [hrp, bind_ok]
+  rw [Pair.next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_none]
+  simp only [bind_ok, Library.result_branch_ok, clear_pair rp hout, uncurry_apply_pair]
 
 /-- An octet the parameter reader refuses. -/
 theorem adv_err (s : http3.ReadSettings) (c : U8) (u : Usize)
@@ -76,8 +79,11 @@ theorem adv_err (s : http3.ReadSettings) (c : U8) (u : Usize)
     full_open s hd ho, Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadSettings.advance_byte,
     lift, hu, max_bytes, not_gt u hle]
   simp only [pairByte] at hrp
-  simp only [hrp, bind_ok, Pair.next_eq, hout, found_err, Library.result_branch_err,
-    uncurry_apply_pair, Library.result_residual_same]
+  simp only [hrp, bind_ok]
+  rw [Pair.next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_err]
+  simp only [bind_ok, Library.result_branch_err, Library.result_residual_same, uncurry_apply_pair]
 
 theorem set_opt_some {α : Type} : ∀ (l : List α) (i : Nat) (x : α),
     List.set_opt l i (some x) = l.set i x := by
@@ -130,9 +136,12 @@ theorem adv_dup (s : http3.ReadSettings) (c : U8) (u : Usize)
     full_open s hd ho, Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadSettings.advance_byte,
     lift, hu, max_bytes, not_gt u hle]
   simp only [pairByte] at hrp
-  simp only [hrp, bind_ok, Pair.next_eq, hout, found_last, Library.result_branch_ok,
-    uncurry_apply_pair, Array.to_slice, hsl, core.option.Option.ok_or, contains_eq, hslv, hdup,
-    decide_true, ↓reduceIte]
+  simp only [hrp, bind_ok]
+  rw [Pair.next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_last]
+  simp only [bind_ok, Library.result_branch_ok, Array.to_slice, hsl, core.option.Option.ok_or,
+    contains_eq, hslv, hdup, decide_true, ↓reduceIte, uncurry_apply_pair]
 
 /-- A whole new parameter when the identifier table is full. -/
 theorem adv_full (s : http3.ReadSettings) (c : U8) (u : Usize)
@@ -147,10 +156,13 @@ theorem adv_full (s : http3.ReadSettings) (c : U8) (u : Usize)
     full_open s hd ho, Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadSettings.advance_byte,
     lift, hu, max_bytes, not_gt u hle]
   simp only [pairByte] at hrp
-  simp only [hrp, bind_ok, Pair.next_eq, hout, found_last, Library.result_branch_ok,
-    uncurry_apply_pair, Array.to_slice, hsl, core.option.Option.ok_or, contains_eq, hslv, hdup,
-    decide_false, Bool.false_eq_true, ↓reduceIte, Array.to_slice_mut, core.slice.Slice.get_mut,
-    core.slice.index.Usize.get_mut]
+  simp only [hrp, bind_ok]
+  rw [Pair.next_eq]
+  simp only [bind_ok, uncurry_apply_pair, hout]
+  rw [found_last]
+  simp only [bind_ok, Library.result_branch_ok, Array.to_slice, hsl, core.option.Option.ok_or,
+    contains_eq, hslv, hdup, decide_false, Bool.false_eq_true, ↓reduceIte, Array.to_slice_mut,
+    core.slice.Slice.get_mut, core.slice.index.Usize.get_mut]
   have hnone : (Slice.from s.ids.val (ids_bound s))[s.count]? = none := by
     rw [Slice.getElem?_Usize_eq, Slice.from_val]
     simp; omega
@@ -194,10 +206,13 @@ theorem adv_keep (s : http3.ReadSettings) (c : U8) (u : Usize)
         full_open s hd ho, Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadSettings.advance_byte,
         lift, hu, max_bytes, not_gt u hle]
       simp only [pairByte] at hrp
-      simp only [hrp, bind_ok, Pair.next_eq, hout, found_last, Library.result_branch_ok,
-        uncurry_apply_pair, Array.to_slice, hsl, core.option.Option.ok_or, contains_eq, hslv, hdup,
-        decide_false, Bool.false_eq_true, ↓reduceIte, Array.to_slice_mut, core.slice.Slice.get_mut,
-        core.slice.index.Usize.get_mut, hsome, hn, hrp0]
+      simp only [hrp, bind_ok]
+      rw [Pair.next_eq]
+      simp only [bind_ok, uncurry_apply_pair, hout]
+      rw [found_last]
+      simp only [bind_ok, Library.result_branch_ok, Array.to_slice, hsl, core.option.Option.ok_or,
+        contains_eq, hslv, hdup, decide_false, Bool.false_eq_true, ↓reduceIte, Array.to_slice_mut,
+        core.slice.Slice.get_mut, core.slice.index.Usize.get_mut, hsome, hn, hrp0, uncurry_apply_pair]
   }⟩
 
 /-- One octet too many for the SETTINGS reader: refused. -/
@@ -232,7 +247,9 @@ theorem set_end_whole_eff (s : http3.ReadSettings) (hd : s.done = false)
   have hne : (s.used != s.boundary) = false := by
     rw [usize_bne, hub]; simp
   simp only [http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end, hd,
-    Bool.false_eq_true, ↓reduceIte, hne, span_at_zero, bind_ok, settingList_new_eq]
+    Bool.false_eq_true, ↓reduceIte, hne, span_at_zero, bind_ok]
+  rw [settingList_new_eq]
+  simp only [bind_ok]
 
 theorem set_end_cut_eff (s : http3.ReadSettings) (hd : s.done = false)
     (hub : s.used.val ≠ s.boundary.val) :
@@ -241,7 +258,9 @@ theorem set_end_cut_eff (s : http3.ReadSettings) (hd : s.done = false)
   have hne : (s.used != s.boundary) = true := by
     rw [usize_bne]; simp [hub]
   simp only [http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end, hd,
-    Bool.false_eq_true, ↓reduceIte, hne, core.convert.IntoFrom.into, error_from_flaw, bind_ok]
+    Bool.false_eq_true, ↓reduceIte, hne, core.convert.IntoFrom.into]
+  rw [error_from_flaw]
+  simp only [bind_ok]
 
 theorem set_end_done_eff (s : http3.ReadSettings) (hd : s.done = true) :
     http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end s = ok (.Ok (), s) := by
@@ -258,7 +277,7 @@ structure SettingsFresh (s : http3.ReadSettings) : Prop where
 
 theorem settings_parser_eff : ∃ s, http3.Settings.parser = ok s ∧ SettingsFresh s := by
   obtain ⟨rp, hrp, hf⟩ := new_first SPI
-  refine ⟨_, by simp only [http3.Settings.parser, setting_parser_eq, hrp, bind_ok]; rfl,
+  refine ⟨_, by unfold http3.Settings.parser; rw [setting_parser_eq, hrp, bind_ok],
     { entry_first := hf, count_zero := rfl, used_zero := rfl, boundary_zero := rfl,
       done_false := rfl, out_none := rfl }⟩
 
@@ -266,8 +285,9 @@ theorem settings_reset_eff (s : http3.ReadSettings) :
     ∃ s', http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.reset s = ok s' ∧
       SettingsFresh s' := by
   obtain ⟨rp, hrp, hf⟩ := new_first SPI
-  refine ⟨_, by simp only [http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.reset,
-      setting_parser_eq, hrp, bind_ok]; rfl,
+  refine ⟨_, by
+    unfold http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.reset
+    rw [setting_parser_eq, hrp, bind_ok],
     { entry_first := hf, count_zero := rfl, used_zero := rfl, boundary_zero := rfl,
       done_false := rfl, out_none := rfl }⟩
 

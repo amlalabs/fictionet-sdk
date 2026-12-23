@@ -183,7 +183,8 @@ theorem numbered_took (first : U8) (r : quic.wire.Reader) (h : Ok' r) :
     · rename_i hgt
       have hgt' : nl.val < len.value.val := by
         simp only [UScalar.le_equiv, not_le] at hgt; rw [hfrom] at hgt; exact hgt
-      simp only [reader_at_eq, bind_ok]
+      rw [reader_at_eq]
+      simp only [bind_ok]
       have hmd : quic.MAX_DATAGRAM.val = 65527 := by simp [quic.MAX_DATAGRAM]
       have hmin : (core.cmp.impls.OrdUsize.min r1.at quic.MAX_DATAGRAM).val ≤ 65527 := by
         simp only [core.cmp.impls.OrdUsize.min]; split <;> scalar_tac

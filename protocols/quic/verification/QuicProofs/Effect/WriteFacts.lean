@@ -252,7 +252,7 @@ theorem path_wrote (w : quic.wire.Writer) (x : quic.PathData) :
   apply spec_mono (quic.PathData.write_to_prefix_spec x s)
   rintro ⟨r, s1⟩ hr
   have hnot : ¬ s.length < 8 := by simp only [Slice.length] at hsl ⊢; scalar_tac
-  simp only [hnot, ↓reduceIte, quic.PathData.bytes] at hr
+  simp only [hnot, ↓reduceIte, QuicFrameFacts.pathData_bytes_eq] at hr
   exact hr
 
 end QuicWriteFacts

@@ -51,8 +51,9 @@ theorem end_cut (s : http3.ReadFrame) (ha : s.at ≠ .Done) (hu : s.used.val ≠
   have hu' : ¬ s.used = 0#usize := fun e => hu (by rw [e]; rfl)
   refine ⟨.Shape .Cut, s, ?_⟩
   simp only [http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.end, at_eq, ha,
-    decide_false, Bool.false_eq_true, ↓reduceIte, hu', core.convert.IntoFrom.into,
-    error_from_flaw, bind_ok]
+    decide_false, ↓reduceIte, hu', core.convert.IntoFrom.into]
+  rw [error_from_flaw]
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 theorem len_zero (H : http3.FrameHeader) : H.length.value = 0#u64 ↔ H.length.value.val = 0 :=
   ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [h]; rfl)⟩
@@ -156,8 +157,9 @@ structure FrameFresh (s : http3.ReadFrame) : Prop where
 theorem frame_parser_eff : ∃ s, http3.Frame.parser = ok s ∧ FrameFresh s := by
   obtain ⟨rp, hrp, hf⟩ := new_first FPI
   obtain ⟨rs, hrs, hset⟩ := settings_parser_eff
-  refine ⟨_, by simp only [http3.Frame.parser, frameHeader_parser_eq, hrp, default_eq, hrs,
-      bind_ok]; rfl,
+  refine ⟨_, by
+    unfold http3.Frame.parser
+    rw [frameHeader_parser_eq, hrp, bind_ok, default_eq, bind_ok, hrs, bind_ok],
     { at_header := rfl, out_none := rfl, used_zero := rfl,
       head_first := hf, int_fresh := empty_on, set_fresh := hset }⟩
 
@@ -166,8 +168,9 @@ theorem frame_reset_eff (s : http3.ReadFrame) :
       FrameFresh s0 := by
   obtain ⟨rp, hrp, hf⟩ := new_first FPI
   obtain ⟨rs, hrs, hset⟩ := settings_reset_eff s.settings
-  refine ⟨_, by simp only [http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset,
-      frameHeader_parser_eq, hrp, default_eq, hrs, bind_ok]; rfl,
+  refine ⟨_, by
+    unfold http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset
+    rw [frameHeader_parser_eq, hrp, bind_ok, default_eq, bind_ok, hrs, bind_ok],
     { at_header := rfl, out_none := rfl, used_zero := rfl,
       head_first := hf, int_fresh := empty_on, set_fresh := hset }⟩
 

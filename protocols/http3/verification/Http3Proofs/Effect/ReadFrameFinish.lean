@@ -40,9 +40,17 @@ theorem finish_byte_last (s : http3.ReadFrame) (h : s.left.val = 0) :
 /-- Closes a case of a `finish` lemma whose frame type is a literal. -/
 macro "fin_lit" : tactic => `(tactic| (
   (try (split <;> (try (exfalso; simp (config := { decide := true }) at *; done))))
-  all_goals (try simp_all (config := { decide := true }) [http3.ReadFrame.finish_frame,
-    payload_fits_data, payload_fits_headers, payload_fits_cancelPush, payload_fits_settings,
-    payload_fits_pushPromise, payload_fits_goaway, payload_fits_maxPushId])
+  all_goals (try (
+    unfold http3.ReadFrame.finish_frame
+    first
+      | rw [payload_fits_data]
+      | rw [payload_fits_headers]
+      | rw [payload_fits_cancelPush]
+      | rw [payload_fits_settings]
+      | rw [payload_fits_pushPromise]
+      | rw [payload_fits_goaway]
+      | rw [payload_fits_maxPushId]
+    simp_all (config := { decide := true })))
   all_goals (try rfl)))
 
 /-- `finish` on a frame whose payload is only spanned: DATA, HEADERS, or
@@ -81,7 +89,7 @@ theorem finish_spanned (S : http3.ReadFrame) (h : S.header.kind.value.val = 0 �
       | (rename_i heq; exact absurd (by rw [heq]; rfl) h13)
       | (rename_i heq; exact absurd (by rw [heq]; rfl) h1)
       | (rename_i heq; exact absurd (by rw [heq]; rfl) h2)
-      | simp [http3.ReadFrame.finish_frame, payload_fits_unknown_true _ _ hu]
+      | (unfold http3.ReadFrame.finish_frame; rw [payload_fits_unknown_true _ _ hu]; simp)
 
 /-- `finish` on `CANCEL_PUSH`, `GOAWAY` or `MAX_PUSH_ID`. -/
 theorem finish_one (S : http3.ReadFrame) (h : OneInt S.header.kind.value.val) :
@@ -121,7 +129,9 @@ theorem finish_push (S : http3.ReadFrame) (h : S.header.kind.value.val = 5) :
         { S with «at» := .Done }) := by
     simp only [http3.ReadFrame.finish, hk]
     split <;> (try (exfalso; simp (config := { decide := true }) at *; done))
-    simp [http3.ReadFrame.finish_frame, payload_fits_pushPromise, hk, pp]
+    unfold http3.ReadFrame.finish_frame
+    rw [payload_fits_pushPromise]
+    simp [hk, pp]
   exact ⟨{
     frame := { http3.Frame.EMPTY with header := S.header, payload := .PushPromise pp }
     pp := pp
@@ -141,13 +151,15 @@ theorem finish_priority (S : http3.ReadFrame)
   · have hk : S.header.kind.value = 984832#u64 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     simp only [http3.ReadFrame.finish, hk]
     split <;> (try (exfalso; simp (config := { decide := true }) at *; done))
-    simp only [http3.ReadFrame.finish_frame, payload_fits_priorityUpdateRequest,
-      core.num.U64.is_multiple_of, UScalar.is_multiple_of]
+    unfold http3.ReadFrame.finish_frame
+    rw [payload_fits_priorityUpdateRequest]
+    simp only [core.num.U64.is_multiple_of, UScalar.is_multiple_of]
     by_cases hc : S.id.value.val % 4 = 0 <;> simp [hc, hk]
   · have hk : S.header.kind.value = 984833#u64 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     simp only [http3.ReadFrame.finish, hk]
     split <;> (try (exfalso; simp (config := { decide := true }) at *; done))
-    simp only [http3.ReadFrame.finish_frame, payload_fits_priorityUpdatePush]
+    unfold http3.ReadFrame.finish_frame
+    rw [payload_fits_priorityUpdatePush]
     simp [hk]
 
 /-- Output of `finish` on `PRIORITY_UPDATE` when it succeeds. -/
@@ -169,8 +181,9 @@ theorem finish_priority_out (S : http3.ReadFrame)
   · have hk : S.header.kind.value = 984832#u64 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     simp only [http3.ReadFrame.finish, hk] at hf
     split at hf <;> (try (exfalso; simp (config := { decide := true }) at *; done))
-    simp only [http3.ReadFrame.finish_frame, payload_fits_priorityUpdateRequest,
-      core.num.U64.is_multiple_of, UScalar.is_multiple_of] at hf
+    unfold http3.ReadFrame.finish_frame at hf
+    rw [payload_fits_priorityUpdateRequest] at hf
+    simp only [core.num.U64.is_multiple_of, UScalar.is_multiple_of] at hf
     by_cases hc : S.id.value.val % 4 = 0
     · simp [hc, hk] at hf
       obtain ⟨rfl, -⟩ := hf
@@ -181,7 +194,8 @@ theorem finish_priority_out (S : http3.ReadFrame)
   · have hk : S.header.kind.value = 984833#u64 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     simp only [http3.ReadFrame.finish, hk] at hf
     split at hf <;> (try (exfalso; simp (config := { decide := true }) at *; done))
-    simp only [http3.ReadFrame.finish_frame, payload_fits_priorityUpdatePush] at hf
+    unfold http3.ReadFrame.finish_frame at hf
+    rw [payload_fits_priorityUpdatePush] at hf
     simp [hk] at hf
     obtain ⟨rfl, -⟩ := hf
     exact ⟨{
@@ -234,14 +248,19 @@ theorem finish_settings_whole (S : http3.ReadFrame) (h : S.header.kind.value.val
       simp only [http3.ReadFrame.finish, hk]
       split <;> (try (exfalso; simp (config := { decide := true }) at *; done))
       have hca' : Usize.checked_add fictionet_codec.parse.Span.EMPTY.start S.body = some a := by
-        simp only [fictionet_codec.parse.Span.EMPTY]
+        rw [span_empty_start]
         exact hca
       have hsh := settings_shifted_spec
         { http3.Settings.EMPTY with entries := { http3.SettingList.EMPTY with
             span := { fictionet_codec.parse.Span.EMPTY with «end» := S.settings.used },
             count := S.settings.count } } S.body a b hca' hcb
-      simp [hend, Library.result_branch_ok, readSettings_next_eq, core.option.Option.ok_or,
-        fed_found_last, hsh, http3.ReadFrame.finish_frame, payload_fits_settings, hk, sp]
+      simp only [hend, Library.result_branch_ok, bind_ok, uncurry_apply_pair,
+        readSettings_next_eq, core.option.Option.ok_or]
+      rw [fed_found_last]
+      simp only [bind_ok, hsh, Library.result_branch_ok]
+      unfold http3.ReadFrame.finish_frame
+      rw [payload_fits_settings]
+      simp [hk, sp]
     at_done := rfl
     used_eq := rfl
   }⟩

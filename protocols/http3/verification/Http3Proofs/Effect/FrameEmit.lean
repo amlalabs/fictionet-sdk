@@ -70,9 +70,10 @@ theorem emit_spanned_eff (f : http3.Frame) (sp : fictionet_codec.parse.Span)
   cases hpl with
   | data h | headers h | unknown h =>
     subst h
-    simp only [http3.Frame.emitter, hes, Library.result_branch_ok, bind_ok, hfits, ↓reduceIte,
-      payload_size_data, payload_size_headers, payload_size_unknown, hz, lift, hb,
-      Bool.false_eq_true, hsl, core.option.Option.ok_or, hpb, hput]
+    simp only [http3.Frame.emitter, hes, Library.result_branch_ok, bind_ok, hfits, ↓reduceIte]
+    first | rw [payload_size_data] | rw [payload_size_headers] | rw [payload_size_unknown]
+    simp only [hz, lift, hb, Bool.false_eq_true, ↓reduceIte, hsl, core.option.Option.ok_or,
+      Library.result_branch_ok, bind_ok, hpb, hput]
 
 /-- `Frame::emitter` on a frame whose payload is one integer. -/
 theorem emit_one_eff (f : http3.Frame) (v : quic.varint.VarInt) (bytes : Slice U8)
@@ -92,9 +93,10 @@ theorem emit_one_eff (f : http3.Frame) (v : quic.varint.VarInt) (bytes : Slice U
   cases hpl with
   | cancelPush h | goaway h | maxPushId h =>
     subst h
-    simp only [http3.Frame.emitter, hes, Library.result_branch_ok, bind_ok, hfits, ↓reduceIte,
-      payload_size_cancelPush, payload_size_goaway, payload_size_maxPushId, varint_size_spec,
-      lift, hb, Bool.false_eq_true, hp, hput]
+    simp only [http3.Frame.emitter, hes, Library.result_branch_ok, bind_ok, hfits, ↓reduceIte]
+    first | rw [payload_size_cancelPush] | rw [payload_size_goaway] | rw [payload_size_maxPushId]
+    rw [varint_size_spec]
+    simp only [bind_ok, lift, hb, Bool.false_eq_true, ↓reduceIte, hp, Library.result_branch_ok, hput]
 
 /-- `Frame::emitter` on a SETTINGS frame. -/
 theorem emit_settings_eff (f : http3.Frame) (st : http3.Settings) (bytes : Slice U8)
@@ -113,8 +115,9 @@ theorem emit_settings_eff (f : http3.Frame) (st : http3.Settings) (bytes : Slice
   rcases f with ⟨H, pl⟩
   simp only at hes hpl hfits hlen hb
   subst hpl
-  simp only [http3.Frame.emitter, hes, Library.result_branch_ok, bind_ok, hfits, ↓reduceIte,
-    payload_size_settings, hz, lift, hb, Bool.false_eq_true, hse, hput]
+  simp only [http3.Frame.emitter, hes, Library.result_branch_ok, bind_ok, hfits, ↓reduceIte]
+  rw [payload_size_settings]
+  simp only [hz, bind_ok, lift, hb, Bool.false_eq_true, ↓reduceIte, hse, Library.result_branch_ok, hput]
 
 /-- `Frame::emitter` on a `PUSH_PROMISE` frame. -/
 theorem emit_push_eff (f : http3.Frame) (pp : http3.PushPromise) (bytes : Slice U8)
@@ -136,7 +139,9 @@ theorem emit_push_eff (f : http3.Frame) (pp : http3.PushPromise) (bytes : Slice 
   simp only at hes hpl hfits hlen hb
   subst hpl
   simp only [http3.Frame.emitter, hes, Library.result_branch_ok, bind_ok, hfits, ↓reduceIte,
-    pushPromise_size_eq pp z hz, lift, hb, Bool.false_eq_true, pushPromise_emitter_eq, hq, hput]
+    pushPromise_size_eq pp z hz, lift, hb, Bool.false_eq_true]
+  rw [pushPromise_emitter_eq]
+  simp only [hq, Library.result_branch_ok, bind_ok, hput]
 
 private theorem bind_ok_inv {α β : Type} {x : Result α} {f : α → Result β} {y : β}
     (h : x >>= f = ok y) : ∃ a, x = ok a ∧ f a = ok y := by
@@ -279,7 +284,8 @@ theorem frame_emitter_inv_push (f : http3.Frame) (pp : http3.PushPromise) (bytes
   simp only [pre.header_ok, Library.result_branch_ok, bind_ok, pre.fits_ok, ↓reduceIte,
     pre.size_eq, lift, hbne, Bool.false_eq_true] at he
   rw [hpl] at he
-  simp only [pushPromise_emitter_eq] at he
+  dsimp only at he
+  rw [pushPromise_emitter_eq] at he
   obtain ⟨r1, h1, h1'⟩ := bind_ok_inv he
   rcases r1 with q | e
   · obtain ⟨q', hq', -, -⟩ := seq_new_spec pre.s (http3.PutPayload.PushPromise q)

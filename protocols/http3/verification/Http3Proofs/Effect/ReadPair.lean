@@ -15,7 +15,7 @@ namespace Http3Rfc.Pair
 variable {T : Type} (PI : http3.Pair T)
 
 theorem new_first : ∃ s, http3.ReadPair.new PI = ok s ∧ PairFirst s [] :=
-  ⟨_, by simp only [http3.ReadPair.new, default_eq, bind_ok]; rfl,
+  ⟨_, by unfold http3.ReadPair.new; rw [default_eq, bind_ok],
     { int := empty_on, first := rfl, used := rfl, done := rfl, out := rfl }⟩
 
 theorem reset_first (s : http3.ReadPair T) :
@@ -58,8 +58,11 @@ theorem first_step (s : http3.ReadPair T) (p : List U8) (hs : PairFirst s p) (c 
     }⟩
     simp only [pairByte, http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte, hfull,
       Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadPair.advance_byte, lift, hm,
-      core.option.Option.ok_or, Library.result_branch_ok, hi, int_next_eq, hout, found_none,
-      uncurry_apply_pair]
+      core.option.Option.ok_or, Library.result_branch_ok, hi]
+    rw [int_next_eq]
+    simp only [bind_ok, uncurry_apply_pair, hout]
+    rw [found_none]
+    simp only [bind_ok, Library.result_branch_ok, uncurry_apply_pair]
   · obtain ⟨hd⟩ := hd
     obtain ⟨r, hr⟩ := hF hd.varint
     cases r with
@@ -82,8 +85,13 @@ theorem first_step (s : http3.ReadPair T) (p : List U8) (hs : PairFirst s p) (c 
         }⟩⟩
       simp only [pairByte, http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte, hfull,
         Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadPair.advance_byte, lift, hm,
-        core.option.Option.ok_or, Library.result_branch_ok, hi, int_next_eq, hd.out_eq, found_last,
-        uncurry_apply_pair, hs.first, hr, reset_eq]
+        core.option.Option.ok_or, Library.result_branch_ok, hi]
+      rw [int_next_eq]
+      simp only [bind_ok, uncurry_apply_pair, hd.out_eq]
+      rw [found_last]
+      simp only [bind_ok, Library.result_branch_ok, hs.first, hr]
+      rw [reset_eq]
+      simp only [bind_ok, uncurry_apply_pair]
     | Err e =>
       refine ⟨{ s with integer := { i with out := none }, used := m, done := true, out := some (.Err e) },
         ?_, Or.inr ⟨{
@@ -94,8 +102,12 @@ theorem first_step (s : http3.ReadPair T) (p : List U8) (hs : PairFirst s p) (c 
         }⟩⟩
       simp only [pairByte, http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte, hfull,
         Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadPair.advance_byte, lift, hm,
-        core.option.Option.ok_or, Library.result_branch_ok, hi, int_next_eq, hd.out_eq, found_last,
-        uncurry_apply_pair, hs.first, hr, Library.result_branch_err, Library.result_residual_same]
+        core.option.Option.ok_or, Library.result_branch_ok, hi]
+      rw [int_next_eq]
+      simp only [bind_ok, uncurry_apply_pair, hd.out_eq]
+      rw [found_last]
+      simp only [bind_ok, Library.result_branch_ok, hs.first, hr, Library.result_branch_err,
+        Library.result_residual_same, uncurry_apply_pair]
 
 /-- One octet of the second integer: still not whole, or whole and then
 checked by the second rule, which gives the pair or refuses it. -/
@@ -121,8 +133,11 @@ theorem second_step (s : http3.ReadPair T) (x : quic.varint.VarInt) (a q : List 
     }⟩
     simp only [pairByte, http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte, hfull,
       Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadPair.advance_byte, lift, hm,
-      core.option.Option.ok_or, Library.result_branch_ok, hi, int_next_eq, hout, found_none,
-      uncurry_apply_pair]
+      core.option.Option.ok_or, Library.result_branch_ok, hi]
+    rw [int_next_eq]
+    simp only [bind_ok, uncurry_apply_pair, hout]
+    rw [found_none]
+    simp only [bind_ok, Library.result_branch_ok, uncurry_apply_pair]
   · obtain ⟨hd⟩ := hd
     obtain ⟨r, hr⟩ := hS x hd.varint
     cases r with
@@ -140,8 +155,11 @@ theorem second_step (s : http3.ReadPair T) (x : quic.varint.VarInt) (a q : List 
         }⟩⟩
       simp only [pairByte, http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte, hfull,
         Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadPair.advance_byte, lift, hm,
-        core.option.Option.ok_or, Library.result_branch_ok, hi, int_next_eq, hd.out_eq, found_last,
-        uncurry_apply_pair, hs.first, hr, ht]
+        core.option.Option.ok_or, Library.result_branch_ok, hi]
+      rw [int_next_eq]
+      simp only [bind_ok, uncurry_apply_pair, hd.out_eq]
+      rw [found_last]
+      simp only [bind_ok, Library.result_branch_ok, hs.first, hr, ht, uncurry_apply_pair]
     | Err e =>
       refine ⟨{ s with integer := { i with out := none }, used := m, done := true, out := some (.Err e) },
         ?_, Or.inr ⟨{
@@ -154,7 +172,11 @@ theorem second_step (s : http3.ReadPair T) (x : quic.varint.VarInt) (a q : List 
         }⟩⟩
       simp only [pairByte, http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte, hfull,
         Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadPair.advance_byte, lift, hm,
-        core.option.Option.ok_or, Library.result_branch_ok, hi, int_next_eq, hd.out_eq, found_last,
-        uncurry_apply_pair, hs.first, hr, Library.result_branch_err, Library.result_residual_same]
+        core.option.Option.ok_or, Library.result_branch_ok, hi]
+      rw [int_next_eq]
+      simp only [bind_ok, uncurry_apply_pair, hd.out_eq]
+      rw [found_last]
+      simp only [bind_ok, Library.result_branch_ok, hs.first, hr, Library.result_branch_err,
+        Library.result_residual_same, uncurry_apply_pair]
 
 end Http3Rfc.Pair

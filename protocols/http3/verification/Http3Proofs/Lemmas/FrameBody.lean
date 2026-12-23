@@ -173,7 +173,8 @@ theorem step_bytes (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
         Unknown ({ s with used := u, left := l } : http3.ReadFrame).header.kind.value.val := by
       simp only [hb.header]; exact hcls
     rw [finish_spanned _ hcls'] at hbyte
-    simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
+    simp only [bind_ok, uncurry_apply_pair] at hbyte
+    rw [settle_some] at hbyte
     refine ⟨_, hbyte, .done {
       last_eq := hlast
       at_done := rfl
@@ -225,7 +226,8 @@ theorem step_bytes (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
       }⟩
   · have hl0 : l.val ≠ 0 := by have := hb.left; have := hb.short; omega
     rw [finish_byte_more _ (by simp [hl0])] at hbyte
-    simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
+    simp only [bind_ok, uncurry_apply_pair] at hbyte
+    rw [settle_none] at hbyte
     refine ⟨_, hbyte, .cont (by omega) {
       header := hb.header
       used := by simp [huv, hb.used]; omega
@@ -274,7 +276,8 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
       rw [finish_byte_last _ (by simp [hl0])] at hbyte
       obtain ⟨pf⟩ := finish_push { s with used := u, left := l } (by simp [hb.header, h5])
       rw [pf.fin_eq] at hbyte
-      simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
+      simp only [bind_ok, uncurry_apply_pair] at hbyte
+      rw [settle_some] at hbyte
       refine ⟨_, hbyte, .done {
         last_eq := hlast
         at_done := rfl
@@ -309,7 +312,8 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
       }⟩
     · have hl0 : l.val ≠ 0 := by omega
       rw [finish_byte_more _ (by simp [hl0])] at hbyte
-      simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
+      simp only [bind_ok, uncurry_apply_pair] at hbyte
+      rw [settle_none] at hbyte
       refine ⟨_, hbyte, .cont (by omega) {
         header := hb.header
         used := by simp [huv]; omega
@@ -329,7 +333,8 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
       simp only [hb.header]; exact hpri
     cases r with
     | Err e =>
-      simp only [settle_err] at hbyte
+      simp only at hbyte
+      rw [settle_err] at hbyte
       exact ⟨_, hbyte, .err rfl ⟨e, rfl⟩ (fun _ _ => refused_priority _ _ hpri)⟩
     | Ok uu =>
       cases uu
@@ -341,7 +346,8 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
         rw [hf] at hbyte
         cases r2 with
         | Ok f =>
-          simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
+          simp only [bind_ok, uncurry_apply_pair] at hbyte
+          rw [settle_some] at hbyte
           refine ⟨_, hbyte, .done {
             last_eq := hlast
             at_done := rfl
@@ -370,11 +376,13 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
             decode_eq := by rw [po.element_eq, hsg]; exact hd2
           }⟩
         | Err e =>
-          simp only [bind_ok, uncurry_apply_pair, settle_err] at hbyte
+          simp only [bind_ok, uncurry_apply_pair] at hbyte
+          rw [settle_err] at hbyte
           exact ⟨_, hbyte, .err rfl ⟨e, rfl⟩ (fun _ _ => refused_priority _ _ hpri)⟩
       · have hl0 : l.val ≠ 0 := by omega
         rw [finish_byte_more _ (by simp [hl0])] at hbyte
-        simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
+        simp only [bind_ok, uncurry_apply_pair] at hbyte
+        rw [settle_none] at hbyte
         refine ⟨_, hbyte, .cont (by omega) {
           header := hb.header
           used := by simp [huv]; omega
@@ -430,7 +438,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
           ok (.Err .Length, { s with used := u, left := l, integer := i }) := by
         rw [hp]; simp [hl0]
       have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ hp'
-      simp only [settle_err] at hbyte
+      simp only at hbyte
+      rw [settle_err] at hbyte
       refine ⟨_, hbyte, .err rfl ⟨_, rfl⟩ (fun more hm => ?_)⟩
       have hm0 : more = [] := by
         apply List.eq_nil_of_length_eq_zero; simp at hm; omega
@@ -443,7 +452,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
         rw [hp]; simp [hl0]
       have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ hp'
       rw [finish_byte_more _ (by simp [hl0])] at hbyte
-      simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
+      simp only [bind_ok, uncurry_apply_pair] at hbyte
+      rw [settle_none] at hbyte
       refine ⟨_, hbyte, .cont (by omega) {
         header := hb.header
         used := by simp [huv]; omega
@@ -472,7 +482,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
         have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ hp'
         rw [finish_byte_last _ (by simp [hl0])] at hbyte
         rw [finish_one _ (by simp [hb.header]; exact hone)] at hbyte
-        simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
+        simp only [bind_ok, uncurry_apply_pair] at hbyte
+        rw [settle_some] at hbyte
         refine ⟨_, hbyte, .done {
           last_eq := hlast
           at_done := rfl
@@ -501,7 +512,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
             ok (.Err .Length, { s with used := u, left := l, integer := { i with out := none }, id := v, start := u }) := by
           rw [hp]; simp [hl0]
         have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ hp'
-        simp only [settle_err] at hbyte
+        simp only at hbyte
+        rw [settle_err] at hbyte
         refine ⟨_, hbyte, .err rfl ⟨_, rfl⟩ (fun more hm => ?_)⟩
         have hm0 : more ≠ [] := by
           intro e; subst e; simp at hm; omega
@@ -517,7 +529,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
           { s with used := u, left := l, integer := { i with out := none }, id := v, «at» := .Bytes, start := u }
           (by simp [hb.header]; exact h5)
         rw [pf.fin_eq] at hbyte
-        simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
+        simp only [bind_ok, uncurry_apply_pair] at hbyte
+        rw [settle_some] at hbyte
         refine ⟨_, hbyte, .done {
           last_eq := hlast
           at_done := rfl
@@ -545,7 +558,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
         }⟩
       · have hl0 : l.val ≠ 0 := by omega
         rw [finish_byte_more _ (by simp [hl0])] at hbyte
-        simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
+        simp only [bind_ok, uncurry_apply_pair] at hbyte
+        rw [settle_none] at hbyte
         refine ⟨_, hbyte, .cont (by omega) {
           header := hb.header
           used := by simp [huv]; omega
@@ -565,7 +579,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
       have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ hp
       cases r with
       | Err e =>
-        simp only [settle_err] at hbyte
+        simp only at hbyte
+        rw [settle_err] at hbyte
         exact ⟨_, hbyte, .err rfl ⟨e, rfl⟩ (fun _ _ => refused_priority _ _ hpri)⟩
       | Ok uu =>
         cases uu
@@ -582,7 +597,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
           rw [hf] at hbyte
           cases r2 with
           | Ok f =>
-            simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
+            simp only [bind_ok, uncurry_apply_pair] at hbyte
+            rw [settle_some] at hbyte
             refine ⟨_, hbyte, .done {
               last_eq := hlast
               at_done := rfl
@@ -606,11 +622,13 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
               decode_eq := by rw [po.element_eq]; simpa [seg, po.start_eq, po.end_eq] using hd2
             }⟩
           | Err e =>
-            simp only [bind_ok, uncurry_apply_pair, settle_err] at hbyte
+            simp only [bind_ok, uncurry_apply_pair] at hbyte
+            rw [settle_err] at hbyte
             exact ⟨_, hbyte, .err rfl ⟨e, rfl⟩ (fun _ _ => refused_priority _ _ hpri)⟩
         · have hl0 : l.val ≠ 0 := by omega
           rw [finish_byte_more _ (by simp [hl0])] at hbyte
-          simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
+          simp only [bind_ok, uncurry_apply_pair] at hbyte
+          rw [settle_none] at hbyte
           refine ⟨_, hbyte, .cont (by omega) {
             header := hb.header
             used := by simp [huv]; omega
@@ -651,7 +669,8 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
     · have hl0 : l.val = 0 := by omega
       rw [finish_byte_last _ (by simp [hl0])] at hbyte
       rw [finish_settings_cut _ hk4 ps e (r ++ [c]) hA (by simp)] at hbyte
-      simp only [bind_ok, uncurry_apply_pair, settle_err] at hbyte
+      simp only [bind_ok, uncurry_apply_pair] at hbyte
+      rw [settle_err] at hbyte
       refine ⟨_, hbyte, .err rfl ⟨_, rfl⟩ (fun more hm => ?_)⟩
       have hm0 : more = [] := by
         apply List.eq_nil_of_length_eq_zero; simp at hm; omega
@@ -663,7 +682,8 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
       exact (set_end_cut rs ps e (r ++ [c]) hA (by simp)).2
     · have hl0 : l.val ≠ 0 := by omega
       rw [finish_byte_more _ (by simp [hl0])] at hbyte
-      simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
+      simp only [bind_ok, uncurry_apply_pair] at hbyte
+      rw [settle_none] at hbyte
       refine ⟨_, hbyte, .cont (by omega) {
         header := hb.header
         used := by simp [huv]; omega
@@ -689,7 +709,8 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
         omega
       obtain ⟨sf⟩ := finish_settings_whole _ hk4 _ _ hB hov
       rw [sf.fin_eq] at hbyte
-      simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
+      simp only [bind_ok, uncurry_apply_pair] at hbyte
+      rw [settle_some] at hbyte
       have hplc : pl ++ [c] = e ++ r ++ [c] := by simp [hpl]
       refine ⟨_, hbyte, .done {
         last_eq := hlast
@@ -724,7 +745,8 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
       }⟩
     · have hl0 : l.val ≠ 0 := by omega
       rw [finish_byte_more _ (by simp [hl0])] at hbyte
-      simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
+      simp only [bind_ok, uncurry_apply_pair] at hbyte
+      rw [settle_none] at hbyte
       refine ⟨_, hbyte, .cont (by omega) {
         header := hb.header
         used := by simp [huv]; omega
@@ -740,7 +762,8 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
   | err hd herr hbad =>
     obtain ⟨err, hout⟩ := herr
     have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ (hpb.2 err hout)
-    simp only [settle_err] at hbyte
+    simp only at hbyte
+    rw [settle_err] at hbyte
     refine ⟨_, hbyte, .err rfl ⟨_, rfl⟩ (fun more _ => ?_)⟩
     rw [ht]
     apply refused_settings
