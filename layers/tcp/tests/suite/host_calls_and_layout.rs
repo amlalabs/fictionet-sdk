@@ -521,3 +521,80 @@ fn owed_reset_preserves_tos_and_hop_limit_and_reuse_guards_reports() {
         TcpHostAnswer::Named(_)
     ));
 }
+
+/// A connection of `a` to port 80 of `b`, open on both sides.
+fn open_pair() -> (Host, Host, fictionet_interface_streams::tcp::TcpName) {
+    let (mut a, mut b) = (make_host(1, 8), make_host(1, 9));
+    b.listen(0, 80, Bound::Any).expect("listen");
+    let network = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let ends = Ends {
+        network,
+        local_port: 40000,
+        remote_port: 80,
+    };
+    let name = a.connect(0, ends, 10).expect("connect");
+    settle(&mut a, &mut b, 20);
+    (a, b, name)
+}
+
+/// A Hop Limit of zero is taken as a call, and the one in force stays
+/// (RFC 1122 section 3.2.1.7: never send a datagram with a TTL of zero).
+#[test]
+fn a_hop_limit_of_zero_is_taken_and_changes_nothing() {
+    let (mut a, _b, name) = open_pair();
+    for limit in [42, 0] {
+        let setting = TcpSetting::HopLimit(TcpHopLimit::Set(limit));
+        assert_eq!(
+            a.host_call(30, TcpHostCall::Set { name, setting }),
+            TcpHostAnswer::Taken
+        );
+    }
+    assert_eq!(
+        a.host_call(30, TcpHostCall::Abort { name }),
+        TcpHostAnswer::Taken
+    );
+    let reset = a.prepare(30).expect("the reset");
+    assert_eq!(reset.requested.hop_limit, Some(42));
+}
+
+/// An OPEN takes a row whose ABORT still owes its reset: the reset goes to
+/// the host, which sends it once.
+#[test]
+fn an_open_of_a_row_that_owes_a_reset_leaves_the_reset_to_the_host() {
+    let passive = TcpHostCall::OpenPassive {
+        row: 0,
+        local_port: 81,
+        bound: TcpBound::Any,
+    };
+    let active = TcpHostCall::OpenActive {
+        row: 0,
+        local_address: Address::v4(A_IP),
+        local_port: 40001,
+        remote_address: Address::v4(B_IP),
+        remote_port: 80,
+    };
+    for open in [passive, active] {
+        let (mut a, _b, name) = open_pair();
+        assert_eq!(
+            a.host_call(30, TcpHostCall::Abort { name }),
+            TcpHostAnswer::Taken
+        );
+        let TcpHostAnswer::Named(next) = a.host_call(30, open) else {
+            panic!("{open:?} of a row that owes a reset")
+        };
+        assert_ne!(next.generation, name.generation);
+        let mut resets = 0;
+        while let Some(send) = a.prepare(30) {
+            let mut segment = vec![0; send.len];
+            a.emit(30, &mut segment);
+            if segment[13] & 0x04 != 0 {
+                assert_eq!(segment[..4], [0x9c, 0x40, 0, 80], "the old connection");
+                resets += 1;
+            }
+        }
+        assert_eq!(resets, 1, "{open:?}");
+    }
+}
