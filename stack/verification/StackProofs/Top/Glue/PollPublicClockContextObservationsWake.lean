@@ -85,7 +85,7 @@ theorem public_wake_selected
     udp.fictionet_layer_udpmemoryMemoryInst R MB
     (withTcpRows (joinedView s ss control) joined.upper.first.rows) at plain
   rw [← related.2, lowerRead, Std.bind_ok] at plain
-  have tcpRows := tcp_wake_rows (tcp := tcp.fictionet_layer_tcpmemoryMemoryInst) related.1
+  have tcpRows := TcpLayerTop.wake_rows (tcp := tcp.fictionet_layer_tcpmemoryMemoryInst) related.1
   rw [← tcpRows] at plain
   unfold tcpHostWake at tcpRead
   unfold udpLayerWake at udpRead

@@ -3,7 +3,7 @@ import StackProofs.Effect.Sockets.TcpLeaving
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Top.Glue.PollClosingSweepSettle
-import StackProofs.Top.Glue.PollTcpWakeRows
+import TcpLayer.Top.Wake.Reads
 import TcpLayer.Lemmas.Close.ReportDrain
 import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
 import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
@@ -404,7 +404,7 @@ theorem tcp_settle_pending_rows
       hC, hN, hT, hCa, hR, hnoOwed, fun hp => ?_, quiet⟩
     obtain rfl : w = core.num.U64.MAX := by simpa [bne_eq_false_iff_eq] using hp
     refine ⟨marks _ none_, fun _ => ⟨hwake, ?_⟩⟩
-    rw [← tcp_wake_rows hagree]
+    rw [← TcpLayerTop.wake_rows hagree]
     exact hwake
   · exact ⟨midHost, midRows, outRows, reports, settled, hpull, hsettle, hagree, hq1, hq2,
       hC, hN, hT, hCa, hR, hnoOwed, (fun _ => ⟨marks _ none_, fun h0 => absurd h0 some_⟩), quiet⟩

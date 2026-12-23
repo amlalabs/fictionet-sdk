@@ -65,7 +65,7 @@ theorem TcpTableLive.wake_returns (live : TcpTableLive p m one) : ∃ wake,
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok wake := by
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨wake, run, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake rel
-  exact ⟨wake, (tcp_wake_mtu _ m.base.mtu).symm.trans run⟩
+  exact ⟨wake, (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans run⟩
 
 theorem TcpTableLive.settle_pending (live : TcpTableLive p m one) :
     ∃ next, sockets.tcp.TcpSockets.settle_pending p.tcp one = ok next ∧ TcpTableLive p m next := by

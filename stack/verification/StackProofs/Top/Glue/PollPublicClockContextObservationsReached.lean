@@ -160,7 +160,7 @@ theorem AdmittedStagedOuter.layer_wakes
       s.stack.ip = ok ipWake := ipRead
   refine ⟨if linkWake < ipWake then linkWake else ipWake, tcpWake, udpWake, ?_, ?_, udpRead⟩
   · rw [StackEffect.lower_wake_eq, linkRead, Std.bind_ok, ipRead, Std.bind_ok]; split <;> rfl
-  · exact (tcp_wake_rows related.1).trans tcpRead
+  · exact (TcpLayerTop.wake_rows related.1).trans tcpRead
 
 /-- While no UDP socket is named, the UDP layer has no deadline. -/
 theorem udp_idle_of_table {ss : Socks}

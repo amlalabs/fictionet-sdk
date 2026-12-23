@@ -2,7 +2,7 @@ import Library
 import StorageLaws
 import StackProofs.Top.Glue.PollPrepareQuiet
 import StackProofs.Top.Glue.PollTurnDispatch
-import StackProofs.Top.Glue.PollTcpWakeRows
+import TcpLayer.Top.Wake.Reads
 import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input

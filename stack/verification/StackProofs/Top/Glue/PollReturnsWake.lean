@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinUdpReturns
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollPublicPollJoinUdpPull
 import StackProofs.Top.Glue.PollReturnsTcpHost
-import StackProofs.Top.Glue.PollReturnsTcpWake
+import TcpLayer.Top.Wake.Reads
 import StackProofs.Top.Glue.PollWake
 import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.LastNow
@@ -44,7 +44,7 @@ theorem PublicReached.sockets_wake_returns (reached : PublicReached p before m) 
   obtain ⟨tcp, tcpRun⟩ : ∃ w, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host = ok w := by
     obtain ⟨w, run, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake reached.tcp
-    exact ⟨w, (tcp_wake_mtu _ m.base.mtu).symm.trans run⟩
+    exact ⟨w, (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans run⟩
   obtain ⟨udp, udpRun⟩ := udp_wake_returns (udpRowsOkOfLawful p.storage.udpLayer.rows) reached.udp.carrier.table.rowCount
   change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
     p.udp.fictionet_layer_udpmemoryMemoryInst before.sockets.udp.udp = ok udp at udpRun

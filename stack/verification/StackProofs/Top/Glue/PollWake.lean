@@ -1,5 +1,5 @@
 import StackProofs.Effect.Facade.Clock
-import StackProofs.Top.Glue.PollTcpWakeRows
+import TcpLayer.Top.Wake.Reads
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.Wake
 import FictionetStack.Groups.Stack_lower_wake
@@ -194,7 +194,7 @@ theorem poll_at_joined_eq
   change _ = ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
     udpMem.fictionet_layer_udpmemoryMemoryInst R MB
     (withTcpRows (joinedView s socketSet control) joined.upper.first.rows) at hWrittenWake
-  rw [related.2, ← hWrittenWake, ← tcp_wake_rows related.1, hWakeLayers] at joinedWake
+  rw [related.2, ← hWrittenWake, ← TcpLayerTop.wake_rows related.1, hWakeLayers] at joinedWake
   rw [joinedWake] at hWakeLayers
   obtain ⟨lowerWake, hLower, hRest1⟩ := Library.bind_ok_inv hWakeLayers
   obtain ⟨tcpWake, hTcp, hRest2⟩ := Library.bind_ok_inv hRest1

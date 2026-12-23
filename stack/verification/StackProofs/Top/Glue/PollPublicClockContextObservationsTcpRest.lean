@@ -1,8 +1,16 @@
-import StackProofs.Top.Glue.PollTcpWakeRows
+import CoreProofs.Lemmas.Loop.For
 import CoreProofs.Lemmas.RowsAgree
 import FictionetStack
 import StackProofs.Top.Glue.PollCachedGuardsCore
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Tcp.Earliest
+import TcpLayer.Effect.Tcp.EarliestDeferred
+import TcpLayer.Effect.Tcp.EarliestDeferredLoop
+import TcpLayer.Effect.Tcp.EarliestLoop
+import TcpLayer.Effect.Tcp.EarliestNearMax
+import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
+import TcpLayer.Effect.Tcp.HostWalks
+import TcpLayer.Effect.Tcp.LayerWake
 
 /-! # A TCP host whose deadline is never
 

@@ -7,9 +7,12 @@ import TcpLayer.Effect.Tcp.EarliestLoop
 import TcpLayer.Effect.Tcp.EarliestNearMax
 import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 import TcpLayer.Effect.Tcp.HostWalks
-import TcpLayer.Effect.Tcp.LayerWake
 
-/-! TCP wake depends on the contents and count of the table. -/
+/-! # What the walks behind TCP's deadline read
+
+`earliest_reads`: `Tcp::earliest` reads the row table only through its count and
+its rows, and it never reads the device MTU. `TcpLayer.Top.Wake.Reads` states it
+of the public call `Tcp::wake`. -/
 
 open Aeneas Aeneas.Std
 open fictionet_layer_tcp TcpLayerHostWalks
@@ -18,7 +21,7 @@ set_option autoImplicit false
 
 open Machines.Storage (RowsAgree)
 
-namespace StackGlue.Poll
+namespace TcpLayerWake
 
 variable {M B G C O : Type} {tcp : memory.Memory M B G C O}
 
@@ -44,13 +47,16 @@ private theorem near_max_loop_rows {rows other : C} (same : RowsAgree rowOps row
   · simp only [inRange, ↓reduceIte]
 
 private theorem near_max_rows {host : Tcp M B G C O} {other : C}
-    (same : RowsAgree rowOps host.rows other) :
-    Tcp.earliest_near_max tcp host = Tcp.earliest_near_max tcp { host with rows := other } := by
+    (same : RowsAgree rowOps host.rows other) (mtu : U32) :
+    Tcp.earliest_near_max tcp host =
+      Tcp.earliest_near_max tcp { host with rows := other, device_mtu := mtu } := by
   simp only [TcpEffect.Tcp.earliest_near_max_eq, same.1, near_max_loop_rows same]
 
-private theorem walk_rows {host : Tcp M B G C O} {other : C}
-    (same : RowsAgree rowOps host.rows other) (count : Usize) (wake : U64) (index : Usize) :
-    walk tcp host count wake index = walk tcp { host with rows := other } count wake index := by
+private theorem walk_reads {host : Tcp M B G C O} {other : C}
+    (same : RowsAgree rowOps host.rows other) (mtu : U32)
+    (count : Usize) (wake : U64) (index : Usize) :
+    walk tcp host count wake index =
+      walk tcp { host with rows := other, device_mtu := mtu } count wake index := by
   generalize distance : count.val - index.val = n
   induction n using Nat.strong_induction_on generalizing wake index with
   | _ n ih =>
@@ -67,14 +73,14 @@ private theorem walk_rows {host : Tcp M B G C O} {other : C}
     have step (w : U64) := ih _ less w next rfl
     unfold walk at step
     simp only [inRange, ↓reduceIte, same.2 index, added, Std.bind_ok, step]
-  · simp only [inRange, ↓reduceIte, near_max_rows same]
+  · simp only [inRange, ↓reduceIte, near_max_rows same mtu]
 
-private theorem dwalk_rows {host : Tcp M B G C O} {other : C}
-    (same : RowsAgree rowOps host.rows other)
+private theorem dwalk_reads {host : Tcp M B G C O} {other : C}
+    (same : RowsAgree rowOps host.rows other) (mtu : U32)
     (far1 : U64) (hasDef : Bool) (floor : U64) (ringFree : Bool)
     (count : Usize) (wake : U64) (index : Usize) :
     dwalk tcp host far1 hasDef floor ringFree count wake index =
-      dwalk tcp { host with rows := other } far1 hasDef floor ringFree count wake index := by
+      dwalk tcp { host with rows := other, device_mtu := mtu } far1 hasDef floor ringFree count wake index := by
   generalize distance : count.val - index.val = n
   induction n using Nat.strong_induction_on generalizing wake index with
   | _ n ih =>
@@ -91,14 +97,14 @@ private theorem dwalk_rows {host : Tcp M B G C O} {other : C}
     have step (w : U64) := ih _ less w next rfl
     unfold dwalk at step
     simp only [inRange, ↓reduceIte, same.2 index, added, Std.bind_ok, step]
-  · simp only [inRange, ↓reduceIte, near_max_rows same]
+  · simp only [inRange, ↓reduceIte, near_max_rows same mtu]
 
-private theorem dwalk_advanced_rows {host : Tcp M B G C O} {other : C}
-    (same : RowsAgree rowOps host.rows other)
+private theorem dwalk_advanced_reads {host : Tcp M B G C O} {other : C}
+    (same : RowsAgree rowOps host.rows other) (mtu : U32)
     (far1 : U64) (hasDef : Bool) (floor : U64) (ringFree : Bool)
     (count : Usize) (wake : U64) (index : Usize) :
     dwalkAdvanced tcp host far1 hasDef floor ringFree count wake index =
-      dwalkAdvanced tcp { host with rows := other } far1 hasDef floor ringFree count wake index := by
+      dwalkAdvanced tcp { host with rows := other, device_mtu := mtu } far1 hasDef floor ringFree count wake index := by
   generalize distance : count.val - index.val = n
   induction n using Nat.strong_induction_on generalizing wake index with
   | _ n ih =>
@@ -115,20 +121,18 @@ private theorem dwalk_advanced_rows {host : Tcp M B G C O} {other : C}
     have step (w : U64) := ih _ less w next rfl
     unfold dwalkAdvanced at step
     simp only [inRange, ↓reduceIte, same.2 index, added, Std.bind_ok, step]
-  · simp only [inRange, ↓reduceIte, near_max_rows same]
+  · simp only [inRange, ↓reduceIte, near_max_rows same mtu]
 
-private theorem earliest_deferred_rows {host : Tcp M B G C O} {other : C}
-    (same : RowsAgree rowOps host.rows other) :
-    Tcp.earliest_deferred tcp host = Tcp.earliest_deferred tcp { host with rows := other } := by
-  simp only [TcpEffect.Tcp.earliest_deferred_eq, same.1, dwalk_rows same, dwalk_advanced_rows same]
+private theorem earliest_deferred_reads {host : Tcp M B G C O} {other : C}
+    (same : RowsAgree rowOps host.rows other) (mtu : U32) :
+    Tcp.earliest_deferred tcp host =
+      Tcp.earliest_deferred tcp { host with rows := other, device_mtu := mtu } := by
+  simp only [TcpEffect.Tcp.earliest_deferred_eq, same.1, dwalk_reads same mtu, dwalk_advanced_reads same mtu]
 
-theorem tcp_wake_rows {host : Tcp M B G C O} {other : C}
-    (same : RowsAgree rowOps host.rows other) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake tcp host =
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake tcp { host with rows := other } := by
-  simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq, same.1,
-    earliest_deferred_rows same, walk_rows same]
+/-- The earliest deadline reads the table only through its count and its rows, and never the device MTU. -/
+theorem earliest_reads {host : Tcp M B G C O} {other : C}
+    (same : RowsAgree rowOps host.rows other) (mtu : U32) :
+    Tcp.earliest tcp host = Tcp.earliest tcp { host with rows := other, device_mtu := mtu } := by
+  simp only [TcpEffect.Tcp.earliest_eq, same.1, earliest_deferred_reads same mtu, walk_reads same mtu]
 
-#print axioms tcp_wake_rows
-
-end StackGlue.Poll
+end TcpLayerWake
