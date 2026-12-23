@@ -210,7 +210,7 @@ def endsOf : QueuedReply → List UInt8 × List UInt8
 /-- The type of service a reset that waits is sent with: that of its connection, which is part of its path. -/
 def serviceOf : QueuedReply → Nat
   | .reply .. => 0
-  | .conn _ _ _ more => more.diffserv
+  | .conn _ _ _ more => 4 * more.diffserv
 
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
 structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
