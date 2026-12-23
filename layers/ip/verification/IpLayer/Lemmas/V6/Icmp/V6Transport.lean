@@ -408,10 +408,26 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
     rw [v6_if_f hw'_no_mj_ppl.1, hw'_no_mj_ppl.2, hw'_nh, hpay_w', hw'_pl]
     rw [v6_if_f hno_mj] at hcw_ok
     exact hcw_ok
+  have hlim_w'_none : walkChainOptionLimit Ipv6Walk.C 8 (payloadLength6 w') (byteAt w' 6) 6 true 40
+      (Ipv6Walk.seg w' 40 (limit6 w')) (v6PayloadLength w') = none := by
+    have hseg_w' : Ipv6Walk.seg w' 40 (limit6 w') = Ipv6Walk.seg w 40 (limit6 w) := by
+      have h1 : v6Payload w' = Ipv6Walk.seg w' 40 (limit6 w') := by unfold v6Payload; rw [Ipv6Walk.slice_seg]; rfl
+      have h2 : v6Payload w = Ipv6Walk.seg w 40 (limit6 w) := by unfold v6Payload; rw [Ipv6Walk.slice_seg]; rfl
+      rw [← h1, ← h2, hpay_w']
+    have hpl_w' : payloadLength6 w' = payloadLength6 w := hw'_no_mj_ppl.2
+    rw [hpl_w', show byteAt w' 6 = byteAt w 6 from hw'_nh, hseg_w', hw'_pl]
+    cases hlim_w : walkChainOptionLimit Ipv6Walk.C 8 (payloadLength6 w) (byteAt w 6) 6 true 40
+        (Ipv6Walk.seg w 40 (limit6 w)) (v6PayloadLength w) with
+    | none => rfl
+    | some q =>
+      exfalso
+      exact walk_not_upper_of_walkChainOptionLimit c e4 e6 g4 g6 w hfitp hno_mj
+        (limit6 w + 1) (byteAt w 6) 6 40 true q (le_refl _) (by unfold limit6; omega)
+        (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩) hlim_w pr.val at_.val hacc.2.2
   have hacc_w' : Accepted6 (hostOf c e4 e6 g4 g6) w' pr.val at_.val := by
     refine ⟨⟨by omega, hw'_v6, hfit_w'⟩, ?_, ?_⟩
     · unfold Addressed6 at haddr ⊢; rw [hw'_src, hw'_dst]; exact haddr
-    · exact (walkChain_to_walkFrom c e4 e6 g4 g6 w' hfit_w' hw'_no_mj_ppl.1).upper pr.val at_.val hcw_w'
+    · exact (walkChain_to_walkFrom_of_limit c e4 e6 g4 g6 w' hfit_w' hw'_no_mj_ppl.1 hlim_w'_none).upper pr.val at_.val hcw_w'
   exact
     { packet_eq := hpkt_w, link_eq := rfl,
       len_ge_40 := by show 40 ≤ pkt.val.length; rw [← wire_length, hpkt_w, hw'_len]; exact h40_lim,

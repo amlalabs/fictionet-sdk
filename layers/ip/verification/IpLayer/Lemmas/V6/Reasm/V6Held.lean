@@ -55,7 +55,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
     · rintro ⟨pr, pos, ha, _, h50, h51, _⟩; rcases hnot_acc pr pos ha with rfl | rfl <;> contradiction
     · intro pos ha; exfalso; rcases hnot_acc 58 pos ha with h | h <;> omega
   | Ok h =>
-    obtain ⟨m, hmean, hmtail, hend_eq, hsrc_eq, hdst_eq⟩ := hdec_spec
+    obtain ⟨m, hmean, hmtail, hend_eq, hsrc_eq, hdst_eq, hlim_at⟩ := hdec_spec
     have hcond : (wire unit.val).length ≥ 40 ∧ (wire unit.val).length ≥ 40 + v6PacketPayloadLength (wire unit.val) ∧
         v6Version (wire unit.val) = 6 := by
       unfold ipv6Meaning at hmean
@@ -102,7 +102,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
       | ok t =>
         change (match (ipv6Walk Ipv6Walk.C (wire unit.val)).result with | Except.ok _ => _ | Except.error _ => none) = some m at hmean
         rw [hw] at hmean; simp only [Option.some.injEq] at hmean; rw [← hmean]
-    have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire unit.val) hfit hno_mj
+    have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire unit.val) hfit hno_mj hcond.1 hcond.2.2 hlim_at
     cases htl : h.tail with
     | Ipsec pr_i at_i =>
       have hcw_i : (ipv6Walk Ipv6Walk.C (wire unit.val)).result = .ok (.ipsec pr_i.val at_i.val) := by

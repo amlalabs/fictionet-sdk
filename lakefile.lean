@@ -883,7 +883,7 @@ input_file protoHuffmanAcceptancePins where
     `Ipv4Rows, `Ipv6Carries, `IpAcceptanceFacts, `Ipv6EncodeDefs, `Ipv6EncodeWalk, `Ipv6EncodeSend,
     `Ipv6EncodeInvert, `Ipv6EncodeBytes, `Ipv6EncodeWrite, `Ipv6EncodePut, `Ipv6EncodeRun,
     `Ipv6EncodeOptionsWalk, `Ipv6EncodeOptions, `Ipv6EncodeFacts, `Ipv6EncodeSound,
-    `Ipv6FragmentCfg, `Ipv6DecodeStep, `Ipv6DecodeField, `Ipv6FragmentOf, `Ipv6EncodeChain,
+    `Ipv6FragmentCfg, `Ipv6DecodeStep, `Ipv6DecodeField, `Ipv6FragmentOf, `Ipv6OptionBounds, `Ipv6EncodeChain,
     `Ipv6EncodeWords, `Ipv6EncodeTail, `Ipv6EncodeSpans, `Ipv6EncodeConverses, `Ipv6EncodeComplete,
     `Ipv6EncodeFixed, `Ipv6EncodeValidFragment, `Ipv6EncodeValidHeaders, `Ipv6EncodeValid,
     `Ipv6Encoder, `Ipv6InterfaceLocal, `IcmpExtRecv, `IpExtCodec]

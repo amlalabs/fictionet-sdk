@@ -12,7 +12,9 @@ import FictionetProtoIp.Groups.ipv6_HOP_BY_HOP
 import FictionetProtoIp.Groups.ipv6_ICMPV6
 import FictionetProtoIp.Groups.ipv6_JUMBO
 import FictionetProtoIp.Groups.ipv6_NO_NEXT
+import FictionetProtoIp.Groups.ipv6_OPTIONS_MOST
 import FictionetProtoIp.Groups.ipv6_PACKET_PAYLOAD_MAX
+import FictionetProtoIp.Groups.ipv6_PADDING_MOST
 import FictionetProtoIp.Groups.ipv6_PAD_N
 import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
 import FictionetProtoIp.Groups.ipv6_ROUTER_ALERT
@@ -61,8 +63,12 @@ theorem ipv6_JUMBO_eq : ipv6.JUMBO = 194#u8 := by unfold ipv6.JUMBO; rfl
 
 theorem ipv6_NO_NEXT_eq : ipv6.NO_NEXT = 59#u8 := by unfold ipv6.NO_NEXT; rfl
 
+theorem ipv6_OPTIONS_MOST_eq : ipv6.OPTIONS_MOST = 8#usize := by unfold ipv6.OPTIONS_MOST; rfl
+
 theorem ipv6_PACKET_PAYLOAD_MAX_eq : ipv6.PACKET_PAYLOAD_MAX = 4294967295#usize := by
   unfold ipv6.PACKET_PAYLOAD_MAX; rfl
+
+theorem ipv6_PADDING_MOST_eq : ipv6.PADDING_MOST = 7#usize := by unfold ipv6.PADDING_MOST; rfl
 
 theorem ipv6_PAD_N_eq : ipv6.PAD_N = 1#u8 := by unfold ipv6.PAD_N; rfl
 

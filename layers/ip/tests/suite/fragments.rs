@@ -746,6 +746,92 @@ fn ipv6_options_are_acted_on_by_their_action_bits() {
     assert!(drain(&mut l, 0).is_empty(), "00: skipped");
 }
 
+/// RFC 8504 section 5.3 lets a host limit the padding of an options header; Linux
+/// `ip6_parse_tlv` drops a packet with more than seven octets of it in a row, `Pad1` and
+/// `PadN` together, or with a `PadN` whose data is not zero.
+#[test]
+fn ipv6_options_with_too_much_padding_are_dropped_silently() {
+    // Option 0x3e is unknown and skipped: it ends a run of padding.
+    let seven: [[u8; 14]; 3] = [
+        [1, 5, 0, 0, 0, 0, 0, 0x3e, 5, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0x3e, 5, 0, 0, 0, 0, 0],
+        [0, 1, 4, 0, 0, 0, 0, 0x3e, 5, 0, 0, 0, 0, 0],
+    ];
+    let dropped: [[u8; 14]; 4] = [
+        [1, 6, 0, 0, 0, 0, 0, 0, 0x3e, 4, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0, 0x3e, 4, 0, 0, 0, 0],
+        [0, 0, 1, 4, 0, 0, 0, 0, 0x3e, 4, 0, 0, 0, 0],
+        [1, 4, 0, 0, 7, 0, 0x3e, 6, 0, 0, 0, 0, 0, 0],
+    ];
+    let taken = |header: u8, options: &[u8; 14]| {
+        let mut l = ip();
+        let mut body = vec![17, 1];
+        body.extend_from_slice(options);
+        body.extend_from_slice(&[0x10, 0, 0, 0x35, 0, 8, 0, 0]);
+        let up = matches!(
+            l.arrive(0, v6in(&v6(header, YOU6, ME6, &body))),
+            Arrival::Up(_)
+        );
+        assert!(drain(&mut l, 0).is_empty(), "no message");
+        up
+    };
+    // Hop-by-Hop Options and Destination Options.
+    for header in [0, 60] {
+        for options in &seven {
+            assert!(taken(header, options), "{header}: {options:?}");
+        }
+        for options in &dropped {
+            assert!(!taken(header, options), "{header}: {options:?} went up");
+        }
+    }
+}
+
+/// RFC 8504 section 5.3: a host may limit the options that are no padding, with a default of
+/// eight, in each Hop-by-Hop and each Destination Options header, and a packet over the limit
+/// "SHOULD be silently discarded". Linux has the same default (`IP6_DEFAULT_MAX_HBH_OPTS_CNT`,
+/// `IP6_DEFAULT_MAX_DST_OPTS_CNT`).
+#[test]
+fn an_ipv6_options_header_with_nine_options_is_dropped_silently() {
+    // Option 0x3e is unknown and skipped. `next` is the header after this one.
+    let header = |next: u8, count: usize| {
+        let mut h = vec![next, 2];
+        for _ in 0..count {
+            h.extend_from_slice(&[0x3e, 0]);
+        }
+        let rest = 24 - h.len() - 2;
+        h.extend_from_slice(&[1, rest as u8]);
+        h.resize(24, 0);
+        h
+    };
+    let taken = |first: u8, headers: &[Vec<u8>]| {
+        let mut l = ip();
+        let mut body = headers.concat();
+        body.extend_from_slice(&[0x10, 0, 0, 0x35, 0, 8, 0, 0]);
+        let up = matches!(
+            l.arrive(0, v6in(&v6(first, YOU6, ME6, &body))),
+            Arrival::Up(_)
+        );
+        assert!(drain(&mut l, 0).is_empty(), "no message");
+        up
+    };
+    for first in [0, 60] {
+        assert!(
+            taken(first, &[header(17, 8)]),
+            "{first}: eight, and padding"
+        );
+        assert!(!taken(first, &[header(17, 9)]), "{first}: nine went up");
+        // Each header has a count of its own.
+        assert!(
+            taken(first, &[header(60, 8), header(17, 8)]),
+            "{first}: eight each"
+        );
+        assert!(
+            !taken(first, &[header(60, 8), header(17, 9)]),
+            "{first}: nine in the second went up"
+        );
+    }
+}
+
 #[test]
 fn an_icmp_error_goes_up_to_the_transport_it_quotes() {
     let mut l = ip();

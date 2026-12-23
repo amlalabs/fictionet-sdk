@@ -338,10 +338,6 @@ theorem v6_arrive_evolved
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   cases dec with
   | Err refusal =>
-    have herr_c : Ipv6HasError Ipv6Walk.C (wire p.val) (Ipv6Walk.spec6 refusal) := by
-      cases refusal <;> exact hdec_spec
-    have herr_host : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) (Ipv6Walk.spec6 refusal) :=
-      (ipv6HasError_hostOf c e4 e6 g4 g6 (wire p.val) (Ipv6Walk.spec6 refusal)).mpr herr_c
     have hnot_acc : ∀ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr pos → pr = 50 ∨ pr = 51 :=
       reasm_not_acc_of_decode_err c e4 e6 g4 g6 (wire p.val) refusal (by cases refusal <;> exact hdec_spec)
     have hstep_quiet : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) q :=
@@ -369,9 +365,11 @@ theorem v6_arrive_evolved
           obtain ⟨op, hop_ok, hop_spec⟩ : ∃ op, v6.problem_of refusal = ok op ∧
               match op with
               | none => True
-              | some prob => prob.code.val ≤ 3 ∧
-                  (Ipv6Walk.spec6 refusal).report = .parameterProblem prob.code.val prob.pointer.val ∧
-                  (prob.group = true ↔ ∃ pos, Ipv6Walk.spec6 refusal = .optionUnrecognized pos 2) :=
+              | some prob =>
+                ∃ err, Ipv6Walk.spec6 refusal = some err ∧
+                  prob.code.val ≤ 3 ∧
+                  err.report = .parameterProblem prob.code.val prob.pointer.val ∧
+                  (prob.group = true ↔ ∃ pos, err = .optionUnrecognized pos 2) :=
             ⟨_, IpEffect.problem_of_eq refusal, problemOf_report refusal⟩
           cases op with
           | none =>
@@ -380,7 +378,18 @@ theorem v6_arrive_evolved
               dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
               refine v6_step_bind hus_ok ?_; rw [v6_if_t hus]; exact v6_step_bind hop_ok rfl)
           | some prob =>
-            obtain ⟨hcle, hrep_eq, hgrp_iff⟩ := hop_spec
+            obtain ⟨err, hspec_eq, hcle, hrep_eq, hgrp_iff⟩ := hop_spec
+            have herr_c : Ipv6HasError Ipv6Walk.C (wire p.val) err := by
+              cases refusal with
+              | OptionLimit _ => simp [Ipv6Walk.spec6] at hspec_eq
+              | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
+              | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
+              | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
+              | IpsecMalformed _ | JumboMalformed _ =>
+                simp only [Ipv6Walk.spec6, Option.some.injEq] at hspec_eq
+                subst hspec_eq; exact hdec_spec
+            have herr_host : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err :=
+              (ipv6HasError_hostOf c e4 e6 g4 g6 (wire p.val) err).mpr herr_c
             have hpar_from : ∀ (hx : IpHostV6A R MB) (qx : Whole.State),
                 IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hx } qx →
                 hx.icmp.len.val < hx.icmp.count.val → s.host.now.val ≤ hx.now.val → hx.now.val ≤ t →
@@ -419,7 +428,7 @@ theorem v6_arrive_evolved
               have hinv_eff := hinvx.with_now heff_ge (by rw [heff_val]; exact ht_lt)
               obtain ⟨h', hpar_ok, hcore', _, _, _, hpar_res⟩ :=
                 v6_parameter_evolved { s with host := { hx with now := eff } } qx eff link p prob
-                  (Ipv6Walk.spec6 refusal) hinv_eff rfl h40p hfx.version_6 haddr herr_host hcle hrep_eq hgrp_iff
+                  err hinv_eff rfl h40p hfx.version_6 haddr herr_host hcle hrep_eq hgrp_iff
               rcases hpar_res with ⟨owe, sg6, q', hroute_p, hstep_p, hinv'⟩ | ⟨_, hlen_eq⟩
               · have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
                 have hq_fields : q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
@@ -475,7 +484,7 @@ theorem v6_arrive_evolved
                     rw [hsr, bind_ok]
                     show (if settled.ring.len >= settled.ring.count then _ else _) = _; simp only [hfull1, ↓reduceIte]
                   rw [h0, hi', hn']
-                refine ⟨.Done, s, harr_bail, trivial, Or.inl ⟨rfl, rfl, ?_, Or.inr ⟨Ipv6Walk.spec6 refusal, herr_host⟩⟩⟩
+                refine ⟨.Done, s, harr_bail, trivial, Or.inl ⟨rfl, rfl, ?_, Or.inr ⟨err, herr_host⟩⟩⟩
                 obtain ⟨entries, active, o, hre, hac, hff⟩ := settled.ring_eq
                 have hpos : 0 < s.host.icmp.len.val := by
                   have h2 : s.host.icmp.count.val ≤ s.host.icmp.len.val := hfull; omega
@@ -542,7 +551,7 @@ theorem v6_arrive_evolved
           unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_eq ?_)
           dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_f hsok])
   | Ok h =>
-    obtain ⟨m, hmean, hmtail, hend_eq, hsrc_eq, hdst_eq⟩ := hdec_spec
+    obtain ⟨m, hmean, hmtail, hend_eq, hsrc_eq, hdst_eq, _⟩ := hdec_spec
     have hcond : (wire p.val).length ≥ 40 ∧ (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) ∧
         v6Version (wire p.val) = 6 := by
       unfold ipv6Meaning at hmean; by_contra hc

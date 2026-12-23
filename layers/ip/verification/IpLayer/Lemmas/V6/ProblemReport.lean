@@ -35,11 +35,12 @@ theorem problemOf_report (refusal : fictionet_proto_ip.ipv6.Error) :
     match IpEffect.problemOf refusal with
     | none => True
     | some prob =>
-      prob.code.val ≤ 3 ∧
-      (Ipv6Walk.spec6 refusal).report = .parameterProblem prob.code.val prob.pointer.val ∧
-      (prob.group = true ↔ ∃ pos, Ipv6Walk.spec6 refusal = .optionUnrecognized pos 2) := by
+      ∃ err, Ipv6Walk.spec6 refusal = some err ∧
+        prob.code.val ≤ 3 ∧
+        err.report = .parameterProblem prob.code.val prob.pointer.val ∧
+        (prob.group = true ↔ ∃ pos, err = .optionUnrecognized pos 2) := by
   cases refusal with
-  | Truncated | BadVersion | ExtOverrun _ | OptionOverrun _ | IpsecMalformed _ => exact trivial
+  | Truncated | BadVersion | ExtOverrun _ | OptionOverrun _ | OptionLimit _ | IpsecMalformed _ => exact trivial
   | OptionUnrecognized pos act =>
     by_cases hlt2 : act < 2#u8
     · simp only [IpEffect.problemOf, hlt2, ↓reduceIte]
@@ -47,21 +48,22 @@ theorem problemOf_report (refusal : fictionet_proto_ip.ipv6.Error) :
       · simp only [IpEffect.problemOf, IpEffect.problemAt, hlt2, hgt, ↓reduceIte]
       · have hge2 : 2 ≤ act.val := by scalar_tac
         simp only [IpEffect.problemOf, IpEffect.problemAt, hlt2, hgt, ↓reduceIte]
-        refine ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, hge2, cast_u32_of_le pos hgt], ?_⟩
-        simp only [Ipv6Walk.spec6, Ipv6Error.optionUnrecognized.injEq, decide_eq_true_eq]
+        refine ⟨.optionUnrecognized pos.val act.val, rfl, by decide,
+          by simp [Ipv6Error.report, hge2, cast_u32_of_le pos hgt], ?_⟩
+        simp only [Ipv6Error.optionUnrecognized.injEq, decide_eq_true_eq]
         exact ⟨fun h2 => ⟨pos.val, rfl, by rw [h2]; rfl⟩, fun ⟨_, _, h2⟩ => UScalar.eq_of_val_eq h2⟩
   | HopByHopMisplaced pos =>
     by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
-      exact ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, cast_u32_of_le pos hgt],
-        by simp [Ipv6Walk.spec6]⟩
+      exact ⟨.hopByHopMisplaced pos.val, rfl, by decide,
+        by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
   | RoutingUnrecognized pos =>
     by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
-      exact ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, cast_u32_of_le pos hgt],
-        by simp [Ipv6Walk.spec6]⟩
+      exact ⟨.routingUnrecognized pos.val, rfl, by decide,
+        by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
   | FragmentMisaligned =>
     have hng : ¬ (4#usize > UScalar.cast .Usize core.num.U32.MAX) := by
       intro h
@@ -69,31 +71,31 @@ theorem problemOf_report (refusal : fictionet_proto_ip.ipv6.Error) :
       have : (4 : Nat) ≤ U32.max := by simp [U32.max, U32.numBits]
       omega
     simp only [IpEffect.problemOf, IpEffect.problemAt, hng, ↓reduceIte]
-    exact ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, cast_u32_of_le 4#usize hng],
-      by simp [Ipv6Walk.spec6]⟩
+    exact ⟨.fragmentMisaligned, rfl, by decide,
+      by simp [Ipv6Error.report, cast_u32_of_le 4#usize hng], by simp⟩
   | FragmentCut pos =>
     by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
-      exact ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, cast_u32_of_le pos hgt],
-        by simp [Ipv6Walk.spec6]⟩
+      exact ⟨.fragmentCut pos.val, rfl, by decide,
+        by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
   | FragmentTooLong pos =>
     by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
-      exact ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, cast_u32_of_le pos hgt],
-        by simp [Ipv6Walk.spec6]⟩
+      exact ⟨.fragmentTooLong pos.val, rfl, by decide,
+        by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
   | FirstFragmentIncomplete =>
     have hng : ¬ (0#usize > UScalar.cast .Usize core.num.U32.MAX) := by
       intro h; have : (0#usize : Usize).val = 0 := rfl; scalar_tac
     simp only [IpEffect.problemOf, IpEffect.problemAt, hng, ↓reduceIte]
-    exact ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, cast_u32_of_le 0#usize hng],
-      by simp [Ipv6Walk.spec6]⟩
+    exact ⟨.firstFragmentIncomplete, rfl, by decide,
+      by simp [Ipv6Error.report, cast_u32_of_le 0#usize hng], by simp⟩
   | JumboMalformed pos =>
     by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
-      exact ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, cast_u32_of_le pos hgt],
-        by simp [Ipv6Walk.spec6]⟩
+      exact ⟨.jumboMalformed pos.val, rfl, by decide,
+        by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
 
 end IpLayerV6

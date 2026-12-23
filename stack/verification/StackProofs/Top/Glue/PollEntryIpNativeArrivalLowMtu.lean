@@ -531,7 +531,7 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
           simp only [hfusF, Bool.false_eq_true, ↓reduceIte]
         · simp only [hst]; rfl
     | Ok hdr =>
-      obtain ⟨m, hmean, _, _, hsrc_eq, hdst_eq⟩ := hdec_spec
+      obtain ⟨m, hmean, _, _, hsrc_eq, hdst_eq, _⟩ := hdec_spec
       refine low_arr_bind (a := some (hdr.source, hdr.destination)) rfl ?_
       dsimp only
       obtain ⟨hsok, hsok_ok, hsok_iff⟩ := ok_of_spec (source_ok_spec hdr.source)

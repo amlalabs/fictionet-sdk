@@ -23,26 +23,22 @@ def ipv6.option
   := counted_do
   _root_.Counted.tick.{0}
   let kind ← _root_.Counted.lift (Slice.index_usize p «at»)
-  if kind = ipv6.PAD_N
-  then _root_.Counted.C.pure (core.result.Result.Ok ())
-  else
-    if (kind = ipv6.ROUTER_ALERT) && hop_by_hop
+  if (kind = ipv6.ROUTER_ALERT) && hop_by_hop
+  then
+    if data != 2#usize
     then
-      if data != 2#usize
-      then
-        let i ← _root_.Counted.lift («at» + 1#usize)
-        _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionOverrun i))
-      else _root_.Counted.C.pure (core.result.Result.Ok ())
+      let i ← _root_.Counted.lift («at» + 1#usize)
+      _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionOverrun i))
+    else _root_.Counted.C.pure (core.result.Result.Ok ())
+  else
+    if kind = ipv6.JUMBO
+    then ipv6.jumbo_option p «at» data hop_by_hop base
     else
-      if kind = ipv6.JUMBO
-      then ipv6.jumbo_option p «at» data hop_by_hop base
-      else
-        let b ← _root_.Counted.storage (RecognizesInst.option kind)
-        let i ← _root_.Counted.lift (kind >>> 6#i32)
-        if b || (i = 0#u8)
-        then _root_.Counted.C.pure (core.result.Result.Ok ())
-        else
-          _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionUnrecognized «at» i))
+      let b ← _root_.Counted.storage (RecognizesInst.option kind)
+      let i ← _root_.Counted.lift (kind >>> 6#i32)
+      if b || (i = 0#u8)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionUnrecognized «at» i))
 
 theorem ipv6.option.up
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)

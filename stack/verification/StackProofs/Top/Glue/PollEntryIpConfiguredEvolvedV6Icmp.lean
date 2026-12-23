@@ -489,12 +489,16 @@ theorem v6_icmp_taking
                 walkFrom (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) lim nh pos fld fst =
                   walkFrom (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) lim nh pos fld fst := by
               intro lim nh pos fld fst
+              have hoptRaw : ∀ grp hp fuel p0 fin,
+                  optionsRaw (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) grp hp fuel p0 fin =
+                    optionsRaw (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) grp hp fuel p0 fin := by
+                intro grp hp fuel; induction fuel with
+                | zero => intros; rfl
+                | succ fuel ih => intro p0 fin; simp only [optionsRaw, ih]; rfl
               have hopt : ∀ grp hp fuel p0 fin,
                   options (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) grp hp fuel p0 fin =
                     options (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) grp hp fuel p0 fin := by
-                intro grp hp fuel; induction fuel with
-                | zero => intros; rfl
-                | succ fuel ih => intro p0 fin; simp only [options, ih]; rfl
+                intro grp hp fuel p0 fin; simp only [options, hoptRaw]
               have hw : ∀ grp fuel nh0 p0 fld0 fst0,
                   walk (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) lim grp fuel nh0 p0 fld0 fst0 =
                     walk (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) lim grp fuel nh0 p0 fld0 fst0 := by

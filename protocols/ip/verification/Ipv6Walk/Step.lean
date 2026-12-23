@@ -25,10 +25,14 @@ namespace Ipv6WalkInternal
 /-- An Authentication Header. -/
 theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.ah p bd.end at' ⦃ s => StepRel cfg p bd (WC cfg p bd nhAuth nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.ah p bd.end at' ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd nhAuth nhPos first at'.val)
+        (WL cfg p bd nhAuth nhPos first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
+  have hwl : WL cfg p bd nhAuth nhPos first at'.val = none := by
+    unfold WL; rw [walkChainOptionLimit]; simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
   generalize hcw : WC cfg p bd nhAuth nhPos first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
@@ -40,8 +44,8 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
   split
   · rename_i h12
     have : ¬ (seg (wire p.val) at'.val bd.end.val).length ≥ 12 := by rw [← iv]; scalar_tac
-    simp only [WP.spec_ok, StepRel]; rw [← hcw]
-    exact refuses_one _ _ (by simp [spec6]) (by simp [ahMeaning, this, spec6])
+    simp only [WP.spec_ok, StepRel, spec6]; rw [← hcw, hwl]
+    exact ⟨refuses_one _ _ (by simp) (by simp [ahMeaning, this]), rfl⟩
   rename_i h12
   have l12 : (seg (wire p.val) at'.val bd.end.val).length ≥ 12 := by rw [← iv]; scalar_tac
   have b1 := byteAt_segk (wire p.val) at'.val bd.end.val 1 (by omega)
@@ -58,14 +62,14 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
   · rename_i hmis
     rw [hm] at hmis
     have : sz.val < 12 ∨ sz.val % 8 ≠ 0 := by simpa [k51] using hmis
-    simp only [WP.spec_ok, StepRel]; rw [← hcw]
-    refine refuses_one _ _ (by simp [spec6]) ?_
+    simp only [WP.spec_ok, StepRel, spec6]; rw [← hcw, hwl]
+    refine ⟨refuses_one _ _ (by simp) ?_, rfl⟩
     have hn : (ahMeaning true (seg (wire p.val) at'.val bd.end.val)).isSome = false := by
       simp only [ahMeaning, ← szv]
       rcases this with h | h
       · simp [show ¬ sz.val ≥ 12 by omega]
       · simp [h]
-    simp [hn, spec6]
+    simp [hn]
   rename_i hok
   rw [hm] at hok
   have hal : 12 ≤ sz.val ∧ sz.val % 8 = 0 := by
@@ -73,9 +77,9 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
   split
   · rename_i hbig
     have : ¬ sz.val ≤ (seg (wire p.val) at'.val bd.end.val).length := by rw [← iv]; scalar_tac
-    simp only [WP.spec_ok, StepRel]; rw [← hcw]
-    refine refuses_one _ _ (by simp [spec6]) ?_
-    simp [ahMeaning, ← szv, this, spec6]
+    simp only [WP.spec_ok, StepRel, spec6]; rw [← hcw, hwl]
+    refine ⟨refuses_one _ _ (by simp) ?_, rfl⟩
+    simp [ahMeaning, ← szv, this]
   rename_i hfit
   have fit : sz.val ≤ (seg (wire p.val) at'.val bd.end.val).length := by rw [← iv]; scalar_tac
   step as ⟨i3, hi3⟩
@@ -84,25 +88,29 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
   split
   · rename_i h0
     have : be32 (seg (wire p.val) at'.val bd.end.val) 4 = 0 := by rw [← hspi, h0]; rfl
-    simp only [WP.spec_ok, StepRel]; rw [← hcw]
-    refine refuses_one _ _ (by simp [spec6]) ?_
-    simp [ahMeaning, this, spec6]
+    simp only [WP.spec_ok, StepRel, spec6]; rw [← hcw, hwl]
+    refine ⟨refuses_one _ _ (by simp) ?_, rfl⟩
+    simp [ahMeaning, this]
   rename_i h0
   have : be32 (seg (wire p.val) at'.val bd.end.val) 4 ≠ 0 := by
     rw [← hspi]; intro e; apply h0; exact UScalar.eq_of_val_eq (by rw [e]; rfl)
-  simp only [WP.spec_ok, StepRel]; rw [← hcw]
+  simp only [WP.spec_ok, StepRel]; rw [← hcw, hwl]
   have hs : (ahMeaning true (seg (wire p.val) at'.val bd.end.val)).isSome = true := by
     simp only [ahMeaning, ← szv]
     simp [l12, hal.1, fit, this, hal.2]
-  simp [hs, tailSpec]
+  exact ⟨by simp [hs, tailSpec], rfl⟩
 
 /-- An ESP header. -/
 theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.esp p bd.end at' ⦃ s => StepRel cfg p bd (WC cfg p bd 50 nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.esp p bd.end at' ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd 50 nhPos first at'.val)
+        (WL cfg p bd 50 nhPos first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
+  have hwl : WL cfg p bd 50 nhPos first at'.val = none := by
+    unfold WL; rw [walkChainOptionLimit]; simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment]
   generalize hcw : WC cfg p bd 50 nhPos first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
@@ -114,8 +122,8 @@ theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (
   split
   · rename_i h8
     have : ¬ (seg (wire p.val) at'.val bd.end.val).length ≥ 8 := by rw [← iv]; scalar_tac
-    simp only [WP.spec_ok, StepRel]; rw [← hcw]
-    exact refuses_one _ _ (by simp [spec6]) (by simp [espMeaning, this, spec6])
+    simp only [WP.spec_ok, StepRel, spec6]; rw [← hcw, hwl]
+    exact ⟨refuses_one _ _ (by simp) (by simp [espMeaning, this]), rfl⟩
   rename_i h8
   have l8 : (seg (wire p.val) at'.val bd.end.val).length ≥ 8 := by rw [← iv]; scalar_tac
   have b0 := be32_segk (wire p.val) at'.val bd.end.val 0 (by omega)
@@ -125,31 +133,32 @@ theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (
   split
   · rename_i h0
     have : be32 (seg (wire p.val) at'.val bd.end.val) 0 = 0 := by rw [← hspi, h0]; rfl
-    simp only [WP.spec_ok, StepRel]; rw [← hcw]
-    exact refuses_one _ _ (by simp [spec6]) (by simp [espMeaning, this, spec6])
+    simp only [WP.spec_ok, StepRel, spec6]; rw [← hcw, hwl]
+    exact ⟨refuses_one _ _ (by simp) (by simp [espMeaning, this]), rfl⟩
   rename_i h0
   have : be32 (seg (wire p.val) at'.val bd.end.val) 0 ≠ 0 := by
     rw [← hspi]; intro e; apply h0; exact UScalar.eq_of_val_eq (by rw [e]; rfl)
-  simp only [WP.spec_ok, StepRel]; rw [← hcw]
+  simp only [WP.spec_ok, StepRel]; rw [← hcw, hwl]
   have hs : (espMeaning (seg (wire p.val) at'.val bd.end.val)).isSome = true := by
     simp [espMeaning, l8, this]
-  simp [hs, tailSpec, ProtoIp.ipv6_ESP_eq]
+  exact ⟨by simp [hs, tailSpec, ProtoIp.ipv6_ESP_eq], rfl⟩
 
 include hrep hup in
-/-- One step of the walk is one step of `walkChain`. -/
+/-- One step of the walk is one step of `walkChain` and `walkChainOptionLimit`. -/
 theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
     ipv6.step inst p bd next at' field first ⦃ s =>
-      StepRel cfg p bd (WC cfg p bd next.val field.val first at'.val) at'.val s ⦄ := by
+      StepRel cfg p bd (WC cfg p bd next.val field.val first at'.val)
+        (WL cfg p bd next.val field.val first at'.val) at'.val s ⦄ := by
   unfold ipv6.step
   rw [ProtoIp.ipv6_NO_NEXT_eq, ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_DESTINATION_eq, ProtoIp.ipv6_ROUTING_eq, ProtoIp.ipv6_FRAGMENT_eq, ProtoIp.ipv6_AH_eq, ProtoIp.ipv6_ESP_eq]
   have nb := bits_lt next
   split
   · rename_i h
     have k : next.val = 59 := by rw [h]; rfl
-    simp only [WP.spec_ok, StepRel, WC]
-    rw [walkChain]; simp [nhNoNext, k, tailSpec]
+    simp only [WP.spec_ok, StepRel, WC, WL]
+    rw [walkChain, walkChainOptionLimit]; simp [nhNoNext, k, tailSpec]
   rename_i n59
   have n59' : next.val ≠ 59 := fun e => n59 (UScalar.eq_of_val_eq (by rw [e]; rfl))
   split
@@ -157,9 +166,10 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨h0, hf⟩ := h
     have k : next.val = 0 := by rw [h0]; rfl
-    simp only [WP.spec_ok, StepRel, WC]
-    rw [walkChain]
-    exact refuses_one _ _ (by simp [spec6]) (by simp [nhNoNext, nhHopByHop, k, hf, spec6])
+    simp only [WP.spec_ok, StepRel, WC, WL, spec6]
+    rw [walkChain, walkChainOptionLimit]
+    exact ⟨refuses_one _ _ (by simp) (by simp [nhNoNext, nhHopByHop, k, hf]),
+      by simp [nhNoNext, nhHopByHop, k, hf]⟩
   rename_i hnot
   have hf : next.val = 0 → first = true := by
     intro k; by_contra hf
@@ -202,8 +212,8 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
     exact esp_spec p bd at' field.val first hE hpos
   rename_i n50
   have n50' : next.val ≠ 50 := fun e => n50 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-  simp only [WP.spec_ok, StepRel, WC]
-  rw [walkChain]
+  simp only [WP.spec_ok, StepRel, WC, WL]
+  rw [walkChain, walkChainOptionLimit]
   simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, n59', n0', n60', n43', n44',
     n51', n50', tailSpec, hup]
 

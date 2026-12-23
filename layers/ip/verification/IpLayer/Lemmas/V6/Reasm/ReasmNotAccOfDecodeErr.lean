@@ -542,23 +542,41 @@ private theorem reasm_walkChain_upper_soft_only (cfg : Ipv6Config) (pl : Nat) :
 
 theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (b : Bytes) (refusal : fictionet_proto_ip.ipv6.Error)
-    (herr_c : Ipv6HasError Ipv6Walk.C b (Ipv6Walk.spec6 refusal)) :
+    (herr_c : match refusal with
+      | .OptionLimit q => ipv6OptionLimitAt Ipv6Walk.C 8 b = some q.val
+      | _ => match Ipv6Walk.spec6 refusal with | some err => Ipv6HasError Ipv6Walk.C b err | none => False) :
     ∀ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) b pr pos → pr = 50 ∨ pr = 51 := by
   intro pr pos ⟨⟨h40w, hv6w, hfitw⟩, _, hwf_u⟩
-  have hrest : v6EarlyHbhError Ipv6Walk.C b = some (Ipv6Walk.spec6 refusal) ∨
-      (b.length ≥ 40 + v6PacketPayloadLength b ∧
-       (Ipv6Walk.spec6 refusal ∈ (ipv6Walk Ipv6Walk.C b).soft ∨
-        ∃ es, (ipv6Walk Ipv6Walk.C b).result = .error es ∧ Ipv6Walk.spec6 refusal ∈ es)) := by
+  by_cases hopt : ∃ q, refusal = .OptionLimit q
+  · obtain ⟨q, rfl⟩ := hopt
+    exact absurd hwf_u (walkFrom_not_upper_of_optionLimit c e4 e6 g4 g6 b hfitw h40w hv6w herr_c pr pos)
+  have herr_ex : ∃ err, Ipv6Walk.spec6 refusal = some err ∧ Ipv6HasError Ipv6Walk.C b err := by
     cases refusal with
+    | OptionLimit q => exact absurd ⟨q, rfl⟩ hopt
+    | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
+    | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
+    | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
+    | IpsecMalformed _ | JumboMalformed _ => exact ⟨_, rfl, herr_c⟩
+  obtain ⟨err, hspec, herr_c⟩ := herr_ex
+  have hrest : v6EarlyHbhError Ipv6Walk.C b = some err ∨
+      (b.length ≥ 40 + v6PacketPayloadLength b ∧
+       (err ∈ (ipv6Walk Ipv6Walk.C b).soft ∨
+        ∃ es, (ipv6Walk Ipv6Walk.C b).result = .error es ∧ err ∈ es)) := by
+    cases refusal with
+    | OptionLimit q => exact absurd ⟨q, rfl⟩ hopt
     | Truncated =>
-      exfalso; unfold Ipv6HasError Ipv6Walk.spec6 at herr_c
+      simp only [Ipv6Walk.spec6, Option.some.injEq] at hspec; subst hspec
+      exfalso; unfold Ipv6HasError at herr_c
       have hfitw' : 40 + v6PacketPayloadLength b ≤ b.length := hfitw
       rcases herr_c with hlt | ⟨_, _, hlt⟩ <;> omega
     | BadVersion =>
-      exfalso; unfold Ipv6HasError Ipv6Walk.spec6 at herr_c; exact herr_c.2 hv6w
-    | ExtOverrun _ | FragmentCut _ | OptionOverrun _ | OptionUnrecognized _ _ | HopByHopMisplaced _
-    | RoutingUnrecognized _ | FragmentMisaligned | FragmentTooLong _
-    | FirstFragmentIncomplete | IpsecMalformed _ | JumboMalformed _ =>
+      simp only [Ipv6Walk.spec6, Option.some.injEq] at hspec; subst hspec
+      exfalso; unfold Ipv6HasError at herr_c; exact herr_c.2 hv6w
+    | ExtOverrun _ | FragmentCut _ | OptionOverrun _
+    | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
+    | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
+    | IpsecMalformed _ | JumboMalformed _ =>
+      simp only [Ipv6Walk.spec6, Option.some.injEq] at hspec; subst hspec
       exact herr_c.2.2
   have hno_mj : ¬ (v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧
       v6ValidJumboField b = none) := by
@@ -583,7 +601,10 @@ theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Ci
           (byteAt b 6 == 0) (8 + 8 * byteAt b (40 + 1) - 2) (40 + 2)
           (40 + (8 + 8 * byteAt b (40 + 1))) <;>
         (rw [ho] at hwalk_u; cases hwalk_u)
-  have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 b hfitw hno_mj
+  cases hlim_at : ipv6OptionLimitAt Ipv6Walk.C 8 b with
+  | some q => exact absurd hwf_u (walkFrom_not_upper_of_optionLimit c e4 e6 g4 g6 b hfitw h40w hv6w hlim_at pr pos)
+  | none =>
+  have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 b hfitw hno_mj h40w hv6w hlim_at
   cases hcw : (ipv6Walk Ipv6Walk.C b).result with
   | error errs => exact hto_wf.error errs hcw pr pos hwf_u
   | ok tl =>
@@ -631,7 +652,7 @@ theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Ci
       · rcases hwalk_e with hsm | ⟨es, heq, _⟩
         · unfold ipv6Walk at hsm hcw; rw [v6_if_f hno_mj] at hsm hcw
           have hsoft := reasm_walkChain_upper_soft_only Ipv6Walk.C _ _ _ _ _ _ _ _ _ _ (le_refl _) hcw _ hsm
-          cases refusal <;> rcases hsoft with ⟨_, h⟩ | ⟨_, h⟩ <;> simp [Ipv6Walk.spec6] at h
+          rcases hsoft with ⟨_, h⟩ | ⟨_, h⟩ <;> (subst h; cases refusal <;> simp [Ipv6Walk.spec6] at hspec)
         · rw [hcw] at heq; cases heq
 
 end IpLayerV6

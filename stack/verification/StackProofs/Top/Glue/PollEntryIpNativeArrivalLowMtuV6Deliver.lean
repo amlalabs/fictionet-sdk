@@ -91,7 +91,12 @@ theorem v6_deliver_native_of_lt_576
   have hfitw : (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) := by
     have : (wire p.val).length = p.length := wire_length p.val; unfold limit6 payloadLength6 at hlim_eq; omega
   have hwf6 : WellFormed6 (wire p.val) := ⟨by simpa [wire_length] using h40, hv6, hfitw⟩
-  have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hfitw hno_mj
+  have hlim_at : ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = none := by
+    have hspec := Ipv6Walk.ipv6_packet_decode p
+    rw [hdec, WP.spec_ok] at hspec
+    obtain ⟨_, _, _, _, _, _, hlim⟩ := hspec
+    exact hlim
+  have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hfitw hno_mj hwf6.1 hv6 hlim_at
   cases htl : h.tail with
   | Ipsec pr at_ =>
     rw [htl] at hcw_ok

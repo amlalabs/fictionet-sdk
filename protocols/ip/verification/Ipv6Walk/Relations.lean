@@ -28,6 +28,11 @@ variable (hup : ∀ n, cfg.recognizesUpper n = true)
 def WC (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (nh nhPos : Nat) (first : Bool) (pos : Nat) : ChainWalk :=
   walkChain cfg bd.payload.val nh nhPos first pos (seg (wire p.val) pos bd.end.val) bd.base.val
 
+/-- The spec's option-limit walk from the header `nh` at `pos` over the payload's
+octets from `pos`. -/
+def WL (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (nh nhPos : Nat) (first : Bool) (pos : Nat) : Option Nat :=
+  walkChainOptionLimit cfg 8 bd.payload.val nh nhPos first pos (seg (wire p.val) pos bd.end.val) bd.base.val
+
 
 /-- The walk breaks the rule behind `e`. -/
 def Refuses (cw : ChainWalk) (e : Ipv6Error) : Prop :=
@@ -91,13 +96,15 @@ def tailSpec : ipv6.Tail → Ipv6Tail
   | .Fragment a => .fragmentData (a.val + 8)
 
 
-/-- A Rust step against the spec walk `cw` from `pos`. -/
-def StepRel (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (cw : ChainWalk) (pos : Nat) : ipv6.Step → Prop
+/-- A Rust step against the spec walk `cw` and option-limit walk `lim` from `pos`. -/
+def StepRel (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (cw : ChainWalk) (lim : Option Nat) (pos : Nat) : ipv6.Step → Prop
   | .Next n a f => pos < a.val ∧ a.val ≤ bd.end.val ∧
       (WC cfg p bd n.val f.val false a.val).result = cw.result ∧
-      ∀ e ∈ (WC cfg p bd n.val f.val false a.val).soft, e ∈ cw.soft
-  | .End t => cw.result = .ok (tailSpec t)
-  | .Refused e => Refuses cw (spec6 e)
+      (∀ e ∈ (WC cfg p bd n.val f.val false a.val).soft, e ∈ cw.soft) ∧
+      WL cfg p bd n.val f.val false a.val = lim
+  | .End t => cw.result = .ok (tailSpec t) ∧ lim = none
+  | .Refused (.OptionLimit q) => lim = some q.val
+  | .Refused e => (match spec6 e with | some err => Refuses cw err | none => False) ∧ lim = none
 
 end Ipv6WalkInternal
 

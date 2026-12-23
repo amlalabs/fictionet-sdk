@@ -65,7 +65,8 @@ theorem native_v6_arrive_handed_up (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
   have config := configOk_hostTaking6 (s := s) inv.cfgOk (wire p.val)
   have place : walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val))
       (v6NextHeader (wire p.val)) 40 6 true = .upper pr.val offset.val :=
-    (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo).upper _ _ walk
+    (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
+      (native_v6_decode_ok_option_limit p header decode)).upper _ _ walk
   have wide : Accepted6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) pr.val offset.val :=
     accepted6_taking.2 ⟨wf, accepted, place⟩
   have acceptedHeld : Accepted6 (hostOf { c with mtu := 1280#usize, any_ip := false } e4

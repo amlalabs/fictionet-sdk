@@ -43,12 +43,16 @@ section Congr
 variable {cfg : HostConfig} (same : Walks cfg)
 include same
 
-theorem Walks.options (p : List UInt8) (group hop : Bool) : ∀ fuel position finish,
-    options cfg p group hop fuel position finish = options bare p group hop fuel position finish := by
+theorem Walks.optionsRaw (p : List UInt8) (group hop : Bool) : ∀ fuel position finish,
+    optionsRaw cfg p group hop fuel position finish = optionsRaw bare p group hop fuel position finish := by
   intro fuel
   induction fuel with
   | zero => intros; rfl
-  | succ fuel ih => intro position finish; simp only [FictionetSpec.Ip.Host.options, same.option6, ih]
+  | succ fuel ih => intro position finish; simp only [FictionetSpec.Ip.Host.optionsRaw, same.option6, ih]
+
+theorem Walks.options (p : List UInt8) (group hop : Bool) (fuel position finish : Nat) :
+    options cfg p group hop fuel position finish = options bare p group hop fuel position finish := by
+  simp only [FictionetSpec.Ip.Host.options, same.optionsRaw]
 
 theorem Walks.walk (p : List UInt8) (limit : Nat) (group : Bool) : ∀ fuel nh position field first,
     walk cfg p limit group fuel nh position field first = walk bare p limit group fuel nh position field first := by
@@ -67,7 +71,7 @@ theorem Walks.overPadded (p : List UInt8) : ∀ fuel nh position first,
   intro fuel
   induction fuel with
   | zero => intros; rfl
-  | succ fuel ih => intro nh position first; simp only [IpLayerAcceptance.Runs.overPadded, same.protocol, ih]
+  | succ fuel ih => intro nh position first; simp only [IpLayerAcceptance.Runs.overPadded, same.options, ih]
 
 theorem Walks.firstHeaderEnd (p : List UInt8) (limit : Nat) : ∀ fuel nh position,
     firstHeaderEnd cfg p limit fuel nh position = firstHeaderEnd bare p limit fuel nh position := by

@@ -83,7 +83,8 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
         (wire p.val) 58 offset.val := by
       obtain ⟨wf, _, _, _, _, jumbo, walked⟩ := native_v6_decode_ok_readback p header decode
       rw [tail] at walked
-      exact accepted6_taking.2 ⟨wf, acceptedHere, (walkChain_to_walkFrom c e4 e6 st.groups4 st.groups6 (wire p.val) wf.2.2 jumbo).upper _ _ walked⟩
+      exact accepted6_taking.2 ⟨wf, acceptedHere, (walkChain_to_walkFrom c e4 e6 st.groups4 st.groups6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
+        (native_v6_decode_ok_option_limit p header decode)).upper _ _ walked⟩
     have done : (ipTakes R MB).arrive sSh now b = ok (.Done, s1) := by
       rw [finished, unchanged] at actual
       exact actual

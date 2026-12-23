@@ -1697,3 +1697,185 @@ fn set_ip_addrs_maintenance_leaves_clock_frames_and_tentative_dad_untouched() {
     w.b.close(listener).unwrap();
     w.a.close(client).unwrap();
 }
+
+/// Builds an IPv6 packet from `B` to `A` carrying an extension header of type
+/// `ext_nh` with option bytes `opt_area` (padded in length to a multiple of 8
+/// octets: `2 + opt_area.len()` must be a non-zero multiple of 8), followed by
+/// a valid UDP datagram from port 5000 to port 5001 with payload `body`.
+fn v6_with_options_udp(ext_nh: u8, opt_area: &[u8], body: &[u8]) -> Vec<u8> {
+    assert!((2 + opt_area.len()).is_multiple_of(8));
+    let hdr_ext_len = ((2 + opt_area.len()) / 8 - 1) as u8;
+    let udp_len = (8 + body.len()) as u16;
+    let mut udp = Vec::with_capacity(8 + body.len());
+    udp.extend_from_slice(&5000u16.to_be_bytes());
+    udp.extend_from_slice(&5001u16.to_be_bytes());
+    udp.extend_from_slice(&udp_len.to_be_bytes());
+    udp.extend_from_slice(&0u16.to_be_bytes());
+    udp.extend_from_slice(body);
+    let sum = {
+        let mut s: u32 = 0;
+        let mut add = |bytes: &[u8]| {
+            for pair in bytes.chunks(2) {
+                let w = (u32::from(pair[0]) << 8) | u32::from(*pair.get(1).unwrap_or(&0));
+                s += w;
+            }
+        };
+        add(&B.to_be_bytes());
+        add(&A.to_be_bytes());
+        add(&(udp.len() as u32).to_be_bytes());
+        add(&[0, 0, 0, 17]);
+        add(&udp);
+        while s > 0xffff {
+            s = (s & 0xffff) + (s >> 16);
+        }
+        !(s as u16)
+    };
+    let csum = if sum == 0 { 0xffff } else { sum };
+    udp[6..8].copy_from_slice(&csum.to_be_bytes());
+
+    let payload_len = (2 + opt_area.len() + udp.len()) as u16;
+    let mut p = Vec::with_capacity(40 + usize::from(payload_len));
+    p.extend_from_slice(&[0x60, 0, 0, 0]);
+    p.extend_from_slice(&payload_len.to_be_bytes());
+    p.push(ext_nh);
+    p.push(64);
+    p.extend_from_slice(&B.to_be_bytes());
+    p.extend_from_slice(&A.to_be_bytes());
+    p.push(17);
+    p.push(hdr_ext_len);
+    p.extend_from_slice(opt_area);
+    p.extend_from_slice(&udp);
+    p
+}
+
+/// IPv6 Hop-by-Hop and Destination Options headers carrying more than eight
+/// non-padding options, a consecutive padding run over seven octets, or a
+/// `PadN` option with nonzero data are silently discarded (no delivery and no
+/// ICMPv6 error), while headers within those limits are delivered and an
+/// earlier unrecognized option still earns its Parameter Problem.
+#[test]
+fn ipv6_options_limits_and_padding_are_enforced() {
+    // Helper: inject one IPv6 packet on Medium::Ip into node A (bound on UDP 5001)
+    // and return (delivered_payload, emitted_packets).
+    let run_case = |pkt: Vec<u8>| -> (Option<Vec<u8>>, Vec<Vec<u8>>) {
+        let mut w = World::new(Medium::Ip);
+        let sock = w.a.bind_udp(5001).unwrap();
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.log.borrow_mut().clear();
+        w.da.rx.borrow_mut().push_back(pkt);
+        w.a.poll(Instant::from_millis(100), &mut w.da);
+        let mut buf = [0u8; 64];
+        let delivered = match w.a.udp_mut(&sock).recv_from(&mut buf) {
+            Ok((n, _)) => Some(buf[..n].to_vec()),
+            Err(Error::WouldBlock) => None,
+            Err(e) => panic!("unexpected udp error: {e:?}"),
+        };
+        let emitted = w.log.borrow().iter().cloned().collect();
+        (delivered, emitted)
+    };
+
+    // Refused: 9 non-padding options (action 00) in Hop-by-Hop and Destination Options.
+    let mut nine = Vec::new();
+    for _ in 0..9 {
+        nine.extend_from_slice(&[0x3e, 0]);
+    }
+    nine.resize(22, 0);
+    for (label, ext_nh) in [("HBH 9 options", 0u8), ("Dest 9 options", 60u8)] {
+        let (delivered, emitted) = run_case(v6_with_options_udp(ext_nh, &nine, b"nine"));
+        assert!(delivered.is_none(), "{label} must not be delivered");
+        assert!(emitted.is_empty(), "{label} must be dropped silently");
+    }
+
+    // Refused: >7 consecutive octets of padding (PadN(6)=8, PadN(12)=14, 8xPad1, mixed 2+6=8).
+    let padn8 = [1, 6, 0, 0, 0, 0, 0, 0, 1, 4, 0, 0, 0, 0];
+    let padn14 = [1, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let pad1_8 = [0, 0, 0, 0, 0, 0, 0, 0, 0x3e, 4, 0, 0, 0, 0];
+    let mixed8 = [0, 0, 1, 4, 0, 0, 0, 0, 0x3e, 4, 0, 0, 0, 0];
+    for (label, ext_nh, area) in [
+        ("HBH PadN 8 octets", 0u8, &padn8[..]),
+        ("Dest PadN 14 octets", 60u8, &padn14[..]),
+        ("Dest 8 Pad1 octets", 60u8, &pad1_8[..]),
+        ("Dest mixed 8 octets", 60u8, &mixed8[..]),
+    ] {
+        let (delivered, emitted) = run_case(v6_with_options_udp(ext_nh, area, b"pad"));
+        assert!(delivered.is_none(), "{label} must not be delivered");
+        assert!(emitted.is_empty(), "{label} must be dropped silently");
+    }
+
+    // Refused: PadN with nonzero payload data (within 7 octets).
+    let nonzero_padn = [1, 4, 0, 0, 7, 0];
+    for (label, ext_nh) in [("HBH nonzero PadN", 0u8), ("Dest nonzero PadN", 60u8)] {
+        let (delivered, emitted) = run_case(v6_with_options_udp(ext_nh, &nonzero_padn, b"nz"));
+        assert!(delivered.is_none(), "{label} must not be delivered");
+        assert!(emitted.is_empty(), "{label} must be dropped silently");
+    }
+
+    // Control: 8 non-padding options (action 00) + 6 octets of padding -> delivered.
+    let mut eight = Vec::new();
+    for _ in 0..8 {
+        eight.extend_from_slice(&[0x3e, 0]);
+    }
+    eight.extend_from_slice(&[1, 4, 0, 0, 0, 0]);
+    for (label, ext_nh) in [("HBH 8 options", 0u8), ("Dest 8 options", 60u8)] {
+        let (delivered, emitted) = run_case(v6_with_options_udp(ext_nh, &eight, b"ok8"));
+        assert_eq!(
+            delivered.as_deref(),
+            Some(&b"ok8"[..]),
+            "{label} must deliver"
+        );
+        assert!(emitted.is_empty(), "{label} must not emit errors");
+    }
+
+    // Control: 7 consecutive octets of padding, then a non-padding option that resets
+    // the padding run, then 7 more consecutive octets of padding -> delivered.
+    let mut seven_reset_seven = Vec::new();
+    seven_reset_seven.extend_from_slice(&[1, 5, 0, 0, 0, 0, 0]); // 7 octets (PadN)
+    seven_reset_seven.extend_from_slice(&[0x3e, 0]); // 2 octets (resets padding)
+    seven_reset_seven.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0]); // 7 octets (Pad1)
+    seven_reset_seven.extend_from_slice(&[0x3e, 4, 0, 0, 0, 0]); // 6 octets -> total 22 (+2=24)
+    for (label, ext_nh) in [("HBH 7+opt+7 padding", 0u8), ("Dest 7+opt+7 padding", 60u8)] {
+        let (delivered, emitted) =
+            run_case(v6_with_options_udp(ext_nh, &seven_reset_seven, b"ok7"));
+        assert_eq!(
+            delivered.as_deref(),
+            Some(&b"ok7"[..]),
+            "{label} must deliver"
+        );
+        assert!(emitted.is_empty(), "{label} must not emit errors");
+    }
+
+    // Control: an unrecognized action-11 option before a >7 padding run still
+    // reports Parameter Problem (code 2, pointer 42).
+    let early_err = [0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let (delivered, emitted) = run_case(v6_with_options_udp(60, &early_err, b"err"));
+    assert!(delivered.is_none());
+    assert!(
+        emitted.iter().any(|p| {
+            p.len() >= 48 && p[6] == 58 && p[40..42] == [4, 2] && p[44..48] == [0, 0, 0, 42]
+        }),
+        "earlier unrecognized option must still answer Parameter Problem (2, 42)"
+    );
+
+    // Reverse order: an unrecognized action-10 (0x80) or action-11 (0xc0) option
+    // appearing as the 9th non-padding option hits the option-count limit first
+    // and is dropped silently with no delivery and no Parameter Problem.
+    for (act_label, ninth_kind) in [("action 10", 0x80u8), ("action 11", 0xc0u8)] {
+        let mut nine_unrec = Vec::new();
+        for _ in 0..8 {
+            nine_unrec.extend_from_slice(&[0x3e, 0]);
+        }
+        nine_unrec.extend_from_slice(&[ninth_kind, 0]);
+        nine_unrec.resize(22, 0);
+        for (hdr_label, ext_nh) in [("HBH", 0u8), ("Dest", 60u8)] {
+            let (delivered, emitted) = run_case(v6_with_options_udp(ext_nh, &nine_unrec, b"9act"));
+            assert!(
+                delivered.is_none(),
+                "{hdr_label} 9th option ({act_label}) must not be delivered"
+            );
+            assert!(
+                emitted.is_empty(),
+                "{hdr_label} 9th option ({act_label}) must be dropped silently with no Parameter Problem"
+            );
+        }
+    }
+}

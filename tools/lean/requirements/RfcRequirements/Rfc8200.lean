@@ -55,6 +55,12 @@ in `rfc/texts/rfc8200.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 8200" "§4.1 s7"
   "If and when other extension headers are defined, their ordering constraints relative to the above listed headers must be specified." => not_applicable "RFC 8200 §4.1: a requirement on future specifications ('If and when other extension headers are defined, their ordering constraints relative to the above listed headers must be specified'), not on an implementation"
 
+-- note: `Ipv6ReceiverContract` enforces the receive option limits in both
+-- `rejects_when_required` and `accepts_valid` (`ipv6OptionLimitAt cfg 8 b`:
+-- at most 8 non-padding options per options header, at most 7 consecutive
+-- padding octets, all-zero PadN data; Linux `net/ipv6/exthdrs.c`
+-- `ip6_parse_tlv`, `include/net/ipv6.h`, RFC 8504 §5.3, RFC 4942 §2.1.9.5,
+-- documented in `rfc/ip/DEVIATIONS.md`).
 #rfc_requirement "RFC 8200" "§4.1 s8"
   "IPv6 nodes must accept and attempt to process extension headers in any order and occurring any number of times in the same packet, except for the Hop-by-Hop Options header, which is restricted to appear immediately after an IPv6 header only." => stated FictionetSpec.Ip.Ipv6ReceiverContract FictionetSpec.Ip.Ipv6HasError
 

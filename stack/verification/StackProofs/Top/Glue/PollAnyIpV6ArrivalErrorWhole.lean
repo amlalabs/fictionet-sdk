@@ -31,9 +31,13 @@ theorem native_v6_arrive_wrong_whole (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g
     let wide := hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)
     ∃ s', v6.arrive (ipMem R MB) s now link p = ok (.Done, s') ∧
       ((s' = s ∧ Whole.Step wide ipChoices q (.recv6 (wire p.val) mc .none) q) ∨
-       (s' = s ∧ Addressed6 wide (wire p.val) ∧ LeftOwed (ipMem R MB) s.host now) ∨
+       (s' = s ∧ Addressed6 wide (wire p.val) ∧
+        (∃ err, Ipv6Walk.spec6 refusal = some err ∧
+          Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err) ∧
+        LeftOwed (ipMem R MB) s.host now) ∨
        ∃ (drops : List StackBoundary.Frame) (qs : Whole.State) (owe : Option StackBoundary.Frame)
-         (sg6 : Option U128),
+         (sg6 : Option U128) (err : Ipv6Error),
+        Ipv6Walk.spec6 refusal = some err ∧
         qs = { q with owed := qs.owed } ∧
         Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
           (drops.map (Whole.Ev.outTooBig (callTime now))) qs ∧
@@ -44,18 +48,20 @@ theorem native_v6_arrive_wrong_whole (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g
         TakenStep (hostConfigWithStatic wide none sg6)
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
           (.reject6 (callTime now) (wire p.val) (IpLayerV4.castOf link != .unicast)
-            (Ipv6Walk.spec6 refusal) owe) next ∧
+            err owe) next ∧
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧
         redirOf s'.host = redirOf s.host) := by
   dsimp only
   rcases native_v6_arrive_wrong inv now p mc refusal decode with
-    ⟨run, quiet⟩ | ⟨problem, long, version, accepted, wrong, code, pointer, group, run⟩
+    ⟨run, quiet⟩ | ⟨problem, err, hspec_eq, long, version, accepted, wrong, code, pointer, group, run⟩
   · exact ⟨s, run, .inl ⟨rfl, quiet⟩⟩
   · obtain ⟨s', report, rest⟩ := native_v6_parameter_arrival_routed_taking (takenFor6_fits inv (wire p.val))
-      inv now admitted p (if mc then .Multicast else .Unicast) problem (Ipv6Walk.spec6 refusal) long version
+      inv now admitted p (if mc then .Multicast else .Unicast) problem err long version
       accepted wrong code pointer group
     refine ⟨s', run.trans report, .inr ?_⟩
-    exact rest.imp (fun ⟨same, left⟩ => ⟨same, accepted, left⟩) id
+    rcases rest with ⟨same, left⟩ | ⟨drops, qs, owe, sg6, hrest⟩
+    · exact .inl ⟨same, accepted, ⟨err, hspec_eq, wrong⟩, left⟩
+    · exact .inr ⟨drops, qs, owe, sg6, err, hspec_eq, hrest⟩
 
 #print axioms native_v6_arrive_wrong_whole
 

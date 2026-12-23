@@ -27,38 +27,45 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) 
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
     ipv6.fragment inst p bd at' ⦃ s =>
-      StepRel cfg p bd (WC cfg p bd nhFragment nhPos first at'.val) at'.val s ⦄ := by
+      StepRel cfg p bd (WC cfg p bd nhFragment nhPos first at'.val)
+        (WL cfg p bd nhFragment nhPos first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
   generalize hcw : WC cfg p bd nhFragment nhPos first at'.val = cw
+  generalize hwl : WL cfg p bd nhFragment nhPos first at'.val = wl
   unfold WC at hcw
+  unfold WL at hwl
   rw [walkChain] at hcw
+  rw [walkChainOptionLimit] at hwl
   simp (config := { decide := true }) only [nhHopByHop,
-    ↓reduceIte, false_and] at hcw
+    ↓reduceIte, false_and] at hcw hwl
   unfold ipv6.fragment
   rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
   split
   · rename_i hj
     have : bd.payload.val > 65535 := by scalar_tac
-    simp only [this, ↓reduceIte] at hcw
-    simp only [WP.spec_ok, StepRel]; rw [← hcw]; exact refuses_one _ _ (by simp [spec6]) (by simp [spec6])
+    simp only [this, ↓reduceIte] at hcw hwl
+    simp only [WP.spec_ok, StepRel, spec6]; rw [← hcw, ← hwl]
+    exact ⟨refuses_one _ _ (by simp) (by simp), rfl⟩
   rename_i hj
   have hj' : ¬ bd.payload.val > 65535 := by scalar_tac
-  simp only [hj', ↓reduceIte] at hcw
+  simp only [hj', ↓reduceIte] at hcw hwl
   step as ⟨i, hi⟩
   split
   · rename_i h8
     have : (seg (wire p.val) at'.val bd.end.val).length < 8 := by rw [sl]; scalar_tac
-    simp only [this, ↓reduceDIte] at hcw
-    simp only [WP.spec_ok, StepRel]; rw [← hcw]; exact refuses_one _ _ (by simp [spec6]) (by simp [spec6])
+    simp only [this, ↓reduceDIte] at hcw hwl
+    simp only [WP.spec_ok, StepRel, spec6]; rw [← hcw, ← hwl]
+    exact ⟨refuses_one _ _ (by simp) (by simp), rfl⟩
   rename_i h8
   have h8' : ¬ (seg (wire p.val) at'.val bd.end.val).length < 8 := by rw [sl]; scalar_tac
-  simp only [h8', ↓reduceDIte] at hcw
+  simp only [h8', ↓reduceDIte] at hcw hwl
   have b0 := byteAt_segk (wire p.val) at'.val bd.end.val 0 (by scalar_tac)
   simp only [Nat.add_zero] at b0
   have w2 := be16_segk (wire p.val) at'.val bd.end.val 2 (by scalar_tac)
   rw [b0, w2, seg_drop, sl] at hcw
+  rw [b0, w2, seg_drop] at hwl
   step with idx_spec p at' (by omega) as ⟨nx, hnx⟩
   step as ⟨i1, hi1⟩
   step with be16_spec p i1 (by scalar_tac) as ⟨word, hword⟩
@@ -84,22 +91,23 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) 
   simp only [eo, en, em]
   by_cases hh : be16 (wire p.val) (at'.val + 2) / 8 = 0 ∧ byteAt (wire p.val) at'.val = 0
   · obtain ⟨ho, hn⟩ := hh
-    simp only [ho, hn, and_self, ↓reduceIte] at hcw
-    simp only [ho, hn, decide_true, Bool.and_self, ↓reduceIte, WP.spec_ok, StepRel]
-    rw [← hcw]; exact refuses_one _ _ (by simp [spec6]) (by simp [spec6])
+    simp only [ho, hn, and_self, ↓reduceIte] at hcw hwl
+    simp only [ho, hn, decide_true, Bool.and_self, ↓reduceIte, WP.spec_ok, StepRel, spec6]
+    rw [← hcw, ← hwl]; exact ⟨refuses_one _ _ (by simp) (by simp), rfl⟩
   by_cases ha : be16 (wire p.val) (at'.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (at'.val + 2) % 2 = 1
   · obtain ⟨ho, hm⟩ := ha
     have hn : ¬ byteAt (wire p.val) at'.val = 0 := fun h => hh ⟨ho, h⟩
-    simp only [ho, hn, hm, and_self, and_false, not_false_eq_true, ↓reduceIte] at hcw
+    simp only [ho, hn, hm, and_self, and_false, not_false_eq_true, ↓reduceIte] at hcw hwl
     simp only [ho, hn, hm, decide_true, decide_false, Bool.and_false, Bool.and_self,
       Bool.false_eq_true, not_false_eq_true, ↓reduceIte]
     step as ⟨i4, hi4⟩
     simp only [StepRel]
-    rw [← hcw]
-    refine ⟨by rw [hi4]; omega, by rw [hi4]; scalar_tac, ?_, ?_⟩
+    rw [← hcw, ← hwl]
+    refine ⟨by rw [hi4]; omega, by rw [hi4]; scalar_tac, ?_, ?_, ?_⟩
     · simp only [WC, hnx, hi4]
     · intro e he; simpa [WC, hnx, hi4] using he
-  simp only [hh, ha, ↓reduceIte] at hcw
+    · simp only [WL, hnx, hi4]
+  simp only [hh, ha, ↓reduceIte] at hcw hwl
   simp only [Bool.and_eq_true, decide_eq_true_eq, hh, ha, ↓reduceIte]
   step as ⟨length, hlen⟩
   step as ⟨bm, hbm⟩
@@ -111,9 +119,9 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) 
   have hpl : bd.payload.val ≤ 65535 := by omega
   by_cases hmis : be16 (wire p.val) (at'.val + 2) % 2 = 1 ∧ ¬ (bd.end.val - at'.val - 8) % 8 = 0
   · simp only [hmis, not_false_eq_true, and_self, ↓reduceIte, WP.spec_ok, StepRel]
-    rw [← hcw]
+    rw [← hcw, ← hwl]
     obtain ⟨hm1, hm2⟩ := hmis
-    simp [Refuses, spec6, hm1, hm2]
+    exact ⟨by simp [Refuses, spec6, hm1, hm2], rfl⟩
   simp only [hmis, ↓reduceIte]
   have hfine : be16 (wire p.val) (at'.val + 2) % 2 = 1 → (bd.end.val - at'.val - 8) % 8 = 0 := by
     intro h; by_contra h'; exact hmis ⟨h, h'⟩
@@ -132,9 +140,9 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) 
         8 * (be16 (wire p.val) (at'.val + 2) / 8) + (bd.end.val - at'.val - 8) > 65535 := by
       rw [← i6v]; scalar_tac
     simp only [WP.spec_ok, StepRel]
-    rw [← hcw]
+    rw [← hcw, ← hwl]
     simp only [big, ↓reduceIte]
-    simp [Refuses, spec6, hi1]
+    exact ⟨by simp [Refuses, spec6, hi1], trivial⟩
   rename_i hsmall
   have small : ¬ (at'.val - 40) +
       8 * (be16 (wire p.val) (at'.val + 2) / 8) + (bd.end.val - at'.val - 8) > 65535 := by
@@ -150,16 +158,16 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) 
   rw [hcc] at hcw
   split
   · rename_i hffi
-    simp only [WP.spec_ok, StepRel]
-    rw [← hcw]
-    refine ⟨Or.inl ?_, by simp [spec6], by simp [spec6]⟩
-    split <;> simp [spec6, hffi]
+    simp only [WP.spec_ok, StepRel, spec6]
+    rw [← hcw, ← hwl]
+    refine ⟨⟨Or.inl ?_, by simp, by simp⟩, rfl⟩
+    split <;> simp [hffi]
   rename_i hok
   simp only [WP.spec_ok, StepRel]
-  rw [← hcw]
+  rw [← hcw, ← hwl]
   have e1 : ¬ (be16 (wire p.val) (at'.val + 2) % 2 = 1 ∧ (bd.end.val - at'.val - 8) % 8 ≠ 0) := by
     intro ⟨h1, h2⟩; exact h2 (hfine h1)
-  simp [e1, tailSpec]
+  exact ⟨by simp [e1, tailSpec], rfl⟩
 
 end Ipv6WalkInternal
 

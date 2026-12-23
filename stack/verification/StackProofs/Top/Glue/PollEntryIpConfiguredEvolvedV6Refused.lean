@@ -117,7 +117,7 @@ theorem v6_refused_taking
     exact hnone_ok s.host (by unfold v6.refused; exact v6_step_bind hdec_ok rfl)
       (hostSameCore_refl s.host) rfl rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
   | Ok h =>
-    obtain ⟨m, hmean, hmtail, hend_eq, _, _⟩ := hdec_spec
+    obtain ⟨m, hmean, hmtail, hend_eq, _, _, hlim⟩ := hdec_spec
     have hend_eq' : h.end.val = 40 + v6PacketPayloadLength (wire p.val) := hend_eq
     cases htl : h.tail with
     | Ipsec _ _ | NoNext _ | Fragment _ =>
@@ -180,7 +180,7 @@ theorem v6_refused_taking
             rw [hw] at hmean; simp only [Option.some.injEq] at hmean
             have ht : m.tail = t := by rw [← hmean]
             rw [← ht, hmtail, htl]
-        have hwf_eq := (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hfitp hno_mj).upper pr.val at_.val hcw_ok
+        have hwf_eq := (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hfitp hno_mj hcond.1 hcond.2.2 hlim).upper pr.val at_.val hcw_ok
         have hacc : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) pr.val at_.val := accepted6_taking.2 ⟨hacc0.1, hacc0.2.1, hwf_eq⟩
         obtain ⟨hdst_nl, hdst_nsc0⟩ := addressed6_static_dst_props (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) hcond.1 hacc0.2.1
         have hdest_node := ipv6DestinedForNode_taking hinv.cfgOk fits hcond.1 hacc0.2.1
@@ -267,7 +267,7 @@ theorem v6_refused_taking
               · exact ⟨hflen, hftos⟩)
             (by simpa [q', Whole.State.owe] using hlim') hlimNow'
           have hacc' : Accepted6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken) (wire p.val) pr.val at_.val := by
-            have hwf' := (walkChain_to_walkFrom c' e4 e6 g4 g6 (wire p.val) hfitp hno_mj).upper pr.val at_.val hcw_ok
+            have hwf' := (walkChain_to_walkFrom c' e4 e6 g4 g6 (wire p.val) hfitp hno_mj hcond.1 hcond.2.2 hlim).upper pr.val at_.val hcw_ok
             exact accepted6_taking.2 ⟨hacc0.1, hacc0.2.1, hwf'⟩
           cases why with
           | Protocol =>

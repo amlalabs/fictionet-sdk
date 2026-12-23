@@ -29,6 +29,7 @@ inductive ipv6.Error where
 | FragmentCut : Std.Usize → ipv6.Error
 | OptionOverrun : Std.Usize → ipv6.Error
 | OptionUnrecognized : Std.Usize → Std.U8 → ipv6.Error
+| OptionLimit : Std.Usize → ipv6.Error
 | HopByHopMisplaced : Std.Usize → ipv6.Error
 | RoutingUnrecognized : Std.Usize → ipv6.Error
 | FragmentMisaligned : ipv6.Error

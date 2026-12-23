@@ -40,6 +40,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentCut _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
       | ipv6.Error.FragmentMisaligned => ok true
@@ -56,6 +57,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | ipv6.Error.OptionOverrun _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
       | ipv6.Error.FragmentMisaligned => ok true
@@ -72,6 +74,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.OptionOverrun __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
       | ipv6.Error.FragmentMisaligned => ok true
@@ -91,6 +94,24 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
         if b
         then lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
         else ok false
+      | ipv6.Error.OptionLimit _ => ok true
+      | ipv6.Error.HopByHopMisplaced _ => ok true
+      | ipv6.Error.RoutingUnrecognized _ => ok true
+      | ipv6.Error.FragmentMisaligned => ok true
+      | ipv6.Error.FragmentTooLong _ => ok true
+      | ipv6.Error.FirstFragmentIncomplete => ok true
+      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.JumboMalformed _ => ok true
+    | ipv6.Error.OptionLimit __self_0 =>
+      match other with
+      | ipv6.Error.Truncated => ok true
+      | ipv6.Error.BadVersion => ok true
+      | ipv6.Error.ExtOverrun _ => ok true
+      | ipv6.Error.FragmentCut _ => ok true
+      | ipv6.Error.OptionOverrun _ => ok true
+      | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.OptionLimit __arg1_0 =>
+        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
       | ipv6.Error.FragmentMisaligned => ok true
@@ -106,6 +127,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentCut _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.HopByHopMisplaced __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | ipv6.Error.RoutingUnrecognized _ => ok true
@@ -122,6 +144,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentCut _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
@@ -139,6 +162,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentCut _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
       | ipv6.Error.FragmentMisaligned => ok true
@@ -156,6 +180,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentCut _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
       | ipv6.Error.FragmentMisaligned => ok true
@@ -172,6 +197,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentCut _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
       | ipv6.Error.FragmentMisaligned => ok true

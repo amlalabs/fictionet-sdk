@@ -63,6 +63,7 @@ const fn problem_of(refusal: Refusal) -> Option<Problem> {
         | Refusal::BadVersion
         | Refusal::ExtOverrun(_)
         | Refusal::OptionOverrun(_)
+        | Refusal::OptionLimit(_)
         | Refusal::IpsecMalformed(_) => return None,
     };
     if pointer > u32::MAX as usize {

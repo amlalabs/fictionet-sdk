@@ -57,20 +57,19 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
     (v6.arrive (ipMem R MB) s now link p = ok (.Done, s) ∧
       Whole.Step (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q
         (.recv6 (wire p.val) mc .none) q) ∨
-    ∃ problem : v6.Problem,
+    ∃ (problem : v6.Problem) (err : Ipv6Error),
+      Ipv6Walk.spec6 refusal = some err ∧
       40 ≤ p.length ∧ v6Version (wire p.val) = 6 ∧
       Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) ∧
-      Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) (Ipv6Walk.spec6 refusal) ∧
+      Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err ∧
       problem.code.val ≤ 3 ∧
-      (Ipv6Walk.spec6 refusal).report = .parameterProblem problem.code.val problem.pointer.val ∧
-      (problem.group = true ↔ ∃ pos, Ipv6Walk.spec6 refusal = .optionUnrecognized pos 2) ∧
+      err.report = .parameterProblem problem.code.val problem.pointer.val ∧
+      (problem.group = true ↔ ∃ pos, err = .optionUnrecognized pos 2) ∧
       v6.arrive (ipMem R MB) s now link p = nativeV6ParameterArrival s now link p problem := by
   dsimp only
   obtain ⟨parsed, run, info⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   rw [decode, ok.injEq] at run
   subst run
-  have rawError : Ipv6HasError Ipv6Walk.C (wire p.val) (Ipv6Walk.spec6 refusal) := by
-    cases refusal <;> exact info
   by_cases accepted : Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)
   swap
   · refine .inl ⟨(native_v6_arrive_not_accepted inv now p mc accepted).1,
@@ -78,7 +77,7 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
   have quiet : Whole.Step (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q
       (.recv6 (wire p.val) mc .none) q :=
     recv6_nothing fun protocol pos taken =>
-      reasm_not_acc_of_decode_err _ _ _ _ _ (wire p.val) refusal rawError
+      reasm_not_acc_of_decode_err _ _ _ _ _ (wire p.val) refusal (by cases refusal <;> exact info)
         protocol pos ((accepted6_held inv).1 taken)
   obtain ⟨fixed?, fixedRun, fixedInfo⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
   have ends : v6.ends (.Err refusal) p = ok (fixed?.map fun f => (f.source, f.destination)) := by
@@ -116,9 +115,19 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
       exact .inl ⟨reach (errorBind chosen rfl), quiet⟩
     | some problem =>
       rw [selected] at chosen code
-      exact .inr ⟨problem, by simpa [wire_length] using fields.len_ge_40, fields.version_6, accepted,
-        (ipv6HasError_hostOf c e4 e6 g4 g6 (wire p.val) (Ipv6Walk.spec6 refusal)).mpr rawError,
-        code.1, code.2.1, code.2.2, reach (errorBind chosen rfl)⟩
+      obtain ⟨err, hspec_eq, hcle, hrep_eq, hgrp_iff⟩ := code
+      have rawError : Ipv6HasError Ipv6Walk.C (wire p.val) err := by
+        cases refusal with
+        | OptionLimit _ => simp [Ipv6Walk.spec6] at hspec_eq
+        | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
+        | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
+        | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
+        | IpsecMalformed _ | JumboMalformed _ =>
+          simp only [Ipv6Walk.spec6, Option.some.injEq] at hspec_eq
+          subst hspec_eq; exact info
+      exact .inr ⟨problem, err, hspec_eq, by simpa [wire_length] using fields.len_ge_40, fields.version_6, accepted,
+        (ipv6HasError_hostOf c e4 e6 g4 g6 (wire p.val) err).mpr rawError,
+        hcle, hrep_eq, hgrp_iff, reach (errorBind chosen rfl)⟩
 
 #print axioms native_v6_arrive_wrong
 

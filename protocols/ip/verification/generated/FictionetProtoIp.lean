@@ -183,6 +183,8 @@ public import FictionetProtoIp.Groups.ipv6_ICMPV6
 public import FictionetProtoIp.Groups.ipv6_NO_NEXT
 public import FictionetProtoIp.Groups.ipv6_DESTINATION
 public import FictionetProtoIp.Groups.ipv6_PAD_N
+public import FictionetProtoIp.Groups.ipv6_PADDING_MOST
+public import FictionetProtoIp.Groups.ipv6_OPTIONS_MOST
 public import FictionetProtoIp.Groups.ipv6_ROUTER_ALERT
 public import FictionetProtoIp.Groups.ipv6_JUMBO
 public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
@@ -205,6 +207,7 @@ public import FictionetProtoIp.Groups.ipv6_find_jumbo_loop
 public import FictionetProtoIp.Groups.ipv6_jumbo_field
 public import FictionetProtoIp.Groups.ipv6_payload_length
 public import FictionetProtoIp.Groups.ipv6_Recognizes
+public import FictionetProtoIp.Groups.ipv6_zeros_loop
 public import FictionetProtoIp.Groups.ipv6_jumbo_option
 public import FictionetProtoIp.Groups.ipv6_option
 public import FictionetProtoIp.Groups.ipv6_Carrier
@@ -283,7 +286,6 @@ public import FictionetProtoIp.Groups.ipv6_Sizes_Insts_CoreCmpEq_assert_fields_a
 public import FictionetProtoIp.Groups.ipv6_Seen
 public import FictionetProtoIp.Groups.ipv6_Seen_Insts_CoreCmpPartialEqSeen_eq
 public import FictionetProtoIp.Groups.ipv6_Seen_Insts_CoreCmpEq_assert_fields_are_eq
-public import FictionetProtoIp.Groups.ipv6_zeros_loop
 public import FictionetProtoIp.Groups.ipv6_jumbo_valid
 public import FictionetProtoIp.Groups.ipv6_option_valid
 public import FictionetProtoIp.Groups.ipv6_options_valid_loop

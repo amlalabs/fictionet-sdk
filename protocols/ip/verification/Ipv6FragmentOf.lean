@@ -298,7 +298,7 @@ theorem ipv6_fragment_of (cfg : Ipv6Config) (p : Slice U8) :
   intro r ⟨hr, hfld⟩ k a hk ht
   have hfl := hfld k a hk ht
   subst hk
-  obtain ⟨hres, h40, hfit, v6, hend, hs, hd, hearly⟩ := hr
+  obtain ⟨hres, h40, hfit, v6, hend, hs, hd, hearly, -⟩ := hr
   rw [ht] at hres
   simp only [Ipv6Walk.tailSpec] at hres
   obtain ⟨hcfg, hnr⟩ := Ipv6FragmentCfg.fragment_packet_cfg cfg (wire p.val) (a.val + 8) h40 hfit v6

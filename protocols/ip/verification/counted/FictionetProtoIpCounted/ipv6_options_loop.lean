@@ -3,6 +3,7 @@ module
 public import FictionetProtoIp.Groups.ipv6_options_loop
 import all FictionetProtoIp.Groups.ipv6_options_loop
 public import FictionetProtoIpCounted.ipv6_option
+public import FictionetProtoIpCounted.ipv6_zeros_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -18,7 +19,7 @@ namespace fictionet_proto_ip.Counted
 def ipv6.options_loop
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
   («to» : Std.Usize) (base : Std.Usize) (hop_by_hop : Bool)
-  («at» : Std.Usize) :
+  («at» : Std.Usize) (padding : Std.Usize) (count : Std.Usize) :
   C (core.result.Result Unit ipv6.Error)
   := counted_do
   if «at» < «to»
@@ -27,8 +28,13 @@ def ipv6.options_loop
     let kind ← _root_.Counted.lift (Slice.index_usize p «at»)
     if kind = 0#u8
     then
-      let at1 ← _root_.Counted.lift («at» + 1#usize)
-      ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1
+      let padding1 ← _root_.Counted.lift (padding + 1#usize)
+      if padding1 > ipv6.PADDING_MOST
+      then _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionLimit «at»))
+      else
+        let at1 ← _root_.Counted.lift («at» + 1#usize)
+        ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1 padding1
+          count
     else
       let i ← _root_.Counted.lift («to» - «at»)
       if i < 2#usize
@@ -41,13 +47,36 @@ def ipv6.options_loop
         if data > i3
         then _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionOverrun i1))
         else
-          let r ← ipv6.option RecognizesInst p «at» data hop_by_hop base
-          match r with
-          | core.result.Result.Ok _ =>
+          if kind = ipv6.PAD_N
+          then
             let i4 ← 2#usize + data
-            let at1 ← _root_.Counted.lift («at» + i4)
-            ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1
-          | core.result.Result.Err _ => _root_.Counted.C.pure r
+            let padding1 ← _root_.Counted.lift (padding + i4)
+            if padding1 > ipv6.PADDING_MOST
+            then _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionLimit «at»))
+            else
+              let i5 ← _root_.Counted.lift («at» + 2#usize)
+              let i6 ← _root_.Counted.lift (i5 + data)
+              let b ← ipv6.zeros p i5 i6
+              if b
+              then
+                let at1 ← _root_.Counted.lift («at» + i4)
+                ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1
+                  padding1 count
+              else _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionLimit «at»))
+          else
+            let count1 ← _root_.Counted.lift (count + 1#usize)
+            if count1 > ipv6.OPTIONS_MOST
+            then _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionLimit «at»))
+            else
+              let r ←
+                ipv6.option RecognizesInst p «at» data hop_by_hop base
+              match r with
+              | core.result.Result.Ok _ =>
+                let i4 ← 2#usize + data
+                let at1 ← _root_.Counted.lift («at» + i4)
+                ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1
+                  0#usize count1
+              | core.result.Result.Err _ => _root_.Counted.C.pure r
   else _root_.Counted.C.pure (core.result.Result.Ok ())
 partial_fixpoint
 
@@ -62,23 +91,25 @@ def ipv6.options
     match carrier with
     | ipv6.Carrier.HopByHop => _root_.Counted.C.pure true
     | ipv6.Carrier.Destination => _root_.Counted.C.pure false
-  ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at»
+  ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» 0#usize
+    0#usize
 
 theorem ipv6.options_loop.up
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
   («to» : Std.Usize) (base : Std.Usize) (hop_by_hop : Bool)
-  («at» : Std.Usize)  :
-    Up (fictionet_proto_ip.ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at») (ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at») := by
+  («at» : Std.Usize) (padding : Std.Usize) (count : Std.Usize)  :
+    Up (fictionet_proto_ip.ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» padding count) (ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» padding count) := by
+  have := @fictionet_proto_ip.Counted.ipv6.zeros.up
   have := @fictionet_proto_ip.Counted.ipv6.option.up
   apply (up_iff_okThen _ _).mpr
-  revert «at»
-  apply fictionet_proto_ip.ipv6.options_loop.fixpoint_induct (motive := fun countedF => ∀ «at»,
-    OkThen (countedF «at») (fun countedR => ∃ countedC, (ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at»).run = ok (countedR, countedC)))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert «at» padding count
+  apply fictionet_proto_ip.ipv6.options_loop.fixpoint_induct (motive := fun countedF => ∀ «at» padding count,
+    OkThen (countedF «at» padding count) (fun countedR => ∃ countedC, (ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» padding count).run = ok (countedR, countedC)))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun «at» => (up_iff_okThen (recF «at») _).mpr (recIh «at»)
-    intro «at»
+    have ih' := fun «at» padding count => (up_iff_okThen (recF «at» padding count) _).mpr (recIh «at» padding count)
+    intro «at» padding count
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [ipv6.options_loop] | rw [ipv6.options_loop.eq_def]
@@ -87,18 +118,19 @@ theorem ipv6.options_loop.up
 theorem ipv6.options_loop.down
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
   («to» : Std.Usize) (base : Std.Usize) (hop_by_hop : Bool)
-  («at» : Std.Usize)  :
-    Down (fictionet_proto_ip.ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at») (ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at») := by
+  («at» : Std.Usize) (padding : Std.Usize) (count : Std.Usize)  :
+    Down (fictionet_proto_ip.ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» padding count) (ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» padding count) := by
+  have := @fictionet_proto_ip.Counted.ipv6.zeros.down
   have := @fictionet_proto_ip.Counted.ipv6.option.down
   apply (down_iff_okThen _ _).mpr
-  revert «at»
-  apply ipv6.options_loop.fixpoint_induct (motive := fun countedG => ∀ «at»,
-    OkThen (countedG «at»).run (fun countedP => fictionet_proto_ip.ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» = ok countedP.1))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert «at» padding count
+  apply ipv6.options_loop.fixpoint_induct (motive := fun countedG => ∀ «at» padding count,
+    OkThen (countedG «at» padding count).run (fun countedP => fictionet_proto_ip.ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» padding count = ok countedP.1))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun «at» => (down_iff_okThen _ (recG «at»)).mpr (recIh «at»)
-    intro «at»
+    have ih' := fun «at» padding count => (down_iff_okThen _ (recG «at» padding count)).mpr (recIh «at» padding count)
+    intro «at» padding count
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_proto_ip.ipv6.options_loop] | rw [fictionet_proto_ip.ipv6.options_loop.eq_def]
@@ -107,9 +139,9 @@ theorem ipv6.options_loop.down
 theorem ipv6.options_loop.erase
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
   («to» : Std.Usize) (base : Std.Usize) (hop_by_hop : Bool)
-  («at» : Std.Usize)  :
-    Erases (fictionet_proto_ip.ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at») (ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at») :=
-  Erases.of (ipv6.options_loop.up RecognizesInst p «to» base hop_by_hop «at») (ipv6.options_loop.down RecognizesInst p «to» base hop_by_hop «at»)
+  («at» : Std.Usize) (padding : Std.Usize) (count : Std.Usize)  :
+    Erases (fictionet_proto_ip.ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» padding count) (ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at» padding count) :=
+  Erases.of (ipv6.options_loop.up RecognizesInst p «to» base hop_by_hop «at» padding count) (ipv6.options_loop.down RecognizesInst p «to» base hop_by_hop «at» padding count)
 
 theorem ipv6.options.up
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)

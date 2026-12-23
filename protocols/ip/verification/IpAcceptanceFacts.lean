@@ -73,8 +73,8 @@ theorem fragA_of_C :
       (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) frag6aS.val) fragA := by
   rw [frag6aS_wire]
   have valid := frag6a_valid_C
-  obtain ⟨q, hq⟩ := (decode6_contract Ipv6Walk.C).accepts_valid _ valid
-  have meaning := (decode6_contract Ipv6Walk.C).accepts_with_meaning _ q hq
+  obtain ⟨q, hq⟩ := (decode6_contract Ipv6Walk.C).accepts_valid _ valid (by decide +kernel)
+  have meaning := ((decode6_contract Ipv6Walk.C).accepts_with_meaning _ q hq).1
   have shape : (ipv6Meaning Ipv6Walk.C frag6a).map
       (fun p => (p.exts, p.tail, p.header.src, p.header.dst, p.body)) =
       some ([⟨40, .fragment 0 true 7, 58⟩], .fragmentData 48, doc6a, doc6b, echo6.take 8) := by
@@ -82,7 +82,7 @@ theorem fragA_of_C :
   rw [meaning] at shape
   simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at shape
   obtain ⟨exts, tail, src, dst, body⟩ := shape
-  refine ⟨(decode6_accepts_iff Ipv6Walk.C frag6a).mp ⟨q, hq⟩, q, ⟨40, .fragment 0 true 7, 58⟩,
+  refine ⟨((decode6_accepts_iff Ipv6Walk.C frag6a).mp ⟨q, hq⟩).1, q, ⟨40, .fragment 0 true 7, 58⟩,
     meaning, by rw [exts]; simp, rfl, tail, src.symm, dst.symm, by decide +kernel, rfl,
     body.symm, ?_⟩
   rw [exts]
@@ -93,8 +93,8 @@ theorem fragB_of_C :
       (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) frag6bS.val) fragB := by
   rw [frag6bS_wire]
   have valid := frag6b_valid_C
-  obtain ⟨q, hq⟩ := (decode6_contract Ipv6Walk.C).accepts_valid _ valid
-  have meaning := (decode6_contract Ipv6Walk.C).accepts_with_meaning _ q hq
+  obtain ⟨q, hq⟩ := (decode6_contract Ipv6Walk.C).accepts_valid _ valid (by decide +kernel)
+  have meaning := ((decode6_contract Ipv6Walk.C).accepts_with_meaning _ q hq).1
   have shape : (ipv6Meaning Ipv6Walk.C frag6b).map
       (fun p => (p.exts, p.tail, p.header.src, p.header.dst, p.body)) =
       some ([⟨40, .fragment 1 false 7, 58⟩], .fragmentData 48, doc6a, doc6b, echo6.drop 8) := by
@@ -102,7 +102,7 @@ theorem fragB_of_C :
   rw [meaning] at shape
   simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at shape
   obtain ⟨exts, tail, src, dst, body⟩ := shape
-  refine ⟨(decode6_accepts_iff Ipv6Walk.C frag6b).mp ⟨q, hq⟩, q, ⟨40, .fragment 1 false 7, 58⟩,
+  refine ⟨((decode6_accepts_iff Ipv6Walk.C frag6b).mp ⟨q, hq⟩).1, q, ⟨40, .fragment 1 false 7, 58⟩,
     meaning, by rw [exts]; simp, rfl, tail, src.symm, dst.symm, by decide +kernel, rfl,
     body.symm, ?_⟩
   rw [exts]

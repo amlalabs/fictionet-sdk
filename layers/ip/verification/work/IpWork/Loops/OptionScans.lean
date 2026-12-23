@@ -39,19 +39,40 @@ theorem ipv6.find_jumbo_loop_rounds_le (p : Slice U8) (stop j : Usize) :
       bound_done_split
     · bound_done
 
-theorem ipv6.options_loop_rounds_le {R : Type _} (inst : ipv6.Recognizes R)
-    (p : Slice U8) (stop base : Usize) (hop : Bool) (j : Usize) :
-    Bounded (ipv6.options_loop inst p stop base hop j) ((stop.val - j.val) * 20) := by
+theorem ipv6.zeros_loop_rounds_le (p : Slice U8) (stop j : Usize) :
+    Bounded (ipv6.zeros_loop p stop j) ((stop.val - j.val) * 2) := by
   generalize hk : stop.val - j.val = k
   induction k using Nat.strong_induction_on generalizing j with
+  | _ k ih =>
+    subst hk
+    rw [ipv6.zeros_loop]
+    bound_ite
+    · rename_i h
+      have IH : ∀ nxt, j.val < nxt.val →
+          Bounded (ipv6.zeros_loop p stop nxt) ((stop.val - nxt.val) * 2) :=
+        fun nxt hn => ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done_split
+    · bound_done
+
+theorem ipv6.zeros.work (p : Slice U8) (a b : Usize) :
+    Bounded (ipv6.zeros p a b) (1 + (b.val - a.val) * 2) := by
+  unfold ipv6.zeros
+  bound_done_split
+
+theorem ipv6.options_loop_rounds_le {R : Type _} (inst : ipv6.Recognizes R)
+    (p : Slice U8) (stop base : Usize) (hop : Bool) (j padding count : Usize) :
+    Bounded (ipv6.options_loop inst p stop base hop j padding count) ((stop.val - j.val) * 20) := by
+  generalize hk : stop.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing j padding count with
   | _ k ih =>
     subst hk
     rw [ipv6.options_loop]
     bound_ite
     · rename_i h
-      have IH : ∀ nxt, j.val < nxt.val →
-          Bounded (ipv6.options_loop inst p stop base hop nxt) ((stop.val - nxt.val) * 20) :=
-        fun nxt hn => ih _ (by scalar_tac) nxt rfl
+      have IH : ∀ nxt p' c', j.val < nxt.val →
+          Bounded (ipv6.options_loop inst p stop base hop nxt p' c') ((stop.val - nxt.val) * 20) :=
+        fun nxt p' c' hn => ih _ (by scalar_tac) nxt p' c' rfl
       clear ih
       bound_done_split
     · bound_done

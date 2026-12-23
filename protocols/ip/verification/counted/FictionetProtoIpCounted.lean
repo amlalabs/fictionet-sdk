@@ -83,3 +83,4 @@ public import FictionetProtoIpCounted.ipv6_upper_skipping_ah
 public import FictionetProtoIpCounted.ipv6_walk_loop
 public import FictionetProtoIpCounted.ipv6_walk_to_upper_loop
 public import FictionetProtoIpCounted.ipv6_write
+public import FictionetProtoIpCounted.ipv6_zeros_loop

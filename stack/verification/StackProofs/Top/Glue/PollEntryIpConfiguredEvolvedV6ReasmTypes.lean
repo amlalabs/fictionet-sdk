@@ -34,12 +34,16 @@ theorem accepted6_hostConfigWithStatic_iff (cfg : HostConfig) (sg4 : Option U32)
       walkFrom (hostConfigWithStatic cfg sg4 sg6) p lim nh p0 fld fst =
         walkFrom cfg p lim nh p0 fld fst := by
     intro lim nh p0 fld fst
+    have hoptRaw : ∀ grp hp fuel pos0 fin,
+        optionsRaw (hostConfigWithStatic cfg sg4 sg6) p grp hp fuel pos0 fin =
+          optionsRaw cfg p grp hp fuel pos0 fin := by
+      intro grp hp fuel; induction fuel with
+      | zero => intros; rfl
+      | succ fuel ih => intro pos0 fin; simp only [optionsRaw, ih]; rfl
     have hopt : ∀ grp hp fuel pos0 fin,
         options (hostConfigWithStatic cfg sg4 sg6) p grp hp fuel pos0 fin =
           options cfg p grp hp fuel pos0 fin := by
-      intro grp hp fuel; induction fuel with
-      | zero => intros; rfl
-      | succ fuel ih => intro pos0 fin; simp only [options, ih]; rfl
+      intro grp hp fuel pos0 fin; simp only [options, hoptRaw]
     have hw : ∀ grp fuel nh0 pos0 fld0 fst0,
         walk (hostConfigWithStatic cfg sg4 sg6) p lim grp fuel nh0 pos0 fld0 fst0 =
           walk cfg p lim grp fuel nh0 pos0 fld0 fst0 := by

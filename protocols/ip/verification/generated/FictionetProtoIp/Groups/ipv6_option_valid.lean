@@ -6,10 +6,10 @@ public import FictionetProtoIp.Groups.ipv6_ROUTER_ALERT
 public import FictionetProtoIp.Groups.ipv6_JUMBO
 public import FictionetProtoIp.Groups.ipv6_be16
 public import FictionetProtoIp.Groups.ipv6_Recognizes
+public import FictionetProtoIp.Groups.ipv6_zeros_loop
 public import FictionetProtoIp.Groups.ipv6_ALERT_RSVP
 public import FictionetProtoIp.Groups.ipv6_Sizes
 public import FictionetProtoIp.Groups.ipv6_Seen
-public import FictionetProtoIp.Groups.ipv6_zeros_loop
 public import FictionetProtoIp.Groups.ipv6_jumbo_valid
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

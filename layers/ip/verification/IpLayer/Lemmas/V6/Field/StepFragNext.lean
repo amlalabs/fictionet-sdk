@@ -103,11 +103,12 @@ private theorem walk_match_frag_options (c : Config) (e4 : List Cidr4) (e6 : Lis
       (8 + 8 * byteAt (wire p.val) (a.val + 1) - 2) (a.val + 2) (a.val + (8 + 8 * byteAt (wire p.val) (a.val + 1))) = .ok := by
   have inside := ext.inside
   have pass := ext.options_pass kind
+  have hlim := ext.options_limit kind
   have next : a'.val = a.val + (8 + 8 * byteAt (wire p.val) (a.val + 1)) := ext.next_at
-  rw [next] at inside pass
+  rw [next] at inside pass hlim
   exact (walkOptions_ok_iff_options_ok c e4 e6 g4 g6 (wire p.val) (multicast6 (destination6 (wire p.val)))
     _ a.val bd.base.val hbd_base (8 + 8 * byteAt (wire p.val) (a.val + 1) - 2) (a.val + 2)
-    (a.val + (8 + 8 * byteAt (wire p.val) (a.val + 1))) (by rw [wire_length]; show _ ≤ p.length; omega) (by omega) (by omega)).mp pass
+    (a.val + (8 + 8 * byteAt (wire p.val) (a.val + 1))) (by rw [wire_length]; show _ ≤ p.length; omega) (by omega) (by omega)).mp ⟨pass, hlim⟩
 
 /-- The host rules' walk passes the headers the decoder's walk passes, and stops at the same Fragment header. -/
 theorem walk_follows (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)

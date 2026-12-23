@@ -328,16 +328,21 @@ private theorem walkFrom_cfg6 (cfg : HostConfig) (q : Whole.State) (p : Bytes)
     (limit nh position field : Nat) (first : Bool) :
     walkFrom (q.cfg6 cfg) p limit nh position field first =
       walkFrom cfg p limit nh position field first := by
-  have options_eq : ∀ group hop fuel position finish,
-      options (q.cfg6 cfg) p group hop fuel position finish =
-        options cfg p group hop fuel position finish := by
+  have optionsRaw_eq : ∀ group hop fuel position finish,
+      optionsRaw (q.cfg6 cfg) p group hop fuel position finish =
+        optionsRaw cfg p group hop fuel position finish := by
     intro group hop fuel
     induction fuel with
     | zero => intros; rfl
     | succ fuel ih =>
       intro position finish
-      simp only [options, ih]
+      simp only [optionsRaw, ih]
       rfl
+  have options_eq : ∀ group hop fuel position finish,
+      options (q.cfg6 cfg) p group hop fuel position finish =
+        options cfg p group hop fuel position finish := by
+    intro group hop fuel position finish
+    simp only [options, optionsRaw_eq]
   have walk_eq : ∀ group fuel nh position field first,
       walk (q.cfg6 cfg) p limit group fuel nh position field first =
         walk cfg p limit group fuel nh position field first := by

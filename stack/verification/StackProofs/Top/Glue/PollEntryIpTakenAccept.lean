@@ -15,15 +15,22 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private theorem options_same {cfg other : HostConfig}
+private theorem optionsRaw_same {cfg other : HostConfig}
     (options : cfg.knownOption6 = other.knownOption6) (p : Bytes) (group hopByHop : Bool) :
-    ∀ fuel pos stop, Host.options cfg p group hopByHop fuel pos stop =
-      Host.options other p group hopByHop fuel pos stop
+    ∀ fuel pos stop, Host.optionsRaw cfg p group hopByHop fuel pos stop =
+      Host.optionsRaw other p group hopByHop fuel pos stop
   | 0, _, _ => rfl
   | fuel + 1, pos, stop => by
-    unfold Host.options
-    have ih := fun a => options_same options p group hopByHop fuel a stop
+    unfold Host.optionsRaw
+    have ih := fun a => optionsRaw_same options p group hopByHop fuel a stop
     simp only [options, ih]
+
+private theorem options_same {cfg other : HostConfig}
+    (options : cfg.knownOption6 = other.knownOption6) (p : Bytes) (group hopByHop : Bool)
+    (fuel pos stop : Nat) :
+    Host.options cfg p group hopByHop fuel pos stop =
+      Host.options other p group hopByHop fuel pos stop := by
+  simp only [Host.options, optionsRaw_same options]
 
 private theorem walk_same {cfg other : HostConfig} (options : cfg.knownOption6 = other.knownOption6)
     (uppers : cfg.upper6 = other.upper6) (p : Bytes) (limit : Nat) (group : Bool) :

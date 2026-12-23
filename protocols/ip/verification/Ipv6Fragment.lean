@@ -203,7 +203,7 @@ theorem ipv6_fragment_key (p : Slice U8) :
   apply WP.spec_mono (Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p)
   intro r hr k a hk ht
   subst hk
-  obtain ⟨hres, h40, hfit, v6, -, hs, hd, -⟩ := hr
+  obtain ⟨hres, h40, hfit, v6, -, hs, hd, -, -⟩ := hr
   apply WP.spec_mono (Ipv6Write.ipv6_fragment_read p a)
   intro o ho fr f hfr hf
   subst hfr

@@ -9,10 +9,12 @@
 //! Jumbo Payload (RFC 2675), and hands every upper-layer protocol to its
 //! caller, which answers for the protocols it has no transport for. It
 //! refuses exactly the packets that break a rule a node must reject for,
-//! with the first such rule; and a first fragment without its whole header
-//! chain, which RFC 7112 section 5 says a node SHOULD discard. The rules a
-//! node may reject for (`PadN` data not zero, an option off its alignment)
-//! it leaves alone.
+//! with the first such rule; a first fragment without its whole header
+//! chain, which RFC 7112 section 5 says a node SHOULD discard; and an
+//! options header past the limits RFC 8504 section 5.3 and RFC 4942
+//! section 2.1.9.5 allow and Linux keeps (more than seven octets of
+//! padding in a row, nonzero `PadN` data, or more than eight options).
+//! Alignment rules a node may reject for it leaves alone.
 
 use crate::ip::Extension;
 use fictionet_codec::parse::Span;
@@ -37,6 +39,15 @@ pub const NO_NEXT: u8 = 59;
 pub const DESTINATION: u8 = 60;
 /// The `PadN` option (RFC 8200 section 4.2).
 const PAD_N: u8 = 1;
+/// The most octets of padding in a row in an options header: "the purpose
+/// of PadN is to align the containing header to multiples of 8. 7 is
+/// therefore the highest valid value" (Linux `net/ipv6/exthdrs.c`
+/// `ip6_parse_tlv`; RFC 8504 section 5.3).
+const PADDING_MOST: usize = 7;
+/// The most options besides padding in an options header (Linux
+/// `include/net/ipv6.h` `IP6_DEFAULT_MAX_DST_OPTS_CNT` and
+/// `IP6_DEFAULT_MAX_HBH_OPTS_CNT`; RFC 8504 section 5.3).
+const OPTIONS_MOST: usize = 8;
 /// The Router Alert option (RFC 2711 section 2).
 const ROUTER_ALERT: u8 = 5;
 /// The Jumbo Payload option (RFC 2675 section 2).
@@ -65,6 +76,11 @@ pub enum Error {
     /// An option this node does not recognize whose two high bits are not
     /// 00, and those two bits (RFC 8200 section 4.2).
     OptionUnrecognized(usize, u8),
+    /// An options header with a run of more than seven octets of padding,
+    /// `PadN` whose data is not zero, or more than eight options besides
+    /// padding: limits RFC 8504 section 5.3 and RFC 4942 section 2.1.9.5
+    /// allow a host, which Linux keeps. At the octet where the limit breaks.
+    OptionLimit(usize),
     /// Next Header 0 other than after the IPv6 header (RFC 8200 section 4).
     HopByHopMisplaced(usize),
     /// A Routing header with Segments Left not zero: this node recognizes
@@ -266,9 +282,15 @@ enum Carrier {
 
 /// The options of an options header, from `at` to `to` of `p`, in a packet
 /// whose Payload Length is `base` (RFC 8200 section 4.2, `rfc/ip`'s
-/// `walkOptions`): Pad1 and `PadN` skipped, Router Alert (in Hop-by-Hop
-/// Options) and Jumbo Payload checked, an option of another type skipped
-/// when its two high bits are 00 and refused otherwise.
+/// `walkOptions` and `optionLimitStop`): Pad1 and `PadN` skipped, Router Alert (in
+/// Hop-by-Hop Options) and Jumbo Payload checked, an option of another type
+/// skipped when its two high bits are 00 and refused otherwise. Refused
+/// too, as Linux `net/ipv6/exthdrs.c` `ip6_parse_tlv` and
+/// `include/net/ipv6.h` (`IP6_DEFAULT_MAX_HBH_OPTS_CNT` /
+/// `IP6_DEFAULT_MAX_DST_OPTS_CNT`) refuse it: a run of more than seven
+/// octets of padding, `PadN` whose data is not zero, or more than eight
+/// options besides padding (RFC 8504 section 5.3, RFC 4942 section
+/// 2.1.9.5).
 fn options<R: Recognizes>(
     p: &[u8],
     at: usize,
@@ -278,9 +300,15 @@ fn options<R: Recognizes>(
 ) -> Result<(), Error> {
     let hop_by_hop = matches!(carrier, Carrier::HopByHop);
     let mut at = at;
+    let mut padding = 0usize;
+    let mut count = 0usize;
     while at < to {
         let kind = p[at];
         if kind == 0 {
+            padding += 1;
+            if padding > PADDING_MOST {
+                return Err(Error::OptionLimit(at));
+            }
             at += 1;
         } else {
             if to - at < 2 {
@@ -290,9 +318,24 @@ fn options<R: Recognizes>(
             if data > to - at - 2 {
                 return Err(Error::OptionOverrun(at + 1));
             }
-            match option::<R>(p, at, data, hop_by_hop, base) {
-                Ok(()) => {}
-                Err(error) => return Err(error),
+            if kind == PAD_N {
+                padding += 2 + data;
+                if padding > PADDING_MOST {
+                    return Err(Error::OptionLimit(at));
+                }
+                if !zeros(p, at + 2, at + 2 + data) {
+                    return Err(Error::OptionLimit(at));
+                }
+            } else {
+                count += 1;
+                if count > OPTIONS_MOST {
+                    return Err(Error::OptionLimit(at));
+                }
+                padding = 0;
+                match option::<R>(p, at, data, hop_by_hop, base) {
+                    Ok(()) => {}
+                    Err(error) => return Err(error),
+                }
             }
             at += 2 + data;
         }
@@ -300,8 +343,8 @@ fn options<R: Recognizes>(
     Ok(())
 }
 
-/// The option of type other than Pad1 at `at` of `p`, its `data` octets of
-/// data within its header: whether the packet goes on past it.
+/// The option of type other than Pad1 and `PadN` at `at` of `p`, its `data`
+/// octets of data within its header: whether the packet goes on past it.
 fn option<R: Recognizes>(
     p: &[u8],
     at: usize,
@@ -310,9 +353,6 @@ fn option<R: Recognizes>(
     base: usize,
 ) -> Result<(), Error> {
     let kind = p[at];
-    if kind == PAD_N {
-        return Ok(());
-    }
     if (kind == ROUTER_ALERT) & hop_by_hop {
         if data != 2 {
             return Err(Error::OptionOverrun(at + 1));

@@ -83,7 +83,10 @@ ff02::1. -/
         (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) IpAcceptanceFacts.frag6aS.val) := by
       rw [IpAcceptanceFacts.frag6aS_wire]; exact IpAcceptanceFacts.frag6a_valid_C
     obtain ⟨r, hr, hok⟩ := Ipv4Decode.ok_of_spec (Ipv6Valid.ipv6_datagram_decode IpAcceptanceFacts.frag6aS)
-    obtain ⟨k, rfl⟩ := hok.2 hv
+    have hlim : ipv6OptionLimitAt Ipv6Walk.C 8
+        (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) IpAcceptanceFacts.frag6aS.val) = none := by
+      rw [IpAcceptanceFacts.frag6aS_wire]; decide +kernel
+    obtain ⟨k, rfl⟩ := hok.2 hv hlim
     obtain ⟨r', hr', hm⟩ := Ipv4Decode.ok_of_spec (Ipv6Walk.ipv6_packet_decode IpAcceptanceFacts.frag6aS)
     rw [hr] at hr'
     simp only [Result.ok.injEq] at hr'

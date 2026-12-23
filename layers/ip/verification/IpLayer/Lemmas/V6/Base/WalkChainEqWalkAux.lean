@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
 import IpLayer.Effect.Constants
+import IpLayer.Lemmas.V6.Base.WalkChainOptionLimits
 
 /-! # IPv6 receive, rejection, ICMPv6, and refusal of the IP layer against `rfc/ip`
 
@@ -14,133 +15,6 @@ namespace IpLayerV6
 open scoped Classical
 
 /-! ## Bridge between `walkChain` (`Ipv6Walk.C`) and `walkFrom` (`hostOf`) -/
-
-theorem walkOptions_ok_iff_options_ok (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (p : Bytes) (mc isHbh : Bool) (hdrPos basePl : Nat) (hbase : basePl = v6PayloadLength p) :
-    ∀ (n pos finish : Nat),
-      finish ≤ p.length → pos ≤ finish → finish - pos ≤ n →
-      ((walkOptions Ipv6Walk.C isHbh hdrPos basePl pos (Ipv6Walk.seg p pos finish)).stop = none ↔
-        options (hostOf c e4 e6 g4 g6) p mc isHbh n pos finish = .ok) := by
-  intro n
-  induction n with
-  | zero =>
-    intro pos finish hfin hle hn
-    have heq : pos = finish := by omega
-    subst heq
-    rw [Ipv6Walk.seg_nil p pos pos (le_refl _), walkOptions.eq_def]
-    simp [options]
-  | succ n ih =>
-    intro pos finish hfin hle hn
-    by_cases hdone : finish ≤ pos
-    · rw [Ipv6Walk.seg_nil p pos finish hdone, walkOptions.eq_def]
-      simp [options, hdone]
-    · have hlt : pos < finish := by omega
-      rw [Ipv6Walk.seg_cons p pos finish hfin hlt, walkOptions.eq_def, options]
-      simp only [hdone, ↓reduceIte]
-      have hbpos : (p[pos]'(by omega)).toNat = byteAt p pos := Ipv6Walk.byteAt_get p pos (by omega)
-      rw [hbpos]
-      by_cases h0 : byteAt p pos = 0
-      · simp only [h0, ↓reduceIte]
-        exact ih (pos + 1) finish hfin (by omega) (by omega)
-      · simp only [h0, ↓reduceIte]
-        have hseglen : (Ipv6Walk.seg p (pos + 1) finish).length = finish - (pos + 1) :=
-          Ipv6Walk.seg_length p (pos + 1) finish hfin
-        cases hrest : Ipv6Walk.seg p (pos + 1) finish with
-        | nil =>
-          have hfin_eq : pos + 1 = finish := by rw [hrest] at hseglen; simp at hseglen; omega
-          have hover : finish < pos + 2 + byteAt p (pos + 1) := by omega
-          simp [hover]
-        | cons len data =>
-          have hpos1 : pos + 1 < finish := by
-            have : (Ipv6Walk.seg p (pos + 1) finish).length ≥ 1 := by rw [hrest]; simp
-            omega
-          have hlen_eq : len.toNat = byteAt p (pos + 1) := by
-            have hb1 := Ipv6Walk.byteAt_seg p (pos + 1) finish 0
-            rw [hrest] at hb1
-            simpa [byteAt, hpos1] using hb1
-          have hdata_len : data.length = finish - (pos + 2) := by
-            rw [hrest] at hseglen; simp at hseglen; omega
-          by_cases hover : finish < pos + 2 + byteAt p (pos + 1)
-          · have hgt_d : len.toNat > data.length := by omega
-            simp [hover, hgt_d]
-          · have hge2 : pos + 2 + byteAt p (pos + 1) ≤ finish := by omega
-            have hge_d : ¬ len.toNat > data.length := by omega
-            have hdrop_d : data.drop len.toNat = Ipv6Walk.seg p (pos + 2 + byteAt p (pos + 1)) finish := by
-              have h1 := Ipv6Walk.seg_drop p (pos + 1) finish (len.toNat + 1)
-              rw [hrest, List.drop_succ_cons] at h1
-              rw [h1, hlen_eq]; congr 1; omega
-            simp only [hover, hge_d, ↓reduceIte]
-            by_cases h1 : byteAt p pos = 1
-            · have hne5 : ¬ (byteAt p pos = 5 ∧ isHbh = true) := fun h => by omega
-              have hne194 : byteAt p pos ≠ 194 := by omega
-              rw [v6_if_t h1, v6_if_f hne5, v6_if_f hne194, v6_if_t (Or.inl h1)]
-              dsimp only; rw [hdrop_d, hlen_eq]
-              exact ih (pos + 2 + byteAt p (pos + 1)) finish hfin (by omega) (by omega)
-            · by_cases h5 : byteAt p pos = 5 ∧ isHbh = true
-              · have hne194 : byteAt p pos ≠ 194 := fun h => by omega
-                rw [v6_if_f h1, v6_if_t h5, v6_if_t h5]
-                by_cases hl2 : len.toNat ≠ 2
-                · have hl2' : byteAt p (pos + 1) ≠ 2 := by omega
-                  rw [v6_if_t hl2, v6_if_t hl2']; simp
-                · have hl2' : ¬ byteAt p (pos + 1) ≠ 2 := by omega
-                  rw [v6_if_f hl2, v6_if_f hl2']
-                  dsimp only; rw [hdrop_d, hlen_eq]
-                  exact ih (pos + 2 + byteAt p (pos + 1)) finish hfin (by omega) (by omega)
-              · by_cases h194 : byteAt p pos = 194
-                · rw [v6_if_f h1, v6_if_f h5, v6_if_t h194, v6_if_f h5, v6_if_t h194]
-                  by_cases hhbh : isHbh = true
-                  · have hnh : ¬ (¬ isHbh = true) := not_not.mpr hhbh
-                    rw [v6_if_f hnh, v6_if_f hnh]
-                    by_cases hl4 : len.toNat ≠ 4
-                    · have hl4' : byteAt p (pos + 1) ≠ 4 := by omega
-                      rw [v6_if_t hl4, v6_if_t hl4']; simp
-                    · have hl4' : ¬ byteAt p (pos + 1) ≠ 4 := by omega
-                      rw [v6_if_f hl4, v6_if_f hl4', hbase]
-                      by_cases hpl0 : v6PayloadLength p ≠ 0
-                      · rw [v6_if_t hpl0, v6_if_t hpl0]; simp
-                      · rw [v6_if_f hpl0, v6_if_f hpl0]
-                        have hbe32 : be32 (data.take len.toNat) 0 = be32 p (pos + 2) := by
-                          have hseg_d : data = Ipv6Walk.seg p (pos + 2) finish := by
-                            have h1 := Ipv6Walk.seg_drop p (pos + 1) finish 1
-                            rw [hrest, List.drop_succ_cons, List.drop_zero] at h1
-                            rw [h1]
-                          have htk : data.take len.toNat = Ipv6Walk.seg p (pos + 2) (pos + 2 + len.toNat) := by
-                            rw [hseg_d, Ipv6Walk.seg_take p (pos + 2) finish len.toNat (by omega)]
-                          rw [htk]
-                          simp only [Ipv6Walk.be32_eq, Ipv6Walk.byteAt_seg p (pos + 2) (pos + 2 + len.toNat) _]
-                          have h0' : pos + 2 + 0 < pos + 2 + len.toNat := by omega
-                          have h1' : pos + 2 + 1 < pos + 2 + len.toNat := by omega
-                          have h2' : pos + 2 + 2 < pos + 2 + len.toNat := by omega
-                          have h3' : pos + 2 + 3 < pos + 2 + len.toNat := by omega
-                          simp only [h0', h1', h2', h3', ↓reduceIte, Nat.add_zero]
-                        rw [hbe32]
-                        by_cases hj : be32 p (pos + 2) ≤ 65535
-                        · rw [v6_if_t hj, v6_if_t hj]; simp
-                        · rw [v6_if_f hj, v6_if_f hj]
-                          dsimp only; rw [hdrop_d, hlen_eq, ← hbase]
-                          exact ih (pos + 2 + byteAt p (pos + 1)) finish hfin (by omega) (by omega)
-                  · conv_lhs => rw [v6_if_t hhbh]
-                    conv_rhs => rw [v6_if_t hhbh]
-                    cases mc <;> simp
-                · rw [v6_if_f h1, v6_if_f h5, v6_if_f h194, v6_if_f h5, v6_if_f h194]
-                  have hkn_f : (hostOf c e4 e6 g4 g6).knownOption6 (byteAt p pos) = false := rfl
-                  have hkn_c : Ipv6Walk.C.recognizesOption (byteAt p pos) = false := rfl
-                  have hn1k : ¬ (byteAt p pos = 1 ∨ (hostOf c e4 e6 g4 g6).knownOption6 (byteAt p pos) = true) := by simp [h1, hkn_f]
-                  rw [v6_if_f hn1k]
-                  unfold optionAction
-                  by_cases ha0 : byteAt p pos / 64 = 0
-                  · have hc0 : Ipv6Walk.C.recognizesOption (byteAt p pos) = true ∨ byteAt p pos / 64 = 0 := Or.inr ha0
-                    rw [v6_if_t hc0, v6_if_t ha0]
-                    dsimp only; rw [hdrop_d, hlen_eq]
-                    exact ih (pos + 2 + byteAt p (pos + 1)) finish hfin (by omega) (by omega)
-                  · have hnc0 : ¬ (Ipv6Walk.C.recognizesOption (byteAt p pos) = true ∨ byteAt p pos / 64 = 0) := by simp [hkn_c, ha0]
-                    rw [v6_if_f hnc0, v6_if_f ha0]
-                    by_cases ha1 : byteAt p pos / 64 = 1
-                    · rw [v6_if_t ha1]; simp
-                    · rw [v6_if_f ha1]
-                      by_cases ha2 : byteAt p pos / 64 = 2
-                      · rw [v6_if_t ha2]; simp
-                      · rw [v6_if_f ha2]; cases mc <;> simp
 
 /-- The IPv6 walk `cw` of a packet and the RFC walk `wk` of it agree on every
 outcome: the same upper layer, IPsec as an upper layer, no next header, a
@@ -158,14 +32,16 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
     ∀ (fuel nh nhPos pos : Nat) (first : Bool),
       40 ≤ pos → pos ≤ limit6 p → limit6 p - pos < fuel →
       (first = true → nh = v6NextHeader p ∧ pos = 40) →
+      walkChainOptionLimit Ipv6Walk.C 8 (payloadLength6 p) nh nhPos first pos
+        (Ipv6Walk.seg p pos (limit6 p)) (v6PayloadLength p) = none →
       WalkAgrees
         (walkChain Ipv6Walk.C (payloadLength6 p) nh nhPos first pos (Ipv6Walk.seg p pos (limit6 p)) (v6PayloadLength p))
         (walk (hostOf c e4 e6 g4 g6) p (limit6 p) (multicast6 (destination6 p)) fuel nh pos nhPos first) := by
   intro fuel
   induction fuel with
-  | zero => intro nh nhPos pos first _ _ h; omega
+  | zero => intro nh nhPos pos first _ _ h _ _; omega
   | succ f ih =>
-    intro nh nhPos pos first hpos40 hposle hfuel hfirst
+    intro nh nhPos pos first hpos40 hposle hfuel hfirst hlim
     have hseglen : (Ipv6Walk.seg p pos (limit6 p)).length = limit6 p - pos :=
       Ipv6Walk.seg_length p pos (limit6 p) hfit
     have hseg_b : ∀ k, pos + k < limit6 p → byteAt (Ipv6Walk.seg p pos (limit6 p)) k = byteAt p (pos + k) :=
@@ -238,8 +114,15 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                   rw [v6_if_t hatom, v6_if_t hatom_w]
                   have hdrop8 : (Ipv6Walk.seg p pos (limit6 p)).drop 8 = Ipv6Walk.seg p (pos + 8) (limit6 p) :=
                     Ipv6Walk.seg_drop p pos (limit6 p) 8
+                  have hlim' : walkChainOptionLimit Ipv6Walk.C 8 (payloadLength6 p) (byteAt p pos) pos false (pos + 8)
+                      (Ipv6Walk.seg p (pos + 8) (limit6 p)) (v6PayloadLength p) = none := by
+                    rw [walkChainOptionLimit.eq_def, v6_if_f hne59, v6_if_f hnc0f, v6_if_f hne_ext, v6_if_t hc44,
+                      v6_if_f hpl, v6_dif_f hlt8] at hlim
+                    dsimp only at hlim
+                    rw [hbe2, hb0, v6_if_f hnc00, v6_if_t hatom, hdrop8] at hlim
+                    exact hlim
                   rw [hdrop8]
-                  exact { (ih (byteAt p pos) pos (pos + 8) false (by omega) (by omega) (by omega) (fun h => by cases h)) with }
+                  exact { (ih (byteAt p pos) pos (pos + 8) false (by omega) (by omega) (by omega) (fun h => by cases h) hlim') with }
                 · have hnot_atom_w : ¬ (be16 p (pos + 2) / 8 = 0 ∧ be16 p (pos + 2) % 2 = 0) := by
                     intro ⟨a, b⟩; exact hatom ⟨a, by omega⟩
                   rw [v6_if_f hatom, v6_if_f hnot_atom_w]
@@ -311,9 +194,17 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                   rw [hsegL]
                   by_cases hsl0 : byteAt p (pos + 3) = 0
                   · have hne0 : ¬ byteAt p (pos + 3) ≠ 0 := not_not.mpr hsl0
+                    have hlim' : walkChainOptionLimit Ipv6Walk.C 8 (payloadLength6 p) (byteAt p pos) pos false
+                        (pos + (8 + 8 * byteAt p (pos + 1))) (Ipv6Walk.seg p (pos + (8 + 8 * byteAt p (pos + 1))) (limit6 p))
+                        (v6PayloadLength p) = none := by
+                      rw [walkChainOptionLimit.eq_def, v6_if_f hne59, v6_if_f hnc0f, v6_if_t hcext, v6_if_f hl2,
+                        v6_dif_t hfit8] at hlim
+                      dsimp only at hlim
+                      rw [hb1, hb0, hdrop_eq, v6_if_t h43r, hsegL, v6_if_f hne0] at hlim
+                      exact hlim
                     rw [v6_if_f hne0, v6_if_t hsl0]
                     exact { (ih (byteAt p pos) pos (pos + (8 + 8 * byteAt p (pos + 1))) false
-                      (by omega) (by omega) (by omega) (fun h => (by cases h))) with }
+                      (by omega) (by omega) (by omega) (fun h => (by cases h)) hlim') with }
                   · rw [v6_if_t hsl0, v6_if_f hsl0]
                     refine
                       { upper := fun _ _ h => (by cases h)
@@ -338,14 +229,31 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                   cases hws : (walkOptions Ipv6Walk.C (nh == 0) pos (v6PayloadLength p) (pos + 2)
                       (Ipv6Walk.seg p (pos + 2) (pos + (8 + 8 * byteAt p (pos + 1))))).stop with
                   | none =>
-                    have hok := hopt_iff.mp hws
+                    have hlim_step : optionLimitStop 8 (pos + 2) 0 0
+                          (Ipv6Walk.seg p (pos + 2) (pos + (8 + 8 * byteAt p (pos + 1)))) = none ∧
+                        walkChainOptionLimit Ipv6Walk.C 8 (payloadLength6 p) (byteAt p pos) pos false
+                          (pos + (8 + 8 * byteAt p (pos + 1))) (Ipv6Walk.seg p (pos + (8 + 8 * byteAt p (pos + 1))) (limit6 p))
+                          (v6PayloadLength p) = none := by
+                      rw [walkChainOptionLimit.eq_def, v6_if_f hne59, v6_if_f hnc0f, v6_if_t hcext, v6_if_f hl2,
+                        v6_dif_t hfit8] at hlim
+                      dsimp only at hlim
+                      rw [hb1, hb0, hdrop_eq, v6_if_f hne43, hcontent, hbeqh] at hlim
+                      cases hopt_lim : optionLimitStop 8 (pos + 2) 0 0
+                          (Ipv6Walk.seg p (pos + 2) (pos + (8 + 8 * byteAt p (pos + 1)))) with
+                      | none =>
+                        rw [hopt_lim, hws] at hlim
+                        exact ⟨rfl, hlim⟩
+                      | some at' =>
+                        rw [hopt_lim, hws] at hlim
+                        simp [optionErrorBefore] at hlim
+                    have hok := hopt_iff.mp ⟨hws, hlim_step.1⟩
                     rw [hok]; dsimp only
                     exact { (ih (byteAt p pos) pos (pos + (8 + 8 * byteAt p (pos + 1))) false
-                      (by omega) (by omega) (by omega) (fun h => (by cases h))) with }
+                      (by omega) (by omega) (by omega) (fun h => (by cases h)) hlim_step.2) with }
                   | some err =>
                     have hnok : options (hostOf c e4 e6 g4 g6) p (multicast6 (destination6 p)) (nh == 0)
                         (8 + 8 * byteAt p (pos + 1) - 2) (pos + 2) (pos + (8 + 8 * byteAt p (pos + 1))) ≠ .ok :=
-                      fun h => by rw [hopt_iff.mpr h] at hws; cases hws
+                      fun h => by rw [(hopt_iff.mpr h).1] at hws; cases hws
                     cases hw_opt : options (hostOf c e4 e6 g4 g6) p (multicast6 (destination6 p)) (nh == 0)
                         (8 + 8 * byteAt p (pos + 1) - 2) (pos + 2) (pos + (8 + 8 * byteAt p (pos + 1))) with
                     | ok => exact absurd hw_opt hnok
@@ -442,9 +350,11 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                     error := fun _ h => (by cases h) }
                 injection h with h1; injection h1 with h2 h3; subst h2; subst h3; rfl
 
-theorem walkChain_to_walkFrom (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem walkChain_to_walkFrom_of_limit (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (p : Bytes) (hfit : limit6 p ≤ p.length)
-    (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none)) :
+    (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none))
+    (hlim : walkChainOptionLimit Ipv6Walk.C 8 (payloadLength6 p) (byteAt p 6) 6 true 40
+      (Ipv6Walk.seg p 40 (limit6 p)) (v6PayloadLength p) = none) :
     let cw := ipv6Walk Ipv6Walk.C p
     let wk := walkFrom (hostOf c e4 e6 g4 g6) p (limit6 p) (byteAt p 6) 40 6 true
     WalkAgrees cw wk := by
@@ -459,9 +369,20 @@ theorem walkChain_to_walkFrom (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
     rfl
   unfold walkFrom
   have hmain := walkChain_eq_walk_aux c e4 e6 g4 g6 p hfit hno_mj (limit6 p + 1) (byteAt p 6) 6 40 true
-    (le_refl _) (by unfold limit6; omega) (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩)
+    (le_refl _) (by unfold limit6; omega) (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩) hlim
   rw [heq_cw]
   exact hmain
+
+theorem walkChain_to_walkFrom (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (p : Bytes) (hfit : limit6 p ≤ p.length)
+    (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none))
+    (h40 : 40 ≤ p.length) (hv6 : v6Version p = 6)
+    (hlim : ipv6OptionLimitAt Ipv6Walk.C 8 p = none) :
+    let cw := ipv6Walk Ipv6Walk.C p
+    let wk := walkFrom (hostOf c e4 e6 g4 g6) p (limit6 p) (byteAt p 6) 40 6 true
+    WalkAgrees cw wk :=
+  walkChain_to_walkFrom_of_limit c e4 e6 g4 g6 p hfit hno_mj
+    (walkChainOptionLimit_none_of_ipv6OptionLimitAt_none p h40 hv6 hfit hno_mj hlim)
 
 theorem chainUpperAt_bounds :
     ∀ (l : Bytes) (nh pos pr at_ : Nat),

@@ -28,11 +28,15 @@ theorem loop_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.lengt
     (hend : bd.end.val = 40 + bd.payload.val) :
     ∀ n (going : ipv6.Step) (nh nhPos : Nat) (first : Bool) (pos : Nat) (nx : U8) (a f : Usize) (fst : Bool),
       bd.end.val - pos ≤ n → 40 ≤ pos → pos ≤ bd.end.val →
-      StepRel cfg p bd (WC cfg p bd nh nhPos first pos) pos going →
+      StepRel cfg p bd (WC cfg p bd nh nhPos first pos) (WL cfg p bd nh nhPos first pos) pos going →
       ipv6.walk_loop inst going p bd nx a f fst ⦃ r => match r.2 with
         | .Next _ _ _ => False
-        | .End t => (WC cfg p bd nh nhPos first pos).result = .ok (tailSpec t)
-        | .Refused e => Refuses (WC cfg p bd nh nhPos first pos) (spec6 e) ⦄ := by
+        | .End t => (WC cfg p bd nh nhPos first pos).result = .ok (tailSpec t) ∧
+            WL cfg p bd nh nhPos first pos = none
+        | .Refused (.OptionLimit q) => WL cfg p bd nh nhPos first pos = some q.val
+        | .Refused e =>
+            (match spec6 e with | some err => Refuses (WC cfg p bd nh nhPos first pos) err | none => False) ∧
+            WL cfg p bd nh nhPos first pos = none ⦄ := by
   intro n
   induction n with
   | zero =>
@@ -43,13 +47,13 @@ theorem loop_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.lengt
     | End t =>
       rw [ipv6.walk_loop]; simpa [StepRel] using hrel
     | Refused e =>
-      rw [ipv6.walk_loop]; simpa [StepRel] using hrel
+      rw [ipv6.walk_loop]; cases e <;> simpa [StepRel, spec6] using hrel
   | succ n ih =>
     intro going nh nhPos first pos nx a f fst hn h40 hle hrel
     cases going with
     | Next n' a' f' =>
       simp only [StepRel] at hrel
-      obtain ⟨hlt, hle', hres, hsoft⟩ := hrel
+      obtain ⟨hlt, hle', hres, hsoft, hwl⟩ := hrel
       rw [ipv6.walk_loop]
       apply WP.spec_bind (step_spec hrep hup p bd n' a' f' false hE (by omega) hle' hend)
       intro g hg
@@ -58,26 +62,39 @@ theorem loop_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.lengt
       intro r hr
       split
       · rename_i heq; rw [heq] at hr; exact hr
-      · rename_i t heq; rw [heq] at hr; simp only at hr; rw [← hres, hr]
-      · rename_i e heq; rw [heq] at hr; simp only at hr
-        obtain ⟨hr, hn⟩ := hr
-        refine ⟨?_, hn⟩
-        rcases hr with h | ⟨es, h1, h2⟩
-        · exact Or.inl (hsoft _ h)
-        · exact Or.inr ⟨es, by rw [← hres, h1], h2⟩
+      · rename_i t heq; rw [heq] at hr; simp only at hr; rw [← hres, ← hwl]; exact hr
+      · rename_i q heq; rw [heq] at hr; simp only at hr; rw [← hwl]; exact hr
+      · rename_i e hne heq
+        rw [heq] at hr; simp only at hr
+        cases e with
+        | OptionLimit _ => exact absurd rfl (hne _)
+        | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
+        | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
+        | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
+        | IpsecMalformed _ | JumboMalformed _ =>
+          simp only [spec6] at hr ⊢
+          obtain ⟨⟨hr1, hn⟩, hlim⟩ := hr
+          refine ⟨⟨?_, hn⟩, by rw [← hwl, hlim]⟩
+          rcases hr1 with h | ⟨es, h1, h2'⟩
+          · exact Or.inl (hsoft _ h)
+          · exact Or.inr ⟨es, by rw [← hres, h1], h2'⟩
     | End t =>
       rw [ipv6.walk_loop]; simpa [StepRel] using hrel
     | Refused e =>
-      rw [ipv6.walk_loop]; simpa [StepRel] using hrel
+      rw [ipv6.walk_loop]; cases e <;> simpa [StepRel, spec6] using hrel
 
 include hrep hup in
-/-- The walk over the headers after the fixed header is `walkChain` from the
-IPv6 header's Next Header. -/
+/-- The walk over the headers after the fixed header is `walkChain` and
+`walkChainOptionLimit` from the IPv6 header's Next Header. -/
 theorem walk_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
     ipv6.walk inst p bd ⦃ r => match r with
-      | .Ok (t, _) => (WC cfg p bd (byteAt (wire p.val) 6) 6 true 40).result = .ok (tailSpec t)
-      | .Err e => Refuses (WC cfg p bd (byteAt (wire p.val) 6) 6 true 40) (spec6 e) ⦄ := by
+      | .Ok (t, _) => (WC cfg p bd (byteAt (wire p.val) 6) 6 true 40).result = .ok (tailSpec t) ∧
+          WL cfg p bd (byteAt (wire p.val) 6) 6 true 40 = none
+      | .Err (.OptionLimit q) => WL cfg p bd (byteAt (wire p.val) 6) 6 true 40 = some q.val
+      | .Err e =>
+          (match spec6 e with | some err => Refuses (WC cfg p bd (byteAt (wire p.val) 6) 6 true 40) err | none => False) ∧
+          WL cfg p bd (byteAt (wire p.val) 6) 6 true 40 = none ⦄ := by
   unfold ipv6.walk
   step with idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega) as ⟨nx, hnx⟩
   rw [ProtoIp.ipv6_HEADER_eq]
@@ -93,7 +110,7 @@ theorem walk_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.lengt
   cases g1 with
   | Next _ _ _ => exact hr.elim
   | End t => simpa using hr
-  | Refused e => simpa using hr
+  | Refused e => cases e <;> simpa [spec6] using hr
 
 end Ipv6WalkInternal
 

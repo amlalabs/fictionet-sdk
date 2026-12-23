@@ -41,6 +41,7 @@ def v6.problem_of
       else
         let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
         _root_.Counted.C.pure (some { code := 2#u8, pointer := i1, group := (action = 2#u8) })
+  | fictionet_proto_ip.ipv6.Error.OptionLimit _ => _root_.Counted.C.pure none
   | fictionet_proto_ip.ipv6.Error.HopByHopMisplaced «at» =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
     if «at» > i

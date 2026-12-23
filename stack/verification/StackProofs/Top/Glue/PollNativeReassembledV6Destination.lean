@@ -70,7 +70,7 @@ theorem native_ipv6_reassembly_readback_destination
   subst whole
   obtain ⟨result, ran, readDestination⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode joined)
   cases Library.ok_inj (ran.symm.trans decode)
-  obtain ⟨_, _, _, _, _, readDestination⟩ := readDestination
+  obtain ⟨_, _, _, _, _, readDestination, _⟩ := readDestination
   have long : 40 ≤ (wire joined.val).length := by
     rw [wire_length]
     change 40 ≤ joined.length

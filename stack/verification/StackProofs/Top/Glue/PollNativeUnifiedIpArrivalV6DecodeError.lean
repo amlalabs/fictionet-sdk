@@ -66,8 +66,8 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
   have admit1 : s1.host.now.val ≤ callTime (callNow now) := by rw [callClock]; exact prelude.admitted
   obtain ⟨s', run, outcome⟩ := native_v6_arrive_wrong_whole prelude.inv (callNow now) admit1 p mc refusal decode
   have actual := prelude.arrive p mc run
-  rcases outcome with ⟨same, step⟩ | ⟨same, addressed, left⟩ |
-    ⟨drops, q2, owe, sg6, q2Eq, dropsRun, selected, reject, inv', ended, redirect⟩
+  rcases outcome with ⟨same, step⟩ | ⟨same, addressed, ⟨err, _, decoded⟩, left⟩ |
+    ⟨drops, q2, owe, sg6, err, _, q2Eq, dropsRun, selected, reject, inv', ended, redirect⟩
   · rw [same] at actual
     let receive : Whole.Ev := .recv6 (wire p.val) mc .none
     let ev := arrivalEv6 receive s1.host.now named none
@@ -113,12 +113,6 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
       (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
   · rw [same] at actual
     have leftOriginal := prelude.leftOwed left
-    obtain ⟨parsed, parsedRun, info⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
-    rw [decode, ok.injEq] at parsedRun
-    subst parsedRun
-    have rawError : Ipv6HasError Ipv6Walk.C (wire p.val) (Ipv6Walk.spec6 refusal) := by
-      cases refusal <;> exact info
-    have decoded := (ipv6HasError_hostOf c e4 e6 st.groups4 st.groups6 _ _).mpr rawError
     obtain ⟨so, actual, related, atTime, onTime⟩ :=
       atSt.arrive_routed_shadow_onTime (xs := [.offered b]) now packet actual prelude.run preSix
         prelude.inv prelude.redirect prelude.routes prelude.reasm
@@ -134,7 +128,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
       simpa [b, packet, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
         (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨
             (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 st.groups4 st.groups6)) (wire p.val) e) from
-          Or.inr ⟨_, decoded⟩)
+          Or.inr ⟨err, decoded⟩)
     exact ⟨.Done, so, actual, trivial, Or.inr ⟨rfl, atSt.waiting_of_leftOwed now admitted leftOriginal,
       pre, control, ⟨c, e4, e6, r4, r6, _, related⟩, atTime, onTime⟩⟩
   · rw [callClock] at dropsRun selected reject inv' ended
@@ -142,7 +136,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
     let st2 := { st with q := q2 }
     let st3 := { st with q := q3 }
     let dropEvents : List IpNativeRoutedEv := (drops.map (Whole.Ev.outTooBig t)).map (fun e => .evolved (.normal e))
-    let rejectEvent : Whole.Ev := .reject6 t (wire p.val) mc (Ipv6Walk.spec6 refusal) owe
+    let rejectEvent : Whole.Ev := .reject6 t (wire p.val) mc err owe
     let ev := arrivalEv6 rejectEvent (callNow now) named sg6
     have reads := arrivalEv6_reads (c₀ := c₀) rejectEvent (callNow now) named sg6
     have readTime : r.time ev = some t := reads.2.2.2.2

@@ -439,15 +439,21 @@ theorem answer6_toUpperLayer_of_with_mtu
     rw [hpc, hna]; exact hact
   · cases x <;> simp [ipChoices, RfcFormIpReading.ipHostChoices]
 
-private theorem options_congr {cfg1 cfg2 : HostConfig}
+private theorem optionsRaw_congr {cfg1 cfg2 : HostConfig}
     (hko : cfg1.knownOption6 = cfg2.knownOption6)
     (p : Bytes) (mc hbh : Bool) :
-    ∀ fuel pos fin, options cfg1 p mc hbh fuel pos fin = options cfg2 p mc hbh fuel pos fin
+    ∀ fuel pos fin, optionsRaw cfg1 p mc hbh fuel pos fin = optionsRaw cfg2 p mc hbh fuel pos fin
   | 0, _, _ => rfl
   | fuel + 1, pos, fin => by
-    unfold options
-    have ih := fun a => options_congr hko p mc hbh fuel a fin
+    unfold optionsRaw
+    have ih := fun a => optionsRaw_congr hko p mc hbh fuel a fin
     simp only [hko, ih]
+
+private theorem options_congr {cfg1 cfg2 : HostConfig}
+    (hko : cfg1.knownOption6 = cfg2.knownOption6)
+    (p : Bytes) (mc hbh : Bool) (fuel pos fin : Nat) :
+    options cfg1 p mc hbh fuel pos fin = options cfg2 p mc hbh fuel pos fin := by
+  simp only [options, optionsRaw_congr hko]
 
 private theorem walk_congr {cfg1 cfg2 : HostConfig}
     (hko : cfg1.knownOption6 = cfg2.knownOption6)

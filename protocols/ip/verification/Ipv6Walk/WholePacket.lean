@@ -114,7 +114,19 @@ Payload option: the error of its options, or the missing option. -/
 theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
     (hpl0 : v6PayloadLength (wire p.val) = 0) (hnh : v6NextHeader (wire p.val) = 0)
     (hv : v6ValidJumboField (wire p.val) = none) :
-    ipv6.missing_jumbo inst p ⦃ e => Refuses (ipv6Walk cfg (wire p.val)) (spec6 e) ⦄ := by
+    ipv6.missing_jumbo inst p ⦃ e =>
+      match e with
+      | .OptionLimit q =>
+        48 + 8 * byteAt (wire p.val) 41 ≤ (wire p.val).length ∧
+        let area := slice (wire p.val) 42 (6 + 8 * byteAt (wire p.val) 41)
+        optionLimitStop 8 42 0 0 area = some q.val ∧
+        optionErrorBefore q.val (walkOptions cfg true 40 0 42 area).stop = false
+      | _ => (match spec6 e with | some err => Refuses (ipv6Walk cfg (wire p.val)) err | none => False) ∧
+        (48 + 8 * byteAt (wire p.val) 41 ≤ (wire p.val).length →
+          let area := slice (wire p.val) 42 (6 + 8 * byteAt (wire p.val) 41)
+          match optionLimitStop 8 42 0 0 area with
+          | none => True
+          | some rej => optionErrorBefore rej (walkOptions cfg true 40 0 42 area).stop = true) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   generalize hcw : ipv6Walk cfg (wire p.val) = cw
   unfold ipv6Walk at hcw
@@ -128,7 +140,8 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
       have : p.length < 42 := by scalar_tac
       omega
     simp only [hlt, ↓reduceIte] at hcw
-    rw [WP.spec_ok, ← hcw]; exact refuses_one _ _ (by simp [spec6]) (by simp [spec6])
+    simp only [WP.spec_ok, spec6]; rw [← hcw]
+    exact ⟨refuses_one _ _ (by simp) (by simp), fun h => by omega⟩
   rename_i hs
   have hge42 : ¬ (wire p.val).length < 42 := by
     have : 42 ≤ p.length := by scalar_tac
@@ -148,13 +161,16 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
       have : p.length < e.val := by scalar_tac
       omega
     simp only [hlt2, ↓reduceIte] at hcw
-    rw [WP.spec_ok, ← hcw]; exact refuses_one _ _ (by simp [spec6]) (by simp [spec6, hi3])
+    simp only [WP.spec_ok, spec6]; rw [← hcw]
+    exact ⟨refuses_one _ _ (by simp) (by simp [hi3]), fun h => by omega⟩
   rename_i hs2
   have hfit : ¬ (wire p.val).length < 48 + 8 * byteAt (wire p.val) 41 := by
     have : e.val ≤ p.length := by scalar_tac
     omega
   simp only [hfit, ↓reduceIte] at hcw
-  rw [slice_seg, show 42 + (6 + 8 * byteAt (wire p.val) 41) = e.val by omega] at hcw
+  have hseg : seg (wire p.val) 42 e.val = slice (wire p.val) 42 (6 + 8 * byteAt (wire p.val) 41) := by
+    rw [slice_seg, show 42 + (6 + 8 * byteAt (wire p.val) 41) = e.val by omega]
+  rw [← hseg] at hcw
   have h := options_spec hrep p i1 e 0#usize .HopByHop true (by simp) 40 (by scalar_tac) (by scalar_tac)
   apply WP.spec_bind h
   intro r hr
@@ -165,13 +181,30 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
   cases r with
   | Ok u =>
     simp only [OptRel] at hr
-    simp only [hr] at hcw
-    simp only [WP.spec_ok]; rw [← hcw]; exact refuses_one _ _ (by simp [spec6]) (by simp [spec6])
+    obtain ⟨hstop, hlim⟩ := hr
+    simp only [hstop] at hcw
+    simp only [WP.spec_ok, spec6]; rw [← hcw, ← hseg, hlim]
+    exact ⟨refuses_one _ _ (by simp) (by simp), fun _ => trivial⟩
   | Err x =>
-    simp only [OptRel] at hr
-    simp only [hr] at hcw hn
-    simp only [WP.spec_ok]; rw [← hcw]
-    exact refuses_one _ _ ⟨fun h => hn.1 (by rw [h]), fun h => hn.2 (by rw [h])⟩ rfl
+    cases x with
+    | OptionLimit q =>
+      simp only [OptRel] at hr
+      obtain ⟨hlim, hbef⟩ := hr
+      simp only [WP.spec_ok]
+      rw [← hseg]
+      exact ⟨by omega, hlim, hbef⟩
+    | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
+    | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
+    | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
+    | IpsecMalformed _ | JumboMalformed _ =>
+      simp only [OptRel, spec6] at hr
+      obtain ⟨hstop, hlim⟩ := hr
+      simp only [hstop] at hcw hn
+      simp only [WP.spec_ok, spec6]; rw [← hcw, ← hseg]
+      refine ⟨refuses_one _ _ ⟨fun h => hn.1 (by rw [h]), fun h => hn.2 (by rw [h])⟩ rfl, fun _ => ?_⟩
+      cases hls : optionLimitStop 8 42 0 0 (seg (wire p.val) 42 e.val) with
+      | none => simp
+      | some rej => simpa [hls, hstop] using hlim
 
 end Ipv6WalkInternal
 

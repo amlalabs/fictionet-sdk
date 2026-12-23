@@ -51,14 +51,25 @@ theorem ipv6_datagram_decode (p : Slice U8) :
     ipv6.decode ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p ⦃ r =>
       (Ipv6MustReject ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) →
         ∃ e, r = .Err e) ∧
-      (Ipv6Valid ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) → ∃ k, r = .Ok k) ⦄ := by
+      (Ipv6Valid ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) →
+        ipv6OptionLimitAt ⟨fun _ => false, fun _ => true, fun _ => 0⟩ 8 (wire p.val) = none →
+        ∃ k, r = .Ok k) ⦄ := by
   apply WP.spec_mono (Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p)
   intro r hr
   cases r with
   | Ok k =>
-    obtain ⟨hres, h40, hfit, v6, -, -, -, hearly⟩ := hr
-    exact ⟨fun m => absurd m (not_mustReject h40 hfit v6 hres hearly), fun _ => ⟨k, rfl⟩⟩
+    obtain ⟨hres, h40, hfit, v6, -, -, -, hearly, -⟩ := hr
+    exact ⟨fun m => absurd m (not_mustReject h40 hfit v6 hres hearly), fun _ _ => ⟨k, rfl⟩⟩
   | Err e =>
-    exact ⟨fun _ => ⟨e, rfl⟩, fun v => absurd hr (v _)⟩
+    cases e with
+    | OptionLimit q =>
+      exact ⟨fun _ => ⟨.OptionLimit q, rfl⟩, fun _ hlim => by
+        change ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = none at hlim
+        rw [hr] at hlim; cases hlim⟩
+    | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
+    | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
+    | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
+    | IpsecMalformed _ | JumboMalformed _ =>
+      exact ⟨fun _ => ⟨_, rfl⟩, fun v _ => absurd hr.1 (v _)⟩
 
 end Ipv6Valid

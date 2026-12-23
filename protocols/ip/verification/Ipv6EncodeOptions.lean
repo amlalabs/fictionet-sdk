@@ -20,58 +20,7 @@ namespace Ipv6EncodeOptions
 /-- The octets of translated bytes, as the spec reads them. -/
 local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
-/-! ## zeros and jumbo_valid -/
-
-theorem zeros_loop_spec (p : Slice U8) (tE : Usize) (hto : tE.val ≤ p.length) :
-    ∀ (n : Nat) (at' : Usize), tE.val - at'.val ≤ n →
-      ipv6.zeros_loop p tE at' ⦃ b =>
-        (b = true ↔ ∀ k, at'.val ≤ k → k < tE.val → byteAt (wire p.val) k = 0) ⦄ := by
-  have hmax := usize_max p
-  intro n
-  induction n with
-  | zero =>
-    intro at' hn
-    rw [ipv6.zeros_loop]
-    have hle : tE.val ≤ at'.val := by omega
-    have hnl : ¬ at' < tE := by scalar_tac
-    simp only [hnl, ↓reduceIte, WP.spec_ok]
-    exact ⟨fun _ k h1 h2 => by omega, fun _ => trivial⟩
-  | succ n ih =>
-    intro at' hn
-    rw [ipv6.zeros_loop]
-    split
-    · rename_i hlt
-      have hlt' : at'.val < tE.val := by scalar_tac
-      step with idx_spec p at' (by omega) as ⟨kind, hk⟩
-      split
-      · rename_i hne
-        have hz : kind ≠ 0#u8 := by simpa using hne
-        have hb0 : byteAt (wire p.val) at'.val ≠ 0 := by
-          rw [← hk]; intro e; apply hz; apply UScalar.eq_of_val_eq; rw [e]; rfl
-        simp only [WP.spec_ok]
-        exact ⟨fun h => absurd h (by decide), fun h => absurd (h at'.val le_rfl hlt') hb0⟩
-      · rename_i heq
-        have hz : kind = 0#u8 := UScalar.eq_of_val_eq (by simpa using heq)
-        have h0 : byteAt (wire p.val) at'.val = 0 := by rw [← hk, hz]; rfl
-        step as ⟨at1, hat1⟩
-        apply WP.spec_mono (ih at1 (by omega))
-        intro b hb
-        constructor
-        · intro h k h1 h2
-          by_cases hk0 : k = at'.val
-          · rw [hk0]; exact h0
-          · exact (hb.mp h) k (by omega) h2
-        · intro h
-          exact hb.mpr (fun k h1 h2 => h k (by omega) h2)
-    · rename_i hge
-      have hle : tE.val ≤ at'.val := by scalar_tac
-      simp only [WP.spec_ok]
-      exact ⟨fun _ k h1 h2 => by omega, fun _ => trivial⟩
-
-theorem zeros_spec (p : Slice U8) (a t : Usize) (ht : t.val ≤ p.length) :
-    ipv6.zeros p a t ⦃ b => (b = true ↔ ∀ k, a.val ≤ k → k < t.val → byteAt (wire p.val) k = 0) ⦄ := by
-  unfold ipv6.zeros
-  exact zeros_loop_spec p t ht (t.val - a.val) a le_rfl
+/-! ## jumbo_valid -/
 
 theorem imo2 (x : Usize) :
     core.num.Usize.is_multiple_of x 2#usize ⦃ b => (b = true ↔ x.val % 2 = 0) ⦄ := by

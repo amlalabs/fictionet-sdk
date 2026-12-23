@@ -31,7 +31,7 @@ theorem native_v6_decode_ok_readback (p : Slice U8) (header : fictionet_proto_ip
   obtain ⟨dec, ran, info⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   rw [decode, ok.injEq] at ran
   subst dec
-  obtain ⟨m, hmean, hmtail, hend_eq, hsrc_eq, hdst_eq⟩ := info
+  obtain ⟨m, hmean, hmtail, hend_eq, hsrc_eq, hdst_eq, _⟩ := info
   have hcond : (wire p.val).length ≥ 40 ∧ (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) ∧
       v6Version (wire p.val) = 6 := by
     unfold ipv6Meaning at hmean; by_contra hc
@@ -87,5 +87,16 @@ theorem native_v6_decode_ok_readback (p : Slice U8) (header : fictionet_proto_ip
   exact ⟨⟨hcond.1, hcond.2.2, hcond.2.1⟩, hend_w, hend_le, hsrc_w, hdst_w, hno_mj, hcw_ok⟩
 
 #print axioms native_v6_decode_ok_readback
+
+/-- A successful native IPv6 decode also implies no receive option or padding limit violation. -/
+theorem native_v6_decode_ok_option_limit (p : Slice U8) (header : fictionet_proto_ip.ipv6.Packet)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header)) :
+    ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = none := by
+  obtain ⟨dec, ran, info⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
+  rw [decode, ok.injEq] at ran
+  subst dec
+  obtain ⟨_, _, _, _, _, _, hlim⟩ := info
+  exact hlim
 
 end StackGlue.Poll
