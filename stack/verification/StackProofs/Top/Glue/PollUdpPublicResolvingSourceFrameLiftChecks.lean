@@ -95,12 +95,12 @@ theorem UdpTableChecksNative.kept {mem : memory.Memory UM U P Rows Addr} {u u' :
 end Checks
 
 /-- The check a queued entry carries, when it says something of the host now. A wildcard
-whose report is owed has left its queue. A datagram from 0.0.0.0 and a late one carry a
-check that says nothing of the host. -/
+whose report is owed has left its queue. A datagram from 0.0.0.0 carries a check
+that says nothing of the host. -/
 def PublicSourceEntry.check? : PublicSourceEntry → Option SourceCheck
   | .wildcard t => t.phase.queuedCheck
   | .named t => some t.check
-  | .bootstrap _ | .late .. => none
+  | .bootstrap _ => none
 
 /-- What the check a queued entry carries says of the native host fields. -/
 def UdpSourceNative {Addr : Type} (inst : memory.AddressList Addr) (host : UdpSourceHost Addr) :
@@ -144,7 +144,7 @@ theorem PublicSourceEntry.QueuedPhase.native {UM U P Rows Addr : Type} {mem : me
       rw [UdpEffect.check_eq config.addresses, config.source4, config.source6,
         (checkOf_unchecked_iff_not_mem_hostAddressesOf config.cfg_ok occ.nonzero).mpr phase]
     | Unspecified | Revoked => exact phase.elim
-  | bootstrap _ | late _ _ => cases carried
+  | bootstrap _ => cases carried
 
 #print axioms udpTableChecks_native_iff
 #print axioms UdpTableChecksNative.kept

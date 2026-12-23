@@ -116,6 +116,9 @@ def UdpRowChecksTrue (c : Cfg) (sock : Socket U P) : Prop :=
 def UdpTableChecksTrue (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (s : UdpState) : Prop :=
   ∀ i sock, (uRowsPs mem).row s.rows i = ok (some sock) → UdpRowChecksTrue c sock
 
+/-- The UDP state `u` and its history. The host here is the one UDP has read, at the last
+poll or `sync_sockets`: an address the stack was given or lost since is not in it yet, and
+no `.Held` in this state says more than that. -/
 structure PublicSourceState (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (u : UdpState)
     (l : List RetainedUdpEvent) (h : List PublicUdpHistoryItem)

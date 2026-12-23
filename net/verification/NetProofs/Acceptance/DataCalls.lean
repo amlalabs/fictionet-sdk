@@ -252,7 +252,7 @@ structure DatagramsMeet (calls : DataCalls) : Prop where
         ok (told udpSendRefused id answer, fun written => withUdp n (back (leftIn answer written)))
   commit : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h → calls.udpCommit p bound n socket = do
-      let (answer, udp) ← sockets.udp_calls.UdpSockets.send_written p.udp n.sockets.udp h
+      let (answer, udp) ← sockets.udp_calls.UdpSockets.send_written p.udp n.sockets.udp n.iface.core.stack h
       ok (told udpSendRefused id answer, withUdp n udp)
   /-- "Queues `data` from 0.0.0.0 to 255.255.255.255, port `port`." -/
   sendBroadcast : ∀ (p : PublicProfile) (n : NetOf p) (socket : BootstrapSocket) (port : U16) (data : Slice U8),

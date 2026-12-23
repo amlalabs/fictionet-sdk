@@ -59,13 +59,6 @@ theorem PublicSourceEntry.settled_rechecked (s4 : U32) (s6 : U128) (a : UdpEffec
     (e : PublicSourceEntry) : (e.rechecked s4 s6 a).settled = e.rechecked s4 s6 a := by
   cases e with
   | named _ | bootstrap _ => rfl
-  | late occ _ =>
-    cases occ with
-    | named _ | bootstrap _ => rfl
-    | wildcard _ =>
-      unfold PublicSourceEntry.rechecked PublicSourceOccurrence.lateRechecked ColdWildcardTracked.rechecked
-      dsimp only [PublicSourceEntry.settled]
-      split <;> rfl
   | wildcard t =>
     change PublicSourceEntry.wildcard (t.rechecked s4 s6).settled = .wildcard (t.rechecked s4 s6)
     unfold ColdWildcardTracked.rechecked ColdWildcardTracked.settled

@@ -36,28 +36,36 @@ theorem UdpRowAged.trans {a b c : Socket U P} (first : UdpRowAged mem a b) (seco
     first.tx.trans second.tx⟩
 
 theorem UdpRowsAged.refl (rows : Rows) : UdpRowsAged mem rows rows :=
-  ⟨rfl, fun _ row h => ⟨row, h, .refl row⟩, fun _ h => h⟩
+  ⟨rfl, fun _ row h => ⟨row, h, .refl row⟩, fun _ h => h, fun _ row h held => ⟨row, h, held⟩⟩
 
 theorem UdpRowsAged.trans {a b c : Rows} (first : UdpRowsAged mem a b) (second : UdpRowsAged mem b c) :
     UdpRowsAged mem a c := by
-  refine ⟨second.count.trans first.count, fun i row h => ?_, fun i h => second.none_ i (first.none_ i h)⟩
+  refine ⟨second.count.trans first.count, fun i row h => ?_, fun i h => second.none_ i (first.none_ i h),
+    fun i row h held => let ⟨mid, h', held'⟩ := first.permit i row h held; second.permit i mid h' held'⟩
   obtain ⟨mid, read, aged⟩ := first.some_ i row h
   obtain ⟨next, read', aged'⟩ := second.some_ i mid read
   exact ⟨next, read', aged.trans aged'⟩
 
-/-- One row written back, aged. -/
+/-- One row written back, aged and with its permission. -/
 theorem UdpRowsAged.write (law : RowsLawful RowsInst) {rows : Rows} {slot : Usize} {old next : Socket U P}
     {back : Option (Socket U P) → Rows} (mutable : (RowsInst).row_mut rows slot = ok (some old, back))
-    (aged : UdpRowAged mem old next) : UdpRowsAged mem rows (back (some next)) := by
+    (aged : UdpRowAged mem old next) (permit : old.bootstrap = .Acquiring → next.bootstrap = .Acquiring := by exact id) :
+    UdpRowsAged mem rows (back (some next)) := by
   obtain ⟨seen, _, read, mutable'⟩ := law.1 rows slot
   obtain rfl := (Library.ok_pair_inj (mutable'.symm.trans mutable)).1
   obtain ⟨count, each⟩ := law.2.1 _ _ _ _ mutable next
-  refine ⟨count, fun i row h => ?_, fun i h => ?_⟩
+  refine ⟨count, fun i row h => ?_, fun i h => ?_, fun i row h held => ?_⟩
   · by_cases same_ : i = slot
     · subst same_
       obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans h))
       exact ⟨next, (each i).trans (ite_eq_left rfl), aged⟩
     · exact ⟨row, (each i).trans ((ite_eq_right same_).trans h), .refl row⟩
+  rotate_left
+  · by_cases same_ : i = slot
+    · subst same_
+      obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans h))
+      exact ⟨next, (each i).trans (ite_eq_left rfl), permit held⟩
+    · exact ⟨row, (each i).trans ((ite_eq_right same_).trans h), held⟩
   · have other : i ≠ slot := by
       rintro rfl
       cases Library.ok_inj (read.symm.trans h)
@@ -174,17 +182,22 @@ theorem udpFailedV6_aged (storage : UdpStorageLaws mem) {u next : Udp} {now hop 
     exact ⟨n, count⟩
   obtain ⟨newRows, marked, count, effect⟩ := UdpLayerSim.failed_resolution_effect mem rows u now hop n hn
   have step : UdpRowsAged mem u.rows newRows := by
-    refine ⟨count.trans hn.symm, fun i row h => ?_, fun i h => ?_⟩
-    · by_cases inside : i.val < n.val
-      · refine ⟨markResolutionFailed hop row, ?_, ?_⟩
-        · rw [marked i inside, h, Std.bind_ok]; rfl
-        · unfold markResolutionFailed
-          split <;> (try split) <;> exact ⟨rfl, rfl, rfl, .refl _⟩
+    have mark : ∀ i row, (RowsInst).row u.rows i = ok (some row) →
+        (RowsInst).row newRows i = ok (some (markResolutionFailed hop row)) := by
+      intro i row h
+      by_cases inside : i.val < n.val
+      · rw [marked i inside, h, Std.bind_ok]; rfl
       · have := law.2.2.1 u.rows n i hn (by omega)
         rw [h] at this; cases Library.ok_inj this
+    refine ⟨count.trans hn.symm, fun i row h => ⟨_, mark i row h, ?_⟩, fun i h => ?_,
+      fun i row h held => ⟨_, mark i row h, ?_⟩⟩
+    · unfold markResolutionFailed
+      split <;> (try split) <;> exact ⟨rfl, rfl, rfl, .refl _⟩
     · by_cases inside : i.val < n.val
       · rw [marked i inside, h, Std.bind_ok]; rfl
       · exact law.2.2.1 newRows n i count (by omega)
+    · unfold markResolutionFailed
+      split <;> (try split) <;> exact held
   exact step.trans (udpQueueFailed_aged storage (u := { u with rows := newRows }) count (effect.symm.trans run))
 
 theorem udpDropUnfit_aged (storage : UdpStorageLaws mem) {u next : Udp}
@@ -219,7 +232,8 @@ theorem udpCheckSources_aged (storage : UdpStorageLaws mem) {u next : Udp}
         | some old =>
           obtain ⟨_, checked, wrote⟩ := Library.bind_ok_inv wrote
           cases Library.ok_inj wrote
-          exact .write storage.rows row (udpCheckSource_aged storage checked)
+          exact .write storage.rows row (udpCheckSource_aged storage checked).1
+            (udpCheckSource_aged storage checked).2.trans
       · cases Library.ok_inj run; exact .refl _
   exact walk _ _ _ loop
 
@@ -305,7 +319,9 @@ theorem udpPull_aged (storage : UdpStorageLaws mem) {u next : Udp} {tick : U64}
               intro u0 r0 hr
               cases hr with
               | none row => exact .missing storage.rows row
-              | some row ran => exact .write storage.rows row (udpCheckSource_aged storage ran)
+              | some row ran =>
+                obtain ⟨aged, permit⟩ := udpCheckSource_aged storage ran
+                exact .write storage.rows row aged permit.trans
             cases drop with
             | kept => exact check checked
             | dropped refused => exact (udpRefuse_aged storage refused).trans (check checked)

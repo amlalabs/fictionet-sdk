@@ -9,7 +9,7 @@ use std::vec::Vec;
 use crate::iface::InvalidHandle;
 use crate::socket::udp::{UdpRecvError, UdpSendError, UdpTo};
 use crate::wire::{IpAddress, IpEndpoint};
-use crate::{Error, UdpSocket, net_storage};
+use crate::{Error, UdpMetadata, UdpSocket, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::udp_close::{Family, ONE, PEER_PORT, PORT, TWO, World, address, on_each};
@@ -108,7 +108,7 @@ const HUGE: usize = 1 << 20;
 
 /// What a reservation may not name: no port, no address, and a local
 /// address of the other family.
-fn bad_ends(family: Family, good: IpEndpoint) -> [UdpTo; 3] {
+fn bad_ends(family: Family, good: IpEndpoint) -> [UdpMetadata; 3] {
     let (none, other) = match family {
         Family::V4 => (IpAddress::v4(0, 0, 0, 0), address(Family::V6, 1)),
         Family::V6 => (
@@ -116,61 +116,38 @@ fn bad_ends(family: Family, good: IpEndpoint) -> [UdpTo; 3] {
             address(Family::V4, 1),
         ),
     };
-    let mut crossed = UdpTo::from(good);
-    crossed.local = Some(UdpTo::from(IpEndpoint::new(other, 1)).remote.address);
     [
         IpEndpoint::new(good.addr, 0).into(),
         IpEndpoint::new(none, PEER_PORT).into(),
-        crossed,
+        UdpMetadata::new(good, Some(other)),
     ]
 }
 
-/// Every refusal of a second `send_room` on the set leaves the first one's
-/// place, with what was written there, to `send_written`.
-fn a_refused_room_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+/// A closed socket's handle has no place to give, and leaves the place of
+/// the socket now in its row to `send_written`.
+fn a_stale_handle_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     w.meet();
     let gone = w.bind(PORT);
     let stale = w.handle(0);
     w.net.close(gone).unwrap();
-    let s = w.bind(PORT);
-    // 1500 of the queue's 2048 octets, so a place of 1000 is refused.
-    for _ in 0..2 {
-        w.send(&s, &[1; 750]);
-    }
+    let _s = w.bind(PORT);
     let h = w.handle(0);
     let good = UdpTo::from(w.to_peer());
-    let bad = bad_ends(w.family, w.to_peer());
     let (iface, set) = w.net.split();
     let (stack, udp) = (iface.core().stack(), set.udp_mut());
     udp.send_room(stack, h, 4, &good)
         .unwrap()
         .copy_from_slice(b"kept");
-    let refused = |r: Result<&mut [u8], UdpSendError>| r.map(|_| ()).unwrap_err();
     for _ in 0..2 {
         assert_eq!(
-            refused(udp.send_room(stack, stale, 4, &good)),
-            UdpSendError::InvalidHandle
-        );
-        for to in &bad {
-            assert_eq!(
-                refused(udp.send_room(stack, h, 4, to)),
-                UdpSendError::Unaddressable
-            );
-        }
-        assert_eq!(
-            refused(udp.send_room(stack, h, HUGE, &good)),
-            UdpSendError::TooLarge
-        );
-        assert_eq!(
-            refused(udp.send_room(stack, h, 1000, &good)),
-            UdpSendError::WouldBlock
+            udp.send_room(stack, stale, 4, &good).map(|_| ()),
+            Err(UdpSendError::InvalidHandle)
         );
     }
-    assert_eq!(udp.send_written(h), Ok(()));
-    assert_eq!(udp.send_written(h), Err(UdpSendError::InvalidCount));
+    assert_eq!(udp.send_written(stack, h), Ok(()));
+    assert_eq!(udp.send_written(stack, h), Err(UdpSendError::InvalidCount));
     w.run(20);
-    let sent = w.sent.split_off(2);
-    assert_eq!(sent, [(PORT, b"kept".to_vec())]);
+    assert_eq!(w.sent, [(PORT, b"kept".to_vec())]);
 }
 
 /// A queue with no entry free refuses the second place, and the first is
@@ -201,26 +178,37 @@ fn a_full_queue_keeps_it<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     assert_eq!(data, [&b"kept"[..], b"more", b"more", b"more"]);
 }
 
-/// The same through the network's own calls; a place that is given again
-/// replaces the one before.
+/// Every refusal of a second place leaves the first one's, with what was
+/// written there, to `commit`; a place that is given again replaces the one
+/// before.
 fn a_refused_reserve_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     w.meet();
     let s = w.bind(PORT);
+    // 1500 of the queue's 2048 octets, so a place of 1000 is refused.
+    for _ in 0..2 {
+        w.send(&s, &[1; 750]);
+    }
     let to = w.to_peer();
+    let bad = bad_ends(w.family, to);
     let mut u = w.net.udp_mut(&s);
     u.reserve(4, to).unwrap().copy_from_slice(b"kept");
-    let no_port = IpEndpoint::new(to.addr, 0);
-    assert_eq!(u.reserve(4, no_port).map(|_| ()), Err(Error::Unaddressable));
-    assert_eq!(u.reserve(HUGE, to).map(|_| ()), Err(Error::TooLarge));
-    let filled = u.send_to_with(HUGE, to, |_| Some(()));
-    assert_eq!(filled, Err(Error::TooLarge));
+    for _ in 0..2 {
+        for to in bad {
+            assert_eq!(u.reserve(4, to).map(|_| ()), Err(Error::Unaddressable));
+        }
+        assert_eq!(u.reserve(HUGE, to).map(|_| ()), Err(Error::TooLarge));
+        assert_eq!(u.reserve(1000, to).map(|_| ()), Err(Error::WouldBlock));
+        let filled = u.send_to_with(HUGE, to, |_| Some(()));
+        assert_eq!(filled, Err(Error::TooLarge));
+    }
     u.commit().unwrap();
     u.reserve(5, to).unwrap().copy_from_slice(b"first");
     u.reserve(6, to).unwrap().copy_from_slice(b"second");
     u.commit().unwrap();
     assert_eq!(u.commit(), Err(Error::InvalidCount));
     w.run(20);
-    let data: Vec<_> = w.sent.iter().map(|(_, d)| &d[..]).collect();
+    let sent = w.sent.split_off(2);
+    let data: Vec<_> = sent.iter().map(|(_, d)| &d[..]).collect();
     assert_eq!(data, [&b"kept"[..], b"second"]);
 }
 
@@ -236,12 +224,12 @@ fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
         udp.send_room(stack, h, 4, &to).map(|_| ()),
         Err(UdpSendError::Unaddressable)
     );
-    assert_eq!(udp.send_written(h), Err(UdpSendError::InvalidCount));
+    assert_eq!(udp.send_written(stack, h), Err(UdpSendError::InvalidCount));
     udp.bind(h, PORT.into()).unwrap();
     udp.send_room(stack, h, 4, &to)
         .unwrap()
         .copy_from_slice(b"kept");
-    assert_eq!(udp.send_written(h), Ok(()));
+    assert_eq!(udp.send_written(stack, h), Ok(()));
     w.run(20);
     assert_eq!(w.sent, [(PORT, b"kept".to_vec())]);
     assert_ne!(w.net.split().1.remove_udp(h), Err(InvalidHandle));
@@ -249,7 +237,7 @@ fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
 
 #[test]
 fn a_refused_reservation_leaves_the_one_before() {
-    on_each!(ONE, a_refused_room_keeps_the_one_before);
+    on_each!(ONE, a_stale_handle_keeps_the_one_before);
     on_each!(ONE, a_full_queue_keeps_it);
     on_each!(TWO, a_refused_reserve_keeps_the_one_before);
     on_each!(TWO, an_unbound_socket_has_no_room);

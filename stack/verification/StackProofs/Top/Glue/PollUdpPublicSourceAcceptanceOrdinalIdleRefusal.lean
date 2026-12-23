@@ -16,7 +16,7 @@ private theorem publicSourceRechecks_no_sends (c : Cfg) (back : Nat) (entries : 
     (publicSourceRechecks c back entries).sends = [] := by
   induction entries with
   | nil => rfl
-  | cons e rest ih => rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ih
+  | cons e rest ih => rcases e with _ | _ | _ <;> exact ih
 
 /-- Native pull can consume and report an oversized wildcard immediately.
 Its original ordinal is retired by that same call. -/

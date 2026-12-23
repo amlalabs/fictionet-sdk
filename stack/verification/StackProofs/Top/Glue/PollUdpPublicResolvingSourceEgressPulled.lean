@@ -67,15 +67,6 @@ inductive PublicSourcePulled (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (c : Cfg) 
             publicSourceRechecks c 1 (publicSourceBehind history.entries t.occ.slot))
           (publicSourceDropped c history.entries t.occ.slot) history.refusal
           (history.lookups.set t.occ.slot .none))
-  /-- A late datagram left without a look at its source: it does not fit. -/
-  | late {occ : PublicSourceOccurrence} (queued : .late occ 0 ∈ history.entries)
-      (unfit : ∀ len : Usize, len.val = occ.payload.length →
-        fits_family occ.remote len u.size4_max u.size6_max = ok false) :
-      PublicSourcePulled c₀ facts₀ c history u (.Up (.Sent (.Refused .DoesNotFit)))
-        (history.next [] (.source (occ.refuseEvent .DoesNotFit) ::
-            publicSourceRechecks c 1 (publicSourceBehind history.entries occ.slot))
-          (publicSourceDropped c history.entries occ.slot) history.refusal
-          (history.lookups.set occ.slot .none))
 
 end Pulled
 

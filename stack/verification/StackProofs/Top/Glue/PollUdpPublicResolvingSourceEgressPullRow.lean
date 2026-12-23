@@ -73,16 +73,6 @@ theorem publicSource_pull_idle_on_rows (storage : UdpStorageLaws (udpMemOf udp))
         refine ⟨c, _, st.body.config, .bootstrap queued head size, ?_⟩
         rw [clear]
         exact PublicSourceHistory.extended_quiet model looks ((dropped t.occ.slot).more []) next
-    | late occ pos =>
-      obtain rfl : pos = 0 := head
-      obtain ⟨rfl, next⟩ | ⟨rfl, unfit, next⟩ := st.pull_late storage free queued select run
-      · exact ⟨c, _, st.body.config, .stays, stays next⟩
-      · obtain ⟨model, looks⟩ := publicSourceRechecks_quiet c 1 (publicSourceBehind history.entries occ.slot)
-        refine ⟨c, _, st.body.config, .late queued unfit, ?_⟩
-        rw [clear]
-        refine PublicSourceHistory.extended_quiet ?_ ?_ ((dropped occ.slot).more []) next
-        · cases occ <;> exact model
-        · cases occ <;> exact looks
     | named t =>
       obtain ⟨c', after, config, pull, next⟩ := publicSource_pull_named_on_rows storage whole free queued head select run
       exact ⟨c', after, config, .named queued head pull, next⟩

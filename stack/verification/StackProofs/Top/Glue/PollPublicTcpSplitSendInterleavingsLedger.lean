@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCalls
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCommit
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPolls
 import StackProofs.Effect.Sockets.Close
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 
 /-! # Every history has a ledger, and what it says at `send_written` -/
 
@@ -91,29 +92,8 @@ theorem permit_ipv4_bootstrap_tcp {before after : sockets.SocketSet TM UM TE B G
 theorem end_ipv4_bootstrap_tcp {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {handle : sockets.UdpHandle} {answer}
     (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp before handle = ok (answer, after)) :
-    after.tcp = before.tcp := by
-  unfold sockets.SocketSet.end_ipv4_bootstrap at ran
-  obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    cases (Library.ok_pair_inj ran).2
-    rfl
-  | Ok _ =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    obtain ⟨⟨held, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    cases held with
-    | none => cases (Library.ok_pair_inj ran).2; rfl
-    | some _ =>
-      obtain ⟨⟨_, unspecified⟩, _, ran⟩ := Library.bind_ok_inv ran
-      simp only [uncurry_apply_pair] at ran
-      cases unspecified <;> (cases (Library.ok_pair_inj ran).2; rfl)
+    after.tcp = before.tcp :=
+  socketSet_end_ipv4_bootstrap_tcp ran
 
 /-- A `send_room` that answered a room gave one that stands, with the caller's octets. -/
 theorem NativeTcpRoomCall.gives (laws : TcpStorageLaws TcpMem) (entries : SliceLawful EntriesRef EntriesMut)

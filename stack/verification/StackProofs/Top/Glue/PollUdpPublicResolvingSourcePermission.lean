@@ -53,7 +53,7 @@ theorem publicSource_permittedOn_rewrite (port : U16) :
       have moved := BootstrapUdpEntry.revoked (t := t) port entry
       rw [← (t.permittedOn_occ port).1] at moved
       exact moved
-    | wildcard _ | named _ | late _ _ =>
+    | wildcard _ | named _ =>
       rw [revokeMeta_other port (PublicSourceEntry.Match.not_bootstrap phase entry fun _ no => by cases no)]; exact entry
 
 theorem RetainedSendOf.with_boots {c : Cfg} {ports boots boots' : List Udp.Host.ReceivePort} {pay : List U8} {m : Meta}

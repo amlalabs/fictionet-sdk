@@ -160,7 +160,7 @@ theorem PublicSourceHistory.OnRows.settled_of_owed {history : PublicSourceHistor
     refine (List.map_congr_left fun e he => ?_).trans (List.map_id _)
     have phase := st.body.queuedPhase e he
     cases e with
-    | named _ | bootstrap _ | late _ _ => rfl
+    | named _ | bootstrap _ => rfl
     | wildcard t =>
       obtain ⟨occ, pos, queued⟩ := t
       cases queued with

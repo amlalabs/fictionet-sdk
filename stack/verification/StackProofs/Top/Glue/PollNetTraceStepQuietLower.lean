@@ -357,8 +357,8 @@ theorem PublicCall.ShowsNoLower.udpTaken {handle : sockets.UdpHandle} {slot : Us
   · by_cases hit : i = slot
     · subst hit
       obtain rfl := Option.some.inj (Library.ok_inj (received.write.read.symm.trans read))
-      exact ⟨_, received.write.written, rfl⟩
-    · exact ⟨old, (received.write.other i hit).trans read, rfl⟩
+      exact ⟨_, received.write.written, rfl, rfl, id⟩
+    · exact ⟨old, (received.write.other i hit).trans read, rfl, rfl, id⟩
   have rows := udpRowsOkOfLawful p.storage.udpLayer.rows
   have bound : row.port ≠ 0#u16 := by
     have inside : slot.val < model.base.udpRows.val := by
@@ -378,7 +378,7 @@ theorem PublicCall.ShowsNoLower.udpSameRows {next : p.UdpTable} {call : PublicCa
   have rows := udpRowsOkOfLawful p.storage.udpLayer.rows
   refine .udpRan (ip := ip) device reached (run := []) (items := []) (fun _ here => nomatch here)
     (reached.udp.carrier.table.framed rows facade (same_.sourceFrame _))
-    (reached.udp.rooms.sameEntries (by rw [facade]) fun i row read => ⟨row, (same_.rowEq i).trans read, rfl⟩)
+    (reached.udp.rooms.sameEntries (by rw [facade]) fun i row read => ⟨row, (same_.rowEq i).trans read, rfl, rfl, id⟩)
     (by rw [same_.sameFields]; exact ⟨rfl, rfl⟩) fun q tagged st => ⟨q, ?_⟩
   have framed := (st.framed rows (same_.sourceFrame _)).2 (by rw [same_.sameFields])
   simpa using framed

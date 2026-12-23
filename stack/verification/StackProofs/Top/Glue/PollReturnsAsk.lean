@@ -279,7 +279,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       handle len to_ = ok (answer, back)
   | .udpSendWritten handle _ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp handle = ok (answer, next)
+      sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle = ok (answer, next)
   | .udpRecv handle _ =>
     ∃ (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (next :
       p.UdpTable), sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (answer, next)

@@ -288,7 +288,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       PublicCall p before (before.withUdp (back (loanReturned answer written)))
   | udpSendWritten (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp handle = ok (answer, next)) :
+      (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
   | udpRecv (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
     (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (next : p.UdpTable)

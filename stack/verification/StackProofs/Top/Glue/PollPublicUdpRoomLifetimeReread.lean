@@ -131,7 +131,7 @@ theorem udpCheckSource_aged (storage : UdpStorageLaws mem) {row next : Socket U 
     {addresses : Addr}
     (ran : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst
-      row s4 s6 addresses = ok next) : UdpRowAged mem row next := by
+      row s4 s6 addresses = ok next) : UdpRowAged mem row next ∧ next.bootstrap = row.bootstrap := by
   unfold Socket.check_source at ran
   obtain ⟨⟨address, _, _⟩, checks, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨q, tx, ran⟩ := Library.bind_ok_inv ran
@@ -151,7 +151,7 @@ theorem udpCheckSource_aged (storage : UdpStorageLaws mem) {row next : Socket U 
   obtain ⟨_, _, tx⟩ := Library.bind_ok_inv tx
   obtain ⟨metas, loop, tx⟩ := Library.bind_ok_inv tx
   obtain rfl := Library.ok_inj tx
-  exact ⟨rfl, same_, rfl, .reread (.refl _) ⟨rfl, udpCheckSources_loop_reread storage.metas _ _ _ loop⟩⟩
+  exact ⟨⟨rfl, same_, rfl, .reread (.refl _) ⟨rfl, udpCheckSources_loop_reread storage.metas _ _ _ loop⟩⟩, rfl⟩
 
 /-- Revoking a permission's datagrams ages the send queue. -/
 theorem udpRevoke_aged (storage : UdpStorageLaws mem) {q next : Queue U P} {port : U16}

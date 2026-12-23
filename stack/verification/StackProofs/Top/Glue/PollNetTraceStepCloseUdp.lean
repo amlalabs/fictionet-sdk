@@ -16,28 +16,6 @@ theorem udpCloseCalls_finish {U P : Type} (slot : Usize) (row : Option (fictione
     intro item here
     rcases List.mem_pair.mp here with rfl | rfl <;> rfl
 
-/-- The closed entry loses its reservation, and no other row or entry changes. -/
-theorem UdpCloseOutcome.rooms_made {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {h : sockets.UdpHandle} {slot : Usize}
-    {entries : Slice sockets.UdpEntry} {entry : sockets.UdpEntry} {row : Option (fictionet_layer_udp.Socket U P)}
-    (closed : UdpCloseOutcome udp before after h slot entries entry row) (rooms : UdpRoomsMade udp before) :
-    UdpRoomsMade udp after := by
-  refine rooms.carried fun new i found read here stands => ?_
-  obtain rfl := Library.ok_inj (closed.entriesAfter.symm.trans read)
-  have value : (entries.set_opt slot (some (udpEntryAfterClose entry row))).val =
-      entries.val.set slot.val (udpEntryAfterClose entry row) := by
-    rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some]
-  rw [value] at here
-  have selected : entries.val[slot.val]? = some entry := by rw [← slice_getElem?_eq_val]; exact closed.selected
-  by_cases same_ : slot.val = i.val
-  · rw [← same_, List.getElem?_set_self (List.getElem?_eq_some_iff.mp selected).1] at here
-    obtain rfl := Option.some.inj here
-    exact absurd (by simp only [udpEntryAfterClose, udpClosingEntry, sockets.udp.Pending.NONE]) stands
-  · rw [List.getElem?_set_ne same_] at here
-    refine ⟨entries, found, closed.priorEntries, here, rfl, fun old at_ => ⟨old, ?_, rfl⟩⟩
-    have apart : i ≠ slot := fun eq => same_ (by rw [eq])
-    rw [closed.rows i, ite_eq_right apart]; exact at_
-
 /-- `closeUdp` moves a reached state to a reached state. -/
 theorem PublicCall.closeUdp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)

@@ -276,7 +276,7 @@ theorem publicSource_pull_owed_on_rows (storage : UdpStorageLaws (udpMemOf udp))
     · rfl
     · refine congrArg some ?_
       cases e with
-      | named _ | bootstrap _ | late _ _ => rfl
+      | named _ | bootstrap _ => rfl
       | wildcard t =>
         obtain ⟨occ, pos, kind⟩ := t
         cases kind with

@@ -67,11 +67,7 @@ def publicSourceSyncRechecks (live : UdpLiveCfg) (gone : Usize → Nat) (entries
       | .wildcard t => some (.source (.wildcard (coldWildcardRecheckEvent live t (t.pos - gone t.occ.slot))))
       | .named t => some (.source (.named (.recheck t.occ t.pos (t.pos - gone t.occ.slot) t.check
           (t.rechecked live.s4 live.s6 live.addrs).check)))
-      | .late (.wildcard occ) pos =>
-          some (.source (.wildcard (coldWildcardRecheckEvent live ⟨occ, pos, .syncedHeld⟩ (pos - gone occ.slot))))
-      | .late (.named occ) pos => some (.source (.named (.recheck occ pos (pos - gone occ.slot) .Held
-          (ExplicitUdpTracked.rechecked live.s4 live.s6 live.addrs ⟨occ, pos, .Held⟩).check)))
-      | .bootstrap _ | .late (.bootstrap _) _ => none
+      | .bootstrap _ => none
 
 /-- The log of one whole sync from the UDP state `u`. -/
 def publicSourceSyncLog {UM U P Rows Addr : Type} (live : UdpLiveCfg) (u : Udp UM U P Rows Addr)

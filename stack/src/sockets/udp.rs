@@ -5,7 +5,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult};
 use fictionet_interface_datagrams_with_ports::FromUdp;
-use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, SourceCheck, Udp};
+use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, Udp};
 
 use super::{
     Endpoint, Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, row_u32,
@@ -129,27 +129,33 @@ pub enum UdpOptionsError {
     InvalidOption,
 }
 
-/// The datagram `send_room` placed and not yet said written: its
-/// addresses and entry, where it lies, and its length.
+/// The datagram `send_room` placed and not yet said written: where it
+/// goes as the call asked, where it lies, and its length. `send_written`
+/// judges it as `send_slice` would at that time.
 #[derive(Clone, Copy, Debug)]
 pub struct Pending {
-    pub(crate) local: Address,
-    pub(crate) remote: Address,
-    pub(crate) port: u16,
-    pub(crate) source: SourceCheck,
+    pub(crate) to: UdpTo,
     pub(crate) place: usize,
     pub(crate) len: usize,
+    /// Whether the place was given for a datagram from 0.0.0.0 under the
+    /// socket's bootstrap permission: it is given up when that permission
+    /// ends.
+    pub(crate) bootstrap: bool,
 }
 
 impl Pending {
     /// None placed.
     pub(crate) const NONE: Self = Self {
-        local: Address::V4([0; 4]),
-        remote: Address::V4([0; 4]),
-        port: 0,
-        source: SourceCheck::Unchecked,
+        to: UdpTo {
+            remote: Endpoint {
+                address: Address::V4([0; 4]),
+                port: 0,
+            },
+            local: None,
+        },
         place: 0,
         len: usize::MAX,
+        bootstrap: false,
     };
 }
 

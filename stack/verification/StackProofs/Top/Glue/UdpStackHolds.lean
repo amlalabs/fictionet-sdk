@@ -117,6 +117,30 @@ theorem unheld_of_no_ipv4_source {R MB : Usize} {st : Stack R MB} {loc : address
   simp only at h0
   simp [h0]
 
+/-- What `unheld` answering false reads: the check passes the source. -/
+theorem udpStackHolds_of_unheld {R MB : Usize} {st : Stack R MB} {loc : addresses.Address}
+    (h : sockets.udp_calls.unheld st loc = ok false) : udpStackHolds st loc = true := by
+  unfold sockets.udp_calls.unheld at h
+  rw [unspecified_eq, Std.bind_ok] at h
+  unfold udpStackHolds
+  cases hz : (toAddress loc).zero
+  · rw [hz] at h
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨b, hb, h⟩ := Library.bind_ok_inv h
+    cases b
+    · simp at h
+    · simp [hb]
+  · rw [hz] at h
+    simp only [↓reduceIte] at h
+    cases loc with
+    | V4 a =>
+      simp only [Std.bind_ok, ↓reduceIte, Stack.impl.sources] at h
+      rcases hsrc : st.sources with ⟨i, j⟩
+      rw [hsrc] at h
+      have h0 : i ≠ 0#u32 := by simpa using Library.ok_inj h
+      simp [h0]
+    | V6 a => rfl
+
 /-- What `unheld` answering true reads: either the source is nonzero and
 `holds_source` answered false, or it is `0.0.0.0` with no IPv4 source on the
 stack. -/

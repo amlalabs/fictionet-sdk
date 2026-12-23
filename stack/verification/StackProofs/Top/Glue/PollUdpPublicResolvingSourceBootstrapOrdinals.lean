@@ -109,37 +109,9 @@ theorem bootstrapUdp_send_slice_keeps_ordinals
       .inr ⟨entry, occ, rfl, acquiring, local_, selected, i, rem, src, dst, hop, df, octs, next,
         aligned_append aligned ⟨occ, es.length, .Unspecified⟩⟩⟩
 
-theorem bootstrapUdp_send_written_assigns_ordinal
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} (storage : UdpStorageLaws (Mem udp))
-    (entriesLaw : EntriesLaw udp) {before after : UdpSocks} {handle : sockets.UdpHandle}
-    {n slot : Usize} {row : Socket U P} {entry : sockets.UdpEntry}
-    {entries : List BootstrapUdpTracked} {positions : List (Option BootstrapUdpOrdinal)}
-    (table : BootstrapUdpTable (Mem udp) n before.udp entries)
-    (aligned : BootstrapUdpOrdinalAligned positions entries)
-    (selected : UdpSplitEntryAt udp before handle slot entry) (reserved : UdpBootstrapReserved entry.pending)
-    (read : (RowsOf udp).row before.udp.rows slot = ok (some row)) (bound : row.port ≠ 0#u16)
-    (on : BootstrapMode.acquiring (Mem udp) before.udp.bootstrap = ok true)
-    (run : sockets.udp_calls.UdpSockets.send_written udp before handle = ok (.Ok (), after)) :
-    ∃ occ es met pay, UdpTxView (Mem udp) row.tx es met pay ∧ occ.slot = slot ∧
-      entry.pending.remote = .V4 occ.remote ∧ occ.srcPort = row.port ∧ occ.dstPort = entry.pending.port ∧
-      occ.hop = entry.hop_limit ∧ occ.df = entry.df_mode ∧
-      occ.payload = udpRunAt pay.val entry.pending.place.val entry.pending.len.val ∧
-      BootstrapUdpTable (Mem udp) n after.udp (entries ++ [⟨occ, es.length, .Unspecified⟩]) ∧
-      let next := positions ++ [some (occ, es.length)]
-      BootstrapUdpOrdinalAligned next (entries ++ [⟨occ, es.length, .Unspecified⟩]) ∧
-      next[positions.length]? = some (some (occ, es.length)) ∧
-      ∀ j : Nat, j < positions.length → next[j]? = positions[j]? := by
-  obtain ⟨occ, es, met, pay, view, i, rem, src, dst, hop, df, octs, next⟩ :=
-    bootstrapUdp_send_written storage entriesLaw table selected reserved read bound on run
-  exact ⟨occ, es, met, pay, view, i, rem, src, dst, hop, df, octs, next,
-    aligned_append aligned ⟨occ, es.length, .Unspecified⟩,
-    by rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl,
-    fun _ prior => List.getElem?_append_left prior⟩
-
 #print axioms BootstrapUdpOrdinalAligned.permittedOn
 #print axioms bootstrapUdp_permit_keeps_ordinals
 #print axioms bootstrapUdp_end_keeps_ordinals
 #print axioms bootstrapUdp_send_slice_keeps_ordinals
-#print axioms bootstrapUdp_send_written_assigns_ordinal
 
 end StackGlue.Poll

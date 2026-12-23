@@ -468,7 +468,7 @@ pub(super) fn udp_send_with<UM: UdpMemory, const R: usize, const MB: usize, T>(
     let room = sockets.send_room(stack, h, len, to)?;
     let filled = fill(room);
     if filled.is_some() {
-        sockets.send_written(h)?;
+        sockets.send_written(stack, h)?;
     }
     Ok(filled)
 }
@@ -557,7 +557,11 @@ where
     /// `InvalidCount` when none was placed since the last send.
     #[inline]
     pub fn commit(&mut self) -> Result<(), Error> {
-        self.table.send_written(self.h).map_err(Error::from)
+        let stack = self.table.stack;
+        self.table
+            .sockets
+            .send_written(stack, self.h)
+            .map_err(Error::from)
     }
 }
 

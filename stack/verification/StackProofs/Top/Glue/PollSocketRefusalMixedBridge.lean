@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollTcpSendInPlaceRefusals
 import StackProofs.Top.Glue.PollActiveUdpSocketSendRoom
 import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
@@ -141,79 +141,10 @@ def nativeUdpFacadeRefusal_send_slice
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
     NativeUdpFacadeRefusal udp before after := by
   have hUdpEq : us'.udp = before.sockets.udp.udp := by
-    unfold sockets.udp_calls.UdpSockets.send_slice at hSend
-    obtain ⟨r, _, hSend⟩ := Library.bind_ok_inv hSend
-    cases r with
-    | Err _ => exact congrArg sockets.udp.UdpSockets.udp (Prod.mk.inj (Library.ok_inj hSend)).2.symm
-    | Ok slot =>
-      dsimp only at hSend
-      obtain ⟨es0, eBack, _, hMut0, _⟩ := entriesLaw before.sockets.udp.entries
-      rw [hMut0, Std.bind_ok] at hSend
-      simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair] at hSend
-      cases hG : es0[slot]? with
-      | none =>
-        simp only [hG] at hSend
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend); rfl
-      | some _ =>
-        simp only [hG] at hSend
-        obtain ⟨oRow, rowBack, _, hRowMut⟩ := udpRows.1 before.sockets.udp.udp.rows slot
-        obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hSend
-        rw [hRowMut, Std.bind_ok] at hSend
-        cases oRow with
-        | none =>
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          simp [udpRows.2.2.2 before.sockets.udp.udp.rows slot rowBack hRowMut]
-        | some row =>
-          obtain ⟨r1, _, hSend⟩ := Library.bind_ok_inv hSend
-          cases r1 with
-          | Err _ =>
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-            obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hSend
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-            simp [udpSame _ slot row rowBack hRowMut]
-          | Ok _ =>
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-            obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
-            split at hSend
-            rotate_left
-            obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
-            split at hSend
-            · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-              simp [udpSame _ slot row rowBack hRowMut]
-            all_goals
-              obtain ⟨⟨b, q⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
-              simp only [uncurry_apply_pair] at hSend
-              cases b with
-              | true => simp only [↓reduceIte] at hSend; cases (Prod.mk.inj (Library.ok_inj hSend)).1
-              | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-                obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-                have hQ : q = row.tx := by
-                  unfold Queue.push at hPush
-                  obtain ⟨⟨o, q1⟩, hRes, hPush⟩ := Library.bind_ok_inv hPush
-                  cases o with
-                  | none =>
-                    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hPush)
-                    unfold Queue.reserve at hRes
-                    obtain ⟨o2, _, hRes⟩ := Library.bind_ok_inv hRes
-                    cases o2 with
-                    | none => exact (Prod.mk.inj (Library.ok_inj hRes)).2.symm
-                    | some _ =>
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨⟨_, _⟩, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      cases (Prod.mk.inj (Library.ok_inj hRes)).1
-                  | some _ =>
-                    obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
-                    obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
-                    obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
-                    obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
-                    cases (Prod.mk.inj (Library.ok_inj hPush)).1
-                rw [hQ]; simp [udpSame _ slot row rowBack hRowMut]
+    cases udpSockets_send_slice_call udpRows entriesLaw hSend with
+    | invalidHandle => rfl
+    | refused _ _ _ frame => rw [frame]
+    | @full _ slot _ row _ _ rowBack _ _ _ _ _ mutRow _ frame => rw [frame, udpSame _ slot row rowBack mutRow]
   exact ⟨.sendSliceRefused h data to_ err (by rw [sockEq]; exact hSend), (by rw [sockEq]), (by rw [sockEq]; exact hUdpEq),
     (fun inv => by rw [sockEq]; exact (udpSockets_send_slice_preserves_tableInv udpRows entriesLaw inv hNz hSend).1),
     ifaceEq, devEq⟩
@@ -234,92 +165,41 @@ theorem publicRoutedMixedStep_of_udp_send_slice_refused
   (nativeUdpFacadeRefusal_send_slice udpRows udpSame entriesLaw hNz hSend ifaceEq devEq sockEq).toRoutedMixed
 
 /-- Native `UdpSockets.send_written` refusal embeds directly into
-`PublicRoutedMixedStep` via `udp_facade_stutter` under `RowsWriteSameLaw`. -/
+`PublicRoutedMixedStep` via `udp_facade_stutter`. -/
 def nativeUdpFacadeRefusal_send_written
-    (udpRows : RowsLawful UdpRows) (udpSame : RowsWriteSameLaw UdpRows)
+    (udpRows : RowsLawful UdpRows)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : State} {h : sockets.UdpHandle}
     {err : sockets.udp.UdpSendError} {us' : UdpSocks}
     (hNz : h.tag ≠ 0#u64)
-    (hWr : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp h = ok (.Err err, us'))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hWr : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp st h = ok (.Err err, us'))
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
     NativeUdpFacadeRefusal udp before after := by
   have hUdpEq : us'.udp = before.sockets.udp.udp := by
-    unfold sockets.udp_calls.UdpSockets.send_written at hWr
-    obtain ⟨r, _, hWr⟩ := Library.bind_ok_inv hWr
-    cases r with
-    | Err _ => exact congrArg sockets.udp.UdpSockets.udp (Prod.mk.inj (Library.ok_inj hWr)).2.symm
-    | Ok slot =>
-      dsimp only at hWr
-      obtain ⟨es0, eBack, _, hMut0, _⟩ := entriesLaw before.sockets.udp.entries
-      rw [hMut0, Std.bind_ok] at hWr
-      simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair] at hWr
-      cases hG : es0[slot]? with
-      | none =>
-        simp only [hG, Std.bind_ok, uncurry_apply_pair, sockets.udp.Pending.NONE, ↓reduceIte] at hWr
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr); rfl
-      | some eSlot =>
-        simp only [hG, Std.bind_ok, uncurry_apply_pair] at hWr
-        by_cases hMax : eSlot.pending.len = core.num.Usize.MAX
-        · simp only [hMax, ↓reduceIte] at hWr
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr); rfl
-        · simp only [hMax, ↓reduceIte] at hWr
-          obtain ⟨_, _, hWr⟩ := Library.bind_ok_inv hWr
-          obtain ⟨oRow, rowBack, _, hRowMut⟩ := udpRows.1 before.sockets.udp.udp.rows slot
-          rw [hRowMut, Std.bind_ok] at hWr
-          cases oRow with
-          | none =>
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr)
-            simp [udpRows.2.2.2 before.sockets.udp.udp.rows slot rowBack hRowMut]
-          | some row =>
-            obtain ⟨_, _, hWr⟩ := Library.bind_ok_inv hWr
-            obtain ⟨b, _, hWr⟩ := Library.bind_ok_inv hWr
-            cases b with
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hWr
-              obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr)
-              simp [udpSame _ slot row rowBack hRowMut]
-            | true =>
-              simp only [↓reduceIte] at hWr
-              obtain ⟨⟨o3, q⟩, hRes, hWr⟩ := Library.bind_ok_inv hWr
-              cases o3 with
-              | some _ => cases (Prod.mk.inj (Library.ok_inj hWr)).1
-              | none =>
-                obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr)
-                have hQ : q = row.tx := by
-                  unfold Queue.reserve at hRes
-                  obtain ⟨o2, _, hRes⟩ := Library.bind_ok_inv hRes
-                  cases o2 with
-                  | none => exact (Prod.mk.inj (Library.ok_inj hRes)).2.symm
-                  | some _ =>
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨⟨_, _⟩, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    cases (Prod.mk.inj (Library.ok_inj hRes)).1
-                rw [hQ]; simp [udpSame _ slot row rowBack hRowMut]
+    cases udpSockets_send_written_frame udpRows entriesLaw hWr with
+    | stale => rfl
+    | wrote _ _ _ _ _ refused => exact refused (by simp)
   exact ⟨.sendWrittenRefused h err (by rw [sockEq]; exact hWr), (by rw [sockEq]), (by rw [sockEq]; exact hUdpEq),
     (fun inv => by rw [sockEq]; exact (udpSockets_send_written_preserves_tableInv udpRows entriesLaw inv hNz hWr).1),
     ifaceEq, devEq⟩
 
 theorem publicRoutedMixedStep_of_udp_send_written_refused
     {deviceMtu : U32} {pollAdmission : State → time.Instant → Prop}
-    (udpRows : RowsLawful UdpRows) (udpSame : RowsWriteSameLaw UdpRows)
+    (udpRows : RowsLawful UdpRows)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : State} {h : sockets.UdpHandle}
     {err : sockets.udp.UdpSendError} {us' : UdpSocks}
     (hNz : h.tag ≠ 0#u64)
-    (hWr : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp h = ok (.Err err, us'))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hWr : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp st h = ok (.Err err, us'))
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
     PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after :=
-  (nativeUdpFacadeRefusal_send_written udpRows udpSame entriesLaw hNz hWr ifaceEq devEq sockEq).toRoutedMixed
+  (nativeUdpFacadeRefusal_send_written udpRows entriesLaw hNz hWr ifaceEq devEq sockEq).toRoutedMixed
 
 /-- Native `UdpSockets.recv_slice` returning `Err .Truncated` writes nothing: the
 datagram stays in its queue, the sockets and the caller's buffer come back as

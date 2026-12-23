@@ -64,7 +64,8 @@ theorem udpSockets_second_send_room_replaces_pending
     exact (second.otherRows j (slotEq.symm ▸ hj)).trans (first.otherRows j hj)
 
 /-- For a current, non-sentinel reservation on a live row, the translated
-commit returns `InvalidCount` exactly when its actual placement check misses.
+commit returns `InvalidCount` exactly when its actual placement check misses:
+a datagram native code refuses at the commit gets another answer.
 The rejection clears the pending record and leaves all reached UDP rows intact. -/
 theorem udpSockets_send_written_invalidCount_iff_placement_mismatch
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -79,74 +80,39 @@ theorem udpSockets_send_written_invalidCount_iff_placement_mismatch
     (entryAt : es[slot]? = some entry)
     (active : entry.pending.len ≠ core.num.Usize.MAX)
     (place : Queue.place (refM udp) (mutM udp) (refP udp) (mutP udp) row.tx entry.pending.len =
-      ok nextPlace) :
-    (∃ after, sockets.udp_calls.UdpSockets.send_written udp us h =
+      ok nextPlace)
+    {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) :
+    (∃ after, sockets.udp_calls.UdpSockets.send_written udp us st h =
       ok (.Err .InvalidCount, after) ∧ UdpRowsExtEq (udpMemOf udp) us.udp after.udp ∧
       ∃ es' entry', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok es' ∧
         es'[slot]? = some entry' ∧ entry' = { entry with pending := sockets.udp.Pending.NONE }) ↔
     nextPlace ≠ some entry.pending.place := by
-  obtain ⟨es0, entryBack, ref0, mut0, viewBack⟩ := entriesLaw us.entries
-  obtain rfl := Library.ok_inj (entryRef.symm.trans ref0)
-  let cleared := { entry with pending := sockets.udp.Pending.NONE }
-  let updated := es.set_opt slot (some cleared)
-  have inside : slot.val < es.val.length := by
-    rw [slice_getElem?_eq_val] at entryAt
-    exact (List.getElem?_eq_some_iff.mp entryAt).1
-  have refUpdated : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (entryBack updated) =
-      ok updated := viewBack updated (by simp [updated, Slice.length, Slice.set_opt_val_eq])
-  have atUpdated : updated[slot]? = some cleared :=
-    slice_set_opt_some_getElem?_self es slot cleared inside
-  obtain ⟨o, rowBack, nativeRead, nativeMut⟩ := laws.rows.1 us.udp.rows slot
-  have heq := nativeRead
-  rw [read, Result.ok.injEq] at heq
-  subst o
-  have out : sockets.udp_calls.UdpSockets.outbound udp { us with entries := entryBack updated }
-      slot entry.pending.source =
-      ok (.Outbound row.port entry.pending.source 0#u8 cleared.hop_limit cleared.df_mode) := by
-    unfold sockets.udp_calls.UdpSockets.outbound
-    simp only [udpRowsOf] at read
-    have stored := atUpdated
-    rw [slice_getElem?_eq_val] at stored
-    simp [read, refUpdated, core.slice.Slice.get, stored]
-  have native :
-      sockets.udp_calls.UdpSockets.send_written udp us h =
-        (if nextPlace = some entry.pending.place then do
-          let (r, tx) ← Queue.reserve (refM udp) (mutM udp) (refP udp) (mutP udp)
-            row.tx entry.pending.local entry.pending.remote entry.pending.port
-            (.Outbound row.port entry.pending.source 0#u8 cleared.hop_limit cleared.df_mode)
-            entry.pending.len
-          let reachedUdp := { us.udp with rows := rowBack (some { row with tx := tx }) }
-          let after := { us with udp := reachedUdp, entries := entryBack updated }
-          match r with
-          | none => ok (core.result.Result.Err sockets.udp.UdpSendError.WouldBlock, after)
-          | some _ => ok (core.result.Result.Ok (), after)
-        else ok (.Err .InvalidCount,
-          { us with udp := { us.udp with rows := rowBack (some row) }, entries := entryBack updated })) := by
-    unfold sockets.udp_calls.UdpSockets.send_written
-    have rm := nativeMut
-    simp only [udpMemOf] at rm place
-    simp only [rowOf, Std.bind_ok, mut0, core.slice.Slice.get_mut, entryAt, uncurry_apply_pair,
-      active, ↓reduceIte]
-    change (do
-      let _ ← sockets.udp_calls.UdpSockets.outbound udp { us with entries := entryBack updated }
-        slot entry.pending.source
-      _) = _
-    rw [out]
-    cases nextPlace with
-    | none => simp [rm, place, updated, cleared]
-    | some p =>
-      by_cases hp : p = entry.pending.place
-      · simp [rm, place, hp, updated, cleared, udpMemOf]
-        rfl
-      · simp [rm, place, hp, updated, cleared]
+  have selected : UdpSplitEntryAt udp us h slot entry := by
+    obtain ⟨entry', at_⟩ := udpSplitEntryAt_of_row_of entryRef rowOf
+    obtain ⟨es', readEs, here⟩ := at_.read
+    obtain rfl := Library.ok_inj (entryRef.symm.trans readEs)
+    obtain rfl := Option.some.inj (entryAt.symm.trans here)
+    exact at_
   constructor
-  · rintro ⟨after, run, _⟩ eq
-    rw [native, ite_eq_left eq] at run
-    obtain ⟨⟨reserved, _⟩, _, run⟩ := Library.bind_ok_inv run
-    cases reserved <;> simp at run
+  · rintro ⟨after, ran, _⟩ stays
+    cases udpSockets_send_written_call laws entriesLaw ran with
+    | noRoom sel none_ =>
+      obtain ⟨rfl, rfl⟩ := selected.unique sel
+      exact active none_
+    | moved sel _ read' placed elsewhere =>
+      obtain ⟨rfl, rfl⟩ := selected.unique sel
+      obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans read'))
+      exact elsewhere ((Library.ok_inj (placed.symm.trans place)).trans stays)
+    | refused _ _ _ _ now => rcases now.refusal with h | h | h <;> cases h
   · intro mismatch
-    refine ⟨_, native.trans (ite_eq_right mismatch), ?_, updated, cleared, refUpdated, atUpdated, rfl⟩
-    exact UdpRowsExtEq.of_row_write_same laws.rows read nativeMut
+    obtain ⟨after, ran⟩ := udpSockets_send_written_of_moved (st := st) entriesLaw selected active read place mismatch
+    refine ⟨after, ran, ?_⟩
+    cases udpSockets_send_written_frame laws.rows entriesLaw ran with
+    | stale refused => rw [rowOf] at refused; cases Library.ok_inj refused
+    | wrote sel entries _ _ _ same_ =>
+      obtain ⟨rfl, rfl⟩ := selected.unique sel
+      obtain ⟨new, readNew, now⟩ := entries.now
+      exact ⟨by rw [same_ (by simp)]; exact .refl _ _, new, _, readNew, now, rfl⟩
 
 /-- Refusing the only live datagram empties the selected native queue while
 the facade still holds the original reservation. A nonzero reserved offset
@@ -160,7 +126,7 @@ theorem udpSockets_send_written_after_refuse_last_invalidCount
     {to_ : sockets.udp.UdpTo} {written : Slice U8}
     (room : UdpPendingRoomReceipt udp before staged h len to_ written)
     (one : room.tx'.len = 1#usize) (active : len ≠ core.num.Usize.MAX)
-    (nonzero : room.place ≠ 0#usize) :
+    (nonzero : room.place ≠ 0#usize) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) :
     let emptyTx := { room.tx' with start := 0#usize, len := 0#usize, tail := 0#usize }
     let movedRow := { room.row with tx := emptyTx, wait_v6 := .None }
     ∃ moved after,
@@ -170,7 +136,7 @@ theorem udpSockets_send_written_after_refuse_last_invalidCount
       (∀ j, j ≠ room.slot → (udpRowsOf udp).row moved.rows j =
         (udpRowsOf udp).row staged.udp.rows j) ∧
       Queue.place (refM udp) (mutM udp) (refP udp) (mutP udp) emptyTx len = ok (some 0#usize) ∧
-      sockets.udp_calls.UdpSockets.send_written udp { staged with udp := moved } h =
+      sockets.udp_calls.UdpSockets.send_written udp { staged with udp := moved } st h =
         ok (.Err .InvalidCount, after) ∧
       UdpRowsExtEq (udpMemOf udp) moved after.udp ∧
       ∃ es' entry', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok es' ∧
@@ -236,7 +202,7 @@ theorem udpSockets_send_written_after_refuse_last_invalidCount
     exact nonzero e.symm
   obtain ⟨after, rejects, rows, es', entry', ref', at', cleared⟩ :=
     (udpSockets_send_written_invalidCount_iff_placement_mismatch laws entriesLaw rowOfMoved
-      readMoved entryRef entryAt (by rw [pending]; exact active) placeNow).2 newer
+      readMoved entryRef entryAt (by rw [pending]; exact active) placeNow st).2 newer
   exact ⟨moved, after, refuse, readMoved, count, keepsOther, placeZero, rejects, rows,
     es', entry', ref', at', by rw [cleared]⟩
 

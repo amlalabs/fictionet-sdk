@@ -126,7 +126,7 @@ theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table
 address: the same addresses, with the check the row gives then, `TooLarge` when the
 sizes shrank, or `Unaddressable` when IPv6 is disabled (`payload6_max = 0`). The check
 is the same one while the row's checks and its bootstrap permission are. A datagram is
-queued with the check found at `send_room`. -/
+queued with the check found when it is committed. -/
 theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table now : UdpSocks}
     {row later : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address}
     {check : SourceCheck} (found : udpSplitEnds udp table row to_ len = ok (.Ok (loc, rem, check)))
