@@ -72,101 +72,69 @@ theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
   have hprep := prep
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
-  obtain ⟨⟨o, s1⟩, _, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-  cases o with
-  | none => cases (Prod.mk.inj (ok_inj hprep)).1
-  | some len =>
-    cases hp1 : s1.prepared with
-    | Nothing => simp only [hp1] at hprep; cases (Prod.mk.inj (ok_inj hprep)).1
-    | Reset =>
-      simp only [hp1] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      rw [hp1] at selected; cases selected
-    | Row ridx =>
-      simp only [hp1] at hprep
-      obtain ⟨o1, ho1, hprep⟩ := bind_ok_inv hprep
-      cases o1 with
-      | none => cases (Prod.mk.inj (ok_inj hprep)).1
-      | some row1 =>
-        simp only [lift, bind_ok] at hprep
-        obtain ⟨⟨b_out, reqTos, reqHop⟩, hbo, hprep⟩ := bind_ok_inv hprep
-        simp only [uncurry_apply_pair] at hprep
-        obtain ⟨rq, hsend, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨hhd, hs'_eq⟩ := Prod.mk.inj (ok_inj hprep)
-        obtain rfl := Option.some.inj hhd
-        have hb_eq : b_out = s1.built := by
-          split at hbo
-          · obtain ⟨_, _, hbo⟩ := bind_ok_inv hbo; exact (Prod.mk.inj (ok_inj hbo)).1.symm
-          · exact (Prod.mk.inj (ok_inj hbo)).1.symm
-        have hs1_eq : s1 = s' := (by rw [← hs'_eq, hb_eq, ← hp1] : s' = s1).symm
-        subst s1
-        have hridx : ridx = at_ := Prepared.Row.inj (hp1.symm.trans selected)
-        subst ridx
-        have hrow1_eq : row1 = row := Option.some.inj (ok_inj (ho1.symm.trans hslot_row))
-        subst row1
-        have hrq : rq.tos = reqTos := by
-          simp only [TcpEffect.send_of_with_eq] at hsend
-          obtain ⟨⟨_, _⟩, _, hsend⟩ := bind_ok_inv hsend
-          simp only [uncurry_apply_pair] at hsend
-          obtain ⟨_, _, hsend⟩ := bind_ok_inv hsend
-          obtain rfl := ok_inj hsend
-          rfl
-        have htos_hop : ∃ tos : U8, reqTos = tos ∧
-            conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
-              mem.coreconvertAsMutSelf_BufferSliceU8Inst
-              mem.coreconvertAsRefSelf_RunsSliceRunInst
-              mem.coreconvertAsMutSelf_RunsSliceRunInst
-              row s'.built.plan.seq s'.built.plan.text s'.built.plan.flags = ok tos := by
-          by_cases hct : ((row.incarnation.cold_mask &&& conn.COLD_TX) != 0#u8) = true
-          · simp only [hct, ↓reduceIte] at hbo
-            obtain ⟨⟨_, _⟩, htxf, hbo⟩ := bind_ok_inv hbo
-            obtain ⟨_, hp_eq⟩ := Prod.mk.inj (ok_inj hbo)
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_eq
-            simp only [TcpEffect.tx_ip_fields_eq] at htxf
-            obtain ⟨i_tos, hitos, htxf⟩ := bind_ok_inv htxf
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htxf)
-            exact ⟨i_tos, rfl, hitos⟩
-          · have hct_f : ((row.incarnation.cold_mask &&& conn.COLD_TX) != 0#u8) = false :=
-              Bool.eq_false_iff.mpr hct
-            simp only [hct_f, Bool.false_eq_true, ↓reduceIte] at hbo
-            obtain ⟨_, hp_eq⟩ := Prod.mk.inj (ok_inj hbo)
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_eq
-            have hzero : (row.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
-              have heq0 : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 :=
-                bne_eq_false_iff_eq.mp hct_f
-              simpa [UScalar.val_and] using congrArg UScalar.val heq0
-            have hnct : coldTx row = false := by
-              cases hc : coldTx row
-              · rfl
-              · exact absurd hzero (hcms hc)
-            have htos0 : row.settings.tos = 0#u8 := by
-              by_contra hne_t
-              have : coldTx row = true := by
-                unfold coldTx
-                have hb : (row.tos != 0#u8) = true := bne_iff_ne.mpr hne_t
-                simp [hb]
-              rw [hnct] at this; cases this
-            have hecn0 : row.incarnation.agreed.ecn = .Off := by
-              cases he : row.incarnation.agreed.ecn with
-              | Off => rfl
-              | On =>
-                exfalso
-                have : coldTx row = true := by
-                  unfold coldTx
-                  change (_ || _ || _ || (match row.incarnation.agreed.ecn with | .On => true | .Off => false) ||
-                    _ || _ || _ || _ || _ || _ || _ || _ || _ || _) = true
-                  simp [he]
-                rw [hnct] at this; cases this
-            refine ⟨0#u8, rfl, ?_⟩
-            rewrite [conn.Conn.tx_tos_eq]
-            simp only [hecn0, bind_ok, Bool.false_eq_true, ↓reduceIte, htos0]
-            rfl
-        obtain ⟨tos, hrt, htx⟩ := htos_hop
-        exact ⟨tos, htx, hrq.trans hrt⟩
+  cases (TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep with
+  | reset _ reset => cases reset.symm.trans selected
+  | @row len ridx _ row1 reqTos reqHop rq _ hp1 ho1 hbo hsend =>
+    have hridx : ridx = at_ := Prepared.Row.inj (hp1.symm.trans selected)
+    subst ridx
+    have hrow1_eq : row1 = row := Option.some.inj (ok_inj (ho1.symm.trans hslot_row))
+    subst row1
+    have hrq : rq.tos = reqTos := by
+      simp only [TcpEffect.send_of_with_eq] at hsend
+      obtain ⟨⟨_, _⟩, _, hsend⟩ := bind_ok_inv hsend
+      simp only [uncurry_apply_pair] at hsend
+      obtain ⟨_, _, hsend⟩ := bind_ok_inv hsend
+      obtain rfl := ok_inj hsend
+      rfl
+    have htos_hop : ∃ tos : U8, reqTos = tos ∧
+        conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst
+          row s'.built.plan.seq s'.built.plan.text s'.built.plan.flags = ok tos := by
+      by_cases hct : ((row.incarnation.cold_mask &&& conn.COLD_TX) != 0#u8) = true
+      · simp only [hct, ↓reduceIte] at hbo
+        have htxf := hbo
+        simp only [TcpEffect.tx_ip_fields_eq] at htxf
+        obtain ⟨i_tos, hitos, htxf⟩ := bind_ok_inv htxf
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htxf)
+        exact ⟨i_tos, rfl, hitos⟩
+      · have hct_f : ((row.incarnation.cold_mask &&& conn.COLD_TX) != 0#u8) = false :=
+          Bool.eq_false_iff.mpr hct
+        simp only [hct_f, Bool.false_eq_true, ↓reduceIte] at hbo
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbo)
+        have hzero : (row.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
+          have heq0 : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 :=
+            bne_eq_false_iff_eq.mp hct_f
+          simpa [UScalar.val_and] using congrArg UScalar.val heq0
+        have hnct : coldTx row = false := by
+          cases hc : coldTx row
+          · rfl
+          · exact absurd hzero (hcms hc)
+        have htos0 : row.settings.tos = 0#u8 := by
+          by_contra hne_t
+          have : coldTx row = true := by
+            unfold coldTx
+            have hb : (row.tos != 0#u8) = true := bne_iff_ne.mpr hne_t
+            simp [hb]
+          rw [hnct] at this; cases this
+        have hecn0 : row.incarnation.agreed.ecn = .Off := by
+          cases he : row.incarnation.agreed.ecn with
+          | Off => rfl
+          | On =>
+            exfalso
+            have : coldTx row = true := by
+              unfold coldTx
+              change (_ || _ || _ || (match row.incarnation.agreed.ecn with | .On => true | .Off => false) ||
+                _ || _ || _ || _ || _ || _ || _ || _ || _ || _) = true
+              simp [he]
+            rw [hnct] at this; cases this
+        refine ⟨0#u8, rfl, ?_⟩
+        rewrite [conn.Conn.tx_tos_eq]
+        simp only [hecn0, bind_ok, Bool.false_eq_true, ↓reduceIte, htos0]
+        rfl
+    obtain ⟨tos, hrt, htx⟩ := htos_hop
+    exact ⟨tos, htx, hrq.trans hrt⟩
 
 /-- The ECN field of a TOS byte `tx_tos` gave is ECT(0) or ECT(1) only with ECN agreed. With
 ECN off `tx_tos` keeps the Diffserv bits only (`tx_tos_ecn_rfc`), so the ECN field is

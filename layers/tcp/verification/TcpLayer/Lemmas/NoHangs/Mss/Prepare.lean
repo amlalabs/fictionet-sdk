@@ -31,34 +31,8 @@ theorem prepare_rows {s s₁ : Tcp M Bf Rn Rw Ow} {now : U64} {o}
     ∃ o' s1, Tcp.choose_len mem s now = ok (o', s1) ∧ s₁.rows = s1.rows := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (o, s₁) at hprep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
-  obtain ⟨⟨o', s1⟩, hcl, hprep⟩ := bind_ok_inv hprep
-  simp only [uncurry_apply_pair] at hprep
-  refine ⟨o', s1, hcl, ?_⟩
-  cases o' with
-  | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); rfl
-  | some len =>
-    cases hp : s1.prepared with
-    | Nothing =>
-      simp only [hp] at hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); rfl
-    | Reset =>
-      simp only [hp] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); rfl
-    | Row at_ =>
-      simp only [hp] at hprep
-      obtain ⟨o1, _, hprep⟩ := bind_ok_inv hprep
-      cases o1 with
-      | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); rfl
-      | some c =>
-        simp only [lift, bind_ok] at hprep
-        obtain ⟨⟨_, _, _⟩, _, hprep⟩ := bind_ok_inv hprep
-        simp only [uncurry_apply_pair] at hprep
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); rfl
+  obtain ⟨o', chosen⟩ := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).chosen_len
+  exact ⟨o', s₁, chosen, rfl⟩
 
 /-- `prepare` keeps every connected row's send MSS, or lowers it, and connects no row. -/
 theorem prepare_mssLeft_le {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

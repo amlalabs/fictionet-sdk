@@ -520,25 +520,14 @@ theorem prepare_selected_row
     cases row.ends.network <;>
       (simp only [TcpLayerTopTimersEmitRow.addresses_of_spec, bind_ok, length]
        exact ⟨_, rfl⟩)
-  have same : ({ chosen with prepared := .Row i } : Tcp M Bf Rn Rw Ow) = chosen := by
-    rw [← slot]
   refine ⟨{ len := len, requested := request, least := 0#usize }, ?_, rfl⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-  simp only [TcpEffect.Tcp.layer_prepare_eq]
-  rw [choice, bind_ok]
-  simp only [uncurry_apply_pair, slot, read, bind_ok, lift]
+  refine (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.row choice slot read ?_ send)
   by_cases active : cold = true
-  · have active' : ((row.cold_mask &&& conn.COLD_TX) != 0#u8) = true := active
-    have actual : send_of_with row.ends.network len tos row.hop_limit = ok request :=
-      by simpa only [requestTos, requestHop, active, ↓reduceIte] using send
-    simp only [active', ↓reduceIte, ipFields, bind_ok, uncurry_apply_pair, actual]
-    rw [same]
-  · have inactive : ((row.cold_mask &&& conn.COLD_TX) != 0#u8) = false :=
-      Bool.eq_false_iff.mpr active
-    have actual : send_of_with row.ends.network len 0#u8 none = ok request :=
-      by simpa only [requestTos, requestHop, cold, inactive, Bool.false_eq_true, ↓reduceIte] using send
-    simp only [inactive, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, actual]
-    rw [same]
+  · refine (ite_eq_left active).trans ?_
+    simpa only [requestTos, requestHop, ite_eq_left active] using ipFields
+  · refine (ite_eq_right active).trans ?_
+    simp only [requestTos, requestHop, ite_eq_right active]
 
 #print axioms prepare_selected_row
 
@@ -564,9 +553,8 @@ theorem prepare_some_of_choose_len
     obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok head len
     refine ⟨{ len := len, requested := request, least := 0#usize }, ?_, rfl⟩
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    simp only [TcpEffect.Tcp.layer_prepare_eq]
-    rw [choice, bind_ok]
-    simp only [uncurry_apply_pair, reset, (owedLaw laws).as_ref, bind_ok, atHead, send]
+    exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr
+      (.reset choice reset ((owedLaw laws).as_ref _) atHead send)
   · exact prepare_selected_row mem choice slot read
 
 #print axioms prepare_some_of_choose_len
@@ -596,9 +584,7 @@ theorem prepare_of_row_offers_when_empty
   | none =>
     refine ⟨none, after, ?_, kept⟩
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    simp only [TcpEffect.Tcp.layer_prepare_eq]
-    rw [chosen, bind_ok]
-    rfl
+    exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.quiet chosen)
   | some len =>
     obtain ⟨header, prepared, size⟩ := prepare_some_of_choose_len mem now len rel chosen
     refine ⟨some header, after, prepared, ?_⟩

@@ -361,9 +361,8 @@ theorem prepare_selected_reset_plus
   have run : m.LayerInst.prepare s now =
       ok (some { len := len, requested := request, least := 0#usize }, after) := by
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    simp only [TcpEffect.Tcp.layer_prepare_eq]
-    rw [selected, bind_ok]
-    simp only [uncurry_apply_pair, prepared, (owedLaw laws).as_ref, bind_ok, headAt, send]
+    exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr
+      (.reset selected prepared ((owedLaw laws).as_ref _) headAt send)
   obtain ⟨readHead, actualRead, indexed⟩ := ok_of_spec
     (Slice.index_usize_spec ((owedLaw laws).view after.owed) after.owed_start
       afterPlus.clock_inv.owed_start_lt)
@@ -523,40 +522,15 @@ theorem resetAfterPrepare_plus
   have hprep :
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some hd, s') := run
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
-  obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep
-  simp only [uncurry_apply_pair] at hprep
-  cases o with
-  | none => cases (Prod.mk.inj (ok_inj hprep)).1
-  | some len =>
-    cases hp : s1.prepared with
-    | Nothing => simp only [hp] at hprep; cases (Prod.mk.inj (ok_inj hprep)).1
-    | Row at_ =>
-      simp only [hp] at hprep
-      obtain ⟨o_row, _, hprep⟩ := bind_ok_inv hprep
-      cases o_row with
-      | none => cases (Prod.mk.inj (ok_inj hprep)).1
-      | some _ =>
-        simp only [lift, bind_ok] at hprep
-        obtain ⟨⟨_, _⟩, _, hprep⟩ := bind_ok_inv hprep
-        simp only [uncurry_apply_pair] at hprep
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨_, hs'⟩ := Prod.mk.inj (ok_inj hprep)
-        rw [← hs'] at hreset; cases hreset
-    | Reset =>
-      simp only [hp] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      obtain ⟨hpos, hdef, head, headAt, lenEq⟩ :=
-        TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s1 now len count counted
-          hcl hreset
-      obtain ⟨hd', run', limit, emit, unsent, deferred⟩ :=
-        prepare_selected_reset_plus now len hcl kept hreset hpos hdef head headAt lenEq
-      obtain ⟨hhd, _⟩ := Prod.mk.inj (ok_inj (run.symm.trans run'))
-      obtain rfl := Option.some.inj hhd
-      exact ⟨limit, emit, unsent, deferred⟩
+  have hcl := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).offered
+  obtain ⟨hpos, hdef, head, headAt, lenEq⟩ :=
+    TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s' now hd.len count counted
+      hcl hreset
+  obtain ⟨hd', run', limit, emit, unsent, deferred⟩ :=
+    prepare_selected_reset_plus now hd.len hcl kept hreset hpos hdef head headAt lenEq
+  obtain ⟨hhd, _⟩ := Prod.mk.inj (ok_inj (run.symm.trans run'))
+  obtain rfl := Option.some.inj hhd
+  exact ⟨limit, emit, unsent, deferred⟩
 
 theorem timerResetColdFallback_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}

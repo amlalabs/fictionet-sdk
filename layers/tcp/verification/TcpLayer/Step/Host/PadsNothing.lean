@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Effect.Tcp.LayerPrepare
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -104,10 +105,8 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
       ↓reduceIte, bne_self_eq_false, Bool.false_eq_true]
   refine ⟨{ len := TcpEffect.wireLen o, requested := r, least := 0#usize },
     { s1 with prepared := Prepared.Reset }, ?_⟩
-  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-  rw [hc, bind_ok]
-  simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
+  exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr
+    (.reset hc rfl (lw.as_ref _) (by rw [hs1_owed, hs1_start]; exact ho) hr)
 
 /-- The call form's Form 2 Option C room rule (`MeetsRfc.arrive`'s second case)
 for TCP: while the host holds as many closed-port resets as its owed arena has

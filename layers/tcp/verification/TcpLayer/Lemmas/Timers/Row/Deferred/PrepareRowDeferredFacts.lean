@@ -196,49 +196,14 @@ theorem prepare_row_deferred_facts
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at prep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at prep
-  obtain ⟨⟨o, s1⟩, hcl, prep⟩ := bind_ok_inv prep; simp only [uncurry_apply_pair] at prep
-  obtain ⟨_, hcnt1, _, _⟩ := choose_len_facts mem laws.rows s s1 now o count hcnt
+  have hcl := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp prep).offered
+  obtain ⟨_, hcnt1, _, _⟩ := choose_len_facts mem laws.rows s s' now _ count hcnt
     rel.clock_inv.clock_lt_far hcl
-  cases o with
-  | none => cases (Prod.mk.inj (ok_inj prep)).1
-  | some len =>
-    cases hp : s1.prepared with
-    | Nothing => simp only [hp] at prep; cases (Prod.mk.inj (ok_inj prep)).1
-    | Reset =>
-      simp only [hp] at prep
-      obtain ⟨_, _, prep⟩ := bind_ok_inv prep
-      obtain ⟨_, _, prep⟩ := bind_ok_inv prep
-      obtain ⟨_, _, prep⟩ := bind_ok_inv prep
-      obtain ⟨_, hs_eq⟩ := Prod.mk.inj (ok_inj prep)
-      subst hs_eq
-      rw [hp] at selected
-      cases selected
-    | Row ridx =>
-      simp only [hp] at prep
-      obtain ⟨o_row, _, prep⟩ := bind_ok_inv prep
-      cases o_row with
-      | none => cases (Prod.mk.inj (ok_inj prep)).1
-      | some row0 =>
-        simp only [lift, bind_ok] at prep
-        obtain ⟨⟨b_out, _, _⟩, hbo, prep⟩ := bind_ok_inv prep; simp only [uncurry_apply_pair] at prep
-        have hb_eq : b_out = s1.built := by
-          split at hbo
-          · obtain ⟨_, _, hbo⟩ := bind_ok_inv hbo; exact (Prod.mk.inj (ok_inj hbo)).1.symm
-          · exact (Prod.mk.inj (ok_inj hbo)).1.symm
-        obtain ⟨_, _, prep⟩ := bind_ok_inv prep
-        obtain ⟨_, hs_eq⟩ := Prod.mk.inj (ok_inj prep)
-        have hs'_eq : s' = s1 := by rw [← hs_eq, ← hp, hb_eq]
-        rw [hs'_eq] at selected ⊢
-        rw [hp] at selected
-        obtain rfl := Prepared.Row.inj selected
-        obtain ⟨hridx_lt, hclk1, hda1, c, hc, hlive, hnow, hseat⟩ :=
-          choose_len_row_deferred_facts mem laws.rows s s1 now (some len) count ridx hcnt
-            rel.clock_inv.clock_lt_far hcl hp
-        have heff1 : effNow s1 now = effNow s now :=
-          effNow_of_clock_eq_effNow s s1 now hclk1
-        rw [heff1]
-        exact ⟨hda1, c, ⟨count, hcnt1, hridx_lt, hc⟩, hlive, hnow, hseat⟩
+  obtain ⟨hridx_lt, hclk1, hda1, c, hc, hlive, hnow, hseat⟩ :=
+    choose_len_row_deferred_facts mem laws.rows s s' now _ count at_ hcnt
+      rel.clock_inv.clock_lt_far hcl selected
+  rw [effNow_of_clock_eq_effNow s s' now hclk1]
+  exact ⟨hda1, c, ⟨count, hcnt1, hridx_lt, hc⟩, hlive, hnow, hseat⟩
 
 end Main
 

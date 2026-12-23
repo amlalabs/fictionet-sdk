@@ -580,25 +580,19 @@ theorem prepare_none_inv
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     Tcp.choose_len mem s now = ok (none, s') := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (none, s') at hprep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
-  obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-  cases o with
-  | none =>
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-    exact hcl
-  | some len =>
-    obtain ⟨_, _, hsome, _⟩ := choose_len_facts mem hRows s s1 now (some len) count hcnt hfar hcl
-    rcases hsome len rfl with hres | ⟨ridx, row, hrow_p, hrow⟩
-    · simp only [hres] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      cases (Prod.mk.inj (ok_inj hprep)).1
-    · simp only [hrow_p, hrow, bind_ok] at hprep
-      simp only [lift, bind_ok] at hprep
-      obtain ⟨⟨_, _, _⟩, _, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      cases (Prod.mk.inj (ok_inj hprep)).1
+  cases (TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep with
+  | quiet chosen => exact chosen
+  | @nothing len _ chosen prepared =>
+    obtain ⟨_, _, hsome, _⟩ := choose_len_facts mem hRows s s' now (some len) count hcnt hfar chosen
+    rcases hsome len rfl with hres | ⟨_, _, hrow_p, _⟩
+    · cases prepared.symm.trans hres
+    · cases prepared.symm.trans hrow_p
+  | @gone len _ _ chosen prepared read =>
+    obtain ⟨_, _, hsome, _⟩ := choose_len_facts mem hRows s s' now (some len) count hcnt hfar chosen
+    rcases hsome len rfl with hres | ⟨_, _, hrow_p, hrow⟩
+    · cases prepared.symm.trans hres
+    · cases prepared.symm.trans hrow_p
+      cases ok_inj (hrow.symm.trans read)
 
 /-- `Layer.prepare` never decreases `s.clock`. -/
 theorem prepare_clock_le
@@ -611,33 +605,8 @@ theorem prepare_clock_le
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (o, s')) :
     s.clock.val ≤ s'.clock.val := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (o, s') at hprep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
-  obtain ⟨⟨o_len, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-  obtain ⟨hclk1, _, _, _⟩ := choose_len_facts mem hRows s s1 now o_len count hcnt hfar hcl
-  cases o_len with
-  | none =>
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); exact hclk1
-  | some len =>
-    cases hp : s1.prepared with
-    | Nothing =>
-      simp only [hp] at hprep; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); exact hclk1
-    | Reset =>
-      simp only [hp] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); exact hclk1
-    | Row ridx =>
-      simp only [hp] at hprep
-      obtain ⟨o1, _, hprep⟩ := bind_ok_inv hprep
-      cases o1 with
-      | none =>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); exact hclk1
-      | some row =>
-        simp only [lift, bind_ok] at hprep
-        obtain ⟨⟨_, _, _⟩, _, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep); exact hclk1
+  obtain ⟨_, chosen⟩ := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).chosen_len
+  exact (choose_len_facts mem hRows s s' now _ count hcnt hfar chosen).1
 
 end WalkFacts
 

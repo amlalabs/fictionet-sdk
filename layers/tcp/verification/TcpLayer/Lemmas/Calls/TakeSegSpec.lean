@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Calls.TakeSegSpec.Dispatch
+import TcpLayer.Effect.Tcp.LayerPrepare
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -362,10 +363,8 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         Bool.true_or, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1,
         TcpLayerStepClock.stepped_eq, TcpEffect.owed_wire_len_eq]
     have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
-        ok (some { len := TcpEffect.wireLen o, requested := ip, least := 0#usize }, s1) := by
-      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      rw [hclen, bind_ok]
-      simp [s1, lw.as_ref, ho, hip, TcpLayerStepClock.stepped_eq]
+        ok (some { len := TcpEffect.wireLen o, requested := ip, least := 0#usize }, s1) :=
+      (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.reset hclen rfl (lw.as_ref _) ho hip)
     have hlenv : (TcpEffect.wireLen o).val =
         (if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 then 20 else 24) := by
       rw [TcpEffect.wireLen_val, hots, hov]

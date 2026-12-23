@@ -435,98 +435,70 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
   have hprep := prep
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
-  obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-  cases o with
-  | none => cases (Prod.mk.inj (ok_inj hprep)).1
-  | some len =>
-    cases hp1 : s1.prepared with
-    | Nothing => simp only [hp1] at hprep; cases (Prod.mk.inj (ok_inj hprep)).1
-    | Reset =>
-      simp only [hp1] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      rw [hp1] at selected; cases selected
-    | Row ridx =>
-      simp only [hp1] at hprep
-      obtain ⟨o1, _, hprep⟩ := bind_ok_inv hprep
-      cases o1 with
-      | none => cases (Prod.mk.inj (ok_inj hprep)).1
-      | some _ =>
-        simp only [lift, bind_ok] at hprep
-        obtain ⟨⟨b_out, _, _⟩, hbo, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj hprep)
-        have hb_eq : b_out = s1.built := by
-          split at hbo
-          · obtain ⟨_, _, hbo⟩ := bind_ok_inv hbo; exact (Prod.mk.inj (ok_inj hbo)).1.symm
-          · exact (Prod.mk.inj (ok_inj hbo)).1.symm
-        have hs1_eq : s1 = s' := (by rw [← hs'_eq, hb_eq, ← hp1] : s' = s1).symm
-        subst s1
-        have hres : ∃ row0 : conn.Conn Bf Rn,
-            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row0) ∧
-            (PlanFlagFacts row0 s'.built.plan ∧
-              HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row0
-                s'.built.plan) := by
-          simp only [TcpEffect.Tcp.choose_len_eq] at hcl
-          rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
-          split at hcl
-          · obtain ⟨⟨eff, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-            obtain ⟨self2, _, hcl⟩ := bind_ok_inv hcl
+  obtain ⟨len, hcl⟩ : ∃ len, Tcp.choose_len mem s now = ok (some len, s') :=
+    ⟨_, ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).offered⟩
+  have hres : ∃ row0 : conn.Conn Bf Rn,
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row0) ∧
+      (PlanFlagFacts row0 s'.built.plan ∧
+        HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row0
+          s'.built.plan) := by
+    simp only [TcpEffect.Tcp.choose_len_eq] at hcl
+    rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
+    split at hcl
+    · obtain ⟨⟨eff, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
+      obtain ⟨self2, _, hcl⟩ := bind_ok_inv hcl
+      split at hcl
+      · simp only [lift, bind_ok] at hcl
+        split at hcl
+        · obtain ⟨⟨o3, self3⟩, hc3, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
+          cases o3 with
+          | none =>
+            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
             split at hcl
-            · simp only [lift, bind_ok] at hcl
-              split at hcl
-              · obtain ⟨⟨o3, self3⟩, hc3, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-                cases o3 with
-                | none =>
-                  obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                  split at hcl
-                  · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
-                  · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                    obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                    obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                    obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
-                | some p =>
-                  obtain ⟨p_at, p_len⟩ := p
-                  obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
-                  have hat_eq : p_at = at_ := by
-                    have : s'.prepared = Prepared.Row p_at := by rw [← hs_r]
-                    exact Prepared.Row.inj (this.symm.trans selected)
-                  subst p_at
-                  have hrows_eq : s'.rows = self3.rows := by rw [← hs_r]
-                  have hbuilt_eq : s'.built = self3.built := by rw [← hs_r]
-                  rw [hrows_eq, hbuilt_eq]
-                  simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
-                  obtain ⟨cnt, _, hc3⟩ := bind_ok_inv hc3
-                  obtain ⟨at0, _, hc3⟩ := bind_ok_inv hc3
-                  exact choose_rows_cold_loop_flag_facts laws.rows cnt.val self2 self3 eff cnt at0 0#usize at_ p_len (by simp) hc3
-              · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
-            · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
-              split at hcl
-              · rename_i hpos
-                obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
-                have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
-                exact choose_len_loop0_flag_facts laws.rows cnt.val self2 s' (TcpLayerStepClock.clockAt now) cnt at0 at0
-                  at_ len hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl selected
-              · cases (Prod.mk.inj (ok_inj hcl)).1
-          · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
-            split at hcl
-            · rename_i hpos
-              obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
-              have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
-              exact choose_len_loop1_flag_facts laws.rows cnt.val s s' (TcpLayerStepClock.clockAt now) cnt at0 at0
-                at_ len hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl selected
-            · cases (Prod.mk.inj (ok_inj hcl)).1
-        obtain ⟨row0, hrow0, hff⟩ := hres
-        obtain ⟨_, _, _, hr_at⟩ := hslot
-        have hrow_eq : row0 = row := Option.some.inj (ok_inj (hrow0.symm.trans hr_at))
-        subst row0
-        exact hff
+            · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
+            · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+              obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+              obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+              obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
+          | some p =>
+            obtain ⟨p_at, p_len⟩ := p
+            obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
+            have hat_eq : p_at = at_ := by
+              have : s'.prepared = Prepared.Row p_at := by rw [← hs_r]
+              exact Prepared.Row.inj (this.symm.trans selected)
+            subst p_at
+            have hrows_eq : s'.rows = self3.rows := by rw [← hs_r]
+            have hbuilt_eq : s'.built = self3.built := by rw [← hs_r]
+            rw [hrows_eq, hbuilt_eq]
+            simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
+            obtain ⟨cnt, _, hc3⟩ := bind_ok_inv hc3
+            obtain ⟨at0, _, hc3⟩ := bind_ok_inv hc3
+            exact choose_rows_cold_loop_flag_facts laws.rows cnt.val self2 self3 eff cnt at0 0#usize at_ p_len (by simp) hc3
+        · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
+      · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
+        split at hcl
+        · rename_i hpos
+          obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+          have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+          exact choose_len_loop0_flag_facts laws.rows cnt.val self2 s' (TcpLayerStepClock.clockAt now) cnt at0 at0
+            at_ len hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl selected
+        · cases (Prod.mk.inj (ok_inj hcl)).1
+    · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
+      split at hcl
+      · rename_i hpos
+        obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+        have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+        exact choose_len_loop1_flag_facts laws.rows cnt.val s s' (TcpLayerStepClock.clockAt now) cnt at0 at0
+          at_ len hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl selected
+      · cases (Prod.mk.inj (ok_inj hcl)).1
+  obtain ⟨row0, hrow0, hff⟩ := hres
+  obtain ⟨_, _, _, hr_at⟩ := hslot
+  have hrow_eq : row0 = row := Option.some.inj (ok_inj (hrow0.symm.trans hr_at))
+  subst row0
+  exact hff
 
 /-- **Unconditional `PlanFlagFacts` for `Layer.prepare`** (`prepare_row_plan_facts`). -/
 theorem prepare_row_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}

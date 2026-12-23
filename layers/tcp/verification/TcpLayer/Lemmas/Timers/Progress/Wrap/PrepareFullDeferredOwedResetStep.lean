@@ -154,10 +154,8 @@ theorem prepare_owed_reset_spec
   refine ⟨s2, o, r, hs2_or, hs2_owed, hs2_start, hs2_len,
     hs2_clk.trans (TcpLayerStepClock.stepped_clock s now), hs2_da, ho_eq, hr, ?_⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-  simp only [TcpEffect.Tcp.layer_prepare_eq]
-  rw [hcl, bind_ok]
-  simp only [uncurry_apply_pair, hs2_owed, hs2_start, (owedLaw laws).as_ref, bind_ok, ho, hr]
-  rfl
+  exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr
+    (.reset hcl rfl ((owedLaw laws).as_ref _) (by rw [hs2_owed, hs2_start]; exact ho) hr)
 
 private theorem prepare_reset_continuations
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -413,9 +411,8 @@ theorem prepare_selected_reset
   have run : m.LayerInst.prepare s now =
       ok (some { len := len, requested := request, least := 0#usize }, after) := by
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    simp only [TcpEffect.Tcp.layer_prepare_eq]
-    rw [selected, bind_ok]
-    simp only [uncurry_apply_pair, prepared, (owedLaw laws).as_ref, bind_ok, headAt, send]
+    exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr
+      (.reset selected prepared ((owedLaw laws).as_ref _) headAt send)
   obtain ⟨readHead, actualRead, indexed⟩ := ok_of_spec
     (Slice.index_usize_spec ((owedLaw laws).view after.owed) after.owed_start afterRel.clock_inv.owed_start_lt)
   rw [headAt] at actualRead
@@ -592,9 +589,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior
     rcases selected with ⟨_, waits⟩ | ⟨_, head, _, chosen⟩
     · have run : (tcpTakes mem).LayerInst.prepare s now = ok (none, { scanned with prepared := .Nothing }) := by
         show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-        simp only [TcpEffect.Tcp.layer_prepare_eq]
-        rw [waits, bind_ok]
-        rfl
+        exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.quiet waits)
       obtain ⟨cs, reads, rows, notBefore, due⟩ := scannedRel.witness
       exact ⟨none, _, events, run,
         { kept := scannedRel.kept

@@ -203,49 +203,16 @@ theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at prep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at prep
-  obtain ⟨⟨o, s1⟩, hcl, prep⟩ := bind_ok_inv prep; simp only [uncurry_apply_pair] at prep
-  obtain ⟨hclk_ge, _, _, _⟩ := choose_len_facts mem laws.rows s s1 now o count hcnt
+  have hcl := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp prep).offered
+  obtain ⟨hclk_ge, _, _, _⟩ := choose_len_facts mem laws.rows s s' now _ count hcnt
     rel.clock_inv.clock_lt_far hcl
-  cases o with
-  | none => cases (Prod.mk.inj (ok_inj prep)).1
-  | some len =>
-    cases hp : s1.prepared with
-    | Nothing => simp only [hp] at prep; cases (Prod.mk.inj (ok_inj prep)).1
-    | Reset =>
-      simp only [hp] at prep
-      obtain ⟨_, _, prep⟩ := bind_ok_inv prep
-      obtain ⟨_, _, prep⟩ := bind_ok_inv prep
-      obtain ⟨_, _, prep⟩ := bind_ok_inv prep
-      obtain ⟨_, hs_eq⟩ := Prod.mk.inj (ok_inj prep)
-      subst hs_eq
-      rw [hp] at selected
-      cases selected
-    | Row ridx =>
-      simp only [hp] at prep
-      obtain ⟨o_row, _, prep⟩ := bind_ok_inv prep
-      cases o_row with
-      | none => cases (Prod.mk.inj (ok_inj prep)).1
-      | some row0 =>
-        simp only [lift, bind_ok] at prep
-        obtain ⟨⟨b_out, _, _⟩, hbo, prep⟩ := bind_ok_inv prep; simp only [uncurry_apply_pair] at prep
-        have hb_eq : b_out = s1.built := by
-          split at hbo
-          · obtain ⟨_, _, hbo⟩ := bind_ok_inv hbo; exact (Prod.mk.inj (ok_inj hbo)).1.symm
-          · exact (Prod.mk.inj (ok_inj hbo)).1.symm
-        obtain ⟨_, _, prep⟩ := bind_ok_inv prep
-        obtain ⟨_, hs_eq⟩ := Prod.mk.inj (ok_inj prep)
-        have hs'_eq : s' = s1 := by rw [← hs_eq, ← hp, hb_eq]
-        rw [hs'_eq] at selected ⊢
-        rw [hp] at selected
-        obtain rfl := Prepared.Row.inj selected
-        obtain ⟨hclk1, c, hc, hl⟩ := choose_len_tw rel now (some len) count ridx hcnt hcl hp
-        refine ⟨?_, fun c' hc' => ?_⟩
-        · apply UScalar.eq_of_val_eq
-          rw [effNow_val, hclk1, effNow_val]; omega
-        obtain ⟨_, hcnt', _, hr'⟩ := hc'
-        rw [hc] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
-        rw [hclk1]; exact hl
+  obtain ⟨hclk1, c, hc, hl⟩ := choose_len_tw rel now _ count at_ hcnt hcl selected
+  refine ⟨?_, fun c' hc' => ?_⟩
+  · apply UScalar.eq_of_val_eq
+    rw [effNow_val, hclk1, effNow_val]; omega
+  obtain ⟨_, hcnt', _, hr'⟩ := hc'
+  rw [hc] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
+  rw [hclk1]; exact hl
 
 end Main
 end TcpLayerTopTimersRowTwLive

@@ -164,33 +164,9 @@ theorem tcp_waiting_plus
   cases selected : offered.prepared with
   | Nothing =>
     change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem start now = _ at prepared
-    rw [TcpEffect.Tcp.layer_prepare_eq] at prepared
-    obtain ⟨⟨out, choice⟩, _, result⟩ := Library.bind_ok_inv prepared
-    simp only [uncurry_apply_pair] at result
-    cases out with
-    | none => cases (Library.ok_pair_inj result).1
-    | some len =>
-      cases chosen : choice.prepared with
-      | Nothing => rw [chosen] at result; cases (Library.ok_pair_inj result).1
-      | Reset =>
-        rw [chosen] at result
-        obtain ⟨_, _, result⟩ := Library.bind_ok_inv result
-        obtain ⟨_, _, result⟩ := Library.bind_ok_inv result
-        obtain ⟨_, _, result⟩ := Library.bind_ok_inv result
-        rw [← (Library.ok_pair_inj result).2, chosen] at selected
-        cases selected
-      | Row i =>
-        rw [chosen] at result
-        obtain ⟨row, _, result⟩ := Library.bind_ok_inv result
-        cases row with
-        | none => cases (Library.ok_pair_inj result).1
-        | some row =>
-          simp only [lift, bind_ok] at result
-          obtain ⟨⟨_, _⟩, _, result⟩ := Library.bind_ok_inv result
-          simp only [uncurry_apply_pair] at result
-          obtain ⟨_, _, result⟩ := Library.bind_ok_inv result
-          rw [← (Library.ok_pair_inj result).2] at selected
-          cases selected
+    cases (TcpEffect.Tcp.prepare_effect mem start now _ _).mp prepared with
+    | reset _ marked => cases marked.symm.trans selected
+    | row _ marked => cases marked.symm.trans selected
   | Reset =>
     obtain ⟨_, _, _, deferred, trace, calls, kept, atTime, onTime⟩ :=
       TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now header initial prepared selected ready

@@ -167,8 +167,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
     let s1 : Tcp M Bf Rn Rw Ow := { s with rows := t', prepared := .Nothing }
     have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         mem s now = ok (none, s1) := by
-      simp only [TcpEffect.Tcp.layer_prepare_eq]
-      simp only [hclen, bind_ok, uncurry, s1]
+      exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.quiet hclen)
     have hqm1 : QueueMatch lw cap s1 [] :=
       (hqm.frame rfl rfl rfl)
     refine ⟨none, s1, [], hprep, ?_, (fun _ he => by cases he),
@@ -284,9 +283,8 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
       · simp [s1, sClk, hgt]
     have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         mem s now = ok (some hd, s1) := by
-      simp only [TcpEffect.Tcp.layer_prepare_eq]
       change Tcp.choose_len mem s now = ok (some (owedLen o), s1) at hclen
-      simp only [hclen, bind_ok, uncurry, s1, hd, lw.as_ref, ho, hrq]
+      exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.reset hclen rfl (lw.as_ref _) ho hrq)
     have hqm1 : QueueMatch lw cap s1 (.reply a r bs :: rest) :=
       (hqm_clk.frame rfl rfl rfl)
     have hclr : (dm' &&& ~~~DEFERRED_OWED) = 0#u8 := by

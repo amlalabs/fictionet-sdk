@@ -41,36 +41,8 @@ theorem prepare_silent_le {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨n, hcnt, _⟩ := rows.1.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s₁) at hprep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
-  obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-  have le := choose_len_silent_le laws s s1 now n o hcnt rel.clock_inv.clock_lt_far
-    (fun _ _ hi hr => rowPre_of_rel rel ⟨n, hcnt, hi, hr⟩) hcl
-  cases o with
-  | none => cases (Prod.mk.inj (ok_inj hprep)).1
-  | some len =>
-    cases hp : s1.prepared with
-    | Nothing =>
-      simp only [hp] at hprep
-      cases (Prod.mk.inj (ok_inj hprep)).1
-    | Reset =>
-      simp only [hp] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      exact le
-    | Row at_ =>
-      simp only [hp] at hprep
-      obtain ⟨o1, _, hprep⟩ := bind_ok_inv hprep
-      cases o1 with
-      | none => cases (Prod.mk.inj (ok_inj hprep)).1
-      | some c =>
-        simp only [lift, bind_ok] at hprep
-        obtain ⟨⟨b_out, _, _⟩, _, hprep⟩ := bind_ok_inv hprep
-        simp only [uncurry_apply_pair] at hprep
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-        exact le
+  exact choose_len_silent_le laws s s₁ now n _ hcnt rel.clock_inv.clock_lt_far
+    (fun _ _ hi hr => rowPre_of_rel rel ⟨n, hcnt, hi, hr⟩) ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).offered
 
 #print axioms prepare_silent_le
 

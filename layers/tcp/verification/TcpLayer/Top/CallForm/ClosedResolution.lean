@@ -46,7 +46,7 @@ theorem prepare_closed_effect
         decide
       simp only [test, Bool.false_eq_true, ↓reduceIte, closed.1, bind_ok]
       exact loop
-    rw [TcpEffect.Tcp.layer_prepare_eq, noSend, bind_ok, uncurry_apply_pair] at prepared
+    rw [(TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.quiet noSend)] at prepared
     obtain ⟨output, state⟩ := Library.ok_pair_inj prepared
     exact ⟨by rw [← state]; exact reads,
       fun _ offeredReply => by cases output.trans offeredReply⟩
@@ -67,12 +67,8 @@ theorem prepare_closed_effect
     obtain ⟨table, mask, deadline, chosen, _, _, reads⟩ :=
       choose_len_closed_owed rows lw s n now reply closed positive read (onlyOwed.imp id And.left)
         (fun mask clock => Nat.le_of_not_gt (fun before => held ⟨mask, clock, before⟩)) reset
-    rw [TcpEffect.Tcp.layer_prepare_eq, chosen, bind_ok, uncurry_apply_pair] at prepared
-    dsimp only at prepared
-    obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-    obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-    obtain ⟨_, _, returned⟩ := Library.bind_ok_inv prepared
-    rw [← (Library.ok_pair_inj returned).2]
+    obtain ⟨_, here⟩ := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp prepared).chosen_len
+    rw [← (Library.ok_pair_inj (chosen.symm.trans here)).2]
     exact ⟨reads, fun _ _ => ⟨rfl, by dsimp only; split <;> exact positive⟩⟩
 
 /-- An offered reset can be marked and deferred with its exact native

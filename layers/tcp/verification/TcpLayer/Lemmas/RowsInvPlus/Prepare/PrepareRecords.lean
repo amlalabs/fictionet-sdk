@@ -211,9 +211,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
     rcases selected with ⟨_, waits⟩ | ⟨_, head, _, chosen⟩
     · have run : (tcpTakes mem).LayerInst.prepare s now = ok (none, { scanned with prepared := .Nothing }) := by
         show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-        simp only [TcpEffect.Tcp.layer_prepare_eq]
-        rw [waits, bind_ok]
-        rfl
+        exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.quiet waits)
       obtain ⟨cs, reads, rows, notBefore, due⟩ := scannedPlus.witness
       exact ⟨none, _, events, run,
         { kept := scannedPlus.kept

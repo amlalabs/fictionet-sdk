@@ -228,41 +228,8 @@ theorem RowsKept.of_prepare {before after : Tcp M Bf Rn Rw Ow} {now : U64}
     RowsKept mem origin after := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem before now =
     ok (header, after) at run
-  rw [TcpEffect.Tcp.layer_prepare_eq] at run
-  obtain ⟨⟨choice, selected⟩, choose, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  have marks := held.of_choose_len (laws := laws) choose
-  cases choice with
-  | none =>
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-    exact marks
-  | some len =>
-    cases shape : selected.prepared with
-    | Nothing =>
-      rw [shape] at run
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-      exact marks
-    | Reset =>
-      rw [shape] at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-      exact marks
-    | Row i =>
-      rw [shape] at run
-      obtain ⟨row, _, run⟩ := Library.bind_ok_inv run
-      cases row with
-      | none =>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-        exact marks
-      | some row =>
-        simp only [lift, bind_ok] at run
-        obtain ⟨⟨_, ⟨_, _⟩⟩, _, run⟩ := Library.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-        exact marks.of_same_rows rfl
+  obtain ⟨_, choose⟩ := ((TcpEffect.Tcp.prepare_effect mem before now _ _).mp run).chosen_len
+  exact held.of_choose_len (laws := laws) choose
 
 #print axioms RowsKept.of_prepare
 

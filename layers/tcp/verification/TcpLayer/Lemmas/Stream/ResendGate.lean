@@ -514,46 +514,11 @@ theorem prepare_resend_gate {mem : memory.Memory M Bf Rn Rw Ow}
     ResendGate row s'.clock s'.built.plan := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
-  obtain ⟨⟨o, self1⟩, hcl, hprep⟩ := bind_ok_inv hprep
-  simp only [uncurry_apply_pair] at hprep
-  cases o with
-  | none => cases (Prod.mk.inj (ok_inj hprep)).1
-  | some len =>
-    cases hsp : self1.prepared with
-    | Nothing => simp only [hsp] at hprep; cases (Prod.mk.inj (ok_inj hprep)).1
-    | Reset =>
-      simp only [hsp] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      rw [hsel] at hsp; cases hsp
-    | Row at1 =>
-      simp only [hsp] at hprep
-      obtain ⟨o1, _, hprep⟩ := bind_ok_inv hprep
-      cases o1 with
-      | none => cases (Prod.mk.inj (ok_inj hprep)).1
-      | some r0 =>
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨⟨b, _⟩, hb, hprep⟩ := bind_ok_inv hprep
-        have hb_eq : b = self1.built := by
-          split at hb
-          · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-            exact (Prod.mk.inj (ok_inj hb)).1.symm
-          · exact (Prod.mk.inj (ok_inj hb)).1.symm
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-        have hat_eq : at1 = at_ := Prepared.Row.inj hsel
-        subst hat_eq
-        obtain ⟨c, hc, gate⟩ := choose_len_resend_gate mem laws.rows s self1 now len at1 hcl hsp
-        have ⟨_, _, _, hslot_r⟩ := hslot
-        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at1 = ok (some row) at hslot_r
-        have hc_eq : c = row := Option.some.inj (ok_inj (hc.symm.trans hslot_r))
-        subst hc_eq
-        show ResendGate c self1.clock b.plan
-        rw [hb_eq]
-        exact gate
+  obtain ⟨c, hc, gate⟩ := choose_len_resend_gate mem laws.rows s s' now hd.len at_
+    ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).offered hsel
+  have ⟨_, _, _, hslot_r⟩ := hslot
+  obtain rfl : c = row := Option.some.inj (ok_inj (hc.symm.trans hslot_r))
+  exact gate
 
 #print axioms prepare_resend_gate
 

@@ -454,6 +454,25 @@ theorem find_for_with_of_rows {s s' : Tcp M Bf Rn Rw Ow} (sameRows : s'.rows = s
   unfold Tcp.find_for_with
   rw [sameRows]
 
+/-- Where the row count fails, two hosts whose counts agree fail alike. -/
+theorem find_for_with_of_count_fails {s s' : Tcp M Bf Rn Rw Ow}
+    (sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (fails : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ≠ ok n)
+    (first : Bool) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
+    Tcp.find_for_with first mem s' net sp dp = Tcp.find_for_with first mem s net sp dp := by
+  unfold Tcp.find_for_with
+  rw [sameCount]
+  cases counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows with
+  | ret n => exact absurd counted (fails n)
+  | vis e k =>
+    simp only [bind_vis]
+    cases e
+    congr 1
+    funext x
+    cases x
+  | div => simp
+
 /-- When every slot below the row count answers, `find_for` answers. -/
 theorem find_for_ok_of_answers
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)

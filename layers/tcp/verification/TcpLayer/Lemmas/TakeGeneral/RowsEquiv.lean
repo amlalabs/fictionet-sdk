@@ -40,13 +40,10 @@ theorem listener_lookup_equiv {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hobs.row i]
     exact (TcpLayerFindFor.find_for_listener_effect (mem := mem) a net sp dp out).mpr
       ⟨n, hobs.count.trans hn, by simpa only [same] using scan⟩
-  | vis e k =>
-    simp only [Tcp.find_for_with, hobs.count, counted, bind_vis]
-    cases e
-    congr 1
-    funext x
-    cases x
-  | div => simp [Tcp.find_for_with, hobs.count, counted]
+  | vis _ _ =>
+    exact TcpLayerFindFor.find_for_with_of_count_fails hobs.count (by simp [counted]) true net sp dp
+  | div =>
+    exact TcpLayerFindFor.find_for_with_of_count_fails hobs.count (by simp [counted]) true net sp dp
 
 theorem time_wait_handoff_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {a b : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b)

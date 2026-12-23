@@ -28,32 +28,6 @@ namespace TcpLayerPrepareFrame
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- A bind of `row` on the two tables, by its three cases. -/
-theorem relOk_rowRead {β β' : Type} {R : β → β' → Prop}
-    {at_ : Usize} {pm : U64} {t t' : Rw} (h : RowsPath mem at_ pm t t') (j : Usize)
-    {f : Option (conn.Conn Bf Rn) → Result β} {g : Option (conn.Conn Bf Rn) → Result β'}
-    (hnone : RelOk R (f none) (g none))
-    (hat : ∀ r, RelOk R (f (some r)) (g (some (setPath pm r))))
-    (hother : ∀ r, RelOk R (f (some r)) (g (some r))) :
-    RelOk R (Aeneas.Std.bind (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j) f)
-      (Aeneas.Std.bind (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j) g) := by
-  intro res hr
-  obtain ⟨o, ho, hr⟩ := bind_ok_inv' hr
-  rw [h.row j o ho, bind_ok]
-  cases o with
-  | none => exact hnone res hr
-  | some r =>
-    by_cases hj : j = at_
-    · subst hj
-      rw [Option.map_some, slotRow_at]
-      exact hat r res hr
-    · rw [Option.map_some, slotRow_ne pm hj]
-      exact hother r res hr
-
-macro_rules
-  | `(tactic| rel_bind $mm $ix $pm) => `(tactic|
-      ((refine relOk_rowRead (at_ := $ix) (pm := $pm) $mm ?_ _ ?_ (fun _ => ?_) (fun _ => ?_)); rows_close))
-
 theorem prepare_rel
     (lawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {at_ : Usize} {pm : U64} (s : Tcp M Bf Rn Rw Ow) (t' : Rw) (hP : RowsPath mem at_ pm s.rows t')
@@ -61,8 +35,39 @@ theorem prepare_rel
     RelOk (PairR mem at_ pm) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now)
       (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem
         { s with rows := t' } now) := by
-  rw [TcpEffect.Tcp.layer_prepare_eq, TcpEffect.Tcp.layer_prepare_eq]
-  rel_run mem at_ pm
+  rintro ⟨header, after⟩ prep
+  have step : ∀ {offered}, Tcp.choose_len mem s now = ok (offered, after) →
+      ∃ t₁, Tcp.choose_len mem { s with rows := t' } now = ok (offered, { after with rows := t₁ }) ∧
+        RowsPath mem at_ pm after.rows t₁ := by
+    intro offered chosen
+    obtain ⟨⟨_, after'⟩, run, same, host, path⟩ := choose_len_rel mem lawful s t' hP now _ chosen
+    dsimp only at same host path
+    subst same
+    exact ⟨after'.rows, by rw [run, ← host], path⟩
+  suffices ∃ t₁, TcpEffect.PrepareRun mem { s with rows := t' } now header { after with rows := t₁ } ∧
+      RowsPath mem at_ pm after.rows t₁ by
+    obtain ⟨t₁, run, path⟩ := this
+    exact ⟨(header, { after with rows := t₁ }),
+      (TcpEffect.Tcp.prepare_effect mem _ now _ _).mpr run, rfl, rfl, path⟩
+  cases (TcpEffect.Tcp.prepare_effect mem s now _ _).mp prep with
+  | quiet chosen => obtain ⟨t₁, run, path⟩ := step chosen; exact ⟨t₁, .quiet run, path⟩
+  | nothing chosen prepared =>
+    obtain ⟨t₁, run, path⟩ := step chosen; exact ⟨t₁, .nothing run prepared, path⟩
+  | reset chosen prepared view first request =>
+    obtain ⟨t₁, run, path⟩ := step chosen
+    exact ⟨t₁, .reset run prepared view first request, path⟩
+  | gone chosen prepared read =>
+    obtain ⟨t₁, run, path⟩ := step chosen
+    exact ⟨t₁, .gone run prepared (path.row _ _ read), path⟩
+  | @row _ slot _ _ _ _ _ chosen prepared read fields request =>
+    obtain ⟨t₁, run, path⟩ := step chosen
+    have read' := path.row _ _ read
+    refine ⟨t₁, ?_, path⟩
+    by_cases here : slot = at_
+    · rw [here, Option.map_some, slotRow_at, ← here] at read'
+      exact .row run prepared read' fields request
+    · rw [Option.map_some, slotRow_ne pm here] at read'
+      exact .row run prepared read' fields request
 
 /-- Some table reads as `t`, the row in slot `at_` with its path MSS set to `pm`. -/
 theorem rowsPath_set

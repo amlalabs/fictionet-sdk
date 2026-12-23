@@ -33,7 +33,7 @@ theorem prepare_of_choose_len_reset {mem : memory.Memory M Bf Rn Rw Ow}
     (hrq : send_of_owed o (owedLen o) = ok rq) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
       ok (some { len := owedLen o, requested := rq, least := 0#usize }, y) := by
-  simp only [TcpEffect.Tcp.layer_prepare_eq, hclen, bind_ok, uncurry, hreset, lw.as_ref, ho, hrq]
+  exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.reset hclen hreset (lw.as_ref _) ho hrq)
 
 /-- With the owed head deferred at this time below the clock's ceiling, on a
 host whose rows are all closed, `prepare` answers nothing. -/
@@ -56,7 +56,7 @@ theorem prepare_closed_held {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   obtain ⟨t', hclen, hcl', reads⟩ := choose_len_closed_owed_held hRows s n now hcl hpos hdm hat hbelow
-  exact ⟨t', by simp only [TcpEffect.Tcp.layer_prepare_eq, hclen, bind_ok, uncurry], hcl', reads⟩
+  exact ⟨t', (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.quiet hclen), hcl', reads⟩
 
 /-- `unblocked` clears a deferred owed reply. -/
 theorem unblocked_owed {mem : memory.Memory M Bf Rn Rw Ow} (s : Tcp M Bf Rn Rw Ow)

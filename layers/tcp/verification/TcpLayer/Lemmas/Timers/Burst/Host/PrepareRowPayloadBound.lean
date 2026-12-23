@@ -60,51 +60,18 @@ theorem prepare_retry_flight_spec {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨cs, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨n, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (prepared, s') at hprep
-  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
-  obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-  obtain ⟨flight1, hb1, -, hcnt1, hsome1⟩ := choose_len_retryBurst_le mem laws s s1 now n o
+  have run := (TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep
+  obtain ⟨_, hcl⟩ := run.chosen_len
+  obtain ⟨flight1, hb1, -, hcnt1, hsome1⟩ := choose_len_retryBurst_le mem laws s s' now n _
     hcnt hRel.clock_inv.deferred_clock
     (fun _ _ hi hr => TcpLayerTopTimersQuiet.quietRowWf_of_rel hRel ⟨n, hcnt, hi, hr⟩)
     hRel.clock_inv.clock_lt_far hcl
-  cases o with
-  | none =>
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-    exact ⟨flight1, hb1, fun _ impossible => by cases impossible⟩
-  | some len =>
-    cases hp : s1.prepared with
-    | Nothing =>
-      simp only [hp] at hprep
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      exact ⟨flight1, hb1, fun _ impossible => by cases impossible⟩
-    | Reset =>
-      simp only [hp] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      exact ⟨flight1, hb1, fun _ _ => Or.inl hp⟩
-    | Row at_ =>
-      simp only [hp] at hprep
-      rcases hsome1 len rfl with hres | ⟨ridx, c, hpr, hr_lt, hrow_c, hready⟩
-      · rw [hp] at hres; cases hres
-      · rw [hp] at hpr; obtain rfl := Prepared.Row.inj hpr
-        rw [hrow_c, bind_ok] at hprep
-        simp only [lift, bind_ok] at hprep
-        obtain ⟨⟨b_out, _, _⟩, hbo, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-        have hb_eq : b_out = s1.built := by
-          split at hbo
-          · obtain ⟨_, _, hbo⟩ := bind_ok_inv hbo; exact (Prod.mk.inj (ok_inj hbo)).1.symm
-          · exact (Prod.mk.inj (ok_inj hbo)).1.symm
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨hhd, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-        have hs'_eq : ({ s1 with prepared := Prepared.Row at_, built := b_out } : Tcp M Bf Rn Rw Ow) = s1 := by
-          rw [← hp, hb_eq]
-        rw [hs'_eq]
-        refine ⟨flight1, hb1, fun hd preparedEq => ?_⟩
-        have hd_len : hd.len = len :=
-          (congrArg fictionet_core.layer.Header.len (Option.some.inj (hhd.trans preparedEq))).symm
-        rw [hd_len]
-        exact Or.inr ⟨at_, c, hp, ⟨n, hcnt1, hr_lt, hrow_c⟩, hready⟩
+  refine ⟨flight1, hb1, fun hd same => ?_⟩
+  subst same
+  rcases hsome1 hd.len (Prod.mk.inj (ok_inj (hcl.symm.trans run.offered))).1 with
+    reset | ⟨slot, c, chosen, below, read, ready⟩
+  · exact Or.inl reset
+  · exact Or.inr ⟨slot, c, chosen, ⟨n, hcnt1, below, read⟩, ready⟩
 
 theorem prepare_some_retry_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

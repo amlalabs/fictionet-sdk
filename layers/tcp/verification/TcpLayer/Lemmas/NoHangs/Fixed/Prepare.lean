@@ -24,10 +24,7 @@ theorem prepare_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {no
     (h : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
       ok (o, s'))
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
-  rw [TcpEffect.Tcp.layer_prepare_eq] at h
-  obtain ⟨⟨o1, s1⟩, hcl, h⟩ := Library.bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hq := choose_len_fixed laws ⟨count, hcnt⟩ hcl hq
-  fixed_walk
+  obtain ⟨_, chosen⟩ := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp h).chosen_len
+  exact choose_len_fixed laws ⟨count, hcnt⟩ chosen hq
 
 end TcpLayerNoHangs
