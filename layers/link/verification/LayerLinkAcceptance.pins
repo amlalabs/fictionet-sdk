@@ -1051,7 +1051,7 @@ framework RfcFormLinkStation Link.Station.Config.discardsSenderHw 31924652133846
 framework RfcFormLinkStation Link.Station.Config.flushes 7448064329833027814
 framework RfcFormLinkStation Link.Station.Config.ipv4ArpGroup 18010161067752634829
 framework RfcFormLinkStation Link.Station.Config.ipv4Broadcasts 118420049517886567
-framework RfcFormLinkStation Link.Station.Config.isIpv4Broadcast 5277340952837734876
+framework RfcFormLinkStation Link.Station.Config.isIpv4Broadcast 5996727828679990626
 framework RfcFormLinkStation Link.Station.Config.mk 3405724814608462789
 framework RfcFormLinkStation Link.Station.Config.recog 7578340276994923209
 framework RfcFormLinkStation Link.Station.Config.st 10152710158544808795
