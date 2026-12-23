@@ -421,15 +421,10 @@ theorem linkRank_request_header_none_strict {c : _root_.Link.Calls.Config} {s : 
   rw [frame]
   exact (linkRank_set_arp_due_exact s s'.arp_due hval).2 (by omega) hhalf
 
-/-- When every ND timer deadline, NS spacing window, and owed NA is quiet at `s.now`
-(the exact postcondition of `prepare` returning `none` with `pull = .Nothing`),
-`q.nd` is not overdue at `s.now.val + 1`. -/
-theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
+/-- When every ND timer deadline and NS spacing window is quiet at `s.now`, no deadline has passed
+at `s.now.val + 1`. -/
+theorem timers_ahead_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    {live : List _root_.Link.Calls.Solicited}
-    (hperm : q.nd.owedNa.Perm live)
-    (hlive : List.Forall₂ (NdNaRel c q s.address)
-      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     (hown : ∀ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Tentative →
       s.now.val < o.deadline.val)
     (hcache : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
@@ -437,14 +432,12 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
       n.want_ns = .Nothing → s.now.val < n.deadline.val)
     (hns : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
       s.now.val < whenReady n.ns_spaced_from s.nd.retrans_ms.val)
-    (hrouters : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.until.val)
-    (howed : s.owed_len.val = 0) :
-    ¬ q.nd.Overdue c (s.now.val + 1) := by
+    (hrouters : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.until.val) :
+    ¬ TimerPassed c q.nd (s.now.val + 1) := by
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
-  rintro ⟨-, ⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ |
-    ⟨a, d, hrt, hlt⟩⟩
+  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨a, d, hrt, hlt⟩)
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -597,11 +590,6 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
             q.nd.retransChangedAt :=
         le_max_left _ _
       omega
-  · -- Case 4: ready anycast owedNa (impossible: `s.owed_len = 0`)
-    obtain ⟨out, hout_mem, -⟩ := forall₂_mem_right hlive (hperm.mem_iff.mp hsol)
-    have hout_ring := list_mem_owedNds_iff.mp hout_mem
-    rw [howed] at hout_ring
-    cases hout_ring
   · -- Case 5: a default router, alive at `s.now`
     rw [inv.routers_eq] at hrt
     cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with
@@ -616,18 +604,13 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [hdl] at hal; unfold activeAt at hal
       omega
 
-/-- Corollary of `not_overdue_next_of_quiet` when `s.now < s.due` and `s.owed` is empty. -/
-theorem not_overdue_next_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
+/-- `timers_ahead_of_quiet` when `s.now < s.due`. -/
+theorem timers_ahead_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    {live : List _root_.Link.Calls.Solicited}
-    (hperm : q.nd.owedNa.Perm live)
-    (hlive : List.Forall₂ (NdNaRel c q s.address)
-      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
-    (hlt_due : s.now.val < s.due.val)
-    (howed : s.owed_len.val = 0) :
-    ¬ q.nd.Overdue c (s.now.val + 1) := by
-  refine not_overdue_next_of_quiet inv hperm hlive ?_ ?_ ?_ (fun r hr hnz => by
-    have := inv.due_bound.2.2.2 r hr hnz; omega) howed
+    (hlt_due : s.now.val < s.due.val) :
+    ¬ TimerPassed c q.nd (s.now.val + 1) := by
+  refine timers_ahead_of_quiet inv ?_ ?_ ?_ (fun r hr hnz => by
+    have := inv.due_bound.2.2.2 r hr hnz; omega)
   · intro o ho_take htent
     obtain ⟨i, hi, hget⟩ := List.getElem_of_mem ho_take
     have hown4 : s.nd.own.val.length = 4 := s.nd.own.property

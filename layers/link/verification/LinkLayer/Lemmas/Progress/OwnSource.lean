@@ -3,7 +3,8 @@ import LinkLayer.Lemmas.Progress.OwnNodup
 /-! # Where an IPv6 address of the interface comes from
 
 `Named q a`: the address `a` is the interface's, or was and is a duplicate. Only a request to take `a`
-makes it so, and a request to give it up ends it. -/
+makes it so, and a request to give it up ends it. An address is an anycast address only when it was
+asked for as one. -/
 
 open Machines Aeneas.Std
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -16,26 +17,54 @@ namespace LinkLayerProgress
 def Named (q : _root_.Link.Calls.State) (a : Ip6) : Prop :=
   a ∈ q.nd.own.map (·.address) ∨ a ∈ q.dups.map Prod.fst
 
-/-- `n'` has no address that `n` has not. -/
+/-- An address of the interface, and whether it is an anycast address. -/
+def given (o : OwnAddress) : Ip6 × Bool := (o.address, o.anycast)
+
+/-- `n'` has no address that `n` has not, nor one as an anycast address that was none. -/
 def OwnFrom (n n' : _root_.Link.Calls.NdState) : Prop :=
-  ∀ a ∈ n'.own.map (·.address), a ∈ n.own.map (·.address)
+  ∀ p ∈ n'.own.map given, p ∈ n.own.map given
+
+theorem OwnFrom.address {n n' : _root_.Link.Calls.NdState} (from_ : OwnFrom n n') {a : Ip6}
+    (found : a ∈ n'.own.map (·.address)) : a ∈ n.own.map (·.address) := by
+  obtain ⟨o, member, rfl⟩ := List.mem_map.mp found
+  obtain ⟨o', member', same⟩ := List.mem_map.mp (from_ _ (List.mem_map_of_mem member))
+  exact List.mem_map.mpr ⟨o', member', congrArg Prod.fst same⟩
 
 private theorem OwnFrom.of_own {n n' : _root_.Link.Calls.NdState} (same : n'.own = n.own) : OwnFrom n n' := by
-  intro a found; rwa [same] at found
+  intro p found; rwa [same] at found
+
+private theorem setTest_given (n : _root_.Link.Calls.NdState) (a : Ip6) (d : Dad) :
+    (n.setTest a d).own.map given = n.own.map given := by
+  unfold _root_.Link.Calls.NdState.setTest
+  simp only [List.map_map]
+  apply List.map_congr_left
+  intro o _
+  simp only [Function.comp]
+  split
+  · split <;> rfl
+  · rfl
+
+private theorem ages_given {now : Nat} {own : List OwnAddress} {p : Ip6 × Bool}
+    (found : p ∈ (own.filterMap fun o => (age now o).1).map given) : p ∈ own.map given := by
+  obtain ⟨o', member, rfl⟩ := List.mem_map.mp found
+  obtain ⟨o, member, aged⟩ := List.mem_filterMap.mp member
+  refine List.mem_map.mpr ⟨o, member, ?_⟩
+  unfold age at aged
+  split at aged <;> (try cases aged) <;> rfl
 
 private theorem ownFrom_ends {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdState} {a : Ip6}
     {v : DadVerdict} (ends : n.Ends c a v n') : OwnFrom n n' := by
   obtain ⟨own', reports, ⟨disabled, -, -, verdict⟩, rfl⟩ := ends
-  have sub : (own'.map (·.address)).Sublist (n.own.map (·.address)) := by
+  have sub : (own'.map given).Sublist (n.own.map given) := by
     cases v with
     | pending => rw [verdict]
     | unique =>
       rw [verdict, List.map_map]
-      have : ((fun o : OwnAddress => o.address) ∘ fun o =>
-          if o.address = a then { o with status := .assigned false } else o) = (·.address) := by
+      have : (given ∘ fun o =>
+          if o.address = a then { o with status := .assigned false } else o) = given := by
         funext o; simp only [Function.comp]; split <;> rfl
       rw [this]
-    | duplicate => rw [verdict]; exact without_sublist _ _
+    | duplicate => rw [verdict]; exact (List.filter_sublist).map _
   intro b found
   dsimp only at found
   split at found
@@ -58,10 +87,10 @@ private theorem ownFrom_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Li
           · rw [h]; exact .of_own rfl
           · exact ownFrom_ends h
         · split at h
-          · rw [h]; intro a found; rwa [setTest_addresses] at found
+          · rw [h]; intro a found; rwa [setTest_given] at found
           · intro a found
             have := ownFrom_ends h a found
-            rwa [setTest_addresses] at this
+            rwa [setTest_given] at this
     · split at h
       · obtain ⟨-, h⟩ := h
         repeat' split at h
@@ -116,36 +145,38 @@ private theorem dups_from {q : _root_.Link.Calls.State} {target a : Ip6} {left l
         exact .inl (tentative_mem (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp test).1).1)
   · exact .inr found
 
-private theorem Named.sub {q q' : _root_.Link.Calls.State} (own : OwnFrom q.nd q'.nd) (dups : q'.dups = q.dups)
-    {a : Ip6} : Named q' a → Named q a := by
-  rintro (found | found)
-  · exact .inl (own a found)
-  · exact .inr (dups ▸ found)
+private theorem from_of_own {q q' : _root_.Link.Calls.State} (own : OwnFrom q.nd q'.nd) (dups : q'.dups = q.dups) :
+    OwnFrom q.nd q'.nd ∧ ∀ a ∈ q'.dups.map Prod.fst, Named q a :=
+  ⟨own, fun _ found => .inr (dups ▸ found)⟩
 
-/-- The events that are no request for an address name none. -/
-theorem named_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
-    (hstep : _root_.Link.Calls.Step c q e q') (other : ∀ t rq own reports, e ≠ .request t rq own reports)
-    {a : Ip6} : Named q' a → Named q a := by
+private theorem unchanged {q q' : _root_.Link.Calls.State} (own : q'.nd.own = q.nd.own := by rfl)
+    (dups : q'.dups = q.dups := by rfl) : OwnFrom q.nd q'.nd ∧ ∀ a ∈ q'.dups.map Prod.fst, Named q a :=
+  from_of_own (.of_own own) dups
+
+/-- The events that are no request for an address give none, and find no duplicate but of one there was. -/
+theorem owned_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
+    (hstep : _root_.Link.Calls.Step c q e q') (other : ∀ t rq own reports, e ≠ .request t rq own reports) :
+    OwnFrom q.nd q'.nd ∧ ∀ a ∈ q'.dups.map Prod.fst, Named q a := by
   cases e with
   | station se =>
     replace hstep := LinkStep.station_iff.mp hstep
     obtain ⟨arp', m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | ipv6DisabledDrop _ _ =>
     replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | deferred t =>
     obtain ⟨-, m, -, src, -, rfl⟩ := hstep
-    exact id
+    exact unchanged
   | tick t =>
     obtain ⟨-, m, -, rfl⟩ := hstep
-    exact id
+    exact unchanged
   | arpResolutionFailed _ =>
     replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | nd _ _ t _ _ out _ _ =>
     replace hstep := LinkStep.nd_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
@@ -153,66 +184,66 @@ theorem named_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     cases out with
     | discard =>
       obtain rfl := hstep.discard_next
-      exact id
+      exact unchanged
     | accept body os =>
       obtain ⟨n', hacc, -, rfl⟩ := hrest
-      rintro (found | found)
-      · exact .inl (ownFrom_accepts hacc _ found)
-      · dsimp only at found
-        cases body with
-        | ns _ | na _ _ _ _ => exact dups_from found
-        | ra _ _ _ _ _ _ | redirect _ _ | rs => exact .inr found
+      have own : OwnFrom q.nd n' := ownFrom_accepts hacc
+      refine ⟨own, fun a found => ?_⟩
+      dsimp only at found
+      cases body with
+      | ns _ | na _ _ _ _ => exact dups_from found
+      | ra _ _ _ _ _ _ | redirect _ _ | rs => exact .inr found
     | routerRedirect => cases hrest
   | na t _ _ _ _ _ _ _ =>
     replace hstep := LinkStep.na_iff.mp hstep
     obtain ⟨pre, post, m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | dropUnresolvedNa t _ =>
     replace hstep := LinkStep.dropUnresolvedNa_iff.mp hstep
     obtain ⟨pre, post, m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | expireUnresolvedAnycastNa t _ =>
     replace hstep := LinkStep.expireUnresolvedAnycastNa_iff.mp hstep
     obtain ⟨pre, post, m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | ns t target act _ _ _ _ _ =>
     replace hstep := LinkStep.ns_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | nsUnsendable t target act =>
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | dadNs t _ _ _ _ _ _ =>
     replace hstep := LinkStep.dadNs_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    refine Named.sub ?_ ?_
-    · exact fun a found => by rwa [setTest_addresses] at found
+    refine from_of_own ?_ ?_
+    · exact fun a found => by rwa [setTest_given] at found
     · rfl
   | dadEnd t _ =>
     replace hstep := LinkStep.dadEnd_iff.mp hstep
     obtain ⟨d, n', m, hstep⟩ := hstep
     have hends := hstep.ends
     obtain rfl := hstep.next
-    refine Named.sub ?_ ?_
+    refine from_of_own ?_ ?_
     · exact fun a found => ownFrom_ends hends a found
     · rfl
   | rs t _ _ _ _ _ =>
     replace hstep := LinkStep.rs_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | nud t a ev _ =>
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
-    refine Named.sub (.of_own ?_) ?_
+    refine from_of_own (.of_own ?_) ?_
     swap; · rfl
     unfold _root_.Link.Calls.NdState.applyNud
     dsimp only
@@ -223,7 +254,7 @@ theorem named_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     replace hstep := LinkStep.resolve_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | send6 t f hop r w =>
     replace hstep := LinkStep.send6_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
@@ -233,18 +264,18 @@ theorem named_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     · simp only [hmc, ↓reduceIte] at hrest
       subst hrest
       split
-      · exact id
-      · exact id
+      · exact unchanged
+      · exact unchanged
     · simp only [hmc, Bool.false_eq_true, ↓reduceIte] at hrest
       obtain ⟨en, m', -, -, -, -, rfl⟩ := hrest
       split
-      · exact id
-      · exact id
+      · exact unchanged
+      · exact unchanged
   | collect t _ =>
     replace hstep := LinkStep.collect_iff.mp hstep
     obtain ⟨en, m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | evict t cl a =>
     replace hstep := LinkStep.evict_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
@@ -252,61 +283,61 @@ theorem named_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     cases cl with
     | peer =>
       obtain ⟨_, _, _, _, _, rfl⟩ := hb
-      exact id
+      exact unchanged
     | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact id
+      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact unchanged
     | router =>
-      rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact id
+      rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact unchanged
   | retargetNa _ _ =>
     replace hstep := LinkStep.retargetNa_iff.mp hstep
     obtain ⟨_, _, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact id
+    exact unchanged
   | collectDest _ =>
     subst hstep
-    exact id
+    exact unchanged
   | collectRouter t _ =>
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     obtain ⟨_, _, rfl⟩ := hstep.next_eq
-    exact id
+    exact unchanged
   | routerExpires t _ =>
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
     obtain ⟨_, _, rfl⟩ := hstep.next_eq
-    exact id
+    exact unchanged
   | age t _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hages := hstep.ages
     obtain rfl := hstep.next
     obtain ⟨rfl, -⟩ := hages
-    refine Named.sub ?_ ?_
-    · exact fun a found => (ages_sublist _ _).subset found
+    refine from_of_own ?_ ?_
+    · exact fun a found => ages_given found
     · rfl
   | address4 rq =>
     cases rq with
     | install _ =>
       subst hstep
       split
-      · exact id
-      · exact id
+      · exact unchanged
+      · exact unchanged
     | withdraw _ =>
       subst hstep
-      exact id
+      exact unchanged
   | request t _ _ _ =>
     exact absurd rfl (other _ _ _ _)
   | confirm t cf =>
     obtain ⟨-, m, -, hrest⟩ := hstep
     rcases hrest with ⟨a, -, rfl⟩ | ⟨-, rfl⟩
-    · exact id
-    · exact id
+    · exact unchanged
+    · exact unchanged
   | queryReport _ _ | queryParameters _ | sendRefused _ _ _ =>
     obtain ⟨-, rfl⟩ := hstep
-    exact id
+    exact unchanged
   | deviceRefusedSend _ _ _ =>
     subst hstep
-    exact id
+    exact unchanged
   | deviceRefusedOwn _ dropped =>
     change _root_.Link.Calls.StepOwn c q dropped q' at hstep
     cases dropped with
@@ -314,19 +345,50 @@ theorem named_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
       replace hstep := LinkStepOwn.dadNs_iff.mp hstep
       obtain ⟨d, m, hstep⟩ := hstep
       obtain rfl := hstep.next
-      exact id
-    | keep => subst hstep; exact id
+      exact unchanged
+    | keep => subst hstep; exact unchanged
     | reply _ _ | request _ _ _ _ _ | na _ _ _ _ _ _ _ _
     | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at hstep
-      exact named_of_step hstep (by simp)
+      exact owned_of_step hstep (by simp)
   | up _ _ =>
     obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep
-    exact id
+    exact unchanged
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := hstep
-    exact id
+    exact unchanged
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
+
+/-- The events that are no request for an address name none. -/
+theorem named_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
+    (hstep : _root_.Link.Calls.Step c q e q') (other : ∀ t rq own reports, e ≠ .request t rq own reports)
+    {a : Ip6} (named : Named q' a) : Named q a := by
+  obtain ⟨own, dups⟩ := owned_of_step hstep other
+  exact named.elim (fun found => .inl (own.address found)) (dups a)
+
+/-- A request makes an address an anycast address only by asking for one. -/
+theorem given_of_request {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {t : Nat}
+    {rq : StackBoundary.AddressRequest} {own : List OwnAddress} {reports : List StackBoundary.AddressReport}
+    (step : _root_.Link.Calls.Step c q (.request t rq own reports) q') {p : Ip6 × Bool}
+    (found : p ∈ q'.nd.own.map given) :
+    (∃ b preferred valid, rq = .install b p.2 preferred valid) ∨ p ∈ q.nd.own.map given := by
+  obtain ⟨-, m, -, ⟨refused, -, -, rfl⟩ | ⟨allowed, -, nonce, -, -, rfl⟩⟩ := step
+  · exact .inr found
+  · cases rq with
+    | install b anycast preferred valid =>
+      rcases allowed with ⟨addr, same, -, -, -, h⟩ | ⟨-, rfl, -⟩
+      · split at h <;>
+        · obtain ⟨rfl, -⟩ := h
+          rw [List.map_append] at found
+          rcases List.mem_append.mp found with old | new
+          · exact .inr (((List.filter_sublist).map _).subset old)
+          · cases List.mem_singleton.mp new
+            exact .inl ⟨b, preferred, valid, rfl⟩
+      · exact .inr found
+    | withdraw b =>
+      rcases allowed with ⟨addr, same, rfl, -⟩ | ⟨none_, rfl, -⟩
+      · exact .inr (((List.filter_sublist).map _).subset found)
+      · exact .inr found
 
 /-- A request names the address it asks to take, and ends the name of the one it gives up. -/
 theorem named_of_request {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {t : Nat}

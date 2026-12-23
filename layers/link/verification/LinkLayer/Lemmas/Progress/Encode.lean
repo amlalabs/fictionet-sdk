@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Progress.Passed
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -177,15 +178,12 @@ theorem forall₂_mem_left {α β : Type} {R : α → β → Prop} {l₁ : List 
     · obtain ⟨b, hb, hab⟩ := ih ha'
       exact ⟨b, List.mem_cons_of_mem _ hb, hab⟩
 
-theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
+/-- Before the time the link asks to be woken at, no deadline passes. -/
+theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    {live : List _root_.Link.Calls.Solicited}
-    (hperm : q.nd.owedNa.Perm live)
-    (hnodrop : List.Forall₂ (NdNaRel c q s.address)
-      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     {w : U64} (hplain : w = LinkEffect.plainWake s)
     {t : Nat} (hnow_lt : s.now.val < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
-    ¬ q.nd.Overdue c t := by
+    s.owed_len.val = 0 ∧ ¬ TimerPassed c q.nd t := by
   have hw_eq := hplain
   unfold LinkEffect.plainWake at hw_eq
   have hready_eq : s.owed_len.val = 0 ∧ s.owed_up_len.val = 0 := by
@@ -218,8 +216,8 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
-  rintro ⟨-, ⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ |
-    ⟨a, d, hrt, hlt⟩⟩
+  refine ⟨hready_eq.1, ?_⟩
+  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨a, d, hrt, hlt⟩)
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -362,12 +360,6 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
             q.nd.retransChangedAt :=
         le_max_left _ _
       omega
-  · -- Case 4: ready anycast owedNa (impossible: `s.owed_len = 0`)
-    obtain ⟨out, hout_mem, -⟩ := forall₂_mem_right hnodrop (hperm.mem_iff.mp hsol)
-    have hout_ring : Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 :=
-      list_mem_owedNds_iff.mp hout_mem
-    rw [hready_eq.1] at hout_ring
-    cases hout_ring
   · -- Case 5: a default router, whose deadline bounds `due`
     rw [inv.routers_eq] at hrt
     cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with
@@ -382,6 +374,29 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [hdl] at hdb
       have := hdue_bound _ hdb
       omega
+
+/-- With no reply owed by the link, none is late. -/
+theorem no_answer_of_empty {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {live : List _root_.Link.Calls.Solicited} (hperm : q.nd.owedNa.Perm live)
+    (hlive : List.Forall₂ (NdNaRel c q s.address)
+      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
+    (empty : s.owed_len.val = 0) (t : Nat) : ¬ AnswerPassed q.nd t := by
+  rintro ⟨sol, owed, -⟩
+  obtain ⟨out, member, -⟩ := forall₂_mem_right hlive (hperm.mem_iff.mp owed)
+  have there := list_mem_owedNds_iff.mp member
+  simp [ringElems, empty] at there
+
+theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {live : List _root_.Link.Calls.Solicited}
+    (hperm : q.nd.owedNa.Perm live)
+    (hnodrop : List.Forall₂ (NdNaRel c q s.address)
+      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
+    {w : U64} (hplain : w = LinkEffect.plainWake s)
+    {t : Nat} (hnow_lt : s.now.val < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
+    ¬ q.nd.Overdue c t := by
+  obtain ⟨empty, ahead⟩ := wake_before_timers inv hplain hnow_lt ht
+  exact fun overdue => (passed_of_overdue overdue).elim ahead (no_answer_of_empty hperm hnodrop empty t)
 
 theorem quiescent_owed_empty {s : ArrayLink}
     {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max) :

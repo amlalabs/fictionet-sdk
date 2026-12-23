@@ -442,14 +442,10 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
 
 export LinkLayerNdCore (arp_scan_keeps_upper_queue owed_up_zero_of_pull_nothing pull_up_of_owed_up_pos)
 
-/-- Unclamped quietness implies `¬ q.nd.Overdue c (s.now.val + 1)` at EVERY `s.now : U64`
+/-- Unclamped quietness implies that no deadline has passed at `s.now.val + 1`, at EVERY `s.now : U64`
 (even when `s.now ≥ U64.max - 1` and `activeAt` clamps). -/
-theorem not_overdue_next_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    {live : List _root_.Link.Calls.Solicited}
-    (hperm : q.nd.owedNa.Perm live)
-    (hlive : List.Forall₂ (NdNaRel c q s.address)
-      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     (hown : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
       (o.dad.sent.val = 1 ∧ s.now.val < o.last.val + s.nd.retrans_ms.val) ∨
       (o.dad.sent.val = 0 ∧ s.now.val < ownRetryAt o s.nd.retrans_ms))
@@ -461,13 +457,12 @@ theorem not_overdue_next_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayL
       match n.ns_spaced_from with
       | .Never => False
       | .At t => s.now.val < t.val + s.nd.retrans_ms.val)
-    (hrouters : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
-    (howed : s.owed_len.val = 0) :
-    ¬ q.nd.Overdue c (s.now.val + 1) := by
+    (hrouters : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
+    ¬ TimerPassed c q.nd (s.now.val + 1) := by
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
-  rintro ⟨-, ⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | ⟨a, d, hrt, hlt⟩⟩
+  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨a, d, hrt, hlt⟩)
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -587,10 +582,6 @@ theorem not_overdue_next_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayL
             q.nd.retransChangedAt :=
         le_max_left _ _
       omega
-  · -- Case 4: ready anycast owedNa (impossible when `s.owed_len = 0`)
-    obtain ⟨out, hout_mem, -⟩ := forall₂_mem_right hlive (hperm.mem_iff.mp hsol)
-    have hmem := list_mem_owedNds_iff.mp hout_mem
-    simp [ringElems, howed] at hmem
   · -- Case 5: a default router, alive at `s.now`
     rw [inv.routers_eq] at hrt
     cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with
