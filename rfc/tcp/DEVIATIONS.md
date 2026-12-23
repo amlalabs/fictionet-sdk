@@ -928,3 +928,54 @@ Kinds:
   octets at or below `dropped` keeps `sack_dups <= sackDupAcks` sound against
   the unbounded specification.
 - **Goes away:** no.
+
+## RECEIVE does not wait inside TCP
+
+- **Does:** a RECEIVE that finds no octet ready is not queued. In LISTEN,
+  SYN-SENT and SYN-RECEIVED, and in ESTABLISHED, FIN-WAIT-1 and FIN-WAIT-2, it
+  answers that nothing was read (`Received` of 0 octets). The caller asks again
+  after a poll.
+- **RFC 9293 3.10.3:** in LISTEN, SYN-SENT and SYN-RECEIVED, "Queue for
+  processing after entering ESTABLISHED state."; in ESTABLISHED, FIN-WAIT-1 and
+  FIN-WAIT-2, "If insufficient incoming segments are queued to satisfy the
+  request, queue the request."
+- **Kind:** Chooses (the caller keeps the request). Tests:
+  `layers/tcp/tests/suite/receive_before_open.rs`.
+- **Goes away:** no.
+
+## An active OPEN does not take over a listener
+
+- **Does:** an active OPEN in a row that is in LISTEN is answered "insufficient
+  resources" and the row stays in LISTEN. The caller opens in another row.
+- **RFC 9293 3.10.1:** in LISTEN, "If the OPEN call is active and the remote
+  socket is specified, then change the connection from passive to active".
+- **Kind:** Departs.
+- **Why:** a listener and a connection are separate rows, as in Linux, where
+  `connect` on a listening socket fails (`EISCONN`, `__inet_stream_connect`, Linux 6.12).
+- **Goes away:** no.
+
+## A row is not opened again while it owes a report or a reset
+
+- **Does:** an OPEN in a closed row is answered "insufficient resources" while
+  a report of the row's last connection is not pulled, while the reset of its
+  aborted connection is not sent and the host holds as many resets as it can,
+  and, for an active OPEN, while a reply for the same pair of sockets waits in
+  the host's queue of replies. A reset that another closed row still holds for
+  that pair is not in the queue and does not refuse the OPEN; it can leave
+  after the new SYN (amlalabs/fictionet-sdk-build#1200). A refused OPEN is
+  taken after a poll.
+- **RFC 9293 3.10.1:** "If there is no room to create a new connection, return
+  "error: insufficient resources"."
+- **Kind:** Chooses (what room is).
+- **Why:** the row keeps the report and the reset until they are taken, and a
+  reply in the queue has gone before the new SYN can.
+- **Goes away:** no.
+
+## A connection carries at most 2^62 octets
+
+- **Does:** a SEND is answered "insufficient resources" once the octets
+  acknowledged and the size of the send buffer come within three sequence
+  cycles (3 x 2^32) of 2^62. Received octets can still be read.
+- **RFC 9293 3.4:** sequence numbers wrap without end; no limit is given.
+- **Kind:** Adds a limit (positions are counted in 64 bits).
+- **Goes away:** no.
