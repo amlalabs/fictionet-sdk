@@ -322,11 +322,17 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// Learns that the neighbour `address` is at `link` (RFC 826's merge,
     /// as for an ARP packet from it): a DHCP server's reply to the address
     /// it gives a client that cannot answer ARP for it yet (RFC 2131
-    /// section 4.1).
-    pub fn learn_neighbour4(&mut self, address: Ipv4Address, link: EthernetAddress) {
+    /// section 4.1). What in `sockets` waited for a link address may go
+    /// again.
+    pub fn learn_neighbour4<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        address: Ipv4Address,
+        link: EthernetAddress,
+        sockets: &mut fictionet_stack::sockets::SocketSet<TM, UM>,
+    ) {
         self.core
             .stack_mut()
-            .learn_neighbour4(address.to_bits(), link.0);
+            .learn_neighbour4(sockets, address.to_bits(), link.0);
     }
 
     /// The interface's addresses.

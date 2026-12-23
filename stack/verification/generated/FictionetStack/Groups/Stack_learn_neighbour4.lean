@@ -5,6 +5,8 @@ public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.Stack_link_took
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,15 +28,16 @@ namespace fictionet_stack
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.learn_neighbour4
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (address : Std.U32)
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) (address : Std.U32)
   (link : Array Std.U8 6#usize) :
-  Result (Stack R MB)
+  Result ((Stack R MB) × U)
   := do
   let (_, l) ←
     fictionet_layer_link.Link.learn
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link address link self.last_now fictionet_layer_link.Insert.Yes
       fictionet_layer_link.Announced.No
-  ok { self with link := l }
+  Stack.link_took UpperInst { self with link := l } upper
 
 end fictionet_stack

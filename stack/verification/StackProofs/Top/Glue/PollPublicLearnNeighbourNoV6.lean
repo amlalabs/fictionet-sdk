@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.LearnNeighbour4
 import StackProofs.Top.Glue.PollPublicLearnNeighbourLink
 import LinkLayer.Step.DisabledV6Eth.Mtu
 
@@ -13,6 +14,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {U : Type} {above : Upper U} {u u' : U}
+
 variable {R MB : Usize}
 
 /-- On Ethernet without IPv6, at the stack's clock: the call changes nothing, or the rule's table
@@ -20,13 +23,11 @@ has the pair taught and the invariant holds. -/
 theorem stack_learn_neighbour4_disabledV6 {c : _root_.Link.Calls.Config} {before after : Stack R MB}
     {address : U32} {mac : Std.Array U8 6#usize} {q : _root_.Link.Calls.State}
     (inv : DisabledV6EthInv c { before.link with now := before.last_now } q)
-    (ran : Stack.learn_neighbour4 before address mac = ok after) :
-    after = before ∨
+    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    after.link = before.link ∨
       (after.link.now = before.link.now ∧
         DisabledV6EthInv c { after.link with now := before.last_now } (taughtState q address mac before.last_now)) := by
-  unfold Stack.learn_neighbour4 at ran
-  obtain ⟨⟨merged, link⟩, learned, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
+  obtain ⟨merged, link, ip, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   have coherent := LinkCoherent.of_stateInv inv.shadow
   have ready : NeighbourTableReady before.link :=
     ⟨⟨coherent.used_le, coherent.tail_empty, coherent.hint_valid⟩, inv.shadow.nb_nodup⟩
@@ -37,9 +38,7 @@ theorem stack_learn_neighbour4_disabledV6 {c : _root_.Link.Calls.Config} {before
   · left
     have rows := congrArg (fun l : ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint)) unchanged
     simp only [withMtu, Prod.mk.injEq] at rows
-    have : link = before.link := by rw [same, rows.1, rows.2.1, rows.2.2]
-    subst this
-    rfl
+    exact show link = before.link by rw [same, rows.1, rows.2.1, rows.2.2]
   · right
     refine ⟨by rw [same], ?_⟩
     have room : ResolutionCapacity link :=

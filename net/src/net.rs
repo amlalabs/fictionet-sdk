@@ -632,7 +632,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// it gives a client that cannot answer ARP for it yet (RFC 2131
     /// section 4.1).
     pub fn learn_neighbour4(&mut self, address: Ipv4Address, link: EthernetAddress) {
-        self.iface.learn_neighbour4(address, link);
+        self.iface
+            .learn_neighbour4(address, link, &mut self.sockets);
     }
 
     /// The receive and send message size limits IP gives a UDP datagram

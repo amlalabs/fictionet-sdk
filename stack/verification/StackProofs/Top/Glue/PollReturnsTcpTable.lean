@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
 import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
@@ -34,6 +35,7 @@ private theorem PublicCall.socket_step (call : PublicCall p before after) :
   | pollIngressSingle _ _ _ ran => exact .poll_ingress_single ran
   | pollEgress _ _ _ ran => exact .poll_egress ran
   | syncSockets _ ran => exact .sync_sockets ran
+  | learnNeighbour4 _ _ _ _ ran => exact .unblocked (stack_learn_neighbour4_told ran).2
   | addTcp _ _ ran => exact .add_tcp ran
   | removeTcp _ _ _ _ ran => exact .remove_tcp ran
   | releaseTcp _ _ _ _ ran => exact .release_tcp ran
@@ -123,6 +125,7 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | pollIngressSingle _ _ _ ran => exact reached.poll_ingress_single_ready ready ran
   | pollEgress _ _ _ ran => exact reached.poll_egress_ready ready ran
   | syncSockets _ ran => exact reached.sync_sockets_ready ready ran
+  | learnNeighbour4 _ _ _ _ ran => exact reached.unblocked_ready ready (stack_learn_neighbour4_told ran).2
   | addTcp _ _ ran => exact ready.add_tcp entries ran
   | removeTcp _ minted _ _ ran => exact ready.remove_tcp entries rows minted ran
   | releaseTcp _ minted _ _ ran => exact ready.release_tcp entries rows minted ran

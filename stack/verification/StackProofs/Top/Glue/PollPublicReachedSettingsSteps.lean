@@ -80,6 +80,9 @@ inductive SocketSetStep (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.U
   | tcp {after : Socks} (step : TcpSocketsStep tcp before.tcp after.tcp) : SocketSetStep tcp udp before after
   /-- Every UDP call, and every call that gets no socket set. -/
   | untouched {after : Socks} (same : after.tcp = before.tcp) : SocketSetStep tcp udp before after
+  /-- The neighbour call: the transports are told that they may send. -/
+  | unblocked {after : Socks} (ran : (socketUpper tcp udp).unblocked before = ok after) :
+      SocketSetStep tcp udp before after
   | sync_sockets {R MB : Usize} {s : iface.InterfaceOf R MB} {after : Socks}
       (ran : iface.InterfaceOf.sync_sockets tcp udp s before = ok after) : SocketSetStep tcp udp before after
   | poll {R MB : Usize} {D : Type} {driver : device.Device D} {s : iface.InterfaceOf R MB} {dev : D}
@@ -158,6 +161,7 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
   | accept ran => exact frame.accept set ran start
   | tcp step => exact frame.tcp_step set step start
   | untouched same => rw [same]; exact start
+  | unblocked ran => exact frame.entries.unblocked ran start
   | sync_sockets ran => exact frame.entries.sync_sockets ran start
   | @poll _ _ _ _ s dev _ _ _ ran => exact frame.entries.poll (start := ⟨s, dev, before⟩) ran start
   | @poll_ingress_single _ _ _ _ s dev _ _ _ ran =>

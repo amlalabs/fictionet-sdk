@@ -1,3 +1,5 @@
+import StackProofs.Effect.Stack.LearnNeighbour4
+import IpLayer.Effect.Ip.Unblocked
 import FictionetStack
 import LinkLayer.Effect.Learn
 import LinkLayer.Lemmas.Arp.Hint.Learn
@@ -358,18 +360,22 @@ theorem neighbour_learn_returns {l : ArrayLink} (ready : NeighbourTableReady l) 
       exact ⟨_, _, (learn_effect Mem l address mac now .Yes .No _ _).mpr
         (.full group len foundAt.run held rfl (.none past) (.other rfl place.run))⟩
 
-/-- The public call always returns, in one of those outcomes at the stack's clock, with the table
-ready for the next call. Only the link's table changes. -/
-theorem interface_learn_neighbour4 (i : iface.InterfaceOf R MB) (address : U32)
-    (mac : Std.Array U8 6#usize) (ready : NeighbourTableReady i.stack.link) :
+/-- The public call returns where the transports' `unblocked` does, in one of those outcomes at the stack's
+clock, with the table ready for the next call. The link's table changes, IP's deferral is cleared, and the
+transports are told that they may send. -/
+theorem interface_learn_neighbour4 {U : Type} {above : Upper U} {u u' : U} (i : iface.InterfaceOf R MB)
+    (address : U32) (mac : Std.Array U8 6#usize) (ready : NeighbourTableReady i.stack.link)
+    (heard : above.unblocked u = ok u') :
     ∃ link, (do let (stack, back) ← iface.InterfaceOf.stack_mut i
-                let stack' ← Stack.learn_neighbour4 stack address mac
-                ok (back stack')) = ok { i with stack := { i.stack with link := link } } ∧
+                let (stack', told) ← Stack.learn_neighbour4 above stack u address mac
+                ok (back stack', told)) = ok ({ i with stack := { i.stack with
+                  link := link, ip := { i.stack.ip with deferred_at := core.num.U64.MAX, retry := none } } }, u') ∧
       NeighbourLearned i.stack.link i.stack.last_now address mac link ∧
       NeighbourTableReady link := by
   obtain ⟨merged, link, ran⟩ := neighbour_learn_returns ready i.stack.last_now address mac
   refine ⟨link, ?_, neighbourLearned_of_run ready ran, neighbour_learn_keeps_ready ready ran⟩
-  simp only [iface.InterfaceOf.stack_mut, Stack.learn_neighbour4, ran, bind_ok,
-    Std.uncurry_apply_pair]
+  have whole := StackEffect.learn_neighbour4_of (above := above) (s := i.stack) ran
+    (IpEffect.ip_unblocked_effect (StackEffect.stackMem R MB) i.stack.ip) heard
+  simp only [iface.InterfaceOf.stack_mut, whole, bind_ok, Std.uncurry_apply_pair]
 
 end StackGlue.Poll

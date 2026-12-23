@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.LearnNeighbour4
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedPoll
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedDuration
 import IpLayer.Effect.New
@@ -162,20 +163,21 @@ theorem stack_group_call_timed {before after : Stack R MB} {answer : Bool}
       exact ⟨rfl, .of_host (HostKept.timed kept) rfl⟩
     · cases (Library.ok_pair_inj ran).2; exact ⟨rfl, .of_host (HostTimed.refl _) rfl⟩
 
-/-- The setters that write the link alone. -/
-theorem stack_link_call_timed {before after : Stack R MB}
+/-- The setters that write the link. The neighbour call also tells IP that it may send. -/
+theorem stack_link_call_timed {U : Type} {above : Upper U} {u u' : U} {before after : Stack R MB}
     (ran : (∃ limit, Stack.set_receive_limit before limit = ok after) ∨
       (∃ (address : Option (Std.Array U8 6#usize)) (answer : Bool),
         Stack.set_hardware_addr before address = ok (answer, after)) ∨
-      ∃ address link, Stack.learn_neighbour4 before address link = ok after) : StackTimed before after := by
+      ∃ address link, Stack.learn_neighbour4 above before u address link = ok (after, u')) :
+    StackTimed before after := by
   rcases ran with ⟨_, ran⟩ | ⟨_, _, ran⟩ | ⟨_, _, ran⟩
   · unfold Stack.set_receive_limit at ran
     pop ran; cases Library.ok_inj ran; exact .refl _
   · unfold Stack.set_hardware_addr at ran
     pop2 ran
     cases (Library.ok_pair_inj ran).2; exact .refl _
-  · unfold Stack.learn_neighbour4 at ran
-    pop2 ran; cases Library.ok_inj ran; exact .refl _
+  · obtain ⟨_, _, _, -, told, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
+    exact ⟨rfl, ip_unblocked_timed told⟩
 
 /-- A reached stack: its timed state after `changes`, and its clocks. -/
 structure StackTimeoutReached (changes : List ReassemblyTimeoutChange) (s : Stack R MB) : Prop where

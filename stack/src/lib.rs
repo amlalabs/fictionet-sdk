@@ -710,9 +710,11 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// to the address it gives a client that cannot answer ARP for it yet
     /// (RFC 2131 section 4.1: "the server unicasts DHCPOFFER and DHCPACK
     /// messages to the client's hardware address and 'yiaddr' address").
+    /// IP and the transports in `upper` may then send what they were told
+    /// to wait for, as after an ARP packet the link took.
     #[cold]
     #[inline(never)]
-    pub fn learn_neighbour4(&mut self, address: u32, link: [u8; 6]) {
+    pub fn learn_neighbour4<U: Upper>(&mut self, upper: &mut U, address: u32, link: [u8; 6]) {
         let _ = self.link.learn(
             address,
             link,
@@ -720,6 +722,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             fictionet_layer_link::Insert::Yes,
             fictionet_layer_link::Announced::No,
         );
+        self.link_took(upper);
     }
 
     /// Joins an IPv4 multicast group and queues an `IGMPv2` Membership Report.

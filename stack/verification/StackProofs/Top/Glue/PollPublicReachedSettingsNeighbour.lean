@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.LearnNeighbour4
 import StackProofs.Top.Glue.PollPublicReachedSettingsNeighbourPolls
 import StackProofs.Top.Glue.PollPublicInterfaceSettersNeighbourReads
 
@@ -23,8 +24,8 @@ inductive InterfaceStep (before : iface.InterfaceOf R MB) : iface.InterfaceOf R 
   | configure {after : iface.InterfaceOf R MB} {addressing applied}
       (ran : iface.InterfaceOf.configure before addressing = ok (applied, after)) : InterfaceStep before after
   /-- `learn_neighbour4`, the one setter that writes the table. -/
-  | learn {stack : Stack R MB} {address mac}
-      (ran : Stack.learn_neighbour4 before.stack address mac = ok stack) :
+  | learn {U : Type} {above : Upper U} {u u' : U} {stack : Stack R MB} {address mac}
+      (ran : Stack.learn_neighbour4 above before.stack u address mac = ok (stack, u')) :
       InterfaceStep before { before with stack }
   /-- Any call that leaves the table: the other setters, the groups, the reads. -/
   | untouched {after : iface.InterfaceOf R MB} (same : ArpCacheUnchanged before.stack.link after.stack.link) :
@@ -59,9 +60,7 @@ theorem InterfaceStep.keeps_neighbour_ready {before after : iface.InterfaceOf R 
   cases step with
   | configure ran => exact iface_configure_neighbour ran ready
   | learn ran =>
-    unfold Stack.learn_neighbour4 at ran
-    obtain ⟨⟨_, _⟩, learned, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
+    obtain ⟨_, _, _, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
     exact NeighbourTableReady.learn ready learned
   | untouched same => exact NeighbourTableReady.unchanged ready same
   | @poll _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ dev set _ _ ran =>
@@ -81,18 +80,21 @@ theorem interface_history_neighbour_ready {D : Type} {driver : device.Device D} 
   | refl => exact iface_new_neighbour constructed
   | tail _ step ih => exact step.keeps_neighbour_ready ih
 
-/-- The public neighbour call then returns, with one of its outcomes, and no
-premise on the table. -/
+/-- The public neighbour call then returns where the transports' `unblocked` does, with one of its
+outcomes, and no premise on the table. -/
 theorem interface_history_learn_neighbour4 {D : Type} {driver : device.Device D} {address sources ports}
     {dev dev' : D} {now : time.Instant} {start reached : iface.InterfaceOf R MB}
     (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some start, dev'))
-    (history : Relation.ReflTransGen InterfaceStep start reached) (neighbour : U32) (mac : Std.Array U8 6#usize) :
+    (history : Relation.ReflTransGen InterfaceStep start reached) (neighbour : U32) (mac : Std.Array U8 6#usize)
+    {U : Type} {above : Upper U} {u u' : U} (heard : above.unblocked u = ok u') :
     ∃ link, (do let (stack, back) ← iface.InterfaceOf.stack_mut reached
-                let stack' ← Stack.learn_neighbour4 stack neighbour mac
-                ok (back stack')) = ok { reached with stack := { reached.stack with link := link } } ∧
+                let (stack', told) ← Stack.learn_neighbour4 above stack u neighbour mac
+                ok (back stack', told)) = ok ({ reached with stack := { reached.stack with
+                  link := link, ip := { reached.stack.ip with deferred_at := core.num.U64.MAX, retry := none } } },
+                  u') ∧
       NeighbourLearned reached.stack.link reached.stack.last_now neighbour mac link := by
   obtain ⟨link, ran, learned, _⟩ :=
-    interface_learn_neighbour4 reached neighbour mac (interface_history_neighbour_ready constructed history)
+    interface_learn_neighbour4 reached neighbour mac (interface_history_neighbour_ready constructed history) heard
   exact ⟨link, ran, learned⟩
 
 #print axioms InterfaceStep.keeps_neighbour_ready

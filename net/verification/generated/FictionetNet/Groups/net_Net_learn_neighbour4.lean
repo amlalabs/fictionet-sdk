@@ -50,7 +50,9 @@ def net.Net.learn_neighbour4
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
     Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB)
   := do
-  let io ← iface.InterfaceOf.learn_neighbour4 self.iface address link
-  ok { self with iface := io }
+  let (io, ss) ←
+    iface.InterfaceOf.learn_neighbour4 fictionet_stacksocketsTcpMemoryInst
+      fictionet_stacksocketsUdpMemoryInst self.iface address link self.sockets
+  ok { iface := io, sockets := ss }
 
 end fictionet_net

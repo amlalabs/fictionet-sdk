@@ -106,9 +106,9 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | setHardwareAddr _ _ _ ran =>
     rcases PublicCall.setHardwareAddr_shows reached ran with ⟨_, _, _, _, _, _, shown⟩ | ⟨_, _, _, shown⟩ <;>
       exact ⟨_, _, shown⟩
-  | learnNeighbour4 _ _ _ ran =>
-    obtain ⟨_, _, _, shown⟩ := PublicCall.learnNeighbour4_shows reached ran
-    exact ⟨_, _, shown⟩
+  | learnNeighbour4 _ _ _ _ ran =>
+    obtain ⟨_, _, _, shown, after, _⟩ := PublicCall.learnNeighbour4_shows reached ran
+    exact ⟨_, _, shown, after⟩
   | drawPort _ _ ran => exact PublicCall.drawPort_steps reached ran
   | sourceFor _ _ ran => exact PublicCall.sourceFor_steps reached ran
   | directedBroadcast _ _ ran => exact PublicCall.directedBroadcast_steps reached ran

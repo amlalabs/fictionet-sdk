@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.LearnNeighbour4
 import StackProofs.Top.Glue.PollPublicLearnNeighbourNoV6
 import StackProofs.Top.Glue.PollBareIpArpTableLearn
 import StackProofs.Top.Glue.PollEntryBareIpConfigRel
@@ -16,6 +17,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {U : Type} {above : Upper U} {u u' : U}
+
 variable {R MB : Usize} {before after : Stack R MB} {address : U32} {mac : Std.Array U8 6#usize}
   {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {h : LinkCrossed}
 
@@ -33,15 +36,15 @@ private theorem kept_learn {reading} {cs next : LinkConfigState} {clock : U64}
 
 /-- Ethernet with IPv6: the pair taught when the call changed Link, nothing when it did not. -/
 theorem stack_learn_neighbour4_linkClockRel (rel : LinkClockRel c₀ before.link before.last_now l h)
-    (ran : Stack.learn_neighbour4 before address mac = ok after) :
+    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     ∃ events, (after.link = before.link ∧ events = [] ∨
         after.link ≠ before.link ∧ events = [.directLearn4 address mac before.last_now]) ∧
       LinkClockRel c₀ after.link before.last_now (l ++ events) h := by
   obtain ⟨cs, body⟩ := rel
   by_cases same : after.link = before.link
   · exact ⟨[], .inl ⟨same, rfl⟩, cs, by rw [List.append_nil, same]; exact body⟩
-  rcases stack_learn_neighbour4_link body ran with rfl | ⟨clock, facts⟩
-  · exact absurd rfl same
+  rcases stack_learn_neighbour4_link body ran with unchanged | ⟨clock, facts⟩
+  · exact absurd unchanged same
   · have step : LinkConfigStep c₀ cs (.directLearn4 address mac before.last_now)
         { cs with state := taughtState cs.state address mac before.last_now } :=
       ⟨body.at_target.inv.clock_eq.symm, rfl⟩
@@ -57,15 +60,15 @@ theorem stack_learn_neighbour4_linkClockRel (rel : LinkClockRel c₀ before.link
 
 /-- Ethernet without IPv6: the pair taught when the call changed Link, nothing when it did not. -/
 theorem stack_learn_neighbour4_disabledV6ClockRel (rel : DisabledV6EthClockRel c₀ before.link before.last_now l h)
-    (ran : Stack.learn_neighbour4 before address mac = ok after) :
+    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     ∃ events, (after.link = before.link ∧ events = [] ∨
         after.link ≠ before.link ∧ events = [.directLearn4 address mac before.last_now]) ∧
       DisabledV6EthClockRel c₀ after.link before.last_now (l ++ events) h := by
   obtain ⟨early, cs, body⟩ := rel
   by_cases same : after.link = before.link
   · exact ⟨[], .inl ⟨same, rfl⟩, by rw [same]; exact early, cs, by rw [List.append_nil, same]; exact body⟩
-  rcases stack_learn_neighbour4_disabledV6 body.inv ran with rfl | ⟨clock, inv⟩
-  · exact absurd rfl same
+  rcases stack_learn_neighbour4_disabledV6 body.inv ran with unchanged | ⟨clock, inv⟩
+  · exact absurd unchanged same
   · have step : LinkConfigStep c₀ cs (.directLearn4 address mac before.last_now)
         { cs with state := taughtState cs.state address mac before.last_now } :=
       ⟨body.inv.shadow.clock_eq.symm, rfl⟩
@@ -77,11 +80,9 @@ theorem stack_learn_neighbour4_disabledV6ClockRel (rel : DisabledV6EthClockRel c
 /-- Bare IP: whatever the call wrote, the same history, and the two Links are twins: `BareTwins` has
 that each later call answers alike from both. -/
 theorem stack_learn_neighbour4_bareIp (rel : BareIpConfigRel c₀ before.link l h)
-    (ran : Stack.learn_neighbour4 before address mac = ok after) :
+    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     after.link.now = before.link.now ∧ BareTwins before.link after.link ∧ BareIpConfigRel c₀ after.link l h := by
-  unfold Stack.learn_neighbour4 at ran
-  obtain ⟨⟨merged, link⟩, learned, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
+  obtain ⟨merged, link, ip, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   obtain ⟨cs, body⟩ := rel
   obtain ⟨twins, inv, used⟩ := bareIpInv_learn body.inv body.used_le learned
   exact ⟨by rw [twins.same], twins, cs, body.runs, body.kept, inv, used⟩

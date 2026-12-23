@@ -180,6 +180,12 @@ theorem PublicReached.sync_sockets_ready (reached : PublicReached p before m) {n
       (sync_sockets_slow_tcp_polled p.storage.tcpLayer.rows ran)
   · cases Library.ok_inj ran; exact ready
 
+/-- The transports told that they may send: the neighbour call. -/
+theorem PublicReached.unblocked_ready (reached : PublicReached p before m) {next : p.Sockets}
+    (ready : TcpTableReady p.tcp before.sockets.tcp)
+    (ran : (socketUpper p.tcp p.udp).unblocked before.sockets = ok next) : TcpTableReady p.tcp next.tcp :=
+  reached.polled_ready ready (socket_unblocked_tcp_polled p.storage.tcpLayer.rows ran)
+
 #print axioms PublicReached.poll_egress_ready
 #print axioms PublicReached.poll_ingress_single_ready
 

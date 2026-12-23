@@ -1,3 +1,6 @@
+import StackProofs.Top.Glue.PollReturnsSyncSockets
+import StackProofs.Effect.Stack.LearnNeighbour4
+import IpLayer.Effect.Ip.Unblocked
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollNetTraceStart
@@ -30,7 +33,7 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
   | pollIngressSingle _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_ingress_single ran
   | pollEgress _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_egress ran
   | pollMaintenance _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_maintenance ran
-  | learnNeighbour4 _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .learn ran
+  | learnNeighbour4 _ _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .learn ran
   | pollAt _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     obtain ⟨_, rfl⟩ := PollAtRead.of_run ran; exact .untouched (.refl _)
@@ -121,12 +124,16 @@ theorem PublicNetStart.neighbours {state : p.State} (start : PublicNetStart p st
   rw [← Library.ok_inj limited]
   exact NeighbourTableReady.unchanged fresh ⟨rfl, rfl, rfl⟩
 
-theorem PublicAsk.learnNeighbour4_returns (ready : NeighbourTableReady before.ifaceState.stack.link) (address : U32)
+/-- Link learns on a ready table, IP's `unblocked` always returns, and the sockets' does on the tables of a
+reached state. -/
+theorem PublicAsk.learnNeighbour4_returns {m : PublicModel p} (reached : PublicReached p before m)
+    (ready : NeighbourTableReady before.ifaceState.stack.link) (address : U32)
     (link : Std.Array U8 6#usize) : (PublicAsk.learnNeighbour4 address link : PublicAsk p).Returns before := by
-  obtain ⟨_, _, ran⟩ := neighbour_learn_returns ready before.ifaceState.stack.last_now address link
-  change ∃ next, Stack.learn_neighbour4 before.ifaceState.stack address link = ok next
-  unfold Stack.learn_neighbour4
-  exact ⟨_, by rw [ran, Std.bind_ok]; rfl⟩
+  obtain ⟨told, heard, _⟩ := reached.pollTables.unblocked
+  obtain ⟨_, _, learned⟩ := neighbour_learn_returns ready before.ifaceState.stack.last_now address link
+  exact ⟨_, told, StackEffect.learn_neighbour4_of (above := sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
+    (s := before.ifaceState.stack) learned
+    (IpEffect.ip_unblocked_effect (StackEffect.stackMem p.R p.MB) before.ifaceState.stack.ip) heard⟩
 
 #print axioms PublicCall.keeps_neighbours
 #print axioms PublicNetStart.neighbours

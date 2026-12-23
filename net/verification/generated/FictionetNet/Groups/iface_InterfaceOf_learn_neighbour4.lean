@@ -2,7 +2,11 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.Stack_learn_neighbour4
+public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.iface_InterfaceOf_stack_mut
+public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr_to_bits
 public import FictionetNet.Groups.wire_EthernetAddress
@@ -28,15 +32,39 @@ namespace fictionet_net
     Source: 'net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.learn_neighbour4
-  {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB)
-  (address : core.net.ip_addr.Ipv4Addr) (link : wire.EthernetAddress) :
-  Result (iface.InterfaceOf R MB)
+  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
+  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
+  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
+  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
+  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
+  {Clause1_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_stacksocketsTcpMemoryInst : fictionet_stack.sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (self : iface.InterfaceOf R MB) (address : core.net.ip_addr.Ipv4Addr)
+  (link : wire.EthernetAddress)
+  (sockets : fictionet_stack.sockets.SocketSet TM UM Clause0_Entries
+  Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+  Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
+  Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
+  Result ((iface.InterfaceOf R MB) × (fictionet_stack.sockets.SocketSet TM UM
+    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses))
   := do
   let (s, stack_mut_back) ←
     fictionet_stack.iface.InterfaceOf.stack_mut self.core
   let i ← core.net.ip_addr.Ipv4Addr.to_bits address
-  let s1 ← fictionet_stack.Stack.learn_neighbour4 s i link
+  let (s1, sockets1) ←
+    fictionet_stack.Stack.learn_neighbour4
+      (fictionet_stack.sockets.SocketSet.Insts.Fictionet_stackUpper
+      fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst)
+      s sockets i link
   let io := stack_mut_back s1
-  ok { core := io }
+  ok ({ core := io }, sockets1)
 
 end fictionet_net

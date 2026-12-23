@@ -73,7 +73,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | syncSockets => exact reached.syncSockets_returns needs
   | drawPort => exact PublicAsk.drawPort_returns needs
   | connect handle minted remote endpoint => exact reached.connect_returns handle minted remote endpoint needs
-  | learnNeighbour4 address link => exact PublicAsk.learnNeighbour4_returns kept.neighbours address link
+  | learnNeighbour4 address link => exact PublicAsk.learnNeighbour4_returns reached kept.neighbours address link
   | addTcp => exact reached.addTcp_returns kept.tcp.ready.entries
   | tcpOptions handle minted => exact PublicAsk.tcpOptions_returns kept.tcp.fit handle minted
   | pollAt => exact reached.pollAt_returns _

@@ -13,7 +13,7 @@ namespace StackGlue.Poll
 /-- The steps of the call that can call IP, in the order the native code took them, each with
 the calls of IP it made. For a poll they follow its own native run from its first call to its
 last, and no step is left out. A setter of the stack is one call of IP, at the stack's last
-clock; `setIpAddrs` is one, the `configure` of the list `of` kept, split, with the routes kept routed
+clock, and so is `learnNeighbour4`, which tells IP that it may send; `setIpAddrs` is one, the `configure` of the list `of` kept, split, with the routes kept routed
 over it, unless the list was refused (`RefusedList`).
 Any other call has none, so IP is then the very same. -/
 def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
@@ -38,6 +38,7 @@ def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : Publ
   | .joinGroup6 group answer .. => steps = own (.join6 group answer)
   | .leaveGroup4 group answer .. => steps = own (.leave4 group answer)
   | .leaveGroup6 group answer .. => steps = own (.leave6 group answer)
+  | .learnNeighbour4 .. => steps = own .unblocked
   | _ => steps = []
 
 /-- **A public call has one list of steps.** It is fixed by the state before the call and what

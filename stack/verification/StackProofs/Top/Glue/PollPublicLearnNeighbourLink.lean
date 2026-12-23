@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.LearnNeighbour4
 import StackProofs.Top.Glue.PollPublicLearnNeighbourState
 import StackProofs.Top.Glue.PollEntryLinkClockSpec
 import StackProofs.Top.Glue.PollPublicInterfaceSettersNeighbourReads
@@ -14,6 +15,8 @@ open LinkLayerForm
 set_option autoImplicit false
 
 namespace StackGlue.Poll
+
+variable {U : Type} {above : Upper U} {u u' : U}
 
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 
@@ -143,14 +146,12 @@ the pair taught. Any link address, also one no ARP packet may teach. -/
 theorem stack_learn_neighbour4_link {c₀ : _root_.Link.Calls.Config} {before after : Stack R MB}
     {address : U32} {mac : Std.Array U8 6#usize} {l : List LinkConfigEv} {h : LinkCrossed}
     {cs : LinkConfigState} (body : LinkClockRelBody c₀ before.link before.last_now l h cs)
-    (ran : Stack.learn_neighbour4 before address mac = ok after) :
-    after = before ∨
+    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    after.link = before.link ∨
       (after.link.now = before.link.now ∧
         LinkConfigFacts c₀ { after.link with now := before.last_now }
           { cs with state := taughtState cs.state address mac before.last_now }) := by
-  unfold Stack.learn_neighbour4 at ran
-  obtain ⟨⟨merged, link⟩, learned, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
+  obtain ⟨merged, link, ip, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   have facts := body.at_target
   have ready : NeighbourTableReady before.link :=
     ⟨LinkCoherent.of_stateInv facts.inv |> fun held => ⟨held.used_le, held.tail_empty, held.hint_valid⟩,
@@ -162,9 +163,7 @@ theorem stack_learn_neighbour4_link {c₀ : _root_.Link.Calls.Config} {before af
   · left
     have rows := congrArg (fun l : ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint)) unchanged
     simp only [Prod.mk.injEq] at rows
-    have : link = before.link := by rw [same, rows.1, rows.2.1, rows.2.2]
-    subst this
-    rfl
+    exact show link = before.link by rw [same, rows.1, rows.2.1, rows.2.2]
   · right
     have nd : link.nd = before.link.nd := by rw [same]
     refine ⟨by rw [same], inv, ?_, ⟨?_, ?_⟩, facts.quiet, facts.ns_late, facts.quiet_next⟩

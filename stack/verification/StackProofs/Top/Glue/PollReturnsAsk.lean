@@ -141,7 +141,9 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.set_hardware_addr before.ifaceState.stack address = ok
       (answer, next)
   | .learnNeighbour4 address link =>
-    ∃ (next : Stack p.R p.MB), Stack.learn_neighbour4 before.ifaceState.stack address link = ok next
+    ∃ (next : Stack p.R p.MB) (told : p.Sockets),
+      Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) before.ifaceState.stack
+        before.sockets address link = ok (next, told)
   | .drawPort =>
     ∃ (answer : U16) (next : iface.context.Context), iface.context.Context.draw_port before.ifaceState.cx = ok
       (answer, next)
@@ -317,7 +319,7 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .setReceiveLimit limit _ _ => .setReceiveLimit limit
   | .setReassemblyTimeout timeout _ _ _ => .setReassemblyTimeout timeout
   | .setHardwareAddr address _ _ _ => .setHardwareAddr address
-  | .learnNeighbour4 address link _ _ => .learnNeighbour4 address link
+  | .learnNeighbour4 address link _ _ _ => .learnNeighbour4 address link
   | .drawPort _ _ _ => .drawPort
   | .sourceFor remote _ _ => .sourceFor remote
   | .directedBroadcast remote _ _ => .directedBroadcast remote
@@ -430,8 +432,8 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .setHardwareAddr address answer next ran, rfl⟩
   case learnNeighbour4 address link =>
-    obtain ⟨next, ran⟩ := returns
-    exact ⟨_, .learnNeighbour4 address link next ran, rfl⟩
+    obtain ⟨next, told, ran⟩ := returns
+    exact ⟨_, .learnNeighbour4 address link next told ran, rfl⟩
   case drawPort =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .drawPort answer next ran, rfl⟩

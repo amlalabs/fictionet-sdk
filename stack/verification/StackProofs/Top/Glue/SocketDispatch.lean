@@ -55,7 +55,7 @@ theorem socket_too_big_taken_eq (s : sockets.SocketSet TM UM TE B G C O UE U P D
 
 /-- The UDP shortcut for an unblocked layer writes back exactly what a call
 to the layer would write back. -/
-private theorem socket_udp_unblock_eq (s : sockets.udp.UdpSockets UM UE U P D A) :
+theorem socket_udp_unblock_eq (s : sockets.udp.UdpSockets UM UE U P D A) :
     sockets.udp.UdpSockets.unblock udp s =
       (do
         let next ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked

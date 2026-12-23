@@ -1,3 +1,5 @@
+import StackProofs.Effect.Stack.LearnNeighbour4
+import IpLayer.Effect.Ip.Unblocked
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import StackProofs.Top.Glue.PollEntryDisabledV6LinkClockLater
@@ -16,29 +18,39 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {U : Type} {above : Upper U} {u u' : U}
+
 variable {R MB : Usize} {before after : Stack R MB} {address : U32} {mac : Std.Array U8 6#usize}
 
 /-- The call reads no receive limit. -/
-theorem stack_learn_neighbour4_unlimited (ran : Stack.learn_neighbour4 before address mac = ok after) :
-    Stack.learn_neighbour4 { before with link := unboundedReceive before.link } address mac =
-      ok { after with link := unboundedReceive after.link } := by
-  unfold Stack.learn_neighbour4 at ran ⊢
-  obtain ⟨⟨merged, link⟩, learned, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
-  have wide := (unbounded_receive_learn_neighbour learned).1
-  exact (congrArg (· >>= _) wide).trans (Std.bind_ok _ _)
+theorem stack_learn_neighbour4_unlimited (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    Stack.learn_neighbour4 above { before with link := unboundedReceive before.link } u address mac =
+      ok ({ after with link := unboundedReceive after.link }, u') := by
+  obtain ⟨merged, link, ip, learned, told, heard, rfl⟩ := StackEffect.learn_neighbour4_ran ran
+  exact StackEffect.learn_neighbour4_of (s := { before with link := unboundedReceive before.link })
+    (unbounded_receive_learn_neighbour learned).1 told heard
 
-/-- The call writes the ARP table, its used count and its hint, and no other field, whatever is in the table. -/
-theorem stack_learn_neighbour4_frame (ran : Stack.learn_neighbour4 before address mac = ok after) :
-    after = { before with link := { before.link with
+/-- The call writes the ARP table, its used count and its hint, tells IP that it may send, and writes no other
+field, whatever is in the table. -/
+theorem stack_learn_neighbour4_frame (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    after = { before with
+      link := { before.link with
         neighbours := after.link.neighbours
         neighbours_used := after.link.neighbours_used
-        neighbour_hint := after.link.neighbour_hint } } := by
-  unfold Stack.learn_neighbour4 at ran
-  obtain ⟨⟨merged, link⟩, learned, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
+        neighbour_hint := after.link.neighbour_hint }
+      ip := { before.ip with deferred_at := core.num.U64.MAX, retry := none } } := by
+  obtain ⟨merged, link, ip, learned, told, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   have kept := ((LinkEffect.learn_effect LinkLayerState.Mem _ _ _ _ _ _ _ _).mp learned).frame
-  exact congrArg (fun link => { before with link }) kept
+  obtain rfl := Library.ok_inj ((IpEffect.ip_unblocked_effect (StackEffect.stackMem R MB) before.ip).symm.trans told)
+  exact congrArg (fun link => { before with link, ip := { before.ip with deferred_at := core.num.U64.MAX, retry := none } })
+    kept
+
+/-- The call tells IP and the transports that they may send what they were told to wait for, as the stack does
+after an ARP packet Link took (`Stack::link_took`). -/
+theorem stack_learn_neighbour4_told (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    (StackDriven.Prepare.ipLayer R MB).unblocked before.ip = ok after.ip ∧ above.unblocked u = ok u' := by
+  obtain ⟨merged, link, ip, learned, told, heard, rfl⟩ := StackEffect.learn_neighbour4_ran ran
+  exact ⟨told, heard⟩
 
 /-- What the call adds to Link's log. On bare IP nothing. On Ethernet first events of Link's own form, which are no
 setting; then the pair taught at the stack's clock when the call changed Link, and nothing more when it did not. -/
@@ -63,7 +75,7 @@ theorem stack_learn_neighbour4_stage {cfg : _root_.Link.Calls.Config} {mtu : U32
     {l : List LinkConfigEv} {h : LinkCrossed}
     (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage before.link target l h)
     (early : target.val ≤ before.last_now.val) (cap : before.last_now.val < U64.max)
-    (ran : Stack.learn_neighbour4 before address mac = ok after) :
+    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     ∃ later events, later.val ≤ before.last_now.val ∧ LearnShown medium before after address mac events ∧
       (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage after.link later (l ++ events) h := by
   cases medium with
@@ -83,6 +95,7 @@ theorem stack_learn_neighbour4_stage {cfg : _root_.Link.Calls.Config} {mtu : U32
 
 #print axioms stack_learn_neighbour4_unlimited
 #print axioms stack_learn_neighbour4_frame
+#print axioms stack_learn_neighbour4_told
 #print axioms stack_learn_neighbour4_stage
 
 end StackGlue.Poll
