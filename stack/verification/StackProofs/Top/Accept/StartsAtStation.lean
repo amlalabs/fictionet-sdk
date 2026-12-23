@@ -13,7 +13,8 @@ set_option autoImplicit false
 
 namespace StackAcceptJoin
 
-open StackGlue.Poll
+open StackGlue.Poll LinkLayerForm
+open StackEffect.Tx (linkMem)
 
 variable {p : PublicProfile}
 
