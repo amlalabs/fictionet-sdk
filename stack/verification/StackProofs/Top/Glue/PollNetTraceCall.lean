@@ -11,8 +11,8 @@ empty reads and polls with no frame are answers like any other.
 A call that lends octets (`send_room`) ends when the loan does: `written` is what
 the caller left there.
 
-A caller cannot make a handle: its fields are private, and the sockets give out none
-with tag zero. `minted` says so. The handle may be stale, or of another set.
+A caller gets a handle only from the sockets, or as a clone of one it has: its fields
+are private, and the sockets give out none with tag zero. `minted` says so. The handle may be stale, or of another set.
 
 Addresses, routes and the hardware address are kept below `net`: `setIpAddrs` and
 `setRoutes` are the interface's calls (IP keeps the lists and chooses the routing), and
