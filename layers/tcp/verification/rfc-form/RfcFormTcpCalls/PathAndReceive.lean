@@ -118,7 +118,7 @@ theorem hostReceiveRefusedOk_drop_hostless {l m : List (CallsEv Message)} {e : C
         fun r j => by rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
       rw [List.append_assoc, cut, cut, show ([e] ++ m).take (k + 1) = [e] ++ m.take k from rfl,
         toHostLog_append, toHostLog_append, toHostLog_append, hostless, List.nil_append]
-    unfold NameGivenUp at found ⊢
+    unfold NameGivenUp NameGiven at found ⊢
     rw [same] at found
     exact ⟨found.1, found.2.imp_left (steady _ _ _)⟩
 
@@ -151,7 +151,7 @@ theorem hostReceiveRefusedOk_insert_hostless {l m : List (CallsEv Message)} {e :
         fun r j => by rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
       rw [cut] at found ⊢
       refine ⟨found.1, found.2.imp (steady _ _ _) fun given => ?_⟩
-      unfold NameGivenUp at given ⊢
+      unfold NameGivenUp NameGiven at given ⊢
       rwa [show ([e] ++ m).take (k + 1) = [e] ++ m.take k from rfl, toHostLog_append,
         toHostLog_append, hostless, List.nil_append, ← toHostLog_append]
 

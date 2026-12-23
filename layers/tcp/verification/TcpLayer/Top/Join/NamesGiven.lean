@@ -22,10 +22,6 @@ section log
 
 variable {Message : Type}
 
-/-- An OPEN in the log `pre` returned the name `nm` to the application. -/
-def NameGiven (pre : List (CallsEv Message)) (nm : Nat) : Prop :=
-  ∃ x ∈ subLog nm (toHostLog pre), x.ev.isOpen = true
-
 /-- `HostCalls.NameGivenUp` over the names an OPEN gave. -/
 def NameGone (pre : List (CallsEv Message)) (nm : Nat) : Prop :=
   NameGiven pre nm → RecordGivenUp (subLog nm (toHostLog pre)) ∨

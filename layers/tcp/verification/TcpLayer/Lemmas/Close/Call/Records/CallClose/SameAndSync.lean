@@ -530,7 +530,7 @@ private theorem pathAndReceiveOk_fold_release (l rest : List (CallsEv Msg)) (t n
     · cases same
     · obtain ⟨told, given⟩ := h.2 j t' nm why hj
       refine ⟨told, given.imp id fun up => ?_⟩
-      unfold NameGivenUp at up ⊢
+      unfold NameGivenUp NameGiven at up ⊢
       rwa [host]
 
 /-- Folding the release and close entries also preserves the recovery continuation. -/

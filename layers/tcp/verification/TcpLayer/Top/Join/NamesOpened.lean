@@ -24,9 +24,7 @@ theorem Opened.nil {Message : Type} : Opened ([] : List (CallsEv Message)) := fu
 
 theorem NameGone.givenUp {Message : Type} {l : List (CallsEv Message)} {nm : Nat} (gone : NameGone l nm)
     (opened : Opened l) : NameGivenUp l nm := fun inside =>
-  (opened nm inside).elim
-    (fun given => (gone given).imp id fun ⟨later, named, rest⟩ => ⟨later, mem_names_of_nameGiven named, rest⟩)
-    .inl
+  (opened nm inside).elim gone .inl
 
 /-- Events that no record holds. -/
 theorem Opened.of_hostless {Message : Type} {l es : List (CallsEv Message)} (opened : Opened l)

@@ -49,6 +49,8 @@ mod first_syn_ack_owed;
 mod fw1_iss_peer_fin;
 mod fw2_peer_fin_ecn;
 mod go_back_n_resend;
+mod held_name_neighbours;
+mod held_names;
 mod host_calls_and_layout;
 mod hostile_peer_options;
 mod hystart;

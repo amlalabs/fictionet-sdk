@@ -386,8 +386,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     have given : ∀ k nm, NameGivenUp (((l ++ [CallsEv.host he]) ++ post).take (l.length + 1 + k)) nm ↔
         NameGivenUp ((l ++ post).take (l.length + k)) nm := by
       intro k nm
-      unfold NameGivenUp
-      rw [hostIns, hostPlain, names_insert_non_conn _ _ he hnc, subLog_insert_non_conn nm _ _ he hnc]
+      simp only [NameGivenUp, NameGiven, hostIns, hostPlain, names_insert_non_conn _ _ he hnc,
+        subLog_insert_non_conn _ _ _ he hnc]
     refine and_congr ?_ ?_
     rotate_left
     · -- A refused RECEIVE reads the same names and records on both logs.
