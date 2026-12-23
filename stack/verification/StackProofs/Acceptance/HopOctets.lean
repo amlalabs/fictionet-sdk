@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.Sent
 import IpLayer.Top.HostSettings
+import Ip.Facts.Machines
 
 /-! # The first hop of an IPv4 path has four octets
 
@@ -100,7 +101,7 @@ theorem answer4_names {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {st st
       · rw [is.2]; exact named
       · obtain ⟨-, right, wrong⟩ := is
         rcases Classical.em _ with good | good
-        · exact named.add (right good).2.1 fun _ _ => length_natBytes ..
+        · exact named.add (right good).2.1 fun _ _ => FictionetSpec.Ip.Host.Witness.natBytes_length ..
         · rw [wrong good]; exact named
       · obtain ⟨-, is⟩ := is
         split at is
@@ -220,13 +221,13 @@ theorem static_four {cfg : HostConfig} (routers : Routers4 cfg) (sg4 : Option U3
     Routers4 (hostConfigWithStatic cfg sg4 sg6) := by
   cases sg4 with
   | none => exact routers
-  | some gw => intro g mem; rw [List.mem_singleton.mp mem]; exact length_natBytes ..
+  | some gw => intro g mem; rw [List.mem_singleton.mp mem]; exact FictionetSpec.Ip.Host.Witness.natBytes_length ..
 
 theorem redirect_four (redirect : Option (U32 × U32 × U8 × U32)) : Names4 (redirectRoutes redirect) := by
   intro e mem _ _
   cases redirect with
   | none => cases mem
-  | some r => rw [List.mem_singleton.mp mem]; exact length_natBytes ..
+  | some r => rw [List.mem_singleton.mp mem]; exact FictionetSpec.Ip.Host.Witness.natBytes_length ..
 
 /-- The route cache and the default router of IP's record, for IPv4. -/
 structure Four (st : IpEvolvedState) : Prop where
@@ -292,7 +293,7 @@ theorem Four.move {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
     unfold RfcFormIpReading.ipGateway4 at mem
     split at mem
     · cases mem
-    · rw [List.mem_singleton.mp mem]; exact length_natBytes ..
+    · rw [List.mem_singleton.mp mem]; exact FictionetSpec.Ip.Host.Witness.natBytes_length ..
   | setting ev =>
     cases ev with
     | anyIp => obtain ⟨-, rfl⟩ := step; exact ⟨four.named, four.router⟩
@@ -336,7 +337,7 @@ theorem ran_four {s : Settings} {log : List IpNativeRoutedEv} {st : IpEvolvedSta
     unfold RfcFormIpReading.ipGateway4 at mem
     split at mem
     · cases mem
-    · rw [List.mem_singleton.mp mem]; exact length_natBytes ..
+    · rw [List.mem_singleton.mp mem]; exact FictionetSpec.Ip.Host.Witness.natBytes_length ..
   | next _ step _ _ _ ih => exact ih.step step
 
 /-- The first hop of a path to an IPv4 address has four octets. -/
@@ -347,7 +348,7 @@ theorem goes_to_four {s : Settings} {r : Records} {now : Nat} {path : PathKey} {
   cases goes with
   | onLink => exact dst
   | cached e _ found => exact four.named.route found v4 dst
-  | static4 => exact length_natBytes ..
+  | static4 => exact FictionetSpec.Ip.Host.Witness.natBytes_length ..
   | static6 _ v6 => rw [v4] at v6; cases v6
   | byDefault _ _ _ _ listed => exact four.routers s.ip _ (by simpa [defaultGateways, v4] using listed)
 

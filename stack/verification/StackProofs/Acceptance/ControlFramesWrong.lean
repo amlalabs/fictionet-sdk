@@ -1,4 +1,5 @@
 import Ip.Facts.EncodeUnique
+import Ip.Facts.Machines
 import StackProofs.Acceptance.ControlWrong
 
 /-! # Hosts that send a control message in the wrong order, from or to the wrong place, or with other octets
@@ -108,7 +109,8 @@ theorem inOrder {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNative
     (own : st₀.anyIp = false) (v4 : ∀ r ∈ all, version r.packet = 4)
     (below : ∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) (settings : ∀ e ∈ log, KeepsSettings e)
     (above : log.flatMap (ipNativeRoutedAbove c₀) = all.map (·.handed)) :
-    Still st₀ st ∧ ∃ answers sent, List.Forall₂ (fun r owe => ∃ st₁, Still st₀ st₁ ∧ Answer c₀ st₁ r owe) all answers ∧
+    SameHost st₀ st ∧ ∃ answers sent,
+      List.Forall₂ (fun r owe => ∃ st₁, SameHost st₀ st₁ ∧ Answer c₀ st₁ r owe) all answers ∧
       log.flatMap (ipNativeRoutedDown c₀) = sent.map .frame ∧ sent ++ st.q.owed = answers.flatten := by
   induction run generalizing all with
   | nil made =>
@@ -175,15 +177,15 @@ theorem carried_reads {d : Ipv4Datagram} {f : StackBoundary.Frame} (h : Carries4
   · cases meaning
 
 theorem natBytes_injective {a b : BitVec 32} (h : natBytes 4 a.toNat = natBytes 4 b.toNat) : a = b := by
-  have h := congrArg (beNat · 0 4) h
-  simp only [beNat_natBytes] at h
+  have h := congrArg (fun octets => be32 (octets ++ []) 0) h
+  simp only [FictionetSpec.Ip.Host.Witness.be32_natBytes] at h
   have := a.isLt; have := b.isLt
   exact BitVec.eq_of_toNat_eq (by omega)
 
 /-- Every frame of an answer of the host at rest is from its own address to the sender, handed to the
 sender itself, with the type of service its header names. -/
 theorem answer_frame {c₀ : Config} {st : IpEvolvedState} {r : Refusal} {owe : List StackBoundary.Frame}
-    {last : UInt8} (still : Still host st) (answer : Answer c₀ st r owe)
+    {last : UInt8} (still : SameHost host st) (answer : Answer c₀ st r owe)
     (from_ : BitVec.ofNat 32 (v4Src (datagram4 r.packet)) = addr4 [10, 0, 0, last]) (near : last = 8 ∨ last = 9) :
     ∀ f ∈ owe, source4 f.bytes = [10, 0, 0, 2] ∧ destination4 f.bytes = [10, 0, 0, last] ∧
       f.nextHop = [10, 0, 0, last] ∧ f.tos = v4Tos f.bytes := by
@@ -317,7 +319,7 @@ theorem error_octets {orig : List UInt8} {limit : Nat} {full out : Ipv4Datagram}
 
 theorem answers_of {c₀ : Config} {all : List Refusal} {sent : List StackBoundary.Frame}
     (recorded : Recorded c₀ host (all.map (·.handed)) sent) (v4 : ∀ r ∈ all, version r.packet = 4) :
-    ∃ answers, List.Forall₂ (fun r owe => ∃ st, Still host st ∧ Answer c₀ st r owe) all answers ∧ sent = answers.flatten := by
+    ∃ answers, List.Forall₂ (fun r owe => ∃ st, SameHost host st ∧ Answer c₀ st r owe) all answers ∧ sent = answers.flatten := by
   obtain ⟨log, st, run, below, settings, above, down, empty⟩ := recorded
   obtain ⟨-, answers, out, each, down', split⟩ := inOrder run rfl rfl rfl v4 below settings above
   rw [down] at down'
@@ -387,7 +389,7 @@ theorem foreignSource_refuted {c₀ : Config} {f : StackBoundary.Frame} (wrong :
     ¬ Recorded c₀ host [refused] [f] := fun recorded => wrong (one_answer recorded).1.1
 
 /-- A host that hands its answer to another than the sender, who is on its own network. -/
-theorem wrongHop_refuted {c₀ : Config} {f : StackBoundary.Frame} (wrong : f.nextHop ≠ [10, 0, 0, 9]) :
+theorem answersByWrongHop_refuted {c₀ : Config} {f : StackBoundary.Frame} (wrong : f.nextHop ≠ [10, 0, 0, 9]) :
     ¬ Recorded c₀ host [refused] [f] := fun recorded => wrong (one_answer recorded).1.2.2.1
 
 /-- A host that asks the link for another type of service than the header names. -/
@@ -405,6 +407,6 @@ end StackAccept
 
 #print axioms StackAccept.swapped_refuted
 #print axioms StackAccept.foreignSource_refuted
-#print axioms StackAccept.wrongHop_refuted
+#print axioms StackAccept.answersByWrongHop_refuted
 #print axioms StackAccept.wrongTos_refuted
 #print axioms StackAccept.garbled_refuted

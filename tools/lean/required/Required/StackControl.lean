@@ -15,11 +15,11 @@ Lean's foundations alone (`RestsOnFoundations`). They are apart from `Required.S
 
 #rests_on_foundations
   StackAccept.dropped_refuted
-  StackAccept.twice_refuted
+  StackAccept.sendsErrorTwice_refuted
   StackAccept.invented_refuted
   StackAccept.ignored_refuted
   StackAccept.swapped_refuted
   StackAccept.foreignSource_refuted
-  StackAccept.wrongHop_refuted
+  StackAccept.answersByWrongHop_refuted
   StackAccept.wrongTos_refuted
   StackAccept.garbled_refuted
