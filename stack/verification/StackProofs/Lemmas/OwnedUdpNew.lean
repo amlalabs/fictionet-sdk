@@ -61,9 +61,15 @@ theorem vec_udp_new_answers (boot : Bootstrap) (config : memory.Config)
       refine ⟨⟨(same Meta.EMPTY config.entries).slice, (same 0#u8 config.payload_bytes).slice,
         (same Meta.EMPTY config.entries).slice, (same 0#u8 config.payload_bytes).slice⟩,
         rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only <;> omega
-  exact ⟨made, run, takes.trans ⟨fun ⟨t, _⟩ => ⟨t.entries, t.payload⟩, fun ⟨entries, payload⟩ =>
+  have populated : ∀ (i : Usize), i.val < config.sockets.val →
+      ∃ sock, (vecUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst.row
+        (same (emptySocket config) config.sockets) i = ok (some sock) := fun i below =>
+    ⟨emptySocket config, by
+      change (vecRows VecUdpRow).row (same (emptySocket config) config.sockets) i = ok (some (emptySocket config))
+      rw [vec_row, same_val, List.getElem?_replicate, ite_eq_left below]⟩
+  exact ⟨made, run, takes.trans ⟨fun ⟨t, _, _⟩ => ⟨t.entries, t.payload⟩, fun ⟨entries, payload⟩ =>
     ⟨⟨entries, payload, .inl (by simp [memory.HostConfig.ZERO]), .inl (by simp [memory.HostConfig.ZERO]), no_group, no_any_ip,
-      le_rfl⟩, sized⟩⟩,
+      le_rfl⟩, populated, sized⟩⟩,
     fun s is => Library.ok_inj ((vec_count s.rows).symm.trans (rows s is))⟩
 
 end StackEffect

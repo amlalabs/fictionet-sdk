@@ -27,11 +27,7 @@ def memory.queues_fit_loop
     _root_.Counted.tick.{0}
     let o ← _root_.Counted.storage (fictionet_corelayerRowsRSocketInst.row rows «at»)
     match o with
-    | none =>
-      let at1 ← _root_.Counted.lift («at» + 1#usize)
-      memory.queues_fit_loop coreconvertAsRefESliceMetaInst
-        coreconvertAsRefPSliceU8Inst fictionet_corelayerRowsRSocketInst rows
-        layout half count at1
+    | none => _root_.Counted.C.pure false
     | some row =>
       let s ← _root_.Counted.storage (coreconvertAsRefESliceMetaInst.as_ref row.rx.meta)
       let rx_m := Slice.len s

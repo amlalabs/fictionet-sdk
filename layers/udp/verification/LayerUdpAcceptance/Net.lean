@@ -113,6 +113,11 @@ theorem udp_new_net_default :
       any_ip := rfl
       count := rfl
       sockets := Nat.le_refl _
+      populated := fun i inside => by
+        obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
+          have : i.val < 1 := inside
+          change i.val = 0; omega)
+        exact ⟨sock0, rfl⟩
       queues := fun i sock inside read => by
         obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
           have : i.val < 1 := inside

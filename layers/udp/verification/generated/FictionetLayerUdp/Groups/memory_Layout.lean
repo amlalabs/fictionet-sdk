@@ -50,11 +50,7 @@ def memory.queues_fit_loop
   then
     let o ← fictionet_corelayerRowsRSocketInst.row rows «at»
     match o with
-    | none =>
-      let at1 ← «at» + 1#usize
-      memory.queues_fit_loop coreconvertAsRefESliceMetaInst
-        coreconvertAsRefPSliceU8Inst fictionet_corelayerRowsRSocketInst rows
-        layout half count at1
+    | none => ok false
     | some row =>
       let s ← coreconvertAsRefESliceMetaInst.as_ref row.rx.meta
       let rx_m := Slice.len s

@@ -186,6 +186,81 @@ fn arenas_that_differ_from_the_layout_are_refused() {
     );
 }
 
+/// Storage whose places may be empty, exercising custom `Rows` tables.
+struct OptionalRows(Vec<Option<Row>>);
+
+impl fictionet_core::layer::Rows<Row> for OptionalRows {
+    fn count(&self) -> usize {
+        self.0.len()
+    }
+
+    fn row(&self, at: usize) -> Option<&Row> {
+        self.0.get(at).and_then(Option::as_ref)
+    }
+
+    fn row_mut(&mut self, at: usize) -> Option<&mut Row> {
+        self.0.get_mut(at).and_then(Option::as_mut)
+    }
+}
+
+struct SparseHeap;
+
+impl Memory for SparseHeap {
+    type Meta = Vec<Meta>;
+    type Payload = Vec<u8>;
+    type Rows = OptionalRows;
+    type Addresses = Addresses;
+    const BOOTSTRAP: Bootstrap = Bootstrap::Off;
+}
+
+/// `Udp::new` refuses storage that has any empty place below its `count()`,
+/// and accepts a custom table whose places are all populated.
+#[test]
+fn storage_with_an_empty_place_below_count_is_refused() {
+    let one = Config {
+        sockets: 1,
+        entries: 4,
+        payload_bytes: MIN_RECEIVE_BUFFER,
+    };
+    let make = |cfg: &Config, rows: Vec<Option<Row>>| {
+        Udp::<SparseHeap>::new(
+            cfg,
+            &HostConfig::ZERO,
+            Arenas {
+                rows: OptionalRows(rows),
+                addresses: Addresses::NONE,
+            },
+        )
+    };
+    // Two places with an empty second place for a two-socket config: refused.
+    assert!(make(&CONFIG, vec![Some(row(0)), None]).is_none());
+    // One place, empty: refused.
+    assert!(make(&one, vec![None]).is_none());
+    // Two places with a hole, even when asking for one socket: refused.
+    assert!(make(&one, vec![Some(row(0)), None]).is_none());
+    assert!(make(&one, vec![None, Some(row(0))]).is_none());
+    // All places populated: accepted, and every place can be bound.
+    let mut u = make(&CONFIG, vec![Some(row(0)), Some(row(0))]).expect("populated custom rows fit");
+    let mut scratch = [0u8; 64];
+    for port in [53, 54] {
+        assert!(matches!(
+            u.call(
+                0,
+                ToUdp::Bind(BindRequest {
+                    address: None,
+                    port,
+                    remote: None,
+                }),
+                &mut scratch
+            ),
+            Some(FromUdp::Bound {
+                outcome: BindOutcome::Bound(_),
+                ..
+            })
+        ));
+    }
+}
+
 fn udp_addresses(source: Address, destination: Address) -> datagram::Addresses {
     match (source, destination) {
         (Address::V4(source), Address::V4(destination)) => datagram::Addresses::V4 {

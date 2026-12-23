@@ -165,15 +165,13 @@ private theorem cold_udp_queues_fit :
     unfold fictionet_layer_udp.memory.queues_fit_loop
     simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte,
       hRowGet 1#usize (Or.inr rfl), Std.bind_ok, concreteEmptySocket, concreteEmptyQueue,
-      hAsMeta, hAsPay, concretePayloadSlice_len, concreteMetaSlice_len,
-      bne_self_eq_false,
+      hAsMeta, hAsPay, concretePayloadSlice_len, concreteMetaSlice_len, bne_self_eq_false,
       hNot2Gt, hNot1452Gt, decide_false, Bool.false_or, Bool.false_eq_true,
       StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, h2]
   unfold fictionet_layer_udp.memory.queues_fit_loop
   simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte,
     hRowGet 0#usize (Or.inl rfl), Std.bind_ok, concreteEmptySocket, concreteEmptyQueue,
-    hAsMeta, hAsPay, concretePayloadSlice_len, concreteMetaSlice_len,
-    bne_self_eq_false,
+    hAsMeta, hAsPay, concretePayloadSlice_len, concreteMetaSlice_len, bne_self_eq_false,
     hNot2Gt, hNot1452Gt, decide_false, Bool.false_or, Bool.false_eq_true,
     StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, h1]
 

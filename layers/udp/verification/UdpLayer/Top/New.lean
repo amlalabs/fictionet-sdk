@@ -26,9 +26,9 @@ structure Takes (config : memory.Config) (host : memory.HostConfig) (lists : Udp
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
-/-- `Udp::new`, on rows whose queues can be read, always answers. It makes a host exactly when `Takes` holds and
-every socket's queues have the entries and octets of `config`, no fewer and no more, and at most half of `usize`.
-The host has the rows given. -/
+/-- `Udp::new`, on rows whose queues can be read, always answers. It makes a host exactly when `Takes` holds,
+every place below the row count holds a socket, and every socket's queues have the entries and octets of `config`,
+no fewer and no more, and at most half of `usize`. The host has the rows given. -/
 theorem udp_new_answers (rowsOk : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (config : memory.Config)
     (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD) {boot : Bootstrap} {count : Usize}
     {lists : UdpEffect.AddressLists} (booted : mem.BOOTSTRAP = ok boot)
@@ -43,13 +43,16 @@ theorem udp_new_answers (rowsOk : RowsOk mem.fictionet_corelayerRowsSelf_RowsSoc
         mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref sock.tx.meta = ok txm ∧
         mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref sock.tx.payload = ok txp) :
     ∃ made, Udp.new mem config host arenas = ok made ∧
-      (made.isSome ↔ Takes config host lists count ∧ ∀ (i : Usize) sock, i.val < count.val →
-        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some sock) →
-        ∃ o, QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-          sock config.entries.val config.payload_bytes.val (Usize.max / 2) o) ∧
+      (made.isSome ↔ Takes config host lists count ∧
+        (∀ (i : Usize), i.val < count.val →
+          ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some sock)) ∧
+        ∀ (i : Usize) sock, i.val < count.val →
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some sock) →
+          ∃ o, QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+            sock config.entries.val config.payload_bytes.val (Usize.max / 2) o) ∧
       ∀ s, made = some s → mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count := by
   obtain ⟨made, run⟩ := new_returns mem host rowsOk metas bytes reads counted slices booted
-  refine ⟨made, run, ⟨fun is => ?_, fun ⟨takes, queues⟩ => ?_⟩, ?_⟩
+  refine ⟨made, run, ⟨fun is => ?_, fun ⟨takes, populated, queues⟩ => ?_⟩, ?_⟩
   · obtain ⟨s, rfl⟩ := Option.isSome_iff_exists.mp is
     obtain ⟨_, ad, _, given, _⟩ := new_start mem run
     obtain rfl := Library.ok_inj (counted.symm.trans given.count)
@@ -59,7 +62,7 @@ theorem udp_new_answers (rowsOk : RowsOk mem.fictionet_corelayerRowsSelf_RowsSoc
       cases ad; cases lists
       simp_all
     refine ⟨⟨fun zero => given.entries (UScalar.eq_of_val_eq zero), given.payload, ?_, ?_, given.no_group, given.any_ip,
-      given.sockets⟩, given.queues⟩
+      given.sockets⟩, given.populated, given.queues⟩
     · refine or_iff_not_imp_left.mpr fun some_ => ?_
       exact Library.ok_inj ((UdpEffect.group4_eq host.source4).symm.trans (given.source4 some_))
     · refine or_iff_not_imp_left.mpr fun some_ => ?_
@@ -70,7 +73,7 @@ theorem udp_new_answers (rowsOk : RowsOk mem.fictionet_corelayerRowsSelf_RowsSoc
         source4 := fun some_ => (UdpEffect.group4_eq _).trans (congrArg ok (takes.source4.resolve_left some_))
         source6 := fun some_ => (UdpEffect.group6_eq _).trans (congrArg ok (takes.source6.resolve_left some_))
         addresses := reads, no_group := takes.no_group, any_ip := takes.no_any_ip, count := counted
-        sockets := takes.rows, queues := queues, mode := booted }
+        sockets := takes.rows, populated := populated, queues := queues, mode := booted }
     rw [← Library.ok_inj (again.symm.trans run)]
     rfl
   · rintro s rfl
@@ -84,5 +87,20 @@ theorem udp_new_tells_config {config : memory.Config} {host : memory.HostConfig}
   obtain ⟨_, _, _, _, state⟩ := new_start mem made
   unfold Udp.impl.config
   rw [state.fields]
+
+/-- Every place below the row count holds a socket when `Udp::new` succeeds. -/
+theorem udp_new_rows_populated {config : memory.Config} {host : memory.HostConfig}
+    {arenas : memory.Arenas X M P R AD} {s : Udp X M P R AD} {n : Usize}
+    (made : Udp.new mem config host arenas = ok (some s))
+    (counted : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count arenas.rows = ok n) :
+    ∀ i : Usize, i.val < n.val →
+      ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some sock) := by
+  obtain ⟨_, _, _, given, _⟩ := new_start mem made
+  obtain rfl := Library.ok_inj (counted.symm.trans given.count)
+  exact given.populated
+
+#print axioms udp_new_answers
+#print axioms udp_new_tells_config
+#print axioms udp_new_rows_populated
 
 end UdpLayerSim

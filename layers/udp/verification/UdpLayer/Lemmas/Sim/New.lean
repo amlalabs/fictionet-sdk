@@ -37,34 +37,30 @@ theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {b : β
     rw [bind_tc_div] at h
     exact absurd h.symm (by intro h'; have := congrArg Result.match h'; simp at this)
 
-/-- When `memory.queues_fit_loop` returns `ok true`, every populated socket
-from `at'` up to `count` has receive and send queues whose metadata and payload
-slices have the sizes of `layout` and fit `half`. -/
+/-- When `memory.queues_fit_loop` returns `ok true`, every place from `at'` up
+to `count` holds a socket whose receive and send queues have metadata and
+payload slices of the sizes of `layout` and fit `half`. -/
 theorem queues_fit_loop_spec
     (rows : R) (layout : memory.Layout) (half count : Usize) :
     ∀ (k : Nat) (at' : Usize), count.val - at'.val = k → at'.val ≤ count.val →
       memory.queues_fit_loop refM refP rowsI rows layout half count at' = ok true →
-      ∀ (i : Usize) (sock : Socket M P), at'.val ≤ i.val → i.val < count.val →
-        rowsI.row rows i = ok (some sock) →
-        ∃ o : QueueSlices, QueuesFit refM refP sock layout.entries.val layout.payload_bytes.val half.val o := by
+      ∀ (i : Usize), at'.val ≤ i.val → i.val < count.val →
+        ∃ (sock : Socket M P) (o : QueueSlices),
+          rowsI.row rows i = ok (some sock) ∧
+          QueuesFit refM refP sock layout.entries.val layout.payload_bytes.val half.val o := by
   intro k
   induction k with
   | zero =>
-    intro at' hk hle _ i _ hi1 hi2 _; omega
+    intro at' hk hle _ i hi1 hi2; omega
   | succ k ih =>
-    intro at' hk hle hloop i sock hi1 hi2 hsi
+    intro at' hk hle hloop i hi1 hi2
     have hlt : at' < count := by scalar_tac
     have hltv : at'.val < count.val := by scalar_tac
     rw [memory.queues_fit_loop] at hloop
     simp only [hlt, ↓reduceIte] at hloop
     obtain ⟨o, hro, hloop⟩ := bind_eq_ok hloop
     rcases o with _ | row
-    · obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' count hltv
-      rw [hat1, bind_ok] at hloop
-      by_cases e : i = at'
-      · subst e; rw [hro] at hsi; simp at hsi
-      · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
-        exact ih at1 (by omega) (by omega) hloop i sock (by omega) hi2 hsi
+    · simp at hloop
     · obtain ⟨rxm, hrxm, hloop⟩ := bind_eq_ok hloop
       obtain ⟨txm, htxm, hloop⟩ := bind_eq_ok hloop
       obtain ⟨rxp, hrxp, hloop⟩ := bind_eq_ok hloop
@@ -77,7 +73,7 @@ theorem queues_fit_loop_spec
       obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' count hltv
       rw [hat1, bind_ok] at hloop
       by_cases e : i = at'
-      · subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
+      · subst e
         have h1 := slice_len_val rxm
         have h2 := slice_len_val txm
         have h3 := slice_len_val rxp
@@ -102,17 +98,18 @@ theorem queues_fit_loop_spec
           have : (Slice.len txp).val = layout.payload_bytes.val := congrArg UScalar.val hc4.1
           have : ¬ half.val < (Slice.len txp).val := hc4.2
           omega
-        exact ⟨{ rxm := rxm, rxp := rxp, txm := txm, txp := txp },
+        exact ⟨row, { rxm := rxm, rxp := rxp, txm := txm, txp := txp }, hro,
           { rx_meta := hrxm, rx_payload := hrxp, tx_meta := htxm, tx_payload := htxp
             rx_entries := hb1.1, rx_meta_half := hb1.2, tx_entries := hb2.1, tx_meta_half := hb2.2
             rx_bytes := hb3.1, rx_payload_half := hb3.2, tx_bytes := hb4.1, tx_payload_half := hb4.2 }⟩
       · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
-        exact ih at1 (by omega) (by omega) hloop i sock (by omega) hi2 hsi
+        exact ih at1 (by omega) (by omega) hloop i (by omega) hi2
 
-/-- The converse: with every row readable and every populated socket's queues
-of the layout's sizes and within `half`, `memory.queues_fit_loop` answers `true`. -/
+/-- The converse: when every place below `count` holds a socket whose queues
+have the layout's sizes and fit `half`, `memory.queues_fit_loop` answers `true`. -/
 private theorem queues_fit_loop_of (rows : R) (layout : memory.Layout) (half count : Usize)
-    (reads : ∀ i, ∃ o, rowsI.row rows i = ok o)
+    (populated : ∀ (i : Usize), i.val < count.val →
+      ∃ sock : Socket M P, rowsI.row rows i = ok (some sock))
     (fits : ∀ (i : Usize) (sock : Socket M P), i.val < count.val →
       rowsI.row rows i = ok (some sock) →
       ∃ o : QueueSlices, QueuesFit refM refP sock layout.entries.val layout.payload_bytes.val half.val o) :
@@ -128,22 +125,19 @@ private theorem queues_fit_loop_of (rows : R) (layout : memory.Layout) (half cou
     have inside : at'.val < count.val := by omega
     obtain ⟨at1, added, value⟩ := usize_succ at' count inside
     have rest := ih at1 (by omega)
-    obtain ⟨o, read⟩ := reads at'
+    obtain ⟨sock, read⟩ := populated at' inside
     rw [memory.queues_fit_loop, ite_eq_left (show at' < count from inside), read, bind_ok]
-    cases o with
-    | none => simp only [added, bind_ok, rest]
-    | some sock =>
-      obtain ⟨o, fit⟩ := fits at' sock inside read
-      have within : ∀ {T : Type} (l : Slice T) (size : Usize), l.length = size.val → l.length ≤ half.val →
-          ((Slice.len l != size) || (Slice.len l > half)) = false := by
-        intro T l size sized high
-        have len := slice_len_val l
-        rw [Bool.or_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not]
-        exact ⟨UScalar.eq_of_val_eq (len.trans sized), by change ¬ half.val < (Slice.len l).val; omega⟩
-      simp only [fit.rx_meta, fit.tx_meta, fit.rx_payload, fit.tx_payload, bind_ok,
-        within _ _ fit.rx_entries fit.rx_meta_half, within _ _ fit.tx_entries fit.tx_meta_half,
-        within _ _ fit.rx_bytes fit.rx_payload_half, within _ _ fit.tx_bytes fit.tx_payload_half,
-        Bool.false_eq_true, ↓reduceIte, added, rest]
+    obtain ⟨o, fit⟩ := fits at' sock inside read
+    have within : ∀ {T : Type} (l : Slice T) (size : Usize), l.length = size.val → l.length ≤ half.val →
+        ((Slice.len l != size) || (Slice.len l > half)) = false := by
+      intro T l size sized high
+      have len := slice_len_val l
+      rw [Bool.or_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not]
+      exact ⟨UScalar.eq_of_val_eq (len.trans sized), by change ¬ half.val < (Slice.len l).val; omega⟩
+    simp only [fit.rx_meta, fit.tx_meta, fit.rx_payload, fit.tx_payload, bind_ok,
+      within _ _ fit.rx_entries fit.rx_meta_half, within _ _ fit.tx_entries fit.tx_meta_half,
+      within _ _ fit.rx_bytes fit.rx_payload_half, within _ _ fit.tx_bytes fit.tx_payload_half,
+      Bool.false_eq_true, ↓reduceIte, added, rest]
 
 /-- On rows whose queues can be read, of any sizes, `memory.queues_fit_loop` answers. -/
 private theorem queues_fit_loop_returns (rows : R) (layout : memory.Layout) (half count : Usize)
@@ -167,7 +161,7 @@ private theorem queues_fit_loop_returns (rows : R) (layout : memory.Layout) (hal
     obtain ⟨o, read⟩ := reads at'
     rw [memory.queues_fit_loop, ite_eq_left (show at' < count from inside), read, bind_ok]
     cases o with
-    | none => simp only [added, bind_ok]; exact rest
+    | none => exact ⟨false, rfl⟩
     | some sock =>
       obtain ⟨_, _, _, _, rxm, rxp, txm, txp⟩ := slices at' sock inside read
       simp only [rxm, rxp, txm, txp, added, bind_ok]
@@ -330,6 +324,9 @@ structure NewAccepts (config : memory.Config) (host : memory.HostConfig)
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count arenas.rows = ok n
   /-- There is a row for each configured socket. -/
   sockets : config.sockets.val ≤ n.val
+  /-- Every place below the row count holds a socket. -/
+  populated : ∀ (i : Usize), i.val < n.val →
+    ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some sock)
   /-- Each socket's queues have the configured sizes. -/
   queues : ∀ (i : Usize) sock, i.val < n.val →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some sock) →
@@ -411,10 +408,13 @@ private theorem layout_of {config : memory.Config} (some_ : config.entries ≠ 0
   simp only [sockets, run1, run2, bind_ok]
   exact ⟨_, rfl⟩
 
-/-- `queues_fit` answers `true` on queues of the configured sizes. -/
+/-- `queues_fit` answers `true` when every place below `n` holds a socket with
+queues of the configured sizes. -/
 private theorem queues_fit_of {config : memory.Config} {need : memory.Layout} {rows : R} {n : Usize}
-    (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (laid : memory.layout config = ok need)
+    (laid : memory.layout config = ok need)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok n)
+    (populated : ∀ (i : Usize), i.val < n.val →
+      ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock))
     (queues : ∀ (i : Usize) sock, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) →
       ∃ o, QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -426,8 +426,7 @@ private theorem queues_fit_of {config : memory.Config} {need : memory.Layout} {r
   obtain ⟨half, halves, halfVal⟩ := half_max
   unfold memory.queues_fit
   rw [halves, bind_ok, count, bind_ok]
-  refine queues_fit_loop_of _ _ _ rows need half n
-    (fun i => let ⟨o, _, access⟩ := laws.law.agree rows i; ⟨o, access.row⟩)
+  refine queues_fit_loop_of _ _ _ rows need half n populated
     (fun i sock inside read => ?_) n.val 0#usize (by simp)
   rw [entriesEq, payloadEq, halfVal]
   exact queues i sock inside read
@@ -488,6 +487,7 @@ theorem new_start {config : memory.Config} {host : memory.HostConfig} {arenas : 
       source4 := fun some_ => ?_, source6 := fun some_ => ?_
       addresses := reads, no_group := neither.1, any_ip := neither.2, count := count
       sockets := by rw [← rowsEq]; exact Nat.le_of_not_lt enough
+      populated := fun i inside => ?_,
       queues := fun i sock inside read => ?_, mode := capability },
     { fields := rfl, rows := fun laws => ?_ }⟩
   · rw [group]
@@ -498,9 +498,14 @@ theorem new_start {config : memory.Config} {host : memory.HostConfig} {arenas : 
     cases g6 with
     | false => rfl
     | true => exact (not6 (by simp [some_])).elim
-  · have out := queues_fit_loop_spec _ _ _ arenas.rows need half n n.val 0#usize (by simp) (by simp) fit
-      i sock (by simp) inside read
-    rwa [entriesEq, payloadEq, halfVal] at out
+  · obtain ⟨sock, _, hrow, _⟩ := queues_fit_loop_spec _ _ _ arenas.rows need half n n.val 0#usize
+      (by simp) (by simp) fit i (by simp) inside
+    exact ⟨sock, hrow⟩
+  · obtain ⟨sock', o, hrow, hfit⟩ := queues_fit_loop_spec _ _ _ arenas.rows need half n n.val 0#usize
+      (by simp) (by simp) fit i (by simp) inside
+    obtain rfl := Option.some.inj (Library.ok_inj (hrow.symm.trans read))
+    rw [entriesEq, payloadEq, halfVal] at hfit
+    exact ⟨o, hfit⟩
   · obtain ⟨rows'', out⟩ := new_loop_spec mem laws n n.val 0#usize arenas.rows (by simp) (by simp) count
     obtain rfl := Library.ok_inj (out.loop.symm.trans cleared)
     exact ⟨out.row_count, out.slots, fun i inside => out.after i (by simp) inside⟩
@@ -531,7 +536,7 @@ theorem new_answers {config : memory.Config} {host : memory.HostConfig} {arenas 
   obtain ⟨rowsEq, _, _, _, _⟩ := layout_ok laid
   have enough : ¬ n < need.rows := by
     rw [rowsEq]; exact Nat.not_lt.mpr takes.sockets
-  have fit := queues_fit_of mem laws laid takes.count takes.queues
+  have fit := queues_fit_of mem laid takes.count takes.populated takes.queues
   obtain ⟨rows', out⟩ := new_loop_spec mem laws n n.val 0#usize arenas.rows (by simp) (by simp) takes.count
   unfold Udp.new
   simp only [sizes, group, not4, group', not6, UdpEffect.any_group_eq takes.addresses, takes.addresses.any_ip,

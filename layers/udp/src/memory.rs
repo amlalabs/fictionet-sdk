@@ -185,9 +185,9 @@ pub struct Arenas<M: Memory> {
     pub addresses: M::Addresses,
 }
 
-/// Whether every row of `rows` that holds a socket has queues of the size
-/// `layout` says, no smaller and no larger, and bounded by `usize::MAX / 2` so queue index
-/// arithmetic never overflows.
+/// Whether every place of `rows` below `count()` holds a socket whose queues
+/// have the size `layout` says, no smaller and no larger, and bounded by
+/// `usize::MAX / 2` so queue index arithmetic never overflows.
 pub fn queues_fit<E, P, R>(rows: &R, layout: &Layout) -> bool
 where
     E: AsRef<[Meta]> + AsMut<[Meta]>,
@@ -198,23 +198,24 @@ where
     let count = rows.count();
     let mut at = 0;
     while at < count {
-        if let Some(row) = rows.row(at) {
-            let rx_m = row.rx.meta.as_ref().len();
-            let tx_m = row.tx.meta.as_ref().len();
-            let rx_p = row.rx.payload.as_ref().len();
-            let tx_p = row.tx.payload.as_ref().len();
-            if (rx_m != layout.entries) | (rx_m > half) {
-                return false;
-            }
-            if (tx_m != layout.entries) | (tx_m > half) {
-                return false;
-            }
-            if (rx_p != layout.payload_bytes) | (rx_p > half) {
-                return false;
-            }
-            if (tx_p != layout.payload_bytes) | (tx_p > half) {
-                return false;
-            }
+        let Some(row) = rows.row(at) else {
+            return false;
+        };
+        let rx_m = row.rx.meta.as_ref().len();
+        let tx_m = row.tx.meta.as_ref().len();
+        let rx_p = row.rx.payload.as_ref().len();
+        let tx_p = row.tx.payload.as_ref().len();
+        if (rx_m != layout.entries) | (rx_m > half) {
+            return false;
+        }
+        if (tx_m != layout.entries) | (tx_m > half) {
+            return false;
+        }
+        if (rx_p != layout.payload_bytes) | (rx_p > half) {
+            return false;
+        }
+        if (tx_p != layout.payload_bytes) | (tx_p > half) {
+            return false;
         }
         at += 1;
     }

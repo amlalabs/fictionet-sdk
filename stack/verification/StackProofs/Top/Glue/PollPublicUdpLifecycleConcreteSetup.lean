@@ -260,8 +260,7 @@ private theorem concrete_udp_queues_fit :
     have hAdd : (1#usize : Usize) + 1#usize = ok 2#usize := StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl
     rw [hR1, Std.bind_ok]
     simp only [concreteEmptySocket, concreteEmptyQueue, hAsMeta, hAsPay, Std.bind_ok,
-      concretePayloadSlice_len, concreteMetaSlice_len,
-      bne_self_eq_false,
+      concretePayloadSlice_len, concreteMetaSlice_len, bne_self_eq_false,
       hNot2Gt, hNot1452Gt, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hAdd, h2]
   unfold fictionet_layer_udp.memory.queues_fit_loop
   simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte]
@@ -276,8 +275,7 @@ private theorem concrete_udp_queues_fit :
   have hAdd : (0#usize : Usize) + 1#usize = ok 1#usize := StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl
   rw [hR0, Std.bind_ok]
   simp only [concreteEmptySocket, concreteEmptyQueue, hAsMeta, hAsPay, Std.bind_ok,
-    concretePayloadSlice_len, concreteMetaSlice_len,
-    bne_self_eq_false,
+    concretePayloadSlice_len, concreteMetaSlice_len, bne_self_eq_false,
     hNot2Gt, hNot1452Gt, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hAdd, h1]
 
 /-- `Tcp::new` makes a host from `concreteTcpArenas`, which hold no row and one owed reset. -/
