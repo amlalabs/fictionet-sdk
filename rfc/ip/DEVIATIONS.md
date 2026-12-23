@@ -5,12 +5,31 @@
 - **Does** The host uses a fixed number of reassembly slots and a fixed
   amount of storage per slot. A fragment that needs a new slot is dropped
   when every slot is in use. An incoming fragment cannot evict another
-  datagram from a live slot.
+  datagram from a live slot. A fragment of a datagram that already has a
+  slot is still taken; Linux at its memory limit drops that one too.
 - **RFC 1122 section 3.3.2** Specifies the minimum datagram size a host
   must be able to reassemble and discusses memory used by reassembly.
 - **Kind** Adds a limit.
 - **Why** The configured storage bounds the memory used by incomplete
   datagrams.
+- **Goes away** No.
+
+## Some IPv6 fragments are discarded in silence
+
+- **Does** The host discards an IPv6 fragment that carries no data, one whose
+  Fragment header starts past octet 128 of its packet, and one whose data ends
+  past what a reassembly slot holds. No ICMPv6 message goes about it. On a link
+  with an MTU of 1280 or more a slot holds a packet of 1500 octets, so only a
+  larger packet is discarded for its size. With a smaller MTU, which RFC 8200
+  does not allow for IPv6, a slot may hold less.
+- **RFC 8200 section 5** "A node must be able to accept a fragmented packet
+  that, after reassembly, is as large as 1500 octets." Section 4.5 says nothing
+  about a fragment without data or about how long the headers before the
+  Fragment header may be: the 128 octets are the host's own limit.
+- **Kind** Adds a limit.
+- **Why** A slot has 128 octets for the headers and a fixed amount for the
+  data. Linux discards a fragment without data too, and its datagram with it
+  (`ip6_frag_queue`).
 - **Goes away** No.
 
 ## Ordinary links reject packets sourced from an assigned IPv4 address
@@ -35,6 +54,23 @@
   and reversing a completed source route in an Echo Reply.
 - **Kind** Departs.
 - **Why** The host uses the Linux default that rejects IPv4 source routes.
+- **Goes away** No.
+
+## An expired reassembly ends at the next call that looks for it
+
+- **Does** The host has no timer of its own. A reassembly whose deadline has
+  come ends when a fragment of the same datagram arrives, when a fragment
+  arrives whose datagram has no reassembly (then every expired one ends, of
+  both families, whether or not a slot is free), or at the next poll. It is
+  discarded, and its Time Exceeded is queued then if fragment zero had come.
+  The message is lost when the queue has no room for it.
+- **RFC 1122 section 3.3.2** "If this timeout expires, the
+  partially-reassembled datagram MUST be discarded and an ICMP Time Exceeded
+  message sent to the source host (if fragment zero has been received)."
+  RFC 8200 section 4.5 asks the same.
+- **Kind** Chooses the moment.
+- **Why** The caller brings the time with each call. Linux ends each one by
+  its own timer (`ip_expire`, `ip6_frag_expire`).
 - **Goes away** No.
 
 ## No Time Exceeded goes about an ICMP message Linux counts as an error
