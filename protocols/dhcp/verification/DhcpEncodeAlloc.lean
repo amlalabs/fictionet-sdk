@@ -187,8 +187,8 @@ private theorem emit_allocated_loop_spec (options : Slice dhcp.OptionEntry) (val
     obtain ⟨out0, ho0_eq⟩ : ∃ x, x = back0 255#u8 := ⟨_, rfl⟩
     have ho0v : out0.val = out.val.set c0 255#u8 := by rw [ho0_eq]; exact hback0 255#u8
     have hl0 : out0.val.length = out.val.length := by rw [ho0v]; simp
-    have hop_at : dhcp.OPTIONS_AT.val = 236 := by simp [dhcp.OPTIONS_AT]
-    have hfi_at : dhcp.FILE_AT.val = 108 := by simp [dhcp.FILE_AT]
+    have hop_at : dhcp.OPTIONS_AT.val = 236 := DhcpRead.options_val
+    have hfi_at : dhcp.FILE_AT.val = 108 := DhcpRead.file_val
     -- file terminator
     have hstep_f : ∃ out1,
         (if Dhcp.usesFile (ovOf ov) = true then do
@@ -709,10 +709,10 @@ theorem emit_allocated_spec (fixed : dhcp.Fixed)
       | .Err _ => ¬ (base + costs.1 ≤ lim - 1 ∧ costs.2.1 ≤ 127 ∧ costs.2.2 ≤ 63) := by
   intro lim base ovInst costs areas
   unfold dhcp.emit_allocated
-  have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
-  have hmin240 : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
-  have hfi108 : dhcp.FILE_AT.val = 108 := by simp [dhcp.FILE_AT]
-  have hsn44 : dhcp.SNAME_AT.val = 44 := by simp [dhcp.SNAME_AT]
+  have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := DhcpRead.max_val
+  have hmin240 : dhcp.MIN_MESSAGE.val = 240 := DhcpRead.min_val
+  have hfi108 : dhcp.FILE_AT.val = 108 := DhcpRead.file_val
+  have hsn44 : dhcp.SNAME_AT.val = 44 := DhcpRead.sname_val
   set limit : Usize := if Slice.len out > dhcp.MAX_MESSAGE then dhcp.MAX_MESSAGE else Slice.len out
   have hlim_eval : (if Slice.len out > dhcp.MAX_MESSAGE then ok dhcp.MAX_MESSAGE else ok (Slice.len out)) = ok limit := by
     by_cases h : Slice.len out > dhcp.MAX_MESSAGE <;> simp [limit, h]
@@ -864,5 +864,99 @@ theorem emit_allocated_spec (fixed : dhcp.Fixed)
           apply hpres2 j hj
           rcases hcond with h | h | h | h | h <;> omega
 
+theorem emit_allocated_room244
+    (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry) (values out1 out2 : Slice U8)
+    (af1 as1 : Array U8 256#usize) (alen : Usize)
+    (hov_ne : fixed.overload ≠ .None)
+    (hopt_le : options.val.length ≤ 254)
+    (hge240 : 240 ≤ out1.val.length)
+    (hea : dhcp.emit_allocated fixed options values af1 as1 out1 = ok (.Ok alen, out2)) :
+    244 ≤ out1.val.length := by
+  by_contra hlt244
+  have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := DhcpRead.max_val
+  have hmin240 : dhcp.MIN_MESSAGE.val = 240 := DhcpRead.min_val
+  unfold dhcp.emit_allocated at hea
+  have hlim1 : (if Slice.len out1 > dhcp.MAX_MESSAGE then ok dhcp.MAX_MESSAGE else ok (Slice.len out1)) = ok (Slice.len out1) := by
+    have : ¬ Slice.len out1 > dhcp.MAX_MESSAGE := by
+      change ¬ dhcp.MAX_MESSAGE.val < out1.val.length; omega
+    simp [this]
+  have hb_true : (Dhcp.usesFile (ovOf fixed.overload) || Dhcp.usesSname (ovOf fixed.overload)) = true := by
+    cases hov : fixed.overload with
+    | None => exact absurd hov hov_ne
+    | File => rfl | Sname => rfl | Both => rfl
+  dsimp only at hea
+  rw [hlim1, bind_ok, overload_file_spec, bind_ok, overload_sname_spec, bind_ok, hb_true] at hea
+  simp only [↓reduceIte, overload_octet_spec, bind_ok] at hea
+  set initCur0 : Array Usize 3#usize := Array.make 3#usize [dhcp.MIN_MESSAGE, dhcp.FILE_AT, dhcp.SNAME_AT]
+  have hinit0 : initCur0.val[(0#usize).val]'(by simp [initCur0]) = dhcp.MIN_MESSAGE := rfl
+  rw [array_idx initCur0 0#usize (by simp), bind_ok, hinit0, lift, bind_ok] at hea
+  obtain ⟨⟨out2_a, cur1⟩, hsub, hlp⟩ := bind_eq_ok hea
+  obtain ⟨⟨i3, out2'⟩, htlv, hsub⟩ := bind_eq_ok hsub
+  have ⟨hroom243, hl2⟩ := write_tlv_of_ok _ _ _ _ _ _ htlv
+  have hlen243 : out1.val.length = 243 := by simp [hmin240] at hroom243; omega
+  have hi3v : i3.val = 243 := by
+    have hch_pos : ∀ (ch : Slice U8), ch.val.length = 1 →
+        dhcp.write_tlv out1 dhcp.MIN_MESSAGE 52#u8 ch = ok (i3, out2') → i3.val = 243 := by
+      intro ch hchl ht
+      obtain ⟨i3', out2'', htlv_sp, hi3'v, -, -, -⟩ :=
+        write_tlv_spec out1 dhcp.MIN_MESSAGE 52#u8 ch (by omega) (by rw [hmin240]; omega)
+      rw [htlv_sp, Result.ok.injEq, Prod.mk.injEq] at ht
+      rw [← ht.1]; omega
+    exact hch_pos _ (by simp) htlv
+  obtain ⟨cur1', hcur1, hcur1v⟩ := array_update_ok initCur0 0#usize i3 (by simp)
+  simp only [uncurry_apply_pair] at hsub hlp
+  rw [hcur1, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hsub
+  obtain ⟨rfl, rfl⟩ := hsub
+  have hcur_mono : ∀ (k : Nat) (buf : Slice U8) (cur : Array Usize 3#usize) (i : Usize) r' out'',
+      options.val.length - i.val = k → i.val ≤ options.val.length →
+      buf.val.length = 243 → 243 ≤ (cur.val[0]'(by rw [cur.property]; simp)).val →
+      dhcp.emit_allocated_loop options values af1 as1 buf (Slice.len out1) cur fixed.overload i = ok (r', out'') →
+      ∃ e, r' = .Err e := by
+    intro k; induction k with
+    | zero =>
+      intro buf cur i r' out'' hk hi hbl hc0 hlp
+      rw [dhcp.emit_allocated_loop] at hlp
+      have hnot : ¬ (i < Slice.len options) := by change ¬ (i.val < options.val.length); omega
+      simp only [hnot, ↓reduceIte, array_idx cur 0#usize (by simp), bind_ok] at hlp
+      obtain ⟨_, hm, -⟩ := bind_eq_ok hlp
+      set c0 := cur.val[(0#usize).val]'(by rw [cur.property]; simp)
+      have hc0_eq : c0.val = (cur.val[0]'(by rw [cur.property]; simp)).val := rfl
+      have hnone : buf[c0]? = none := List.getElem?_eq_none (by omega)
+      simp only [Slice.index_mut_usize, Slice.index_usize, hnone] at hm
+      obtain ⟨_, hfail, -⟩ := bind_eq_ok hm
+      exact absurd hfail (fail_ne_ok _ _)
+    | succ k ih =>
+      intro buf cur i r' out'' hk hi hbl hc0 hlp
+      have hlt : i.val < options.val.length := by omega
+      have hlt_u : i < Slice.len options := hlt
+      rw [dhcp.emit_allocated_loop] at hlp
+      simp only [hlt_u, ↓reduceIte, slice_idx options i hlt, bind_ok] at hlp
+      split at hlp
+      · rw [array_idx af1 i (by simp; omega), bind_ok, lift, bind_ok,
+          array_idx as1 i (by simp; omega), bind_ok, lift, bind_ok] at hlp
+        obtain ⟨⟨r1, cur1, buf1⟩, h1, hlp⟩ := bind_eq_ok hlp
+        simp only [uncurry_apply_pair] at hlp
+        cases r1 with
+        | Err e =>
+          simp only [Library.result_branch_err, bind_ok, Library.result_residual_same,
+            Result.ok.injEq, Prod.mk.injEq] at hlp
+          exact ⟨e, hlp.1.symm⟩
+        | Ok u =>
+          cases u
+          simp only [Library.result_branch_ok, bind_ok] at hlp
+          obtain ⟨i6, hi6, hi6v⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+          have hi6v' : i6.val = i.val + 1 := by simpa using hi6v
+          rw [hi6, bind_ok] at hlp
+          have hmono1 := emit_one_allocated_preserves_243 _ _ _ _ _ _ _ _ _
+            (by simpa using hlen243) hbl hc0 h1
+          exact ih buf1 cur1 i6 r' out'' (by omega) (by omega) hmono1.1 hmono1.2 hlp
+      · obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+        have hi2v' : i2.val = i.val + 1 := by simpa using hi2v
+        rw [hi2, bind_ok] at hlp
+        exact ih buf cur i2 r' out'' (by omega) (by omega) hbl hc0 hlp
+  have h0u : (0#usize).val = 0 := rfl
+  have ⟨e, he⟩ := hcur_mono options.val.length out2' cur1' 0#usize (.Ok alen) out2 (by simp) (by simp)
+    (by omega) (by simp only [hcur1v, h0u, List.getElem_set_self]; omega) hlp
+  cases he
 
 end DhcpEncode

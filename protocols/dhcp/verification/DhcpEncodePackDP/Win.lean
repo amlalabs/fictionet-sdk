@@ -56,7 +56,8 @@ theorem split_item_alloc_spec (len rem_f rem_s : Usize) (ef es : Bool)
     (hrf : rem_f.val ≤ 127) (hrs : rem_s.val ≤ 63) :
     ∃ o, dhcp.split_item_alloc len rem_f rem_s ef es = ok o ∧
       o.map (fun p => (p.1.val, p.2.val)) = splitItemAlloc len.val rem_f.val rem_s.val ef es := by
-  unfold dhcp.split_item_alloc splitItemAlloc
+  rw [split_item_alloc_eq]
+  unfold splitItemAlloc
   obtain ⟨r, hr, hrv⟩ := chunk_rem_spec len
   obtain ⟨i, hi, hiv⟩ := area_cap_spec rem_f
   obtain ⟨i1, hi1, hi1v⟩ := area_cap_spec rem_s
@@ -291,7 +292,7 @@ private theorem find_win_loop_spec (dp : Array U8 32768#usize)
   induction rem with
   | zero =>
     intro idx hrem hle
-    rw [dhcp.find_win_loop]
+    rw [find_win_loop_eq]
     have hnot : ¬ (idx < 32768#usize) := by change ¬ (idx.val < (32768#usize).val); simp; omega
     simp only [hnot, ↓reduceIte]
     refine ⟨none, rfl, ?_⟩
@@ -301,7 +302,7 @@ private theorem find_win_loop_spec (dp : Array U8 32768#usize)
     intro idx hrem hle
     have hlt : idx.val < 32768 := by omega
     have hlt_u : idx < 32768#usize := by change idx.val < (32768#usize).val; simp; omega
-    rw [dhcp.find_win_loop]
+    rw [find_win_loop_eq]
     simp only [hlt_u, ↓reduceIte, array_idx dp idx (by simp; omega), bind_ok]
     obtain ⟨sname_used, hsu, hsuv⟩ := Library.ok_of_spec (Usize.rem_spec (x := idx) (y := 64#usize) (by scalar_tac))
     obtain ⟨i_div, hidiv, hidivv⟩ := Library.ok_of_spec (Usize.div_spec (x := idx) (y := 64#usize) (by scalar_tac))

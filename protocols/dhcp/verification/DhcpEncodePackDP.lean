@@ -29,7 +29,7 @@ private theorem find_prev_loop0_spec (dp : Array U8 32768#usize)
   induction rem with
   | zero =>
     intro ef0 hrem hle
-    rw [dhcp.find_prev_loop0]
+    rw [find_prev_loop0_eq]
     have hnot : ¬ (ef0 < 2#usize) := by change ¬ (ef0.val < (2#usize).val); simp; omega
     simp only [hnot, ↓reduceIte]
     exact ⟨none, rfl, fun e h1 h2 => by omega⟩
@@ -37,7 +37,7 @@ private theorem find_prev_loop0_spec (dp : Array U8 32768#usize)
     intro ef0 hrem hle
     have hlt : ef0.val < 2 := by omega
     have hlt_u : ef0 < 2#usize := by change ef0.val < (2#usize).val; simp; omega
-    rw [dhcp.find_prev_loop0]
+    rw [find_prev_loop0_eq]
     simp only [hlt_u, ↓reduceIte, lift, bind_ok]
     obtain ⟨ef01, hef01, hef01v⟩ := Library.ok_of_spec (Usize.add_spec (x := ef0) (y := 1#usize) (by scalar_tac))
     have hef01v' : ef01.val = ef0.val + 1 := by simpa using hef01v
@@ -114,7 +114,7 @@ private theorem find_prev_loop1_spec (dp : Array U8 32768#usize)
   induction rem with
   | zero =>
     intro es0 hrem hle
-    rw [dhcp.find_prev_loop1]
+    rw [find_prev_loop1_eq]
     have hnot : ¬ (es0 < 2#usize) := by change ¬ (es0.val < (2#usize).val); simp; omega
     simp only [hnot, ↓reduceIte]
     exact ⟨none, rfl, fun e h1 h2 => by omega⟩
@@ -122,7 +122,7 @@ private theorem find_prev_loop1_spec (dp : Array U8 32768#usize)
     intro es0 hrem hle
     have hlt : es0.val < 2 := by omega
     have hlt_u : es0 < 2#usize := by change es0.val < (2#usize).val; simp; omega
-    rw [dhcp.find_prev_loop1]
+    rw [find_prev_loop1_eq]
     simp only [hlt_u, ↓reduceIte, lift, bind_ok]
     obtain ⟨es01, hes01, hes01v⟩ := Library.ok_of_spec (Usize.add_spec (x := es0) (y := 1#usize) (by scalar_tac))
     have hes01v' : es01.val = es0.val + 1 := by simpa using hes01v
@@ -208,7 +208,7 @@ theorem find_prev_spec (dp : Array U8 32768#usize)
         | none =>
           ∀ e, e < 2 → bitOr1 e exp = win.es.val → w ≤ win.s.val →
             ¬ P win.ef.val e win.f.val (win.s.val - w) := by
-  unfold dhcp.find_prev
+  rw [find_prev_eq]
   obtain ⟨r, hr, hrv⟩ := chunk_rem_spec len
   have hr_le : r.val ≤ 255 := by rw [hrv]; exact chunkRem_le _
   obtain ⟨w, hw, hwv⟩ := Library.ok_of_spec (Usize.add_spec (x := r) (y := 2#usize) (by scalar_tac))
@@ -362,7 +362,7 @@ theorem try_pack_with_skip_loop_spec (options : Slice dhcp.OptionEntry)
     intro i af as_ dp next cur hi _ _ hreach _
     unfold DpReach at hreach
     obtain ⟨hef, hes, hf, hs⟩ := hreach
-    rw [dhcp.try_pack_with_skip_loop]
+    rw [try_pack_with_skip_loop_eq]
     have hnot : ¬ (i > 0#usize) := by change ¬ (i.val > 0); omega
     simp only [hnot, ↓reduceIte]
     refine ⟨af, as_, rfl, fun j _ _ => ⟨rfl, rfl⟩,
@@ -373,7 +373,7 @@ theorem try_pack_with_skip_loop_spec (options : Slice dhcp.OptionEntry)
     have hpos : i > 0#usize := by change 0 < i.val; omega
     have hko : k < options.val.length := by omega
     have hbnd := dpReach_bounds options skip.val f_cap.val s_cap.val (k + 1) _ _ _ _ hreach
-    rw [dhcp.try_pack_with_skip_loop]
+    rw [try_pack_with_skip_loop_eq]
     simp only [hpos, ↓reduceIte]
     obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.sub_spec (x := i) (y := 1#usize) (by scalar_tac))
     have hi1v' : i1.val = k := by have := hi1v.1; simp only [UScalar.ofNatCore_val_eq] at this; omega

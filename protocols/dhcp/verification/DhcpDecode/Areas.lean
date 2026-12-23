@@ -157,7 +157,7 @@ theorem cookie_spec (sl : Slice U8) (h : 240 ≤ sl.val.length) :
       rcases this with rfl | rfl | rfl | rfl <;> simp
   rw [e]
   unfold dhcp.cookie
-  have i236 : dhcp.OPTIONS_AT.val = 236 := by simp [dhcp.OPTIONS_AT]
+  have i236 : dhcp.OPTIONS_AT.val = 236 := DhcpRead.options_val
   rw [idx sl dhcp.OPTIONS_AT (by rw [i236]; omega), bind_ok]
   simp only [i236]
   have hc : ∀ (x : U8) (n : Nat), n < 256 → (ofW x = UInt8.ofNat n ↔ x.val = n) :=
@@ -220,11 +220,11 @@ def rejectOf : dhcp.Reject → Dhcp.Reject
   | .NoMessageType => .noMessageType
   | .BadMessageType => .badMessageType
 
-theorem min_val : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
-theorem max_val : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
-theorem file_val : dhcp.FILE_AT.val = 108 := by simp [dhcp.FILE_AT]
-theorem sname_val : dhcp.SNAME_AT.val = 44 := by simp [dhcp.SNAME_AT]
-theorem options_val : dhcp.OPTIONS_AT.val = 236 := by simp [dhcp.OPTIONS_AT]
+theorem min_val : dhcp.MIN_MESSAGE.val = 240 := DhcpRead.min_val
+theorem max_val : dhcp.MAX_MESSAGE.val = 65507 := DhcpRead.max_val
+theorem file_val : dhcp.FILE_AT.val = 108 := DhcpRead.file_val
+theorem sname_val : dhcp.SNAME_AT.val = 44 := DhcpRead.sname_val
+theorem options_val : dhcp.OPTIONS_AT.val = 236 := DhcpRead.options_val
 
 theorem opOk_iff (sl : Slice U8) (h : 1 ≤ sl.val.length) (hd : dhcp.Header)
     (hh : HeaderIs sl.val hd) : OpOk (wire sl) ↔ (hd.op.val = 1 ∨ hd.op.val = 2) := by
@@ -305,10 +305,10 @@ def typeOf : dhcp.MessageType → Dhcp.MessageType
   | .Inform => .inform
 
 theorem file_spec (o : dhcp.Overload) : dhcp.Overload.file o = ok (Dhcp.usesFile (ovOf o)) := by
-  cases o <;> rfl
+  rw [DhcpRead.overload_file_eq]; cases o <;> rfl
 
 theorem sname_spec (o : dhcp.Overload) : dhcp.Overload.sname o = ok (Dhcp.usesSname (ovOf o)) := by
-  cases o <;> rfl
+  rw [DhcpRead.overload_sname_eq]; cases o <;> rfl
 
 /-- A joined value of exactly one octet, as `Joined::octet` reads it. -/
 theorem octet_canon (j : dhcp.Joined) (v : Dhcp.Bytes) (h : Canon j (some v)) :
@@ -436,9 +436,9 @@ theorem area_read (l : List U8) :
         (Dhcp.collect (Dhcp.scan (l.map ofW)).insts 52) ∧
       Canon (feed fullM byteM dhcp.Area.START l).1.kind
         (Dhcp.collect (Dhcp.scan (l.map ofW)).insts 53)) := by
-  have h := feed_scan l.length l (le_refl _) dhcp.Area.START none none (by simp [dhcp.Area.START])
-    start_inv (by simpa [dhcp.Area.START] using canon_none)
-    (by simpa [dhcp.Area.START] using canon_none)
+  have h := feed_scan l.length l (le_refl _) dhcp.Area.START none none (by simp [area_START_eq])
+    start_inv (by simpa [area_START_eq] using canon_none)
+    (by simpa [area_START_eq] using canon_none)
   simpa using h
 
 theorem scanOverloaded_overrun (a : Dhcp.Area) (r : Dhcp.Reject) (bytes : Dhcp.Bytes)
@@ -553,9 +553,9 @@ theorem field_read (sl : Slice U8) (used : Bool) (a : Dhcp.Area) (r : Dhcp.Rejec
   obtain ⟨hstop, hcan⟩ := hrd
   have hov := stop_overrun hstop
   cases used
-  · refine ⟨fun h => by simp [F, dhcp.Area.START, ranOver] at h, fun _ => ⟨⟨[], []⟩, rfl, ?_, ?_⟩⟩
-    · simpa [F, dhcp.Area.START] using canon_none
-    · simpa [F, dhcp.Area.START] using canon_none
+  · refine ⟨fun h => by simp [F, area_START_eq, ranOver] at h, fun _ => ⟨⟨[], []⟩, rfl, ?_, ?_⟩⟩
+    · simpa [F, area_START_eq] using canon_none
+    · simpa [F, area_START_eq] using canon_none
   · refine ⟨fun h => ⟨rfl, scanOverloaded_overrun _ _ _ (hov.mp h)⟩, fun h => ?_⟩
     have hno : (Dhcp.scan (Dhcp.slice (wire sl) start n)).stop ≠ .overrun := by
       intro h'; rw [← hov] at h'; simp [F] at h; rw [h] at h'; cases h'

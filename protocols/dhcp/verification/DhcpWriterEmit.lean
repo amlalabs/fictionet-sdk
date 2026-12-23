@@ -41,8 +41,8 @@ theorem start_spec (fixed : dhcp.Fixed) (sname file out : Slice U8)
   | Ok u =>
     cases u
     obtain ⟨-, hhdr, -⟩ := hpost
-    have hmax : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
-    have hmin : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
+    have hmax : dhcp.MAX_MESSAGE.val = 65507 := DhcpRead.max_val
+    have hmin : dhcp.MIN_MESSAGE.val = 240 := DhcpRead.min_val
     set lim : Usize := if Slice.len out1 > dhcp.MAX_MESSAGE then dhcp.MAX_MESSAGE
       else Slice.len out1 with hlim_def
     have hlim_eval : (if Slice.len out1 > dhcp.MAX_MESSAGE then ok dhcp.MAX_MESSAGE
@@ -58,8 +58,8 @@ theorem start_spec (fixed : dhcp.Fixed) (sname file out : Slice U8)
         simp [lim, h]; omega
     have hnle : ¬ (lim ≤ dhcp.MIN_MESSAGE) := by
       change ¬ (lim.val ≤ dhcp.MIN_MESSAGE.val); rw [hmin, hlim_val]; omega
-    have hf' : dhcp.Overload.file fixed.overload = ok false := by rw [hov]; rfl
-    have hs' : dhcp.Overload.sname fixed.overload = ok false := by rw [hov]; rfl
+    have hf' : dhcp.Overload.file fixed.overload = ok false := by rw [DhcpRead.overload_file_eq, hov]
+    have hs' : dhcp.Overload.sname fixed.overload = ok false := by rw [DhcpRead.overload_sname_eq, hov]
     let w0 : dhcp.Writer :=
       { limit := lim
         opt_pos := dhcp.MIN_MESSAGE
@@ -157,8 +157,8 @@ theorem finish_spec (fixed : dhcp.Fixed) (sname file : Slice U8) (w : dhcp.Write
     (Usize.add_spec (x := w.opt_pos) (y := 1#usize) (by scalar_tac))
   have htotv' : total.val = w.opt_pos.val + 1 := by simpa using htotv
   rw [htot, bind_ok]
-  have hf : dhcp.Overload.file w.overload = ok false := by rw [he.overload]; rfl
-  have hs : dhcp.Overload.sname w.overload = ok false := by rw [he.overload]; rfl
+  have hf : dhcp.Overload.file w.overload = ok false := by rw [DhcpRead.overload_file_eq, he.overload]
+  have hs : dhcp.Overload.sname w.overload = ok false := by rw [DhcpRead.overload_sname_eq, he.overload]
   have hout1 : (back 255#u8).val = out.val.set w.opt_pos.val 255#u8 := hback 255#u8
   have hl1 : (back 255#u8).val.length = out.val.length := by rw [hout1, List.length_set]
   have hh1 : HeaderWritten fixed sname file (back 255#u8).val := by

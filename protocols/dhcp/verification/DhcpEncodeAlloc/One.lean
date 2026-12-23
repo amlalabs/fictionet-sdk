@@ -213,7 +213,7 @@ private theorem emit_one_allocated_sname (e : dhcp.OptionEntry) (values out val 
           out'.val[j]! = out.val[j]!)
       | .Err _ => ¬ (c0 + oc ≤ limit.val - 1 ∧ c1 + fc ≤ 235 ∧ c2 + sc ≤ 107) := by
   intro oc fc sc
-  have hfi_at : dhcp.FILE_AT.val = 108 := by simp [dhcp.FILE_AT]
+  have hfi_at : dhcp.FILE_AT.val = 108 := DhcpRead.file_val
   by_cases hsi2 : si >= 2#usize
   · have hsi_ge : 2 ≤ si.val := hsi2
     have hsc_eq : sc = ds.val + 2 := by
@@ -366,7 +366,7 @@ private theorem emit_one_allocated_fs (e : dhcp.OptionEntry) (values out val : S
           out'.val[j]! = out.val[j]!)
       | .Err _ => ¬ (c0 + oc ≤ limit.val - 1 ∧ c1 + fc ≤ 235 ∧ c2 + sc ≤ 107) := by
   intro oc fc sc
-  have hop_at : dhcp.OPTIONS_AT.val = 236 := by simp [dhcp.OPTIONS_AT]
+  have hop_at : dhcp.OPTIONS_AT.val = 236 := DhcpRead.options_val
   by_cases hfi2 : fi >= 2#usize
   · have hfi_ge : 2 ≤ fi.val := hfi2
     have hfc_eq : fc = df.val + 2 := by
@@ -868,5 +868,103 @@ theorem allocatedCosts_step (options : Slice dhcp.OptionEntry)
 
 end DhcpEncodeAllocInternal
 open DhcpEncodeAllocInternal
+
+theorem emit_one_allocated_preserves_243
+    (e : dhcp.OptionEntry) (values : Slice U8) (fi si : Usize)
+    (cur : Array Usize 3#usize) (lim : Usize) (buf : Slice U8)
+    (cur1 : Array Usize 3#usize) (buf1 : Slice U8)
+    (hlim : lim.val = 243) (hbl : buf.val.length = 243)
+    (hc0 : 243 ≤ (cur.val[0]'(by rw [cur.property]; simp)).val)
+    (h1 : dhcp.emit_one_allocated e values fi si cur lim buf = ok (.Ok (), cur1, buf1)) :
+    buf1.val.length = 243 ∧ 243 ≤ (cur1.val[0]'(by rw [cur1.property]; simp)).val := by
+  unfold dhcp.emit_one_allocated at h1
+  obtain ⟨_, -, h1⟩ := bind_eq_ok h1
+  obtain ⟨val, -, h1⟩ := bind_eq_ok h1
+  obtain ⟨_, -, h1⟩ := bind_eq_ok h1
+  obtain ⟨_, -, h1⟩ := bind_eq_ok h1
+  obtain ⟨df, -, h1⟩ := bind_eq_ok h1
+  obtain ⟨rem1, -, h1⟩ := bind_eq_ok h1
+  obtain ⟨ds, -, h1⟩ := bind_eq_ok h1
+  obtain ⟨ol, -, h1⟩ := bind_eq_ok h1
+  split at h1
+  · obtain ⟨need, -, h1⟩ := bind_eq_ok h1
+    obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (Usize.sub_spec (x := lim) (y := 1#usize) (by change 1 ≤ lim.val; omega))
+    have hi2v' : i2.val = 242 := by have h := hi2v.1; change i2.val = lim.val - 1 at h; omega
+    rw [hi2, bind_ok, array_idx cur 0#usize (by simp), bind_ok] at h1
+    obtain ⟨_, hsub, -⟩ := bind_eq_ok h1
+    set c0 := cur.val[(0#usize).val]'(by rw [cur.property]; simp)
+    have hc0_eq : c0.val = (cur.val[0]'(by rw [cur.property]; simp)).val := rfl
+    have hlt_sub : i2.val < c0.val := by omega
+    simp only [HSub.hSub, UScalar.sub, hlt_sub, ↓reduceIte] at hsub
+    exact absurd hsub (fail_ne_ok _ _)
+  · have hs_step : ∀ (P : Prop) [Decidable P] (b0 : Slice U8) (c0 : Array Usize 3#usize) (off : Usize),
+        b0.val.length = 243 → 243 ≤ (c0.val[0]'(by rw [c0.property]; simp)).val →
+        (if P then do
+           let i8 ← ds + 2#usize
+           let i9 ← dhcp.FILE_AT - 1#usize
+           let i10 ← Array.index_usize c0 2#usize
+           let i11 ← i9 - i10
+           if i8 > i11 then ok ((core.result.Result.Err dhcp.EncodeError.NoRoom : core.result.Result Unit dhcp.EncodeError), c0, b0)
+           else do
+             let s2 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) val { start := off, «end» := e.len }
+             let (i12, b_2) ← dhcp.write_tlv b0 i10 e.code s2
+             let c_2 ← Array.update c0 2#usize i12
+             ok ((core.result.Result.Ok () : core.result.Result Unit dhcp.EncodeError), c_2, b_2)
+         else ok ((core.result.Result.Ok () : core.result.Result Unit dhcp.EncodeError), c0, b0)) =
+          ok ((core.result.Result.Ok () : core.result.Result Unit dhcp.EncodeError), cur1, buf1) →
+        buf1.val.length = 243 ∧ 243 ≤ (cur1.val[0]'(by rw [cur1.property]; simp)).val := by
+      intro P _ b0 c0 off hb0 hc0' hs_h
+      split at hs_h
+      · obtain ⟨_, -, hs_h⟩ := bind_eq_ok hs_h
+        obtain ⟨_, -, hs_h⟩ := bind_eq_ok hs_h
+        rw [array_idx c0 2#usize (by simp), bind_ok] at hs_h
+        obtain ⟨_, -, hs_h⟩ := bind_eq_ok hs_h
+        split at hs_h
+        · simp only [Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hs_h
+        · obtain ⟨s2, -, hs_h⟩ := bind_eq_ok hs_h
+          obtain ⟨⟨i12, b_2⟩, ht2, hs_h⟩ := bind_eq_ok hs_h
+          have hlb2 := (write_tlv_of_ok _ _ _ _ _ _ ht2).2
+          obtain ⟨c_2, hc_2, hc_2v⟩ := array_update_ok c0 2#usize i12 (by simp)
+          simp only [uncurry_apply_pair] at hs_h
+          rw [hc_2, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hs_h
+          obtain ⟨-, rfl, rfl⟩ := hs_h
+          refine ⟨by omega, ?_⟩
+          simp only [hc_2v, List.getElem_set_ne (by show (2#usize).val ≠ 0; decide)]; exact hc0'
+      · rw [Result.ok.injEq, Prod.mk.injEq] at hs_h
+        obtain ⟨-, rfl, rfl⟩ := hs_h; exact ⟨hb0, hc0'⟩
+    split at h1
+    · obtain ⟨_, -, h1⟩ := bind_eq_ok h1
+      obtain ⟨_, -, h1⟩ := bind_eq_ok h1
+      rw [array_idx cur 1#usize (by simp), bind_ok] at h1
+      obtain ⟨_, -, h1⟩ := bind_eq_ok h1
+      split at h1
+      · simp only [Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at h1
+      · obtain ⟨i6', -, h1⟩ := bind_eq_ok h1
+        obtain ⟨s, -, h1⟩ := bind_eq_ok h1
+        obtain ⟨⟨i7, b_1⟩, ht1, h1⟩ := bind_eq_ok h1
+        have hlb1 := (write_tlv_of_ok _ _ _ _ _ _ ht1).2
+        obtain ⟨_, bk1, hmut1, -, hbk1⟩ := array_index_mut_ok cur 1#usize (by simp)
+        simp only [uncurry_apply_pair, hmut1, bind_ok] at h1
+        exact hs_step _ b_1 (bk1 i7) i6' (by omega)
+          (by simp only [hbk1, List.getElem_set_ne (by show (1#usize).val ≠ 0; decide)]; exact hc0) h1
+    · split at h1
+      · obtain ⟨_, -, h1⟩ := bind_eq_ok h1
+        obtain ⟨_, -, h1⟩ := bind_eq_ok h1
+        rw [array_idx cur 2#usize (by simp), bind_ok] at h1
+        obtain ⟨_, -, h1⟩ := bind_eq_ok h1
+        split at h1
+        · simp only [Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at h1
+        · obtain ⟨i6', -, h1⟩ := bind_eq_ok h1
+          obtain ⟨s2, -, h1⟩ := bind_eq_ok h1
+          obtain ⟨⟨i7, b_2⟩, ht2, h1⟩ := bind_eq_ok h1
+          have hlb2 := (write_tlv_of_ok _ _ _ _ _ _ ht2).2
+          obtain ⟨c_2, hc_2, hc_2v⟩ := array_update_ok cur 2#usize i7 (by simp)
+          simp only [uncurry_apply_pair] at h1
+          rw [hc_2, bind_ok, Result.ok.injEq, Prod.mk.injEq] at h1
+          obtain ⟨-, rfl, rfl⟩ := h1
+          refine ⟨by omega, ?_⟩
+          simp only [hc_2v, List.getElem_set_ne (by show (2#usize).val ≠ 0; decide)]; exact hc0
+      · rw [Result.ok.injEq, Prod.mk.injEq] at h1
+        obtain ⟨-, rfl, rfl⟩ := h1; exact ⟨hbl, hc0⟩
 
 end DhcpEncode

@@ -1,4 +1,4 @@
-import DhcpEncode
+import DhcpEncode.ZeroCap
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_dhcp DhcpArea DhcpSpecFacts DhcpRead DhcpDecode DhcpOptionKind
@@ -208,7 +208,7 @@ private theorem relax_matches (table : Array U8 32768#usize)
     ∃ table', dhcp.relax table idx val = ok table' ∧
       DpMatches table' (fun ef es f s => P ef es f s ∨ (ef = ef0 ∧ es = es0 ∧ f = f0 ∧ s = s0)) := by
   have hlt : idx.val < 32768 := by rw [hidx]; exact dpIdx_lt _ _ _ _ hef0 hes0 hf0 hs0
-  unfold dhcp.relax
+  rw [relax_eq]
   rw [array_idx table idx (by simp; omega), bind_ok]
   set cur := table.val[idx.val]'(by rw [table.property]; simp; omega)
   have hcur_eq : cur = table.val[dpIdx ef0 es0 f0 s0]'(by rw [table.property]; simp; exact dpIdx_lt _ _ _ _ hef0 hes0 hf0 hs0) := by

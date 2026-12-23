@@ -632,10 +632,10 @@ theorem emit_direct_spec (ov : dhcp.Overload)
         (44 ≤ j ∧ j < 108 ∧ Dhcp.usesSname (ovOf ov) = false) ∨ (236 ≤ j ∧ j < 240) ∨ len.val ≤ j →
         out'.val[j]! = out.val[j]!) := by
   unfold dhcp.emit_direct
-  have hmin : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
-  have hfi : dhcp.FILE_AT.val = 108 := by simp [dhcp.FILE_AT]
-  have hsn : dhcp.SNAME_AT.val = 44 := by simp [dhcp.SNAME_AT]
-  have hop : dhcp.OPTIONS_AT.val = 236 := by simp [dhcp.OPTIONS_AT]
+  have hmin : dhcp.MIN_MESSAGE.val = 240 := DhcpRead.min_val
+  have hfi : dhcp.FILE_AT.val = 108 := DhcpRead.file_val
+  have hsn : dhcp.SNAME_AT.val = 44 := DhcpRead.sname_val
+  have hop : dhcp.OPTIONS_AT.val = 236 := DhcpRead.options_val
   have h0v : (0#usize).val = 0 := rfl
   obtain ⟨out1, pos, hloop, hposv, hl1, hbytes, hpres1⟩ :=
     emit_direct_loop_spec options values hbounds options.val.length out dhcp.MIN_MESSAGE 0#usize

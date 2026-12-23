@@ -253,18 +253,10 @@ theorem option_returns (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : S
     omega
   obtain ⟨f1, o1, hg1, -⟩ := gather_loop_returns sl (Slice.len sl) code (by rw [hlen]) _
     dhcp.MIN_MESSAGE out dhcp.Gathered.NONE (le_refl _)
-  have hfield : ∀ (used : Bool) (a b : Usize) (o : Slice U8) (f : dhcp.Gathered),
-      b.val ≤ sl.val.length → ∃ f' o', dhcp.gather_field sl used a b code o f = ok (f', o') := by
-    intro used a b o f hb
-    unfold dhcp.gather_field
-    cases used
-    · exact ⟨f, o, by simp⟩
-    · obtain ⟨f', o', h, -⟩ := gather_loop_returns sl b code hb _ a o f (le_refl _)
-      exact ⟨f', o', by simpa using h⟩
-  obtain ⟨f2, o2, hg2⟩ := hfield (Dhcp.usesFile (ovOf ov)) dhcp.FILE_AT dhcp.OPTIONS_AT o1 f1
-    (by rw [options_val]; omega)
-  obtain ⟨f3, o3, hg3⟩ := hfield (Dhcp.usesSname (ovOf ov)) dhcp.SNAME_AT dhcp.FILE_AT o2 f2
-    (by rw [file_val]; omega)
+  obtain ⟨f2, o2, hg2⟩ := gather_field_returns sl (Dhcp.usesFile (ovOf ov)) dhcp.FILE_AT dhcp.OPTIONS_AT
+    code o1 f1 (by rw [options_val]; omega)
+  obtain ⟨f3, o3, hg3⟩ := gather_field_returns sl (Dhcp.usesSname (ovOf ov)) dhcp.SNAME_AT dhcp.FILE_AT
+    code o2 f2 (by rw [file_val]; omega)
   have hg1' : dhcp.gather sl dhcp.MIN_MESSAGE (Slice.len sl) code out dhcp.Gathered.NONE =
       ok (f1, o1) := hg1
   refine ⟨if f3.seen then (if f3.fits then .Held f3.len else .NoRoom) else .Absent, o3, ?_⟩
@@ -539,5 +531,39 @@ theorem checkedDecoder_deliverable {b : Dhcp.Bytes} {m : Dhcp.Message}
 
 #print axioms checkedDecoder_correct
 #print axioms checkedDecoder_deliverable
+
+theorem decode_overload (sl : Slice U8) (m : dhcp.Message) (hd : dhcp.decode sl = ok (.Ok m)) :
+    FixedOk (wire sl) ∧ OptionsOk (wire sl) (ovOf m.overload) := by
+  unfold dhcp.decode at hd
+  obtain ⟨r1, hr1, hv1⟩ := fixed_spec sl
+  rw [hr1, bind_ok] at hd
+  cases r1 with
+  | Err e =>
+    simp only [Library.result_branch_err, bind_ok, Library.result_residual_same,
+      Result.ok.injEq, reduceCtorEq] at hd
+  | Ok hdr =>
+    obtain ⟨hf, -⟩ := hv1
+    simp only [Library.result_branch_ok, bind_ok] at hd
+    obtain ⟨r2, hr2, hv2⟩ := areas_spec sl hf
+    rw [hr2, bind_ok] at hd
+    cases r2 with
+    | Err e =>
+      simp only [Library.result_branch_err, bind_ok, Library.result_residual_same,
+        Result.ok.injEq, reduceCtorEq] at hd
+    | Ok p =>
+      obtain ⟨o, j⟩ := p
+      obtain ⟨fs, ss, ha, -, hcj⟩ := hv2
+      simp only [Library.result_branch_ok, bind_ok] at hd
+      obtain ⟨r3, hr3, -⟩ := kind_spec j _ hcj
+      simp only [uncurry, hr3, bind_ok] at hd
+      cases r3 with
+      | Err e =>
+        simp only [Library.result_branch_err, bind_ok, Library.result_residual_same,
+          Result.ok.injEq, reduceCtorEq] at hd
+      | Ok k =>
+        simp only [Library.result_branch_ok, bind_ok, Result.ok.injEq,
+          core.result.Result.Ok.injEq] at hd
+        subst hd
+        exact ⟨hf, ha.options⟩
 
 end DhcpDecode

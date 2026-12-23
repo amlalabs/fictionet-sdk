@@ -183,46 +183,8 @@ theorem encode_direct_ok (fixed : dhcp.Fixed) (sname file : Slice U8)
     (hval : DhcpEncode.OptionsValid fixed options values)
     (hfit : 240 + (options.val.map (fun e => DhcpEncode.minTlvCost e.len.val)).sum + 1 ≤
       out.val.length) :
-    ∃ len out', dhcp.encode_message fixed sname file options values out = ok (.Ok len, out') := by
-  unfold dhcp.encode_message dhcp.encode_message_padded
-  obtain ⟨r0, out1, hwf, hl1, hwf_post⟩ := DhcpEncode.write_fixed_spec fixed sname file out
-  cases r0 with
-  | Err e => exact absurd hfix hwf_post
-  | Ok u =>
-    rw [hwf, bind_ok₂, Library.result_branch_ok, bind_ok]
-    obtain ⟨tc, hvo, htcv⟩ := DhcpEncode.validate_options_complete fixed options values hval
-    rw [hvo, bind_ok, Library.result_branch_ok, bind_ok]
-    have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
-    have hmin240 : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
-    have hlim_not_gt : ¬ (Slice.len out1 > dhcp.MAX_MESSAGE) := by
-      change ¬ (dhcp.MAX_MESSAGE.val < out1.val.length); omega
-    have hnot_noroom : ((Slice.len out1 <= dhcp.MIN_MESSAGE) || (0#usize > Slice.len out1)) = false := by
-      rw [Bool.eq_false_iff]; intro ht
-      simp only [Bool.or_eq_true, decide_eq_true_eq] at ht
-      rcases ht with h1 | h2
-      · have : out1.val.length ≤ 240 := by
-          have := h1; change out1.val.length ≤ dhcp.MIN_MESSAGE.val at this; omega
-        omega
-      · have : out1.val.length < 0 := h2; omega
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.sub_spec (x := Slice.len out1)
-      (y := dhcp.MIN_MESSAGE) (by change dhcp.MIN_MESSAGE.val ≤ out1.val.length; omega))
-    have hi1v' : i1.val = out1.val.length - 240 := by
-      have h1 := hi1v.1; change i1.val = out1.val.length - dhcp.MIN_MESSAGE.val at h1; omega
-    obtain ⟨opt_cap, hoc, hocv⟩ := Library.ok_of_spec (Usize.sub_spec (x := i1) (y := 1#usize)
-      (by scalar_tac))
-    have hocv' : opt_cap.val = out1.val.length - 241 := by
-      have h1 := hocv.1; change opt_cap.val = i1.val - 1 at h1; omega
-    have hdir : tc <= opt_cap := by
-      change tc.val ≤ opt_cap.val; omega
-    dsimp only
-    simp only [hlim_not_gt, ↓reduceIte, bind_ok, hnot_noroom, Bool.false_eq_true,
-      hi1, hoc, hdir]
-    obtain ⟨dlen, out2, hdirect, -, -, -, -, -, -⟩ :=
-      DhcpEncode.emit_direct_spec fixed.overload options values out1 hval.bounds (by omega)
-    rw [hdirect, bind_ok₂]
-    have hnot_pad : ¬ (0#usize > dlen) := by change ¬ (dlen.val < 0); omega
-    simp only [hnot_pad, ↓reduceIte]
-    exact ⟨dlen, out2, rfl⟩
+    ∃ len out', dhcp.encode_message fixed sname file options values out = ok (.Ok len, out') :=
+  DhcpEncode.encode_direct_ok fixed sname file options values out hout_le hfix hval hfit
 
 theorem replyFixed_ok : DhcpEncode.FixedInputsOk replyFixed (sl []) (sl []) out300 where
   room := by rw [out300_len]; omega

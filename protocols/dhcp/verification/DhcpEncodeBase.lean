@@ -16,10 +16,10 @@ theorem write_header_bytes_spec (fixed : dhcp.Fixed) (sname file out : Slice U8)
       HeaderWritten fixed sname file out'.val ∧
       (∀ j (_ : j < out.val.length), 240 ≤ j → out'.val[j]! = out.val[j]!) := by
   obtain ⟨o11, ho11_eval, hl11', hhdr11, hpres11⟩ := write_header_prefix28 fixed.header out hlen
-  have hch_at : dhcp.CHADDR_AT.val = 28 := by simp [dhcp.CHADDR_AT]
-  have hsn_at : dhcp.SNAME_AT.val = 44 := by simp [dhcp.SNAME_AT]
-  have hfi_at : dhcp.FILE_AT.val = 108 := by simp [dhcp.FILE_AT]
-  have hop_at : dhcp.OPTIONS_AT.val = 236 := by simp [dhcp.OPTIONS_AT]
+  have hch_at : dhcp.CHADDR_AT.val = 28 := DhcpRead.chaddr_val
+  have hsn_at : dhcp.SNAME_AT.val = 44 := DhcpRead.sname_val
+  have hfi_at : dhcp.FILE_AT.val = 108 := DhcpRead.file_val
+  have hop_at : dhcp.OPTIONS_AT.val = 236 := DhcpRead.options_val
   obtain ⟨s, back, hmut, hsv, hback⟩ :=
     DhcpValues.range_index_mut o11 dhcp.CHADDR_AT dhcp.SNAME_AT (by omega) (by omega)
   have hs_len : s.val.length = (Array.to_slice fixed.chaddr).val.length := by
@@ -269,7 +269,7 @@ theorem write_fixed_spec (fixed : dhcp.Fixed) (sname file out : Slice U8) :
           (∀ j (_ : j < out.val.length), 240 ≤ j → out'.val[j]! = out.val[j]!)
       | .Err _ => ¬ FixedInputsOk fixed sname file out := by
   unfold dhcp.write_fixed
-  have hmin : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
+  have hmin : dhcp.MIN_MESSAGE.val = 240 := DhcpRead.min_val
   by_cases h1 : Slice.len out < dhcp.MIN_MESSAGE
   · have hlt : out.val.length < 240 := by
       have := (UScalar.lt_equiv _ _).mp h1; rw [hmin] at this; exact this
@@ -360,10 +360,6 @@ theorem write_fixed_spec (fixed : dhcp.Fixed) (sname file out : Slice U8) :
     exact ⟨_, out, rfl, rfl, fun hf => hop hf.op⟩
 
 /-! ## TLV and chunk encoding + scan properties -/
-
-/-- Minimum wire cost (tag + length + data) for an option value of length `n`. -/
-def minTlvCost (n : Nat) : Nat :=
-  if n = 0 then 2 else n + 2 * ((n - 1) / 255 + 1)
 
 theorem min_tlv_cost_spec (len : Usize) (h : minTlvCost len.val ≤ Usize.max) :
     ∃ r, dhcp.min_tlv_cost len = ok r ∧ r.val = minTlvCost len.val := by
@@ -849,5 +845,78 @@ theorem write_chunks_spec (out : Slice U8) (pos : Usize) (code : U8) (value : Sl
     rw [hise]
     simp only [Bool.false_eq_true, ↓reduceIte, List.flatMap_map]
 
+theorem min_tlv_cost_of_ok (len cost : Usize) (h : dhcp.min_tlv_cost len = ok cost) :
+    cost.val = minTlvCost len.val := by
+  unfold dhcp.min_tlv_cost at h
+  by_cases h0 : len = 0#usize
+  · simp only [h0, ↓reduceIte, Result.ok.injEq] at h
+    subst h
+    have hv0 : len.val = 0 := by rw [h0]; rfl
+    simp [hv0, minTlvCost]
+  · have hne0 : len.val ≠ 0 := fun he => h0 ((usize_eq_iff _ _).mpr he)
+    simp only [h0, ↓reduceIte] at h
+    obtain ⟨i, hsub, h⟩ := bind_eq_ok h
+    have hiv : i.val = len.val - 1 := by
+      obtain ⟨i', hi', hi'v⟩ := Library.ok_of_spec (Usize.sub_spec (x := len) (y := 1#usize) (by change 1 ≤ len.val; omega))
+      rw [hi', Result.ok.injEq] at hsub; subst hsub
+      exact hi'v.1
+    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.div_spec (x := i) (y := 255#usize) (by decide))
+    rw [hi1, bind_ok] at h
+    have hi1v' : i1.val = (len.val - 1) / 255 := by
+      have h1 : i1.val = i.val / 255 := hi1v; omega
+    obtain ⟨ch, hch, h⟩ := bind_eq_ok h
+    have hchv : ch.val = i1.val + 1 := by simpa using usize_add_of_ok hch
+    obtain ⟨i2, hmul, h⟩ := bind_eq_ok h
+    have hi2v : i2.val = 2 * ch.val := by simpa using usize_mul_of_ok hmul
+    have hcv : cost.val = len.val + i2.val := usize_add_of_ok h
+    simp only [minTlvCost, hne0, ↓reduceIte]
+    omega
+
+theorem write_tlv_of_ok (b : Slice U8) (p : Usize) (c : U8) (ch : Slice U8)
+    (p' : Usize) (b' : Slice U8) (ht : dhcp.write_tlv b p c ch = ok (p', b')) :
+    p.val + 2 + ch.val.length ≤ b.val.length ∧ b'.val.length = b.val.length := by
+  unfold dhcp.write_tlv at ht
+  obtain ⟨b1, hu1, ht⟩ := bind_eq_ok ht
+  have ⟨hp0, hl_1⟩ : p.val < b.val.length ∧ b1.val.length = b.val.length := by
+    unfold Slice.update at hu1; split at hu1
+    · exact absurd hu1 (fail_ne_ok _ _)
+    · rename_i hget
+      rw [Result.ok.injEq] at hu1; subst hu1
+      have hlt : p.val < b.val.length := by
+        by_contra hge
+        have hnone : b.val[p.val]? = none := List.getElem?_eq_none (by omega)
+        rw [hnone] at hget; cases hget
+      exact ⟨hlt, by simp⟩
+  obtain ⟨q1, hq1, ht⟩ := bind_eq_ok ht
+  have hq1v : q1.val = p.val + 1 := by simpa using usize_add_of_ok hq1
+  simp only [lift, bind_ok] at ht
+  obtain ⟨b2, hu2, ht⟩ := bind_eq_ok ht
+  have ⟨hp1, hl_2⟩ : q1.val < b1.val.length ∧ b2.val.length = b1.val.length := by
+    unfold Slice.update at hu2; split at hu2
+    · exact absurd hu2 (fail_ne_ok _ _)
+    · rename_i hget
+      rw [Result.ok.injEq] at hu2; subst hu2
+      have hlt : q1.val < b1.val.length := by
+        by_contra hge
+        have hnone : b1.val[q1.val]? = none := List.getElem?_eq_none (by omega)
+        rw [hnone] at hget; cases hget
+      exact ⟨hlt, by simp⟩
+  obtain ⟨q2, hq2, ht⟩ := bind_eq_ok ht
+  have hq2v : q2.val = p.val + 2 := by simpa using usize_add_of_ok hq2
+  obtain ⟨q3, hq3, ht⟩ := bind_eq_ok ht
+  have hq3v : q3.val = q2.val + ch.val.length := by simpa using usize_add_of_ok hq3
+  obtain ⟨⟨s, bk⟩, hm, ht⟩ := bind_eq_ok ht
+  obtain ⟨s1, -, ht⟩ := bind_eq_ok ht
+  obtain ⟨_, -, ht⟩ := bind_eq_ok ht
+  rw [Result.ok.injEq, Prod.mk.injEq] at ht
+  obtain ⟨-, rfl⟩ := ht
+  simp only [core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeUsizeSlice.index_mut] at hm
+  split at hm
+  · rename_i hcond
+    rw [Result.ok.injEq, Prod.mk.injEq] at hm
+    obtain ⟨-, rfl⟩ := hm
+    have hb2len : b2.length = b2.val.length := rfl
+    exact ⟨by omega, by simp [List.length_setSlice!, hl_2, hl_1]⟩
+  · exact absurd hm (fail_ne_ok _ _)
 
 end DhcpEncode

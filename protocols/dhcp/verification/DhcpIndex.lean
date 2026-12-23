@@ -272,24 +272,26 @@ theorem build_spec (idx : dhcp.Index) (sl : Slice U8) (ov : dhcp.Overload)
   have hshort : ¬ Slice.len sl < dhcp.MIN_MESSAGE := by
     intro h
     have := (UScalar.lt_equiv _ _).mp h
-    rw [min_val, hlen] at this
+    rw [DhcpRead.min_val, hlen] at this
     omega
   have hlong : ¬ Slice.len sl > dhcp.MAX_MESSAGE := by
     intro h
     have := (UScalar.lt_equiv _ _).mp h
-    rw [max_val, hlen] at this
+    rw [DhcpRead.max_val, hlen] at this
     omega
   simp only [hshort, hlong, ↓reduceIte]
   have h0 : Indexes { idx with count := Array.repeat 256#usize 0#u8 } sl.val [] :=
     empty_indexes _ _ (by simp)
   obtain ⟨i1, h1, hi1⟩ := area_spec sl dhcp.MIN_MESSAGE (Slice.len sl)
-    (by rw [min_val, hlen]; omega) (by rw [hlen]) (by omega) _ [] h0
-  rw [min_val, hlen, List.nil_append] at hi1
+    (by rw [DhcpRead.min_val, hlen]; omega) (by rw [hlen]) (by omega) _ [] h0
+  rw [DhcpRead.min_val, hlen, List.nil_append] at hi1
   obtain ⟨i2, h2, hi2⟩ := field_spec sl (Dhcp.usesFile (ovOf ov)) dhcp.FILE_AT dhcp.OPTIONS_AT
-    (by rw [file_val, options_val]; omega) (by rw [options_val]; omega) (by omega) i1 _ hi1
+    (by rw [DhcpRead.file_val, DhcpRead.options_val]; omega) (by rw [DhcpRead.options_val]; omega)
+    (by omega) i1 _ hi1
   obtain ⟨i3, h3, hi3⟩ := field_spec sl (Dhcp.usesSname (ovOf ov)) dhcp.SNAME_AT dhcp.FILE_AT
-    (by rw [sname_val, file_val]; omega) (by rw [file_val]; omega) (by omega) i2 _ hi2
-  rw [file_val, options_val, sname_val, ← instsR_areas] at hi3
+    (by rw [DhcpRead.sname_val, DhcpRead.file_val]; omega) (by rw [DhcpRead.file_val]; omega)
+    (by omega) i2 _ hi2
+  rw [DhcpRead.file_val, DhcpRead.options_val, DhcpRead.sname_val, ← instsR_areas] at hi3
   refine ⟨i3, ?_, hi3⟩
   simp only [h1, bind_ok, file_spec, h2, sname_spec, h3]
 

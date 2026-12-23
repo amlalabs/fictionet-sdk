@@ -778,5 +778,50 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
     have hne : i1 ≠ i3 := by intro h; subst h; rw [hc1] at hc3; cases hc3
     omega
 
+theorem order_reply_options_total_perm (prl : Slice U8) (options : Slice dhcp.OptionEntry) :
+    ∃ options', dhcp.order_reply_options prl options = ok options' ∧
+      options'.val.Perm options.val := by
+  unfold dhcp.order_reply_options
+  rw [order_loop0_spec prl prl.val.length false false 0#usize (by simp) (by simp), bind_ok₂]
+  obtain ⟨o1, ho1, ho1v⟩ := loop1_exec prl _ _ prl.val.length options
+    (Array.repeat 256#usize false) 0#usize 0#usize (by simp) (by simp) (by simp)
+  rw [ho1, bind_ok]
+  have hfold_perm : ∀ (cs : List U8) (l : List dhcp.OptionEntry) (dst : Nat),
+      dst ≤ l.length → (cs.foldl (fun st c => emitCode st.1 st.2 c) (l, dst)).1.Perm l := by
+    intro cs
+    induction cs with
+    | nil => intro l dst _; exact List.Perm.refl _
+    | cons c rest ih =>
+      intro l dst hd
+      simp only [List.foldl_cons]
+      have hstep : emitCode l dst c =
+          match (l.drop dst).findIdx? (fun e => e.code == c) with
+          | none => (l, dst)
+          | some rel => if h : dst + rel < l.length then (moveTo l dst (dst + rel) h, dst + 1) else (l, dst) := rfl
+      rw [hstep]
+      cases hf : (l.drop dst).findIdx? (fun e => e.code == c) with
+      | none => exact ih l dst hd
+      | some rel =>
+        by_cases hlt : dst + rel < l.length
+        · simp only [hlt, ↓reduceDIte]
+          have hp1 := moveTo_perm l dst (dst + rel) (by omega) hlt
+          have hl1 := moveTo_length l dst (dst + rel) (by omega) hlt
+          exact (ih _ (dst + 1) (by omega)).trans hp1
+        · simp only [hlt, ↓reduceDIte]
+          exact ih l dst hd
+  have hp1 : o1.val.Perm options.val := by rw [ho1v]; exact hfold_perm _ _ 0 (Nat.zero_le _)
+  obtain ⟨idx1, hidx1, -, hle1, -, -⟩ := find_option_spec o1 0#usize 1#u8 (by simp)
+  obtain ⟨idx3, hidx3, -, hle3, -, -⟩ := find_option_spec o1 0#usize 3#u8 (by simp)
+  rw [hidx1, bind_ok, hidx3, bind_ok]
+  by_cases hsw : ((idx1 < Slice.len o1) && (idx3 < Slice.len o1)) && (idx3 < idx1)
+  · have hlt1 : idx1.val < o1.val.length := by
+      have h1 := (Bool.and_eq_true _ _).mp hsw; exact decide_eq_true_eq.mp ((Bool.and_eq_true _ _).mp h1.1).1
+    have h31 : idx3.val < idx1.val := by
+      have h1 := (Bool.and_eq_true _ _).mp hsw; exact decide_eq_true_eq.mp h1.2
+    simp only [hsw, ↓reduceIte]
+    obtain ⟨o2, ho2, ho2v⟩ := move_option_to_spec o1 idx3 idx1 (by omega) hlt1
+    exact ⟨o2, ho2, (ho2v ▸ moveTo_perm o1.val idx3.val idx1.val (by omega) hlt1).trans hp1⟩
+  · simp only [hsw, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨o1, rfl, hp1⟩
 
 end DhcpOrder

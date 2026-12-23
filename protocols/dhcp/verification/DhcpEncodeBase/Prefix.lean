@@ -718,7 +718,7 @@ theorem write_cookie_step (o14 : Slice U8) (hlen : 240 ≤ o14.val.length) :
       o18.val.slice 236 240 = [99#u8, 130#u8, 83#u8, 99#u8] ∧
       (∀ p q, q ≤ 236 → o18.val.slice p q = o14.val.slice p q) ∧
       (∀ j (_ : j < o14.val.length), j < 236 ∨ 240 ≤ j → o18.val[j]! = o14.val[j]!) := by
-  have hop_at : dhcp.OPTIONS_AT.val = 236 := by simp [dhcp.OPTIONS_AT]
+  have hop_at : dhcp.OPTIONS_AT.val = 236 := DhcpRead.options_val
   obtain ⟨o15, ho15, ho15v⟩ := slice_update_ok o14 dhcp.OPTIONS_AT 99#u8 (by omega)
   obtain ⟨c1, hc1, hc1v⟩ := Library.ok_of_spec (Usize.add_spec (x := dhcp.OPTIONS_AT) (y := 1#usize) (by rw [hop_at]; scalar_tac))
   obtain ⟨c2, hc2, hc2v⟩ := Library.ok_of_spec (Usize.add_spec (x := dhcp.OPTIONS_AT) (y := 2#usize) (by rw [hop_at]; scalar_tac))
@@ -781,5 +781,109 @@ theorem write_cookie_step (o14 : Slice U8) (hlen : 240 ≤ o14.val.length) :
 
 
 end DhcpEncodeBaseInternal
+
+/-- Minimum wire cost (tag + length + data) for an option value of length `n`. -/
+def minTlvCost (n : Nat) : Nat :=
+  if n = 0 then 2 else n + 2 * ((n - 1) / 255 + 1)
+
+theorem usize_max_ge_2_32 : 2 ^ 32 - 1 ≤ Usize.max := by
+  scalar_tac
+
+theorem minTlvCost_ge (n : Nat) : n ≤ minTlvCost n := by
+  unfold minTlvCost
+  split <;> omega
+
+/-- The option list `options` + `values` is valid for `fixed`: distinct non-zero/non-255 codes,
+in-bounds value slices, RFC 2132 valid values, valid option 53 agreeing with `op`, option 52
+matching `fixed.overload`, legal broadcast for option 28, and total minimum TLV cost ≤ 65507. -/
+structure OptionsValid (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry) (values : Slice U8) : Prop where
+  codes_ne : ∀ i (hi : i < options.val.length),
+    options.val[i].code ≠ 0#u8 ∧ options.val[i].code ≠ 255#u8
+  nodup : (options.val.map (·.code)).Nodup
+  bounds : ∀ i (hi : i < options.val.length),
+    options.val[i].start.val + options.val[i].len.val ≤ values.val.length
+  kind_ok : ∀ i (hi : i < options.val.length) k,
+    Dhcp.kindOf (ofW options.val[i].code) = some k →
+    (k.decode (entryBytes options.val[i] values)).isSome
+  has_53 : ∃ (i : Nat) (hi : i < options.val.length) (t : Dhcp.MessageType),
+    options.val[i].code = 53#u8 ∧
+    Dhcp.Kind.messageType.decode (entryBytes options.val[i] values) = some (.messageType t) ∧
+    (fixed.header.op = 1#u8) = t.fromClient
+  ov_52 :
+    (fixed.overload = .None → ∀ i (hi : i < options.val.length), options.val[i].code ≠ 52#u8) ∧
+    (fixed.overload ≠ .None → ∃ (i : Nat) (hi : i < options.val.length),
+      options.val[i].code = 52#u8 ∧
+      entryBytes options.val[i] values =
+        [match fixed.overload with | .None => 0 | .File => 1 | .Sname => 2 | .Both => 3])
+  bcast_ok : ∀ i (hi : i < options.val.length), options.val[i].code = 28#u8 →
+    let maskOpt := (options.val.find? (fun e => e.code == 1#u8)).map
+      (fun e => Dhcp.word32 (entryBytes e values) 0)
+    Dhcp.legalBroadcast maskOpt (Dhcp.word32 (entryBytes options.val[i] values) 0) = true
+  cost_le : (options.val.map (fun e => minTlvCost e.len.val)).sum ≤ 65507
+
+private theorem nodup_length_le_of_subset {α : Type _} [DecidableEq α] :
+    ∀ (l m : List α), l.Nodup → (∀ x ∈ l, x ∈ m) → l.length ≤ m.length := by
+  intro l
+  induction l with
+  | nil => intro _ _ _; simp
+  | cons a rest ih =>
+    intro m hnd hsub
+    rw [List.nodup_cons] at hnd
+    have ha : a ∈ m := hsub a (by simp)
+    have hsub' : ∀ x ∈ rest, x ∈ m.erase a := by
+      intro x hx
+      have hne : x ≠ a := fun he => hnd.1 (he ▸ hx)
+      exact (List.mem_erase_of_ne hne).mpr (hsub x (by simp [hx]))
+    have hle := ih (m.erase a) hnd.2 hsub'
+    have hlen : (m.erase a).length + 1 = m.length := by
+      rw [List.length_erase_of_mem ha]
+      have := List.length_pos_of_mem ha; omega
+    simp; omega
+
+theorem optionsValid_length_le (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
+    (values : Slice U8) (hv : OptionsValid fixed options values) :
+    options.val.length ≤ 254 := by
+  have hsub : ∀ c ∈ options.val.map (·.code), c ∈ (List.range 254).map (fun i => U8n (i + 1)) := by
+    intro c hc
+    rw [List.mem_map] at hc
+    obtain ⟨e, he, rfl⟩ := hc
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
+    have ⟨h0, h255⟩ := hv.codes_ne i hi
+    have hne0 : options.val[i].code.val ≠ 0 := fun h => h0 ((DhcpArea.u8_eq_iff _ _).mpr h)
+    have hne255 : options.val[i].code.val ≠ 255 := fun h => h255 ((DhcpArea.u8_eq_iff _ _).mpr h)
+    have hlt := u8_lt options.val[i].code
+    rw [List.mem_map]
+    refine ⟨options.val[i].code.val - 1, List.mem_range.mpr (by omega), ?_⟩
+    apply UScalar.eq_of_val_eq
+    rw [U8n_val]; omega
+  have hlen := nodup_length_le_of_subset _ _ hv.nodup hsub
+  simpa using hlen
+
+theorem find?_take_succ_ne {α : Type _} (l : List α) (p : α → Bool) (i : Nat)
+    (hi : i < l.length) (hp : p l[i] = false) :
+    (l.take (i + 1)).find? p = (l.take i).find? p := by
+  rw [List.take_succ_eq_append_getElem hi, List.find?_append]
+  cases (l.take i).find? p with
+  | some x => rfl
+  | none => simp [hp]
+
+theorem find?_take_succ_eq {α : Type _} (l : List α) (p : α → Bool) (i : Nat)
+    (hi : i < l.length) (hnone : (l.take i).find? p = none) (hp : p l[i] = true) :
+    (l.take (i + 1)).find? p = some l[i] := by
+  rw [List.take_succ_eq_append_getElem hi, List.find?_append, hnone]
+  simp [hp]
+
+theorem find?_take_none_of_nodup (options : Slice dhcp.OptionEntry) (i : Nat)
+    (hi : i < options.val.length) (c : U8)
+    (hdup : ¬ ∃ j, j < i ∧ ∃ (hj : j < options.val.length), options.val[j].code = c) :
+    (options.val.take i).find? (fun x => x.code == c) = none := by
+  rw [List.find?_eq_none]
+  intro x hx
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
+  rw [List.length_take, Nat.min_eq_left (by omega)] at hj
+  rw [List.getElem_take]
+  simp only [beq_iff_eq]
+  intro heq
+  exact hdup ⟨j, hj, by omega, heq⟩
 
 end DhcpEncode

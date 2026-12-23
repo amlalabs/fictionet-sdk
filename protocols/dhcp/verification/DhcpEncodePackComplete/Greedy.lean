@@ -467,7 +467,7 @@ theorem greedy_fill_loop_spec (options : Slice dhcp.OptionEntry)
   induction k with
   | zero =>
     intro rem_f rem_s af as_ i hk hi hinv
-    rw [dhcp.greedy_fill_loop]
+    rw [greedy_fill_loop_eq]
     have heq : i.val = options.val.length := by omega
     have hnot : ¬ (i < Slice.len options) := by change ¬ (i.val < options.val.length); omega
     simp only [hnot, ↓reduceIte]
@@ -476,7 +476,7 @@ theorem greedy_fill_loop_spec (options : Slice dhcp.OptionEntry)
     intro rem_f rem_s af as_ i hk hi hinv
     have hlt : i.val < options.val.length := by omega
     have hlt_u : i < Slice.len options := hlt
-    rw [dhcp.greedy_fill_loop]
+    rw [greedy_fill_loop_eq]
     simp only [hlt_u, ↓reduceIte, slice_idx options i hlt, bind_ok]
     set oe := options.val[i.val]'hlt
     obtain ⟨i_next, hinext, hinextv⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))

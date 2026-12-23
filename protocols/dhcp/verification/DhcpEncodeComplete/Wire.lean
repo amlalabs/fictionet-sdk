@@ -513,351 +513,289 @@ theorem encode_message_complete
       cases o <;> cases hov_f : fixed.overload <;>
         simp [ovOf, Dhcp.usesFile, Dhcp.usesSname, Dhcp.Overload.usesFile, Dhcp.Overload.usesSname, hov_f] at hfu_eq hsu_eq ⊢
   subst hov_eq
-  -- Unfold encode_message -> encode_message_padded
-  unfold dhcp.encode_message dhcp.encode_message_padded
-  obtain ⟨r0, out1, hwf, hl1, hwf_post⟩ := write_fixed_spec fixed sname file out
-  cases r0 with
-  | Err e => exact absurd hfix hwf_post
-  | Ok u =>
-    rw [hwf, bind_ok₂, Library.result_branch_ok, bind_ok]
-    obtain ⟨tc, hvo, htcv⟩ := validate_options_complete fixed options values hval
-    rw [hvo, bind_ok, Library.result_branch_ok, bind_ok]
-    have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
-    have hmin240 : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
-    have hlim_not_gt : ¬ (Slice.len out1 > dhcp.MAX_MESSAGE) := by
-      change ¬ (dhcp.MAX_MESSAGE.val < out1.val.length); omega
-    have hlim_val : (Slice.len out1).val = 65507 := by change out1.val.length = 65507; omega
-    have hnot_noroom : ((Slice.len out1 <= dhcp.MIN_MESSAGE) || (0#usize > Slice.len out1)) = false := by
-      rw [Bool.eq_false_iff]; intro ht
-      simp only [Bool.or_eq_true, decide_eq_true_eq] at ht
-      rcases ht with h1 | h2
-      · have : out1.val.length ≤ 240 := by have := h1; change out1.val.length ≤ dhcp.MIN_MESSAGE.val at this; omega
-        omega
-      · have : out1.val.length < 0 := h2; omega
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.sub_spec (x := Slice.len out1) (y := dhcp.MIN_MESSAGE) (by
-      change dhcp.MIN_MESSAGE.val ≤ out1.val.length; omega))
-    have hi1v' : i1.val = 65267 := by
-      have h1 := hi1v.1; change i1.val = out1.val.length - dhcp.MIN_MESSAGE.val at h1; omega
-    obtain ⟨opt_cap, hoc, hocv⟩ := Library.ok_of_spec (Usize.sub_spec (x := i1) (y := 1#usize) (by scalar_tac))
-    have hocv' : opt_cap.val = 65266 := by simpa [hi1v'] using hocv.1
-    dsimp only
-    simp only [hlim_not_gt, ↓reduceIte, bind_ok, hnot_noroom, Bool.false_eq_true, hi1, hoc]
-    by_cases hdir : tc <= opt_cap
-    · -- Direct path!
-      have htc_le : tc.val ≤ 65266 := by have : tc.val ≤ opt_cap.val := hdir; omega
-      simp only [hdir, ↓reduceIte]
-      obtain ⟨dlen, out2, hdirect, hdlenv, hl2, _, _, _, _⟩ :=
-        emit_direct_spec fixed.overload options values out1 hval.bounds (by omega)
-      rw [hdirect, bind_ok₂]
-      have hnot_pad : ¬ (0#usize > dlen) := by change ¬ (dlen.val < 0); omega
-      simp only [hnot_pad, ↓reduceIte]
-      exact ⟨dlen, out2, rfl⟩
-    · -- Overload path!
-      have htc_gt : 65266 < tc.val := by have : ¬ tc.val ≤ opt_cap.val := hdir; omega
-      simp only [hdir, ↓reduceIte, overload_file_spec, bind_ok, overload_sname_spec]
-      have hroom : ¬ (opt_cap < 3#usize) := by
-        intro h
-        have h' := (UScalar.lt_equiv _ _).1 h
-        simp at h'
-        omega
-      simp only [hroom, ↓reduceIte]
-      set f_cap : Usize := if Dhcp.usesFile (ovOf fixed.overload) then 127#usize else 0#usize
-      set s_cap : Usize := if Dhcp.usesSname (ovOf fixed.overload) then 63#usize else 0#usize
-      have hfcap_ev : (if Dhcp.usesFile (ovOf fixed.overload) = true then ok 127#usize else ok 0#usize) = ok f_cap := by
-        dsimp only [f_cap]; split <;> rfl
-      have hscap_ev : (if Dhcp.usesSname (ovOf fixed.overload) = true then ok 63#usize else ok 0#usize) = ok s_cap := by
-        dsimp only [s_cap]; split <;> rfl
-      have hfcap_le : f_cap.val ≤ 127 := by dsimp only [f_cap]; split <;> simp
-      have hscap_le : s_cap.val ≤ 63 := by dsimp only [s_cap]; split <;> simp
-      obtain ⟨need, hneed, hneedv⟩ := Library.ok_of_spec (Usize.sub_spec (x := tc) (y := opt_cap) (by omega))
-      have hneedv' : need.val = tc.val - 65266 := by
-        have h1 := hneedv.1; change need.val = tc.val - opt_cap.val at h1; omega
-      obtain ⟨cap_sum, hcs, hcsv⟩ := Library.ok_of_spec (Usize.add_spec (x := f_cap) (y := s_cap) (by scalar_tac))
-      have hcsv' : cap_sum.val = f_cap.val + s_cap.val := by simpa using hcsv
-      rw [hfcap_ev, bind_ok, hscap_ev, bind_ok, hneed, bind_ok, hcs, bind_ok]
-      -- Helper: for every j < options.val.length, targetMessage.opts (ofW code) = some (entryBytes ...)
-      have hmatch_all : ∀ j (hj : j < options.val.length),
-          Dhcp.collect (os ++ fs ++ ss) (ofW (options.val[j]'hj).code) = some (entryBytes (options.val[j]'hj) values) := by
-        intro j hj
-        have hfind : options.val.find? (fun e => ofW e.code == ofW (options.val[j]'hj).code) = some (options.val[j]'hj) := by
-          rw [List.find?_eq_some_iff_getElem]
-          refine ⟨by simp, j, hj, rfl, fun j' hj' => ?_⟩
-          simp only [Bool.not_eq_true', beq_eq_false_iff_ne]
-          intro heq
-          have hce : (options.val[j']'(by omega)).code = (options.val[j]'hj).code := (ofW_eq _ _).mp heq
-          have hnd := hval.nodup; rw [List.nodup_iff_injective_getElem] at hnd
-          have := @hnd ⟨j', by simp; omega⟩ ⟨j, by simp; omega⟩ (by simpa using hce)
-          simp at this; omega
-        have h1 := congrFun hopts_eq (ofW (options.val[j]'hj).code)
-        dsimp only [targetMessage] at h1
-        rw [hfind, Option.map_some] at h1
-        exact h1.symm
-      have hentry_len : ∀ j (hj : j < options.val.length),
-          (entryBytes (options.val[j]'hj) values).length = (options.val[j]'hj).len.val := by
-        intro j hj
-        have hbnd := hval.bounds j hj
-        unfold entryBytes
-        rw [List.length_map, DhcpValues.slice_length _ _ _ hbnd]; omega
-      -- Deduce fixed.overload ≠ .None (if None, fs = ss = [], so tc ≤ os_cost ≤ 65266, contradiction!)
-      have hfs_cap_sum : (fs.map (fun p => p.2.length + 2)).sum ≤ f_cap.val := by
-        dsimp only [f_cap]
-        cases hfu : Dhcp.usesFile (ovOf fixed.overload) with
-        | true => simp only [hfu, ↓reduceIte] at hfs_cost ⊢; exact hfs_cost
-        | false => simp only [hfu, Bool.false_eq_true, ↓reduceIte] at hfs_cost ⊢; rw [hfs_cost]; simp
-      have hss_cap_sum : (ss.map (fun p => p.2.length + 2)).sum ≤ s_cap.val := by
-        dsimp only [s_cap]
-        cases hsu : Dhcp.usesSname (ovOf fixed.overload) with
-        | true => simp only [hsu, ↓reduceIte] at hss_cost ⊢; exact hss_cost
-        | false => simp only [hsu, Bool.false_eq_true, ↓reduceIte] at hss_cost ⊢; rw [hss_cost]; simp
-      have hcodes_nd : (options.val.map (fun e => ofW e.code)).Nodup := by
-        have hmap : options.val.map (fun e => ofW e.code) = (options.val.map (·.code)).map ofW := by
-          simp [List.map_map]
-        rw [hmap]
-        exact hval.nodup.map (fun _ _ h => (ofW_eq _ _).mp h)
-      have htc_le_areas : tc.val ≤ (os.map (fun p => p.2.length + 2)).sum + f_cap.val + s_cap.val := by
-        have hall255 : ∀ p ∈ os ++ fs ++ ss, p.2.length ≤ 255 := by
-          intro p hp
-          rcases List.mem_append.mp hp with hp' | hps
-          · rcases List.mem_append.mp hp' with hpo | hpf
-            · exact (hos255 p hpo).2.2
-            · exact (hfs255 p hpf).2.2.2
-          · exact (hss255 p hps).2.2.2
-        have hstep : (options.val.map (fun e => minTlvCost e.len.val)).sum ≤
-            ((options.val.map (fun e => ofW e.code)).map (codeCost (os ++ fs ++ ss))).sum := by
-          rw [List.map_map]
-          have hlen_eq : options.val.length = options.val.length := rfl
-          suffices ∀ l : List dhcp.OptionEntry,
-              (∀ e ∈ l, ∃ v, Dhcp.collect (os ++ fs ++ ss) (ofW e.code) = some v ∧ v.length = e.len.val) →
-              (l.map (fun e => minTlvCost e.len.val)).sum ≤
-                (l.map (fun e => codeCost (os ++ fs ++ ss) (ofW e.code))).sum by
-            apply this options.val
-            intro e he
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem he
-            exact ⟨entryBytes (options.val[j]'hj) values, hmatch_all j hj, hentry_len j hj⟩
-          intro l; induction l with
-          | nil => intro _; simp
-          | cons e rest ih =>
-            intro h
-            obtain ⟨v, hv, hvl⟩ := h e List.mem_cons_self
-            have h1 := minTlvCost_le_codeCost (os ++ fs ++ ss) (ofW e.code) v hall255 hv
-            rw [hvl] at h1
-            have h2 := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
-            simp only [List.map_cons, List.sum_cons]; omega
-        have htot := sum_codeCost_le_total _ hcodes_nd (os ++ fs ++ ss)
-        simp only [List.map_append, List.sum_append] at htot
-        omega
-      have hnot_gt_cap : ¬ (need > cap_sum) := by
-        change ¬ (cap_sum.val < need.val); omega
-      simp only [hnot_gt_cap, ↓reduceIte]
-      have hov_ne : fixed.overload ≠ .None := by
-        intro hnone
-        have hf0 : f_cap.val = 0 := by simp [f_cap, hnone, ovOf, Dhcp.usesFile]
-        have hs0 : s_cap.val = 0 := by simp [s_cap, hnone, ovOf, Dhcp.usesSname]
-        omega
-      -- Option 52 is in options with length 1 (cost 3) and in os with cost ≥ 3!
-      obtain ⟨k52, hk52, hc52, hentry52⟩ := hval.ov_52.2 hov_ne
-      have hlen52 : (options.val[k52]'hk52).len.val = 1 := by
-        have := hentry_len k52 hk52; rw [hentry52] at this; exact this.symm
-      have htc_base : tc.val = baseOptCost options options.val.length + 3 := by
-        rw [htcv]
-        exact totalCost_eq_baseOptCost_add_3 options hval.nodup k52 hk52 hc52 hlen52
-      -- Cost of non-52 items in os is ≤ 65263!
-      have hos52_ge3 : 3 ≤ codeCost os 52 := by
-        have hv52 : Dhcp.collect os 52 = some [match fixed.overload with | .None => 0 | .File => 1 | .Sname => 2 | .Both => 3] := by
-          unfold Dhcp.overloadOf at hov_os
-          cases h52o : Dhcp.collect os 52 with
-          | none =>
-            rw [h52o] at hov_os; dsimp only at hov_os
-            injection hov_os with hov_os
-            cases hov_f : fixed.overload <;> simp [ovOf, hov_f] at hov_os hov_ne
-          | some v =>
-            rw [h52o] at hov_os; dsimp only at hov_os
-            cases hd : Dhcp.Kind.overload.decode v with
-            | none => rw [hd] at hov_os; cases hov_os
-            | some val =>
-              cases val with
-              | overload o =>
-                rw [hd] at hov_os; dsimp only at hov_os
-                injection hov_os with hov_os
-                cases hov_f : fixed.overload <;> simp only [hov_f, ovOf, Option.some.injEq] at hov_os
-                · exact absurd hov_f hov_ne
-                · subst hov_os
-                  unfold Dhcp.Kind.decode Dhcp.Kind.lengthOk at hd
-                  cases v with
-                  | nil => simp at hd
-                  | cons x xs =>
-                    cases xs with
-                    | cons _ _ => simp at hd
-                    | nil =>
-                      simp only [List.length_cons, List.length_nil, Nat.reduceAdd, beq_self_eq_true,
-                        Bool.not_true, Bool.false_eq_true, ↓reduceIte, Dhcp.byteAt, List.getD, List.getElem?_cons_zero,
-                        Option.getD_some] at hd
-                      have hx1 : x = 1 := by
-                        by_cases h1 : x.toNat = 1
-                        · exact UInt8.eq_of_toBitVec_eq (by apply BitVec.eq_of_toNat_eq; simpa using h1)
-                        · by_cases h2 : x.toNat = 2
-                          · simp [h2] at hd
-                          · by_cases h3 : x.toNat = 3
-                            · simp [h3] at hd
-                            · simp at hd
-                      subst hx1; rfl
-                · subst hov_os
-                  unfold Dhcp.Kind.decode Dhcp.Kind.lengthOk at hd
-                  cases v with
-                  | nil => simp at hd
-                  | cons x xs =>
-                    cases xs with
-                    | cons _ _ => simp at hd
-                    | nil =>
-                      simp only [List.length_cons, List.length_nil, Nat.reduceAdd, beq_self_eq_true,
-                        Bool.not_true, Bool.false_eq_true, ↓reduceIte, Dhcp.byteAt, List.getD, List.getElem?_cons_zero,
-                        Option.getD_some] at hd
-                      have hx2 : x = 2 := by
-                        by_cases h1 : x.toNat = 1
-                        · simp [h1] at hd
-                        · by_cases h2 : x.toNat = 2
-                          · exact UInt8.eq_of_toBitVec_eq (by apply BitVec.eq_of_toNat_eq; simpa using h2)
-                          · by_cases h3 : x.toNat = 3
-                            · simp [h3] at hd
-                            · simp at hd
-                      subst hx2; rfl
-                · subst hov_os
-                  unfold Dhcp.Kind.decode Dhcp.Kind.lengthOk at hd
-                  cases v with
-                  | nil => simp at hd
-                  | cons x xs =>
-                    cases xs with
-                    | cons _ _ => simp at hd
-                    | nil =>
-                      simp only [List.length_cons, List.length_nil, Nat.reduceAdd, beq_self_eq_true,
-                        Bool.not_true, Bool.false_eq_true, ↓reduceIte, Dhcp.byteAt, List.getD, List.getElem?_cons_zero,
-                        Option.getD_some] at hd
-                      have hx3 : x = 3 := by
-                        by_cases h1 : x.toNat = 1
-                        · simp [h1] at hd
-                        · by_cases h2 : x.toNat = 2
-                          · simp [h2] at hd
-                          · by_cases h3 : x.toNat = 3
-                            · exact UInt8.eq_of_toBitVec_eq (by apply BitVec.eq_of_toNat_eq; simpa using h3)
-                            · simp at hd
-                      subst hx3; rfl
-              | _ => rw [hd] at hov_os; cases hov_os
-        have h1 := minTlvCost_le_codeCost os 52 _ (fun p hp => (hos255 p hp).2.2) hv52
-        simpa [minTlvCost] using h1
-      have hsum_uo_le : natSum (fun j => if h : j < options.val.length then
+  by_cases hdir : (options.val.map (fun e => minTlvCost e.len.val)).sum ≤ 65266
+  · exact encode_direct_ok fixed sname file options values out (by omega) hfix hval (by omega)
+  · have htc_gt : 65266 < (options.val.map (fun e => minTlvCost e.len.val)).sum := by omega
+    refine encode_overload_ok fixed sname file options values out hout_len hfix hval htc_gt ?_
+    intro f_cap s_cap need hfcap_eq hscap_eq hneedv'
+    have hfcap_le : f_cap.val ≤ 127 := by rw [hfcap_eq]; split <;> simp
+    have hscap_le : s_cap.val ≤ 63 := by rw [hscap_eq]; split <;> simp
+    set tc_val := (options.val.map (fun e => minTlvCost e.len.val)).sum
+    -- Helper: for every j < options.val.length, targetMessage.opts (ofW code) = some (entryBytes ...)
+    have hmatch_all : ∀ j (hj : j < options.val.length),
+        Dhcp.collect (os ++ fs ++ ss) (ofW (options.val[j]'hj).code) = some (entryBytes (options.val[j]'hj) values) := by
+      intro j hj
+      have hfind : options.val.find? (fun e => ofW e.code == ofW (options.val[j]'hj).code) = some (options.val[j]'hj) := by
+        rw [List.find?_eq_some_iff_getElem]
+        refine ⟨by simp, j, hj, rfl, fun j' hj' => ?_⟩
+        simp only [Bool.not_eq_true', beq_eq_false_iff_ne]
+        intro heq
+        have hce : (options.val[j']'(by omega)).code = (options.val[j]'hj).code := (ofW_eq _ _).mp heq
+        have hnd := hval.nodup; rw [List.nodup_iff_injective_getElem] at hnd
+        have := @hnd ⟨j', by simp; omega⟩ ⟨j, by simp; omega⟩ (by simpa using hce)
+        simp at this; omega
+      have h1 := congrFun hopts_eq (ofW (options.val[j]'hj).code)
+      dsimp only [targetMessage] at h1
+      rw [hfind, Option.map_some] at h1
+      exact h1.symm
+    have hentry_len : ∀ j (hj : j < options.val.length),
+        (entryBytes (options.val[j]'hj) values).length = (options.val[j]'hj).len.val := by
+      intro j hj
+      have hbnd := hval.bounds j hj
+      unfold entryBytes
+      rw [List.length_map, DhcpValues.slice_length _ _ _ hbnd]; omega
+    -- Deduce fixed.overload ≠ .None (if None, fs = ss = [], so tc ≤ os_cost ≤ 65266, contradiction!)
+    have hfs_cap_sum : (fs.map (fun p => p.2.length + 2)).sum ≤ f_cap.val := by
+      rw [hfcap_eq]
+      cases hfu : Dhcp.usesFile (ovOf fixed.overload) with
+      | true => simp only [hfu, ↓reduceIte] at hfs_cost ⊢; exact hfs_cost
+      | false => simp only [hfu, Bool.false_eq_true, ↓reduceIte] at hfs_cost ⊢; rw [hfs_cost]; simp
+    have hss_cap_sum : (ss.map (fun p => p.2.length + 2)).sum ≤ s_cap.val := by
+      rw [hscap_eq]
+      cases hsu : Dhcp.usesSname (ovOf fixed.overload) with
+      | true => simp only [hsu, ↓reduceIte] at hss_cost ⊢; exact hss_cost
+      | false => simp only [hsu, Bool.false_eq_true, ↓reduceIte] at hss_cost ⊢; rw [hss_cost]; simp
+    have hcodes_nd : (options.val.map (fun e => ofW e.code)).Nodup := by
+      have hmap : options.val.map (fun e => ofW e.code) = (options.val.map (·.code)).map ofW := by
+        simp [List.map_map]
+      rw [hmap]
+      exact hval.nodup.map (fun _ _ h => (ofW_eq _ _).mp h)
+    have htc_le_areas : tc_val ≤ (os.map (fun p => p.2.length + 2)).sum + f_cap.val + s_cap.val := by
+      have hall255 : ∀ p ∈ os ++ fs ++ ss, p.2.length ≤ 255 := by
+        intro p hp
+        rcases List.mem_append.mp hp with hp' | hps
+        · rcases List.mem_append.mp hp' with hpo | hpf
+          · exact (hos255 p hpo).2.2
+          · exact (hfs255 p hpf).2.2.2
+        · exact (hss255 p hps).2.2.2
+      have hstep : (options.val.map (fun e => minTlvCost e.len.val)).sum ≤
+          ((options.val.map (fun e => ofW e.code)).map (codeCost (os ++ fs ++ ss))).sum := by
+        rw [List.map_map]
+        have hlen_eq : options.val.length = options.val.length := rfl
+        suffices ∀ l : List dhcp.OptionEntry,
+            (∀ e ∈ l, ∃ v, Dhcp.collect (os ++ fs ++ ss) (ofW e.code) = some v ∧ v.length = e.len.val) →
+            (l.map (fun e => minTlvCost e.len.val)).sum ≤
+              (l.map (fun e => codeCost (os ++ fs ++ ss) (ofW e.code))).sum by
+          apply this options.val
+          intro e he
+          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem he
+          exact ⟨entryBytes (options.val[j]'hj) values, hmatch_all j hj, hentry_len j hj⟩
+        intro l; induction l with
+        | nil => intro _; simp
+        | cons e rest ih =>
+          intro h
+          obtain ⟨v, hv, hvl⟩ := h e List.mem_cons_self
+          have h1 := minTlvCost_le_codeCost (os ++ fs ++ ss) (ofW e.code) v hall255 hv
+          rw [hvl] at h1
+          have h2 := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
+          simp only [List.map_cons, List.sum_cons]; omega
+      have htot := sum_codeCost_le_total _ hcodes_nd (os ++ fs ++ ss)
+      simp only [List.map_append, List.sum_append] at htot
+      omega
+    have hneed_le_cap : need.val ≤ f_cap.val + s_cap.val := by omega
+    have hov_ne : fixed.overload ≠ .None := by
+      intro hnone
+      have hf0 : f_cap.val = 0 := by rw [hfcap_eq]; simp [hnone, ovOf, Dhcp.usesFile]
+      have hs0 : s_cap.val = 0 := by rw [hscap_eq]; simp [hnone, ovOf, Dhcp.usesSname]
+      omega
+    -- Option 52 is in options with length 1 (cost 3) and in os with cost ≥ 3!
+    obtain ⟨k52, hk52, hc52, hentry52⟩ := hval.ov_52.2 hov_ne
+    have hlen52 : (options.val[k52]'hk52).len.val = 1 := by
+      have := hentry_len k52 hk52; rw [hentry52] at this; exact this.symm
+    have htc_base : tc_val = baseOptCost options options.val.length + 3 := by
+      exact totalCost_eq_baseOptCost_add_3 options hval.nodup k52 hk52 hc52 hlen52
+    -- Cost of non-52 items in os is ≤ 65263!
+    have hos52_ge3 : 3 ≤ codeCost os 52 := by
+      have hv52 : Dhcp.collect os 52 = some [match fixed.overload with | .None => 0 | .File => 1 | .Sname => 2 | .Both => 3] := by
+        unfold Dhcp.overloadOf at hov_os
+        cases h52o : Dhcp.collect os 52 with
+        | none =>
+          rw [h52o] at hov_os; dsimp only at hov_os
+          injection hov_os with hov_os
+          cases hov_f : fixed.overload <;> simp [ovOf, hov_f] at hov_os hov_ne
+        | some v =>
+          rw [h52o] at hov_os; dsimp only at hov_os
+          cases hd : Dhcp.Kind.overload.decode v with
+          | none => rw [hd] at hov_os; cases hov_os
+          | some val =>
+            cases val with
+            | overload o =>
+              rw [hd] at hov_os; dsimp only at hov_os
+              injection hov_os with hov_os
+              cases hov_f : fixed.overload <;> simp only [hov_f, ovOf, Option.some.injEq] at hov_os
+              · exact absurd hov_f hov_ne
+              · subst hov_os
+                unfold Dhcp.Kind.decode Dhcp.Kind.lengthOk at hd
+                cases v with
+                | nil => simp at hd
+                | cons x xs =>
+                  cases xs with
+                  | cons _ _ => simp at hd
+                  | nil =>
+                    simp only [List.length_cons, List.length_nil, Nat.reduceAdd, beq_self_eq_true,
+                      Bool.not_true, Bool.false_eq_true, ↓reduceIte, Dhcp.byteAt, List.getD, List.getElem?_cons_zero,
+                      Option.getD_some] at hd
+                    have hx1 : x = 1 := by
+                      by_cases h1 : x.toNat = 1
+                      · exact UInt8.eq_of_toBitVec_eq (by apply BitVec.eq_of_toNat_eq; simpa using h1)
+                      · by_cases h2 : x.toNat = 2
+                        · simp [h2] at hd
+                        · by_cases h3 : x.toNat = 3
+                          · simp [h3] at hd
+                          · simp at hd
+                    subst hx1; rfl
+              · subst hov_os
+                unfold Dhcp.Kind.decode Dhcp.Kind.lengthOk at hd
+                cases v with
+                | nil => simp at hd
+                | cons x xs =>
+                  cases xs with
+                  | cons _ _ => simp at hd
+                  | nil =>
+                    simp only [List.length_cons, List.length_nil, Nat.reduceAdd, beq_self_eq_true,
+                      Bool.not_true, Bool.false_eq_true, ↓reduceIte, Dhcp.byteAt, List.getD, List.getElem?_cons_zero,
+                      Option.getD_some] at hd
+                    have hx2 : x = 2 := by
+                      by_cases h1 : x.toNat = 1
+                      · simp [h1] at hd
+                      · by_cases h2 : x.toNat = 2
+                        · exact UInt8.eq_of_toBitVec_eq (by apply BitVec.eq_of_toNat_eq; simpa using h2)
+                        · by_cases h3 : x.toNat = 3
+                          · simp [h3] at hd
+                          · simp at hd
+                    subst hx2; rfl
+              · subst hov_os
+                unfold Dhcp.Kind.decode Dhcp.Kind.lengthOk at hd
+                cases v with
+                | nil => simp at hd
+                | cons x xs =>
+                  cases xs with
+                  | cons _ _ => simp at hd
+                  | nil =>
+                    simp only [List.length_cons, List.length_nil, Nat.reduceAdd, beq_self_eq_true,
+                      Bool.not_true, Bool.false_eq_true, ↓reduceIte, Dhcp.byteAt, List.getD, List.getElem?_cons_zero,
+                      Option.getD_some] at hd
+                    have hx3 : x = 3 := by
+                      by_cases h1 : x.toNat = 1
+                      · simp [h1] at hd
+                      · by_cases h2 : x.toNat = 2
+                        · simp [h2] at hd
+                        · by_cases h3 : x.toNat = 3
+                          · exact UInt8.eq_of_toBitVec_eq (by apply BitVec.eq_of_toNat_eq; simpa using h3)
+                          · simp at hd
+                    subst hx3; rfl
+            | _ => rw [hd] at hov_os; cases hov_os
+      have h1 := minTlvCost_le_codeCost os 52 _ (fun p hp => (hos255 p hp).2.2) hv52
+      simpa [minTlvCost] using h1
+    have hsum_uo_le : natSum (fun j => if h : j < options.val.length then
+          if (options.val[j]'h).code ≠ 52#u8 then codeCost os (ofW (options.val[j]'h).code) else 0 else 0)
+          options.val.length ≤ 65263 := by
+      have hsum_all := sum_codeCost_le_total _ hcodes_nd os
+      have hsplit : natSum (fun j => if h : j < options.val.length then
             if (options.val[j]'h).code ≠ 52#u8 then codeCost os (ofW (options.val[j]'h).code) else 0 else 0)
-            options.val.length ≤ 65263 := by
-        have hsum_all := sum_codeCost_le_total _ hcodes_nd os
-        have hsplit : natSum (fun j => if h : j < options.val.length then
-              if (options.val[j]'h).code ≠ 52#u8 then codeCost os (ofW (options.val[j]'h).code) else 0 else 0)
-              options.val.length + codeCost os 52 =
-            ((options.val.map (fun e => ofW e.code)).map (codeCost os)).sum := by
-          rw [List.map_map]
-          suffices ∀ m (hm : m ≤ options.val.length),
-              natSum (fun j => if h : j < options.val.length then
-                if (options.val[j]'h).code ≠ 52#u8 then codeCost os (ofW (options.val[j]'h).code) else 0 else 0) m +
-              (if k52 < m then codeCost os 52 else 0) =
-              ((options.val.take m).map (fun e => codeCost os (ofW e.code))).sum by
-            have hthis := this options.val.length (le_refl _)
-            rw [List.take_length] at hthis
-            simp only [hk52, ↓reduceIte] at hthis
-            exact hthis
-          intro m; induction m with
-          | zero => intro _; simp [natSum_zero]
-          | succ m ih =>
-            intro hm
-            have hlt : m < options.val.length := by omega
-            rw [natSum_succ, List.take_succ_eq_append_getElem hlt, List.map_append, List.sum_append,
-                List.map_singleton, List.sum_singleton, ← ih (by omega)]
-            simp only [hlt, ↓reduceDIte]
-            by_cases hkm : k52 = m
-            · subst hkm
-              simp only [hc52, ne_eq, not_true_eq_false, ↓reduceIte, Nat.lt_irrefl, Nat.lt_succ_self, Nat.add_zero]
-              have : ofW (52#u8) = (52 : UInt8) := rfl
-              rw [this]
-            · have hne52 : (options.val[m]'hlt).code ≠ 52#u8 := by
-                intro heq
-                have hnd := hval.nodup; rw [List.nodup_iff_injective_getElem] at hnd
-                have := @hnd ⟨m, by simp; omega⟩ ⟨k52, by simp; omega⟩ (by simpa [hc52] using heq)
-                simp at this; omega
-              simp only [hne52, ne_eq, not_false_eq_true, ↓reduceIte]
-              by_cases hkl : k52 < m
-              · have hkl' : k52 < m + 1 := by omega
-                simp only [hkl, hkl', ↓reduceIte]; omega
-              · have hkl' : ¬ k52 < m + 1 := by omega
-                simp only [hkl, hkl', ↓reduceIte]; omega
-        omega
-      have hneed_le_sav : need.val ≤ natSum (fun j => if h : j < options.val.length then
+            options.val.length + codeCost os 52 =
+          ((options.val.map (fun e => ofW e.code)).map (codeCost os)).sum := by
+        rw [List.map_map]
+        suffices ∀ m (hm : m ≤ options.val.length),
+            natSum (fun j => if h : j < options.val.length then
+              if (options.val[j]'h).code ≠ 52#u8 then codeCost os (ofW (options.val[j]'h).code) else 0 else 0) m +
+            (if k52 < m then codeCost os 52 else 0) =
+            ((options.val.take m).map (fun e => codeCost os (ofW e.code))).sum by
+          have hthis := this options.val.length (le_refl _)
+          rw [List.take_length] at hthis
+          simp only [hk52, ↓reduceIte] at hthis
+          exact hthis
+        intro m; induction m with
+        | zero => intro _; simp [natSum_zero]
+        | succ m ih =>
+          intro hm
+          have hlt : m < options.val.length := by omega
+          rw [natSum_succ, List.take_succ_eq_append_getElem hlt, List.map_append, List.sum_append,
+              List.map_singleton, List.sum_singleton, ← ih (by omega)]
+          simp only [hlt, ↓reduceDIte]
+          by_cases hkm : k52 = m
+          · subst hkm
+            simp only [hc52, ne_eq, not_true_eq_false, ↓reduceIte, Nat.lt_irrefl, Nat.lt_succ_self, Nat.add_zero]
+            have : ofW (52#u8) = (52 : UInt8) := rfl
+            rw [this]
+          · have hne52 : (options.val[m]'hlt).code ≠ 52#u8 := by
+              intro heq
+              have hnd := hval.nodup; rw [List.nodup_iff_injective_getElem] at hnd
+              have := @hnd ⟨m, by simp; omega⟩ ⟨k52, by simp; omega⟩ (by simpa [hc52] using heq)
+              simp at this; omega
+            simp only [hne52, ne_eq, not_false_eq_true, ↓reduceIte]
+            by_cases hkl : k52 < m
+            · have hkl' : k52 < m + 1 := by omega
+              simp only [hkl, hkl', ↓reduceIte]; omega
+            · have hkl' : ¬ k52 < m + 1 := by omega
+              simp only [hkl, hkl', ↓reduceIte]; omega
+      omega
+    have hneed_le_sav : need.val ≤ natSum (fun j => if h : j < options.val.length then
+          if (options.val[j]'h).code ≠ 52#u8 then
+            minTlvCost (options.val[j]'h).len.val - codeCost os (ofW (options.val[j]'h).code)
+          else 0 else 0) options.val.length := by
+      have htri : baseOptCost options options.val.length ≤
+          natSum (fun j => if h : j < options.val.length then
+            if (options.val[j]'h).code ≠ 52#u8 then codeCost os (ofW (options.val[j]'h).code) else 0 else 0)
+            options.val.length +
+          natSum (fun j => if h : j < options.val.length then
             if (options.val[j]'h).code ≠ 52#u8 then
               minTlvCost (options.val[j]'h).len.val - codeCost os (ofW (options.val[j]'h).code)
             else 0 else 0) options.val.length := by
-        have htri : baseOptCost options options.val.length ≤
-            natSum (fun j => if h : j < options.val.length then
-              if (options.val[j]'h).code ≠ 52#u8 then codeCost os (ofW (options.val[j]'h).code) else 0 else 0)
-              options.val.length +
-            natSum (fun j => if h : j < options.val.length then
-              if (options.val[j]'h).code ≠ 52#u8 then
-                minTlvCost (options.val[j]'h).len.val - codeCost os (ofW (options.val[j]'h).code)
-              else 0 else 0) options.val.length := by
-          rw [baseOptCost_eq_natSum, ← natSum_add]
-          apply natSum_le; intro j hj
-          simp only [hj, ↓reduceDIte]
-          split <;> omega
-        omega
-      -- Invoke dp_witness_of_areas + pack_overload_complete!
-      have hdp_wit := dp_witness_of_areas options f_cap.val s_cap.val need.val os fs ss
-        hfcap_le hscap_le hval.nodup
-        (fun p hp => (hos255 p hp).2.2)
-        (fun p hp => (hfs255 p hp).2.2.2)
-        (fun p hp => (hss255 p hp).2.2.2)
-        hfs_cap_sum hss_cap_sum
-        (fun j hj _ => ⟨entryBytes (options.val[j]'hj) values, hmatch_all j hj, hentry_len j hj⟩)
-        hneed_le_sav
-      have hopt_le254 := optionsValid_length_le fixed options values hval
-      obtain ⟨af1, as1, hpo, hfc1, hsc1, hcost1⟩ :=
-        pack_overload_complete options f_cap s_cap need (Array.repeat 256#usize 0#u8) (Array.repeat 256#usize 0#u8)
-          (by omega) hfcap_le hscap_le hdp_wit
-      rw [hpo, bind_ok₃]
-      simp only [↓reduceIte]
-      have hpo_z := pack_overload_zero_cap options f_cap s_cap need _ _ af1 as1 hpo
-      have helen_le : ∀ j (hj : j < options.val.length), (options.val[j]'hj).len.val ≤ 65507 := by
-        intro j hj
-        have hmem : minTlvCost (options.val[j]'hj).len.val ∈ options.val.map (fun e => minTlvCost e.len.val) :=
-          List.mem_map.mpr ⟨options.val[j]'hj, List.getElem_mem hj, rfl⟩
-        have hle := List.le_sum_of_mem hmem
-        have hge := minTlvCost_ge (options.val[j]'hj).len.val
-        have := hval.cost_le; omega
-      have hov_uses : (Dhcp.usesFile (ovOf fixed.overload) || Dhcp.usesSname (ovOf fixed.overload)) = true := by
-        cases hov_f : fixed.overload with
-        | None => exact absurd hov_f hov_ne
-        | File | Sname | Both => rfl
-      obtain ⟨r2, out2, hea, hl2, hea_post⟩ :=
-        emit_allocated_spec fixed options values out1 af1 as1 (by omega) hval.bounds helen_le
-          (by rw [hov_uses]; simp; omega)
-          (fun hnf j hj _ => by
-            have hf0 : f_cap.val = 0 := by simp [f_cap, hnf]
-            have := hpo_z.1 hf0 j (by omega); omega)
-          (fun hns j hj _ => by
-            have hs0 : s_cap.val = 0 := by simp [s_cap, hns]
-            have := hpo_z.2 hs0 j (by omega); omega)
-      rw [hea, bind_ok₂]
-      have hfit0 : (if Dhcp.usesFile (ovOf fixed.overload) || Dhcp.usesSname (ovOf fixed.overload) then 243 else 240) +
-          (allocatedCosts options af1 as1 0).1 ≤ min out1.val.length 65507 - 1 := by
-        rw [hov_uses]; simp only [↓reduceIte]
-        have hmin_eq : min out1.val.length 65507 = 65507 := by omega
-        rw [hmin_eq]
-        generalize (allocatedCosts options af1 as1 0).1 = c1 at hcost1 ⊢
-        rcases hcost1 with h0 | hle
-        · rw [h0]; decide
-        · exact arith_hfit htc_base htc_gt (hneedv' ▸ hle)
-      cases r2 with
-      | Err e =>
-        exfalso; exact hea_post ⟨hfit0, by omega, by omega⟩
-      | Ok alen =>
-        rw [Library.result_branch_ok, bind_ok]
-        have hnot_pad : ¬ (0#usize > alen) := by change ¬ (alen.val < 0); omega
-        simp only [hnot_pad, ↓reduceIte]
-        exact ⟨alen, out2, rfl⟩
+        rw [baseOptCost_eq_natSum, ← natSum_add]
+        apply natSum_le; intro j hj
+        simp only [hj, ↓reduceDIte]
+        split <;> omega
+      omega
+    -- Invoke dp_witness_of_areas + pack_overload_complete!
+    have hdp_wit := dp_witness_of_areas options f_cap.val s_cap.val need.val os fs ss
+      hfcap_le hscap_le hval.nodup
+      (fun p hp => (hos255 p hp).2.2)
+      (fun p hp => (hfs255 p hp).2.2.2)
+      (fun p hp => (hss255 p hp).2.2.2)
+      hfs_cap_sum hss_cap_sum
+      (fun j hj _ => ⟨entryBytes (options.val[j]'hj) values, hmatch_all j hj, hentry_len j hj⟩)
+      hneed_le_sav
+    have hopt_le254 := optionsValid_length_le fixed options values hval
+    obtain ⟨af1, as1, hpo, hfc1, hsc1, hcost1⟩ :=
+      pack_overload_complete options f_cap s_cap need (Array.repeat 256#usize 0#u8) (Array.repeat 256#usize 0#u8)
+        (by omega) hfcap_le hscap_le hdp_wit
+    have hpo_z := pack_overload_zero_cap options f_cap s_cap need _ _ af1 as1 hpo
+    have helen_le : ∀ j (hj : j < options.val.length), (options.val[j]'hj).len.val ≤ 65507 := by
+      intro j hj
+      have hmem : minTlvCost (options.val[j]'hj).len.val ∈ options.val.map (fun e => minTlvCost e.len.val) :=
+        List.mem_map.mpr ⟨options.val[j]'hj, List.getElem_mem hj, rfl⟩
+      have hle := List.le_sum_of_mem hmem
+      have hge := minTlvCost_ge (options.val[j]'hj).len.val
+      have := hval.cost_le; omega
+    have hov_uses : (Dhcp.usesFile (ovOf fixed.overload) || Dhcp.usesSname (ovOf fixed.overload)) = true := by
+      cases hov_f : fixed.overload with
+      | None => exact absurd hov_f hov_ne
+      | File | Sname | Both => rfl
+    refine ⟨hneed_le_cap, af1, as1, hpo, fun out1 hl1 => ?_⟩
+    obtain ⟨r2, out2, hea, hl2, hea_post⟩ :=
+      emit_allocated_spec fixed options values out1 af1 as1 (by omega) hval.bounds helen_le
+        (by rw [hov_uses]; simp; omega)
+        (fun hnf j hj _ => by
+          have hf0 : f_cap.val = 0 := by rw [hfcap_eq]; simp [hnf]
+          have := hpo_z.1 hf0 j (by omega); omega)
+        (fun hns j hj _ => by
+          have hs0 : s_cap.val = 0 := by rw [hscap_eq]; simp [hns]
+          have := hpo_z.2 hs0 j (by omega); omega)
+    have hfit0 : (if Dhcp.usesFile (ovOf fixed.overload) || Dhcp.usesSname (ovOf fixed.overload) then 243 else 240) +
+        (allocatedCosts options af1 as1 0).1 ≤ min out1.val.length 65507 - 1 := by
+      rw [hov_uses]; simp only [↓reduceIte]
+      have hmin_eq : min out1.val.length 65507 = 65507 := by omega
+      rw [hmin_eq]
+      generalize (allocatedCosts options af1 as1 0).1 = c1 at hcost1 ⊢
+      rcases hcost1 with h0 | hle
+      · rw [h0]; decide
+      · exact arith_hfit htc_base htc_gt (hneedv' ▸ hle)
+    cases r2 with
+    | Err e =>
+      exfalso; exact hea_post ⟨hfit0, by omega, by omega⟩
+    | Ok alen =>
+      exact ⟨alen, out2, hea⟩
 
 
 end DhcpEncode

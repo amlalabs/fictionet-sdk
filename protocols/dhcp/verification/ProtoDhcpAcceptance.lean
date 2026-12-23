@@ -128,7 +128,7 @@ open fictionet_proto_dhcp
       | .unterminated => .Unterminated
       | .overrun => .Overrun) at hstop
     rw [hs, DhcpDerived.stop_spec] at hstop
-    simp [dhcp.Area.START] at hstop)
+    simp [DhcpArea.area_START_eq] at hstop)
   (pin := 17795501795325209400)
 
 #rfc_acceptance DhcpRfc.message_type_rfc

@@ -555,14 +555,23 @@ theorem gather_field_spec (bytes : Slice U8) (used : Bool) (start stop : Usize) 
 
 #print axioms gather_field_spec
 
+theorem gather_field_returns (bytes : Slice U8) (used : Bool) (start stop : Usize) (code : U8)
+    (out : Slice U8) (found : dhcp.Gathered) (hstop : stop.val ≤ bytes.val.length) :
+    ∃ found' out', dhcp.gather_field bytes used start stop code out found = ok (found', out') := by
+  unfold dhcp.gather_field
+  cases used
+  · exact ⟨found, out, by simp⟩
+  · obtain ⟨f', o', h, -⟩ := gather_loop_returns bytes stop code hstop _ start out found (le_refl _)
+    exact ⟨f', o', by simpa using h⟩
+
 /-! ## The fixed fields -/
 
 /-- `chaddr` is the 16 octets at 28. -/
 theorem chaddr_spec (bytes : Slice U8) (hl : 44 ≤ bytes.val.length) :
     ∃ s, dhcp.chaddr bytes = ok s ∧ s.val.map ofW = Dhcp.slice (bytes.val.map ofW) 28 16 := by
   unfold dhcp.chaddr
-  have h28 : dhcp.CHADDR_AT.val = 28 := by simp [dhcp.CHADDR_AT]
-  have h44 : dhcp.SNAME_AT.val = 44 := by simp [dhcp.SNAME_AT]
+  have h28 : dhcp.CHADDR_AT.val = 28 := chaddr_val
+  have h44 : dhcp.SNAME_AT.val = 44 := sname_val
   obtain ⟨s, hs, hsv⟩ := range_index bytes dhcp.CHADDR_AT dhcp.SNAME_AT (by omega) (by omega)
   refine ⟨s, hs, ?_⟩
   rw [hsv, h28, h44]

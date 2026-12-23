@@ -269,8 +269,15 @@ octet, and a value under way has an octet left. -/
 def Inv (s : dhcp.Area) : Prop :=
   s.left.val ≤ 255 ∧ (s.phase = .Value → 1 ≤ s.left.val)
 
+theorem area_START_eq :
+    dhcp.Area.START =
+      { phase := .Code, code := 0#u8, left := 0#usize,
+        overload := dhcp.Joined.NONE, kind := dhcp.Joined.NONE } := by
+  unfold dhcp.Area.START
+  rfl
+
 theorem start_inv : Inv dhcp.Area.START := by
-  simp [Inv, dhcp.Area.START]
+  simp [Inv, area_START_eq]
 
 theorem codeM_left (s : dhcp.Area) (b : U8) : (codeM s b).left = s.left := by
   unfold codeM

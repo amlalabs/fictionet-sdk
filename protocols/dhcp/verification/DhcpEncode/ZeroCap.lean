@@ -1,4 +1,5 @@
 import DhcpEncodeAlloc
+import DhcpEncode.PackSpecs
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_dhcp DhcpArea DhcpSpecFacts DhcpRead DhcpDecode DhcpOptionKind
@@ -410,7 +411,7 @@ so soundness of `encode_message_padded` does not need DP optimality! -/
 private theorem relax_preserves_cap (table : Array U8 32768#usize) (idx : Usize) (val : U8)
     (h : idx.val < 32768) :
     ∃ t', dhcp.relax table idx val = ok t' := by
-  unfold dhcp.relax
+  rw [relax_eq]
   rw [array_idx table idx (by simp; omega), bind_ok]
   split
   · obtain ⟨t', ht', -⟩ := array_update_ok table idx val (by simp; omega)
@@ -428,7 +429,7 @@ theorem greedy_fill_zero_cap (options : Slice dhcp.OptionEntry) :
   induction k with
   | zero =>
     intro rem_f rem_s af as_ af' as_' i hk hi h
-    rw [dhcp.greedy_fill_loop] at h
+    rw [greedy_fill_loop_eq] at h
     have hnot : ¬ (i < Slice.len options) := by change ¬ (i.val < options.val.length); omega
     simp only [hnot, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h; exact ⟨fun _ => rfl, fun _ => rfl⟩
@@ -436,7 +437,7 @@ theorem greedy_fill_zero_cap (options : Slice dhcp.OptionEntry) :
     intro rem_f rem_s af as_ af' as_' i hk hi h
     have hlt : i.val < options.val.length := by omega
     have hlt_u : i < Slice.len options := hlt
-    rw [dhcp.greedy_fill_loop] at h
+    rw [greedy_fill_loop_eq] at h
     simp only [hlt_u, ↓reduceIte, slice_idx options i hlt, bind_ok] at h
     set oe := options.val[i.val]'hlt
     obtain ⟨rem_f1, rem_s1, af1, as1, hst, h⟩ := bind_eq_ok₄ h
@@ -493,7 +494,7 @@ theorem expand_long_zero_cap (options : Slice dhcp.OptionEntry) :
   induction k with
   | zero =>
     intro rem_f rem_s rem_f' rem_s' af as_ af' as_' i hk hi h
-    rw [dhcp.expand_long_loop] at h
+    rw [expand_long_loop_eq] at h
     have hnot : ¬ (i < Slice.len options) := by change ¬ (i.val < options.val.length); omega
     simp only [hnot, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h
@@ -502,7 +503,7 @@ theorem expand_long_zero_cap (options : Slice dhcp.OptionEntry) :
     intro rem_f rem_s rem_f' rem_s' af as_ af' as_' i hk hi h
     have hlt : i.val < options.val.length := by omega
     have hlt_u : i < Slice.len options := hlt
-    rw [dhcp.expand_long_loop] at h
+    rw [expand_long_loop_eq] at h
     simp only [hlt_u, ↓reduceIte, slice_idx options i hlt, bind_ok] at h
     set oe := options.val[i.val]'hlt
     obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
@@ -547,7 +548,7 @@ private theorem find_prev_zero_cap (dp : Array U8 32768#usize) (win : dhcp.DpWin
     (h : dhcp.find_prev dp win len in_file = ok (some prev)) :
     (in_file = true → 2 ≤ win.f.val ∧ prev.f.val ≤ win.f.val ∧ prev.s = win.s) ∧
     (in_file = false → 2 ≤ win.s.val ∧ prev.s.val ≤ win.s.val ∧ prev.f = win.f) := by
-  unfold dhcp.find_prev at h
+  rw [find_prev_eq] at h
   obtain ⟨r, -, h⟩ := bind_eq_ok h
   obtain ⟨w, hw, h⟩ := bind_eq_ok h
   simp only [lift, bind_ok] at h
@@ -573,11 +574,11 @@ private theorem find_prev_zero_cap (dp : Array U8 32768#usize) (win : dhcp.DpWin
         prev.f.val ≤ win.f.val ∧ prev.s = win.s := by
       intro k; induction k with
       | zero =>
-        intro ef0 hk hle hl; rw [dhcp.find_prev_loop0] at hl
+        intro ef0 hk hle hl; rw [find_prev_loop0_eq] at hl
         have hnot : ¬ (ef0 < 2#usize) := by change ¬ (ef0.val < 2); omega
         simp only [hnot, ↓reduceIte, Result.ok.injEq, reduceCtorEq] at hl
       | succ k ih =>
-        intro ef0 hk hle hl; rw [dhcp.find_prev_loop0] at hl
+        intro ef0 hk hle hl; rw [find_prev_loop0_eq] at hl
         have hlt' : ef0 < 2#usize := by change ef0.val < 2; omega
         simp only [hlt', ↓reduceIte, lift, bind_ok] at hl
         by_cases he : (ef0 ||| exp) = win.ef
@@ -612,11 +613,11 @@ private theorem find_prev_zero_cap (dp : Array U8 32768#usize) (win : dhcp.DpWin
         prev.s.val ≤ win.s.val ∧ prev.f = win.f := by
       intro k; induction k with
       | zero =>
-        intro es0 hk hle hl; rw [dhcp.find_prev_loop1] at hl
+        intro es0 hk hle hl; rw [find_prev_loop1_eq] at hl
         have hnot : ¬ (es0 < 2#usize) := by change ¬ (es0.val < 2); omega
         simp only [hnot, ↓reduceIte, Result.ok.injEq, reduceCtorEq] at hl
       | succ k ih =>
-        intro es0 hk hle hl; rw [dhcp.find_prev_loop1] at hl
+        intro es0 hk hle hl; rw [find_prev_loop1_eq] at hl
         have hlt' : es0 < 2#usize := by change es0.val < 2; omega
         simp only [hlt', ↓reduceIte, lift, bind_ok] at hl
         by_cases he : (es0 ||| exp) = win.es
@@ -651,13 +652,13 @@ theorem try_pack_loop_zero_cap (options : Slice dhcp.OptionEntry) (skip f_cap s_
   induction k with
   | zero =>
     intro af as_ af' as_' dp next cur i hk h
-    rw [dhcp.try_pack_with_skip_loop] at h
+    rw [try_pack_with_skip_loop_eq] at h
     have hnot : ¬ (i > 0#usize) := by change ¬ (0 < i.val); omega
     simp only [hnot, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h; exact ⟨fun _ => rfl, fun _ => rfl⟩
   | succ k ih =>
     intro af as_ af' as_' dp next cur i hk h
-    rw [dhcp.try_pack_with_skip_loop] at h
+    rw [try_pack_with_skip_loop_eq] at h
     have hgt : i > 0#usize := by change 0 < i.val; omega
     simp only [hgt, ↓reduceIte] at h
     obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.sub_spec (x := i) (y := 1#usize) (by change 1 ≤ i.val; omega))
@@ -709,11 +710,11 @@ theorem find_win_bounds (dp : Array U8 32768#usize) (f_cap s_cap need : Usize)
       win.f.val ≤ f_cap.val ∧ win.s.val ≤ s_cap.val := by
     intro k; induction k with
     | zero =>
-      intro idx hk hle hl; rw [dhcp.find_win_loop] at hl
+      intro idx hk hle hl; rw [find_win_loop_eq] at hl
       have hnot : ¬ (idx < 32768#usize) := by change ¬ (idx.val < 32768); omega
       simp only [hnot, ↓reduceIte, Result.ok.injEq, reduceCtorEq] at hl
     | succ k ih =>
-      intro idx hk hle hl; rw [dhcp.find_win_loop] at hl
+      intro idx hk hle hl; rw [find_win_loop_eq] at hl
       have hlt : idx < 32768#usize := by change idx.val < 32768; omega
       simp only [hlt, ↓reduceIte, array_idx dp idx (by simp; omega), bind_ok] at hl
       obtain ⟨su, hsu, -⟩ := Library.ok_of_spec (Usize.rem_spec (x := idx) (y := 64#usize) (by decide))
@@ -751,7 +752,7 @@ namespace DhcpEncodeInternal
 theorem split_item_alloc_bounds (len rem_f rem_s : Usize) (ef es : Bool) (bf bs : Usize)
     (h : dhcp.split_item_alloc len rem_f rem_s ef es = ok (some (bf, bs))) :
     bf.val ≤ rem_f.val ∧ bs.val ≤ rem_s.val := by
-  unfold dhcp.split_item_alloc at h
+  rw [split_item_alloc_eq] at h
   obtain ⟨r, -, h⟩ := bind_eq_ok h
   obtain ⟨cf, hcf, -⟩ := area_cap_spec rem_f
   obtain ⟨cs, hcs, -⟩ := area_cap_spec rem_s

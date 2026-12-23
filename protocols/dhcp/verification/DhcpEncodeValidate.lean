@@ -5,73 +5,17 @@ open fictionet_proto_dhcp DhcpArea DhcpSpecFacts DhcpRead DhcpDecode DhcpOptionK
 
 namespace DhcpEncode
 
+private theorem lengthOk_of_decode_isSome (k : Dhcp.Kind) (bs : List UInt8)
+    (h : (k.decode bs).isSome = true) : k.lengthOk bs.length = true := by
+  cases hd : k.decode bs with
+  | none => rw [hd] at h; cases h
+  | some _ =>
+    unfold Dhcp.Kind.decode at hd
+    by_cases hl : k.lengthOk bs.length
+    · exact hl
+    · simp [hl] at hd
+
 /-! ## `validate_options` specification -/
-
-/-- The option list `options` + `values` is valid for `fixed`: distinct non-zero/non-255 codes,
-in-bounds value slices, RFC 2132 valid values, valid option 53 agreeing with `op`, option 52
-matching `fixed.overload`, legal broadcast for option 28, and total minimum TLV cost ≤ 65507. -/
-structure OptionsValid (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry) (values : Slice U8) : Prop where
-  codes_ne : ∀ i (hi : i < options.val.length),
-    options.val[i].code ≠ 0#u8 ∧ options.val[i].code ≠ 255#u8
-  nodup : (options.val.map (·.code)).Nodup
-  bounds : ∀ i (hi : i < options.val.length),
-    options.val[i].start.val + options.val[i].len.val ≤ values.val.length
-  kind_ok : ∀ i (hi : i < options.val.length) k,
-    Dhcp.kindOf (ofW options.val[i].code) = some k →
-    (k.decode (entryBytes options.val[i] values)).isSome
-  has_53 : ∃ (i : Nat) (hi : i < options.val.length) (t : Dhcp.MessageType),
-    options.val[i].code = 53#u8 ∧
-    Dhcp.Kind.messageType.decode (entryBytes options.val[i] values) = some (.messageType t) ∧
-    (fixed.header.op = 1#u8) = t.fromClient
-  ov_52 :
-    (fixed.overload = .None → ∀ i (hi : i < options.val.length), options.val[i].code ≠ 52#u8) ∧
-    (fixed.overload ≠ .None → ∃ (i : Nat) (hi : i < options.val.length),
-      options.val[i].code = 52#u8 ∧
-      entryBytes options.val[i] values =
-        [match fixed.overload with | .None => 0 | .File => 1 | .Sname => 2 | .Both => 3])
-  bcast_ok : ∀ i (hi : i < options.val.length), options.val[i].code = 28#u8 →
-    let maskOpt := (options.val.find? (fun e => e.code == 1#u8)).map
-      (fun e => Dhcp.word32 (entryBytes e values) 0)
-    Dhcp.legalBroadcast maskOpt (Dhcp.word32 (entryBytes options.val[i] values) 0) = true
-  cost_le : (options.val.map (fun e => minTlvCost e.len.val)).sum ≤ 65507
-
-private theorem nodup_length_le_of_subset {α : Type _} [DecidableEq α] :
-    ∀ (l m : List α), l.Nodup → (∀ x ∈ l, x ∈ m) → l.length ≤ m.length := by
-  intro l
-  induction l with
-  | nil => intro _ _ _; simp
-  | cons a rest ih =>
-    intro m hnd hsub
-    rw [List.nodup_cons] at hnd
-    have ha : a ∈ m := hsub a (by simp)
-    have hsub' : ∀ x ∈ rest, x ∈ m.erase a := by
-      intro x hx
-      have hne : x ≠ a := fun he => hnd.1 (he ▸ hx)
-      exact (List.mem_erase_of_ne hne).mpr (hsub x (by simp [hx]))
-    have hle := ih (m.erase a) hnd.2 hsub'
-    have hlen : (m.erase a).length + 1 = m.length := by
-      rw [List.length_erase_of_mem ha]
-      have := List.length_pos_of_mem ha; omega
-    simp; omega
-
-theorem optionsValid_length_le (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
-    (values : Slice U8) (hv : OptionsValid fixed options values) :
-    options.val.length ≤ 254 := by
-  have hsub : ∀ c ∈ options.val.map (·.code), c ∈ (List.range 254).map (fun i => U8n (i + 1)) := by
-    intro c hc
-    rw [List.mem_map] at hc
-    obtain ⟨e, he, rfl⟩ := hc
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
-    have ⟨h0, h255⟩ := hv.codes_ne i hi
-    have hne0 : options.val[i].code.val ≠ 0 := fun h => h0 ((DhcpArea.u8_eq_iff _ _).mpr h)
-    have hne255 : options.val[i].code.val ≠ 255 := fun h => h255 ((DhcpArea.u8_eq_iff _ _).mpr h)
-    have hlt := u8_lt options.val[i].code
-    rw [List.mem_map]
-    refine ⟨options.val[i].code.val - 1, List.mem_range.mpr (by omega), ?_⟩
-    apply UScalar.eq_of_val_eq
-    rw [U8n_val]; omega
-  have hlen := nodup_length_le_of_subset _ _ hv.nodup hsub
-  simpa using hlen
 
 /-- Accumulated state invariant during `validate_options_loop`. -/
 private structure ValAccInv (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
@@ -103,67 +47,6 @@ private structure ValAccInv (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEnt
       (fun e => Dhcp.word32 (entryBytes e values) 0)
   cost_eq : acc.total_cost.val = ((options.val.take k).map (fun e => minTlvCost e.len.val)).sum
   cost_le : acc.total_cost.val ≤ 65507
-
-theorem usize_max_ge_2_32 : 2 ^ 32 - 1 ≤ Usize.max := by
-  scalar_tac
-
-theorem minTlvCost_ge (n : Nat) : n ≤ minTlvCost n := by
-  unfold minTlvCost
-  split <;> omega
-
-theorem min_tlv_cost_of_ok (len cost : Usize) (h : dhcp.min_tlv_cost len = ok cost) :
-    cost.val = minTlvCost len.val := by
-  unfold dhcp.min_tlv_cost at h
-  by_cases h0 : len = 0#usize
-  · simp only [h0, ↓reduceIte, Result.ok.injEq] at h
-    subst h
-    have hv0 : len.val = 0 := by rw [h0]; rfl
-    simp [hv0, minTlvCost]
-  · have hne0 : len.val ≠ 0 := fun he => h0 ((usize_eq_iff _ _).mpr he)
-    simp only [h0, ↓reduceIte] at h
-    obtain ⟨i, hsub, h⟩ := bind_eq_ok h
-    have hiv : i.val = len.val - 1 := by
-      obtain ⟨i', hi', hi'v⟩ := Library.ok_of_spec (Usize.sub_spec (x := len) (y := 1#usize) (by change 1 ≤ len.val; omega))
-      rw [hi', Result.ok.injEq] at hsub; subst hsub
-      exact hi'v.1
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.div_spec (x := i) (y := 255#usize) (by decide))
-    rw [hi1, bind_ok] at h
-    have hi1v' : i1.val = (len.val - 1) / 255 := by
-      have h1 : i1.val = i.val / 255 := hi1v; omega
-    obtain ⟨ch, hch, h⟩ := bind_eq_ok h
-    have hchv : ch.val = i1.val + 1 := by simpa using usize_add_of_ok hch
-    obtain ⟨i2, hmul, h⟩ := bind_eq_ok h
-    have hi2v : i2.val = 2 * ch.val := by simpa using usize_mul_of_ok hmul
-    have hcv : cost.val = len.val + i2.val := usize_add_of_ok h
-    simp only [minTlvCost, hne0, ↓reduceIte]
-    omega
-
-private theorem find?_take_succ_ne {α : Type _} (l : List α) (p : α → Bool) (i : Nat)
-    (hi : i < l.length) (hp : p l[i] = false) :
-    (l.take (i + 1)).find? p = (l.take i).find? p := by
-  rw [List.take_succ_eq_append_getElem hi, List.find?_append]
-  cases (l.take i).find? p with
-  | some x => rfl
-  | none => simp [hp]
-
-private theorem find?_take_succ_eq {α : Type _} (l : List α) (p : α → Bool) (i : Nat)
-    (hi : i < l.length) (hnone : (l.take i).find? p = none) (hp : p l[i] = true) :
-    (l.take (i + 1)).find? p = some l[i] := by
-  rw [List.take_succ_eq_append_getElem hi, List.find?_append, hnone]
-  simp [hp]
-
-private theorem find?_take_none_of_nodup (options : Slice dhcp.OptionEntry) (i : Nat)
-    (hi : i < options.val.length) (c : U8)
-    (hdup : ¬ ∃ j, j < i ∧ ∃ (hj : j < options.val.length), options.val[j].code = c) :
-    (options.val.take i).find? (fun x => x.code == c) = none := by
-  rw [List.find?_eq_none]
-  intro x hx
-  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-  rw [List.length_take, Nat.min_eq_left (by omega)] at hj
-  rw [List.getElem_take]
-  simp only [beq_iff_eq]
-  intro heq
-  exact hdup ⟨j, hj, by omega, heq⟩
 
 private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
     (options : Slice dhcp.OptionEntry) (values : Slice U8)
@@ -226,7 +109,7 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
   | false => simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hok
   | true =>
       simp only [↓reduceIte] at hok
-      have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
+      have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := DhcpRead.max_val
       have htake_succ : options.val.take (i.val + 1) = options.val.take i.val ++ [e] :=
         List.take_succ_eq_append_getElem hi
       have hseen1_inv : ∀ c : U8,
@@ -306,13 +189,7 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
         obtain ⟨htot_sum, htot_le, hkind_e⟩ := extract_cost cost tot hmc hle htotv
         have h52_dec := hkind_e .overload (by rw [hc52]; rfl)
         have h52_len : (entryBytes e values).length = 1 := by
-          cases h : Dhcp.Kind.overload.decode (entryBytes e values) with
-          | none => rw [h] at h52_dec; cases h52_dec
-          | some _ =>
-            unfold Dhcp.Kind.decode at h
-            by_cases hl : Dhcp.Kind.overload.lengthOk (entryBytes e values).length
-            · simpa [Dhcp.Kind.lengthOk] using hl
-            · simp [hl] at h
+          simpa [Dhcp.Kind.lengthOk] using lengthOk_of_decode_isSome .overload _ h52_dec
         have he_len1 : e.len.val = 1 := by
           rw [← hval_wire, wire_length, hval_len] at h52_len; exact h52_len
         have hb0_eq : val.val[0]'(by omega) = b0 := by
@@ -368,7 +245,7 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
           | none => simp only [Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hok
           | some mt =>
             have hfc : dhcp.MessageType.from_client mt = ok (Dhcp.MessageType.fromClient (typeOf mt)) := by
-              cases mt <;> rfl
+              rw [DhcpRead.from_client_eq]; cases mt <;> rfl
             simp only [hfc, bind_ok] at hok
             by_cases hdir_eq : decide (fixed.header.op = 1#u8) = Dhcp.MessageType.fromClient (typeOf mt)
             swap
@@ -389,13 +266,7 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             obtain ⟨htot_sum, htot_le, hkind_e⟩ := extract_cost cost tot hmc hle htotv
             have h53_dec := hkind_e .messageType (by rw [hc53]; rfl)
             have h53_len : (entryBytes e values).length = 1 := by
-              cases h : Dhcp.Kind.messageType.decode (entryBytes e values) with
-              | none => rw [h] at h53_dec; cases h53_dec
-              | some _ =>
-                unfold Dhcp.Kind.decode at h
-                by_cases hl : Dhcp.Kind.messageType.lengthOk (entryBytes e values).length
-                · simpa [Dhcp.Kind.lengthOk] using hl
-                · simp [hl] at h
+              simpa [Dhcp.Kind.lengthOk] using lengthOk_of_decode_isSome .messageType _ h53_dec
             have he_len1 : e.len.val = 1 := by
               rw [← hval_wire, wire_length, hval_len] at h53_len; exact h53_len
             have hb0_eq : val.val[0]'(by omega) = b0 := by
@@ -522,14 +393,9 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
               by_cases hc1 : e.code = 1#u8
               · have hdec1 := hkind_e .subnetMask (by rw [hc1]; rfl)
                 have h4 : val.val.length = 4 := by
-                  cases h : Dhcp.Kind.subnetMask.decode (entryBytes e values) with
-                  | none => rw [h] at hdec1; cases hdec1
-                  | some _ =>
-                    unfold Dhcp.Kind.decode at h
-                    by_cases hl : Dhcp.Kind.subnetMask.lengthOk (entryBytes e values).length
-                    · have : (entryBytes e values).length = 4 := by simpa [Dhcp.Kind.lengthOk] using hl
-                      rw [← hval_wire, wire_length] at this; exact this
-                    · simp [hl] at h
+                  have : (entryBytes e values).length = 4 := by
+                    simpa [Dhcp.Kind.lengthOk] using lengthOk_of_decode_isSome .subnetMask _ hdec1
+                  rw [← hval_wire, wire_length] at this; exact this
                 have hnone := find?_take_none_of_nodup options i.val hi 1#u8 (by simpa [hc1] using hdup)
                 rw [find?_take_succ_eq options.val _ i.val hi hnone (by simp [e, hc1])]
                 exact (h1eq hc1).1 h4
@@ -541,14 +407,9 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
               by_cases hc28 : e.code = 28#u8
               · have hdec28 := hkind_e .addr (by rw [hc28]; rfl)
                 have h4 : val.val.length = 4 := by
-                  cases h : Dhcp.Kind.addr.decode (entryBytes e values) with
-                  | none => rw [h] at hdec28; cases hdec28
-                  | some _ =>
-                    unfold Dhcp.Kind.decode at h
-                    by_cases hl : Dhcp.Kind.addr.lengthOk (entryBytes e values).length
-                    · have : (entryBytes e values).length = 4 := by simpa [Dhcp.Kind.lengthOk] using hl
-                      rw [← hval_wire, wire_length] at this; exact this
-                    · simp [hl] at h
+                  have : (entryBytes e values).length = 4 := by
+                    simpa [Dhcp.Kind.lengthOk] using lengthOk_of_decode_isSome .addr _ hdec28
+                  rw [← hval_wire, wire_length] at this; exact this
                 have hnone := find?_take_none_of_nodup options i.val hi 28#u8 (by simpa [hc28] using hdup)
                 rw [find?_take_succ_eq options.val _ i.val hi hnone (by simp [e, hc28])]
                 exact (h28eq hc28).1 h4
@@ -773,7 +634,7 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
       rw [hv.kind_ok i.val hi k hko]
   rw [hov, bind_ok]
   simp only [↓reduceIte]
-  have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
+  have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := DhcpRead.max_val
   obtain ⟨cost, hcost, hcostv⟩ := min_tlv_cost_spec e.len (by have := usize_max_ge_2_32; omega)
   obtain ⟨remc, hremc, hremcv⟩ := Library.ok_of_spec
     (Usize.sub_spec (x := dhcp.MAX_MESSAGE) (y := acc.total_cost) (by rw [hmax65]; exact hinv.cost_le))
@@ -820,11 +681,9 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
       have hee : options.val[i.val]'hi = e := rfl
       rw [hee] at hdec53
       have hlen1 : val.val.length = 1 := by
-        unfold Dhcp.Kind.decode at hdec53
-        by_cases hl : Dhcp.Kind.messageType.lengthOk (entryBytes e values).length
-        · have : (entryBytes e values).length = 1 := by simpa [Dhcp.Kind.lengthOk] using hl
-          rw [← hval_wire, wire_length] at this; exact this
-        · simp [hl] at hdec53
+        have : (entryBytes e values).length = 1 := by
+          simpa [Dhcp.Kind.lengthOk] using lengthOk_of_decode_isSome .messageType _ (by simp [hdec53])
+        rw [← hval_wire, wire_length] at this; exact this
       rw [slice_idx val 0#usize (by simp; omega), bind_ok]
       have hb0_of : Dhcp.MessageType.ofCode (val.val[(0#usize).val]'(by simp; omega)).val = some t := by
         have h1 : (entryBytes e values).length = 1 := by rw [← hval_wire, wire_length]; exact hlen1
@@ -845,7 +704,7 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
         subst hr
         rw [hmt_of, bind_ok]
         have hfc : dhcp.MessageType.from_client mt = ok (typeOf mt).fromClient := by
-          cases mt <;> rfl
+          rw [DhcpRead.from_client_eq]; cases mt <;> rfl
         simp only [hfc, bind_ok]
         have hdir : decide (fixed.header.op = 1#u8) = (typeOf mt).fromClient := by
           simp [hdir53]
@@ -856,14 +715,9 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
       · simp only [hc1, ↓reduceIte]
         have hdec1 := hv.kind_ok i.val hi .subnetMask (by rw [hc1]; rfl)
         have h4 : val.val.length = 4 := by
-          cases h : Dhcp.Kind.subnetMask.decode (entryBytes e values) with
-          | none => rw [h] at hdec1; cases hdec1
-          | some _ =>
-            unfold Dhcp.Kind.decode at h
-            by_cases hl : Dhcp.Kind.subnetMask.lengthOk (entryBytes e values).length
-            · have : (entryBytes e values).length = 4 := by simpa [Dhcp.Kind.lengthOk] using hl
-              rw [← hval_wire, wire_length] at this; exact this
-            · simp [hl] at h
+          have : (entryBytes e values).length = 4 := by
+            simpa [Dhcp.Kind.lengthOk] using lengthOk_of_decode_isSome .subnetMask _ hdec1
+          rw [← hval_wire, wire_length] at this; exact this
         obtain ⟨w, hw, -⟩ := be32_spec val 0#usize (by simp; omega)
         simp only [hw, bind_ok, hcost, hremc, hnotgt, htot]
         exact ⟨_, _, rfl⟩
@@ -872,14 +726,9 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
         · simp only [hc28, ↓reduceIte]
           have hdec28 := hv.kind_ok i.val hi .addr (by rw [hc28]; rfl)
           have h4 : val.val.length = 4 := by
-            cases h : Dhcp.Kind.addr.decode (entryBytes e values) with
-            | none => rw [h] at hdec28; cases hdec28
-            | some _ =>
-              unfold Dhcp.Kind.decode at h
-              by_cases hl : Dhcp.Kind.addr.lengthOk (entryBytes e values).length
-              · have : (entryBytes e values).length = 4 := by simpa [Dhcp.Kind.lengthOk] using hl
-                rw [← hval_wire, wire_length] at this; exact this
-              · simp [hl] at h
+            have : (entryBytes e values).length = 4 := by
+              simpa [Dhcp.Kind.lengthOk] using lengthOk_of_decode_isSome .addr _ hdec28
+            rw [← hval_wire, wire_length] at this; exact this
           obtain ⟨w, hw, -⟩ := be32_spec val 0#usize (by simp; omega)
           simp only [hw, bind_ok, hcost, hremc, hnotgt, htot]
           exact ⟨_, _, rfl⟩
@@ -975,5 +824,168 @@ theorem validate_options_complete (fixed : dhcp.Fixed)
   exact validate_options_loop_complete fixed options values hv options.val.length _ _ 0#usize
     (by simp) (by simp) hinit
 
+private theorem length_of_valid_total (code : U8) (val : Slice U8) (k : Dhcp.Kind)
+    (hk : Dhcp.kindOf (ofW code) = some k) (hroom : val.val.length + 35 ≤ Usize.max)
+    (hv : dhcp.option_valid code val = ok true) : k.lengthOk val.val.length = true := by
+  rw [option_valid_spec code val hroom, hk, Result.ok.injEq] at hv
+  simpa [wire_length] using lengthOk_of_decode_isSome k (wire val) hv
+
+theorem validate_one_option_total (fixed : dhcp.Fixed) (e : dhcp.OptionEntry)
+    (values : Slice U8) (seen : Array Bool 256#usize) (acc : dhcp.ValidatedOptions)
+    (hvl : values.val.length ≤ 65507) (hacc : acc.total_cost.val ≤ 65507) :
+    ∃ r seen' acc', dhcp.validate_one_option fixed e values seen acc = ok (r, seen', acc') ∧
+      acc'.total_cost.val ≤ 65507 := by
+  have hmax := usize_max_ge_2_32
+  have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := DhcpRead.max_val
+  unfold dhcp.validate_one_option
+  by_cases hc0 : ((e.code = 0#u8) || (e.code = 255#u8)) = true
+  · simp only [hc0, ↓reduceIte]; exact ⟨_, _, _, rfl, hacc⟩
+  simp only [hc0, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+  set ci : Usize := UScalar.cast .Usize e.code
+  have hci : ci.val = e.code.val := cast_val e.code
+  have hci_lt : ci.val < 256 := by rw [hci]; exact u8_lt e.code
+  rw [array_idx seen ci (by simp; omega), bind_ok]
+  cases seen.val[ci.val]'(by rw [seen.property]; simp; omega)
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨_, back, hmut, -, -⟩ := array_index_mut_ok seen ci (by simp; omega)
+    simp only [hmut, bind_ok, uncurry_apply_pair]
+    split
+    · exact ⟨_, _, _, rfl, hacc⟩
+    rename_i hst
+    have hst' : e.start.val ≤ values.val.length := by
+      have : ¬ (values.val.length < e.start.val) := fun h => hst ((UScalar.lt_equiv _ _).2 (by simpa using h)); omega
+    obtain ⟨rem, hrem, hremv⟩ := Library.ok_of_spec
+      (Usize.sub_spec (x := Slice.len values) (y := e.start) (by simpa using hst'))
+    rw [hrem, bind_ok]
+    split
+    · exact ⟨_, _, _, rfl, hacc⟩
+    rename_i hln
+    have hremv' : rem.val = values.val.length - e.start.val := by simpa using hremv.1
+    have hln' : e.len.val ≤ rem.val := by
+      have : ¬ (rem.val < e.len.val) := fun h => hln ((UScalar.lt_equiv _ _).2 h); omega
+    obtain ⟨endp, hendp, hendpv⟩ := Library.ok_of_spec (Usize.add_spec (x := e.start) (y := e.len) (by scalar_tac))
+    have hendpv' : endp.val = e.start.val + e.len.val := by simpa using hendpv
+    rw [hendp, bind_ok]
+    obtain ⟨val, hval, hvalv⟩ := DhcpValues.range_index values e.start endp (by omega) (by omega)
+    rw [hval, bind_ok]
+    have hval_len : val.val.length = e.len.val := by
+      rw [hvalv, DhcpValues.slice_length _ _ _ (by omega)]; omega
+    have hroom : val.val.length + 35 ≤ Usize.max := by omega
+    obtain ⟨b1, hv⟩ : ∃ b, dhcp.option_valid e.code val = ok b := ⟨_, option_valid_spec e.code val hroom⟩
+    rw [hv, bind_ok]
+    cases b1
+    · exact ⟨_, _, _, rfl, hacc⟩
+    simp only [↓reduceIte]
+    obtain ⟨cost, hcost, hcostv⟩ := min_tlv_cost_spec e.len (by
+      have : minTlvCost e.len.val ≤ 3 * e.len.val + 2 := by unfold minTlvCost; split <;> omega
+      omega)
+    obtain ⟨remc, hremc, hremcv⟩ := Library.ok_of_spec
+      (Usize.sub_spec (x := dhcp.MAX_MESSAGE) (y := acc.total_cost) (by rw [hmax65]; exact hacc))
+    have hremcv' : remc.val = 65507 - acc.total_cost.val := by
+      have h1 := hremcv.1; rw [hmax65] at h1; exact h1
+    have tail : ∀ (a : dhcp.ValidatedOptions) (sn : Array Bool 256#usize),
+        a.total_cost = acc.total_cost →
+        ∃ r seen' acc', (do
+            let cost ← dhcp.min_tlv_cost e.len
+            let i6 ← dhcp.MAX_MESSAGE - a.total_cost
+            if cost > i6 then ok (core.result.Result.Err dhcp.EncodeError.NoRoom, sn, a)
+            else
+              let i7 ← a.total_cost + cost
+              ok (core.result.Result.Ok (), sn, { a with total_cost := i7 })) =
+            ok (r, seen', acc') ∧ acc'.total_cost.val ≤ 65507 := by
+      intro a sn ha
+      rw [hcost, bind_ok, ha, hremc, bind_ok]
+      split
+      · exact ⟨_, _, _, rfl, by rw [ha]; exact hacc⟩
+      · rename_i hng
+        have hng' : cost.val ≤ remc.val := by
+          have : ¬ (remc.val < cost.val) := fun h => hng ((UScalar.lt_equiv _ _).2 h); omega
+        obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
+          (Usize.add_spec (x := acc.total_cost) (y := cost) (by scalar_tac))
+        rw [htot, bind_ok]; exact ⟨_, _, _, rfl, by simp only; omega⟩
+    split
+    · rename_i hc52
+      have hl1 : val.val.length = 1 := by
+        simpa [Dhcp.Kind.lengthOk] using length_of_valid_total e.code val .overload (by rw [hc52]; rfl) hroom hv
+      rw [slice_idx val 0#usize (by simp; omega), bind_ok, overload_octet_spec, bind_ok]
+      split_ifs
+      · exact ⟨_, _, _, rfl, hacc⟩
+      · exact tail { acc with has_52 := true } _ rfl
+    · split
+      · rename_i hc53
+        have hl1 : val.val.length = 1 := by
+          simpa [Dhcp.Kind.lengthOk] using length_of_valid_total e.code val .messageType (by rw [hc53]; rfl) hroom hv
+        rw [slice_idx val 0#usize (by simp; omega), bind_ok]
+        obtain ⟨o, ho, -⟩ := DhcpDecode.of_spec (val.val[(0#usize).val]'(by simp; omega))
+        rw [ho, bind_ok]
+        cases o with
+        | none => exact ⟨_, _, _, rfl, hacc⟩
+        | some mt =>
+          simp only [DhcpRead.from_client_eq, bind_ok]
+          split_ifs
+          · exact ⟨_, _, _, rfl, hacc⟩
+          · exact tail { acc with has_53 := true } _ rfl
+      · split
+        · rename_i hc1
+          have hl4 : val.val.length = 4 := by
+            simpa [Dhcp.Kind.lengthOk] using length_of_valid_total e.code val .subnetMask (by rw [hc1]; rfl) hroom hv
+          obtain ⟨w, hw, -⟩ := be32_spec val 0#usize (by simp; omega)
+          simp only [hw, bind_ok]; exact tail { acc with mask := some w } _ rfl
+        · split
+          · rename_i hc28
+            have hl4 : val.val.length = 4 := by
+              simpa [Dhcp.Kind.lengthOk] using length_of_valid_total e.code val .addr (by rw [hc28]; rfl) hroom hv
+            obtain ⟨w, hw, -⟩ := be32_spec val 0#usize (by simp; omega)
+            simp only [hw, bind_ok]; exact tail { acc with bcast := some w } _ rfl
+          · simp only [bind_ok]; exact tail acc _ rfl
+  · exact ⟨_, _, _, rfl, hacc⟩
+
+theorem validate_options_loop_total (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
+    (values : Slice U8) (hvl : values.val.length ≤ 65507) :
+    ∀ (n : Nat) (seen : Array Bool 256#usize) (acc : dhcp.ValidatedOptions) (i : Usize),
+      options.val.length - i.val = n → acc.total_cost.val ≤ 65507 →
+      ∃ r, dhcp.validate_options_loop fixed options values seen acc i = ok r := by
+  intro n
+  induction n with
+  | zero =>
+    intro seen acc i hn hacc
+    rw [dhcp.validate_options_loop]
+    have hnlt : ¬ (i < Slice.len options) := fun h => by
+      have := (UScalar.lt_equiv _ _).1 h; simp at this; omega
+    simp only [hnlt, ↓reduceIte]
+    split
+    · simp only [DhcpDecode.file_spec, DhcpDecode.sname_spec, bind_ok]
+      split
+      · exact ⟨_, rfl⟩
+      · split
+        · exact ⟨_, rfl⟩
+        · rw [legal_broadcast_spec, bind_ok]
+          split <;> exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+  | succ k ih =>
+    intro seen acc i hn hacc
+    rw [dhcp.validate_options_loop]
+    have hlt : i < Slice.len options := (UScalar.lt_equiv _ _).2 (by simp; omega)
+    have hil : i.val < options.val.length := by omega
+    simp only [hlt, ↓reduceIte, slice_idx options i hil, bind_ok]
+    obtain ⟨r, seen', acc', hr, hacc'⟩ :=
+      validate_one_option_total fixed (options.val[i.val]'hil) values seen acc hvl hacc
+    simp only [hr, bind_ok, uncurry_apply_pair]
+    cases r with
+    | Err e =>
+      rw [Library.result_branch_err, bind_ok]; simp only [Library.result_residual_same]
+      exact ⟨_, rfl⟩
+    | Ok u =>
+      rw [Library.result_branch_ok, bind_ok]
+      have hmax : options.val.length ≤ Usize.max := options.property
+      obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
+        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+      rw [hi1, bind_ok]
+      exact ih seen' acc' i1 (by simp at hi1v; omega) hacc'
+
+theorem validate_options_total (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
+    (values : Slice U8) (hvl : values.val.length ≤ 65507) :
+    ∃ r, dhcp.validate_options fixed options values = ok r :=
+  validate_options_loop_total fixed options values hvl _ _ _ 0#usize rfl (by simp)
 
 end DhcpEncode

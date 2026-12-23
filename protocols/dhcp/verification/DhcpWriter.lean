@@ -288,8 +288,8 @@ theorem option_spec (w : dhcp.Writer) (code : U8) (value out : Slice U8)
   obtain ⟨at', pos', out', hsp, hatv, hposv, hl', hbytes, hpres⟩ :=
     spill_area_spec code value w.opt_pos i1 out (by omega) (by omega)
   rw [hsp, bind_ok]
-  have hf : dhcp.Overload.file w.overload = ok false := by rw [hov]; rfl
-  have hs : dhcp.Overload.sname w.overload = ok false := by rw [hov]; rfl
+  have hf : dhcp.Overload.file w.overload = ok false := by rw [DhcpRead.overload_file_eq, hov]
+  have hs : dhcp.Overload.sname w.overload = ok false := by rw [DhcpRead.overload_sname_eq, hov]
   have hnot : ¬ (at' < target) := by
     change ¬ (at'.val < target.val)
     by_cases h : value.val.length = 0 <;> simp [target, h, hatv]

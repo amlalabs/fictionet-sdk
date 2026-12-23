@@ -306,4 +306,24 @@ theorem feed_scan (n : Nat) : ∀ (l : List U8), l.length ≤ n →
 
 #print axioms feed_scan
 
+theorem chaddr_val : dhcp.CHADDR_AT.val = 28 := by simp [dhcp.CHADDR_AT]
+theorem sname_val : dhcp.SNAME_AT.val = 44 := by simp [dhcp.SNAME_AT]
+theorem file_val : dhcp.FILE_AT.val = 108 := by simp [dhcp.FILE_AT]
+theorem options_val : dhcp.OPTIONS_AT.val = 236 := by simp [dhcp.OPTIONS_AT]
+theorem min_val : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
+theorem max_val : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
+
+theorem overload_file_eq (o : dhcp.Overload) :
+    dhcp.Overload.file o = ok (match o with | .File | .Both => true | _ => false) := by
+  cases o <;> rfl
+
+theorem overload_sname_eq (o : dhcp.Overload) :
+    dhcp.Overload.sname o = ok (match o with | .Sname | .Both => true | _ => false) := by
+  cases o <;> rfl
+
+theorem from_client_eq (k : dhcp.MessageType) :
+    dhcp.MessageType.from_client k =
+      ok (match k with | .Discover | .Request | .Decline | .Release | .Inform => true | _ => false) := by
+  cases k <;> rfl
+
 end DhcpRead

@@ -1,4 +1,5 @@
 import DhcpEncodePackComplete.Greedy
+import DhcpEncode.ZeroCap
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_dhcp DhcpArea DhcpSpecFacts DhcpRead DhcpDecode DhcpOptionKind
@@ -529,5 +530,145 @@ theorem pack_overload_complete (options : Slice dhcp.OptionEntry)
         exfalso
         have hlt := hfalse2 rfl k (by simp) hk hc hle ef es f s hr
         omega
+
+theorem pack_overload_zero_cap (options : Slice dhcp.OptionEntry)
+    (f_cap s_cap need : Usize) (af as_ af' as_' : Array U8 256#usize)
+    (h : dhcp.pack_overload options f_cap s_cap need af as_ = ok (true, af', as_')) :
+    (f_cap.val = 0 → ∀ j, j < 256 → (af'.val.getD j 0#u8).val = 0) ∧
+    (s_cap.val = 0 → ∀ j, j < 256 → (as_'.val.getD j 0#u8).val = 0) := by
+  have htry : ∀ (skip : Usize) (af0 as0 af1 as1 : Array U8 256#usize),
+      dhcp.try_pack_with_skip options skip f_cap s_cap need af0 as0 = ok (true, af1, as1) →
+      (f_cap.val = 0 → ∀ j (hj : j < 256), (af1.val.getD j 0#u8).val = 0) ∧
+      (s_cap.val = 0 → ∀ j (hj : j < 256), (as1.val.getD j 0#u8).val = 0) := by
+    intro skip af0 as0 af1 as1 ht
+    unfold dhcp.try_pack_with_skip at ht
+    obtain ⟨⟨dp1, next1⟩, -, ht⟩ := bind_eq_ok ht
+    obtain ⟨split_len, -, ht⟩ := bind_eq_ok ht
+    obtain ⟨ow, hfw, ht⟩ := bind_eq_ok ht
+    cases ow with
+    | none => simp only [Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at ht
+    | some cur =>
+      have ⟨hfle, hsle⟩ := DhcpEncodeInternal.find_win_bounds dp1 f_cap s_cap need split_len cur hfw
+      obtain ⟨s1, hs1, hs1v⟩ := slice_fill_ok (Array.to_slice af0) 0#u8
+      obtain ⟨s3, hs3, hs3v⟩ := slice_fill_ok (Array.to_slice as0) 0#u8
+      dsimp only at ht
+      rw [lift, Array.to_slice_mut, bind_ok₂, hs1, bind_ok, lift, Array.to_slice_mut, bind_ok₂, hs3, bind_ok] at ht
+      set af_z := Array.from_slice af0 s1
+      set as_z := Array.from_slice as0 s3
+      have haf_z : ∀ j (hj : j < 256), (af_z.val.getD j 0#u8).val = 0 := by
+        intro j hj
+        have hts : (Array.to_slice af0).val.length = 256 := by simp [Array.to_slice, af0.property]
+        have hs1l : s1.val.length = (256#usize).val := by rw [hs1v, List.length_replicate, hts]; rfl
+        have hval : af_z.val = List.replicate 256 0#u8 :=
+          (Array.from_slice_val af0 s1 hs1l).trans (by rw [hs1v, hts])
+        rw [hval, getD_eq _ j (by rw [List.length_replicate]; omega), List.getElem_replicate]; rfl
+      have has_z : ∀ j (hj : j < 256), (as_z.val.getD j 0#u8).val = 0 := by
+        intro j hj
+        have hts : (Array.to_slice as0).val.length = 256 := by simp [Array.to_slice, as0.property]
+        have hs3l : s3.val.length = (256#usize).val := by rw [hs3v, List.length_replicate, hts]; rfl
+        have hval : as_z.val = List.replicate 256 0#u8 :=
+          (Array.from_slice_val as0 s3 hs3l).trans (by rw [hs3v, hts])
+        rw [hval, getD_eq _ j (by rw [List.length_replicate]; omega), List.getElem_replicate]; rfl
+      obtain ⟨af2, as2, hloop, ht⟩ := DhcpEncodeInternal.bind_eq_ok₂ ht
+      have hloop_z := DhcpEncodeInternal.try_pack_loop_zero_cap options skip f_cap s_cap (Slice.len options).val
+        af_z as_z af2 as2 dp1 next1 cur (Slice.len options) rfl hloop
+      obtain ⟨af3, as3, hfin, ht⟩ := DhcpEncodeInternal.bind_eq_ok₂ ht
+      rw [Result.ok.injEq, Prod.mk.injEq] at ht
+      obtain ⟨-, rfl, rfl⟩ := ht
+      unfold dhcp.finish_alloc at hfin
+      obtain ⟨rf, hrf, hrfv⟩ := Library.ok_of_spec (Usize.sub_spec (x := f_cap) (y := cur.f) hfle)
+      obtain ⟨rs, hrs, hrsv⟩ := Library.ok_of_spec (Usize.sub_spec (x := s_cap) (y := cur.s) hsle)
+      have hrfv' : rf.val = f_cap.val - cur.f.val := by have h1 := hrfv.1; change rf.val = f_cap.val - cur.f.val at h1; exact h1
+      have hrsv' : rs.val = s_cap.val - cur.s.val := by have h1 := hrsv.1; change rs.val = s_cap.val - cur.s.val at h1; exact h1
+      rw [hrf, bind_ok, hrs, bind_ok] at hfin
+      obtain ⟨af2', as2', rf1, rs1, hsp_ev, hfin⟩ := DhcpEncodeInternal.bind_eq_ok₄ hfin
+      have hsp_fs :
+          (f_cap.val = 0 → rf1.val = 0 ∧ ∀ j (hj : j < 256), (af2'.val.getD j 0#u8).val = 0) ∧
+          (s_cap.val = 0 → rs1.val = 0 ∧ ∀ j (hj : j < 256), (as2'.val.getD j 0#u8).val = 0) := by
+        have haf2_0 : f_cap.val = 0 → ∀ j (hj : j < 256), (af2.val.getD j 0#u8).val = 0 := by
+          intro hfz; rw [hloop_z.1 (by omega)]; exact haf_z
+        have has2_0 : s_cap.val = 0 → ∀ j (hj : j < 256), (as2.val.getD j 0#u8).val = 0 := by
+          intro hsz; rw [hloop_z.2 (by omega)]; exact has_z
+        by_cases hsk : skip < Slice.len options
+        · simp only [hsk, ↓reduceIte] at hsp_ev
+          obtain ⟨oe, -, hsp_ev⟩ := bind_eq_ok hsp_ev
+          obtain ⟨o, hsi, hsp_ev⟩ := bind_eq_ok hsp_ev
+          cases o with
+          | none =>
+            rw [Result.ok.injEq, Prod.mk.injEq] at hsp_ev
+            obtain ⟨rfl, rfl, rfl, rfl⟩ := hsp_ev
+            exact ⟨fun hfz => ⟨by omega, haf2_0 hfz⟩, fun hsz => ⟨by omega, has2_0 hsz⟩⟩
+          | some p =>
+            obtain ⟨bf, bs⟩ := p
+            have ⟨hbfle, hbsle⟩ := DhcpEncodeInternal.split_item_alloc_bounds oe.len rf rs _ _ bf bs hsi
+            simp only [lift, bind_ok] at hsp_ev
+            obtain ⟨a, hu1, hsp_ev⟩ := bind_eq_ok hsp_ev
+            obtain ⟨a1, hu2, hsp_ev⟩ := bind_eq_ok hsp_ev
+            obtain ⟨rf2, hrf2, hrf2v⟩ := Library.ok_of_spec (Usize.sub_spec (x := rf) (y := bf) hbfle)
+            obtain ⟨rs2, hrs2, hrs2v⟩ := Library.ok_of_spec (Usize.sub_spec (x := rs) (y := bs) hbsle)
+            have hrf2v' : rf2.val = rf.val - bf.val := by have h1 := hrf2v.1; change rf2.val = rf.val - bf.val at h1; exact h1
+            have hrs2v' : rs2.val = rs.val - bs.val := by have h1 := hrs2v.1; change rs2.val = rs.val - bs.val at h1; exact h1
+            rw [hrf2, bind_ok, hrs2, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hsp_ev
+            obtain ⟨rfl, rfl, rfl, rfl⟩ := hsp_ev
+            have hskip_lt : skip.val < 256 := by
+              by_contra hge
+              have hnone : af2.val[skip.val]? = none := List.getElem?_eq_none (by rw [af2.property]; simp; omega)
+              have hnone' : af2[skip]? = none := hnone
+              simp only [Array.update, hnone'] at hu1
+              exact absurd hu1 (fail_ne_ok _ _)
+            obtain ⟨a', ha', ha'v⟩ := array_update_ok af2 skip (UScalar.cast .U8 bf) (by simp; omega)
+            rw [ha', Result.ok.injEq] at hu1; subst hu1
+            obtain ⟨a1', ha1', ha1'v⟩ := array_update_ok as2 skip (UScalar.cast .U8 bs) (by simp; omega)
+            rw [ha1', Result.ok.injEq] at hu2; subst hu2
+            constructor
+            · intro hfz
+              have hbf0 : bf.val = 0 := by omega
+              refine ⟨by omega, fun j hj => ?_⟩
+              rw [getD_eq _ j (by rw [ha'v, List.length_set, af2.property]; simp; omega)]
+              simp only [ha'v]
+              by_cases hjs : j = skip.val
+              · subst hjs; rw [List.getElem_set_self, UScalar.cast_val_eq, hbf0]; simp
+              · rw [List.getElem_set_ne (Ne.symm hjs), ← getD_eq af2.val j (by rw [af2.property]; simp; omega)]
+                exact haf2_0 hfz j hj
+            · intro hsz
+              have hbs0 : bs.val = 0 := by omega
+              refine ⟨by omega, fun j hj => ?_⟩
+              rw [getD_eq _ j (by rw [ha1'v, List.length_set, as2.property]; simp; omega)]
+              simp only [ha1'v]
+              by_cases hjs : j = skip.val
+              · subst hjs; rw [List.getElem_set_self, UScalar.cast_val_eq, hbs0]; simp
+              · rw [List.getElem_set_ne (Ne.symm hjs), ← getD_eq as2.val j (by rw [as2.property]; simp; omega)]
+                exact has2_0 hsz j hj
+        · simp only [hsk, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hsp_ev
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := hsp_ev
+          exact ⟨fun hfz => ⟨by omega, haf2_0 hfz⟩, fun hsz => ⟨by omega, has2_0 hsz⟩⟩
+      obtain ⟨rf2, rs2, af_e, as_e, hexp, hfin⟩ := DhcpEncodeInternal.bind_eq_ok₄ hfin
+      have hexp_z := DhcpEncodeInternal.expand_long_zero_cap options options.val.length rf1 rs1 rf2 rs2 af2' as2' af_e as_e 0#usize
+        (by simp) (by simp) hexp
+      have hgr_z := DhcpEncodeInternal.greedy_fill_zero_cap options options.val.length rf2 rs2 af_e as_e af1 as1 0#usize
+        (by simp) (by simp) hfin
+      refine ⟨fun hfz => ?_, fun hsz => ?_⟩
+      · obtain ⟨hrf1, haf0⟩ := hsp_fs.1 hfz
+        obtain ⟨hrf2, rfl⟩ := hexp_z.1 hrf1
+        rw [hgr_z.1 (by omega)]; exact haf0
+      · obtain ⟨hrs1, has0⟩ := hsp_fs.2 hsz
+        obtain ⟨hrs2, rfl⟩ := hexp_z.2 hrs1
+        rw [hgr_z.2 (by omega)]; exact has0
+  unfold dhcp.pack_overload at h
+  obtain ⟨b, af1, as1, h1, h⟩ := DhcpEncodeInternal.bind_eq_ok₃ h
+  cases b with
+  | true =>
+    simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl, rfl⟩ := h
+    exact htry _ af as_ _ _ h1
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    by_cases hlt : (f_cap < 2#usize) || (s_cap < 2#usize)
+    · simp only [hlt, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at h
+    · have hge : 2 ≤ f_cap.val ∧ 2 ≤ s_cap.val := by
+        have hf : ¬ (f_cap < 2#usize) := fun hf => hlt (by simp [hf])
+        have hs : ¬ (s_cap < 2#usize) := fun hs => hlt (by simp [hs])
+        exact ⟨by change ¬ f_cap.val < 2 at hf; omega, by change ¬ s_cap.val < 2 at hs; omega⟩
+      exact ⟨fun hz => by omega, fun hz => by omega⟩
 
 end DhcpEncode

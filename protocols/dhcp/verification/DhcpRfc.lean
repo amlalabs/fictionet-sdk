@@ -199,38 +199,8 @@ open DhcpRead DhcpDecode DhcpSpecFacts in
 /-- A translated `decode` that accepts a payload found the overload its
 options field gives. -/
 theorem decode_overload (sl : Slice U8) (m : dhcp.Message) (hd : dhcp.decode sl = ok (.Ok m)) :
-    FixedOk (wire sl) ∧ OptionsOk (wire sl) (ovOf m.overload) := by
-  unfold dhcp.decode at hd
-  obtain ⟨r1, hr1, hv1⟩ := fixed_spec sl
-  rw [hr1, bind_ok] at hd
-  cases r1 with
-  | Err e =>
-    simp only [Library.result_branch_err, bind_ok, Library.result_residual_same,
-      Result.ok.injEq, reduceCtorEq] at hd
-  | Ok hdr =>
-    obtain ⟨hf, -⟩ := hv1
-    simp only [Library.result_branch_ok, bind_ok] at hd
-    obtain ⟨r2, hr2, hv2⟩ := areas_spec sl hf
-    rw [hr2, bind_ok] at hd
-    cases r2 with
-    | Err e =>
-      simp only [Library.result_branch_err, bind_ok, Library.result_residual_same,
-        Result.ok.injEq, reduceCtorEq] at hd
-    | Ok p =>
-      obtain ⟨o, j⟩ := p
-      obtain ⟨fs, ss, ha, -, hcj⟩ := hv2
-      simp only [Library.result_branch_ok, bind_ok] at hd
-      obtain ⟨r3, hr3, -⟩ := kind_spec j _ hcj
-      simp only [uncurry, hr3, bind_ok] at hd
-      cases r3 with
-      | Err e =>
-        simp only [Library.result_branch_err, bind_ok, Library.result_residual_same,
-          Result.ok.injEq, reduceCtorEq] at hd
-      | Ok k =>
-        simp only [Library.result_branch_ok, bind_ok, Result.ok.injEq,
-          core.result.Result.Ok.injEq] at hd
-        subst hd
-        exact ⟨hf, ha.options⟩
+    FixedOk (wire sl) ∧ OptionsOk (wire sl) (ovOf m.overload) :=
+  DhcpDecode.decode_overload sl m hd
 
 /-- The translated `decode`, on every payload, returns; it rejects exactly
 when the spec's `decode` does, for the same reason; and when it accepts,
@@ -370,6 +340,7 @@ theorem direction_rfc (sl : Slice U8) (m : dhcp.Message) (hd : dhcp.decode sl = 
   obtain ⟨rd, hrd, hmsg, htype⟩ := hv
   have hfc : dhcp.MessageType.from_client m.kind =
       ok (Dhcp.MessageType.fromClient (DhcpDecode.typeOf m.kind)) := by
+    rw [DhcpRead.from_client_eq]
     generalize m.kind = k
     cases k <;> rfl
   have hdir : ∃ v, dhcp.Message.direction_ok m = ok v ∧ (v = true ↔
@@ -502,6 +473,7 @@ theorem message_type_rfc (code : U8) :
 2131 §3), as the spec's `fromClient` does. -/
 theorem from_client_rfc (k : dhcp.MessageType) :
     dhcp.MessageType.from_client k = ok (Dhcp.MessageType.fromClient (specType k)) := by
+  rw [DhcpRead.from_client_eq]
   cases k <;> rfl
 
 /-- `Overload::file` and `Overload::sname` say whether 'file' and 'sname'
@@ -510,6 +482,7 @@ do. -/
 theorem overload_rfc (o : dhcp.Overload) :
     dhcp.Overload.file o = ok (Dhcp.usesFile (specOverload o)) ∧
       dhcp.Overload.sname o = ok (Dhcp.usesSname (specOverload o)) := by
+  rw [DhcpRead.overload_file_eq, DhcpRead.overload_sname_eq]
   cases o <;> exact ⟨rfl, rfl⟩
 
 /- The octets of one `OptionEntry` in the flat `values` buffer. -/
@@ -687,9 +660,9 @@ theorem encapsulated_rfc (value : Slice U8) :
       rw [hl]; simp [List.slice]
     rw [hsl] at hstop
     rw [DhcpDerived.stop_spec] at hstop
-    unfold dhcp.Area.overran
+    rw [DhcpDecode.overran_spec]
     cases hs : (Dhcp.scan (specBytes value.val)).stop <;> rw [hs] at hstop <;>
-      cases hp : a.phase <;> rw [hp] at hstop <;> simp_all
+      cases hp : a.phase <;> rw [hp] at hstop <;> simp_all [DhcpDecode.ranOver]
 
 /-- `option_valid` checks whether an option value decodes cleanly under the
 code's RFC 2132 kind (`Dhcp.Kind.decode`). -/
