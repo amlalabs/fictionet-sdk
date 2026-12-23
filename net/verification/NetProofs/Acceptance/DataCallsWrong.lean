@@ -144,23 +144,14 @@ theorem queuesNothing_refuted : ¬ DataCallsMeet queuesNothing := by
   obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
   obtain ⟨model, reached, _⟩ := calls.tablesKept reached (start.tablesKept reached)
   have storage := Lo.storage.udpLayer
-  have laws := udpRowsOkOfLawful storage.rows
   obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
-  have inside : slot.val < model.base.udpRows.val := by
-    by_contra past
-    cases Library.ok_inj (input.rowAt.symm.trans
-      (laws.past _ _ _ reached.udp.carrier.table.rowCount (Nat.le_of_not_lt past)))
-  obtain ⟨_, _, _, st⟩ := reached.udp.carrier.rows
-  obtain ⟨_, _, _, queue⟩ := (st.body.fifo slot row inside input.rowAt).tx
-  obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
-  have same : row.tx = tx' := by
-    have now := wrote.written
-    rw [← kept, input.rowAt] at now
-    exact congrArg (·.tx) (Option.some.inj (Result.ok_injective now))
-  have longer := pushed.after.len
-  rw [← same, pushed.before.len, List.length_append] at longer
-  simp at longer
+  obtain ⟨_, _, _, queue⟩ := (reached.udpQueuesRead slot row input.rowAt).2
+  obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue push
+  refine pushed.moved ?_
+  have now := wrote.written
+  rw [← kept, input.rowAt] at now
+  exact (congrArg (·.tx) (Option.some.inj (Result.ok_injective now))).symm
 
 /-! ## The octets -/
 

@@ -40,6 +40,14 @@ theorem UdpSendPushed.nonempty {mem : memory.Memory UM U P Rows Addr} {tx tx' : 
   rw [empty] at this
   simp at this
 
+/-- A queue that took a datagram is not the queue it was. -/
+theorem UdpSendPushed.moved {mem : memory.Memory UM U P Rows Addr} {tx tx' : Queue U P} {es : List Meta}
+    {met met' : Slice Meta} {pay pay' : Slice U8} {m : Meta} (p : UdpSendPushed mem tx tx' es met met' pay pay' m) :
+    tx' ≠ tx := by
+  rintro rfl
+  have := p.before.len.symm.trans p.after.len
+  simp at this
+
 theorem PublicSourceTxQueue.tracked_lt {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
     {ports boots : List Udp.Host.ReceivePort} {entries : List PublicSourceEntry} {i : Usize} {q : Queue U P}
     {pending : List Udp.Host.PendingSend} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
