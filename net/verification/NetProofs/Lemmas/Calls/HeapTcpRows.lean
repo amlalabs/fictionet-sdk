@@ -1,5 +1,5 @@
+import NetProofs.Lemmas.Calls.FreshMemory
 import NetProofs.Lemmas.Calls.HeapVec
-import StackProofs.Lemmas.OwnedTcpNew
 import StackProofs.Top.SocketLayout
 import TcpLayer.Top.Clone
 
@@ -30,16 +30,10 @@ structure TcpRowsGiven (cfg : fictionet_layer_tcp.memory.Config) : Prop where
 
 /-- `tcp_row`: a closed row on new vectors. -/
 theorem tcp_row_gives (cfg : fictionet_layer_tcp.memory.Config) :
-    ∃ row, OnFresh cfg row ∧ GivesWhen (fictionet_net.iface.owned.tcp_row cfg) (TcpRowGiven cfg) row := by
+    ∃ row, NewTcpRow cfg row ∧ GivesWhen (fictionet_net.iface.owned.tcp_row cfg) (TcpRowGiven cfg) row := by
   obtain ⟨runs, counted, meaning⟩ := StackTop.SocketLayout.flight_runs_for_spec cfg.send_bytes
-  obtain ⟨row, made, on⟩ := TcpEffect.closed_with_flight_on
-    (alloc.vec.Vec.Insts.CoreConvertAsRefSlice U8) (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8)
-    (alloc.vec.Vec.Insts.CoreConvertAsRefSlice fictionet_layer_tcp.assemble.Run)
-    (alloc.vec.Vec.Insts.CoreConvertAsMutSlice fictionet_layer_tcp.assemble.Run)
-    (same 0#u8 cfg.receive_bytes) (same 0#u8 cfg.send_bytes)
-    (same fictionet_layer_tcp.assemble.Run.EMPTY cfg.early_runs)
-    (same fictionet_layer_tcp.assemble.Run.EMPTY cfg.runs) (same fictionet_layer_tcp.assemble.Run.EMPTY runs)
-  refine ⟨row, on, ?_⟩
+  obtain ⟨row, made, _⟩ := closed_row_on cfg runs
+  refine ⟨row, ⟨runs, meaning, made⟩, ?_⟩
   unfold fictionet_net.iface.owned.tcp_row
   refine GivesWhen.of_iff
     ((places_gives (fun _ => rfl) cfg.receive_bytes 0#u8).next rfl
@@ -74,10 +68,10 @@ private theorem loop_fills (given : fictionet_net.iface.owned.tcp_row cfg = ok (
 
 /-- `tcp_rows`: `cfg.connections` closed rows, each on new vectors. -/
 theorem tcp_rows_gives (cfg : fictionet_layer_tcp.memory.Config) :
-    ∃ row, OnFresh cfg row ∧
+    ∃ row, NewTcpRow cfg row ∧
       GivesWhen (fictionet_net.iface.owned.tcp_rows cfg) (TcpRowsGiven cfg) (same row cfg.connections) := by
-  obtain ⟨row, on, gives⟩ := tcp_row_gives cfg
-  refine ⟨row, on, ?_⟩
+  obtain ⟨row, new, gives⟩ := tcp_row_gives cfg
+  refine ⟨row, new, ?_⟩
   have empty : alloc.vec.Vec.new VecTcpRow = same row 0#usize := by
     apply alloc.vec.Vec.ext
     simp [same]

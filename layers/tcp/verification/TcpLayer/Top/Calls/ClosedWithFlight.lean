@@ -23,12 +23,13 @@ structure RowOn {B E : Type} (rx tx : B) (early sacked : E) (row : conn.Conn B E
   early : row.early = { rows := early, len := 0#usize, dropped := 0#u64 }
   sacked : row.sacked = { rows := sacked, len := 0#usize, dropped := 0#u64 }
 
-/-- `Conn::closed_with_flight` always makes a row, on the buffers given. -/
-theorem closed_with_flight_on {B E : Type} (bR : core.convert.AsRef B (Slice U8))
+/-- The row that `Conn::closed_with_flight` makes: on the buffers given, with the table given for the
+boundaries of its sent packets. -/
+private theorem closed_with_flight_made {B E : Type} (bR : core.convert.AsRef B (Slice U8))
     (bM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (rx tx : B) (early sacked flights : E) :
     ∃ row, conn.Conn.closed_with_flight bR bM eR eM rx tx early sacked flights = ok row ∧
-      RowOn rx tx early sacked row := by
+      RowOn rx tx early sacked row ∧ row.flight.arena = some flights := by
   have initial : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
     rw [conn.DEFAULT_MSS_V4_eq]
     unfold congestion.initial_window
@@ -42,6 +43,25 @@ theorem closed_with_flight_on {B E : Type} (bR : core.convert.AsRef B (Slice U8)
     simp [lift, rto]
   unfold conn.Conn.closed_with_flight conn.Conn.with_flight_arena
   simp only [ring_new_eq, runs_new_eq, flight_new_eq, conn.Incarnation.EMPTY_eq, cwnd, rtt, bind_ok]
-  exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+
+/-- `Conn::closed_with_flight` always makes a row, on the buffers given. -/
+theorem closed_with_flight_on {B E : Type} (bR : core.convert.AsRef B (Slice U8))
+    (bM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (rx tx : B) (early sacked flights : E) :
+    ∃ row, conn.Conn.closed_with_flight bR bM eR eM rx tx early sacked flights = ok row ∧
+      RowOn rx tx early sacked row :=
+  let ⟨row, made, on, _⟩ := closed_with_flight_made bR bM eR eM rx tx early sacked flights
+  ⟨row, made, on⟩
+
+/-- The table of its sent packets' boundaries is the one given. -/
+theorem closed_with_flight_flights {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
+    {bM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {rx tx : B} {early sacked flights : E} {row : conn.Conn B E}
+    (made : conn.Conn.closed_with_flight bR bM eR eM rx tx early sacked flights = ok row) :
+    row.flight.arena = some flights := by
+  obtain ⟨_, ran, -, given⟩ := closed_with_flight_made bR bM eR eM rx tx early sacked flights
+  cases Library.ok_inj (ran.symm.trans made)
+  exact given
 
 end TcpEffect

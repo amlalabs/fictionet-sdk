@@ -38,10 +38,10 @@ theorem set_of_answers (acquire : Bool) {cfg : sockets.layout.SocketConfig} {mem
           acquire) cfg memory keys = ok made ∧
       (made.isSome ↔ Valid cfg ∧ Numbered cfg) := by
   obtain ⟨tcpRows, tcpOwed, tcpEntries, udpRows, udpAddresses, udpEntries⟩ := memory
-  obtain ⟨⟨row, on, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ := fresh
+  obtain ⟨⟨row, new, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ := fresh
   obtain ⟨_, _, _, _, _, _, metas, bytes⟩ := fits
   rw [owned_tcp, owned_udp]
-  obtain ⟨tcpMade, tcpRun, tcpSome, tcpRows⟩ := vec_tcp_new_answers on keys.isn.seed
+  obtain ⟨tcpMade, tcpRun, tcpSome, tcpRows⟩ := vec_tcp_new_answers new.on keys.isn.seed
   cases tcpMade with
   | none =>
     refine ⟨none, set_of_tcp_refused tcpRun, ?_⟩

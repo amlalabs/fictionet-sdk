@@ -1,4 +1,6 @@
 mod accept_control_owed;
+mod accept_new_network;
+mod accept_new_network_lent;
 mod accept_socket_calls;
 mod accept_wake_time;
 mod ack_due_and_poll_at;

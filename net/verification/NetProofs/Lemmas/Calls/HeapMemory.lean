@@ -27,8 +27,8 @@ theorem set_memory_gives (acquire : Bool) {cfg : sockets.layout.SocketConfig} {n
     (tcp : need.tcp_entries = cfg.tcp.connections) (udp : need.udp_entries = cfg.udp.sockets) :
     ∃ memory, FreshMemory cfg memory ∧
       GivesWhen (fictionet_net.iface.owned.set_memory acquire cfg need) (MemoryGiven cfg) memory := by
-  obtain ⟨row, on, tcpRows⟩ := tcp_rows_gives cfg.tcp
-  refine ⟨⟨_, _, _, _, _, _⟩, ⟨⟨row, on, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
+  obtain ⟨row, new, tcpRows⟩ := tcp_rows_gives cfg.tcp
+  refine ⟨⟨_, _, _, _, _, _⟩, ⟨⟨row, new, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
   unfold fictionet_net.iface.owned.set_memory
   rw [tcp, udp]
   exact GivesWhen.of_iff

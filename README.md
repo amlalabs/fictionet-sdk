@@ -219,10 +219,13 @@ hypotheses for the two kinds of memory a socket set uses:
 | Borrowed slices (`&mut [T]`), as `Builder::build_in` takes | `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`, `stack_reach_joined_open_api_borrowed`, `iface_reach_joined_open_api_borrowed` | `net/verification/NetProofs/Top/Concrete.lean`, `stack/verification/StackProofs/Top/HeadlineJoinConcrete.lean` |
 | Owned vectors (`Vec<T>`), as `Builder::build` allocates | `net_meets_rfc_open_vec`, `net_on_time_open_vec`, `stack_reach_joined_open_api_vec`, `iface_reach_joined_open_api_vec` | the same files |
 
-`Builder::build` makes a network the theorem on the public calls may start
-from, or answers one of its refusals: `build_cases`, in
-`net/verification/NetProofs/Top/Calls/Build.lean`. No theorem is about
-`Builder::build_in`: it is not translated.
+`Builder::build` answers with a network the theorem on the public calls may
+start from, on new memory of the sizes asked for and with the settings asked
+for, or with the error of the first thing that does not allow one:
+`new_network_is_as_asked`, in `net/verification/NetProofs/Top/NewNetwork.lean`.
+The statement is in `net/verification/NetProofs/Acceptance/NewNetwork.lean`,
+with what it leaves out. No theorem is about `Builder::build_in`: it is not
+translated.
 
 The storage these use is built in
 `stack/verification/StackProofs/Lemmas/StackStorageSliceVec.lean` to match

@@ -284,8 +284,8 @@ theorems rely only on Lean's standard axioms.
 
 - `Builder::build_in`, which makes a network on memory you hand over. It is
   not translated. For `Builder::build` it is proved that the network it makes
-  is one the theorem on the public calls may start from
-  (`net/verification/NetProofs/Top/Calls/Build.lean`).
+  is as asked, and is one the theorem on the public calls may start from
+  (`net/verification/NetProofs/Top/NewNetwork.lean`).
 - The other parts of this crate that are not translated: the calls that take
   a closure (`listen_with`, `send_with` and the like), `phy::Loopback`, and
   the comparison, hash and print impls.
