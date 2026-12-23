@@ -1,4 +1,5 @@
-import LinkLayer.Lemmas.StationSend.Lookup
+import LinkLayer.Effect.Destination
+import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Effect.Constants
 
 /-! # IPv4 broadcast, destination lookup, and Ethernet send wrapping -/
@@ -13,239 +14,6 @@ namespace LinkStationSend
 section Memory
 
 variable {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N O N6 R6 D6 W OU)
-
-/-- The limited broadcast and the active prefix of directed broadcasts
-configured on the link's broadcast arena. -/
-def IsIpv4Broadcast (bcast : Slice U32) (len : Usize) (p : Link.Bytes) : Prop :=
-  p = [255, 255, 255, 255] ∨
-    ∃ a : Std.Array U8 4#usize, p = a.val.map Link.ofWire ∧
-      let address := core.num.U32.from_be_bytes a
-      address = core.num.U32.MAX ∨
-        (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take len.val
-
-private theorem broadcast4_loop_spec (len : Usize) (address : U32) (bcast : Slice U32)
-    (at_ : Usize) :
-    Link.broadcast4_loop len address bcast at_ ⦃ b => b = true ↔
-      address ∈ (bcast.val.take len.val).drop at_.val ⦄ := by
-  have hl := Slice.len_val bcast
-  have htakeLen : (bcast.val.take len.val).length = min len.val bcast.val.length :=
-    List.length_take
-  generalize hf : min len.val bcast.val.length - at_.val = fuel
-  induction fuel generalizing at_ with
-  | zero =>
-    rw [Link.broadcast4_loop.eq_1]
-    have hge : ¬ ((at_ < len) && (at_ < Slice.len bcast)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      intro ⟨h1, h2⟩
-      have : at_.val < len.val := h1
-      have : at_.val < bcast.val.length := by simpa [hl] using (h2 : at_.val < (Slice.len bcast).val)
-      omega
-    have rest : (bcast.val.take len.val).drop at_.val = [] :=
-      List.drop_eq_nil_of_le (by omega)
-    rw [ite_eq_right hge]
-    simp [rest]
-  | succ fuel ih =>
-    rw [Link.broadcast4_loop.eq_1]
-    have hlt1 : at_.val < len.val := by omega
-    have hlt2 : at_.val < bcast.val.length := by omega
-    have hcond : ((at_ < len) && (at_ < Slice.len bcast)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨hlt1, by simpa [hl] using hlt2⟩
-    simp only [hcond, ↓reduceIte]
-    obtain ⟨entry, he, heval⟩ := ok_of_spec (Slice.index_usize_spec bcast at_ hlt2)
-    rw [he, bind_ok]
-    have hinside : at_.val < (bcast.val.take len.val).length := by omega
-    have hgetTake : (bcast.val.take len.val)[at_.val]'hinside = entry := by
-      rw [List.getElem_take]
-      exact heval.symm
-    split
-    · rename_i same
-      simp [List.drop_eq_getElem_cons hinside, hgetTake, same]
-    · rename_i different
-      obtain ⟨next, hnext, hnextval⟩ := ok_of_spec
-        (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      rw [hnext, bind_ok]
-      have tail : min len.val bcast.val.length - next.val = fuel := by scalar_tac
-      have nextAt : next.val = at_.val + 1 := by scalar_tac
-      simpa [nextAt, List.drop_eq_getElem_cons hinside, hgetTake, different, Ne.symm different] using
-        ih next tail
-
-theorem broadcast4_spec (s : Link M A N O N6 R6 D6 W OU) (bcast : Slice U32)
-    (hb : mi.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref s.ipv4_broadcasts = ok bcast)
-    (address : U32) :
-    Link.broadcast4 mi s address ⦃ b => b = true ↔
-      address = core.num.U32.MAX ∨
-        (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val ⦄ := by
-  unfold Link.broadcast4
-  by_cases hmax : address = core.num.U32.MAX
-  · simp [hmax]
-  · simp only [hmax, ↓reduceIte, lift, bind_ok]
-    by_cases hlow : (address &&& 3#u32) = 3#u32
-    · simp only [hlow, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hb, bind_ok]
-      simpa [hlow] using broadcast4_loop_spec s.broadcasts_len address bcast 0#usize
-    · simp [hlow]
-
-/-- With a zero-length broadcast arena or zero active broadcasts, `broadcast4`
-still recognizes the limited broadcast `255.255.255.255` and rejects every
-other address. -/
-theorem broadcast4_zero_capacity (s : Link M A N O N6 R6 D6 W OU) (bcast : Slice U32)
-    (hb : mi.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref s.ipv4_broadcasts = ok bcast)
-    (hzero : s.broadcasts_len.val = 0 ∨ bcast.val.length = 0) (address : U32) :
-    Link.broadcast4 mi s address = ok (decide (address = core.num.U32.MAX)) := by
-  obtain ⟨r, er, hr⟩ := ok_of_spec (broadcast4_spec mi s bcast hb address)
-  have hnil : bcast.val.take s.broadcasts_len.val = [] := by
-    rcases hzero with h0 | h0
-    · simp [h0]
-    · simp [List.eq_nil_of_length_eq_zero h0]
-  rw [hnil] at hr
-  simp only [List.not_mem_nil, and_false, or_false] at hr
-  rw [er]
-  cases r <;> by_cases hmax : address = core.num.U32.MAX <;> simp_all
-
-/-- Any stale entry residing past `s.broadcasts_len` in the physical tail of
-the broadcast arena is ignored by `broadcast4` whenever it is not also in the
-live prefix and is not the limited broadcast. -/
-theorem broadcast4_ignores_physical_tail (s : Link M A N O N6 R6 D6 W OU) (bcast : Slice U32)
-    (hb : mi.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref s.ipv4_broadcasts = ok bcast)
-    (address : U32) (hnotMax : address ≠ core.num.U32.MAX)
-    (hnotLive : address ∉ bcast.val.take s.broadcasts_len.val) :
-    Link.broadcast4 mi s address = ok false := by
-  obtain ⟨r, er, hr⟩ := ok_of_spec (broadcast4_spec mi s bcast hb address)
-  rw [er]
-  cases r with
-  | false => rfl
-  | true =>
-    rcases hr.mp rfl with hmax | ⟨_, hmem⟩
-    · exact absurd hmax hnotMax
-    · exact absurd hmem hnotLive
-
-/-- The native ARP exclusion recognizes IPv4 multicast, the limited
-broadcast, and the active prefix of configured directed broadcasts. -/
-theorem arp_group4_spec (s : Link M A N O N6 R6 D6 W OU) (bcast : Slice U32)
-    (hb : mi.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref s.ipv4_broadcasts = ok bcast)
-    (address : U32) :
-    Link.arp_group4 mi s address ⦃ b => b = true ↔
-      address.val / 2 ^ 28 = 14 ∨ address = core.num.U32.MAX ∨
-        (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val ⦄ := by
-  unfold Link.arp_group4
-  obtain ⟨high, read, value, _⟩ := ok_of_spec
-    (U32.ShiftRight_IScalar_spec address 28#i32 (by decide) (by decide))
-  rw [read, bind_ok]
-  have highValue : high.val = address.val / 2 ^ 28 := by
-    rw [value, Nat.shiftRight_eq_div_pow]
-    rfl
-  have group : high = 14#u32 ↔ address.val / 2 ^ 28 = 14 := by
-    rw [← highValue]
-    exact ⟨congrArg UScalar.val, fun equal =>
-      UScalar.eq_of_val_eq (show high.val = (14#u32 : U32).val from equal)⟩
-  by_cases multicast : high = 14#u32
-  · rw [ite_eq_left multicast]
-    simp only [WP.spec_ok, group.mp multicast, true_or]
-  · rw [ite_eq_right multicast]
-    have unicast : address.val / 2 ^ 28 ≠ 14 := fun h => multicast (group.mpr h)
-    simpa only [unicast, false_or] using broadcast4_spec mi s bcast hb address
-
-/-- The IPv4 destination slot is broadcast, the group's Ethernet address,
-or a live resolved neighbour in the cache (with its slot when found by scan). -/
-theorem destination_slot_v4_spec (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
-    (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
-    (bcast : Slice U32)
-    (hb : mi.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref s.ipv4_broadcasts = ok bcast)
-    (used_le : s.neighbours_used.val ≤ v.length)
-    (hint_ok : s.neighbour_hint.until ≠ 0#u64 →
-      ∃ n, v.val[s.neighbour_hint.at.val]? = some n ∧ n.kept = .Resolved ∧
-        n.address = s.neighbour_hint.address ∧ n.link = s.neighbour_hint.link ∧
-        n.until = s.neighbour_hint.until)
-    (a : Std.Array U8 4#usize) :
-    Link.destination_slot mi s (.V4 a) ⦃ p =>
-      (p.2 ≠ core.num.Usize.MAX →
-        p.2.val < v.length ∧
-        ∃ n, v.val[p.2.val]? = some n ∧ n.kept = .Resolved ∧
-          n.address = core.num.U32.from_be_bytes a ∧ s.now.val < n.until.val ∧
-          p.1 = some n.link) ∧
-      (∀ dst, p.1 = some dst →
-        (IsIpv4Broadcast bcast s.broadcasts_len (a.val.map Link.ofWire) ∧ dst = BROADCAST) ∨
-        ((a.val.getD 0 0#u8).val / 16 = 14 ∧
-          dst.val = [1#u8, 0#u8, 94#u8, a.val.getD 1 0#u8 &&& 127#u8, a.val.getD 2 0#u8, a.val.getD 3 0#u8]) ∨
-        (∃ n ∈ v.val, n.address = core.num.U32.from_be_bytes a ∧ n.kept = .Resolved ∧
-          s.now.val < n.until.val ∧ n.link = dst)) ⦄ := by
-  unfold Link.destination_slot
-  simp only [lift, Std.bind_ok]
-  obtain ⟨oc, eoc, hoc⟩ := ok_of_spec
-    (cached_link_spec mi s v hint_ok (core.num.U32.from_be_bytes a) s.now)
-  rw [eoc, Std.bind_ok]
-  cases oc with
-  | some d =>
-    simp only [WP.spec_ok]
-    refine ⟨fun h => absurd rfl h, ?_⟩
-    rintro dst ⟨⟩
-    obtain ⟨n, hn, hres, hna, hnt, hnl⟩ := hoc d rfl
-    exact .inr (.inr ⟨n, hn, hna, hres, hnt, hnl⟩)
-  | none =>
-    by_cases hmax : core.num.U32.from_be_bytes a = core.num.U32.MAX
-    · rw [ite_eq_left hmax]
-      simp only [WP.spec_ok]
-      refine ⟨fun h => absurd rfl h, ?_⟩
-      rintro dst ⟨⟩
-      exact .inl ⟨Or.inr ⟨a, rfl, Or.inl hmax⟩, rfl⟩
-    · rw [ite_eq_right hmax]
-      have ha := a.property
-      obtain ⟨x0, x1, x2, x3, hx⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by
-        match h : a.val, ha with
-        | [x0, x1, x2, x3], _ => exact ⟨x0, x1, x2, x3, rfl⟩
-      obtain ⟨i, ei, i_post⟩ := ok_of_spec (Array.index_usize_spec a 0#usize (by scalar_tac))
-      obtain ⟨i1, ei1, i1_post, _⟩ := ok_of_spec
-        (U8.ShiftRight_IScalar_spec i 4#i32 (by decide) (by decide))
-      rw [ei, Std.bind_ok, ei1, Std.bind_ok]
-      by_cases hmc : i1 = 14#u8
-      · rw [ite_eq_left hmc]
-        obtain ⟨i2, ei2, i2_post⟩ := ok_of_spec (Array.index_usize_spec a 1#usize (by scalar_tac))
-        obtain ⟨i4, ei4, i4_post⟩ := ok_of_spec (Array.index_usize_spec a 2#usize (by scalar_tac))
-        obtain ⟨i5, ei5, i5_post⟩ := ok_of_spec (Array.index_usize_spec a 3#usize (by scalar_tac))
-        simp only [ei2, ei4, ei5, Std.bind_ok, WP.spec_ok]
-        refine ⟨fun h => absurd rfl h, ?_⟩
-        rintro dst ⟨⟩
-        right; left
-        have hi0 : i = x0 := by simpa [hx] using i_post
-        have hi2 : i2 = x1 := by simpa [hx] using i2_post
-        have hi4 : i4 = x2 := by simpa [hx] using i4_post
-        have hi5 : i5 = x3 := by simpa [hx] using i5_post
-        subst hi0 hi2 hi4 hi5
-        have e4 := congrArg UScalar.val hmc
-        rw [i1_post, Nat.shiftRight_eq_div_pow] at e4
-        refine ⟨by simpa [hx] using e4, ?_⟩
-        simp [hx, Array.make]
-      · rw [ite_eq_right hmc]
-        obtain ⟨os, eos, hos⟩ := ok_of_spec
-          (lookup_slot_spec mi s v hv used_le hint_ok (core.num.U32.from_be_bytes a) s.now)
-        rw [eos, Std.bind_ok]
-        cases os with
-        | some p =>
-          obtain ⟨slot, d⟩ := p
-          simp only [Std.uncurry_apply_pair, WP.spec_ok]
-          obtain ⟨hslot, n, hget, hres, hna, hnt, hnl⟩ := hos slot d rfl
-          refine ⟨fun _ => ⟨hslot, n, hget, hres, hna, hnt, by rw [hnl]⟩, ?_⟩
-          rintro dst ⟨⟩
-          exact .inr (.inr ⟨n, List.mem_of_getElem? hget, hna, hres, hnt, hnl⟩)
-        | none =>
-          obtain ⟨i2, ei2, i2_post⟩ := ok_of_spec (Array.index_usize_spec a 3#usize (by scalar_tac))
-          simp only [ei2, Std.bind_ok]
-          by_cases hlow : (i2 &&& 3#u8) = 3#u8
-          · rw [ite_eq_left hlow]
-            obtain ⟨b, eb, hb'⟩ := ok_of_spec (broadcast4_spec mi s bcast hb (core.num.U32.from_be_bytes a))
-            rw [eb, Std.bind_ok]
-            cases b with
-            | true =>
-              rw [ite_eq_left rfl]
-              simp only [WP.spec_ok]
-              refine ⟨fun h => absurd rfl h, ?_⟩
-              rintro dst ⟨⟩
-              exact .inl ⟨Or.inr ⟨a, rfl, hb'.mp rfl⟩, rfl⟩
-            | false =>
-              rw [ite_eq_right Bool.false_ne_true]
-              simp
-          · rw [ite_eq_right hlow]
-            simp
 
 /-- The IPv4 destination is broadcast, the group's Ethernet address,
 or the live resolved neighbour in the cache. -/
@@ -265,12 +33,10 @@ theorem destination_v4_spec (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbou
         dst.val = [1#u8, 0#u8, 94#u8, a.val.getD 1 0#u8 &&& 127#u8, a.val.getD 2 0#u8, a.val.getD 3 0#u8]) ∨
       (∃ n ∈ v.val, n.address = core.num.U32.from_be_bytes a ∧ n.kept = .Resolved ∧
         s.now.val < n.until.val ∧ n.link = dst) ⦄ := by
-  unfold Link.destination
   obtain ⟨⟨o, slot⟩, eslot, _, hd⟩ := ok_of_spec
     (destination_slot_v4_spec mi s v hv bcast hb used_le hint_ok a)
-  rw [eslot, Std.bind_ok]
-  simp only [Std.uncurry_apply_pair, WP.spec_ok]
-  exact hd
+  rw [(LinkEffect.destination_effect mi s _ o).mpr ⟨slot, eslot⟩]
+  exact (WP.spec_ok _).mpr hd
 
 /-- `destination` sends a frame to 255.255.255.255 to broadcast when no
 live cached hint overrides `U32.MAX`. -/
@@ -283,13 +49,12 @@ theorem destination_broadcast (s : Link M A N O N6 R6 D6 W OU) (a : Std.Array U8
     simpa [Std.Array.make] using hb
   have hmax : core.num.U32.from_be_bytes a = core.num.U32.MAX := by
     rw [ha]; decide
-  unfold Link.destination Link.destination_slot Link.cached_link
-  simp only [lift, Std.bind_ok, hmax]
+  refine (LinkEffect.destination_effect mi s _ _).mpr ⟨_, LinkEffect.destination_slot_broadcast mi s a hmax ?_⟩
+  rw [LinkEffect.cached_link_eq]
+  refine congrArg ok (ite_eq_right fun ⟨same, live⟩ => ?_)
   rcases hhint with h0 | hne
-  · have hnot : ¬ (s.now < s.neighbour_hint.until) := by
-      rw [h0]; exact Nat.not_lt_zero _
-    by_cases ha' : s.neighbour_hint.address = core.num.U32.MAX <;> simp [ha', hnot]
-  · simp [hne]
+  · rw [h0] at live; exact Nat.not_lt_zero _ live
+  · exact hne same
 
 end Memory
 

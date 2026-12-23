@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Lemmas.Arp.Hint.Learn
 
 /-! # Link preparation reads back the same answer after warming the hint -/
@@ -134,17 +135,14 @@ private theorem header_from_run_with_destination (s : ArrayLink) (rq : fictionet
       have sendsSome : Link.destination_for_send Mem s (.V4 a) = ok (some mac, prepared) :=
         destination_for_send_of_run Mem (.remembered beforeSlot known remember)
       have cached : Link.cached_link Mem prepared (core.num.U32.from_be_bytes a) prepared.now = ok (some mac) := by
-        unfold Link.cached_link
+        rw [cached_link_eq]
         have macEq := Option.some.inj rowMac
         simp [prepared, hintOf, rowAddress, show s.now < row.until from live, macEq]
       have afterSlot : Link.destination_slot Mem prepared rq.next_hop = ok (some mac, core.num.Usize.MAX) := by
         rw [hop]
-        unfold Link.destination_slot
-        simp only [lift, bind_ok, cached]
-      have afterDestination : Link.destination Mem prepared (.V4 a) = ok (some mac) := by
-        unfold Link.destination
-        rw [← hop, afterSlot, bind_ok]
-        rfl
+        exact destination_slot_v4_cached Mem prepared a mac cached
+      have afterDestination : Link.destination Mem prepared (.V4 a) = ok (some mac) :=
+        (destination_effect Mem prepared _ _).mpr ⟨_, by rw [← hop]; exact afterSlot⟩
       have within : ¬ rq.bytes > sendMtu prepared rq.next_hop :=
         fits_ready s rq _ run ⟨resolvedHeader, rfl⟩
       have afterRun : HeaderRun Mem prepared rq (.Now resolvedHeader) :=

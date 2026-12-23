@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Inv.State.Invariant
@@ -553,37 +554,13 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize)
         Link.destination Mem s (.V6 a) = nd.Nd.resolved Mem s.nd (core.num.U128.from_be_bytes a)) := by
   intro ha
   have hdis_f := LinkEffect.ipv6_disabled_false Mem s h1280
-  obtain ⟨b0, hb0, hb0_eq⟩ := LinkStationSend.ok_of_spec
-    (Array.index_usize_spec a 0#usize (by simp [ha]))
   by_cases hff : a.val[0]'(by omega) = 255#u8
-  · have hb0_ff : b0 = 255#u8 := by rw [hb0_eq]; exact hff
-    obtain ⟨b12, hb12, hb12_eq⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec a 12#usize (by simp [ha]))
-    obtain ⟨b13, hb13, hb13_eq⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec a 13#usize (by simp [ha]))
-    obtain ⟨b14, hb14, hb14_eq⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec a 14#usize (by simp [ha]))
-    obtain ⟨b15, hb15, hb15_eq⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec a 15#usize (by simp [ha]))
-    let macArr := Std.Array.make 6#usize [51#u8, 51#u8, b12, b13, b14, b15]
-    refine ⟨some macArr, ?_, ?_, fun h => absurd hff h⟩
-    · unfold Link.destination Link.destination_slot
-      dsimp only
-      rw [hdis_f, Std.bind_ok]
-      simp only [Bool.false_eq_true, ↓reduceIte, hb0, Std.bind_ok, hb0_ff, hb12, hb13, hb14, hb15,
-        macArr, Std.uncurry_apply_pair]
-    · intro _
-      refine ⟨macArr, rfl, ?_⟩
-      simpa [macArr, hb12_eq, hb13_eq, hb14_eq, hb15_eq] using multicastMac_from_be_bytes a
-  · have hb0_ne : b0 ≠ 255#u8 := by rw [hb0_eq]; exact hff
-    obtain ⟨om, hom, -, -⟩ := nd_resolved_spec s.nd (core.num.U128.from_be_bytes a)
-    have hrun : Link.destination Mem s (.V6 a) = ok om := by
-      unfold Link.destination Link.destination_slot
-      dsimp only
-      rw [hdis_f, Std.bind_ok]
-      simp only [Bool.false_eq_true, ↓reduceIte, hb0, Std.bind_ok, hb0_ne, lift, hom,
-        Std.uncurry_apply_pair]
-    refine ⟨om, hrun, fun h => absurd h hff, fun _ => by rw [hrun, hom]⟩
+  · exact ⟨_, (LinkEffect.destination_effect Mem s _ _).mpr ⟨_, LinkEffect.destination_slot_v6_group Mem s a hdis_f hff⟩,
+      fun _ => ⟨_, rfl, multicastMac_from_be_bytes a⟩, fun h => absurd hff h⟩
+  · obtain ⟨om, hom, -, -⟩ := nd_resolved_spec s.nd (core.num.U128.from_be_bytes a)
+    have hrun : Link.destination Mem s (.V6 a) = ok om :=
+      (LinkEffect.destination_effect Mem s _ _).mpr ⟨_, LinkEffect.destination_slot_v6_host Mem s a hdis_f hff hom⟩
+    exact ⟨om, hrun, fun h => absurd h hff, fun _ => by rw [hrun, hom]⟩
 
 theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
     let ha : a.val.length = 16 := a.property

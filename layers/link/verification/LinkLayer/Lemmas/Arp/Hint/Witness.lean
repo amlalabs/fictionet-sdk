@@ -1,7 +1,7 @@
 import LinkLayer.Effect.CachedLink
 import LinkLayer.Effect.Destination
 import LinkLayer.Effect.DestinationForSend
-import LinkLayer.Effect.DestinationSlot
+import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Effect.EtherType
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.Constants

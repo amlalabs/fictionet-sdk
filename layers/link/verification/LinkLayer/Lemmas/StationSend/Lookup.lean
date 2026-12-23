@@ -1,3 +1,4 @@
+import LinkLayer.Effect.CachedLink
 import FictionetLayerLink
 import CallTime
 import Library
@@ -405,22 +406,16 @@ theorem cached_link_spec (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     (addr : U32) (now : U64) :
     Link.cached_link mi s addr now ⦃ r => ∀ dst, r = some dst →
       ∃ n ∈ v.val, n.kept = .Resolved ∧ n.address = addr ∧ now.val < n.until.val ∧ n.link = dst ⦄ := by
-  unfold Link.cached_link
-  by_cases ha : s.neighbour_hint.address = addr
-  · rw [ite_eq_left ha]
-    by_cases ht : now < s.neighbour_hint.until
-    · rw [ite_eq_left ht]
-      simp only [WP.spec_ok]
-      rintro dst ⟨⟩
-      have hnz : s.neighbour_hint.until ≠ 0#u64 := by
-        intro hz
-        have hlt : now.val < s.neighbour_hint.until.val := ht
-        rw [hz] at hlt
-        exact Nat.not_lt_zero _ hlt
-      obtain ⟨n, hget, hres, hna, hnl, hnu⟩ := hint_ok hnz
-      exact ⟨n, List.mem_of_getElem? hget, hres, hna.trans ha, by rw [hnu]; exact ht, hnl⟩
-    · rw [ite_eq_right ht]; simp
-  · rw [ite_eq_right ha]; simp
+  rw [LinkEffect.cached_link_eq, WP.spec_ok]
+  intro dst found
+  split at found
+  · rename_i held
+    obtain rfl := Option.some.inj found
+    have live : now.val < s.neighbour_hint.until.val := held.2
+    obtain ⟨n, hget, hres, hna, hnl, hnu⟩ := hint_ok fun zero => by
+      rw [zero] at live; exact Nat.not_lt_zero _ live
+    exact ⟨n, List.mem_of_getElem? hget, hres, hna.trans held.1, by rw [hnu]; exact live, hnl⟩
+  · cases found
 
 theorem lookup_slot_spec (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)

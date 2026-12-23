@@ -5,7 +5,7 @@ import LinkLayer.Effect.RememberNeighbour
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Effect.DestinationForSend
-import LinkLayer.Effect.DestinationSlot
+import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Effect.Owe
 import LinkLayer.Effect.AskAt
 import LinkLayer.Lemmas.Arp.Held

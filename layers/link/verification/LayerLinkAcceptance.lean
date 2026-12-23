@@ -121,12 +121,11 @@ theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.
     ok (.Now ⟨HEADER, (), MIN_FRAME⟩, x) := by
   have broadcast : core.num.U32.from_be_bytes allOnes = core.num.U32.MAX := by decide
   have cold : Link.cached_link Mem x core.num.U32.MAX x.now = ok none := by
-    unfold Link.cached_link
+    rw [LinkEffect.cached_link_eq]
     simp [x, LinkEffect.empty_hint_eq]
   have slot : Link.destination_slot Mem x toAll.next_hop =
-      ok (some BROADCAST, core.num.Usize.MAX) := by
-    unfold toAll Link.destination_slot
-    simp [lift, broadcast, cold]
+      ok (some BROADCAST, core.num.Usize.MAX) :=
+    LinkEffect.destination_slot_broadcast Mem x allOnes broadcast cold
   have ready : LinkEffect.HeaderRun Mem x toAll (.Now LinkEffect.resolvedHeader) :=
     .v4 (by simp [toAll, LinkEffect.sendMtu, x]) rfl rfl
       (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl (Or.inl (by unfold x NeighbourHint.EMPTY; rfl)))
