@@ -129,8 +129,7 @@ def trScan (hc : Ctx b d0) : Http1Rfc.ScanSpec LINES (TB d0) d0.trailer_bounds w
 theorem advance_trailers (d : Decoder HEAD LINES) (seg : Slice U8) (out : Step)
     (hs : d.state = .Trailers) :
     http1.decoder.Decoder.advance d seg out = http1.decoder.Decoder.trailers d seg out := by
-  unfold http1.decoder.Decoder.advance
-  rw [hs]
+  rw [Http1DecoderBody.advance_eq, hs]
 
 /-! ## The scan of a call -/
 
@@ -216,7 +215,7 @@ theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Sam
         rw [ite_t hb1, lift_bind]; exact hbt
       refine ⟨bt, hbe, fun xs _ => ?_, fun _ => ⟨rfl, htk, hb1, hf1, ?_,
         Http1Rfc.sb_eq hbtv', hinv1⟩, fun h => absurd hm h⟩
-      · unfold http1.decoder.Decoder.octets
+      · rw [Http1DecoderBody.octets_eq]
         dsimp only
         rw [ite_t hb1, lift_bind]; exact hbt
       · simpa using hbuf1
@@ -225,7 +224,7 @@ theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Sam
         ⟨hout, sb rest, List.prefix_refl _, List.nil_prefix, rfl, hstop, fun _ => rfl,
           fun n hn => ⟨?_, List.take_prefix _ _, List.prefix_refl _,
             fun h => by simp [hb1] at h⟩⟩⟩
-      · unfold http1.decoder.Decoder.octets
+      · rw [Http1DecoderBody.octets_eq]
         simp only [hb1, Bool.false_eq_true, ↓reduceIte]
         exact hoct_rest xs hxs
       · subst hn
@@ -266,7 +265,7 @@ theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Sam
         rw [ite_t rfl, lift_bind]; exact hbt
       refine ⟨bt, hbe, fun xs _ => ?_, fun _ => ⟨rfl, htk, trivial, hf1, hbuf2,
         ?_, hinv1⟩, fun h => absurd hm h⟩
-      · unfold http1.decoder.Decoder.octets
+      · rw [Http1DecoderBody.octets_eq]
         exact hbe
       · rw [show sb bt = specBytes bt.val from rfl, hbtv, hbuf2]; simp [sb]
     · obtain ⟨hout, ⟨bt, hbt, -, -⟩, hend, hstop, hnend⟩ := hset hm
@@ -276,7 +275,7 @@ theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Sam
         rw [ite_t rfl, lift_bind]; exact hbt
       refine ⟨bt, hbe, fun xs _ => ?_, fun h => absurd h hm, fun _ => ⟨hout,
         _, List.take_prefix _ _, ?_, ?_, hstop, fun hne => ?_, fun n hn => ?_⟩⟩
-      · unfold http1.decoder.Decoder.octets
+      · rw [Http1DecoderBody.octets_eq]
         exact hbe
       · rw [List.take_append, List.take_of_length_le (by rw [Http1DecoderChunks.sb_length]; omega)]
         exact List.prefix_append _ _
@@ -485,7 +484,7 @@ theorem trailer_flaw_end {L : Usize} (server : Bool) (mt ml : Nat)
     · intro h i _ hi
       rw [hcntls] at hi
       simpa [okLine, hi] using h i hi
-  unfold http1.decoder.trailer_flaw
+  rw [Http1TrailerScanner.trailer_flaw_eq]
   rw [hloop]
   simp only [bind_ok]
   cases f with
@@ -626,7 +625,7 @@ theorem check_end {d : Decoder HEAD LINES} {T : List U8} (hT : TAt b d0 d T) {W 
     d.check.rows.val ≤ ls.length ∧ ∀ i (h : i < ls.length), i < d.check.rows.val →
       trailerLineOk (i ≠ 0) ls[i] = true := by
   rcases hT.2 with ⟨rfl, -, -, hckN⟩ | ⟨-, -, -, -, s0, ls0, t0, -, -, hready0, hsplit0, hck0⟩
-  · rw [hckN]; simp [http1.decoder.TrailerCheck.NEW]
+  · rw [hckN]; simp [Http1DecoderBody.trailer_check_NEW_eq]
   · have hTl := Http1DecoderChunks.sb_length T
     have hpre : specBytes T <+: W.take n := by
       obtain ⟨u, rfl⟩ := hTW

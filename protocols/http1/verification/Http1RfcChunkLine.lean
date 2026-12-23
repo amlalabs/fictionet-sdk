@@ -80,8 +80,7 @@ theorem outcome_viable {ch : Choices} {l : Bytes}
 
 theorem new_given {most : U64} {mode : Bool} {s : http1.chunk_line.ChunkLine}
     (hs : http1.chunk_line.ChunkLine.new most mode = ok s) : s.given = false := by
-  unfold http1.chunk_line.ChunkLine.new http1.numeral.Numeral.new at hs
-  simp only [bind_ok, ok.injEq] at hs
+  rw [Http1ChunkLine.new_eq, ok.injEq] at hs
   subst hs
   rfl
 

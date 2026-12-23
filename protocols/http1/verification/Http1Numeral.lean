@@ -1,5 +1,6 @@
 import FictionetProtoHttp1
 import Http1NumeralFacts
+import Http1DecoderBody.HeadSpecs
 
 /-! # Numerals: Content-Length and chunk-size digits
 
@@ -41,10 +42,14 @@ def Means (most : Nat) (seen : Bool) (v : Nat) : Amount → Prop
   | .Exceeds => seen = true ∧ most < v
   | .Value x => seen = true ∧ v ≤ most ∧ x.val = v
 
+theorem new_eq (most : U64) :
+    http1.numeral.Numeral.new most = ok ⟨most, 0#u64, false, false⟩ :=
+  Http1DecoderBody.numeral_new_eq most
+
 theorem new_spec (most : U64) :
     http1.numeral.Numeral.new most ⦃ st =>
       st.most = most ∧ st.seen = false ∧ Holds st 0 ⦄ := by
-  unfold http1.numeral.Numeral.new
+  rw [new_eq]
   rw [spec_ok]
   refine ⟨rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun h => ?_⟩
   simp at h
@@ -200,6 +205,14 @@ theorem push_spec (st : Numeral) (v : Nat) (d b : U64) (hb : 0 < b.val)
 
 #print axioms push_spec
 
+theorem push_over (n : Numeral) (d b : U64) (hs : n.seen = true)
+    (ho : n.over = true) : http1.numeral.Numeral.push n d b = ok n := by
+  unfold http1.numeral.Numeral.push
+  rw [ho]
+  simp only [↓reduceIte]
+  obtain ⟨most', value, seen, over⟩ := n
+  simp_all
+
 /-- The digits of `base` at the front of `l`. -/
 abbrev run (base : Nat) (l : List U8) : List U8 := l.takeWhile (isDigitOf base)
 
@@ -207,6 +220,23 @@ theorem digits_stop (st : Numeral) (sl : Slice U8) (base : U64) (taken : Usize) 
     http1.numeral.Numeral.digits_loop st sl base taken false = ok (taken, st) := by
   rw [http1.numeral.Numeral.digits_loop]
   rfl
+
+theorem digits_loop_step (st : Numeral) (sl : Slice U8) (base : U64) (taken : Usize) :
+    http1.numeral.Numeral.digits_loop st sl base taken true = (do
+      let o ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) sl taken
+      match o with
+      | none => http1.numeral.Numeral.digits_loop st sl base taken false
+      | some byte =>
+        let i ← http1.numeral.digit byte base
+        let value ← lift (UScalar.cast .U64 i)
+        if value < base then
+          let self1 ← http1.numeral.Numeral.push st value base
+          let taken1 ← taken + 1#usize
+          http1.numeral.Numeral.digits_loop self1 sl base taken1 true
+        else http1.numeral.Numeral.digits_loop st sl base taken false) := by
+  rw [http1.numeral.Numeral.digits_loop]
+  simp only [↓reduceIte]
+  congr 1
 
 /-- The loop reads exactly the digits of `base` from `taken` on, one push
 per digit, and stops at the first other octet or the end. -/
@@ -285,6 +315,10 @@ theorem digits_spec (st : Numeral) (v : Nat) (sl : Slice U8) (base : U64)
 
 #print axioms digits_spec
 
+theorem digits_eq (st : Numeral) (sl : Slice U8) (base : U64) :
+    http1.numeral.Numeral.digits st sl base =
+      http1.numeral.Numeral.digits_loop st sl base 0#usize true := rfl
+
 /-- `decimal` reads the DIGITs at the front of its input. -/
 theorem decimal_spec (st : Numeral) (v : Nat) (sl : Slice U8) (h : Holds st v) :
     http1.numeral.Numeral.decimal st sl ⦃ n st' =>
@@ -306,6 +340,9 @@ theorem hex_spec (st : Numeral) (v : Nat) (sl : Slice U8) (h : Holds st v) :
   exact digits_spec st v sl 16#u64 (Or.inr rfl) h
 
 #print axioms hex_spec
+
+theorem hex_eq (st : Numeral) (sl : Slice U8) :
+    http1.numeral.Numeral.hex st sl = http1.numeral.Numeral.digits st sl 16#u64 := rfl
 
 theorem amount_spec (st : Numeral) (v : Nat) (h : Holds st v) :
     http1.numeral.Numeral.amount st ⦃ a => Means st.most.val st.seen v a ⦄ := by

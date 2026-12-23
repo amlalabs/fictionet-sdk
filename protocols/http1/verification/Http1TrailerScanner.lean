@@ -206,11 +206,54 @@ def CheckOk (W : Bytes) (ls : List Bytes) (line pos : Nat) (c : http1.decoder.Tr
 /-- `TrailerCheck::NEW` checks nothing yet. -/
 theorem checkOk_new (W : Bytes) (ls : List Bytes) (line pos : Nat) (hl : line < Usize.max) :
     CheckOk W ls line pos http1.decoder.TrailerCheck.NEW := by
-  refine ⟨by simp [http1.decoder.TrailerCheck.NEW], fun i _ h => by
-    simp [http1.decoder.TrailerCheck.NEW] at h, Or.inr (by simp [http1.decoder.TrailerCheck.NEW]),
+  refine ⟨by simp [Http1DecoderBody.trailer_check_NEW_eq], fun i _ h => by
+    simp [Http1DecoderBody.trailer_check_NEW_eq] at h,
+    Or.inr (by simp [Http1DecoderBody.trailer_check_NEW_eq]),
     fun h => ?_⟩
-  simp [http1.decoder.TrailerCheck.NEW] at h
+  simp [Http1DecoderBody.trailer_check_NEW_eq] at h
   omega
+
+theorem trailer_flaw_eq (check : http1.decoder.TrailerCheck) (scanner : http1.lines.Scanner)
+    (rows : Slice http1.lines.Row) (bytes : Slice U8) :
+    http1.decoder.trailer_flaw check scanner rows bytes = (do
+      let (i, i1, i2, b, i3, i4, p, b1, b2, i5, i6, b3, i7, b4, i8, i9, i10, i11, r, i12, flaw) ←
+        http1.decoder.trailer_flaw_loop check scanner rows bytes false
+      if flaw then ok (true, { rows := i, line := i1, name_at := i2, named := b })
+      else
+        let tail ←
+          http1.lines.Scanner.tail
+            { «at» := i3, line := i4, phase := p, dirty := b1, bare := b2, first_cr := i5,
+              empties := i6, started := b3, «section» := i7, proper := b4, words_at := i8,
+              spaces := i9, first_sp := i10, second_sp := i11, start := r, count := i12 }
+        if tail.flawed then ok (true, { rows := i, line := i1, name_at := i2, named := b })
+        else if tail.end = tail.start then
+          ok (false, { rows := i, line := i1, name_at := i2, named := b })
+        else
+          let first ← http1.class.at bytes tail.start
+          let i13 ← lift (UScalar.cast .U16 32#u8)
+          let i14 ← lift (UScalar.cast .U16 9#u8)
+          if (first = i13) || (first = i14) then
+            ok (i12 = 0#usize, { rows := i, line := i1, name_at := i2, named := b })
+          else
+            let (i15, i16, b5) ←
+              if i1 != tail.start then ok (tail.start, tail.start, false) else ok (i1, i2, b)
+            if b5 then
+              ok (tail.pending && (¬ b5), { rows := i, line := i15, name_at := i16, named := b5 })
+            else
+              let s ← http1.class.part bytes i16 tail.end
+              let «name» ←
+                fictionet_codec.ascii.leading_short
+                  fictionet_codec.ascii.Token.Insts.Fictionet_codecAsciiClass s
+              let i17 ← lift (core.num.Usize.wrapping_add i16 «name»)
+              if i17 < tail.end then
+                let i18 ← http1.class.at bytes i17
+                let i19 ← lift (UScalar.cast .U16 58#u8)
+                if (i18 != i19) || (i17 = tail.start) then
+                  ok (true, { rows := i, line := i15, name_at := i17, named := b5 })
+                else
+                  ok (tail.pending && (¬ true), { rows := i, line := i15, name_at := i17, named := true })
+              else
+                ok (tail.pending && (¬ b5), { rows := i, line := i15, name_at := i17, named := b5 })) := rfl
 
 /-- `trailer_flaw`: whether the octets read so far rule out every trailer
 section (the reference's `trailerLinesOk` and `trailerTailOk` of the

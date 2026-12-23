@@ -128,7 +128,7 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
         S.Stop [] (sb rest) found d'.scanner d'.rows) := by
   obtain ⟨found, st, rows, hscan, hmore, hset⟩ :=
     S.scan [] d.scanner d.rows rest hinv (List.nil_prefix) (by rw [sb_length]; exact hmaxlen)
-  unfold http1.decoder.Decoder.scan
+  rw [Http1DecoderBody.scan_eq]
   simp only [hbuf, Bool.false_eq_true, ↓reduceIte, hscan, Std.bind_ok, uncurry_eq]
   by_cases hm : (ref B (sb rest)).out = .more
   · obtain ⟨rfl, hinv'⟩ := hmore hm
@@ -329,7 +329,7 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
   obtain ⟨found, s5, a1, hscan, hmore, hset⟩ := S.scan q d.scanner d.rows s4 hinv hpre
     (by rw [sb_length, hs4v']; simp; omega)
   rw [hsb4, hrefm] at hmore
-  unfold http1.decoder.Decoder.scan
+  rw [Http1DecoderBody.scan_eq]
   simp only [hbuf, ↓reduceIte, lift, Std.bind_ok, hcount, Array.to_slice_mut, hr1, hs2, hs4,
     hscan, uncurry_eq, taken_eq]
   by_cases hmo : (ref B P).out = .more

@@ -265,7 +265,7 @@ theorem folded_loop_spec (bytes : Slice U8) (rows : Slice http1.lines.Row) (coun
   induction n with
   | zero =>
     intro found i hn
-    rw [http1.decoder.folded_loop]
+    rw [Http1DecoderBody.folded_loop_eq]
     have hc : ¬ (i < count) := by
       intro h
       have : i.val < count.val := h
@@ -279,7 +279,7 @@ theorem folded_loop_spec (bytes : Slice U8) (rows : Slice http1.lines.Row) (coun
     have hmax : count.val ≤ Usize.max := by scalar_tac
     have hi1 : (core.num.Usize.wrapping_add i 1#usize).val = i.val + 1 :=
       Http1Bridge.wadd_val _ _ (by simp; omega)
-    rw [http1.decoder.folded_loop]
+    rw [Http1DecoderBody.folded_loop_eq]
     simp only [hc, ↓reduceIte, Http1Bridge.Head.row_eq, lift, bind_ok]
     obtain ⟨first, hf, hfv⟩ := Http1Bridge.at_spec bytes
       (UScalar.cast .Usize (rows.val[i.val]?.getD http1.lines.Row.EMPTY).start)

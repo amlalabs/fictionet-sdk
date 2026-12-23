@@ -110,10 +110,10 @@ theorem content_ok_inv (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enc
     simp at h
   refine ⟨hz, ?_⟩
   cases hs : e.state with
-  | Idle => unfold http1.encoder.Encoder.content at h; simp [hs] at h
-  | Head => unfold http1.encoder.Encoder.content at h; simp [hs] at h
-  | Chunk => unfold http1.encoder.Encoder.content at h; simp [hs] at h
-  | Trailers => unfold http1.encoder.Encoder.content at h; simp [hs] at h
+  | Idle => rw [Http1Bridge.Encoder.content_eq_bad_state inst e len out (Or.inl hs)] at h; simp at h
+  | Head => rw [Http1Bridge.Encoder.content_eq_bad_state inst e len out (Or.inr (Or.inl hs))] at h; simp at h
+  | Chunk => rw [Http1Bridge.Encoder.content_eq_bad_state inst e len out (Or.inr (Or.inr (Or.inl hs)))] at h; simp at h
+  | Trailers => rw [Http1Bridge.Encoder.content_eq_bad_state inst e len out (Or.inr (Or.inr (Or.inr hs)))] at h; simp at h
   | Length n =>
     by_cases hgt : n.val < len.val
     · rw [Http1Bridge.Encoder.content_eq_over inst e len out ha n hs hgt] at h
@@ -153,10 +153,7 @@ theorem content_end_ok_inv (inst : http1.send.Knowledge K) {e e' : http1.encoder
           ok (some w, o) ∧ e' = { e with state := .Chunked }) := by
   cases hs : e.state with
   | Idle =>
-    have hr : http1.encoder.Encoder.content_end inst e out = ok (.Ok 0#usize, e, out) := by
-      unfold http1.encoder.Encoder.content_end
-      simp [hs]
-    rw [hr] at h
+    rw [Http1Bridge.Encoder.content_end_eq_idle inst e out hs] at h
     simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact Or.inl ⟨Or.inl rfl, rfl, rfl, rfl⟩
@@ -171,14 +168,14 @@ theorem content_end_ok_inv (inst : http1.send.Knowledge K) {e e' : http1.encoder
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact Or.inl ⟨Or.inr (Or.inr rfl), rfl, rfl, rfl⟩
   | Head =>
-    unfold http1.encoder.Encoder.content_end at h
-    simp [hs] at h
+    rw [Http1Bridge.Encoder.content_end_eq_bad_state inst e out (Or.inl hs)] at h
+    simp at h
   | Chunked =>
-    unfold http1.encoder.Encoder.content_end at h
-    simp [hs] at h
+    rw [Http1Bridge.Encoder.content_end_eq_bad_state inst e out (Or.inr (Or.inl hs))] at h
+    simp at h
   | Trailers =>
-    unfold http1.encoder.Encoder.content_end at h
-    simp [hs] at h
+    rw [Http1Bridge.Encoder.content_end_eq_bad_state inst e out (Or.inr (Or.inr hs))] at h
+    simp at h
   | Chunk =>
     obtain ⟨⟨ro, rs⟩, hrun⟩ : ∃ r, http1.encoder.write out 0#usize
         (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])) = ok r :=
@@ -226,20 +223,15 @@ theorem last_chunk_ok_inv (inst : http1.send.Knowledge K) {e e' : http1.encoder.
       obtain ⟨-, rfl, rfl⟩ := h
       exact ⟨rfl, w, hrun, rfl⟩
   all_goals
-    unfold http1.encoder.Encoder.last_chunk at h
-    simp [hs] at h
+    rw [Http1Bridge.Encoder.last_chunk_eq_bad_state inst e out (by simp [hs])] at h
+    simp at h
 
 /-- `field` writes only in a head or a trailer section. -/
 theorem field_ok_state (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encoder K LINES}
     {out nm vl o : Slice U8}
     (h : http1.encoder.Encoder.field inst e out nm vl = ok (.Ok (), e', o)) :
-    e.state = .Head ∨ e.state = .Trailers := by
-  cases hs : e.state
-  case Head => exact Or.inl rfl
-  case Trailers => exact Or.inr rfl
-  all_goals
-    unfold http1.encoder.Encoder.field at h
-    simp [hs, http1.encoder.Encoder.refuse] at h
+    e.state = .Head ∨ e.state = .Trailers :=
+  Http1Bridge.Encoder.field_ok_state inst h
 
 /-- `finish` ended the body: a body of a known length with all its content, a
 chunked body with `0` CRLF CRLF written at the start of the room, or a
@@ -290,31 +282,11 @@ theorem finish_ok_inv (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
     rw [Http1Bridge.Encoder.finish_eq_until_close inst e out hok hs] at h
     simp at h
   case Trailers =>
-    have hnot : ¬ (e.need_content && decide ¬e.saw_content = true) = true := by
-      rcases hok with h1 | h1 <;> simp [h1]
-    unfold http1.encoder.Encoder.finish at h
-    split at h
-    · exact absurd ‹_› hnot
-    simp [hs, lift, Std.Array.to_slice_mut] at h
-    obtain ⟨⟨sec, s2⟩, -, h⟩ := bind_ok_iff.mp h
-    simp at h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨b1, -, h⟩ := bind_ok_iff.mp h
-    split at h
-    · obtain ⟨⟨ro, rs⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases ro with
-      | none => simp at h
-      | some w' =>
-        simp at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact ⟨rfl, rfl, Or.inr (Or.inr ⟨rfl, hrun⟩)⟩
-    · simp at h
+    obtain ⟨hlim, hst', hrun⟩ := Http1Bridge.Encoder.finish_trailers_ok inst hs hok h
+    exact ⟨hlim, hst', Or.inr (Or.inr ⟨rfl, hrun⟩)⟩
   all_goals
-    unfold http1.encoder.Encoder.finish at h
-    split at h <;> simp [hs] at h
+    rw [Http1Bridge.Encoder.finish_eq_bad_state inst e out (by simp [hs])] at h
+    simp at h
 
 /-! ## Lists -/
 

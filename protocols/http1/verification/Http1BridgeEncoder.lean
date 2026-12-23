@@ -431,6 +431,20 @@ theorem same_kind_spec (a b : http1.head.BodyKind) :
     ∃ r, http1.encoder.same_kind a b = ok r ∧ (r = true ↔ a = b) := by
   cases a <;> cases b <;> simp [http1.encoder.same_kind]
 
+theorem same_kind_true (a b : http1.head.BodyKind) (h : http1.encoder.same_kind a b = ok true) :
+    a = b := by
+  obtain ⟨r, hr, hiff⟩ := same_kind_spec a b
+  rw [hr, ok.injEq] at h
+  exact hiff.mp h
+
+theorem same_kind_refl (a : http1.head.BodyKind) : http1.encoder.same_kind a a = ok true := by
+  obtain ⟨r, hr, hiff⟩ := same_kind_spec a a
+  rw [hr, hiff.mpr rfl]
+
+theorem refuse_eq {K : Type} {LINES : Usize} (inst : http1.send.Knowledge K)
+    (self : http1.encoder.Encoder K LINES) (why : http1.encoder.Refused) :
+    http1.encoder.Encoder.refuse inst self why = ok (why, self) := rfl
+
 #print axioms write_spec
 #print axioms version_octets_spec
 #print axioms sendable_spec

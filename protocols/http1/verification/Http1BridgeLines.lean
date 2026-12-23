@@ -84,6 +84,46 @@ def WF (w : Bytes) (L : Nat) (s : MS) : Prop :=
 leaves a CR's phase, and the last judges. -/
 def fuel (w : Bytes) : Nat := 2 * w.length + 4
 
+theorem row_EMPTY_eq :
+    http1.lines.Row.EMPTY =
+      ⟨0#u32, 0#u32, 0#u32, 0#u32, 0#u32, 0#u32, false, false, 0#u8⟩ := by
+  unfold http1.lines.Row.EMPTY; rfl
+
+theorem scanner_new_eq (startLine : Bool) :
+    http1.lines.Scanner.new startLine = ok
+      { «at» := 0#usize, line := 0#usize, phase := .Plain, dirty := false, bare := false,
+        first_cr := 0#usize, empties := 0#usize, started := ¬ startLine, «section» := 0#usize,
+        proper := false, words_at := 0#usize, spaces := 0#usize, first_sp := 0#usize,
+        second_sp := 0#usize, start := http1.lines.Row.EMPTY, count := 0#usize } := rfl
+
+theorem started_eq (st : http1.lines.Scanner) :
+    http1.lines.Scanner.impl.started st = ok st.started := rfl
+
+theorem row_spec (rows : Slice http1.lines.Row) (i : Usize) :
+    http1.lines.row rows i = ok (rows.val[i.val]?.getD http1.lines.Row.EMPTY) := by
+  unfold http1.lines.row
+  simp only [core.slice.Slice.get,
+    core.slice.index.Usize.get, Slice.getElem?_Usize_eq, bind_ok]
+  cases rows.val[i.val]? <;> rfl
+
+theorem set_row_spec (rows : Slice http1.lines.Row) (i : Usize) (r : http1.lines.Row) :
+    ∃ out, http1.lines.set_row rows i r = ok out ∧ out.val = rows.val.set i.val r := by
+  unfold http1.lines.set_row
+  simp only [core.slice.Slice.get_mut, core.slice.index.Usize.get_mut, bind_ok]
+  by_cases h : i.val < rows.val.length
+  · have hs : rows[i]? = some (rows.val[i.val]'h) := by
+      simp [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem h]
+    simp only [hs]
+    refine ⟨_, rfl, ?_⟩
+    simp only [Slice.set_opt, Slice.from_val]
+    exact Http1Bridge.set_opt_some _ _ _
+  · have hs : rows[i]? = none := by
+      simp [Slice.getElem?_Usize_eq, List.getElem?_eq_none (Nat.le_of_not_lt h)]
+    simp only [hs]
+    refine ⟨_, rfl, ?_⟩
+    simp only [Slice.set_opt, Slice.from_val]
+    rw [Http1Bridge.set_opt_none, List.set_eq_of_length_le (Nat.le_of_not_lt h)]
+
 theorem new_rel {L : Usize} (rows : Array http1.lines.Row L) (startLine : Bool) :
     ∃ st, http1.lines.Scanner.new startLine = ok st ∧ Rel st rows (MS.new startLine) := by
   simp [http1.lines.Scanner.new, http1.lines.Row.EMPTY, Rel, RowIs, MS.new,

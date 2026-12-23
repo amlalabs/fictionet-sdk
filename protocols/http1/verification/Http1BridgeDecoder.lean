@@ -27,7 +27,7 @@ theorem advance_length {HEAD LINES : Usize} (self : Decoder HEAD LINES) (segment
           event := some (.Content { start := out.consumed, «end» := out'.consumed }) }) := by
   obtain ⟨left', out', hcall, h1, h2, h3⟩ := content_spec self segment out left hc
   refine ⟨left', out', ?_, h1, h2, h3⟩
-  unfold http1.decoder.Decoder.advance
+  rw [Http1DecoderBody.advance_eq]
   rw [hs]
   dsimp only
   rw [hcall]
@@ -57,7 +57,7 @@ theorem advance_chunk_data {HEAD LINES : Usize} (self : Decoder HEAD LINES)
           event := some (.Content { start := out.consumed, «end» := out'.consumed }) }) := by
   obtain ⟨left', out', hcall, h1, h2, h3⟩ := content_spec self segment out left hc
   refine ⟨left', out', ?_, h1, h2, h3⟩
-  unfold http1.decoder.Decoder.advance
+  rw [Http1DecoderBody.advance_eq]
   rw [hs]
   dsimp only
   rw [hcall]
@@ -94,7 +94,7 @@ theorem advance_until_close {HEAD LINES : Usize} (self : Decoder HEAD LINES)
       segment.length - out.consumed.val := by
     unfold takes; rw [hU]; omega
   refine ⟨out', ?_, fun h => h2 (by rw [htk]; omega), fun h => ?_⟩
-  · unfold http1.decoder.Decoder.advance
+  · rw [Http1DecoderBody.advance_eq]
     rw [hs]
     dsimp only
     rw [hcall]
@@ -110,7 +110,7 @@ theorem advance_finish {HEAD LINES : Usize} (self : Decoder HEAD LINES) (segment
     http1.decoder.Decoder.advance self segment out =
       ok (false, { self with fields := 0#usize, state := .Stopped self.after },
         { out with event := some .EndBody, stop := some self.after }) := by
-  unfold http1.decoder.Decoder.advance
+  rw [Http1DecoderBody.advance_eq]
   rw [hs]
   simp [finish_spec]
 
@@ -120,7 +120,7 @@ theorem advance_stopped {HEAD LINES : Usize} (self : Decoder HEAD LINES) (segmen
     (out : Step) (after : http1.head.After) (hs : self.state = .Stopped after) :
     http1.decoder.Decoder.advance self segment out =
       ok (false, self, { out with stop := some after }) := by
-  unfold http1.decoder.Decoder.advance
+  rw [Http1DecoderBody.advance_eq]
   rw [hs]
 
 /-- In the CRLF after chunk data: `chunk_end`. -/
@@ -128,7 +128,7 @@ theorem advance_chunk_end {HEAD LINES : Usize} (self : Decoder HEAD LINES) (segm
     (out : Step) (after_cr : Bool) (hs : self.state = .ChunkEnd after_cr) :
     http1.decoder.Decoder.advance self segment out =
       http1.decoder.Decoder.chunk_end self segment out after_cr := by
-  unfold http1.decoder.Decoder.advance
+  rw [Http1DecoderBody.advance_eq]
   rw [hs]
 
 /-! ## The chunk-size line
@@ -301,7 +301,49 @@ theorem chunk_size_eq {HEAD LINES : Usize} (self : Decoder HEAD LINES) (segment 
         let b1 ←
           http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.full cl
         let (cl1, taken1) ← sizeMid rest cl taken b1
-        sizeTail self out cl1 taken1) := rfl
+        sizeTail self out cl1 taken1) := by
+  rw [Http1DecoderBody.chunk_size_eq]
+  have bc : ∀ {α β : Type} (x : Result α) {f g : α → Result β},
+      (∀ a, f a = g a) → Std.bind x f = Std.bind x g := fun x _ _ h => by
+    congr 1; funext a; exact h a
+  apply bc; intro rest
+  apply bc; intro b
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    apply bc; rintro ⟨taken, cl⟩
+    simp only [uncurry_apply_pair]
+    apply bc; intro b1
+    unfold sizeMid
+    apply bc; rintro ⟨cl1, taken1⟩
+    simp only [uncurry_apply_pair]
+    unfold sizeTail
+    apply bc; intro i
+    apply bc; intro b2
+    cases b2
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+    · simp only [↓reduceIte]
+      apply bc; rintro ⟨o, cl2⟩
+      simp only [uncurry_apply_pair]
+      cases o with
+      | none => rfl
+      | some r =>
+        cases r with
+        | Err _ => rfl
+        | Ok f =>
+          cases f with
+          | More _ => rfl
+          | Last cs =>
+            cases cs with
+            | TooLarge => rfl
+            | Exact size =>
+              unfold sizeExact
+              by_cases h0 : size = 0#u64
+              · subst h0; rfl
+              · simp only [h0, ↓reduceIte]
+                split
+                · exact absurd rfl h0
+                · rfl
+  · simp only [↓reduceIte]
 
 /-- `sizeMid`: a reader that is not full takes the next octet, when there is
 one. What it takes is fed to the reader. -/
@@ -416,7 +458,8 @@ theorem sizeTail_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES) (out : St
         exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits] at this ⊢; omega)
       rw [hs]
       generalize hsz : (⟨BitVec.ofNat 64 v⟩ : U64) = size at hval ⊢
-      obtain ⟨S, hS⟩ : ∃ S, http1.lines.Scanner.new false = ok S := ⟨_, rfl⟩
+      obtain ⟨S, hS⟩ : ∃ S, http1.lines.Scanner.new false = ok S :=
+        ⟨_, Http1BridgeLines.scanner_new_eq false⟩
       by_cases h0 : v = 0
       · have hz : size = 0#u64 := UScalar.eq_of_val_eq (by rw [hval, h0]; rfl)
         subst hz
@@ -535,7 +578,7 @@ theorem advance_chunk_size {HEAD LINES : Usize} (self : Decoder HEAD LINES) (seg
     (out : Step) (hs : self.state = .ChunkSize) :
     http1.decoder.Decoder.advance self segment out =
       http1.decoder.Decoder.chunk_size self segment out := by
-  unfold http1.decoder.Decoder.advance
+  rw [Http1DecoderBody.advance_eq]
   rw [hs]
 
 #print axioms max_start_spec

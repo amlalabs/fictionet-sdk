@@ -783,4 +783,52 @@ theorem line_ruled_out_spec (bytes : Slice U8) (start e : Usize) (ended prev : B
 
 #print axioms line_ruled_out_spec
 
+theorem line_ruled_out_eq (bytes : Slice U8) (start «end» : Usize) (ended prev : Bool) :
+    http1.decoder.line_ruled_out bytes start «end» ended prev = (do
+      if «end» <= start then ok core.num.Usize.MAX
+      else
+        let line ← http1.class.part bytes 0#usize «end»
+        let first ← http1.class.at line start
+        let i ← lift (UScalar.cast .U16 32#u8)
+        let i1 ← lift (UScalar.cast .U16 9#u8)
+        if (first = i) || (first = i1) then
+          if prev then
+            let i2 ← http1.class.scan
+              http1.class.FieldByte.Insts.Fictionet_codecAsciiClass line start
+            let bad ← lift (core.num.Usize.wrapping_add start i2)
+            if bad >= «end» then ok core.num.Usize.MAX
+            else
+              let i3 ← http1.class.at line bad
+              let i4 ← lift (UScalar.cast .U16 13#u8)
+              if i3 = i4 then ok (core.num.Usize.wrapping_add bad 2#usize)
+              else ok (core.num.Usize.wrapping_add bad 1#usize)
+          else ok (core.num.Usize.wrapping_add start 1#usize)
+        else
+          let s ← http1.class.tail line start
+          let i2 ← fictionet_codec.ascii.leading_short
+            fictionet_codec.ascii.Token.Insts.Fictionet_codecAsciiClass s
+          let colon ← lift (core.num.Usize.wrapping_add start i2)
+          if colon = «end» then
+            if ended then ok (core.num.Usize.wrapping_add «end» 1#usize)
+            else ok core.num.Usize.MAX
+          else
+            let i3 ← http1.class.at line colon
+            let i4 ← lift (UScalar.cast .U16 58#u8)
+            if (i3 != i4) || (colon = start) then
+              let i5 ← lift (UScalar.cast .U16 13#u8)
+              if (colon = start) && (first = i5) then
+                ok (core.num.Usize.wrapping_add start 2#usize)
+              else ok (core.num.Usize.wrapping_add colon 1#usize)
+            else
+              let value ← lift (core.num.Usize.wrapping_add colon 1#usize)
+              let i5 ← http1.class.scan
+                http1.class.FieldByte.Insts.Fictionet_codecAsciiClass line value
+              let bad ← lift (core.num.Usize.wrapping_add value i5)
+              if bad >= «end» then ok core.num.Usize.MAX
+              else
+                let i6 ← http1.class.at line bad
+                let i7 ← lift (UScalar.cast .U16 13#u8)
+                if i6 = i7 then ok (core.num.Usize.wrapping_add bad 2#usize)
+                else ok (core.num.Usize.wrapping_add bad 1#usize)) := rfl
+
 end Http1Bridge.TrailerRuled

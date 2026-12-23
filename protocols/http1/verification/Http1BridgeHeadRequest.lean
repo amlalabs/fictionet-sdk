@@ -32,6 +32,19 @@ def VerdictAgrees {α : Type} : http1.head.Verdict → Except RequestError α �
 
 /-! ## The request-line, moved into the head -/
 
+theorem request_words_eq (read : http1.head.RequestHead) (line : http1.start.RequestLine)
+    (base : Usize) :
+    http1.head.request_words read line base =
+      ok (if line.words then
+        { read with
+            method := ⟨base, core.num.Usize.wrapping_add base line.method_end⟩,
+            target := ⟨core.num.Usize.wrapping_add base line.target_start,
+              core.num.Usize.wrapping_add base line.target_end⟩,
+            form := line.target.form, version := line.version }
+      else { read with form := line.target.form, version := line.version }) := by
+  unfold http1.head.request_words
+  cases line.words <;> simp [Http1DecoderBody.head_span_eq, lift]
+
 /-- `request_words`: the form and version of the request-line go into the
 head (and the method and target spans when it read as three words). -/
 theorem request_words_spec (read : http1.head.RequestHead) (line : http1.start.RequestLine)
@@ -39,8 +52,20 @@ theorem request_words_spec (read : http1.head.RequestHead) (line : http1.start.R
     ∃ read', http1.head.request_words read line base = ok read' ∧
       read'.version = line.version ∧ read'.form = line.target.form ∧
       read'.kind = read.kind ∧ read'.codings = read.codings := by
-  unfold http1.head.request_words http1.head.span
-  cases line.words <;> simp [lift]
+  rw [request_words_eq]
+  cases line.words <;> simp
+
+theorem host_field_eq (rows : Slice http1.lines.Row) (first : Usize) :
+    http1.head.host_field rows first =
+      ok (if first = 0#usize then none
+        else
+          let r := rows.val[(core.num.Usize.wrapping_sub first 1#usize).val]?.getD
+            http1.lines.Row.EMPTY
+          some ⟨UScalar.cast .Usize r.value_start, UScalar.cast .Usize r.value_end⟩) := by
+  unfold http1.head.host_field
+  split
+  · rfl
+  · simp [lift, row_eq, Http1DecoderBody.head_span_eq]
 
 /-! ## The Host rules (RFC 9112 3.2) -/
 
@@ -102,15 +127,64 @@ theorem request_facts_keeps (bytes : Slice U8) (rows : Slice http1.lines.Row)
   obtain ⟨e, he⟩ := hexp _ (first_of_spec «section» http1.field.EXPECT)
   rw [ho]
   simp only [bind_ok]
-  obtain ⟨p, hp⟩ : ∃ p, http1.head.persists o line.version = ok p := by
-    unfold http1.head.persists
-    simp only [at_least_11_eq, is_10_eq, bind_ok]
-    cases o.close <;> cases (specVersion line.version).atLeast11 <;> simp
+  obtain ⟨p, hp⟩ := persists_total o line.version
   rw [hp, hb, he]
   simp only [bind_ok]
   cases line.target.form <;>
-    simp [http1.head.host_field, http1.head.span, row_eq, lift] <;>
-    (try split) <;> simp
+    simp [host_field_eq, Http1DecoderBody.head_span_eq, lift]
+
+theorem request_facts_fields (bytes : Slice U8) (rows : Slice http1.lines.Row)
+    (sec : http1.head.Section) (line : http1.start.RequestLine) (base : Usize)
+    (read read' : http1.head.RequestHead)
+    (h : http1.head.request_facts bytes rows sec line base read = ok read') :
+    read'.method = read.method ∧ read'.target = read.target ∧ read'.form = read.form ∧
+      read'.version = read.version ∧ read'.kind = read.kind ∧ read'.codings = read.codings ∧
+      (∀ fi cn, http1.head.first_of sec http1.field.CONNECTION = ok fi →
+        http1.field.connection bytes rows fi false = ok cn →
+          read'.connection_close = cn.close ∧ read'.connection_upgrade = cn.upgrade) ∧
+      (∀ fi b, http1.head.first_of sec http1.field.UPGRADE = ok fi →
+        http1.field.upgrade bytes rows fi = ok b → read'.upgrade = b) ∧
+      (∀ fi ex, http1.head.first_of sec http1.field.EXPECT = ok fi →
+        http1.field.expect bytes rows fi false = ok ex → read'.expect_continue = ex.continue_100) ∧
+      (line.target.form = .Absolute → read'.host_info = some
+        ⟨core.num.Usize.wrapping_add base line.target.host_start,
+          core.num.Usize.wrapping_add base line.target.info_end⟩) ∧
+      (line.target.form ≠ .Absolute → ∀ fi o, http1.head.first_of sec http1.field.HOST = ok fi →
+        http1.head.host_field rows fi = ok o → read'.host_info = o) := by
+  unfold http1.head.request_facts at h
+  repeat' (first
+    | (rw [Http1DecoderBody.bind_eq_ok] at h; obtain ⟨_, _, h⟩ := h)
+    | (split at h))
+  all_goals
+    simp only [Result.ok.injEq] at h
+    subst h
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals first
+      | (intro fi x hfi hx; simp_all)
+      | (intro hf; simp_all [Http1DecoderBody.head_span_eq, lift])
+
+theorem request_facts_close (bytes : Slice U8) (rows : Slice http1.lines.Row)
+    (sec : http1.head.Section) (line : http1.start.RequestLine) (base : Usize)
+    (read : http1.head.RequestHead)
+    (lte lcl fc fu fe : Usize) (cn : http1.field.Connection) (pb bu : Bool)
+    (ex : http1.field.Expect)
+    (hlte : http1.head.lines_of sec http1.field.TRANSFER_ENCODING = ok lte)
+    (hlcl : http1.head.lines_of sec http1.field.CONTENT_LENGTH = ok lcl)
+    (hfc : http1.head.first_of sec http1.field.CONNECTION = ok fc)
+    (hcn : http1.field.connection bytes rows fc false = ok cn)
+    (hp : http1.head.persists cn line.version = ok pb)
+    (hfu : http1.head.first_of sec http1.field.UPGRADE = ok fu)
+    (hbu : http1.field.upgrade bytes rows fu = ok bu)
+    (hfe : http1.head.first_of sec http1.field.EXPECT = ok fe)
+    (hex : http1.field.expect bytes rows fe false = ok ex) :
+    ∃ read', http1.head.request_facts bytes rows sec line base read = ok read' ∧
+      read'.close = ((((lcl != 0#usize) && (lte != 0#usize)) ||
+        ((specVersion line.version == http10) && (lte != 0#usize))) ||
+        decide ¬ (pb = true)) := by
+  unfold http1.head.request_facts
+  simp only [hlte, hlcl, is_10_eq, hfc, hcn, hp, hfu, hbu, hfe, hex, bind_ok]
+  cases line.target.form <;>
+    simp [first_of_spec, host_field_eq, Http1DecoderBody.head_span_eq, lift]
 
 /-- An outcome that is an error when there is one, else `x`. -/
 def liftErr {α ε : Type} (x : α) : Option ε → Except ε α
@@ -232,7 +306,7 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
   unfold http1.head.request_head
   have hnb : (decide ¬ lines.start.bare_cr = true) = !lines.start.bare_cr := by
     cases lines.start.bare_cr <;> rfl
-  simp only [http1.lines.Scanner.impl.started, hstarted, lift, bind_ok, hfirst, hnb, hline,
+  simp only [Http1BridgeLines.started_eq, hstarted, lift, bind_ok, hfirst, hnb, hline,
     ↓reduceIte, hr1, Bool.true_and]
   cases tooLarge <;> subst hext <;>
     simp only [↓reduceIte, bind_ok, Bool.false_eq_true, hsec, Aeneas.Std.uncurry_apply_pair] <;>
@@ -352,5 +426,135 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
 #print axioms host_ok_spec
 #print axioms request_facts_keeps
 #print axioms request_head_whole
+
+private theorem uncurry_eq' {α β γ : Type} (f : α → β → γ) (p : α × β) :
+    uncurry f p = f p.1 p.2 := by cases p; rfl
+
+theorem request_head_head (bytes : Slice U8) (lines : http1.lines.Scanner)
+    (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
+    (read : http1.head.RequestHead) (rows' : Slice http1.lines.Row)
+    (read' : http1.head.RequestHead)
+    (h : http1.head.request_head bytes lines rows config extent read = ok (.Head, rows', read')) :
+    ∃ first line read1 sec framed kind,
+      http1.class.part bytes (UScalar.cast .Usize lines.start.start)
+        (UScalar.cast .Usize lines.start.end) = ok first ∧
+      http1.start.request_line first (decide ¬ lines.start.bare_cr = true) = ok line ∧
+      (if lines.started then http1.head.request_words http1.head.RequestHead.EMPTY line
+        (UScalar.cast .Usize lines.start.start) else ok http1.head.RequestHead.EMPTY) = ok read1 ∧
+      http1.head.field_section bytes rows lines.count = ok (sec, rows') ∧
+      http1.head.framing bytes rows' sec true false config.max_content = ok framed ∧
+      framed.kind = .Ok kind ∧
+      http1.head.request_facts bytes rows' sec line (UScalar.cast .Usize lines.start.start)
+        { read1 with kind := kind, codings := framed.codings } = ok read' := by
+  unfold http1.head.request_head at h
+  simp only [Http1BridgeLines.started_eq, lift, Std.bind_ok] at h
+  obtain ⟨first, hfirst, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+  obtain ⟨line, hline, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+  obtain ⟨read1, hread1, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+  refine ⟨first, line, read1, ?_⟩
+  cases extent
+  case Whole =>
+    simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨⟨sec, rows1⟩, hsec, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+    simp only [Aeneas.Std.uncurry_apply_pair] at h
+    obtain ⟨o, -, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+    cases o with
+    | some e => simp at h
+    | none =>
+      simp only at h
+      split at h
+      · obtain ⟨framed, hfr, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+        obtain ⟨host, -, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+        cases hk : framed.kind with
+        | Err e =>
+          simp only [hk, Std.bind_ok, Aeneas.Std.uncurry_apply_pair] at h
+          obtain ⟨read3, -, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+          obtain ⟨o1, -, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+          cases o1 with
+          | some e => simp at h
+          | none =>
+            simp only at h
+            obtain ⟨o2, ho2, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+            cases o2 with
+            | some e => simp at h
+            | none => exact absurd ho2 (other_error_err _ _ _ _ e rfl)
+        | Ok kind =>
+          simp only [hk, Std.bind_ok, Aeneas.Std.uncurry_apply_pair] at h
+          obtain ⟨read3, hrf, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+          have hh : rows1 = rows' ∧ read3 = read' := by
+            obtain ⟨o1, -, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+            cases o1 with
+            | some e => simp at h
+            | none =>
+              simp only at h
+              obtain ⟨o2, -, h⟩ := Http1DecoderBody.bind_eq_ok.mp h
+              cases o2 with
+              | some e => simp at h
+              | none =>
+                simp only [Result.ok.injEq, Prod.mk.injEq] at h
+                exact ⟨h.2.1, h.2.2⟩
+          obtain ⟨rfl, rfl⟩ := hh
+          exact ⟨sec, framed, kind, hfirst, hline, hread1, hsec, hfr, hk, hrf⟩
+      · split at h <;> simp at h
+  all_goals
+    simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+    repeat' (first
+      | (simp only [Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at h)
+      | (rw [Http1DecoderBody.bind_eq_ok] at h; obtain ⟨_, _, h⟩ := h)
+      | (split at h)
+      | (simp only [uncurry_eq'] at h))
+
+theorem request_head_whole_only (bytes : Slice U8) (lines : http1.lines.Scanner)
+    (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
+    (read : http1.head.RequestHead) (rows' : Slice http1.lines.Row)
+    (read' : http1.head.RequestHead)
+    (h : http1.head.request_head bytes lines rows config extent read = ok (.Head, rows', read')) :
+    extent = .Whole := by
+  cases extent
+  case Whole => rfl
+  all_goals
+    unfold http1.head.request_head at h
+    simp only [Http1BridgeLines.started_eq, lift, Std.bind_ok, Bool.false_eq_true,
+      ↓reduceIte] at h
+    repeat' (first
+      | (simp only [Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at h)
+      | (rw [Http1DecoderBody.bind_eq_ok] at h; obtain ⟨_, _, h⟩ := h)
+      | (split at h)
+      | (simp only [uncurry_eq'] at h))
+
+theorem request_head_nonwhole_total (bytes : Slice U8) (lines : http1.lines.Scanner)
+    (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
+    (read : http1.head.RequestHead)
+    (hext : extent = .Unsplittable ∨ extent = .UnsplittableOver ∨ extent = .Over)
+    (first : Slice U8)
+    (hfirst : http1.class.part bytes (UScalar.cast .Usize lines.start.start)
+      (UScalar.cast .Usize lines.start.end) = ok first)
+    (line : http1.start.RequestLine)
+    (hline : http1.start.request_line first (decide ¬ lines.start.bare_cr = true) = ok line)
+    (sec : http1.head.Section × Slice http1.lines.Row)
+    (hsec : http1.head.field_section bytes rows lines.count = ok sec) :
+    ∃ r, http1.head.request_head bytes lines rows config extent read = ok r := by
+  have hread : ∃ read1, (if lines.started then http1.head.request_words
+      http1.head.RequestHead.EMPTY line (UScalar.cast .Usize lines.start.start)
+      else ok http1.head.RequestHead.EMPTY) = ok read1 := by
+    split
+    · obtain ⟨r, hr, -⟩ := request_words_spec http1.head.RequestHead.EMPTY line
+        (UScalar.cast .Usize lines.start.start)
+      exact ⟨r, hr⟩
+    · exact ⟨_, rfl⟩
+  obtain ⟨read1, hr1⟩ := hread
+  unfold http1.head.request_head
+  simp only [Http1BridgeLines.started_eq, lift, Std.bind_ok, hfirst, hline, hr1]
+  rcases hext with rfl | rfl | rfl
+  · simp only [Std.bind_ok, ↓reduceIte]
+    exact ⟨_, rfl⟩
+  · simp only [Std.bind_ok, ↓reduceIte, Bool.false_eq_true]
+    exact ⟨_, rfl⟩
+  · simp only [Std.bind_ok, hsec, uncurry_eq', Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨o, ho⟩ := settled_total line sec.1 config.limits
+      (lines.started && (lines.start.end != lines.start.start)) false
+    rw [ho]
+    simp only [Std.bind_ok]
+    cases o <;> exact ⟨_, rfl⟩
 
 end Http1Bridge.Head

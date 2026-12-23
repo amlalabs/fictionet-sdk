@@ -80,6 +80,14 @@ theorem len_te : (str "te").length = 2 := by decide
 theorem sb_length (s : Slice U8) : (sb s).length = s.val.length := by
   simp [sb, specBytes]
 
+theorem HOST_val : http1.field.HOST.val = 1 := by unfold http1.field.HOST; rfl
+theorem CONTENT_LENGTH_val : http1.field.CONTENT_LENGTH.val = 2 := by unfold http1.field.CONTENT_LENGTH; rfl
+theorem TRANSFER_ENCODING_val : http1.field.TRANSFER_ENCODING.val = 3 := by unfold http1.field.TRANSFER_ENCODING; rfl
+theorem CONNECTION_val : http1.field.CONNECTION.val = 4 := by unfold http1.field.CONNECTION; rfl
+theorem EXPECT_val : http1.field.EXPECT.val = 5 := by unfold http1.field.EXPECT; rfl
+theorem UPGRADE_val : http1.field.UPGRADE.val = 6 := by unfold http1.field.UPGRADE; rfl
+theorem TE_val : http1.field.TE.val = 7 := by unfold http1.field.TE; rfl
+
 /-- `field::known_name`: the index of a known field name (`knownRef`). -/
 theorem known_name_spec (nm : Slice U8) :
     http1.field.known_name nm = ok (knownRef (sb nm)) := by

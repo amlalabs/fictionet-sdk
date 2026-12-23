@@ -21,22 +21,12 @@ set_option autoImplicit false
 namespace Http1Rfc
 
 theorem row_ok (rows : Slice http1.lines.Row) (i : Usize) :
-    ∃ r, http1.lines.row rows i = ok r := by
-  unfold http1.lines.row
-  have hg : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice http1.lines.Row) rows i =
-      ok rows.val[i.val]? := by
-    simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq]
-  rw [hg, bind_ok]
-  cases rows.val[i.val]? <;> exact ⟨_, rfl⟩
+    ∃ r, http1.lines.row rows i = ok r :=
+  ⟨_, Http1BridgeLines.row_spec rows i⟩
 
 theorem host_field_ok (rows : Slice http1.lines.Row) (i : Usize) :
-    ∃ o, http1.head.host_field rows i = ok o := by
-  unfold http1.head.host_field
-  split
-  · exact ⟨_, rfl⟩
-  · obtain ⟨r, hr⟩ := row_ok rows (core.num.Usize.wrapping_sub i 1#usize)
-    simp only [lift, bind_ok, hr, http1.head.span]
-    exact ⟨_, rfl⟩
+    ∃ o, http1.head.host_field rows i = ok o :=
+  ⟨_, Http1Bridge.Head.host_field_eq rows i⟩
 
 theorem ne_zero_iff_pos (x : Usize) (n : Nat) (h : x.val = n) : (x != 0#usize) = decide (n > 0) := by
   have : (x = 0#usize) ↔ n = 0 := by
@@ -124,27 +114,10 @@ theorem close_required_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (cou
     · simp
     · simp
       exact Iff.rfl
-  unfold http1.head.request_facts
-  simp only [hlte, hlcl, Http1Bridge.Head.is_10_eq, hfc, hcn, hp, hfu, hbu, hfe, hex, bind_ok]
-  cases hform : line.target.form with
-  | Origin =>
-    obtain ⟨fh, hfh⟩ := first_cast out http1.field.HOST
-    obtain ⟨o, ho⟩ := host_field_ok rows' fh
-    simp only [hfh, ho, bind_ok]
-    exact ⟨_, rfl, key⟩
-  | Absolute =>
-    simp only [lift, http1.head.span, bind_ok]
-    exact ⟨_, rfl, key⟩
-  | Authority =>
-    obtain ⟨fh, hfh⟩ := first_cast out http1.field.HOST
-    obtain ⟨o, ho⟩ := host_field_ok rows' fh
-    simp only [hfh, ho, bind_ok]
-    exact ⟨_, rfl, key⟩
-  | Asterisk =>
-    obtain ⟨fh, hfh⟩ := first_cast out http1.field.HOST
-    obtain ⟨o, ho⟩ := host_field_ok rows' fh
-    simp only [hfh, ho, bind_ok]
-    exact ⟨_, rfl, key⟩
+  obtain ⟨read', hr', hc'⟩ := Http1Bridge.Head.request_facts_close sec rows' out line base read
+    lte lcl fc fu fe cn (persistsB ch (specVersion line.version) fs) bu ex
+    hlte hlcl hfc hcn hp hfu hbu hfe hex
+  exact ⟨read', hr', by rw [hc']; exact key⟩
 
 #print axioms close_required_recv
 

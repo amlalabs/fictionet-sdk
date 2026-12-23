@@ -1,6 +1,10 @@
 import FictionetProtoHttp1
 import Http1BridgeClass
 import Http1ChunkLine
+import Http1BridgeLines
+import Http1DecoderBody.DecoderSpecs
+import Http1DecoderBody.DecoderHeadSpecs
+import Http1DecoderBody.DecoderScanSpecs
 
 /-! # Bridge: `decoder.rs`, the decoder's own moves
 
@@ -318,17 +322,20 @@ theorem stop_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES) (out : Step)
     (event : http1.decoder.Event) (after : http1.head.After) :
     http1.decoder.Decoder.stop self out event after =
       ok ({ self with state := .Stopped after },
-        { out with event := some event, stop := some after }) := rfl
+        { out with event := some event, stop := some after }) :=
+  Http1DecoderBody.stop_eq self out event after
 
 theorem give_up_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES) (out : Step) :
     http1.decoder.Decoder.give_up self out =
-      ok ({ self with state := .Stopped .Close }, { out with stop := some .Close }) := rfl
+      ok ({ self with state := .Stopped .Close }, { out with stop := some .Close }) :=
+  Http1DecoderBody.give_up_eq self out
 
 /-- `finish`: the end of a body with no trailer section. -/
 theorem finish_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES) (out : Step) :
     http1.decoder.Decoder.finish self out =
       ok ({ self with fields := 0#usize, state := .Stopped self.after },
-        { out with event := some .EndBody, stop := some self.after }) := rfl
+        { out with event := some .EndBody, stop := some self.after }) := by
+  rw [Http1DecoderBody.finish_eq, Http1DecoderBody.stop_eq]
 
 /-- `chunk_line`: a fresh chunk-size line reader, against the content still
 taken. -/
@@ -336,8 +343,7 @@ theorem chunk_line_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES) :
     ∃ cl, http1.chunk_line.ChunkLine.new self.budget false = ok cl ∧
       http1.decoder.Decoder.chunk_line self =
         ok { self with state := .ChunkSize, line := cl } := by
-  unfold http1.decoder.Decoder.chunk_line http1.chunk_line.ChunkLine.new
-    http1.numeral.Numeral.new
+  rw [Http1DecoderBody.chunk_line_eq, Http1DecoderBody.chunk_line_new_eq]
   simp only [bind_ok]
   exact ⟨_, rfl, rfl⟩
 
@@ -362,17 +368,19 @@ theorem begin_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES) :
       http1.decoder.Decoder.begin self = ok { self with
         state := .Head, scanner := s, buffered := false, filled := 0#usize,
         origin := 0#usize, fields := 0#usize } := by
-  unfold http1.decoder.Decoder.begin http1.lines.Scanner.new
+  rw [Http1DecoderBody.begin_eq, Http1BridgeLines.scanner_new_eq]
   simp only [bind_ok]
   exact ⟨_, rfl, rfl⟩
 
 theorem request_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES) :
-    http1.decoder.Decoder.impl.request self = http1.decoder.Decoder.begin self := rfl
+    http1.decoder.Decoder.impl.request self = http1.decoder.Decoder.begin self :=
+  Http1DecoderBody.request_eq self
 
 theorem response_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES)
     (asked : http1.head.Asked) :
     http1.decoder.Decoder.impl.response self asked =
-      http1.decoder.Decoder.begin { self with asked } := rfl
+      http1.decoder.Decoder.begin { self with asked } :=
+  Http1DecoderBody.response_eq self asked
 
 /-- `enter`: after a head of `kind`, the state its body starts in; a body that
 frames no octets stops the message (`requestBody` and `responseBody` with
@@ -390,7 +398,7 @@ theorem enter_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES)
         | .Chunked => r.2 = out ∧ ∃ cl, http1.chunk_line.ChunkLine.new self.budget false = ok cl ∧
             r.1 = { self with state := .ChunkSize, line := cl }
         | .UntilClose => r = ({ self with state := .UntilClose }, out)) := by
-  unfold http1.decoder.Decoder.enter
+  rw [Http1DecoderBody.enter_eq]
   cases kind with
   | None => exact ⟨_, rfl, rfl⟩
   | Tunnel => exact ⟨_, rfl, rfl⟩
@@ -411,7 +419,7 @@ theorem enter_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES)
       refine ⟨({ self with state := .Length n }, out), ?_, by simp [h0]⟩
       dsimp only
       split
-      · exact absurd rfl hn
+      · rename_i h'; exact absurd h' hn
       · rfl
 
 /-! ## Content of a known extent -/
@@ -441,7 +449,7 @@ theorem content_spec {HEAD LINES : Usize} (self : Decoder HEAD LINES) (segment :
   have hhave : (core.num.Usize.wrapping_sub (Slice.len segment) out.consumed).val =
       segment.length - out.consumed.val := by
     rw [wsub_val _ _ (by rw [hlen]; exact hc), hlen]
-  unfold http1.decoder.Decoder.content
+  rw [Http1DecoderBody.content_eq]
   simp only [lift, bind_ok]
   -- what is left once `count` octets are taken
   have tail : ∀ count : Usize, count.val = takes segment.length out.consumed.val left.val →
@@ -525,7 +533,7 @@ theorem cast_bne (a b : U8) :
 theorem chunk_end_past {HEAD LINES : Usize} (self : Decoder HEAD LINES) (segment : Slice U8)
     (out : Step) (after_cr : Bool) (h : segment.length ≤ out.consumed.val) :
     http1.decoder.Decoder.chunk_end self segment out after_cr = ok (false, self, out) := by
-  unfold http1.decoder.Decoder.chunk_end
+  rw [Http1DecoderBody.chunk_end_eq]
   rw [at_ge segment out.consumed h]
   simp only [bind_ok]
   exact ite_eq_left trivial
@@ -540,7 +548,7 @@ theorem chunk_end_cr {HEAD LINES : Usize} (self : Decoder HEAD LINES) (segment :
         ok (true, { self with state := .ChunkEnd true },
           { out with consumed := core.num.Usize.wrapping_add out.consumed 1#usize })
       else ok (brokenChunked self out) := by
-  unfold http1.decoder.Decoder.chunk_end
+  rw [Http1DecoderBody.chunk_end_eq]
   rw [at_lt segment out.consumed hin]
   simp only [bind_ok]
   rw [ite_eq_right (cast16_ne_256 _)]
@@ -570,7 +578,7 @@ theorem chunk_end_lf {HEAD LINES : Usize} (self : Decoder HEAD LINES) (segment :
         else ok (brokenChunked self out) := by
   obtain ⟨cl, hn, hcl⟩ := chunk_line_spec self
   refine ⟨cl, hn, ?_⟩
-  unfold http1.decoder.Decoder.chunk_end
+  rw [Http1DecoderBody.chunk_end_eq]
   rw [at_lt segment out.consumed hin]
   simp only [bind_ok]
   rw [ite_eq_right (cast16_ne_256 _)]

@@ -1,5 +1,6 @@
 import Http1BridgeFieldLine
 import Http1BridgeField
+import Http1BridgeLines
 
 /-! # Bridge: `field.rs`, the cursor over a combined field value
 
@@ -143,13 +144,20 @@ theorem end_eq : http1.field.END = 256#u16 := by unfold http1.field.END; rfl
 /-- Reading the slot of a row. -/
 theorem row_spec (rows : Slice http1.lines.Row) (i : Usize) (r : http1.lines.Row)
     (h : rows.val[i.val]? = some r) : http1.lines.row rows i = ok r := by
-  unfold http1.lines.row
-  have hg : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice http1.lines.Row) rows i =
-      ok rows.val[i.val]? := by
-    simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq]
-  rw [hg, h, bind_ok]
+  rw [Http1BridgeLines.row_spec, h]
+  rfl
 
 /-! ## Moving between lines -/
+
+theorem line_zero (rows : Slice http1.lines.Row) (c : http1.field.Cursor)
+    (h : c.next = 0#usize) : http1.field.Cursor.line c rows = ok c := by
+  unfold http1.field.Cursor.line
+  simp [h]
+
+theorem new_zero (rows : Slice http1.lines.Row) :
+    http1.field.Cursor.new rows 0#usize = ok ⟨0#usize, 0#usize, 0#usize⟩ := by
+  unfold http1.field.Cursor.new
+  exact line_zero rows _ rfl
 
 /-- `Cursor::line`: the cursor moves to the start of the next line's value. -/
 theorem line_spec (sec : Slice U8) (rows : Slice http1.lines.Row) (c : http1.field.Cursor)

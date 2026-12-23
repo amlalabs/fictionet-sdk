@@ -38,7 +38,7 @@ flag `Decoder` creates its scanner with (`Scanner::new(head)`). -/
 theorem bounds_shape (limits : http1.head.Limits) (server head : Bool) (bd : http1.lines.Bounds)
     (h : http1.decoder.bounds limits server head = ok bd) : Shape (lbOf head bd) := by
   obtain ⟨r, hr, -⟩ := Http1BridgeDecoder.max_response_spec limits
-  unfold http1.decoder.bounds at h
+  rw [Http1DecoderBody.bounds_eq] at h
   cases head <;> cases server <;> simp [hr] at h <;> subst h <;>
     simp [Shape, LB.Profile, lbOf]
 
@@ -57,7 +57,7 @@ theorem bounds_capacity (limits : http1.head.Limits) (server head : Bool) (bd : 
     simp only [Http1BridgeDecoder.respNeed, Bool.false_eq_true, ↓reduceIte] at hn
     unfold Http1BridgeDecoder.respLimit
     omega)
-  unfold http1.decoder.bounds at h
+  rw [Http1DecoderBody.bounds_eq] at h
   cases head <;> cases server <;> simp [hr] at h <;> subst h <;>
     simp [lbOf, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respNeed] at h1 hn hr' ⊢ <;>
     omega

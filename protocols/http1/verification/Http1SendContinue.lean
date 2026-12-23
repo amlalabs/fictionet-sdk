@@ -25,8 +25,8 @@ theorem asked_ok (m : Slice U8) : ∃ a, http1.head.asked m = ok a :=
 
 /-- A 100 response is bodiless, for every `Asked`. -/
 theorem bodiless_100 (a : http1.head.Asked) :
-    http1.head.bodiless a 100#u16 = ok (some http1.head.BodyKind.None) := by
-  cases a <;> simp (config := { decide := true }) [http1.head.bodiless]
+    http1.head.bodiless a 100#u16 = ok (some http1.head.BodyKind.None) :=
+  Http1DecoderBody.bodiless_100 a
 
 /-- The status-line `HTTP/1.1 100` with no reason, from between messages, in a
 room of 17 or more octets: the call takes it, the head starts, the octets are
@@ -44,12 +44,13 @@ theorem status_line_100 {K : Type} {LINES : Usize} (inst : http1.send.Knowledge 
       e1.start_end.val = 13 ∧ e1.limits = e.limits := by
   have hv : (Http1Bridge.Encoder.versionOf http1.start.Version.HTTP_11 == http11 ||
       Http1Bridge.Encoder.versionOf http1.start.Version.HTTP_11 == http10) = true := by
+    rw [Http1Bridge.version_HTTP_11_eq]
     decide +kernel
   obtain ⟨L, r, e1, o1, hr, hL, -, -, -, hok⟩ :=
     Http1Bridge.Encoder.status_line_spec inst e hidle out http1.start.Version.HTTP_11 100#u16
       empty hv (by decide)
   have hrender : Http1ChunkLine.specBytes L = Http1Spec.str "HTTP/1.1 100 " := by
-    rw [hL, hempty]
+    rw [hL, Http1Bridge.version_HTTP_11_eq, hempty]
     decide +kernel
   have hLl : L.length = 13 := by
     rw [← Http1ChunkLine.specBytes_length, hrender]
@@ -58,7 +59,7 @@ theorem status_line_100 {K : Type} {LINES : Usize} (inst : http1.send.Knowledge 
       some (StatusLine.mk (Http1Bridge.Encoder.versionOf http1.start.Version.HTTP_11)
         (100#u16 : U16).val (Http1ChunkLine.specBytes empty.val)) := by
     rw [hL, Http1Bridge.Encoder.parse_render _ (Http1Bridge.Encoder.sendable_valid _ hv)
-      (by show (100#u16 : U16).val < 1000; decide +kernel), hempty]
+      (by show (100#u16 : U16).val < 1000; decide +kernel), Http1Bridge.version_HTTP_11_eq, hempty]
     decide +kernel
   obtain ⟨w, hr1, hw, ho, he⟩ := hok (by omega) hp
   refine ⟨e1, o1, by rw [hr, hr1], by rw [he], by rw [he], by rw [he], by rw [he], by rw [he],
@@ -81,13 +82,8 @@ theorem status_line_100 {K : Type} {LINES : Usize} (inst : http1.send.Knowledge 
 /-- The head's `lists` check over a head with no field lines. -/
 theorem lists_empty {K : Type} {LINES : Usize} (inst : http1.send.Knowledge K)
     (e : http1.encoder.Encoder K LINES) (bytes : Slice U8) (rows : Slice http1.lines.Row) :
-    http1.encoder.Encoder.lists inst e bytes rows http1.head.Section.EMPTY = ok true := by
-  obtain ⟨c, hc, hcv⟩ := connection_empty bytes rows true
-  obtain ⟨x, hx, hxv, -⟩ := expect_empty bytes rows true
-  unfold http1.encoder.Encoder.lists
-  rw [first_empty _ (by rw [Http1Rfc.CONNECTION_val]; decide), bind_ok, hc, bind_ok,
-    first_empty _ (by rw [Http1Rfc.EXPECT_val]; decide), bind_ok, hx, bind_ok, hcv, hxv]
-  rfl
+    http1.encoder.Encoder.lists inst e bytes rows http1.head.Section.EMPTY = ok true :=
+  Http1Rfc.SendHead.lists_empty inst e bytes rows
 
 /-- `response_ok` for a 100 with no field lines: it holds for every `Asked`. -/
 theorem response_ok_100 {K : Type} {LINES : Usize} (inst : http1.send.Knowledge K)
@@ -96,42 +92,36 @@ theorem response_ok_100 {K : Type} {LINES : Usize} (inst : http1.send.Knowledge 
     (hs : e.status = 100#u16) (a : http1.head.Asked) :
     http1.encoder.Encoder.response_ok inst e bytes rows sec a .None = ok true := by
   subst hsec
-  unfold http1.encoder.Encoder.response_ok
-  simp only [lists_empty, bind_ok, lines_te, lines_cl, ↓reduceIte]
-  cases a <;> simp (config := { decide := true }) [hs, Http1Bridge.at_least_11_spec, bodiless_100,
-    http1.encoder.same_kind]
+  exact Http1Rfc.SendHead.response_ok_empty_100 inst e bytes rows hs a
 
 theorem codings_100 (ctx : http1.send.ServerSendCtx) (version : http1.start.Version)
     (bytes : Slice U8) (rows : Slice http1.lines.Row) :
-    http1.send.response_codings ctx (h0 bytes rows) version 100#u16 = ok true := by
-  unfold http1.send.response_codings
-  simp (config := { decide := true }) [http1.send.Headers.lines, h0_section, lines_cl,
-    combined_empty, Http1Bridge.exact_spec, lift]
+    http1.send.response_codings ctx (h0 bytes rows) version 100#u16 = ok true :=
+  Http1Rfc.SendHead.response_codings_empty_sec ctx (h0 bytes rows) version 100#u16
+    (h0_section bytes rows) (combined_empty bytes rows)
 
 theorem length_100 (ctx : http1.send.ServerSendCtx) (bytes : Slice U8)
     (rows : Slice http1.lines.Row) :
-    http1.send.response_length ctx (h0 bytes rows) 100#u16 = ok true := by
-  unfold http1.send.response_length
-  simp (config := { decide := true }) [http1.send.Headers.lines, h0_section, lines_cl,
-    combined_empty, Http1Bridge.exact_spec, lift]
+    http1.send.response_length ctx (h0 bytes rows) 100#u16 = ok true :=
+  Http1Rfc.SendHead.response_length_empty_sec ctx (h0 bytes rows) 100#u16
+    (h0_section bytes rows) (combined_empty bytes rows) (Or.inr rfl)
 
 theorem body_100 (ctx : http1.send.ServerSendCtx) :
-    http1.send.response_body ctx 100#u16 .None = ok true := by
-  unfold http1.send.response_body
-  simp (config := { decide := true }) [Http1Bridge.exact_spec, lift]
+    http1.send.response_body ctx 100#u16 .None = ok true :=
+  Http1Rfc.SendHead.response_body_empty_ok ctx 100#u16 .None (Or.inr ⟨rfl, rfl⟩)
 
 theorem upgrade_100 {K : Type} (inst : http1.send.Knowledge K) (k : K)
     (ctx : http1.send.ServerSendCtx) (bytes : Slice U8) (rows : Slice http1.lines.Row) :
-    http1.send.response_upgrade inst k ctx (h0 bytes rows) 100#u16 = ok true := by
-  unfold http1.send.response_upgrade
-  simp (config := { decide := true }) [combined_empty, lift]
+    http1.send.response_upgrade inst k ctx (h0 bytes rows) 100#u16 = ok true :=
+  Http1Rfc.SendHead.response_upgrade_empty_sec inst k ctx (h0 bytes rows) 100#u16
+    (combined_empty bytes rows) (Or.inr rfl)
 
 theorem connection_100 {K : Type} (inst : http1.send.Knowledge K) (k : K)
     (ctx : http1.send.ServerSendCtx) (bytes : Slice U8) (rows : Slice http1.lines.Row) :
-    http1.send.response_connection inst k ctx (h0 bytes rows) 100#u16 = ok true := by
-  unfold http1.send.response_connection
-  simp (config := { decide := true }) [http1.send.Headers.lines, h0_section, lines_up,
-    option_empty, connection_options_empty, bind_ok, lift]
+    http1.send.response_connection inst k ctx (h0 bytes rows) 100#u16 = ok true :=
+  Http1Rfc.SendHead.response_connection_empty_sec inst k ctx (h0 bytes rows) 100#u16
+    (h0_section bytes rows) (option_empty bytes rows) (connection_options_empty bytes rows inst k)
+    (Or.inr rfl)
 
 theorem dates_equal_empty (bytes : Slice U8) (rows : Slice http1.lines.Row) (now : Slice U8) :
     http1.send.dates_equal (h0 bytes rows) now = ok true := by
@@ -141,12 +131,9 @@ theorem dates_equal_empty (bytes : Slice U8) (rows : Slice http1.lines.Row) (now
 
 theorem dates_100 (ctx : http1.send.ServerSendCtx) (bytes : Slice U8)
     (rows : Slice http1.lines.Row) :
-    http1.send.response_dates ctx (h0 bytes rows) 100#u16 = ok true := by
-  unfold http1.send.response_dates
-  simp only [count_of_empty, bind_ok, lift]
-  cases hc : ctx.clock_now with
-  | none => simp (config := { decide := true })
-  | some now => simp (config := { decide := true }) [dates_equal_empty]
+    http1.send.response_dates ctx (h0 bytes rows) 100#u16 = ok true :=
+  Http1Rfc.SendHead.response_dates_empty_sec ctx (h0 bytes rows) 100#u16
+    (count_of_empty bytes rows) (fun _ => dates_equal_empty bytes rows) (Or.inr rfl)
 
 /-- `response_head` for a 1.1 status line of 100 with no field lines, for a
 request of HTTP/1.1 or later. -/
@@ -155,15 +142,13 @@ theorem response_head_100 {K : Type} {L : Usize} (inst : http1.send.Knowledge K)
     (hver : http1.start.Version.at_least_11 ctx.request_version = ok true)
     (bytes : Slice U8) (rows : Slice http1.lines.Row) (names : http1.send.Names L) :
     http1.send.response_head inst k ctx (h0 bytes rows) names
-      (http1.start.Version.HTTP_11, 100#u16) .None = ok true := by
-  have heq : http1.start.Version.Insts.CoreCmpPartialEqVersion.eq http1.start.Version.HTTP_11
-      http1.start.Version.HTTP_11 = ok true := by
-    unfold http1.start.Version.Insts.CoreCmpPartialEqVersion.eq
-    simp [http1.start.Version.HTTP_11]
-  unfold http1.send.response_head
-  simp (config := { decide := true }) [heq, fields_ok_empty, repeats_empty,
-    Http1Bridge.is_10_spec, hver, codings_100, length_100, body_100, upgrade_100,
-    connection_100, dates_100]
+      (http1.start.Version.HTTP_11, 100#u16) .None = ok true :=
+  Http1Rfc.SendHead.response_head_empty_ok inst k ctx (h0 bytes rows) names
+    http1.start.Version.HTTP_11 100#u16 .None rfl hver (Or.inr rfl)
+    (fields_ok_empty bytes rows) (repeats_empty bytes rows inst k names)
+    (codings_100 ctx http1.start.Version.HTTP_11 bytes rows)
+    (length_100 ctx bytes rows) (body_100 ctx) (upgrade_100 inst k ctx bytes rows)
+    (connection_100 inst k ctx bytes rows) (dates_100 ctx bytes rows)
 
 /-- The facts of a 100 response: the check of `response_facts` passes for every
 method, every knowledge instance and every request context of HTTP/1.1 or later. -/
@@ -179,8 +164,7 @@ theorem facts_100 {K : Type} {LINES : Usize} (inst : http1.send.Knowledge K)
   have hok := response_ok_100 inst e (h0 bytes rows).bytes (h0 bytes rows).rows
     (h0 bytes rows).section (h0_section bytes rows) hs a
   have hhead := response_head_100 inst e.knowledge ctx hver bytes rows names
-  unfold http1.encoder.Encoder.response_facts
-  rw [ha, bind_ok, hok, bind_ok, hv, hs, hhead, bind_ok, hreq]
+  rw [Http1Rfc.SendHead.response_facts_eq, ha, bind_ok, hok, bind_ok, hv, hs, hhead, bind_ok, hreq]
   simp
 
 /-- `head` of a 100 response, from a head that is open with the status-line
@@ -194,19 +178,20 @@ theorem head_100 {K : Type} {LINES : Usize} (inst : http1.send.Knowledge K)
     (hsec : (core.num.Usize.wrapping_sub e.filled e.start_end).val ≤ e.limits.max_header.val) :
     ∃ w eb ob, http1.encoder.Encoder.head inst e o (.Response ctx) .None = ok (.Ok w, eb, ob) ∧
       w.val = e.filled.val + 2 ∧ eb.state = .Idle := by
-  have hsec' := hsec
-  simp at hsec'
   obtain ⟨s3, hp, -⟩ := Http1Bridge.part_spec o 0#usize e.filled
   obtain ⟨n, hn⟩ := build_empty e.head_names s3
     (Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)))
   obtain ⟨w, ob, hw, hwv, -⟩ := Http1Bridge.Encoder.write_fit o e.filled
     (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])) (by simpa using hf)
-  have hall : ∃ eb, http1.encoder.Encoder.head inst e o (.Response ctx) .None =
-      ok (.Ok w, eb, ob) ∧ eb.state = .Idle := by
-    unfold http1.encoder.Encoder.head
-    simp [hst, lift, Std.Array.to_slice_mut, hc, written_section_zero, hp, headers_new_empty, hn,
-      http1.encoder.Encoder.head_facts, facts_100 inst, hver, hs, hv, hreq, hw, not_lt.mpr hsec']
-  obtain ⟨eb, heb, hebs⟩ := hall
+  have hfacts := facts_100 inst
+    { e with
+      state := .Head,
+      rows := Std.Array.from_slice e.rows (Std.Array.to_slice e.rows),
+      head_names := n } s3
+    (Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)))
+    n ctx hver hs hv hreq
+  obtain ⟨eb, heb, hebs⟩ :=
+    Http1Rfc.SendHead.head_empty_ok inst hst hc hp hn hfacts rfl hw hsec (Or.inl rfl)
   exact ⟨w, eb, ob, heb, hwv, hebs⟩
 
 /-- RFC 9110 10.1.1, RFC 9112 2.1, 4, 5: the automatic `100 (Continue)` the

@@ -71,7 +71,7 @@ theorem folded_loop_spec (bytes : Slice U8) (rows : Slice http1.lines.Row) (coun
   induction n with
   | zero =>
     intro found i hn0 hic
-    rw [http1.decoder.folded_loop]
+    rw [Http1DecoderBody.folded_loop_eq]
     have hc : ¬ (i < count) := by intro h; have : i.val < count.val := h; omega
     simp only [hc, ↓reduceIte]
     rw [List.drop_eq_nil_of_le (by omega)]
@@ -80,7 +80,7 @@ theorem folded_loop_spec (bytes : Slice U8) (rows : Slice http1.lines.Row) (coun
     intro found i hn0 hic
     have hi : i.val < count.val := by omega
     obtain ⟨r, hr, hrs, hws⟩ := hk i.val hi
-    rw [http1.decoder.folded_loop]
+    rw [Http1DecoderBody.folded_loop_eq]
     have hc : i < count := hi
     simp only [hc, ↓reduceIte, Http1Bridge.Head.row_eq, hr, Option.getD_some, lift, bind_ok]
     have hsv : (UScalar.cast .Usize r.start : Usize).val = r.start.val :=
@@ -111,7 +111,7 @@ theorem folded_spec (bytes : Slice U8) (rows : Slice http1.lines.Row) (count : U
   by_cases h0 : count.val = 0
   · have : fls = [] := List.eq_nil_of_length_eq_zero (by omega)
     subst this
-    rw [http1.decoder.folded_loop]
+    rw [Http1DecoderBody.folded_loop_eq]
     have hc : ¬ ((1#usize : Usize) < count) := by
       intro h; have : (1#usize : Usize).val < count.val := h; simp at this; omega
     simp [hc]
@@ -348,8 +348,8 @@ theorem enter_keeps {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
       d1.buffered = d.buffered → d1.origin = d.origin → P d1 o1) :
     ∃ d1 o1, http1.decoder.Decoder.enter d kind out = ok (d1, o1) ∧ P d1 o1 := by
   cases kind <;>
-    simp only [http1.decoder.Decoder.enter, http1.decoder.Decoder.chunk_line,
-      http1.chunk_line.ChunkLine.new, http1.numeral.Numeral.new, Std.bind_ok]
+    simp only [Http1DecoderBody.enter_eq, Http1DecoderBody.chunk_line_eq,
+      Http1DecoderBody.chunk_line_new_eq, Std.bind_ok]
   case Length n =>
     split
     · exact ⟨_, _, rfl, h _ _ rfl rfl rfl rfl rfl rfl rfl rfl rfl⟩
@@ -643,7 +643,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         d'.fields.val = fs.length) := by
   have hU : respMax lim ≤ Usize.max := by
     have := HEAD.hBounds; scalar_tac
-  unfold http1.decoder.Decoder.response_done at h
+  rw [Http1DecoderBody.response_done_eq] at h
   cases found with
   | End nn =>
     obtain ⟨bytes, k, hbytes, hW, href, hscan, hfill⟩ := hend nn rfl
@@ -777,7 +777,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         exact hrd
       · rw [hfi1, hfl]
     | Err e =>
-      simp only [http1.decoder.Decoder.stop, ok.injEq, Prod.mk.injEq] at h
+      simp only [Http1DecoderBody.stop_eq, ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       refine ⟨Or.inr ⟨e, rfl⟩, rfl, rfl, fun hb => hp7 hb, ⟨fun hx => by simp at hx, ?_⟩,
         fun hx => by simp at hx⟩
@@ -786,7 +786,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       have := hiff.mpr ⟨sl, fs, kind, hs, hf, hk, ho⟩
       cases this
   | _ =>
-    simp only [http1.decoder.Decoder.stop, ok.injEq, Prod.mk.injEq] at h
+    simp only [Http1DecoderBody.stop_eq, ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     refine ⟨Or.inr ⟨_, rfl⟩, rfl, rfl, fun hb => hb, ⟨fun e => (by simp at e), ?_⟩,
       fun e => (by simp at e)⟩

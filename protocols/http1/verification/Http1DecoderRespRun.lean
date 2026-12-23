@@ -253,7 +253,7 @@ theorem response_headAt {HEAD LINES : Usize} {lim : Limits} {bd : http1.lines.Bo
     (asked : http1.head.Asked) (hbd : d0.head_bounds = bd)
     (hresp : http1.decoder.Decoder.impl.response d0 asked = ok d) :
     HeadAt S d [] ∧ d.server = d0.server ∧ d.config = d0.config ∧ d.asked = asked := by
-  unfold http1.decoder.Decoder.impl.response http1.decoder.Decoder.begin at hresp
+  rw [Http1DecoderBody.response_eq, Http1DecoderBody.begin_eq] at hresp
   rw [bind_ok_iff] at hresp
   obtain ⟨st, hst, hresp⟩ := hresp
   simp only [Result.ok.injEq] at hresp

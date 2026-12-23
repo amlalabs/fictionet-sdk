@@ -35,18 +35,8 @@ theorem request_facts_fields (bytes : Slice U8) (rows : Slice http1.lines.Row)
         ⟨core.num.Usize.wrapping_add base line.target.host_start,
           core.num.Usize.wrapping_add base line.target.info_end⟩) ∧
       (line.target.form ≠ .Absolute → ∀ fi o, http1.head.first_of sec http1.field.HOST = ok fi →
-        http1.head.host_field rows fi = ok o → read'.host_info = o) := by
-  unfold http1.head.request_facts at h
-  repeat' (first
-    | (rw [bind_ok_iff] at h; obtain ⟨_, _, h⟩ := h)
-    | (split at h))
-  all_goals
-    simp only [Result.ok.injEq] at h
-    subst h
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals first
-      | (intro fi x hfi hx; simp_all)
-      | (intro hf; simp_all [http1.head.span, lift])
+        http1.head.host_field rows fi = ok o → read'.host_info = o) :=
+  Http1Bridge.Head.request_facts_fields bytes rows sec line base read read' h
 
 /-- The version, the body kind, the codings and the connection facts of a
 request head `request_head` delivered, in the spec's words: for a complete
@@ -275,8 +265,8 @@ theorem request_head_words (bytes : Slice U8) (lines : http1.lines.Scanner)
   obtain ⟨hw, hme, hts, hte, hform⟩ := request_line_positions first _ rl (by rw [hfs]; exact hp) hline
   obtain ⟨hm, ht, hfo, -, -, -, -, -, -, -⟩ := request_facts_fields _ _ _ _ _ _ _ hrf
   simp only [hstarted, ↓reduceIte] at hread1
-  unfold http1.head.request_words at hread1
-  simp only [hw, ↓reduceIte, http1.head.span, lift, Std.bind_ok, Result.ok.injEq] at hread1
+  rw [Http1Bridge.Head.request_words_eq] at hread1
+  simp only [hw, ↓reduceIte, Result.ok.injEq] at hread1
   subst hread1
   -- the start-line is the method, SP, the target, SP and the version
   have hrend : start = rl.method ++ [bSP] ++ rl.target.render ++ [bSP] ++ rl.version.render :=
@@ -568,7 +558,7 @@ theorem request_head_host (bytes : Slice U8) (lines : http1.lines.Scanner)
     cases ks with
     | nil =>
       have hf0 : fi = 0#usize := UScalar.eq_of_val_eq (by rw [hfiv]; rfl)
-      rw [hhf none (by simp [http1.head.host_field, hf0])]
+      rw [hhf none (by rw [Http1Bridge.Head.host_field_eq]; simp [hf0])]
       rfl
     | cons k ks' =>
       obtain ⟨row, hrow, -, hvs, hve, hseg⟩ := hrowk 0 k rfl
@@ -577,12 +567,9 @@ theorem request_head_host (bytes : Slice U8) (lines : http1.lines.Scanner)
       have hk1 : (core.num.Usize.wrapping_sub fi 1#usize).val = k := by
         rw [Http1Bridge.wsub_val _ _ (by rw [hfiv]; simp [Http1Bridge.Head.plusOne])]
         rw [hfiv]; simp [Http1Bridge.Head.plusOne]
-      have hrw : http1.lines.row rows' (core.num.Usize.wrapping_sub fi 1#usize) = ok row := by
-        rw [Http1BridgeLines.row_spec, hk1, hrow]; rfl
-      rw [hhf _ (by
-        simp only [http1.head.host_field, hf0, ↓reduceIte, lift, Std.bind_ok, hrw,
-          http1.head.span]
-        rfl)]
+      rw [hhf (some ⟨UScalar.cast .Usize row.value_start, UScalar.cast .Usize row.value_end⟩) (by
+        rw [Http1Bridge.Head.host_field_eq]
+        simp only [hf0, ↓reduceIte, hk1, hrow, Option.getD_some])]
       simp only [Option.map_some, List.map_cons, List.head?_cons, Option.some.injEq, spanOctets,
         Http1Bridge.Field.cast_usize_u32]
       rw [← seg_map bytes.val hvs hve, hseg]

@@ -36,11 +36,11 @@ theorem foldRows_val : foldRows.val = [foldRow0, foldRow1] :=
 /-- The two lines, as the spec reads them. -/
 def foldLines : List Bytes := [[97, 58, 98], [32, 99]]
 
-theorem foldRow0_start : foldRow0.start.val = 0 := by simp [foldRow0, http1.lines.Row.EMPTY]
+theorem foldRow0_start : foldRow0.start.val = 0 := by simp [foldRow0, Http1BridgeLines.row_EMPTY_eq]
 
-theorem foldRow0_next : foldRow0.next.val = 0 := by simp [foldRow0, http1.lines.Row.EMPTY]
+theorem foldRow0_next : foldRow0.next.val = 0 := by simp [foldRow0, Http1BridgeLines.row_EMPTY_eq]
 
-theorem foldRow1_next : foldRow1.next.val = 0 := by simp [foldRow1, http1.lines.Row.EMPTY]
+theorem foldRow1_next : foldRow1.next.val = 0 := by simp [foldRow1, Http1BridgeLines.row_EMPTY_eq]
 
 theorem foldRow0_end : foldRow0.end.val = 3 := rfl
 

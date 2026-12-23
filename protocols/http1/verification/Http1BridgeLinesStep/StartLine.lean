@@ -101,36 +101,6 @@ theorem bne16 (a : U16) (k : U8) : (a != UScalar.cast .U16 k) = (a.val != k.val)
 theorem eq16 (a : U16) (k : U8) : (a = UScalar.cast .U16 k) ↔ a.val = k.val := by
   rw [u16_eq_iff, cast16_lit]
 
-/-! ## Rows -/
-
-/-- `lines::row`: the row at an index, or the empty row past the end. -/
-theorem row_spec (rows : Slice http1.lines.Row) (i : Usize) :
-    http1.lines.row rows i = ok (rows.val[i.val]?.getD http1.lines.Row.EMPTY) := by
-  unfold http1.lines.row
-  simp only [core.slice.Slice.get,
-    core.slice.index.Usize.get, Slice.getElem?_Usize_eq, bind_ok]
-  cases rows.val[i.val]? <;> rfl
-
-/-- `lines::set_row`: the row written at an index inside the table, nothing
-written past it. -/
-theorem set_row_spec (rows : Slice http1.lines.Row) (i : Usize) (r : http1.lines.Row) :
-    ∃ out, http1.lines.set_row rows i r = ok out ∧ out.val = rows.val.set i.val r := by
-  unfold http1.lines.set_row
-  simp only [core.slice.Slice.get_mut, core.slice.index.Usize.get_mut, bind_ok]
-  by_cases h : i.val < rows.val.length
-  · have hs : rows[i]? = some (rows.val[i.val]'h) := by
-      simp [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem h]
-    simp only [hs]
-    refine ⟨_, rfl, ?_⟩
-    simp only [Slice.set_opt, Slice.from_val]
-    exact Http1Bridge.set_opt_some _ _ _
-  · have hs : rows[i]? = none := by
-      simp [Slice.getElem?_Usize_eq, List.getElem?_eq_none (Nat.le_of_not_lt h)]
-    simp only [hs]
-    refine ⟨_, rfl, ?_⟩
-    simp only [Slice.set_opt, Slice.from_val]
-    rw [Http1Bridge.set_opt_none, List.set_eq_of_length_le (Nat.le_of_not_lt h)]
-
 /-! ## The small methods -/
 
 theorem taken_spec (st : http1.lines.Scanner) : http1.lines.Scanner.taken st = ok st.at := rfl
@@ -138,8 +108,7 @@ theorem taken_spec (st : http1.lines.Scanner) : http1.lines.Scanner.taken st = o
 /-- `Scanner::started`. -/
 theorem started_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
     (s : MS) (hrel : Rel st rows s) : http1.lines.Scanner.impl.started st = ok s.started := by
-  unfold http1.lines.Scanner.impl.started
-  rw [hrel.2.2.2.2.2.2.2.1]
+  rw [started_eq, hrel.2.2.2.2.2.2.2.1]
 
 theorem settled_spec (st : http1.lines.Scanner) (e : Usize) (s : MS) (hat : st.at.val = s.pos) :
     http1.lines.Scanner.settled st e = ok (decide (s.pos ≥ e.val)) := by

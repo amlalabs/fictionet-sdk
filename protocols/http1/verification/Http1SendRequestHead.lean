@@ -75,62 +75,29 @@ theorem request_line_encode (inst : http1.send.Knowledge K) (e : http1.encoder.E
       rl.method = Http1Bridge.sb method ∧ rl.version = ⟨v.major.val, v.minor.val⟩ ∧
       e'.filled.val ≤ o.val.length ∧
       Http1ChunkLine.specBytes (o.val.take e'.filled.val) = rl.render ++ Http1Spec.CRLF := by
-  unfold http1.encoder.Encoder.request_line at h
-  cases hs : e.state <;> simp [hs, lift, http1.encoder.Encoder.refuse] at h
-  all_goals try (simp [sendable_spec] at h; done)
-  simp only [sendable_spec, bind_ok] at h
-  by_cases hcond : (versionOf v == http11 || versionOf v == http10) = false
-  · simp [hcond] at h
-  have hv : (versionOf v == http11 || versionOf v == http10) = true :=
-    Bool.eq_true_of_not_eq_false hcond
-  simp only [hcond, Bool.true_eq_false, ↓reduceIte] at h
-  -- the method
-  obtain ⟨⟨o1, out1⟩, hw1, h⟩ := bind_ok_iff.mp h
-  rcases o1 with _ | w1
-  · simp at h
+  obtain ⟨hv, w1, w2, w3, w4, w5, w6, out1, out2, out3, out4, out5, s1, a, r,
+    hw1, hw2, hw3, hw4, ha, hw5, hs1, hr, hvalid, hmeth, hw6, he'⟩ :=
+    Http1Bridge.Encoder.request_line_ok_steps inst h
   have t1 : out1.val.take w1.val = method.val := (write_take hw1).1
-  simp at h
-  -- the space
-  obtain ⟨⟨o2, out2⟩, hw2, h⟩ := bind_ok_iff.mp h
-  rcases o2 with _ | w2
-  · simp at h
   have t2 : out2.val.take w2.val = out1.val.take w1.val ++ [32#u8] := (write_take hw2).1
-  simp at h
-  -- the target
-  obtain ⟨⟨o3, out3⟩, hw3, h⟩ := bind_ok_iff.mp h
-  rcases o3 with _ | w3
-  · simp at h
-  have t3 : out3.val.take w3.val = out2.val.take w2.val ++ target.val :=
-    (write_take hw3).1
-  simp at h
-  -- the space before the version
-  obtain ⟨⟨o4, out4⟩, hw4, h⟩ := bind_ok_iff.mp h
-  rcases o4 with _ | w4
-  · simp at h
+  have t3 : out3.val.take w3.val = out2.val.take w2.val ++ target.val := (write_take hw3).1
   have t4 : out4.val.take w4.val = out3.val.take w3.val ++ [32#u8] := (write_take hw4).1
-  simp at h
-  -- the version
-  obtain ⟨a, ha, hav⟩ := version_octets_spec v
-  simp only [ha, bind_ok] at h
-  obtain ⟨⟨o5, out5⟩, hw5, h⟩ := bind_ok_iff.mp h
-  rcases o5 with _ | w5
-  · simp at h
+  obtain ⟨a', ha', hav⟩ := version_octets_spec v
+  rw [ha] at ha'
+  simp only [ok.injEq] at ha'
+  subst ha'
   have t5 : out5.val.take w5.val = out4.val.take w4.val ++ a.val := by
     rw [(write_take hw5).1, to_slice_val]
   have hw5le : w5.val ≤ out5.val.length := (write_take hw5).2
-  -- the line, read back
-  simp at h
-  obtain ⟨s1, hs1, hs1v⟩ := Http1Bridge.part_spec out5 0#usize w5
-  simp only [hs1, bind_ok] at h
-  obtain ⟨r, hr, hrv, hrm⟩ := Http1Rfc.request_line_rfc s1 true
-  simp only [hr, bind_ok] at h
-  split at h
-  swap
-  · simp at h
-  next hc =>
-  obtain ⟨hvalid, hmeth, -⟩ := hc
+  obtain ⟨s1', hs1', hs1v⟩ := Http1Bridge.part_spec out5 0#usize w5
+  rw [hs1] at hs1'
+  simp only [ok.injEq] at hs1'
+  subst hs1'
+  obtain ⟨r', hr', hrv, hrm⟩ := Http1Rfc.request_line_rfc s1 true
+  rw [hr] at hr'
+  simp only [ok.injEq] at hr'
+  subst hr'
   obtain ⟨rl, hrlv, hrender⟩ := hrv.mp hvalid
-  -- the line is the octets written
   have hs1' : s1.val = out5.val.take w5.val := by
     rw [hs1v]
     simp [Http1Bridge.range, hw5le]
@@ -155,7 +122,6 @@ theorem request_line_encode (inst : http1.send.Knowledge K) (e : http1.encoder.E
     exact h'
   have hverV : rl.version = versionOf v :=
     version_render_inj hrlver (sendable_valid v hv) hver
-  -- the method is the one given
   have hmethlen : rl.method.length = (specBytes method.val).length := by
     rw [← (hrm rl hrlv hrender).1]
     have hml : (Slice.len method).val = method.val.length := by simp [Slice.len]
@@ -163,22 +129,13 @@ theorem request_line_encode (inst : http1.send.Knowledge K) (e : http1.encoder.E
     simp [specBytes]
   simp only [List.append_assoc] at hpre
   obtain ⟨hmeth', -⟩ := List.append_inj hpre hmethlen
-  -- the CRLF
-  obtain ⟨⟨o6, out6⟩, hw6, h⟩ := bind_ok_iff.mp h
-  rcases o6 with _ | w6
-  · simp at h
-  have ht6 : out6.val.take w6.val = out5.val.take w5.val ++ [13#u8, 10#u8] :=
-    (write_take hw6).1
-  have hw6le : w6.val ≤ out6.val.length := (write_take hw6).2
-  simp at h
-  obtain ⟨b2, -, h⟩ := bind_ok_iff.mp h
-  simp at h
-  obtain ⟨he', ho'⟩ := h
+  have ht6 : o.val.take w6.val = out5.val.take w5.val ++ [13#u8, 10#u8] := (write_take hw6).1
+  have hw6le : w6.val ≤ o.val.length := (write_take hw6).2
   refine ⟨rl, hrlv, hmeth', hverV, ?_, ?_⟩
-  · rw [← he', ← ho']
+  · rw [he']
     exact hw6le
-  · rw [← he', ← ho']
-    show specBytes (out6.val.take w6.val) = rl.render ++ CRLF
+  · rw [he']
+    show specBytes (o.val.take w6.val) = rl.render ++ CRLF
     rw [ht6, ← hs1', specBytes_append, ← hrs]
     rfl
 

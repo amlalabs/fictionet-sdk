@@ -100,7 +100,7 @@ theorem response_head_ok (bytes : Slice U8) (lines : http1.lines.Scanner)
         http1.field.connection bytes rows' fi false = ok o → read'.connection_close = o.close) ∧
       (∀ fi b, http1.head.first_of sec http1.field.UPGRADE = ok fi →
         http1.field.upgrade bytes rows' fi = ok b → read'.upgrade = b) := by
-  unfold http1.head.response_head at h
+  rw [Http1DecoderBody.response_head_eq] at h
   simp only [lift, bind_ok] at h
   rw [bind_ok_iff] at h
   obtain ⟨first, hfirst, h⟩ := h
@@ -115,7 +115,7 @@ theorem response_head_ok (bytes : Slice U8) (lines : http1.lines.Scanner)
     simp only [Aeneas.Std.uncurry_apply_pair] at h
     split at h
     · simp at h
-    · simp only [http1.head.span, bind_ok] at h
+    · simp only [Http1DecoderBody.head_span_eq, bind_ok] at h
       obtain ⟨ln, hln⟩ := (⟨_, Http1Bridge.Head.lines_of_spec sec http1.field.TRANSFER_ENCODING⟩ :
         ∃ ln, http1.head.lines_of sec http1.field.TRANSFER_ENCODING = ok ln)
       obtain ⟨ci, hci⟩ := (⟨_, Http1Bridge.Head.first_of_spec sec http1.field.CONNECTION⟩ :
@@ -156,7 +156,8 @@ theorem response_head_ok (bytes : Slice U8) (lines : http1.lines.Scanner)
               http1.field.upgrade bytes rows' fi = ok b → read'.upgrade = b) := by
         intro rd h1 h2 h3 h4 h5 h6 h7 h8
         subst h7 h8
-        refine ⟨first, line, sec, hfirst, hsl, hsec, h1, h2, by rw [h3]; rfl, ?_, ?_, ?_⟩
+        refine ⟨first, line, sec, hfirst, hsl, hsec, h1, h2,
+          by rw [h3, Http1DecoderBody.head_span_eq], ?_, ?_, ?_⟩
         · intro ln' hln'
           rw [hln] at hln'
           simp only [ok.injEq] at hln'
@@ -203,21 +204,8 @@ theorem response_head_ok (bytes : Slice U8) (lines : http1.lines.Scanner)
 /-- `status_line` reads the reason-phrase from octet 13 on: after the
 HTTP-version, an SP, the status code and an SP. -/
 theorem status_line_reason (line : Slice U8) (clean : Bool) (s : http1.start.StatusLine)
-    (h : http1.start.status_line line clean = ok (some s)) : s.reason = 13#usize := by
-  unfold http1.start.status_line at h
-  split at h
-  · rw [bind_ok_iff] at h
-    obtain ⟨o, -, h⟩ := h
-    cases o with
-    | none => simp at h
-    | some v =>
-      simp only at h
-      repeat' (first
-        | (rw [bind_ok_iff] at h; obtain ⟨_, _, h⟩ := h)
-        | (split at h))
-      all_goals simp only [ok.injEq, Option.some.injEq, reduceCtorEq] at h
-      all_goals (subst h; rfl)
-  · simp at h
+    (h : http1.start.status_line line clean = ok (some s)) : s.reason = 13#usize :=
+  Http1Bridge.status_line_reason line clean s h
 
 theorem u64_max_val : (core.num.U64.MAX : U64).val = Http1Bridge.Head.countLimit := by
   simp [core.num.U64.MAX, U64.rMax, Http1Bridge.Head.countLimit]
@@ -298,7 +286,7 @@ theorem response_head_reads (ch : Choices) (hC : StrictClient ch)
     have ho : o = none := by cases o <;> simp_all
     subst ho
     refine ⟨.Err none, rows, http1.head.ResponseHead.EMPTY, by
-      unfold http1.head.response_head; simp [lift, hfirst, hsl], ?_, ?_⟩
+      rw [Http1DecoderBody.response_head_eq]; simp [lift, hfirst, hsl], ?_, ?_⟩
     · simp
     · intro h; cases h
   | some sl =>
@@ -312,7 +300,7 @@ theorem response_head_reads (ch : Choices) (hC : StrictClient ch)
         generalize (sec.bad || sec.ws_colon || sec.continuation) = x
         cases x <;> simp
       refine ⟨.Err none, rows1, http1.head.ResponseHead.EMPTY, by
-        unfold http1.head.response_head
+        rw [Http1DecoderBody.response_head_eq]
         simp only [lift, bind_ok, hfirst, hsl, hsec, Aeneas.Std.uncurry_apply_pair, hb,
           ↓reduceIte], ?_, ?_⟩
       · simp
@@ -430,7 +418,7 @@ theorem response_head_reads (ch : Choices) (hC : StrictClient ch)
         simp only [ok.injEq, Prod.mk.injEq] at hsec'
         obtain ⟨rfl, rfl⟩ := hsec'
         have hreason := status_line_reason first lines.start.clean line hsl
-        simp only [http1.head.span, ok.injEq] at hsp
+        simp only [Http1DecoderBody.head_span_eq, ok.injEq] at hsp
         have hb : (UScalar.cast .Usize lines.start.start : Usize).val = lines.start.start.val :=
           Http1Bridge.Field.cast_usize_u32 _
         have he : (UScalar.cast .Usize lines.start.end : Usize).val = lines.start.end.val :=

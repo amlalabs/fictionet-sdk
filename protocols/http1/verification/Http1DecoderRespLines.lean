@@ -65,7 +65,7 @@ theorem lbOf_client (limits : http1.head.Limits) (bd : http1.lines.Bounds) (lim 
     (hH : limits.max_header.val = lim.maxHeader) : lbOf true bd = cltB lim := by
   obtain ⟨r, hr, hrv⟩ := Http1BridgeDecoder.max_response_spec limits
   have hr' := hrv (by unfold Http1BridgeDecoder.respLimit; omega)
-  unfold http1.decoder.bounds at h
+  rw [Http1DecoderBody.bounds_eq] at h
   simp only [hr, Bool.false_eq_true, ↓reduceIte, bind_ok, Result.ok.injEq] at h
   subst h
   unfold Http1BridgeDecoder.respLimit at hr'

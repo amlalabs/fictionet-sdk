@@ -20,7 +20,7 @@ theorem cast32_val (a : Usize) : (UScalar.cast .U32 a : U32).val = a.val % 42949
 theorem rowIs_mk (a b : U32) (c d : Bool) (m : MRow) (ha : a.val = m.start) (hb : b.val = m.stop)
     (hc : c = m.clean) (hd : d = m.bareCr) :
     RowIs { http1.lines.Row.EMPTY with start := a, «end» := b, clean := c, bare_cr := d } m := by
-  simp [RowIs, http1.lines.Row.EMPTY, ha, hb, hc, hd]
+  simp [RowIs, row_EMPTY_eq, ha, hb, hc, hd]
 
 /-- `lines::set_row` as an equation. -/
 theorem set_row_eq (rows : Slice http1.lines.Row) (i : Usize) (r : http1.lines.Row) :
@@ -172,7 +172,7 @@ theorem close_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.li
               simp
             · dsimp only
               refine rows_push rows _ (by simp [Array.to_slice]) s.rows _ _ _ _ hrows hcount hc' ?_
-              simp [RowIs, http1.lines.Row.EMPTY, cast32_val, hline, hE, hdirty, hbare]
+              simp [RowIs, row_EMPTY_eq, cast32_val, hline, hE, hdirty, hbare]
         · rw [if_f hP, bind_ok]
           simp only [hP, Bool.false_eq_true, ↓reduceIte]
           by_cases hc : s.rows.length ≥ L.val
@@ -189,7 +189,7 @@ theorem close_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.li
               simp
             · dsimp only
               refine rows_push rows _ (by simp [Array.to_slice]) s.rows _ _ _ _ hrows hcount hc' ?_
-              simp [RowIs, http1.lines.Row.EMPTY, cast32_val, hline, hE, hdirty, hbare]
+              simp [RowIs, row_EMPTY_eq, cast32_val, hline, hE, hdirty, hbare]
   · have hs' : s.started = false := by simpa using hs
     have hst' : st.started = false := hstd ▸ hs'
     rw [hst', hs'] at hrn
@@ -209,7 +209,7 @@ theorem close_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.li
           known := http1.lines.Row.EMPTY.known }
         ⟨s.line % 4294967296, (lf.val - 1) % 4294967296, !s.dirty && !s.bare, s.bare⟩ := by
       intro e he
-      simp [RowIs, http1.lines.Row.EMPTY, cast32_val, hline, he, hdirty, hbare]
+      simp [RowIs, row_EMPTY_eq, cast32_val, hline, he, hdirty, hbare]
     by_cases hB1 :
         ((lf.val - 1 == s.line) && decide (s.empties < (lbOf startLine bd).empties)) = true
     · rw [if_t hB1, if_t hB1]

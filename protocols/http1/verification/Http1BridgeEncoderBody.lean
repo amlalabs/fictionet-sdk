@@ -181,6 +181,13 @@ theorem content_eq_until_close (inst : http1.send.Knowledge K)
   unfold http1.encoder.Encoder.content
   simp [hz, ha, hst]
 
+theorem content_eq_bad_state (inst : http1.send.Knowledge K)
+    (e : http1.encoder.Encoder K LINES) (len : Usize) (out : Slice U8)
+    (h : e.state = .Idle ∨ e.state = .Head ∨ e.state = .Chunk ∨ e.state = .Trailers) :
+    http1.encoder.Encoder.content inst e len out = ok (.Err .Invalid, e, out) := by
+  unfold http1.encoder.Encoder.content
+  rcases h with h | h | h | h <;> simp [h]
+
 theorem content_end_eq_room (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
     (out : Slice U8) (hst : e.state = .Chunk) (rs : Slice U8)
     (hw : http1.encoder.write out 0#usize (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])) =
@@ -202,6 +209,19 @@ theorem content_end_eq_plain (inst : http1.send.Knowledge K) (e : http1.encoder.
     http1.encoder.Encoder.content_end inst e out = ok (.Ok 0#usize, e, out) := by
   unfold http1.encoder.Encoder.content_end
   rcases hst with ⟨n, hst⟩ | hst <;> simp [hst]
+
+theorem content_end_eq_idle (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
+    (out : Slice U8) (hst : e.state = .Idle) :
+    http1.encoder.Encoder.content_end inst e out = ok (.Ok 0#usize, e, out) := by
+  unfold http1.encoder.Encoder.content_end
+  simp [hst]
+
+theorem content_end_eq_bad_state (inst : http1.send.Knowledge K)
+    (e : http1.encoder.Encoder K LINES) (out : Slice U8)
+    (h : e.state = .Head ∨ e.state = .Chunked ∨ e.state = .Trailers) :
+    http1.encoder.Encoder.content_end inst e out = ok (.Err .Invalid, e, out) := by
+  unfold http1.encoder.Encoder.content_end
+  rcases h with h | h | h <;> simp [h]
 
 theorem finish_eq_owed (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
     (out : Slice U8) (hneed : e.need_content = true) (hsaw : e.saw_content = false) :
@@ -299,6 +319,61 @@ theorem last_chunk_eq_ok (inst : http1.send.Knowledge K) (e : http1.encoder.Enco
     rcases hok with h | h <;> simp [h]
   unfold http1.encoder.Encoder.last_chunk
   simp [hst, hnot, lift, hw]
+
+theorem last_chunk_eq_bad_state (inst : http1.send.Knowledge K)
+    (e : http1.encoder.Encoder K LINES) (out : Slice U8) (hst : e.state ≠ .Chunked) :
+    http1.encoder.Encoder.last_chunk inst e out = ok (.Err .Invalid, e, out) := by
+  unfold http1.encoder.Encoder.last_chunk
+  cases h : e.state <;> simp_all [eta_state e h]
+
+private theorem bind_ok_iff' {α β : Type} {x : Result α} {f : α → Result β} {r : β} :
+    Std.bind x f = ok r ↔ ∃ a, x = ok a ∧ f a = ok r := by
+  constructor
+  · intro h
+    induction x using Result.cases with
+    | ret a => exact ⟨a, rfl, by simpa using h⟩
+    | vis i k => simp at h
+    | div => simp at h
+  · rintro ⟨a, rfl, h⟩
+    simpa using h
+
+theorem finish_eq_bad_state (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
+    (out : Slice U8) (h : e.state = .Idle ∨ e.state = .Head ∨ e.state = .Chunk) :
+    http1.encoder.Encoder.finish inst e out = ok (.Err .Invalid, e, out) := by
+  unfold http1.encoder.Encoder.finish
+  split
+  · rfl
+  · rcases h with h | h | h <;> simp [h, eta_state e h]
+
+theorem finish_trailers_ok (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encoder K LINES}
+    {w : Usize} {out o : Slice U8} (hst : e.state = .Trailers)
+    (hok : e.need_content = false ∨ e.saw_content = true)
+    (h : http1.encoder.Encoder.finish inst e out = ok (.Ok w, e', o)) :
+    e'.limits = e.limits ∧ e'.state = .Idle ∧
+      http1.encoder.write out e.filled
+        (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])) = ok (some w, o) := by
+  have hnot : ¬ (e.need_content && decide ¬e.saw_content = true) = true := by
+    rcases hok with h1 | h1 <;> simp [h1]
+  unfold http1.encoder.Encoder.finish at h
+  split at h
+  · exact absurd ‹_› hnot
+  simp [hst, lift, Std.Array.to_slice_mut] at h
+  obtain ⟨⟨sec, s2⟩, -, h⟩ := bind_ok_iff'.mp h
+  simp at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff'.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff'.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff'.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff'.mp h
+  obtain ⟨b1, -, h⟩ := bind_ok_iff'.mp h
+  split at h
+  · obtain ⟨⟨ro, rs⟩, hrun, h⟩ := bind_ok_iff'.mp h
+    cases ro with
+    | none => simp at h
+    | some w' =>
+      simp at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact ⟨rfl, rfl, hrun⟩
+  · simp at h
 
 /-! ## Refused pieces -/
 

@@ -117,7 +117,7 @@ theorem lro_bound (bytes : Slice U8) (start e : Usize) (ended prev : Bool)
       (core.num.Usize.wrapping_add a b).val = a.val + b.val :=
     fun a b hab => Http1Bridge.wadd_val a b (by omega)
   have hw12 : (1#usize : Usize).val = 1 ∧ (2#usize : Usize).val = 2 := by simp
-  unfold http1.decoder.line_ruled_out at h
+  rw [Http1Bridge.TrailerRuled.line_ruled_out_eq] at h
   simp only [lift, bind_ok] at h
   by_cases h0 : e ≤ start
   · rw [ite_t h0] at h
@@ -219,7 +219,7 @@ theorem lro_trunc (bytes bytesT : Slice U8) (n : Nat) (hT : bytesT.val = bytes.v
     (start e : Usize) (ended prev : Bool) (hen : e.val ≤ n) (he : e.val ≤ bytes.val.length) :
     http1.decoder.line_ruled_out bytes start e ended prev =
       http1.decoder.line_ruled_out bytesT start e ended prev := by
-  unfold http1.decoder.line_ruled_out
+  rw [Http1Bridge.TrailerRuled.line_ruled_out_eq, Http1Bridge.TrailerRuled.line_ruled_out_eq]
   obtain ⟨l1, h1, v1⟩ := Http1Bridge.part_spec bytes 0#usize e
   obtain ⟨l2, h2, v2⟩ := Http1Bridge.part_spec bytesT 0#usize e
   have hl : l1 = l2 := by

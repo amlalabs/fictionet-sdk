@@ -107,7 +107,7 @@ theorem response_done_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296)
     (hHU : HEAD.val + 2 ≤ Usize.max) :
     ∃ d' o, http1.decoder.Decoder.response_done d rest found out = ok (d', o) := by
-  unfold http1.decoder.Decoder.response_done
+  rw [Http1DecoderBody.response_done_eq]
   cases found with
   | End nn =>
     obtain ⟨bytes, k, hbytes, hW, href, hscan, hfill⟩ := hend nn rfl
@@ -177,10 +177,10 @@ theorem response_done_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         (fun _ _ _ _ _ _ _ _ _ _ _ => trivial)
       exact ⟨d1, o1, he⟩
     | Err e =>
-      simp only [http1.decoder.Decoder.stop]
+      simp only [Http1DecoderBody.stop_eq]
       exact ⟨_, _, rfl⟩
   | _ =>
-    simp only [http1.decoder.Decoder.stop]
+    simp only [Http1DecoderBody.stop_eq]
     exact ⟨_, _, rfl⟩
 
 theorem bind_exists {α β : Type} {x : Result α} {f : α → Result β} (hx : ∃ a, x = ok a)
@@ -220,7 +220,7 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
   suffices ∃ r, http1.decoder.Decoder.head d seg ⟨0#usize, none, none⟩ = ok r by
     obtain ⟨⟨g, d1, o1⟩, hr⟩ := this
     exact ⟨o1, d1, step_of_head d seg hd.state hr⟩
-  unfold http1.decoder.Decoder.head
+  rw [Http1DecoderBody.head_eq]
   obtain ⟨rest, hrest, hrv⟩ := Http1Bridge.tail_spec seg 0#usize
   have hrs : rest = seg := slice_eq (by rw [hrv]; rfl)
   subst hrs
@@ -313,7 +313,7 @@ theorem response_done_enter {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD
     d1.config = d.config ∧ d1.server = d.server ∧ d1.trailer_bounds = d.trailer_bounds ∧
       d1.budget = core.num.U64.MAX ∧ d1.after = d1.response.after ∧
       Entered d1.response.kind o1 d1 := by
-  unfold http1.decoder.Decoder.response_done at h
+  rw [Http1DecoderBody.response_done_eq] at h
   invert h
   all_goals first
     | (have hE := enter_eq h
@@ -333,7 +333,7 @@ theorem response_done_answer {HEAD LINES : Usize} (d : http1.decoder.Decoder HEA
     (hstop : out.stop = none)
     (h : http1.decoder.Decoder.response_done d rest found out = ok (d1, o1)) :
     o1.event = some .ResponseHead ∨ o1.stop ≠ none := by
-  unfold http1.decoder.Decoder.response_done at h
+  rw [Http1DecoderBody.response_done_eq] at h
   invert h
   all_goals first
     | (obtain ⟨-, -, -, -, -, -, hev1, -, -⟩ := enter_entered _ _ _ (by simpa using hstop) h
@@ -355,7 +355,7 @@ theorem step_response_enter {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD
       d'.budget = core.num.U64.MAX ∧ d'.after = d'.response.after ∧
       Entered d'.response.kind o d' := by
   have hh := Http1Rfc.step_in_head d seg hs h
-  unfold http1.decoder.Decoder.head at hh
+  rw [Http1DecoderBody.head_eq] at hh
   rw [Http1DecoderBody.bind_eq_ok] at hh
   obtain ⟨rest, _, h1⟩ := hh
   rw [Http1DecoderBody.bind_eq_ok] at h1
@@ -398,7 +398,7 @@ theorem step_client_answer {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD 
     (h : http1.decoder.Decoder.step d seg = ok (o, d')) :
     (o.event = none ∧ o.stop = none) ∨ o.event = some .ResponseHead ∨ o.stop ≠ none := by
   have hh := Http1Rfc.step_in_head d seg hs h
-  unfold http1.decoder.Decoder.head at hh
+  rw [Http1DecoderBody.head_eq] at hh
   rw [Http1DecoderBody.bind_eq_ok] at hh
   obtain ⟨rest, _, h1⟩ := hh
   rw [Http1DecoderBody.bind_eq_ok] at h1
@@ -555,7 +555,7 @@ theorem response_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
   rw [heq] at S
   obtain ⟨hd, hs, hc, hak⟩ := response_headAt S d0 d asked rfl hresp
   have htb : d.trailer_bounds = d0.trailer_bounds := by
-    unfold http1.decoder.Decoder.impl.response http1.decoder.Decoder.begin at hresp
+    rw [Http1DecoderBody.response_eq, Http1DecoderBody.begin_eq] at hresp
     rw [bind_ok_iff] at hresp
     obtain ⟨st, -, hresp⟩ := hresp
     simp only [Result.ok.injEq] at hresp

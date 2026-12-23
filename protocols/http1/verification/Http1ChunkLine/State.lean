@@ -336,6 +336,26 @@ theorem take_spec {ch : Choices} {most : U64} {st : ChunkLine} {g : F.Spot} {v :
           | exact absurd rfl hbad
           | exact ⟨_, rfl, hrep, hmost, hgiven, hout, rfl, hcr, hh, by rw [hseen1]; rfl⟩
 
+theorem take_keep (st : ChunkLine) (b : U8) (hb10 : ¬ b = 10#u8)
+    (hadv : http1.chunk_line.advance st.spot b = ok st.spot)
+    (hnb : st.spot ≠ .Bad) (hns : st.spot ≠ .Size) :
+    http1.chunk_line.ChunkLine.take st b = ok st := by
+  unfold http1.chunk_line.ChunkLine.take
+  rw [if_f hb10, hadv]
+  obtain ⟨spot, cr, cas, size, given, out⟩ := st
+  simp only at hnb hns ⊢
+  cases spot <;> simp_all [http1.chunk_line.is_bad]
+
+theorem take_size (c : ChunkLine) (b : U8) (hb10 : ¬ b = 10#u8)
+    (hadv : http1.chunk_line.advance c.spot b = ok .Size)
+    (d : U8) (hd : http1.numeral.digit b 16#u64 = ok d) (n1 : http1.numeral.Numeral)
+    (hn : http1.numeral.Numeral.push c.size (UScalar.cast .U64 d) 16#u64 = ok n1) :
+    http1.chunk_line.ChunkLine.take c b = ok { c with spot := .Size, size := n1 } := by
+  unfold http1.chunk_line.ChunkLine.take
+  rw [if_f hb10, hadv]
+  simp only [bind_ok, is_bad_eq, spotOf, reduceCtorEq, decide_false, Bool.false_eq_true,
+    ↓reduceIte, hd, lift, hn]
+
 theorem carriage_spec {ch : Choices} {most : U64} {st : ChunkLine} {g : F.Spot} {v : Nat}
     (h : Rel ch most st (.running g false v)) :
     ∃ st', http1.chunk_line.ChunkLine.carriage st = ok st' ∧
@@ -465,10 +485,14 @@ theorem end_eq (st : ChunkLine) :
   unfold http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError.end
   split_ifs <;> simp_all [is_start_eq]
 
+theorem new_eq (most : U64) (mode : Bool) :
+    http1.chunk_line.ChunkLine.new most mode =
+      ok ⟨.Start, false, mode, ⟨most, 0#u64, false, false⟩, false, none⟩ :=
+  Http1DecoderBody.chunk_line_new_eq most mode
+
 theorem new_spec (ch : Choices) (most : U64) (mode : Bool) (hm : F.isReplace ch = mode) :
     ∃ st, http1.chunk_line.ChunkLine.new most mode = ok st ∧ Rel ch most st F.init := by
-  unfold http1.chunk_line.ChunkLine.new http1.numeral.Numeral.new
-  simp only [bind_ok]
+  rw [new_eq]
   refine ⟨_, rfl, ?_⟩
   exact ⟨hm.symm, rfl, rfl, rfl, rfl, rfl, ⟨fun _ => ⟨rfl, rfl⟩, fun h => by simp at h⟩, rfl⟩
 

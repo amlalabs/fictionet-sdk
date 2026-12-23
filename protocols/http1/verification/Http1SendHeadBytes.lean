@@ -126,40 +126,8 @@ written so far and gives where it ends. -/
 theorem head_ok_bytes (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K LINES}
     {out ob : Slice U8} {ctx : http1.send.SendContext} {kind : http1.head.BodyKind} {w : Usize}
     (h : http1.encoder.Encoder.head inst e out ctx kind = ok (.Ok w, eb, ob)) :
-    ob.val.take w.val = out.val.take e.filled.val ++ [13#u8, 10#u8] ∧ w.val ≤ ob.val.length := by
-  cases hs : e.state
-  case Head =>
-    unfold http1.encoder.Encoder.head at h
-    simp [hs, lift, Std.Array.to_slice_mut] at h
-    obtain ⟨⟨sec, s2⟩, -, h⟩ := bind_ok_iff.mp h
-    try simp at h
-    obtain ⟨s3, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨hd, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨n, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨facts, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨b1, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨k, -, h⟩ := bind_ok_iff.mp h
-    split at h
-    · simp [http1.encoder.Encoder.refuse] at h
-    · obtain ⟨⟨ro, rs⟩, hwr, h⟩ := bind_ok_iff.mp h
-      cases ro with
-      | none => simp [http1.encoder.Encoder.refuse] at h
-      | some en =>
-        have hwt := Http1Rfc.SendBody.write_take hwr
-        rcases kind with _ | _ | _ | _ | _ | n0
-        rotate_left 5
-        · simp at h
-          split at h <;>
-            · simp at h
-              obtain ⟨rfl, -, rfl⟩ := h
-              exact ⟨by simpa using hwt.1, hwt.2⟩
-        all_goals
-          simp at h
-          obtain ⟨rfl, -, rfl⟩ := h
-          exact ⟨by simpa using hwt.1, hwt.2⟩
-  all_goals
-    unfold http1.encoder.Encoder.head at h
-    simp [hs, http1.encoder.Encoder.refuse] at h
+    ob.val.take w.val = out.val.take e.filled.val ++ [13#u8, 10#u8] ∧ w.val ≤ ob.val.length :=
+  Http1Rfc.SendHead.head_ok_bytes inst h
 
 /-- `status_line` takes a line only between messages, for HTTP/1.1 or
 HTTP/1.0, and for a status code from 100 to 599 (RFC 9110 6.2, 15). -/
@@ -167,30 +135,8 @@ theorem status_line_ok_args (inst : http1.send.Knowledge K) {e e1 : http1.encode
     {r0 o1 : Slice U8} {v : http1.start.Version} {status : U16} {reason : Slice U8}
     (h : http1.encoder.Encoder.status_line inst e r0 v status reason = ok (.Ok (), e1, o1)) :
     e.state = .Idle ∧ (v.major.val = 1 ∧ (v.minor.val = 1 ∨ v.minor.val = 0)) ∧
-      (100 ≤ status.val ∧ status.val ≤ 599) := by
-  have hsv := Http1Bridge.Encoder.sendable_spec v
-  cases hst : e.state
-  case Idle =>
-    unfold http1.encoder.Encoder.status_line at h
-    simp only [hst, bind_ok, hsv] at h
-    by_cases hA : (Http1Bridge.Encoder.versionOf v == http11 ||
-        Http1Bridge.Encoder.versionOf v == http10) = true
-    swap
-    · simp [hA, http1.encoder.Encoder.refuse] at h
-    by_cases hB : 100#u16 ≤ status ∧ status ≤ 599#u16
-    swap
-    · have hB3 : status.val < 100 ∨ 599 < status.val := by
-        by_contra hn
-        exact hB ⟨by scalar_tac, by scalar_tac⟩
-      simp [hA, hB3, http1.encoder.Encoder.refuse] at h
-    obtain ⟨h1, h2⟩ := hB
-    refine ⟨rfl, ?_, by scalar_tac, by scalar_tac⟩
-    simp only [Bool.or_eq_true, beq_iff_eq, Http1Bridge.Encoder.versionOf, http11, http10,
-      Version.mk.injEq] at hA
-    omega
-  all_goals
-    unfold http1.encoder.Encoder.status_line at h
-    simp [hst, hsv, http1.encoder.Encoder.refuse] at h
+      (100 ≤ status.val ∧ status.val ≤ 599) :=
+  Http1Bridge.Encoder.status_line_ok_args inst h
 
 /-- RFC 9112 4, 5, 2.1: a response head the encoder takes (`status_line`
 then field lines, then `head`): the octets `head` gives to send are the spec's

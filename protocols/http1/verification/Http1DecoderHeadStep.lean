@@ -43,15 +43,14 @@ theorem step_in_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
     {o : http1.decoder.Step} {d' : http1.decoder.Decoder HEAD LINES} (hs : d.state = .Head)
     (h : http1.decoder.Decoder.step d seg = ok (o, d')) :
     http1.decoder.Decoder.head d seg ⟨0#usize, none, none⟩ = ok (false, d', o) := by
-  unfold http1.decoder.Decoder.step at h
-  rw [http1.decoder.Decoder.step_loop.eq_1] at h
+  rw [Http1DecoderBody.step_eq, Http1DecoderBody.step_loop_eq] at h
   simp only [↓reduceIte] at h
   rw [bind_ok_iff] at h
   obtain ⟨⟨g, d1, o1⟩, ha, h1⟩ := h
   simp only [uncurry_eq] at h1
-  simp only [http1.decoder.Decoder.advance, hs] at ha
+  simp only [Http1DecoderBody.advance_eq, hs] at ha
   obtain ⟨rfl, -⟩ := Http1DecoderBody.head_ok _ _ _ rfl rfl ha
-  rw [http1.decoder.Decoder.step_loop.eq_1] at h1
+  rw [Http1DecoderBody.step_loop_eq] at h1
   simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h1
   obtain ⟨rfl, rfl⟩ := h1
   exact ha
@@ -61,13 +60,13 @@ theorem request_done_consumed {HEAD LINES : Usize} (d : http1.decoder.Decoder HE
     {d1 : http1.decoder.Decoder HEAD LINES} {o1 : http1.decoder.Step}
     (h : http1.decoder.Decoder.request_done d rest found out = ok (d1, o1)) :
     o1.consumed = out.consumed := by
-  unfold http1.decoder.Decoder.request_done at h
+  rw [Http1DecoderBody.request_done_eq] at h
   repeat' (first
     | (rw [bind_ok_iff] at h; obtain ⟨_, _, h⟩ := h)
     | (split at h)
-    | (simp only [uncurry_eq, http1.decoder.Decoder.enter, http1.decoder.Decoder.stop,
-        http1.decoder.Decoder.chunk_line, http1.chunk_line.ChunkLine.new,
-        http1.numeral.Numeral.new, Std.bind_ok] at h))
+    | (simp only [uncurry_eq, Http1DecoderBody.enter_eq, Http1DecoderBody.stop_eq,
+        Http1DecoderBody.chunk_line_eq, Http1DecoderBody.chunk_line_new_eq,
+        Std.bind_ok] at h))
   all_goals
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
     rw [← h.2]
@@ -241,7 +240,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
             RequestHeadReads ch bytes d'.request (Array.to_slice d'.rows) rl fs kind ∧
             d'.fields.val = fs.length)) := by
   have hh := step_in_head d seg hd.state h
-  unfold http1.decoder.Decoder.head at hh
+  rw [Http1DecoderBody.head_eq] at hh
   obtain ⟨rest, hrest, hrv⟩ := Http1Bridge.tail_spec seg 0#usize
   have hrs : rest = seg := slice_eq (by rw [hrv]; rfl)
   subst hrs
@@ -277,7 +276,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
         omega
     · obtain ⟨hout, hhs, hb1, htk, -⟩ := hset hm
       have hne : found ≠ .More := fun e => by subst e; exact hm (by rw [← hout]; rfl)
-      split at hh
+      cases found
       · exact absurd rfl hne
       all_goals
         simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hsrv] at hh
@@ -300,7 +299,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
         · obtain ⟨hr, -, -, hbu, hor⟩ := hstep.2.2 he
           intro start fls ah rl fs kind ha
           refine ⟨rest, ?_, hr start fls ah rl fs kind ha⟩
-          simp only [http1.decoder.Decoder.octets, hbu, hor]
+          simp only [Http1DecoderBody.octets_eq, hbu, hor]
           simp only at hb1
           rw [hb1]
           simp only [Bool.false_eq_true, ↓reduceIte]
@@ -329,7 +328,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
         omega
     · obtain ⟨hout, -, hend, -, -⟩ := hset hm
       have hne : found ≠ .More := fun e => by subst e; exact hm (by rw [← hout]; rfl)
-      split at hh
+      cases found
       · exact absurd rfl hne
       all_goals
         simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hsrv] at hh
@@ -339,7 +338,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
         obtain ⟨rfl, rfl⟩ := hh
         refine ⟨fun h => absurd h hm, fun _hm => ?_⟩
       -- `Found::End`: the head's octets are in the buffer up to where it ends
-      case h_2 nn =>
+      case End nn =>
         obtain ⟨htk, hf1, hb1, hhs⟩ := hend ⟨nn, Or.inl rfl⟩
         have hdn : (ref (srvLB lim) (q ++ sb rest)).out = .done nn.val := by rw [← hout]; rfl
         obtain ⟨k, v, hfk⟩ := first_of_done _ _ _ (Or.inl hdn)
@@ -370,7 +369,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
         · obtain ⟨hr, hb, hfi, hbu, -⟩ := hstep.2.2 he
           intro start fls ah rl fs kind ha
           refine ⟨bytes, ?_, hr start fls ah rl fs kind ha⟩
-          simp only [http1.decoder.Decoder.octets, hbu, hb, hfi, ↓reduceIte, lift, Std.bind_ok]
+          simp only [Http1DecoderBody.octets_eq, hbu, hb, hfi, ↓reduceIte, lift, Std.bind_ok]
           exact hbytes
       all_goals
         refine ⟨(Http1DecoderBody.request_done_ok _ _ _ _ rfl rfl hdone).2.2, ?_, ?_⟩

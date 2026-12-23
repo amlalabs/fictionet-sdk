@@ -55,7 +55,7 @@ theorem taken_full {S : Type} (took' : Step → Nat) (pre : List (List U8 × Ste
 theorem request_keeps (d0 d : Decoder HEAD LINES)
     (hreq : http1.decoder.Decoder.impl.request d0 = ok d) :
     d.trailer_bounds = d0.trailer_bounds := by
-  unfold http1.decoder.Decoder.impl.request http1.decoder.Decoder.begin at hreq
+  rw [Http1DecoderBody.request_eq, Http1DecoderBody.begin_eq] at hreq
   rw [Http1DecoderBody.bind_eq_ok] at hreq
   obtain ⟨st, -, hreq⟩ := hreq
   simp only [Result.ok.injEq] at hreq
@@ -271,7 +271,7 @@ theorem server_made (config : http1.head.Config) (d0 : Decoder HEAD LINES)
       http1.decoder.bounds config.limits true true = ok d0.head_bounds ∧
       http1.decoder.bounds config.limits true false = ok d0.trailer_bounds ∧
       Http1BridgeDecoder.Fits config.limits true HEAD.val LINES.val := by
-  unfold http1.decoder.Decoder.impl.server http1.decoder.Decoder.new at h
+  rw [Http1DecoderBody.server_eq, Http1DecoderBody.new_eq] at h
   rw [Http1BridgeDecoder.fits_spec] at h
   simp only [Std.bind_ok] at h
   by_cases hf : Http1BridgeDecoder.Fits config.limits true HEAD.val LINES.val

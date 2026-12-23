@@ -56,7 +56,7 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     unfold respMax at hroom
     omega
   have hh := step_in_head d seg hd.state h
-  unfold http1.decoder.Decoder.head at hh
+  rw [Http1DecoderBody.head_eq] at hh
   obtain ⟨rest, hrest, hrv⟩ := Http1Bridge.tail_spec seg 0#usize
   have hrs : rest = seg := slice_eq (by rw [hrv]; rfl)
   subst hrs
@@ -123,7 +123,7 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         · intro sl fs kind ah hch
           obtain ⟨bytes', hb', hrd, hfl⟩ := hreads he sl fs kind ah hch
           refine ⟨bytes', ?_, hrd, hfl⟩
-          unfold http1.decoder.Decoder.octets
+          rw [Http1DecoderBody.octets_eq]
           cases hbb : d3.buffered
           · simp only [hbb, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hb' ⊢
             rw [hor]
@@ -207,7 +207,7 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         · intro sl fs kind ah hch
           obtain ⟨bytes', hb', hrd, hfl⟩ := hreads he sl fs kind ah hch
           refine ⟨bytes', ?_, hrd, hfl⟩
-          unfold http1.decoder.Decoder.octets
+          rw [Http1DecoderBody.octets_eq]
           cases hbb : d3.buffered
           · exact absurd (hbuf3 rfl) (by simp [hbb])
           · simp only [hbb, ↓reduceIte] at hb' ⊢

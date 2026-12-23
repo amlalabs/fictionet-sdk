@@ -3,6 +3,8 @@ import Http1DecoderHeadFacts
 import Http1DecoderHeadBound
 import Http1BridgeLines
 import Http1BridgeLinesRef
+import Http1DecoderBody.DecoderSpecs
+import Http1DecoderBody.DecoderHeadSpecs
 
 /-! # A request head, once the scanner found its end, in the RFC spec's words
 
@@ -264,8 +266,8 @@ theorem enter_intro {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
       d1.buffered = d.buffered → d1.origin = d.origin → P d1 o1) :
     ∃ d1 o1, http1.decoder.Decoder.enter d kind out = ok (d1, o1) ∧ P d1 o1 := by
   cases kind <;>
-    simp only [http1.decoder.Decoder.enter, http1.decoder.Decoder.chunk_line,
-      http1.chunk_line.ChunkLine.new, http1.numeral.Numeral.new, Std.bind_ok]
+    simp only [Http1DecoderBody.enter_eq, Http1DecoderBody.chunk_line_eq,
+      Http1DecoderBody.chunk_line_new_eq, Std.bind_ok]
   case Length n =>
     split
     · exact ⟨_, _, rfl, h _ _ rfl rfl rfl rfl rfl rfl rfl rfl⟩
@@ -319,7 +321,7 @@ theorem request_done_scanned {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     revert hva
     generalize Http1Bridge.Head.headVerdict _ _ _ _ _ _ _ = r
     cases r <;> simp [Http1Bridge.Head.VerdictAgrees]
-  unfold http1.decoder.Decoder.request_done
+  rw [Http1DecoderBody.request_done_eq]
   cases hbuf : d.buffered
   all_goals
     simp only [hbuf, Bool.false_eq_true, ↓reduceIte] at hbytes
@@ -343,7 +345,7 @@ theorem request_done_scanned {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         simp [Http1Bridge.Head.VerdictAgrees] at hva
       cases over <;> simp only [Bool.false_eq_true, ↓reduceIte] at hrh <;>
         simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hbytes, Array.to_slice_mut,
-          hrh, uncurry_apply_pair, lift, http1.decoder.Decoder.stop] <;>
+          hrh, uncurry_apply_pair, lift, Http1DecoderBody.stop_eq] <;>
         exact ⟨_, _, rfl, by simp [hno], by simp⟩
     | Unfinished => exact absurd hva (by simp [Http1Bridge.Head.VerdictAgrees])
 

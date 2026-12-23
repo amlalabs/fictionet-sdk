@@ -109,14 +109,8 @@ theorem field_section_total (sec : Slice U8) (rows : Slice http1.lines.Row) (cou
 
 theorem settled_total (line : http1.start.RequestLine) («section» : http1.head.Section)
     (limits : http1.head.Limits) (started whole : Bool) :
-    ∃ r, http1.head.settled line «section» limits started whole = ok r := by
-  unfold http1.head.settled
-  simp only [lift, Std.bind_ok]
-  split
-  · exact ⟨_, rfl⟩
-  · split
-    · exact ⟨_, rfl⟩
-    · split <;> exact ⟨_, rfl⟩
+    ∃ r, http1.head.settled line «section» limits started whole = ok r :=
+  Http1Bridge.Head.settled_total line «section» limits started whole
 
 /-- `request_head` returns on a head the scanner could not split
 (`Unsplittable`, `UnsplittableOver`) and on one over the limits (`Over`), when
@@ -133,29 +127,9 @@ theorem request_head_total (bytes : Slice U8) (lines : http1.lines.Scanner)
     (UScalar.cast .Usize lines.start.end)
   obtain ⟨line, hline, -⟩ := Http1Bridge.request_line_spec first
     (decide ¬ lines.start.bare_cr = true)
-  have hread : ∃ read1, (if lines.started then http1.head.request_words
-      http1.head.RequestHead.EMPTY line (UScalar.cast .Usize lines.start.start)
-      else ok http1.head.RequestHead.EMPTY) = ok read1 := by
-    split
-    · obtain ⟨r, hr, -⟩ := Http1Bridge.Head.request_words_spec http1.head.RequestHead.EMPTY line
-        (UScalar.cast .Usize lines.start.start)
-      exact ⟨r, hr⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨read1, hr1⟩ := hread
   obtain ⟨sec, hsec⟩ := field_section_total bytes rows lines.count hlen hsmall hb
-  unfold http1.head.request_head
-  simp only [http1.lines.Scanner.impl.started, lift, Std.bind_ok, hfirst, hline, hr1]
-  rcases hext with rfl | rfl | rfl
-  · simp only [Std.bind_ok, ↓reduceIte]
-    exact ⟨_, rfl⟩
-  · simp only [Std.bind_ok, ↓reduceIte, Bool.false_eq_true]
-    exact ⟨_, rfl⟩
-  · simp only [Std.bind_ok, hsec, uncurry_eq, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨o, ho⟩ := settled_total line sec.1 config.limits
-      (lines.started && (lines.start.end != lines.start.start)) false
-    rw [ho]
-    simp only [Std.bind_ok]
-    cases o <;> exact ⟨_, rfl⟩
+  exact Http1Bridge.Head.request_head_nonwhole_total bytes lines rows config extent read hext
+    first hfirst line hline sec hsec
 
 /-- After `request_head` returned, `request_done` returns. -/
 theorem request_done_of_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
@@ -171,7 +145,7 @@ theorem request_done_of_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEA
       d.request = ok r) :
     ∃ d1 o1, http1.decoder.Decoder.request_done d rest found out = ok (d1, o1) := by
   obtain ⟨⟨v, rows', read'⟩, hr⟩ := hrh
-  unfold http1.decoder.Decoder.request_done
+  rw [Http1DecoderBody.request_done_eq]
   cases found with
   | Start f => exact absurd rfl (hns f)
   | _ =>
@@ -184,7 +158,8 @@ theorem request_done_of_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEA
       obtain ⟨d1, o1, h, -⟩ := enter_intro _ _ _ (fun _ _ => True)
         (fun _ _ _ _ _ _ _ _ _ _ => trivial)
       exact ⟨d1, o1, by rw [Http1DecoderBody.bind_eq_ok]; exact ⟨_, rfl, h⟩⟩
-    | Rejected e => exact ⟨_, _, by rw [Http1DecoderBody.bind_eq_ok]; exact ⟨_, rfl, rfl⟩⟩
+    | Rejected e =>
+      exact ⟨_, _, by rw [Http1DecoderBody.bind_eq_ok]; exact ⟨_, rfl, Http1DecoderBody.stop_eq _ _ _ _⟩⟩
     | Unfinished => exact ⟨_, _, by rw [Http1DecoderBody.bind_eq_ok]; exact ⟨_, rfl, rfl⟩⟩
 
 /-- `request_done` returns on whatever the scanner found that settles the head,
@@ -216,8 +191,8 @@ theorem request_done_total {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       hbytes (by rw [← hout]; rfl) hscan hfit32 hT hM hmc
     exact ⟨d1, o1, h⟩
   | Start f =>
-    unfold http1.decoder.Decoder.request_done
-    cases f <;> simp [http1.decoder.Decoder.stop]
+    rw [Http1DecoderBody.request_done_eq]
+    cases f <;> simp [Http1DecoderBody.stop_eq]
   | BareLf =>
     exact request_done_of_head d rest bytes _ out .Unsplittable rfl (fun _ h => by cases h) hbytes
       (request_head_total bytes d.scanner _ d.config _ d.request (Or.inl rfl) hlen hsmall hb)
@@ -237,11 +212,10 @@ theorem step_of_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
     (h : http1.decoder.Decoder.head d seg ⟨0#usize, none, none⟩ = ok (g, d1, o1)) :
     http1.decoder.Decoder.step d seg = ok (o1, d1) := by
   obtain ⟨rfl, -⟩ := Http1DecoderBody.head_ok _ _ _ rfl rfl h
-  unfold http1.decoder.Decoder.step
-  rw [http1.decoder.Decoder.step_loop.eq_1]
-  simp only [↓reduceIte, http1.decoder.Decoder.advance, hs, h, Std.bind_ok]
+  rw [Http1DecoderBody.step_eq, Http1DecoderBody.step_loop_eq]
+  simp only [↓reduceIte, Http1DecoderBody.advance_eq, hs, h, Std.bind_ok]
   show http1.decoder.Decoder.step_loop d1 seg o1 false = ok (o1, d1)
-  rw [http1.decoder.Decoder.step_loop.eq_1]
+  rw [Http1DecoderBody.step_loop_eq]
   simp
 
 /-- What `head` does after `scan`: it returns when `request_done` does on a
@@ -257,7 +231,7 @@ theorem head_after_scan {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LIN
       ∃ d3 o3, http1.decoder.Decoder.request_done d2 rest found
         ⟨core.num.Usize.wrapping_add 0#usize taken, none, none⟩ = ok (d3, o3)) :
     ∃ r, http1.decoder.Decoder.head d seg ⟨0#usize, none, none⟩ = ok r := by
-  unfold http1.decoder.Decoder.head
+  rw [Http1DecoderBody.head_eq]
   simp only [hrest, Std.bind_ok, hne, Bool.false_eq_true, ↓reduceIte, hscan, uncurry_eq, lift]
   by_cases hm : found = .More
   · subst hm

@@ -21,15 +21,15 @@ namespace Http1DecoderResponse.Witness
 open Http1DecoderRequest.Witness (config lim)
 
 theorem client_ok : ∃ d0, http1.decoder.Decoder.client 256#usize 64#usize config = ok (some d0) := by
-  unfold http1.decoder.Decoder.client http1.decoder.Decoder.new
+  rw [Http1DecoderBody.client_eq, Http1DecoderBody.new_eq]
   rw [Http1BridgeDecoder.fits_spec]
   have : Http1BridgeDecoder.Fits config.limits false 256 64 := by
     simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respLimit,
       Http1BridgeDecoder.respNeed, config]
     scalar_tac
   obtain ⟨r, hr, -⟩ := Http1BridgeDecoder.max_response_spec config.limits
-  simp [this, hr, http1.lines.Scanner.new, http1.chunk_line.ChunkLine.new,
-    http1.numeral.Numeral.new, http1.decoder.bounds]
+  simp [this, hr, Http1BridgeLines.scanner_new_eq, Http1DecoderBody.chunk_line_new_eq,
+    Http1DecoderBody.bounds_eq]
 
 /-- The request method `GET`. -/
 def getM : Slice U8 := Slice.from [71#u8, 69#u8, 84#u8] (by scalar_tac)
@@ -46,8 +46,8 @@ theorem asked_ok : http1.head.asked getM = ok .Other := by
 
 theorem response_ok (d0 : http1.decoder.Decoder 256#usize 64#usize) :
     ∃ d, http1.decoder.Decoder.impl.response d0 .Other = ok d := by
-  unfold http1.decoder.Decoder.impl.response http1.decoder.Decoder.begin
-  simp [http1.lines.Scanner.new]
+  rw [Http1DecoderBody.response_eq, Http1DecoderBody.begin_eq]
+  simp [Http1BridgeLines.scanner_new_eq]
 
 /-- `HTTP/1.1 204 No Content` and the empty line. -/
 def r204 : List U8 :=

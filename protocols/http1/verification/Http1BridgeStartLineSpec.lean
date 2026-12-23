@@ -40,7 +40,7 @@ theorem request_line_words_spec (line : Slice U8) (no_cr : Bool)
   · simp only [heq, hts, ↓reduceIte]
     refine ⟨_, rfl, ?_⟩
     simp only [ofRequestLine, badLine, ht, hts, viewVersion,
-      http1.start.Version.HTTP_11, http11]
+      version_HTTP_11_eq, http11]
     rfl
   · have hne : (core.num.Usize.wrapping_add stop n).val ≠ me.val + 1 := by
       intro h
@@ -94,7 +94,7 @@ theorem request_line_spec (line : Slice U8) (no_cr : Bool) :
       rw [← htsdef]
       simp [wrapPos, core.num.Usize.wrapping_add_val_eq,
         UScalar.size_UScalarTyUsize, usize_size]
-    simp only [ofRequestLine, badLine, viewVersion, http1.start.Version.HTTP_11,
+    simp only [ofRequestLine, badLine, viewVersion, version_HTTP_11_eq,
       http11, ← hwrap]
     rfl
   · have hgood : ¬ ((me = 0#usize) ||

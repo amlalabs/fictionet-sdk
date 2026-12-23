@@ -24,18 +24,18 @@ def config : http1.head.Config :=
 def lim : Limits := ⟨64, 64, 8, 64, 64, 0, 82⟩
 
 theorem server_ok : ∃ d0, http1.decoder.Decoder.impl.server 256#usize 32#usize config = ok (some d0) := by
-  unfold http1.decoder.Decoder.impl.server http1.decoder.Decoder.new
+  rw [Http1DecoderBody.server_eq, Http1DecoderBody.new_eq]
   rw [Http1BridgeDecoder.fits_spec]
   have : Http1BridgeDecoder.Fits config.limits true 256 32 := by
     simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respNeed, config]
     scalar_tac
-  simp [this, http1.lines.Scanner.new, http1.chunk_line.ChunkLine.new,
-    http1.numeral.Numeral.new, http1.decoder.bounds]
+  simp [this, Http1BridgeLines.scanner_new_eq, Http1DecoderBody.chunk_line_new_eq,
+    Http1DecoderBody.bounds_eq]
 
 theorem request_ok (d0 : http1.decoder.Decoder 256#usize 32#usize) :
     ∃ d, http1.decoder.Decoder.impl.request d0 = ok d := by
-  unfold http1.decoder.Decoder.impl.request http1.decoder.Decoder.begin
-  simp [http1.lines.Scanner.new]
+  rw [Http1DecoderBody.request_eq, Http1DecoderBody.begin_eq]
+  simp [Http1BridgeLines.scanner_new_eq]
 
 /-- `GET / HTTP/1.1`, `Host: a`, and the empty line. -/
 def get : List U8 :=

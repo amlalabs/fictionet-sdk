@@ -1,5 +1,6 @@
 import Http1RfcField
 import Http1RfcStartWitness
+import Http1BridgeLines
 
 /-! # Witnesses and mutants for the field-line and field-section theorems
 
@@ -28,7 +29,7 @@ def rowsAB : Slice http1.lines.Row :=
 
 theorem rowsAB_val : rowsAB.val = [rowAB] := Aeneas.Data.ListN.ListN.from_to_inverse
 
-theorem rowAB_start : rowAB.start.val = 0 := by simp [rowAB, http1.lines.Row.EMPTY]
+theorem rowAB_start : rowAB.start.val = 0 := by simp [rowAB, Http1BridgeLines.row_EMPTY_eq]
 
 theorem rowAB_end : rowAB.end.val = 3 := rfl
 

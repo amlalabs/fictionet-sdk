@@ -1,5 +1,7 @@
+import Http1RfcContentLength
 import Http1RfcHeadFields
 import Http1RfcSendBody
+import Http1RfcSendHead.ResponseSpecs
 
 /-! # The head the encoder sends: its framing fields
 
@@ -41,11 +43,8 @@ theorem any_false (n : Nat) (f : Nat → Bool) (hf : ∀ k, f k = false) :
   simp [hf]
 
 theorem row_eq (rows : Slice http1.lines.Row) (i : Usize) :
-    http1.lines.row rows i = ok (rows.val[i.val]?.getD http1.lines.Row.EMPTY) := by
-  unfold http1.lines.row
-  simp only [core.slice.Slice.get,
-    core.slice.index.Usize.get, Slice.getElem?_Usize_eq, bind_ok]
-  cases rows.val[i.val]? <;> rfl
+    http1.lines.row rows i = ok (rows.val[i.val]?.getD http1.lines.Row.EMPTY) :=
+  Http1BridgeLines.row_spec rows i
 
 theorem any_const_false (l : List Nat) : (l.any fun _ => false) = false := by
   induction l <;> simp [*]
@@ -188,21 +187,27 @@ theorem written_section_spec (rows : Slice http1.lines.Row) (count : Usize)
   apply written_section_loop_spec rows count hlen hsmall hbare 0#usize _ rows
   · simp
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [http1.head.Section.EMPTY]
-    · simp [http1.head.Section.EMPTY]
-    · simp [http1.head.Section.EMPTY]
-    · simp [http1.head.Section.EMPTY]
-    · simp [http1.head.Section.EMPTY, foldIn]
-    · simp [http1.head.Section.EMPTY]
+    · simp [Http1Bridge.Head.section_EMPTY_eq]
+    · simp [Http1Bridge.Head.section_EMPTY_eq]
+    · simp [Http1Bridge.Head.section_EMPTY_eq]
+    · simp [Http1Bridge.Head.section_EMPTY_eq]
+    · simp [Http1Bridge.Head.section_EMPTY_eq, foldIn]
+    · simp [Http1Bridge.Head.section_EMPTY_eq]
     all_goals
       intro j hj
-      simp only [wordAt, http1.head.Section.EMPTY, Std.Array.repeat_val, List.getElem?_replicate]
+      simp only [wordAt, Http1Bridge.Head.section_EMPTY_eq, Std.Array.repeat_val, List.getElem?_replicate]
       split <;> rfl
   · refine ⟨rfl, ?_, ?_⟩
     · intro k hk
       simp at hk
     · intro k hk
       rfl
+
+theorem written_section_zero (rows : Slice http1.lines.Row) :
+    http1.head.written_section rows 0#usize = ok (http1.head.Section.EMPTY, rows) := by
+  unfold http1.head.written_section
+  rw [http1.head.written_section_loop]
+  simp
 
 #print axioms written_section_spec
 
@@ -361,7 +366,7 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
           we.val - vl.val.length := by
         rw [cast32_small _ (by omega), hvs]
       have hve32 : (UScalar.cast .U32 we : U32).val = we.val := cast32_small _ hwe32
-      refine ⟨rfl, by simp [http1.lines.Row.EMPTY], by simp [http1.lines.Row.EMPTY], ?_, ?_, ?_⟩
+      refine ⟨rfl, by simp [Http1BridgeLines.row_EMPTY_eq], by simp [Http1BridgeLines.row_EMPTY_eq], ?_, ?_, ?_⟩
       · show (UScalar.cast .U32 (core.num.Usize.wrapping_sub we (Slice.len vl)) : U32).val ≤
           (UScalar.cast .U32 we : U32).val
         rw [hvs32, hve32]
@@ -424,7 +429,7 @@ theorem head_ok_inv (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encode
     obtain ⟨b1, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨k, -, h⟩ := bind_ok_iff.mp h
     split at h
-    · simp [http1.encoder.Encoder.refuse] at h
+    · simp [Http1Bridge.Encoder.refuse_eq] at h
     · rename_i hv0
       have hv : facts.valid = true := by
         cases hfv : facts.valid
@@ -432,7 +437,7 @@ theorem head_ok_inv (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encode
         · rfl
       obtain ⟨⟨ro, rs⟩, -, h⟩ := bind_ok_iff.mp h
       cases ro with
-      | none => simp [http1.encoder.Encoder.refuse] at h
+      | none => simp [Http1Bridge.Encoder.refuse_eq] at h
       | some en =>
         have hex : ∃ sec s2 s3 hd n facts,
             http1.head.written_section (Std.Array.to_slice e.rows) e.count = ok (sec, s2) ∧
@@ -464,7 +469,115 @@ theorem head_ok_inv (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encode
           exact ⟨rfl, rfl, hex⟩
   all_goals
     unfold http1.encoder.Encoder.head at h
-    simp [hs, http1.encoder.Encoder.refuse] at h
+    simp [hs, Http1Bridge.Encoder.refuse_eq] at h
+
+theorem head_ok_bytes (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K LINES}
+    {out ob : Slice U8} {ctx : http1.send.SendContext} {kind : http1.head.BodyKind} {w : Usize}
+    (h : http1.encoder.Encoder.head inst e out ctx kind = ok (.Ok w, eb, ob)) :
+    ob.val.take w.val = out.val.take e.filled.val ++ [13#u8, 10#u8] ∧ w.val ≤ ob.val.length := by
+  cases hs : e.state
+  case Head =>
+    unfold http1.encoder.Encoder.head at h
+    simp [hs, lift, Std.Array.to_slice_mut] at h
+    obtain ⟨⟨sec, s2⟩, -, h⟩ := bind_ok_iff.mp h
+    try simp at h
+    obtain ⟨s3, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨hd, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨n, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨facts, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨b1, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨k, -, h⟩ := bind_ok_iff.mp h
+    split at h
+    · simp [Http1Bridge.Encoder.refuse_eq] at h
+    · obtain ⟨⟨ro, rs⟩, hwr, h⟩ := bind_ok_iff.mp h
+      cases ro with
+      | none => simp [Http1Bridge.Encoder.refuse_eq] at h
+      | some en =>
+        have hwt := Http1Rfc.SendBody.write_take hwr
+        rcases kind with _ | _ | _ | _ | _ | n0
+        rotate_left 5
+        · simp at h
+          split at h <;>
+            · simp at h
+              obtain ⟨rfl, -, rfl⟩ := h
+              exact ⟨by simpa using hwt.1, hwt.2⟩
+        all_goals
+          simp at h
+          obtain ⟨rfl, -, rfl⟩ := h
+          exact ⟨by simpa using hwt.1, hwt.2⟩
+  all_goals
+    unfold http1.encoder.Encoder.head at h
+    simp [hs, Http1Bridge.Encoder.refuse_eq] at h
+
+theorem head_facts_response_eq (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
+    (hd : http1.send.Headers) (names : http1.send.Names LINES) (ctx : http1.send.ServerSendCtx)
+    (kind : http1.head.BodyKind) :
+    http1.encoder.Encoder.head_facts inst e hd names (.Response ctx) kind =
+      http1.encoder.Encoder.response_facts inst e hd names ctx kind := rfl
+
+theorem response_facts_eq (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
+    (hd : http1.send.Headers) (names : http1.send.Names LINES) (ctx : http1.send.ServerSendCtx)
+    (kind : http1.head.BodyKind) :
+    http1.encoder.Encoder.response_facts inst e hd names ctx kind = (do
+      let a ← http1.head.asked ctx.method
+      let b ← http1.encoder.Encoder.response_ok inst e hd.bytes hd.rows hd.section a kind
+      let b1 ← http1.send.response_head inst e.knowledge ctx hd names (e.version, e.status) kind
+      ok ⟨((¬ e.request) && b) && b1, e.status != 205#u16, false, false, ctx.has_clock⟩) := by
+  unfold http1.encoder.Encoder.response_facts
+  rfl
+
+theorem response_facts_valid_head (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
+    (hd : http1.send.Headers) (names : http1.send.Names LINES) (ctx : http1.send.ServerSendCtx)
+    (kind : http1.head.BodyKind) (facts : http1.encoder.HeadFacts)
+    (h : http1.encoder.Encoder.head_facts inst e hd names (.Response ctx) kind = ok facts)
+    (hv : facts.valid = true) :
+    http1.send.response_head inst e.knowledge ctx hd names (e.version, e.status) kind = ok true := by
+  rw [head_facts_response_eq, response_facts_eq] at h
+  obtain ⟨a, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨b, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨b1, hb1, h⟩ := bind_ok_iff.mp h
+  simp only [ok.injEq] at h
+  subst h
+  simp only [Bool.and_eq_true] at hv
+  obtain ⟨-, rfl⟩ := hv
+  exact hb1
+
+theorem head_empty_ok (inst : http1.send.Knowledge K) {e : http1.encoder.Encoder K LINES}
+    {o s3 ob : Slice U8} {n : http1.send.Names LINES} {ctx : http1.send.ServerSendCtx}
+    {kind : http1.head.BodyKind} {w : Usize} {facts : http1.encoder.HeadFacts}
+    (hst : e.state = .Head) (hc : e.count = 0#usize)
+    (hp : http1.class.part o 0#usize e.filled = ok s3)
+    (hn : http1.send.Names.build e.head_names
+      { bytes := s3,
+        rows := Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)),
+        count := 0#usize, «section» := http1.head.Section.EMPTY } = ok n)
+    (hfacts : http1.encoder.Encoder.response_facts inst
+      { e with
+        state := .Head,
+        rows := Std.Array.from_slice e.rows (Std.Array.to_slice e.rows),
+        head_names := n }
+      { bytes := s3,
+        rows := Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)),
+        count := 0#usize, «section» := http1.head.Section.EMPTY } n ctx kind = ok facts)
+    (hv : facts.valid = true)
+    (hw : http1.encoder.write o e.filled (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])) =
+      ok (some w, ob))
+    (hsec : (core.num.Usize.wrapping_sub e.filled e.start_end).val ≤ e.limits.max_header.val)
+    (hkind : kind = .None ∨ kind = .UntilClose) :
+    ∃ eb, http1.encoder.Encoder.head inst e o (.Response ctx) kind = ok (.Ok w, eb, ob) ∧
+      eb.state = kindState kind := by
+  have hsec' : ¬ e.limits.max_header < core.num.Usize.wrapping_sub e.filled e.start_end := by
+    scalar_tac
+  rw [hc] at hfacts
+  unfold http1.encoder.Encoder.head
+  rcases hkind with rfl | rfl <;>
+  · simp only [hst, lift, Std.Array.to_slice_mut, hc, written_section_zero, hp, headers_new_eq, hn,
+      head_facts_response_eq, hfacts, hv, hw, hsec', bind_ok, ↓reduceIte,
+      Aeneas.Std.uncurry_apply_pair]
+    rw [show (true && false) = false from rfl,
+      show (decide (¬ True) || decide False) = false from rfl]
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+    exact ⟨_, rfl, rfl⟩
 
 theorem request_facts_framed (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
     (hd : http1.send.Headers) (names : http1.send.Names LINES) (ctx : http1.send.ClientSendCtx)
@@ -508,8 +621,7 @@ theorem request_facts_framed (inst : http1.send.Knowledge K) (e : http1.encoder.
 theorem bodiless_some (asked : http1.head.Asked) (status : U16) (k : http1.head.BodyKind)
     (h : http1.head.bodiless asked status = ok (some k)) :
     k = .None ∨ k = .Tunnel ∨ k = .Switched := by
-  unfold http1.head.bodiless at h
-  cases asked <;> simp at h <;> split_ifs at h <;> simp at h <;> subst h <;> simp
+  rcases Http1DecoderBody.bodiless_some asked status h with rfl | rfl | rfl <;> simp
 
 /-- A body kind: one that frames octets. -/
 def framesBody : http1.head.BodyKind → Prop
@@ -552,12 +664,61 @@ theorem response_facts_framed (inst : http1.send.Knowledge K) (e : http1.encoder
   | some found =>
     exfalso
     rcases bodiless_some _ _ _ ho with rfl | rfl | rfl <;>
-      cases kind <;> simp [framesBody] at hk <;> simp [http1.encoder.same_kind] at hb
+      cases kind <;> simp [framesBody] at hk <;>
+      have := Http1Bridge.Encoder.same_kind_true _ _ hb <;> cases this
 
 theorem same_kind_true (a b : http1.head.BodyKind) (h : http1.encoder.same_kind a b = ok true) :
-    a = b := by
-  unfold http1.encoder.same_kind at h
-  cases a <;> cases b <;> simp at h <;> simp [h]
+    a = b :=
+  Http1Bridge.Encoder.same_kind_true a b h
+
+theorem lists_empty (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
+    (bytes : Slice U8) (rows : Slice http1.lines.Row) :
+    http1.encoder.Encoder.lists inst e bytes rows http1.head.Section.EMPTY = ok true := by
+  have hc := Http1Bridge.Field.connection_spec bytes rows 0#usize none rfl true
+  have hx := Http1Bridge.Field.expect_spec bytes rows 0#usize none rfl true
+  unfold http1.encoder.Encoder.lists
+  rw [Http1Bridge.Head.first_of_EMPTY _ (by rw [Http1Rfc.CONNECTION_val]; decide), bind_ok, hc,
+    bind_ok, Http1Bridge.Head.first_of_EMPTY _ (by rw [Http1Rfc.EXPECT_val]; decide), bind_ok, hx,
+    bind_ok]
+  rfl
+
+theorem framed_as_empty_response (bytes : Slice U8) (rows : Slice http1.lines.Row) :
+    http1.encoder.framed_as bytes rows http1.head.Section.EMPTY false .UntilClose = ok true := by
+  unfold http1.encoder.framed_as
+  rw [Http1Bridge.Head.framing_empty bytes rows http1.head.Section.EMPTY false true
+    core.num.U64.MAX
+    (Http1Bridge.Head.first_of_EMPTY _ (by rw [Http1Rfc.CONTENT_LENGTH_val]; decide))
+    (Http1Bridge.Head.first_of_EMPTY _ (by rw [Http1Rfc.TRANSFER_ENCODING_val]; decide))
+    (Http1Rfc.content_length_zero bytes rows core.num.U64.MAX)]
+  simp [Http1Bridge.Encoder.same_kind_refl]
+
+theorem response_ok_empty_200 (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
+    (bytes : Slice U8) (rows : Slice http1.lines.Row)
+    (hs : e.status = 200#u16) (hv : http1.start.Version.at_least_11 e.version = ok true) :
+    http1.encoder.Encoder.response_ok inst e bytes rows http1.head.Section.EMPTY .Other
+      .UntilClose = ok true := by
+  unfold http1.encoder.Encoder.response_ok
+  rw [lists_empty, bind_ok]
+  simp only [↓reduceIte,
+    Http1Bridge.Head.lines_of_EMPTY _ (by rw [Http1Rfc.TRANSFER_ENCODING_val]; decide),
+    Http1Bridge.Head.lines_of_EMPTY _ (by rw [Http1Rfc.CONTENT_LENGTH_val]; decide),
+    bind_ok, hs, hv, Http1DecoderBody.bodiless_200_other, framed_as_empty_response]
+  simp
+
+theorem response_ok_empty_100 (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
+    (bytes : Slice U8) (rows : Slice http1.lines.Row)
+    (hs : e.status = 100#u16) (a : http1.head.Asked) :
+    http1.encoder.Encoder.response_ok inst e bytes rows http1.head.Section.EMPTY a .None =
+      ok true := by
+  unfold http1.encoder.Encoder.response_ok
+  rw [lists_empty, bind_ok]
+  simp only [↓reduceIte,
+    Http1Bridge.Head.lines_of_EMPTY _ (by rw [Http1Rfc.TRANSFER_ENCODING_val]; decide),
+    Http1Bridge.Head.lines_of_EMPTY _ (by rw [Http1Rfc.CONTENT_LENGTH_val]; decide),
+    bind_ok, hs]
+  cases a <;>
+    simp (config := { decide := true }) [Http1Bridge.at_least_11_spec,
+      Http1DecoderBody.bodiless_100, Http1Bridge.Encoder.same_kind_refl]
 
 /-- What `framed_as` checked: the framing of the section, as a sender's, is
 the body kind asked for. -/
@@ -581,89 +742,21 @@ theorem framed_as_te (bytes : Slice U8) (rows : Slice http1.lines.Row) (sec : ht
   · simp at h
   have hfound := same_kind_true _ _ h
   subst hfound
-  unfold http1.head.framing at hf
-  obtain ⟨lengths, -, hf⟩ := bind_ok_iff.mp hf
-  obtain ⟨te, hte, hf⟩ := bind_ok_iff.mp hf
-  refine ⟨te, hte, ?_⟩
-  split at hf
-  · rename_i hte0
-    have hne : te.val ≠ 0 := by
-      intro h0
-      simp [show te = 0#usize from UScalar.eq_of_val_eq (by rw [h0]; rfl)] at hte0
-    refine ⟨fun h0 => absurd h0 hne, fun _ => ?_⟩
-    split at hf
-    · simp only [ok.injEq] at hf
-      subst hf
-      simp at hk
-    obtain ⟨tf, htf, hf⟩ := bind_ok_iff.mp hf
-    refine ⟨tf, htf, ?_⟩
-    split at hf
-    · rename_i hvalid
-      refine ⟨hvalid, ?_⟩
-      split at hf
-      · rename_i hcf
-        simp only [lift, bind_ok, ok.injEq] at hf
-        subst hf
-        simp only [core.result.Result.Ok.injEq] at hk
-        subst hk
-        exact ⟨⟨fun _ => rfl, fun _ => hcf⟩, Or.inl rfl⟩
-      · rename_i hcf
-        split at hf
-        · simp only [ok.injEq] at hf
-          subst hf
-          simp at hk
-        · simp only [ok.injEq] at hf
-          subst hf
-          simp only [core.result.Result.Ok.injEq] at hk
-          subst hk
-          refine ⟨⟨fun h => absurd h hcf, fun h => by cases h⟩, Or.inr rfl⟩
-    · simp only [ok.injEq] at hf
-      subst hf
-      simp at hk
-  · rename_i hte0
-    have h0 : te.val = 0 := by simpa using hte0
-    refine ⟨fun _ => ?_, fun h => absurd h0 h⟩
-    obtain ⟨cl, -, hf⟩ := bind_ok_iff.mp hf
-    intro hc
-    subst hc
-    cases cl <;> simp at hf <;> (try split at hf) <;> (try simp only [ok.injEq] at hf) <;>
-      (try subst hf) <;> simp at hk
+  exact Http1Bridge.Head.framing_te_ok bytes rows sec req true core.num.U64.MAX framed found hf hk
 
 
 
 theorem status_line_ok_inv (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encoder K LINES}
     {out o : Slice U8} {v : http1.start.Version} {status : U16} {reason : Slice U8}
     (h : http1.encoder.Encoder.status_line inst e out v status reason = ok (.Ok (), e', o)) :
-    e'.state = .Head ∧ e'.count.val = 0 ∧ e'.filled.val ≤ o.val.length ∧ e'.limits = e.limits := by
-  unfold http1.encoder.Encoder.status_line at h
-  cases hs : e.state <;> simp [hs, lift, http1.encoder.Encoder.refuse] at h
-  repeat' (first
-    | (split at h)
-    | (rw [bind_ok_iff] at h; obtain ⟨⟨_, _⟩, _, h⟩ := h; try simp at h))
-  all_goals (try (simp at h; done))
-  all_goals
-    simp at h
-    obtain ⟨rfl, rfl⟩ := h
-    refine ⟨rfl, rfl, ?_, rfl⟩
-    exact (Http1Rfc.SendBody.write_take
-      ‹http1.encoder.write _ _ (Array.make 2#usize [13#u8, 10#u8] _).to_slice = ok (some _, _)›).2
+    e'.state = .Head ∧ e'.count.val = 0 ∧ e'.filled.val ≤ o.val.length ∧ e'.limits = e.limits :=
+  Http1Bridge.Encoder.status_line_ok_inv inst h
 
 theorem request_line_ok_inv (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encoder K LINES}
     {out o method target : Slice U8} {v : http1.start.Version}
     (h : http1.encoder.Encoder.request_line inst e out method target v = ok (.Ok (), e', o)) :
-    e'.state = .Head ∧ e'.count.val = 0 ∧ e'.filled.val ≤ o.val.length ∧ e'.limits = e.limits := by
-  unfold http1.encoder.Encoder.request_line at h
-  cases hs : e.state <;> simp [hs, lift, http1.encoder.Encoder.refuse] at h
-  repeat' (first
-    | (split at h)
-    | (rw [bind_ok_iff] at h; obtain ⟨⟨_, _⟩, _, h⟩ := h; try simp at h))
-  all_goals (try (simp at h; done))
-  all_goals
-    try simp at h
-    obtain ⟨rfl, rfl⟩ := h
-    refine ⟨rfl, rfl, ?_, rfl⟩
-    exact (Http1Rfc.SendBody.write_take
-      ‹http1.encoder.write _ _ (Array.make 2#usize [13#u8, 10#u8] _).to_slice = ok (some _, _)›).2
+    e'.state = .Head ∧ e'.count.val = 0 ∧ e'.filled.val ≤ o.val.length ∧ e'.limits = e.limits :=
+  Http1Bridge.Encoder.request_line_ok_inv inst h
 
 /-! ## The framing of the head as written -/
 
@@ -715,7 +808,7 @@ theorem head_te (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K 
     unfold Http1Bridge.range
     rw [if_t ⟨by simp, hw.fit⟩]
     simp
-  unfold http1.send.Headers.new at hnew
+  rw [headers_new_eq] at hnew
   simp only [ok.injEq] at hnew
   subst hnew
   have hrows : (Std.Array.to_slice (Std.Array.from_slice e.rows s2)).val = s2.val := by

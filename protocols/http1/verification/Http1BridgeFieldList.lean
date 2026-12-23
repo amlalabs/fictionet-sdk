@@ -219,4 +219,18 @@ theorem list_spec {M α : Type} (inst : http1.field.Member M)
 #print axioms list_spec_on
 #print axioms list_spec
 
+theorem list_zero {M : Type} (inst : http1.field.Member M) (sec : Slice U8)
+    (rows : Slice http1.lines.Row) (m : M) (sender : Bool) :
+    http1.field.list inst sec rows 0#usize m sender = ok (true, m) := by
+  have hr : Reads sec rows ⟨0#usize, 0#usize, 0#usize⟩ [] :=
+    ⟨le_refl _, by simp, [], Tail.last, by
+      simp [seg, Http1Bridge.range, Http1ChunkLine.specBytes]⟩
+  unfold http1.field.list
+  rw [new_zero, bind_ok]
+  obtain ⟨c', hows, -, -, hr'⟩ := ows_spec hr
+  rw [list_loop_eq _ _ _ _ _ _ _ _ _ _ _ _ hows]
+  have hp := peek_spec hr'
+  simp only [List.dropWhile_nil, List.head?_nil] at hp
+  simp [hp, code, end_eq, list_loop_stop, startsWs]
+
 end Http1Bridge.Field

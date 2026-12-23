@@ -1,31 +1,11 @@
 module
 
 public import FictionetProtoHttp1
+public import Http1DecoderBody.HeadSpecs
+public import Http1DecoderBody.DecoderSpecs
+public import Http1DecoderBody.DecoderHeadSpecs
+public import Http1DecoderBody.DecoderScanSpecs
 import all Init.Internal.Order.Basic
-import all FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_new
-import all FictionetProtoHttp1.Groups.http1_class_at
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_advance
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_begin
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_end
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_line
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_size
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_content
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_end
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_enter
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_finish
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_give_up
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_head
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_request
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_response
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_request_done
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_response_done
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_scan
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_step_loop
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
-import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_trailers
-import all FictionetProtoHttp1.Groups.http1_head_bodiless
-import all FictionetProtoHttp1.Groups.http1_head_response_head
-import all FictionetProtoHttp1.Groups.http1_numeral_Numeral_new
 
 /-! # The decoder's step over a body, and where head events come from
 
@@ -56,17 +36,6 @@ open fictionet_proto_http1
 
 /-! ## `Result` -/
 
-theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {r : β} :
-    Std.bind x f = ok r ↔ ∃ a, x = ok a ∧ f a = ok r := by
-  constructor
-  · intro h
-    induction x using Result.cases with
-    | ret a => exact ⟨a, rfl, by simpa using h⟩
-    | vis i k => simp at h
-    | div => simp at h
-  · rintro ⟨a, rfl, h⟩
-    simpa using h
-
 theorem uncurry_eq {α β γ : Type} (f : α → β → γ) (p : α × β) : uncurry f p = f p.1 p.2 := by
   cases p; rfl
 
@@ -91,8 +60,8 @@ unfolding the moves that are a single `ok`. -/
 syntax "invert " ident : tactic
 macro_rules
   | `(tactic| invert $h:ident) => `(tactic| repeat' (first
-      | (simp only [http1.decoder.Decoder.stop, http1.decoder.Decoder.give_up,
-          http1.decoder.Decoder.finish, lift, Std.bind_ok, Std.bind_assoc, uncurry_eq] at $h:ident)
+      | (simp only [Http1DecoderBody.stop_eq, Http1DecoderBody.give_up_eq,
+          Http1DecoderBody.finish_eq, lift, Std.bind_ok, Std.bind_assoc, uncurry_eq] at $h:ident)
       | (rw [bind_eq_ok] at $h:ident; obtain ⟨_, _, $h:ident⟩ := $h)
       | (split at $h:ident)))
 
@@ -186,7 +155,7 @@ theorem content_start (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8) (l
         else some (.Content { start := 0#usize, «end» := o1.consumed })) := by
   have hmax : seg.length ≤ Usize.max := seg.property
   have hlen : (Slice.len seg).val = seg.length := Slice.len_val seg
-  unfold http1.decoder.Decoder.content at h
+  rw [content_eq] at h
   simp only [lift, Std.bind_ok, usize_wsub_zero] at h
   -- the count taken, as a `usize`
   obtain ⟨count, hcount, h⟩ := bind_eq_ok.mp h
@@ -232,13 +201,13 @@ theorem step_length (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8) (l :
         else some (.Content { start := 0#usize, «end» := st.consumed })) ∧
       ∃ l' : U64, l'.val = l.val - min seg.length l.val ∧
         d' = { d with state := if min seg.length l.val = l.val then .Finish else .Length l' } := by
-  unfold http1.decoder.Decoder.step at h
-  rw [http1.decoder.Decoder.step_loop.eq_1] at h
+  rw [step_eq] at h
+  rw [step_loop_eq] at h
   simp only [↓reduceIte] at h
   rw [bind_eq_ok] at h
   obtain ⟨⟨g, d1, o1⟩, ha, h1⟩ := h
   simp only [uncurry_apply_pair] at h1
-  simp only [http1.decoder.Decoder.advance, hs] at ha
+  simp only [advance_eq, hs] at ha
   rw [bind_eq_ok] at ha
   obtain ⟨⟨rest, d2, o2⟩, hc, hb⟩ := ha
   simp only [uncurry_apply_pair] at hb
@@ -249,7 +218,7 @@ theorem step_length (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8) (l :
     · intro e; have := congrArg UScalar.val e; simp at this; omega
     · intro e; apply UScalar.eq_of_val_eq; simp; omega
   rw [hd2] at hb
-  rw [http1.decoder.Decoder.step_loop.eq_1] at h1
+  rw [step_loop_eq] at h1
   split at hb
   · rename_i hz
     simp only [Result.ok.injEq, Prod.mk.injEq] at hb
@@ -275,17 +244,16 @@ theorem step_finish (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     (h : http1.decoder.Decoder.step d seg = ok (st, d')) :
     st.event = some .EndBody ∧ st.stop = some d.after ∧ d'.state = .Stopped d.after ∧
       d'.request = d.request ∧ d'.response = d.response := by
-  unfold http1.decoder.Decoder.step at h
-  rw [http1.decoder.Decoder.step_loop.eq_1] at h
+  rw [step_eq] at h
+  rw [step_loop_eq] at h
   simp only [↓reduceIte] at h
   rw [bind_eq_ok] at h
   obtain ⟨⟨g, d1, o1⟩, ha, h1⟩ := h
   simp only [uncurry_apply_pair] at h1
-  simp only [http1.decoder.Decoder.advance, hs, http1.decoder.Decoder.finish,
-    http1.decoder.Decoder.stop, Std.bind_ok, uncurry_apply_pair, Result.ok.injEq,
+  simp only [advance_eq, hs, finish_eq, stop_eq, Std.bind_ok, uncurry_apply_pair, Result.ok.injEq,
     Prod.mk.injEq] at ha
   obtain ⟨rfl, rfl, rfl⟩ := ha
-  rw [http1.decoder.Decoder.step_loop.eq_1] at h1
+  rw [step_loop_eq] at h1
   simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h1
   obtain ⟨rfl, rfl⟩ := h1
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -297,7 +265,7 @@ theorem end_length (d : http1.decoder.Decoder HEAD LINES) (l : U64)
     (hs : d.state = .Length l)
     (h : http1.decoder.Decoder.end d = ok (st, d')) :
     st.event = none ∧ st.stop = some .Close ∧ d'.state = .Stopped .Close := by
-  simp only [http1.decoder.Decoder.end, hs, Std.bind_ok, uncurry_apply_pair,
+  simp only [end_eq, hs, Std.bind_ok, uncurry_apply_pair,
     core.option.Option.is_none, Option.isNone_none, ↓reduceIte, Result.ok.injEq,
     Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
@@ -308,8 +276,7 @@ theorem end_finish (d : http1.decoder.Decoder HEAD LINES)
     (hs : d.state = .Finish)
     (h : http1.decoder.Decoder.end d = ok (st, d')) :
     st.event = some .EndBody := by
-  simp only [http1.decoder.Decoder.end, hs, http1.decoder.Decoder.finish,
-    http1.decoder.Decoder.stop, Std.bind_ok, uncurry_apply_pair, core.option.Option.is_none,
+  simp only [end_eq, hs, finish_eq, stop_eq, Std.bind_ok, uncurry_apply_pair, core.option.Option.is_none,
     Option.isNone_some, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
   rfl
@@ -318,13 +285,13 @@ theorem end_finish (d : http1.decoder.Decoder HEAD LINES)
 
 theorem request_state (d d' : http1.decoder.Decoder HEAD LINES)
     (h : http1.decoder.Decoder.impl.request d = ok d') : d'.state = .Head := by
-  unfold http1.decoder.Decoder.impl.request http1.decoder.Decoder.begin at h
+  rw [request_eq, begin_eq] at h
   obtain ⟨s, _, h⟩ := bind_eq_ok.mp h
   rw [← Result.ok_injective h]
 
 theorem response_state (d d' : http1.decoder.Decoder HEAD LINES) (a : http1.head.Asked)
     (h : http1.decoder.Decoder.impl.response d a = ok d') : d'.state = .Head := by
-  unfold http1.decoder.Decoder.impl.response http1.decoder.Decoder.begin at h
+  rw [response_eq, begin_eq] at h
   obtain ⟨s, _, h⟩ := bind_eq_ok.mp h
   rw [← Result.ok_injective h]
 
@@ -335,7 +302,7 @@ theorem scan_state (d : http1.decoder.Decoder HEAD LINES) (rest : Slice U8)
     (b : http1.lines.Bounds) {x : http1.lines.Found × Usize}
     {d1 : http1.decoder.Decoder HEAD LINES}
     (h : http1.decoder.Decoder.scan d rest b = ok (x, d1)) : d1.state = d.state := by
-  unfold http1.decoder.Decoder.scan at h
+  rw [scan_eq] at h
   invert h
   all_goals
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
@@ -350,15 +317,15 @@ theorem enter_ok (d : http1.decoder.Decoder HEAD LINES) (kind : http1.head.BodyK
     d1.request = d.request ∧ d1.response = d.response ∧ o1.event = out.event ∧
       KindOk kind o1 d1 := by
   cases kind <;>
-    simp only [http1.decoder.Decoder.enter, http1.decoder.Decoder.chunk_line, Std.bind_assoc,
-      Std.bind_ok] at h
+    simp only [enter_eq, chunk_line_eq, chunk_line_new_eq, Std.bind_ok] at h
   case Length n =>
     split at h
-    · simp only [Result.ok.injEq, Prod.mk.injEq] at h
+    · rename_i hn
+      simp only [Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       refine ⟨rfl, rfl, rfl, fun _ => by simp, fun m hm hm0 => ?_⟩
       cases hm
-      exact absurd rfl hm0
+      exact absurd (by rw [hn]; rfl) hm0
     · rename_i hn
       simp only [Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
@@ -368,10 +335,8 @@ theorem enter_ok (d : http1.decoder.Decoder HEAD LINES) (kind : http1.head.BodyK
       · cases hm
         exact ⟨rfl, hstop⟩
   case Chunked =>
-    rw [bind_eq_ok] at h
-    obtain ⟨cl, _, h1⟩ := h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h1
-    obtain ⟨rfl, rfl⟩ := h1
+    simp only [Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
     exact ⟨rfl, rfl, rfl, fun hk => by simp at hk, fun n hn => by simp at hn⟩
   case UntilClose =>
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
@@ -426,7 +391,7 @@ theorem request_done_ok (d : http1.decoder.Decoder HEAD LINES) (rest : Slice U8)
     (hev : out.event = none) (hstop : out.stop = none)
     (h : http1.decoder.Decoder.request_done d rest found out = ok (d1, o1)) :
     DoneOk o1 d1 := by
-  unfold http1.decoder.Decoder.request_done at h
+  rw [request_done_eq] at h
   invert h
   all_goals first
     | exact done_request _ _ hstop h
@@ -440,7 +405,7 @@ theorem response_done_ok (d : http1.decoder.Decoder HEAD LINES) (rest : Slice U8
     (hstop : out.stop = none)
     (h : http1.decoder.Decoder.response_done d rest found out = ok (d1, o1)) :
     DoneOk o1 d1 := by
-  unfold http1.decoder.Decoder.response_done at h
+  rw [response_done_eq] at h
   invert h
   all_goals first
     | exact done_response _ _ hstop h
@@ -455,7 +420,7 @@ theorem head_ok (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     (h : http1.decoder.Decoder.head d seg out = ok (g, d1, o1)) :
     g = false ∧ HeadOk o1 d1 ∧ HeadShape o1.event ∧
       (o1.event = none → o1.stop = none → d1.state = d.state) := by
-  unfold http1.decoder.Decoder.head at h
+  rw [head_eq] at h
   rw [bind_eq_ok] at h
   obtain ⟨rest, _, h1⟩ := h
   rw [bind_eq_ok] at h1
@@ -509,7 +474,7 @@ theorem content_move (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     (hev : out.event = none)
     (h : http1.decoder.Decoder.content d seg out left = ok (left', d1, o1)) :
     BodyMove false o1 := by
-  unfold http1.decoder.Decoder.content at h
+  rw [content_eq] at h
   invert h
   all_goals
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
@@ -521,7 +486,7 @@ theorem chunk_size_move (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     {o1 : http1.decoder.Step} (hev : out.event = none) (hstop : out.stop = none)
     (h : http1.decoder.Decoder.chunk_size d seg out = ok (g, d1, o1)) :
     BodyMove g o1 := by
-  unfold http1.decoder.Decoder.chunk_size at h
+  rw [chunk_size_eq] at h
   invert h
   all_goals body_leaf h
 
@@ -531,7 +496,8 @@ theorem chunk_end_move (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     (hev : out.event = none) (hstop : out.stop = none)
     (h : http1.decoder.Decoder.chunk_end d seg out after_cr = ok (g, d1, o1)) :
     BodyMove g o1 := by
-  unfold http1.decoder.Decoder.chunk_end http1.decoder.Decoder.chunk_line at h
+  rw [chunk_end_eq] at h
+  simp only [chunk_line_eq, chunk_line_new_eq] at h
   invert h
   all_goals body_leaf h
 
@@ -540,7 +506,7 @@ theorem trailers_move (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     {o1 : http1.decoder.Step} (hev : out.event = none) (hstop : out.stop = none)
     (h : http1.decoder.Decoder.trailers d seg out = ok (g, d1, o1)) :
     BodyMove g o1 := by
-  unfold http1.decoder.Decoder.trailers at h
+  rw [trailers_eq] at h
   invert h
   all_goals body_leaf h
 
@@ -553,7 +519,7 @@ theorem advance_ok (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     (g = true → o1.event = none ∧ o1.stop = none) ∧ (g = false → HeadOk o1 d1) := by
   have body : BodyMove g o1 → (g = true → o1.event = none ∧ o1.stop = none) ∧
       (g = false → HeadOk o1 d1) := fun hm => ⟨hm.1, fun _ => headOk_of_body hm.2⟩
-  unfold http1.decoder.Decoder.advance at h
+  rw [advance_eq] at h
   split at h
   · obtain ⟨rfl, k2, _⟩ := head_ok _ _ _ hev hstop h
     exact ⟨fun e => by simp at e, fun _ => k2⟩
@@ -578,7 +544,7 @@ theorem advance_ok (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at h1
     obtain ⟨rfl, rfl, rfl⟩ := h1
     exact body hm
-  · simp only [http1.decoder.Decoder.finish, http1.decoder.Decoder.stop, Std.bind_ok,
+  · simp only [finish_eq, stop_eq, Std.bind_ok,
       uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact body (by simp [BodyMove, BodyEvent])
@@ -601,7 +567,7 @@ def LoopOk
 theorem step_loop_ok (seg : Slice U8) :
     LoopOk (HEAD := HEAD) (LINES := LINES)
       (fun d out going => http1.decoder.Decoder.step_loop d seg out going) := by
-  refine http1.decoder.Decoder.step_loop.fixpoint_induct seg (motive := LoopOk) ?_ ?_
+  refine step_loop_fixpoint_induct seg (motive := LoopOk) ?_ ?_
   · unfold LoopOk
     repeat' (apply Lean.Order.admissible_pi; intro)
     rename_i d out going st d'
@@ -669,15 +635,15 @@ theorem step_head_event (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
       (st.event = none → st.stop = none → d'.state = .Head)) := by
   obtain ⟨k1, k2, k3, k4⟩ := step_head_ok d seg h
   refine ⟨k1, k2, k3, k4, fun hs => ?_⟩
-  unfold http1.decoder.Decoder.step at h
-  rw [http1.decoder.Decoder.step_loop.eq_1] at h
+  rw [step_eq] at h
+  rw [step_loop_eq] at h
   simp only [↓reduceIte] at h
   rw [bind_eq_ok] at h
   obtain ⟨⟨g, d1, o1⟩, ha, h1⟩ := h
   simp only [uncurry_apply_pair] at h1
-  simp only [http1.decoder.Decoder.advance, hs] at ha
+  simp only [advance_eq, hs] at ha
   obtain ⟨rfl, _, hshape, hstay⟩ := head_ok _ _ _ rfl rfl ha
-  rw [http1.decoder.Decoder.step_loop.eq_1] at h1
+  rw [step_loop_eq] at h1
   simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h1
   obtain ⟨rfl, rfl⟩ := h1
   exact ⟨hshape, fun e s => (hstay e s).trans hs⟩
@@ -687,64 +653,6 @@ theorem step_head_event (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
 RFC 9112 6.3: a 1xx response has no content. `bodiless` frames every 1xx
 status as no octets (`Switched` for 101, `None` otherwise), and
 `response_head` takes that framing before any length field. -/
-
-theorem bodiless_some (a : http1.head.Asked) (s : U16) {k : http1.head.BodyKind}
-    (h : http1.head.bodiless a s = ok (some k)) :
-    k = .None ∨ k = .Switched ∨ k = .Tunnel := by
-  unfold http1.head.bodiless at h
-  cases a <;> simp only [Std.bind_ok] at h <;> split at h <;>
-    (repeat' split at h) <;> simp_all
-
-theorem bodiless_interim (a : http1.head.Asked) (s : U16) (h1 : 100 ≤ s.val) (h2 : s.val ≤ 199) :
-    http1.head.bodiless a s ≠ ok none := by
-  intro h
-  unfold http1.head.bodiless at h
-  cases a <;> simp only [Std.bind_ok] at h <;> split at h <;>
-    (repeat' split at h) <;> simp_all
-
-
-theorem response_head_interim (bytes : Slice U8) (lines : http1.lines.Scanner)
-    (rows : Slice http1.lines.Row) (count : Usize) (asked : http1.head.Asked)
-    (read : http1.head.ResponseHead) {u : Unit} {rows' : Slice http1.lines.Row}
-    {rh : http1.head.ResponseHead}
-    (h : http1.head.response_head bytes lines rows count asked read =
-      ok (core.result.Result.Ok u, rows', rh))
-    (h1 : 100 ≤ rh.status.val) (h2 : rh.status.val ≤ 199) :
-    rh.kind = .None ∨ rh.kind = .Switched ∨ rh.kind = .Tunnel := by
-  unfold http1.head.response_head at h
-  simp only [lift, Std.bind_ok] at h
-  obtain ⟨first, _, h⟩ := bind_eq_ok.mp h
-  obtain ⟨o, _, h⟩ := bind_eq_ok.mp h
-  rcases o with _ | line
-  · simp at h
-  obtain ⟨⟨sec, rows1⟩, _, h⟩ := bind_eq_ok.mp h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · simp at h
-  repeat' (first
-    | (rw [bind_eq_ok] at h; obtain ⟨_, _, h⟩ := h)
-    | (split at h))
-  all_goals first
-    | (simp at h; done)
-    | (simp only [Result.ok.injEq, Prod.mk.injEq] at h
-       obtain ⟨_, _, rfl⟩ := h
-       first
-         | exact absurd ‹http1.head.bodiless _ _ = ok none› (bodiless_interim _ _ h1 h2)
-         | exact bodiless_some _ _ ‹_›)
-
-theorem response_head_interim' (bytes : Slice U8) (lines : http1.lines.Scanner)
-    (rows : Slice http1.lines.Row) (count : Usize) (asked : http1.head.Asked)
-    (read : http1.head.ResponseHead) {u : Unit}
-    {r : core.result.Result Unit (Option http1.head.FramingError) × Slice http1.lines.Row ×
-      http1.head.ResponseHead}
-    (h : http1.head.response_head bytes lines rows count asked read = ok r)
-    (hr : r.1 = core.result.Result.Ok u)
-    (h1 : 100 ≤ r.2.2.status.val) (h2 : r.2.2.status.val ≤ 199) :
-    r.2.2.kind = .None ∨ r.2.2.kind = .Switched ∨ r.2.2.kind = .Tunnel := by
-  obtain ⟨a, b, c⟩ := r
-  simp only at hr h1 h2 ⊢
-  subst hr
-  exact response_head_interim _ _ _ _ _ _ h h1 h2
 
 /-- What a step that reported a response head promises for a 1xx status:
 the head's body framing is no octets. -/
@@ -758,7 +666,7 @@ theorem response_done_interim (d : http1.decoder.Decoder HEAD LINES) (rest : Sli
     (hstop : out.stop = none)
     (h : http1.decoder.Decoder.response_done d rest found out = ok (d1, o1)) :
     Interim o1 d1 := by
-  unfold http1.decoder.Decoder.response_done at h
+  rw [response_done_eq] at h
   invert h
   all_goals first
     | (obtain ⟨_, hresp, hev, _⟩ := enter_ok _ _ _ (by simpa using hstop) h
@@ -782,7 +690,7 @@ theorem request_done_interim (d : http1.decoder.Decoder HEAD LINES) (rest : Slic
     (hev : out.event = none) (hstop : out.stop = none)
     (h : http1.decoder.Decoder.request_done d rest found out = ok (d1, o1)) :
     Interim o1 d1 := by
-  unfold http1.decoder.Decoder.request_done at h
+  rw [request_done_eq] at h
   invert h
   all_goals first
     | (obtain ⟨_, _, hev, _⟩ := enter_ok _ _ _ (by simpa using hstop) h
@@ -797,7 +705,7 @@ theorem head_interim (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     (out : http1.decoder.Step) {g : Bool} {d1 : http1.decoder.Decoder HEAD LINES}
     {o1 : http1.decoder.Step} (hev : out.event = none) (hstop : out.stop = none)
     (h : http1.decoder.Decoder.head d seg out = ok (g, d1, o1)) : Interim o1 d1 := by
-  unfold http1.decoder.Decoder.head at h
+  rw [head_eq] at h
   rw [bind_eq_ok] at h
   obtain ⟨rest, _, h1⟩ := h
   rw [bind_eq_ok] at h1
@@ -835,7 +743,7 @@ theorem advance_interim (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     {o1 : http1.decoder.Step} (hev : out.event = none) (hstop : out.stop = none)
     (h : http1.decoder.Decoder.advance d seg out = ok (g, d1, o1)) : Interim o1 d1 := by
   have body : BodyMove g o1 → Interim o1 d1 := fun hm => interim_of_body hm.2
-  unfold http1.decoder.Decoder.advance at h
+  rw [advance_eq] at h
   split at h
   · exact head_interim _ _ _ hev hstop h
   · rw [bind_eq_ok] at h
@@ -859,7 +767,7 @@ theorem advance_interim (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at h1
     obtain ⟨rfl, rfl, rfl⟩ := h1
     exact body hm
-  · simp only [http1.decoder.Decoder.finish, http1.decoder.Decoder.stop, Std.bind_ok,
+  · simp only [finish_eq, stop_eq, Std.bind_ok,
       uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact body (by simp [BodyMove, BodyEvent])
@@ -879,7 +787,7 @@ def LoopInterim
 theorem step_loop_interim (seg : Slice U8) :
     LoopInterim (HEAD := HEAD) (LINES := LINES)
       (fun d out going => http1.decoder.Decoder.step_loop d seg out going) := by
-  refine http1.decoder.Decoder.step_loop.fixpoint_induct seg (motive := LoopInterim) ?_ ?_
+  refine step_loop_fixpoint_induct seg (motive := LoopInterim) ?_ ?_
   · unfold LoopInterim
     repeat' (apply Lean.Order.admissible_pi; intro)
     rename_i d out going st d'

@@ -76,17 +76,6 @@ theorem idle_spec (st : ChunkLine) (bytes : Slice U8) :
     simp only [http1.chunk_line.ChunkLine.idle, hsp, idleClass] <;>
     first | exact hws | exact htok | exact hqd | exact ⟨_, rfl, rfl⟩
 
-/-- Off the size, a byte whose spot stays leaves the reader as it is. -/
-theorem take_keep (st : ChunkLine) (b : U8) (hb10 : ¬ b = 10#u8)
-    (hadv : http1.chunk_line.advance st.spot b = ok st.spot)
-    (hnb : st.spot ≠ .Bad) (hns : st.spot ≠ .Size) :
-    http1.chunk_line.ChunkLine.take st b = ok st := by
-  unfold http1.chunk_line.ChunkLine.take
-  rw [if_f hb10, hadv]
-  obtain ⟨spot, cr, cas, size, given, out⟩ := st
-  simp only at hnb hns ⊢
-  cases spot <;> simp_all [http1.chunk_line.is_bad]
-
 /-- With no output and no CR waiting, a byte other than CR is taken. -/
 theorem on_take (st : ChunkLine) (b : U8) (hg : st.given = false) (hc : st.cr = false)
     (h13 : ¬ b = 13#u8) :
@@ -172,14 +161,10 @@ theorem on_digit (c : ChunkLine) (hg : c.given = false) (hc : c.cr = false)
   have h10 : ¬ b = 10#u8 := by
     rw [lit10]; intro h; rw [h] at hx; exact absurd hx (by decide)
   rw [on_take c b hg hc h13]
-  unfold http1.chunk_line.ChunkLine.take
-  rw [if_f h10, advance_eq]
   have hadv : F.adv (spotOf c.spot) (specByte b) = .size := by
     rcases hsp with h | h <;> rw [h] <;>
       simp [spotOf, Http1ChunkLineFacts.adv, Http1ChunkLineFacts.afterRun, hx]
-  rw [hadv]
-  simp only [bind_ok, is_bad_eq, spotTo, spotOf, reduceCtorEq, decide_false, Bool.false_eq_true,
-    ↓reduceIte, hd, lift, hn]
+  exact take_size c b h10 (by rw [advance_eq, hadv]; rfl) d hd n1 hn
 
 /-- The numeral's digit loop from `taken` reads the hex digits there with the
 pushes the byte transition makes on them, so the reader ends where feeding
@@ -196,13 +181,13 @@ theorem hex_feed (c : ChunkLine) (hg : c.given = false) (hc : c.cr = false)
   induction k using Nat.strong_induction_on generalizing c v taken with
   | _ k ih =>
     have hmax : sl.val.length ≤ Usize.max := by scalar_tac
-    rw [http1.numeral.Numeral.digits_loop]
+    rw [Http1Numeral.digits_loop_step]
     by_cases hlt : taken.val < sl.val.length
     · have hget : sl.val[taken.val]? = some sl.val[taken.val] := by simp [hlt]
       have hdrop : sl.val.drop taken.val = sl.val[taken.val] :: sl.val.drop (taken.val + 1) := by
         simp
       simp only [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq,
-        hget, bind_ok, ↓reduceIte]
+        hget, bind_ok]
       obtain ⟨d, hd, hdlt, hdval⟩ :=
         of_spec (Http1Numeral.digit_spec sl.val[taken.val] 16#u64 (Or.inr rfl))
       rw [hd]
@@ -260,19 +245,15 @@ theorem hex_feed (c : ChunkLine) (hg : c.given = false) (hc : c.cr = false)
     · have hnone : sl.val[taken.val]? = none := by simp; omega
       have hdrop : sl.val.drop taken.val = [] := by simp; omega
       simp only [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq,
-        hnone, bind_ok, ↓reduceIte, Http1Numeral.digits_stop]
+        hnone, bind_ok, Http1Numeral.digits_stop]
       refine ⟨taken, c.size, rfl, ?_, ?_⟩
       · rw [hdrop]; simp [Http1Numeral.run]
       · rw [hdrop]; simp [Http1Numeral.run, Parser.feed, CodecInputProofs.feed]
 
 /-- A digit leaves a size past the limit as it is. -/
 theorem push_over (n : http1.numeral.Numeral) (d : U64) (hs : n.seen = true)
-    (ho : n.over = true) : http1.numeral.Numeral.push n d 16#u64 = ok n := by
-  unfold http1.numeral.Numeral.push
-  rw [ho]
-  simp only [↓reduceIte]
-  obtain ⟨most', value, seen, over⟩ := n
-  simp_all
+    (ho : n.over = true) : http1.numeral.Numeral.push n d 16#u64 = ok n :=
+  Http1Numeral.push_over n d 16#u64 hs ho
 
 /-- A zero leaves a size of zero, with a digit read, as it is. -/
 theorem push_zero (n : http1.numeral.Numeral) (d : U64) (hd : d.val = 0) (ho : n.over = false)
@@ -355,7 +336,7 @@ theorem digits_spec {ch : Choices} {most : U64} {c : ChunkLine} {g : F.Spot} {v 
     rw [h0] at hn hfeed
     simp only [List.drop_zero, Nat.zero_add] at hn hfeed
     have hhexr : http1.numeral.Numeral.hex c.size r = ok (n, num) := by
-      unfold http1.numeral.Numeral.hex http1.numeral.Numeral.digits
+      rw [Http1Numeral.hex_eq, Http1Numeral.digits_eq]
       exact hloop
     have htake : r.val.take n.val = Http1Numeral.run 16 r.val := by
       rw [hn]; exact take_takeWhile _ r.val

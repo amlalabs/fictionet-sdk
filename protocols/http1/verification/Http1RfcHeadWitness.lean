@@ -48,9 +48,9 @@ theorem one_rows (l : List U8) (h : l.length ≤ Usize.max) (e : U32) (he : e.va
   intro k hk
   have hk0 : k = 0 := by simp at hk; omega
   subst hk0
-  have hs : (oneRow e (cleanOf l)).start.val = 0 := by simp [oneRow, http1.lines.Row.EMPTY]
+  have hs : (oneRow e (cleanOf l)).start.val = 0 := by simp [oneRow, Http1BridgeLines.row_EMPTY_eq]
   have hen : (oneRow e (cleanOf l)).end.val = l.length := he
-  have hnx : (oneRow e (cleanOf l)).next.val = 0 := by simp [oneRow, http1.lines.Row.EMPTY]
+  have hnx : (oneRow e (cleanOf l)).next.val = 0 := by simp [oneRow, Http1BridgeLines.row_EMPTY_eq]
   have hseg : (((slice l h).val.take (oneRow e (cleanOf l)).end.val).drop
       (oneRow e (cleanOf l)).start.val).map (fun b : U8 => UInt8.ofNat b.val) = spec l := by
     rw [slice_val, hs, hen, List.take_length, List.drop_zero]

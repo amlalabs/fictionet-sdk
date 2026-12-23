@@ -1,4 +1,5 @@
 import Http1BridgeFieldKnown
+import Http1BridgeLines
 
 /-! # Bridge: `send.rs`, the one-row section of a token list
 
@@ -24,9 +25,9 @@ theorem single_row_joined (bytes : Slice U8) (hlen : bytes.val.length < 2 ^ 32) 
   have hl : (Slice.len bytes).val = bytes.val.length := by simp [Slice.len]
   have hc : (UScalar.cast .U32 (Slice.len bytes) : U32).val = bytes.val.length := by
     rw [Http1Bridge.Field.cast_u32_usize _ (by rw [hl]; omega), hl]
-  have hvs : (oneRow bytes).value_start.val = 0 := by simp [oneRow, http1.lines.Row.EMPTY]
+  have hvs : (oneRow bytes).value_start.val = 0 := by simp [oneRow, Http1BridgeLines.row_EMPTY_eq]
   have hve : (oneRow bytes).value_end.val = bytes.val.length := hc
-  have hnx : (oneRow bytes).next.val = 0 := by simp [oneRow, http1.lines.Row.EMPTY]
+  have hnx : (oneRow bytes).next.val = 0 := by simp [oneRow, Http1BridgeLines.row_EMPTY_eq]
   refine ⟨Array.make 1#usize [oneRow bytes], ?_, ?_⟩
   · unfold http1.send.single_row
     simp only [lift, bind_ok, oneRow]

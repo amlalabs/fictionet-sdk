@@ -268,7 +268,7 @@ theorem status_line_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Enco
   · rw [hn1 (by rw [hz, to_slice_val, hal]; omega)] at hw1
     have hrun : http1.encoder.Encoder.status_line inst e out v status reason =
         ok (.Err .Room, e, s1) := by
-      unfold http1.encoder.Encoder.status_line http1.encoder.Encoder.refuse
+      unfold http1.encoder.Encoder.status_line; simp only [refuse_eq]
       simp [hst, hsend, hd1, hd2, hd3, hd4, ha, lift, eta_state e hst, hcond, hw1]
     exact ⟨L, _, _, _, hrun, hrender, fun _ => ⟨rfl, rfl⟩, fun h => absurd h (by omega),
       fun h => absurd h (by omega), fun h => absurd h (by omega)⟩
@@ -282,7 +282,7 @@ theorem status_line_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Enco
   · rw [hn2 (by rw [hl1, hw1v, hal, hc5]; omega)] at hw2
     have hrun : http1.encoder.Encoder.status_line inst e out v status reason =
         ok (.Err .Room, e, s2) := by
-      unfold http1.encoder.Encoder.status_line http1.encoder.Encoder.refuse
+      unfold http1.encoder.Encoder.status_line; simp only [refuse_eq]
       simp [hst, hsend, hd1, hd2, hd3, hd4, ha, lift, eta_state e hst, hcond, hw1, hw2, c5]
     exact ⟨L, _, _, _, hrun, hrender, fun _ => ⟨rfl, rfl⟩, fun h => absurd h (by omega),
       fun h => absurd h (by omega), fun h => absurd h (by omega)⟩
@@ -296,7 +296,7 @@ theorem status_line_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Enco
   · rw [hn3 (by rw [hl2, hw2v, hal, hc5]; omega)] at hw3
     have hrun : http1.encoder.Encoder.status_line inst e out v status reason =
         ok (.Err .Room, e, s3) := by
-      unfold http1.encoder.Encoder.status_line http1.encoder.Encoder.refuse
+      unfold http1.encoder.Encoder.status_line; simp only [refuse_eq]
       simp [hst, hsend, hd1, hd2, hd3, hd4, ha, lift, eta_state e hst, hcond, hw1, hw2, hw3, c5]
     exact ⟨L, _, _, _, hrun, hrender, fun _ => ⟨rfl, rfl⟩, fun h => absurd h (by omega),
       fun h => absurd h (by omega), fun h => absurd h (by omega)⟩
@@ -333,7 +333,7 @@ theorem status_line_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Enco
     subst hnone
     have hrun : http1.encoder.Encoder.status_line inst e out v status reason =
         ok (.Err .Invalid, e, s3) := by
-      unfold http1.encoder.Encoder.status_line http1.encoder.Encoder.refuse
+      unfold http1.encoder.Encoder.status_line; simp only [refuse_eq]
       simp [hst, hsend, hd1, hd2, hd3, hd4, ha, lift, eta_state e hst, hcond, hw1, hw2, hw3, c5,
         hpart, hscan, hrd]
     refine ⟨L, _, _, _, hrun, hrender, fun h => absurd h (by omega), fun _ _ => ⟨rfl, rfl⟩,
@@ -360,7 +360,7 @@ theorem status_line_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Enco
   · rw [hn4 (by rw [hl3, hw3L, hcr]; simp only [List.length_cons, List.length_nil]; omega)] at hw4
     have hrun : http1.encoder.Encoder.status_line inst e out v status reason =
         ok (.Err .Room, e, s4) := by
-      unfold http1.encoder.Encoder.status_line http1.encoder.Encoder.refuse
+      unfold http1.encoder.Encoder.status_line; simp only [refuse_eq]
       simp [hst, hsend, hd1, hd2, hd3, hd4, ha, lift, eta_state e hst, hcond, hw1, hw2, hw3, c5,
         hpart, hscan, hrd, hw4]
     exact ⟨L, _, _, _, hrun, hrender, fun h => absurd h (by omega),
@@ -373,7 +373,7 @@ theorem status_line_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Enco
         state := .Head, request := false, connect := false, version := v,
         status := status, filled := w4, count := 0#usize,
         start_end := core.num.Usize.wrapping_sub w4 2#usize }, s4) := by
-    unfold http1.encoder.Encoder.status_line http1.encoder.Encoder.refuse
+    unfold http1.encoder.Encoder.status_line; simp only [refuse_eq]
     simp [hst, hsend, hd1, hd2, hd3, hd4, ha, lift, hcond, hw1, hw2, hw3, c5,
       hpart, hscan, hrd, hw4]
   refine ⟨L, _, _, _, hrun, hrender, fun h => absurd h (by omega),
@@ -394,7 +394,7 @@ theorem status_line_refused (inst : http1.send.Knowledge K) (e : http1.encoder.E
     (h : e.state ≠ .Idle ∨ (versionOf v == http11 || versionOf v == http10) = false ∨
       status.val < 100 ∨ 599 < status.val) :
     http1.encoder.Encoder.status_line inst e out v status reason = ok (.Err .Invalid, e, out) := by
-  unfold http1.encoder.Encoder.status_line http1.encoder.Encoder.refuse
+  unfold http1.encoder.Encoder.status_line; simp only [refuse_eq]
   rw [sendable_spec]
   rcases h with h | h | h | h
   · cases hs : e.state <;> simp_all <;> rw [← hs]
@@ -410,5 +410,147 @@ theorem status_line_refused (inst : http1.send.Knowledge K) (e : http1.encoder.E
 #print axioms sendable_valid
 #print axioms status_line_spec
 #print axioms status_line_refused
+
+private theorem bind_ok_iff' {α β : Type} {x : Result α} {f : α → Result β} {r : β} :
+    Std.bind x f = ok r ↔ ∃ a, x = ok a ∧ f a = ok r := by
+  constructor
+  · intro h
+    induction x using Result.cases with
+    | ret a => exact ⟨a, rfl, by simpa using h⟩
+    | vis i k => simp at h
+    | div => simp at h
+  · rintro ⟨a, rfl, h⟩
+    simpa using h
+
+private theorem write_some_le {out rs : Slice U8} {at_ w : Usize} {bytes : Slice U8}
+    (h : http1.encoder.write out at_ bytes = ok (some w, rs)) : w.val ≤ rs.val.length := by
+  obtain ⟨⟨ro, rs'⟩, hr, hrv, hre⟩ := write_spec out at_ bytes
+  rw [h] at hr
+  simp only [ok.injEq, Prod.mk.injEq] at hr
+  obtain ⟨rfl, rfl⟩ := hr
+  rw [hrv, overwrite_length]
+  split at hre
+  · rename_i hfit
+    simp only [Option.map_some, Option.some.injEq] at hre
+    omega
+  · simp at hre
+
+theorem status_line_ok_inv (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encoder K LINES}
+    {out o : Slice U8} {v : http1.start.Version} {status : U16} {reason : Slice U8}
+    (h : http1.encoder.Encoder.status_line inst e out v status reason = ok (.Ok (), e', o)) :
+    e'.state = .Head ∧ e'.count.val = 0 ∧ e'.filled.val ≤ o.val.length ∧ e'.limits = e.limits := by
+  unfold http1.encoder.Encoder.status_line at h
+  cases hs : e.state <;> simp [hs, lift, refuse_eq] at h
+  repeat' (first
+    | (split at h)
+    | (rw [bind_ok_iff'] at h; obtain ⟨⟨_, _⟩, _, h⟩ := h; try simp at h))
+  all_goals (try (simp at h; done))
+  all_goals
+    simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨rfl, rfl, ?_, rfl⟩
+    exact write_some_le
+      ‹http1.encoder.write _ _ (Array.make 2#usize [13#u8, 10#u8] _).to_slice = ok (some _, _)›
+
+theorem status_line_ok_args (inst : http1.send.Knowledge K) {e e1 : http1.encoder.Encoder K LINES}
+    {r0 o1 : Slice U8} {v : http1.start.Version} {status : U16} {reason : Slice U8}
+    (h : http1.encoder.Encoder.status_line inst e r0 v status reason = ok (.Ok (), e1, o1)) :
+    e.state = .Idle ∧ (v.major.val = 1 ∧ (v.minor.val = 1 ∨ v.minor.val = 0)) ∧
+      (100 ≤ status.val ∧ status.val ≤ 599) := by
+  have hsv := sendable_spec v
+  cases hst : e.state
+  case Idle =>
+    unfold http1.encoder.Encoder.status_line at h
+    simp only [hst, bind_ok, hsv] at h
+    by_cases hA : (versionOf v == http11 || versionOf v == http10) = true
+    swap
+    · simp [hA, refuse_eq] at h
+    by_cases hB : 100#u16 ≤ status ∧ status ≤ 599#u16
+    swap
+    · have hB3 : status.val < 100 ∨ 599 < status.val := by
+        by_contra hn
+        exact hB ⟨by scalar_tac, by scalar_tac⟩
+      simp [hA, hB3, refuse_eq] at h
+    obtain ⟨h1, h2⟩ := hB
+    refine ⟨rfl, ?_, by scalar_tac, by scalar_tac⟩
+    simp only [Bool.or_eq_true, beq_iff_eq, versionOf, http11, http10, Version.mk.injEq] at hA
+    omega
+  all_goals
+    unfold http1.encoder.Encoder.status_line at h
+    simp [hst, hsv, refuse_eq] at h
+
+theorem request_line_ok_inv (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encoder K LINES}
+    {out o method target : Slice U8} {v : http1.start.Version}
+    (h : http1.encoder.Encoder.request_line inst e out method target v = ok (.Ok (), e', o)) :
+    e'.state = .Head ∧ e'.count.val = 0 ∧ e'.filled.val ≤ o.val.length ∧ e'.limits = e.limits := by
+  unfold http1.encoder.Encoder.request_line at h
+  cases hs : e.state <;> simp [hs, lift, refuse_eq] at h
+  repeat' (first
+    | (split at h)
+    | (rw [bind_ok_iff'] at h; obtain ⟨⟨_, _⟩, _, h⟩ := h; try simp at h))
+  all_goals (try (simp at h; done))
+  all_goals
+    try simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨rfl, rfl, ?_, rfl⟩
+    exact write_some_le
+      ‹http1.encoder.write _ _ (Array.make 2#usize [13#u8, 10#u8] _).to_slice = ok (some _, _)›
+
+theorem request_line_ok_steps (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encoder K LINES}
+    {out o method target : Slice U8} {v : http1.start.Version}
+    (h : http1.encoder.Encoder.request_line inst e out method target v = ok (.Ok (), e', o)) :
+    (versionOf v == http11 || versionOf v == http10) = true ∧
+    ∃ (w1 w2 w3 w4 w5 w6 : Usize) (out1 out2 out3 out4 out5 s1 : Slice U8)
+      (a : Array U8 8#usize) (r : http1.start.RequestLine),
+      http1.encoder.write out 0#usize method = ok (some w1, out1) ∧
+      http1.encoder.write out1 w1 (Array.to_slice (Array.make 1#usize [32#u8])) = ok (some w2, out2) ∧
+      http1.encoder.write out2 w2 target = ok (some w3, out3) ∧
+      http1.encoder.write out3 w3 (Array.to_slice (Array.make 1#usize [32#u8])) = ok (some w4, out4) ∧
+      http1.encoder.version_octets v = ok a ∧
+      http1.encoder.write out4 w4 (Array.to_slice a) = ok (some w5, out5) ∧
+      http1.class.part out5 0#usize w5 = ok s1 ∧
+      http1.start.request_line s1 true = ok r ∧
+      r.valid = true ∧ r.method_end = Slice.len method ∧
+      http1.encoder.write out5 w5 (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])) = ok (some w6, o) ∧
+      e'.filled = w6 := by
+  unfold http1.encoder.Encoder.request_line at h
+  cases hs : e.state <;> simp [hs, lift, refuse_eq] at h
+  all_goals try (simp [sendable_spec] at h; done)
+  simp only [sendable_spec, bind_ok] at h
+  by_cases hcond : (versionOf v == http11 || versionOf v == http10) = false
+  · simp [hcond] at h
+  have hv : (versionOf v == http11 || versionOf v == http10) = true :=
+    Bool.eq_true_of_not_eq_false hcond
+  simp only [hcond, Bool.true_eq_false, ↓reduceIte] at h
+  obtain ⟨⟨o1, out1⟩, hw1, h⟩ := bind_ok_iff'.mp h
+  rcases o1 with _ | w1; · simp at h
+  simp at h
+  obtain ⟨⟨o2, out2⟩, hw2, h⟩ := bind_ok_iff'.mp h
+  rcases o2 with _ | w2; · simp at h
+  simp at h
+  obtain ⟨⟨o3, out3⟩, hw3, h⟩ := bind_ok_iff'.mp h
+  rcases o3 with _ | w3; · simp at h
+  simp at h
+  obtain ⟨⟨o4, out4⟩, hw4, h⟩ := bind_ok_iff'.mp h
+  rcases o4 with _ | w4; · simp at h
+  simp at h
+  obtain ⟨a, ha, -⟩ := version_octets_spec v
+  simp only [ha, bind_ok] at h
+  obtain ⟨⟨o5, out5⟩, hw5, h⟩ := bind_ok_iff'.mp h
+  rcases o5 with _ | w5; · simp at h
+  simp at h
+  obtain ⟨s1, hs1, h⟩ := bind_ok_iff'.mp h
+  obtain ⟨r, hr, h⟩ := bind_ok_iff'.mp h
+  split at h
+  swap; · simp at h
+  rename_i hc
+  obtain ⟨⟨o6, out6⟩, hw6, h⟩ := bind_ok_iff'.mp h
+  rcases o6 with _ | w6; · simp at h
+  simp at h
+  obtain ⟨b2, -, h⟩ := bind_ok_iff'.mp h
+  simp at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨hv, w1, w2, w3, w4, w5, w6, out1, out2, out3, out4, out5, s1, a, r,
+    hw1, hw2, hw3, hw4, ha, hw5, hs1, hr, hc.1, hc.2.1, hw6, rfl⟩
 
 end Http1Bridge.Encoder

@@ -1,6 +1,7 @@
 import Http1BridgeEncoderHead
 import Http1BridgeSend
 import Http1BridgeFieldLine
+import Http1BridgeLines
 
 /-! # Bridge: `encoder.rs`, a field line
 
@@ -185,16 +186,9 @@ theorem cond_trailer_iff (nm vl : Slice U8) (first last : U16)
 
 /-- `set_row` at a row that exists. -/
 theorem set_row_spec (rows : Slice http1.lines.Row) (i : Usize) (row : http1.lines.Row)
-    (h : i.val < rows.val.length) :
-    ∃ s, http1.lines.set_row rows i row = ok s ∧ s.val = rows.val.set i.val row := by
-  unfold http1.lines.set_row
-  simp only [core.slice.Slice.get_mut, core.slice.index.Usize.get_mut, bind_ok]
-  have hs : rows[i]? = some (rows.val[i.val]'h) := by
-    simp [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem h]
-  simp only [hs]
-  refine ⟨_, rfl, ?_⟩
-  simp only [Slice.set_opt, Slice.from_val]
-  exact Http1Bridge.set_opt_some _ _ _
+    (_h : i.val < rows.val.length) :
+    ∃ s, http1.lines.set_row rows i row = ok s ∧ s.val = rows.val.set i.val row :=
+  Http1BridgeLines.set_row_spec rows i row
 
 /-- The line `field` writes is the reference's `fieldLineOf`. -/
 theorem field_line (nm vl : Slice U8) :
@@ -287,7 +281,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · have hc := hcond.mpr (by simpa using hok)
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Invalid, e, out) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hc]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun _ => ⟨rfl, rfl, rfl⟩,
@@ -300,7 +294,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
       cases h
     by_cases hcnt : LINES.val ≤ e.count.val
     · have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, out) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -314,7 +308,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · rw [hn1 (by omega)] at hw1
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s1) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -331,7 +325,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · rw [hn2 (by rw [hl1, hw1v, hc2]; simp only [List.length_cons, List.length_nil]; omega)] at hw2
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s2) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, c2]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -349,7 +343,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · rw [hn3 (by rw [hl2, hw2v]; omega)] at hw3
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s3) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, c2]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -366,7 +360,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · rw [hn4 (by rw [hl3, hw3v, hcr]; simp only [List.length_cons, List.length_nil]; omega)] at hw4
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s4) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, hw4, c2]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -381,7 +375,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     by_cases hbig : 4294967295 < e.filled.val + L.length + 2
     · have hgt : ¬ w4.val ≤ 4294967295 := by rw [h4v]; omega
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s4) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, hw4, c2, hgt]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -400,7 +394,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     by_cases hline : L.length ≤ e.limits.max_field_line.val
     swap
     · have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Invalid, e, s4) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, hw4, c2, hngt',
           hlwe, within_spec, hline]
@@ -421,7 +415,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
         ok (.Ok (), { e with
           filled := w4, count := core.num.Usize.wrapping_add e.count 1#usize,
           rows := Std.Array.from_slice e.rows s5 }, s4) := by
-      unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+      unfold http1.encoder.Encoder.field; simp only [refuse_eq]
       simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
         core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, hw4, c2,
         Std.Array.to_slice_mut, hset, Http1Bridge.Field.known_name_spec, within_spec, hngt,
@@ -456,7 +450,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · have hc := hcond.mpr (by simpa using hok)
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Invalid, e, out) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hc]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun _ => ⟨rfl, rfl, rfl⟩,
@@ -469,7 +463,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
       cases h
     by_cases hcnt : LINES.val ≤ e.count.val
     · have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, out) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -483,7 +477,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · rw [hn1 (by omega)] at hw1
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s1) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -500,7 +494,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · rw [hn2 (by rw [hl1, hw1v, hc2]; simp only [List.length_cons, List.length_nil]; omega)] at hw2
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s2) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, c2]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -518,7 +512,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · rw [hn3 (by rw [hl2, hw2v]; omega)] at hw3
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s3) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, c2]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -535,7 +529,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · rw [hn4 (by rw [hl3, hw3v, hcr]; simp only [List.length_cons, List.length_nil]; omega)] at hw4
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s4) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, hw4, c2]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -550,7 +544,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     by_cases hbig : 4294967295 < e.filled.val + L.length + 2
     · have hgt : ¬ w4.val ≤ 4294967295 := by rw [h4v]; omega
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Room, e, s4) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, hw4, c2, hgt]
       exact ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
@@ -599,7 +593,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     swap
     · have hwin' : withinOk e L = false := by simpa using hwin
       have hrun : http1.encoder.Encoder.field inst e out nm vl = ok (.Err .Invalid, e, s4) := by
-        unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+        unfold http1.encoder.Encoder.field; simp only [refuse_eq]
         simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
           core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, hw4, c2,
           hwv, hwin', hngt, hlw]
@@ -616,7 +610,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
         ok (.Ok (), { e with
           filled := w4, count := core.num.Usize.wrapping_add e.count 1#usize,
           rows := Std.Array.from_slice e.rows s5 }, s4) := by
-      unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
+      unfold http1.encoder.Encoder.field; simp only [refuse_eq]
       simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
         core.slice.Slice.is_empty, hnc, hcnt, hw1, hw2, hw3, hw4, c2,
         Std.Array.to_slice_mut, hset, Http1Bridge.Field.known_name_spec, hwv, hwin, hngt,
@@ -653,5 +647,16 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
 #print axioms field_line
 #print axioms line_within_spec
 #print axioms field_spec
+
+theorem field_ok_state (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encoder K LINES}
+    {out nm vl o : Slice U8}
+    (h : http1.encoder.Encoder.field inst e out nm vl = ok (.Ok (), e', o)) :
+    e.state = .Head ∨ e.state = .Trailers := by
+  cases hs : e.state
+  case Head => exact Or.inl rfl
+  case Trailers => exact Or.inr rfl
+  all_goals
+    unfold http1.encoder.Encoder.field at h
+    simp [hs, refuse_eq] at h
 
 end Http1Bridge.Encoder

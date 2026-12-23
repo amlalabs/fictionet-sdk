@@ -324,6 +324,15 @@ theorem http_version_spec (bytes : Slice U8) (frm : Usize) :
 
       simp [specBytes, List.map_take]
 
+theorem version_HTTP_11_eq : http1.start.Version.HTTP_11 = ⟨1#u8, 1#u8⟩ := by
+  unfold http1.start.Version.HTTP_11; rfl
+
+theorem version_eq_spec (a b : http1.start.Version) :
+    http1.start.Version.Insts.CoreCmpPartialEqVersion.eq a b =
+      ok (if a.major = b.major then decide (a.minor = b.minor) else false) := by
+  unfold http1.start.Version.Insts.CoreCmpPartialEqVersion.eq
+  split <;> rfl
+
 /-- `Version::at_least_11`: `Version.atLeast11`. -/
 theorem at_least_11_spec (v : http1.start.Version) :
     http1.start.Version.at_least_11 v = ok (viewVersion v).atLeast11 := by
@@ -617,5 +626,33 @@ theorem status_line_spec (line : Slice U8) (clean : Bool)
 #print axioms is_10_spec
 #print axioms version_tail_spec
 #print axioms status_line_spec
+
+private theorem bind_ok_iff' {α β : Type} {x : Result α} {f : α → Result β} {r : β} :
+    Std.bind x f = ok r ↔ ∃ a, x = ok a ∧ f a = ok r := by
+  constructor
+  · intro h
+    induction x using Result.cases with
+    | ret a => exact ⟨a, rfl, by simpa using h⟩
+    | vis i k => simp at h
+    | div => simp at h
+  · rintro ⟨a, rfl, h⟩
+    simpa using h
+
+theorem status_line_reason (line : Slice U8) (clean : Bool) (s : http1.start.StatusLine)
+    (h : http1.start.status_line line clean = ok (some s)) : s.reason = 13#usize := by
+  unfold http1.start.status_line at h
+  split at h
+  · rw [bind_ok_iff'] at h
+    obtain ⟨o, -, h⟩ := h
+    cases o with
+    | none => simp at h
+    | some v =>
+      simp only at h
+      repeat' (first
+        | (rw [bind_ok_iff'] at h; obtain ⟨_, _, h⟩ := h)
+        | (split at h))
+      all_goals simp only [ok.injEq, Option.some.injEq, reduceCtorEq] at h
+      all_goals (subst h; rfl)
+  · simp at h
 
 end Http1Bridge

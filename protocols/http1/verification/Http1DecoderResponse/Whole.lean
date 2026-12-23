@@ -354,7 +354,7 @@ theorem response_reads (lim : Limits) (ch : Choices) (hC : StrictClient ch)
   rw [heq] at S
   obtain ⟨hd, hs, hc, hak⟩ := response_headAt S d0 d asked rfl hresp
   have htb : d.trailer_bounds = d0.trailer_bounds := by
-    unfold http1.decoder.Decoder.impl.response http1.decoder.Decoder.begin at hresp
+    rw [Http1DecoderBody.response_eq, Http1DecoderBody.begin_eq] at hresp
     rw [bind_ok_iff] at hresp
     obtain ⟨st, -, hresp⟩ := hresp
     simp only [Result.ok.injEq] at hresp

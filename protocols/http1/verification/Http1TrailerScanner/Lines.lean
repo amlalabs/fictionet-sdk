@@ -35,7 +35,7 @@ def trLB (server : Bool) (mt ml : Nat) : LB :=
 theorem lbOf_trailer (limits : http1.head.Limits) (server : Bool) (bd : http1.lines.Bounds)
     (h : http1.decoder.bounds limits server false = ok bd) :
     lbOf false bd = trLB server limits.max_trailer.val limits.max_field_line.val := by
-  unfold http1.decoder.bounds at h
+  rw [Http1DecoderBody.bounds_eq] at h
   simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
   subst h
   simp [lbOf, trLB]

@@ -108,7 +108,7 @@ theorem loop_ok (x : Slice U8) (M F : Decoder HEAD LINES → Step → Prop)
       ∃ o d1, http1.decoder.Decoder.step_loop d x out true = ok (o, d1) ∧ F d1 o
   | n, d, out, hn, hM => by
     obtain ⟨g, d1, o1, ha, hg1, hg2⟩ := hadv d out hM
-    rw [http1.decoder.Decoder.step_loop.eq_1]
+    rw [Http1DecoderBody.step_loop_eq]
     simp only [↓reduceIte, ha, bind_ok]
     cases g with
     | true =>
@@ -119,7 +119,7 @@ theorem loop_ok (x : Slice U8) (M F : Decoder HEAD LINES → Step → Prop)
       | succ n => exact loop_ok x M F hadv hle n d1 o1 (by omega) hM1
     | false =>
       show ∃ o d1', http1.decoder.Decoder.step_loop d1 x o1 false = ok (o, d1') ∧ F d1' o
-      rw [http1.decoder.Decoder.step_loop.eq_1]
+      rw [Http1DecoderBody.step_loop_eq]
       simp only [Bool.false_eq_true, ↓reduceIte]
       exact ⟨o1, d1, rfl, hg2 rfl⟩
 
@@ -129,8 +129,9 @@ theorem step_ok (x : Slice U8) (M F : Decoder HEAD LINES → Step → Prop)
       (g = true → M d1 o1 ∧ out.consumed.val < o1.consumed.val) ∧ (g = false → F d1 o1))
     (hle : ∀ d out, M d out → out.consumed.val ≤ x.length) (d : Decoder HEAD LINES)
     (hM : M d { consumed := 0#usize, event := none, stop := none }) :
-    ∃ o d1, http1.decoder.Decoder.step d x = ok (o, d1) ∧ F d1 o :=
-  loop_ok x M F hadv hle _ d _ (le_refl _) hM
+    ∃ o d1, http1.decoder.Decoder.step d x = ok (o, d1) ∧ F d1 o := by
+  rw [Http1DecoderBody.step_eq]
+  exact loop_ok x M F hadv hle _ d _ (le_refl _) hM
 
 /-- The content an answer names, when it names the octets of `x` from `k` to
 `k + t`. -/
@@ -292,7 +293,7 @@ theorem end_inside (d : Decoder HEAD LINES)
     http1.decoder.Decoder.end d =
       ok ({ consumed := 0#usize, event := none, stop := some .Close },
         { d with state := .Stopped .Close }) := by
-  unfold http1.decoder.Decoder.end
+  rw [Http1DecoderBody.end_eq]
   rcases hs with ⟨l, h⟩ | h | ⟨l, h⟩ | ⟨c, h⟩ | h | h <;> rw [h] <;>
     simp [core.option.Option.is_none]
 

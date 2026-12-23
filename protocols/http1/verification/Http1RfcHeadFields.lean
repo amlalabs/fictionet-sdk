@@ -274,14 +274,14 @@ theorem lines_cast (out : http1.head.Section) (known : U8) :
     ∃ ln, http1.head.lines_of out known = ok ln ∧ ln.val = (wordAt out.lines known.val).val :=
   ⟨_, Http1Bridge.Head.lines_of_spec out known, Http1Bridge.Head.cast32 _⟩
 
-theorem TRANSFER_ENCODING_val : http1.field.TRANSFER_ENCODING.val = 3 := by
-  simp [http1.field.TRANSFER_ENCODING]
+theorem TRANSFER_ENCODING_val : http1.field.TRANSFER_ENCODING.val = 3 :=
+  Http1Bridge.Field.TRANSFER_ENCODING_val
 
-theorem HOST_val : http1.field.HOST.val = 1 := by simp [http1.field.HOST]
+theorem HOST_val : http1.field.HOST.val = 1 := Http1Bridge.Field.HOST_val
 
-theorem CONNECTION_val : http1.field.CONNECTION.val = 4 := by simp [http1.field.CONNECTION]
+theorem CONNECTION_val : http1.field.CONNECTION.val = 4 := Http1Bridge.Field.CONNECTION_val
 
-theorem UPGRADE_val : http1.field.UPGRADE.val = 6 := by simp [http1.field.UPGRADE]
+theorem UPGRADE_val : http1.field.UPGRADE.val = 6 := Http1Bridge.Field.UPGRADE_val
 
 /-! ## Transfer-Encoding -/
 
@@ -549,7 +549,7 @@ theorem upgrade_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
 
 /-! ## Expect -/
 
-theorem EXPECT_val : http1.field.EXPECT.val = 5 := by simp [http1.field.EXPECT]
+theorem EXPECT_val : http1.field.EXPECT.val = 5 := Http1Bridge.Field.EXPECT_val
 
 theorem lower_Expect : lowerBytes (str "Expect") = str "expect" := by decide +kernel
 

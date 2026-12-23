@@ -539,7 +539,7 @@ theorem client_made (config : http1.head.Config) (d0 : Decoder HEAD LINES)
       http1.decoder.bounds config.limits false true = ok d0.head_bounds ∧
       http1.decoder.bounds config.limits false false = ok d0.trailer_bounds ∧
       Http1BridgeDecoder.Fits config.limits false HEAD.val LINES.val := by
-  unfold http1.decoder.Decoder.client http1.decoder.Decoder.new at h
+  rw [Http1DecoderBody.client_eq, Http1DecoderBody.new_eq] at h
   rw [Http1BridgeDecoder.fits_spec] at h
   simp only [Std.bind_ok] at h
   by_cases hf : Http1BridgeDecoder.Fits config.limits false HEAD.val LINES.val

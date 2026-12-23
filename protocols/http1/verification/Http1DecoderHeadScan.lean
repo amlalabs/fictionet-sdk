@@ -91,7 +91,7 @@ theorem lbOf_server (limits : http1.head.Limits) (bd : http1.lines.Bounds) (lim 
     (hT : limits.max_target.val = lim.maxTarget) (hM : limits.max_method.val = lim.maxMethod)
     (hH : limits.max_header.val = lim.maxHeader)
     (hF : limits.max_field_line.val = lim.maxFieldLine) : lbOf true bd = srvLB lim := by
-  unfold http1.decoder.bounds at h
+  rw [Http1DecoderBody.bounds_eq] at h
   simp only [↓reduceIte, Result.ok.injEq] at h
   subst h
   simp [lbOf, srvLB, hT, hM, hH, hF]

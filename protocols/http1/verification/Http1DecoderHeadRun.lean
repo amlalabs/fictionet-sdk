@@ -276,7 +276,7 @@ theorem request_headAt {HEAD LINES : Usize} {lim : Limits} {bd : http1.lines.Bou
     (S : ScanSpec LINES (srvLB lim) bd) (d0 d : http1.decoder.Decoder HEAD LINES)
     (hbd : d0.head_bounds = bd) (hreq : http1.decoder.Decoder.impl.request d0 = ok d) :
     HeadAt S d [] ∧ d.server = d0.server ∧ d.config = d0.config := by
-  unfold http1.decoder.Decoder.impl.request http1.decoder.Decoder.begin at hreq
+  rw [Http1DecoderBody.request_eq, Http1DecoderBody.begin_eq] at hreq
   rw [bind_ok_iff] at hreq
   obtain ⟨st, hst, hreq⟩ := hreq
   simp only [Result.ok.injEq] at hreq

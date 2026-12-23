@@ -66,7 +66,7 @@ theorem head_view (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder 
     unfold Http1Bridge.range
     rw [if_t ⟨by simp, hw.fit⟩]
     simp
-  unfold http1.send.Headers.new at hnew
+  rw [Http1Rfc.SendHead.headers_new_eq] at hnew
   simp only [ok.injEq] at hnew
   subst hnew
   have hrows : (Std.Array.to_slice (Std.Array.from_slice e.rows s2)).val = s2.val := by
@@ -87,7 +87,12 @@ theorem head_view (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder 
   have hra' : RowsAre (Std.Array.to_slice e.rows) s2 fieldShape (rowsOf (Std.Array.to_slice e.rows))
       fs.length := by
     rw [← hw.cnt]; exact hra
-  refine ⟨_, n, facts, _, rfl, rfl, rfl, rfl, hfacts, hv, rfl, ?_⟩
+  let e' : http1.encoder.Encoder K LINES :=
+    { e with state := .Head, rows := Std.Array.from_slice e.rows s2, head_names := n }
+  let hd' : http1.send.Headers :=
+    { bytes := s3, rows := Std.Array.to_slice (Std.Array.from_slice e.rows s2),
+      count := e.count, «section» := sec }
+  refine ⟨hd', n, facts, e', rfl, rfl, rfl, rfl, hfacts, hv, rfl, ?_⟩
   intro j N hj0 hj8 hN
   obtain ⟨-, hz, hj, -⟩ := Http1Rfc.section_known s3 (Std.Array.to_slice e.rows) s2 fieldShape
     (rowsOf (Std.Array.to_slice e.rows)) sec fs hsi' hra' hl j.val N hj0 hj8 hN
@@ -127,33 +132,8 @@ theorem response_head_true {L : Usize} (inst : http1.send.Knowledge K) (k : K)
       http1.send.response_body ctx s kind = ok true ∧
       http1.send.response_upgrade inst k ctx hd s = ok true ∧
       http1.send.response_connection inst k ctx hd s = ok true ∧
-      http1.send.response_dates ctx hd s = ok true := by
-  unfold http1.send.response_head at h
-  obtain ⟨b, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨b1, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨b2, -, h⟩ := bind_ok_iff.mp h
-  split at h
-  · obtain ⟨b3, h3, h⟩ := bind_ok_iff.mp h
-    obtain ⟨b4, h4, h⟩ := bind_ok_iff.mp h
-    split at h
-    · simp at h
-    · rename_i hb34
-      obtain ⟨b5, -, h⟩ := bind_ok_iff.mp h
-      split at h
-      · simp at h
-      · obtain ⟨b6, h6, h⟩ := bind_ok_iff.mp h
-        obtain ⟨b7, h7, h⟩ := bind_ok_iff.mp h
-        obtain ⟨b8, h8, h⟩ := bind_ok_iff.mp h
-        obtain ⟨b9, h9, h⟩ := bind_ok_iff.mp h
-        obtain ⟨b10, h10, h⟩ := bind_ok_iff.mp h
-        obtain ⟨b11, h11, h⟩ := bind_ok_iff.mp h
-        simp only [ok.injEq, Bool.and_eq_true] at h
-        obtain ⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
-        have hb3 : b3 = true := by cases b3 <;> simp_all
-        have hb4 : b4 = true := by cases b4 <;> simp_all
-        subst hb3 hb4
-        exact ⟨h3, h4, h6, h7, h8, h9, h10, h11⟩
-  · simp at h
+      http1.send.response_dates ctx hd s = ok true :=
+  Http1Rfc.SendHead.response_head_true inst k ctx hd names v s kind h
 
 /-- `send::response_connection` took the head: Upgrade lines go with the
 "upgrade" option, the connection options pass, "close" is sent only when the
@@ -166,34 +146,8 @@ theorem response_connection_true (inst : http1.send.Knowledge K) (k : K)
     (h : http1.send.response_connection inst k ctx hd s = ok true) :
     http1.send.connection_options inst k hd = ok true ∧
       (close = true → ctx.closes = true) ∧
-      (ctx.persistent = false → 200 ≤ s.val → close = true) := by
-  unfold http1.send.response_connection at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨i, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨b, -, h⟩ := bind_ok_iff.mp h
-  split at h
-  · simp at h
-  · obtain ⟨b1, h1, h⟩ := bind_ok_iff.mp h
-    split at h
-    · rename_i hb1
-      subst hb1
-      rw [hclose, bind_ok] at h
-      split at h
-      · simp at h
-      · rename_i hp
-        split at h
-        · simp at h
-        · rename_i hc
-          refine ⟨h1, fun hct => ?_, fun hpe hs => ?_⟩
-          · subst hct
-            simpa using hc
-          · cases close
-            · exfalso
-              have h200 : ¬ (s < 200#u16) := by scalar_tac
-              apply hp
-              simp [hpe, h200]
-            · rfl
-    · simp at h
+      (ctx.persistent = false → 200 ≤ s.val → close = true) :=
+  Http1Rfc.SendHead.response_connection_true inst k ctx hd s close hclose h
 
 /-- RFC 9112 9.3, 9.6; RFC 9110 7.6.1: a response head the encoder takes,
 written as `fs`, has the "close" connection option only when the server
@@ -206,15 +160,7 @@ theorem response_head_close (inst : http1.send.Knowledge K) {e eb : http1.encode
     (hasConnectionOption fs (str "close") → ctx.closes = true) ∧
       (ctx.persistent = false → 200 ≤ e.status.val → hasConnectionOption fs (str "close")) := by
   obtain ⟨hd, n, facts, e', hst, -, -, hk, hf, hv, -, hview⟩ := head_view inst hw h
-  unfold http1.encoder.Encoder.head_facts http1.encoder.Encoder.response_facts at hf
-  simp only at hf
-  obtain ⟨a, -, hf⟩ := bind_ok_iff.mp hf
-  obtain ⟨b, -, hf⟩ := bind_ok_iff.mp hf
-  obtain ⟨b1, hb1, hf⟩ := bind_ok_iff.mp hf
-  simp only [ok.injEq] at hf
-  subst hf
-  simp only [Bool.and_eq_true] at hv
-  obtain ⟨-, rfl⟩ := hv
+  have hb1 := Http1Rfc.SendHead.response_facts_valid_head inst e' hd n ctx kind facts hf hv
   obtain ⟨-, -, -, -, -, -, hconn, -⟩ :=
     response_head_true inst e'.knowledge ctx hd n e'.version e'.status kind hb1
   have hopt := head_option hd hview

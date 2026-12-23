@@ -67,9 +67,7 @@ theorem lengthOver_countLimit (k : BodyKind) : lengthOver countLimit k = overCou
 /-- `bodiless` gives no body, a tunnel or a protocol switch, never a length. -/
 theorem bodiless_kind (a : http1.head.Asked) (st : U16) (k : http1.head.BodyKind)
     (h : http1.head.bodiless a st = ok (some k)) : k = .None ∨ k = .Tunnel ∨ k = .Switched := by
-  unfold http1.head.bodiless at h
-  cases a <;> simp only [bind_ok] at h <;> split_ifs at h <;> simp only [ok.injEq,
-    Option.some.injEq, reduceCtorEq] at h <;> subst h <;> simp
+  rcases Http1DecoderBody.bodiless_some a st h with rfl | rfl | rfl <;> simp
 
 /-- `response_head` on a whole response head gives `ResponseAgrees` for
 it. The hypotheses are what the other files read, in the spec's words:
@@ -115,7 +113,7 @@ theorem response_head_whole (ch : Choices) (hk : ch.honorKeepAlive = true)
         ok (res, rows', read') ∧ ResponseAgrees ch (sb m) start fls res read' := by
   obtain ⟨ci, opt, hci, hopt, hoptA⟩ := hconn
   obtain ⟨ln, hln, hlnA⟩ := hte
-  unfold http1.head.response_head
+  rw [Http1DecoderBody.response_head_eq]
   simp only [lift, bind_ok, hfirst, hsl]
   cases hp : parseStatusLine start with
   | none =>
@@ -144,7 +142,7 @@ theorem response_head_whole (ch : Choices) (hk : ch.honorKeepAlive = true)
         cases x <;> simp
       obtain ⟨hclose, hka⟩ := hoptA fs hq
       have hps := persists_spec ch hk opt line.version fs hclose hka
-      simp only [hb, Bool.false_eq_true, ↓reduceIte, http1.head.span, hln, is_10_eq, hci, hopt,
+      simp only [hb, Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.head_span_eq, hln, is_10_eq, hci, hopt,
         hps, bind_ok]
       obtain ⟨ui, b1, hui, hb1⟩ := hupg
       rw [first_of_spec] at hui

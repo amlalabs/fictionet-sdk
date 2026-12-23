@@ -298,8 +298,8 @@ namespace Http1Rfc
 
 open Cl
 
-theorem CONTENT_LENGTH_val : http1.field.CONTENT_LENGTH.val = 2 := by
-  simp [http1.field.CONTENT_LENGTH]
+theorem CONTENT_LENGTH_val : http1.field.CONTENT_LENGTH.val = 2 :=
+  Http1Bridge.Field.CONTENT_LENGTH_val
 
 theorem lower_CL : lowerBytes (str "Content-Length") = str "content-length" := by decide +kernel
 
@@ -595,5 +595,10 @@ theorem content_length_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (cou
             simp [hl1, hm1, h5]
           rw [clOf_not_whole ch v hnw, hGO, hO, hns]
           simp [clRepeated, hall, hrep]
+
+theorem content_length_zero (sec : Slice U8) (rows : Slice http1.lines.Row) (most : U64) :
+    http1.field.content_length sec rows 0#usize most = ok .Absent := by
+  unfold http1.field.content_length
+  simp
 
 end Http1Rfc

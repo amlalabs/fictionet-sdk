@@ -1,5 +1,8 @@
 import FictionetProtoHttp1
 import Http1BridgeClass
+import Http1BridgeStartVersion
+import Http1BridgeLines
+import Http1DecoderBody.HeadSpecs
 import Http1Reference.Client
 
 /-! # Bridge: `head.rs`, the decisions
@@ -100,17 +103,12 @@ def afterShape : After → http1.head.After
 
 theorem is_10_eq (v : http1.start.Version) :
     http1.start.Version.is_10 v = ok (specVersion v == http10) := by
-  unfold http1.start.Version.is_10
+  rw [Http1Bridge.is_10_spec]
   congr 1
-  simp only [specVersion, http10, UScalar.eq_equiv]
-  by_cases h1 : v.major.val = 1 <;> by_cases h0 : v.minor.val = 0 <;> simp [h1, h0]
 
 theorem at_least_11_eq (v : http1.start.Version) :
-    http1.start.Version.at_least_11 v = ok (specVersion v).atLeast11 := by
-  unfold http1.start.Version.at_least_11
-  congr 1
-  simp only [specVersion, Version.atLeast11, UScalar.eq_equiv, GE.ge, UScalar.le_equiv]
-  by_cases h1 : v.major.val = 1 <;> by_cases h0 : 1 ≤ v.minor.val <;> simp [h1, h0]
+    http1.start.Version.at_least_11 v = ok (specVersion v).atLeast11 :=
+  Http1Bridge.at_least_11_spec v
 
 /-! ## Persistence (RFC 9112 9.3) -/
 
@@ -130,6 +128,12 @@ theorem persists_spec (ch : Choices) (hk : ch.honorKeepAlive = true)
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, is_10_eq, Bool.false_or]
     · simp
   · simp
+
+theorem persists_total (o : http1.field.Connection) (v : http1.start.Version) :
+    ∃ p, http1.head.persists o v = ok p := by
+  unfold http1.head.persists
+  simp only [at_least_11_eq, is_10_eq, bind_ok]
+  cases o.close <;> cases (specVersion v).atLeast11 <;> simp
 
 /-! ## The method a response answers, and items 1 and 2 of RFC 9112 6.3 -/
 
@@ -257,7 +261,8 @@ theorem bodiless_spec (ch : Choices) (m : Slice U8) (status : U16) (fs : List Fi
   subst hb_a
   rw [framingF_response]
   generalize framingF ch ⟨false, [], 200, fs⟩ = T
-  unfold http1.head.bodiless
+  rw [Http1DecoderBody.bodiless_eq]
+  dsimp only
   simp only [hbH, hbC, inf_eq, suc_eq, eq204, eq304, eq101]
   clear hbH hbC ha hHC nH nC i200 s200 n101 n204 n304
   have f101 := status_101 status.val
@@ -402,6 +407,24 @@ theorem settled_spec (line : http1.start.RequestLine) («section» : http1.head.
     cases «section».fold <;> cases «section».bare_cr <;>
     by_cases hl : limits.max_target.val < w.val <;>
     simp [hl, requestErr]
+
+theorem settled_total (line : http1.start.RequestLine) («section» : http1.head.Section)
+    (limits : http1.head.Limits) (started whole : Bool) :
+    ∃ r, http1.head.settled line «section» limits started whole = ok r := by
+  unfold http1.head.settled
+  simp only [lift, Std.bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  · split
+    · exact ⟨_, rfl⟩
+    · split <;> exact ⟨_, rfl⟩
+
+theorem other_error_err (read : http1.head.RequestHead) (line : http1.start.RequestLine)
+    (framed : http1.head.Framed) (limits : http1.head.Limits) (e : http1.head.FramingError)
+    (hk : framed.kind = .Err e) :
+    http1.head.other_error read line framed limits ≠ ok none := by
+  unfold http1.head.other_error
+  simp [hk]
 
 
 /-- What the request-line was read as, in the facts `other_error` reads: the
@@ -755,36 +778,103 @@ theorem framing_spec (ch : Choices) (hboth : ch.bothClTe = .reject)
 
 
 
+theorem section_EMPTY_eq :
+    http1.head.Section.EMPTY =
+      ⟨false, false, false, false, false, false,
+        Array.repeat 8#usize 0#u32, Array.repeat 8#usize 0#u32, Array.repeat 8#usize 0#u32⟩ := by
+  unfold http1.head.Section.EMPTY; rfl
+
+theorem first_of_EMPTY (known : U8) (hk : known.val < 8) :
+    http1.head.first_of http1.head.Section.EMPTY known = ok 0#usize := by
+  rw [first_of_spec]
+  have h8 : known.val < (8#usize : Usize).val := hk
+  simp only [section_EMPTY_eq, Std.Array.repeat_val, List.getElem?_replicate, h8,
+    ↓reduceIte, Option.getD_some]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  rw [UScalar.cast_val_eq]
+  rfl
+
+theorem lines_of_EMPTY (known : U8) (hk : known.val < 8) :
+    http1.head.lines_of http1.head.Section.EMPTY known = ok 0#usize := by
+  rw [lines_of_spec]
+  have h8 : known.val < (8#usize : Usize).val := hk
+  simp only [section_EMPTY_eq, Std.Array.repeat_val, List.getElem?_replicate, h8,
+    ↓reduceIte, Option.getD_some]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  rw [UScalar.cast_val_eq]
+  rfl
+
+theorem framing_empty (bytes : Slice U8) (rows : Slice http1.lines.Row)
+    («section» : http1.head.Section) (request sender : Bool) (most : U64)
+    (hcl : http1.head.first_of «section» http1.field.CONTENT_LENGTH = ok 0#usize)
+    (hte : http1.head.first_of «section» http1.field.TRANSFER_ENCODING = ok 0#usize)
+    (habs : http1.field.content_length bytes rows 0#usize most = ok .Absent) :
+    http1.head.framing bytes rows «section» request sender most =
+      ok ⟨.Ok (if request then .None else .UntilClose), false, 0#usize, false, false,
+        0#usize, false⟩ := by
+  unfold http1.head.framing
+  rw [hcl, hte]
+  simp only [bind_ok, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, habs]
+  cases request <;> rfl
+
+theorem framing_te_ok (bytes : Slice U8) (rows : Slice http1.lines.Row)
+    (sec : http1.head.Section) (req sender : Bool) (most : U64)
+    (framed : http1.head.Framed) (kind : http1.head.BodyKind)
+    (hf : http1.head.framing bytes rows sec req sender most = ok framed)
+    (hk : framed.kind = .Ok kind) :
+    ∃ te : Usize, http1.head.first_of sec http1.field.TRANSFER_ENCODING = ok te ∧
+      (te.val = 0 → kind ≠ .Chunked) ∧
+      (te.val ≠ 0 → ∃ tf, http1.field.transfer_encoding bytes rows te sender = ok tf ∧
+        tf.valid = true ∧ (tf.chunked_final = true ↔ kind = .Chunked) ∧
+        (kind = .Chunked ∨ kind = .UntilClose)) := by
+  unfold http1.head.framing at hf
+  obtain ⟨lengths, -, hf⟩ := Http1DecoderBody.bind_eq_ok.mp hf
+  obtain ⟨te, hte, hf⟩ := Http1DecoderBody.bind_eq_ok.mp hf
+  refine ⟨te, hte, ?_⟩
+  split at hf
+  · rename_i hte0
+    have hne : te.val ≠ 0 := by
+      intro h0
+      simp [show te = 0#usize from UScalar.eq_of_val_eq (by rw [h0]; rfl)] at hte0
+    refine ⟨fun h0 => absurd h0 hne, fun _ => ?_⟩
+    split at hf
+    · simp only [ok.injEq] at hf; subst hf; simp at hk
+    obtain ⟨tf, htf, hf⟩ := Http1DecoderBody.bind_eq_ok.mp hf
+    refine ⟨tf, htf, ?_⟩
+    split at hf
+    · rename_i hvalid
+      refine ⟨hvalid, ?_⟩
+      split at hf
+      · rename_i hcf
+        simp only [lift, bind_ok, ok.injEq] at hf; subst hf; simp at hk; subst hk
+        exact ⟨by simp [hcf], Or.inl rfl⟩
+      · rename_i hcf
+        split at hf
+        · simp only [ok.injEq] at hf; subst hf; simp at hk
+        · simp only [ok.injEq] at hf; subst hf; simp at hk; subst hk
+          exact ⟨by simp [hcf], Or.inr rfl⟩
+    · simp only [ok.injEq] at hf; subst hf; simp at hk
+  · rename_i hte0
+    have h0 : te.val = 0 := by simpa using hte0
+    refine ⟨fun _ => ?_, fun hne => absurd h0 hne⟩
+    obtain ⟨cl, -, hf⟩ := Http1DecoderBody.bind_eq_ok.mp hf
+    cases cl <;> dsimp only at hf <;> (try split at hf) <;> simp only [ok.injEq] at hf <;>
+      subst hf <;> simp at hk <;> subst hk <;> simp
+
 /-! ## The field section: which lines are which known field -/
 
 /-- `lines::row` (as `head.rs` reads rows): the row at an index, or the
 empty row past the end. -/
 theorem row_eq (rows : Slice http1.lines.Row) (i : Usize) :
-    http1.lines.row rows i = ok (rows.val[i.val]?.getD http1.lines.Row.EMPTY) := by
-  unfold http1.lines.row
-  simp only [core.slice.Slice.get,
-    core.slice.index.Usize.get, Slice.getElem?_Usize_eq, bind_ok]
-  cases rows.val[i.val]? <;> rfl
+    http1.lines.row rows i = ok (rows.val[i.val]?.getD http1.lines.Row.EMPTY) :=
+  Http1BridgeLines.row_spec rows i
 
 /-- `lines::set_row`: the row written at an index inside the table. -/
 theorem set_row_eq (rows : Slice http1.lines.Row) (i : Usize) (r : http1.lines.Row) :
-    ∃ out, http1.lines.set_row rows i r = ok out ∧ out.val = rows.val.set i.val r := by
-  unfold http1.lines.set_row
-  simp only [core.slice.Slice.get_mut,
-    core.slice.index.Usize.get_mut, bind_ok]
-  by_cases h : i.val < rows.val.length
-  · have hs : rows[i]? = some (rows.val[i.val]'h) := by
-      simp [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem h]
-    simp only [hs]
-    refine ⟨_, rfl, ?_⟩
-    simp only [Slice.set_opt, Slice.from_val]
-    exact Http1Bridge.set_opt_some _ _ _
-  · have hs : rows[i]? = none := by
-      simp [Slice.getElem?_Usize_eq, List.getElem?_eq_none (Nat.le_of_not_lt h)]
-    simp only [hs]
-    refine ⟨_, rfl, ?_⟩
-    simp only [Slice.set_opt, Slice.from_val]
-    rw [Http1Bridge.set_opt_none, List.set_eq_of_length_le (Nat.le_of_not_lt h)]
+    ∃ out, http1.lines.set_row rows i r = ok out ∧ out.val = rows.val.set i.val r :=
+  Http1BridgeLines.set_row_spec rows i r
 
 /-- A word of a section's table: the number at an index, zero past the end. -/
 def wordAt {n : Usize} (a : Std.Array U32 n) (k : Nat) : U32 := a.val[k]?.getD 0#u32

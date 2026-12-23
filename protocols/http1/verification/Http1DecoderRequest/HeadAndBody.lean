@@ -56,11 +56,13 @@ theorem enter_entered (d : Decoder HEAD LINES) (kind : http1.head.BodyKind) (out
       d1.trailer_bounds = d.trailer_bounds ∧ d1.after = d.after ∧ d1.budget = d.budget ∧
       o1.event = out.event ∧ o1.consumed = out.consumed ∧ Entered kind o1 d1 := by
   cases kind <;>
-    simp only [http1.decoder.Decoder.enter, http1.decoder.Decoder.chunk_line, Std.bind_assoc,
+    simp only [Http1DecoderBody.enter_eq, Http1DecoderBody.chunk_line_eq, Std.bind_assoc,
       Std.bind_ok] at h
   case Length n =>
     split at h
-    · simp only [Result.ok.injEq, Prod.mk.injEq] at h
+    · rename_i hn
+      subst hn
+      simp only [Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
     · rename_i hn
@@ -89,7 +91,7 @@ theorem scan_keeps (d : Decoder HEAD LINES) (rest : Slice U8) (b : http1.lines.B
     (h : http1.decoder.Decoder.scan d rest b = ok (x, d1)) :
     d1.config = d.config ∧ d1.server = d.server ∧ d1.trailer_bounds = d.trailer_bounds ∧
       d1.after = d.after := by
-  unfold http1.decoder.Decoder.scan at h
+  rw [Http1DecoderBody.scan_eq] at h
   invert h
   all_goals
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
@@ -106,7 +108,7 @@ theorem request_done_enter (d : Decoder HEAD LINES) (rest : Slice U8) (found : h
     d1.config = d.config ∧ d1.server = d.server ∧ d1.trailer_bounds = d.trailer_bounds ∧
       d1.after = .Next ∧ d1.budget = d.config.max_content ∧ o1.consumed = out.consumed ∧
       Entered d1.request.kind o1 d1 := by
-  unfold http1.decoder.Decoder.request_done at h
+  rw [Http1DecoderBody.request_done_eq] at h
   invert h
   all_goals first
     | (obtain ⟨hreq, hc, hs, ht, ha, hb, -, hcons, hk⟩ :=
@@ -128,7 +130,7 @@ theorem step_request_enter (d : Decoder HEAD LINES) (seg : Slice U8) {o : Step}
     d'.config = d.config ∧ d'.server = true ∧ d'.trailer_bounds = d.trailer_bounds ∧
       d'.after = .Next ∧ d'.budget = d.config.max_content ∧ Entered d'.request.kind o d' := by
   have hh := Http1Rfc.step_in_head d seg hs h
-  unfold http1.decoder.Decoder.head at hh
+  rw [Http1DecoderBody.head_eq] at hh
   rw [Http1DecoderBody.bind_eq_ok] at hh
   obtain ⟨rest, _, h1⟩ := hh
   rw [Http1DecoderBody.bind_eq_ok] at h1
@@ -169,7 +171,7 @@ theorem request_done_answer (d : Decoder HEAD LINES) (rest : Slice U8) (found : 
     (hstop : out.stop = none)
     (h : http1.decoder.Decoder.request_done d rest found out = ok (d1, o1)) :
     o1.event = some .RequestHead ∨ o1.stop ≠ none := by
-  unfold http1.decoder.Decoder.request_done at h
+  rw [Http1DecoderBody.request_done_eq] at h
   invert h
   all_goals first
     | (obtain ⟨-, -, -, -, -, -, hev1, -, -⟩ := enter_entered _ _ _ (by simpa using hstop) h
@@ -185,7 +187,7 @@ theorem step_head_answer (d : Decoder HEAD LINES) (seg : Slice U8) {o : Step}
     (h : http1.decoder.Decoder.step d seg = ok (o, d')) :
     (o.event = none ∧ o.stop = none) ∨ o.event = some .RequestHead ∨ o.stop ≠ none := by
   have hh := Http1Rfc.step_in_head d seg hs h
-  unfold http1.decoder.Decoder.head at hh
+  rw [Http1DecoderBody.head_eq] at hh
   rw [Http1DecoderBody.bind_eq_ok] at hh
   obtain ⟨rest, _, h1⟩ := hh
   rw [Http1DecoderBody.bind_eq_ok] at h1
@@ -223,7 +225,7 @@ theorem request_done_keeps (d : Decoder HEAD LINES) (rest : Slice U8) (found : h
     (out : Step) {d1 : Decoder HEAD LINES} {o1 : Step} (hstop : out.stop = none)
     (h : http1.decoder.Decoder.request_done d rest found out = ok (d1, o1)) :
     d1.config = d.config ∧ d1.server = d.server ∧ d1.trailer_bounds = d.trailer_bounds := by
-  unfold http1.decoder.Decoder.request_done at h
+  rw [Http1DecoderBody.request_done_eq] at h
   invert h
   all_goals first
     | (simp only [Result.ok.injEq, Prod.mk.injEq] at h
@@ -240,7 +242,7 @@ theorem step_head_keeps (d : Decoder HEAD LINES) (seg : Slice U8) {o : Step}
     (h : http1.decoder.Decoder.step d seg = ok (o, d')) :
     d'.config = d.config ∧ d'.server = d.server ∧ d'.trailer_bounds = d.trailer_bounds := by
   have hh := Http1Rfc.step_in_head d seg hs h
-  unfold http1.decoder.Decoder.head at hh
+  rw [Http1DecoderBody.head_eq] at hh
   rw [Http1DecoderBody.bind_eq_ok] at hh
   obtain ⟨rest, _, h1⟩ := hh
   rw [Http1DecoderBody.bind_eq_ok] at h1
@@ -275,7 +277,7 @@ theorem step_head_keeps (d : Decoder HEAD LINES) (seg : Slice U8) {o : Step}
         obtain ⟨⟨d4, o4⟩, hdone, h6⟩ := h5
         simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at h6
         obtain ⟨-, rfl, rfl⟩ := h6
-        unfold http1.decoder.Decoder.response_done at hdone
+        rw [Http1DecoderBody.response_done_eq] at hdone
         invert hdone
         all_goals first
           | (simp only [Result.ok.injEq, Prod.mk.injEq] at hdone
