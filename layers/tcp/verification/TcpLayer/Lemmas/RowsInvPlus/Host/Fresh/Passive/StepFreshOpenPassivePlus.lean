@@ -103,7 +103,7 @@ theorem step_fresh_open_passive_plus
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row lp cb g = ok (.Ok (), row') ∧
-      ev.time = some t ∧
+      ev = openedPassive { row := at_, generation := g } lp bound t ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu { s_in with rows := back (some row'), generation := g } (l ++ [ev])
         (h ++ [.above (.call (.OpenPassive at_ lp bound, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
@@ -811,7 +811,8 @@ theorem step_fresh_open_passive_plus
         exact ⟨named.resolve_right same, member, fun active => inactive (hown_mpr n c0 active)⟩
     · exact hPlus'.kept.allowed.2.2.2.2.1
     · exact hPlus'.kept.allowed.2.2.2.2.2.2
-  exact ⟨g, row', back, ev, hg, hmut, hop, rfl, hPlus', forward⟩
+  exact ⟨g, row', back, ev, hg, hmut, hop,
+    by simp only [ev, he, nm, slotRecordId, hr'_gen]; rfl, hPlus', forward⟩
 
 end OpenCalls
 end TcpLayerTopRowsInvPlusHost

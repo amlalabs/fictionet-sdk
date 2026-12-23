@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
+import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
@@ -295,9 +296,9 @@ theorem slotSome_iff_of_rows {s s' : Tcp M Bf Rn Rw Ow}
   unfold SlotSome
   rw [hcnt, hrow i]
 
-/-- Lift a refused host call (returning `.Refused te` with unchanged rows and
-`es = [.hostRefused t ask err]`) directly to `CallOblPlus`. -/
-theorem callOblPlus_of_refused_rowsEquiv
+/-- A host call that answers `.Refused te` and leaves the rows as they are has the one log step
+`refusedSteps`. -/
+theorem callSteps_of_refused
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
@@ -306,8 +307,10 @@ theorem callOblPlus_of_refused_rowsEquiv
     (hcall : (tcpHostApi mem).call s now (c, data) = ok ((.Refused te, []), s'))
     (heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s' { s with clock := eff })
     (hmatch : tcpErrorMatches te err)
+    {steps : Nat → HostA → List (CallsEv Msg)}
+    (named : ∀ t, steps t (.Refused te, []) = refusedSteps t (c, data) te := by intro t; rfl)
     (other : ∀ nm n, c ≠ .ReceiveRead nm n := by intro _ _ h; cases h) :
-    CallOblPlus mem laws config key cookieKey deviceMtu s l h now (c, data) := by
+    CallSteps mem laws config key cookieKey deviceMtu s l h now (c, data) steps := by
   let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data))
   let ev : CallsEv Msg := .hostRefused t ask err
@@ -346,7 +349,7 @@ theorem callOblPlus_of_refused_rowsEquiv
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) :=
     TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
       (fun _ _ h0 => nomatch h0) hlatle
-  refine ⟨(.Refused te, []), s', [ev], hcall, ?_, hAt, hOT⟩
+  refine .intro hcall ((named t).trans (by simp only [refusedSteps, refusalOf_of_matches hmatch]; rfl)) ?_ hAt hOT
   have hs'_gen : s'.generation = s.generation := heq.generation
   exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'
     heq.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -382,6 +385,6 @@ end StatusSet
 
 #print axioms tcpTopInvPlus_of_same_rows_same_hostLog
 
-#print axioms callOblPlus_of_refused_rowsEquiv
+#print axioms callSteps_of_refused
 
 end TcpLayerTopRowsInvPlusHost

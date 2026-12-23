@@ -61,7 +61,8 @@ theorem call_open_passive_fresh_plus
     (hcb : bound_of bound = ok cb) (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false) :
-    CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.OpenPassive at_ lp bound, data) := by
+    CallSteps mem laws config key cookieKey deviceMtu s l h now (.OpenPassive at_ lp bound, data)
+      (openPassiveSteps mem s at_ lp bound data) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := slotSome_row hslot
@@ -79,7 +80,7 @@ theorem call_open_passive_fresh_plus
   have reusable1 : Tcp.row_reusable mem s1 at_ = ok true := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using reusable
   obtain ⟨flushed, flush, equivalent, -⟩ := TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 at_
     (Or.inr ⟨row, read, hrst⟩)
-  obtain ⟨g, row', back, ev, next, mutable, opened, atClock, related, forward⟩ :=
+  obtain ⟨g, row', back, ev, next, mutable, opens, event, related, forward⟩ :=
     step_fresh_open_passive_plus now eff at_ lp bound cb data row H
       effective equivalent hcb hslot hcl hrst hgen hrep
   let final : Tcp M Bf Rn Rw Ow := { flushed with rows := back (some row'), generation := g }
@@ -89,15 +90,15 @@ theorem call_open_passive_fresh_plus
       simp only [TcpEffect.Tcp.host_call_eq]; rw [clock, bind_ok]; simp only [uncurry_apply_pair]
       have sameClock : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [sameClock]; simp only [TcpEffect.Tcp.host_open_passive_eq]
-      simp only [hcb, s1, read, refused, reusable1, flush, next, mutable, opened,
+      simp only [hcb, s1, read, refused, reusable1, flush, next, mutable, opens,
         bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone,
         Bool.false_eq_true, ↓reduceIte]
       rfl)
-  refine ⟨(.Named { row := at_, generation := g }, []), final,
-    [ev], call, related, ?_, forward⟩
+  refine .intro call (by simp only [openPassiveSteps, resetSteps, rowAt_of_read read, hrst, event]; rfl) related ?_ forward
   intro e member t' time
   obtain rfl := List.mem_singleton.mp member
-  exact (Option.some.inj (atClock.symm.trans time)).symm
+  rw [event] at time
+  exact (Option.some.inj time).symm
 
 end OpenCalls
 

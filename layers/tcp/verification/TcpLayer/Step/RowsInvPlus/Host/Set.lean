@@ -69,7 +69,8 @@ theorem call_set_plus
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data) := by
+    CallSteps mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data)
+      (setSteps nm setting data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s.rows nm.row
@@ -82,7 +83,7 @@ theorem call_set_plus
         rw [TcpEffect.Tcp.host_call_eq, hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1]; simp only [Tcp.host_set, s1, hmut, bind_ok, uncurry_apply_pair, hb])
-    exact callOblPlus_of_refused_rowsEquiv now eff (.Set nm setting) data
+    exact callSteps_of_refused now eff (.Set nm setting) data
       .ConnectionDoesNotExist .connectionDoesNotExist H heff hcall
       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
   | some row =>
@@ -101,7 +102,7 @@ theorem call_set_plus
           { s1 with rows := back (some row) } { s with clock := eff } :=
         ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hc1, fun j => by
           rw [hr1 j]; by_cases hj : j = nm.row <;> simp [hj, s1, ho], rfl, rfl, rfl, rfl, rfl⟩
-      exact callOblPlus_of_refused_rowsEquiv now eff (.Set nm setting) data
+      exact callSteps_of_refused now eff (.Set nm setting) data
         .ConnectionDoesNotExist .connectionDoesNotExist H heff hcall heq trivial
     · push Not at hbad
       obtain ⟨⟨hgen, owned⟩, hne_cl⟩ := hbad
@@ -186,7 +187,8 @@ theorem call_set_plus
           (∀ tr, TcpLayerTopHandshakeStatusSet.SettingsMatch tr row →
             TcpLayerTopHandshakeStatusSet.SettingsMatch
               (tr ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc]) row1) →
-          CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data) := by
+          CallSteps mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data)
+            (setSteps nm setting data) := by
         intro uc huc hne_stat htoask hsyn
         obtain ⟨hPlus', hAt, hOT⟩ := step_status_or_setting_conn_plus
           (s' := { s1 with rows := back (some row2) })
@@ -210,7 +212,10 @@ theorem call_set_plus
               all_goals rfl
             rw [hup_uc]; simp only [ups, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
           (by simp [downs])
-        exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hPlus', hAt, hOT⟩
+        have isSetting : uc.isSetting = true := by
+          cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc hne_stat ⊢
+        exact .intro hcall (by
+          rw [hnm_eq]; simp only [setSteps, ← htoask, settingCall_toAsk isSetting]; rfl) hPlus' hAt hOT
       have hdispatch_typed (uc : UserCall)
           (other : match uc with
             | .setTimestampOffer _ | .setEcnOffer _ | .setAckDelay _
@@ -220,7 +225,8 @@ theorem call_set_plus
             row1.settings.r2_ms = row.settings.r2_ms ∧ row1.user_timeout_ms = row.user_timeout_ms ∧
             row1.keep_alive_ms = row.keep_alive_ms ∧ row1.settings.reports = row.settings.reports ∧
             row1.tos = row.tos ∧ row1.hop_limit = row.hop_limit) :
-          CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data) := by
+          CallSteps mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data)
+            (setSteps nm setting data) := by
         apply hdispatch_rfc uc
         · cases uc <;> first | contradiction | trivial
         · cases uc <;> first | contradiction | exact fun eq => nomatch eq
@@ -234,7 +240,8 @@ theorem call_set_plus
             hnagle, hcubic, hr2, huserTimeout, hkeepAlive, hreports, htos, httl]
           exact prior
       have hdispatch_local_bump (hask : tcpSettingAsk setting = .setLocal) :
-          CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data) := by
+          CallSteps mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data)
+            (setSteps nm setting data) := by
         have kept : row2 = row1 := stamped.kept (TcpLayerTopHandshakeStatusSet.takesOffset_of_local hask)
         have shape := TcpLayerTopRowsInvPlusSteps.local_setting_shape _ _ _ _ happly hask
         obtain ⟨hPlus', hAt, hOT⟩ := step_local_setting_bump_plus
@@ -243,7 +250,7 @@ theorem call_set_plus
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           hcnt' hrow' (by rw [kept]; exact shape) (by rw [kept]; simpa [row_now, hrow1_now] using hwf1)
           (by rw [hrow2_now]; exact hnow_ge) (by rw [hrow2_now]; exact hnow_le) hask
-        exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hPlus', hAt, hOT⟩
+        exact .intro hcall (by simp only [setSteps, hask]; rfl) hPlus' hAt hOT
       have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
       cases setting with
       | Nagle on =>

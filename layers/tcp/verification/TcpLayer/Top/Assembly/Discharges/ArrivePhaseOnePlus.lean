@@ -801,9 +801,9 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         rcases q with ⟨c, data⟩
         cases c with
         | OpenActive row la lp ra rp =>
-          exact TcpLayerTopRowsInvPlusHost.call_open_active_plus now row la lp ra rp data hadm.1 hRel
+          exact (TcpLayerTopRowsInvPlusHost.call_open_active_plus now row la lp ra rp data hadm.1 hRel).toObl
         | OpenPassive row lp bound =>
-          exact TcpLayerTopRowsInvPlusHost.call_open_passive_plus now row lp bound data hRel
+          exact (TcpLayerTopRowsInvPlusHost.call_open_passive_plus now row lp bound data hRel).toObl
         | SendWritten nm count urgent =>
           exact TcpLayerTopDataSend.call_send_plus now nm count urgent data hRel
         | ReceiveRead nm count =>
@@ -816,9 +816,9 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         | Abort nm =>
           exact TcpLayerTopCloseAbort.call_abort_plus now nm data hRel
         | Status nm =>
-          exact TcpLayerTopRowsInvPlusHost.call_status_plus now nm data hRel
+          exact (TcpLayerTopRowsInvPlusHost.call_status_plus now nm data hRel).toObl
         | Set nm setting =>
-          exact TcpLayerTopRowsInvPlusHost.call_set_plus now nm setting data hRel
+          exact (TcpLayerTopRowsInvPlusHost.call_set_plus now nm setting data hRel).toObl
       pull := fun now hRel => TcpLayerTopRowsInvPlusHost.pull_step_plus now hRel
       header := fun rq _ => nomatch rq
       want := fun _ rq _ => nomatch rq

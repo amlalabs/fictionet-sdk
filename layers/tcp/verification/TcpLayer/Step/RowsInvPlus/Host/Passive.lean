@@ -65,7 +65,8 @@ theorem call_open_passive_plus
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.OpenPassive row lp bound, data) := by
+    CallSteps mem laws config key cookieKey deviceMtu s l h now (.OpenPassive row lp bound, data)
+      (openPassiveSteps mem s row lp bound data) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨cb, hcb, -⟩ := TcpLayerTopHandshakeHostSpecs.bound_of_spec bound
@@ -81,7 +82,7 @@ theorem call_open_passive_plus
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, ho, bind_ok, uncurry_apply_pair,
           core.option.Option.is_none, Option.isNone, ↓reduceIte])
-    exact callOblPlus_of_refused_rowsEquiv now eff (.OpenPassive row lp bound) data
+    exact callSteps_of_refused now eff (.OpenPassive row lp bound) data
       .InsufficientResources .insufficientResources H heff hcall
       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
   | some c =>
@@ -101,7 +102,7 @@ theorem call_open_passive_plus
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, ho, href, hte, bind_ok,
             uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-      exact callOblPlus_of_refused_rowsEquiv now eff (.OpenPassive row lp bound) data
+      exact callSteps_of_refused now eff (.OpenPassive row lp bound) data
         te err H heff hcall (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) herr
     | none =>
       have hcl : c.state = .Closed := href_cl rfl
@@ -118,7 +119,7 @@ theorem call_open_passive_plus
             have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
             rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, ho, href, hreus1, bind_ok,
               uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-        exact callOblPlus_of_refused_rowsEquiv now eff (.OpenPassive row lp bound) data
+        exact callSteps_of_refused now eff (.OpenPassive row lp bound) data
           .InsufficientResources .insufficientResources H heff hcall
           (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
       | true =>
@@ -144,7 +145,7 @@ theorem call_open_passive_plus
           have heff_fl : eff.val = max s_fl.clock.val (callTime now) := by rw [hfl_clk, heff]; omega
           have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow) = s_fl := by
             cases s_fl; simp at hfl_clk; subst hfl_clk; rfl
-          obtain ⟨g, row', back, ev, hg, hmut, hop2, hev_t, hPlus', hfw⟩ :=
+          obtain ⟨g, row', back, ev, hg, hmut, hop2, event, hPlus', hfw⟩ :=
             step_fresh_open_passive_plus (s_in := s_fl) now eff row lp bound cb data row_fl
               hPlus_fl heff_fl (by rw [hs_fl_eq]; exact TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s_fl)
               hcb hslot_fl rfl rfl (by rw [hgen_fl]; exact hgen) hrep0
@@ -154,7 +155,8 @@ theorem call_open_passive_plus
               TcpLayerTopHandshakeStatusSet.latest_append_eq_clock l ev_fl now rfl
             change max (callTime now) (r.latest (l ++ [ev_fl])) = max (callTime now) (r.latest l)
             rw [hlat_fl]; change max (callTime now) (max (callTime now) (r.latest l)) = max (callTime now) (r.latest l); omega
-          rw [hclk_eq_fl] at hev_t hfw
+          rw [hclk_eq_fl] at event hfw
+          have hev_t : ev.time = some t := by rw [event]; rfl
           have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
               ok ((.Named { row := row, generation := g }, []), s') :=
             TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
@@ -175,8 +177,8 @@ theorem call_open_passive_plus
             · change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
           have hOT : OnTime r l [ev_fl, ev] t t := fun recoverable => by
             simpa [List.append_assoc] using hfw (hOT_fl recoverable)
-          exact ⟨(.Named { row := row, generation := g }, []), s', [ev_fl, ev],
-            hcall, hPlus_comb, hAt, hOT⟩
+          exact .intro hcall (by simp only [openPassiveSteps, resetSteps, rowAt_of_read ho, hrst, event]; rfl)
+            hPlus_comb hAt hOT
 
 end OpenCalls
 

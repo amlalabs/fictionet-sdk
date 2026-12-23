@@ -98,7 +98,7 @@ theorem step_fresh_open_active_plus
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row ends eff g deviceMtu = ok (.Ok (), row') ∧
-      ev.time = some t ∧
+      ev = openedActive { row := at_, generation := g } la lp ra rp t ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu
         { s_in with rows := back (some row'),
                     generation := g }
@@ -291,7 +291,8 @@ theorem step_fresh_open_active_plus
         hRows.handOffs_complete (by intro t h; cases h)
     exact ⟨inc', hcs_eq, hR_comb,
       rowRecords_of_open_active_mtu (lwB := bufLaw laws) (lwE := runsLaw laws) (ends := ends) (mtu := deviceMtu) hpos hcl (hRows.next_rtt_default at_ row ⟨n_cnt, hcnt_s, hat_lt0, hrow_s⟩) href hoa hcar hown⟩
-  exact ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hev_eq ▸ hPlus', hOT⟩
+  exact ⟨g, row', back, ev, hg, hmut, hoa,
+    hev_eq.trans (by simp only [slotRecordId, hrow'_facts.2.2]; rfl), hev_eq ▸ hPlus', hOT⟩
 
 /-- Fresh active OPEN (`reset = None`) over `TcpTopInvPlus`. -/
 theorem call_open_active_fresh_plus
@@ -309,7 +310,8 @@ theorem call_open_active_fresh_plus
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok none)
     (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok false) :
-    CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
+    CallSteps mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data)
+      (openActiveSteps mem s row la lp ra rp data) := by
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
@@ -344,7 +346,7 @@ theorem call_open_active_fresh_plus
         rw [hreus1, bind_ok]; simp only [↓reduceIte]
         rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
         simp only [hzero, ↓reduceIte])
-    exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+    exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
       .InsufficientResources .insufficientResources H heff hcall
       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
   have hpos : 0 < (TcpEffect.deviceMss net deviceMtu).val := by
@@ -354,7 +356,7 @@ theorem call_open_active_fresh_plus
   obtain ⟨s_fl, hfl, heq_fl, -⟩ := TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 row
     (Or.inr ⟨c, ho, hrst⟩)
   have hkey_fl : s_fl.key = key := heq_fl.2.2.2.1.trans H.clock_inv.key_eq
-  obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hPlus'', hforward⟩ :=
+  obtain ⟨g, row', back, ev, hg, hmut, hoa, event, hPlus'', hforward⟩ :=
     step_fresh_open_active_plus now eff row la lp ra rp net data c
       H heff heq_fl hnet hv6 hslot hcl hrst hgen hrep0 hconf href hpos
   let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
@@ -381,11 +383,11 @@ theorem call_open_active_fresh_plus
       rw [TcpEffect.open_active_on_device_eq, hoa, bind_ok]
       simp only [bind_ok, uncurry_apply_pair]
       rfl)
+  have hev_t : ev.time = some t := by rw [event]; rfl
   have hAt : r.At t [ev] := fun e he' t' ht' => by
     rw [List.mem_singleton] at he'; subst he'
     change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
-  exact ⟨(.Named { row := row, generation := g }, []), s'', [ev],
-    hcall, hPlus'', hAt, hforward⟩
+  exact .intro hcall (by simp only [openActiveSteps, resetSteps, rowAt_of_read ho, hrst, event]; rfl) hPlus'' hAt hforward
 
 end OpenCalls
 

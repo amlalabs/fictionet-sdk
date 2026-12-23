@@ -72,7 +72,8 @@ theorem call_open_active_plus
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (hadm : TcpProtoSpec.HostCalls.tcpAdmits deviceMtu (.OpenActive row la lp ra rp, data))
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
+    CallSteps mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data)
+      (openActiveSteps mem s row la lp ra rp data) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨onet, hnet⟩ := TcpLayerTopHandshakeOpen.network_of_spec la ra
@@ -86,7 +87,7 @@ theorem call_open_active_plus
         simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1]; simp only [TcpEffect.Tcp.host_open_active_eq, hnet, bind_ok, uncurry_apply_pair])
-    exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+    exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
       .InvalidRemote .invalidRemote H heff hcall (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
   | some net =>
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
@@ -103,7 +104,7 @@ theorem call_open_active_plus
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1]; simp only [Tcp.host_open_active, hrows, hnet, ho, bind_ok, uncurry_apply_pair,
             core.option.Option.is_none, Option.isNone, ↓reduceIte])
-      exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+      exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
         .InsufficientResources .insufficientResources H heff hcall
         (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
     | some c =>
@@ -124,7 +125,7 @@ theorem call_open_active_plus
             have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
             rw [hs1]; simp only [Tcp.host_open_active, hrows, hnet, ho, hends, hconf1, bind_ok, uncurry_apply_pair,
               core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-        exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+        exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
           .ConnectionAlreadyExists .connectionAlreadyExists H heff hcall
           (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
       | false =>
@@ -142,7 +143,7 @@ theorem call_open_active_plus
               have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
               rw [hs1]; simp only [Tcp.host_open_active, hrows, hnet, ho, hends, hconf1, hlis', bind_ok, uncurry_apply_pair,
                 core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-          exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+          exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
             .InsufficientResources .insufficientResources H heff hcall
             (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
         · obtain ⟨oref, href, href_ne⟩ := TcpLayerTopHandshakeOpen.open_active_refusal_spec c ends
@@ -168,7 +169,7 @@ theorem call_open_active_plus
                   simp only [Tcp.host_open_active, hrows, hnet, ho, hends, hconf1, hst,
                     bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
                   rw [← hst, hc_eq, href, bind_ok]; simp only [hte, bind_ok, uncurry_apply_pair])
-            exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+            exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
               te err H heff hcall (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) herr
           | none =>
             have hcl : c.state = .Closed :=
@@ -193,7 +194,7 @@ theorem call_open_active_plus
                   simp only [Tcp.host_open_active, hrows, hnet, ho, hends, hconf1, hst,
                     bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
                   rw [hc_cl, href, bind_ok]; simp only [hreus1, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte])
-              exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+              exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
                 .InsufficientResources .insufficientResources H heff hcall
                 (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
             | true =>
@@ -219,7 +220,7 @@ theorem call_open_active_plus
                     simp only [Tcp.host_open_active, hrows, hnet, ho, hends, hconf1, hst,
                       bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
                     rw [hc_cl, href, bind_ok]; simp only [hreus1, howed1, bind_ok, uncurry_apply_pair, ↓reduceIte])
-                exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+                exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
                   .InsufficientResources .insufficientResources H heff hcall
                   (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
               | false =>
@@ -262,7 +263,7 @@ theorem call_open_active_plus
                         rw [hreus1, bind_ok]; simp only [↓reduceIte]
                         rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
                         simp only [hzero, ↓reduceIte])
-                    exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+                    exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
                       .InsufficientResources .insufficientResources H heff hcall
                       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
                   have hpos : 0 < (TcpEffect.deviceMss net deviceMtu).val := by
@@ -292,7 +293,7 @@ theorem call_open_active_plus
                     simp only [TcpEffect.open_active_refusal_eq, TcpEffect.openActiveRefusal] at href ⊢; simpa [row_fl, hcl] using href
                   have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow) = s_fl := by
                     cases s_fl; simp at hfl_clk; subst hfl_clk; rfl
-                  obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hPlus'', hfw⟩ :=
+                  obtain ⟨g, row', back, ev, hg, hmut, hoa, event, hPlus'', hfw⟩ :=
                     step_fresh_open_active_plus (s_in := s_fl) now eff row la lp ra rp net data row_fl
                       hPlus_fl heff_fl (by rw [hs_fl_eq]; exact TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s_fl)
                       hnet (TcpLayerTopHandshakeOpen.v6Device_of_admits hadm hnet) hslot_fl rfl rfl (by rw [hgen_fl]; exact hgen) hrep0 hconf_fl href_fl hpos
@@ -302,7 +303,8 @@ theorem call_open_active_plus
                       TcpLayerTopHandshakeStatusSet.latest_append_eq_clock l ev_fl now rfl
                     change max (callTime now) (r.latest (l ++ [ev_fl])) = max (callTime now) (r.latest l)
                     rw [hlat_fl]; change max (callTime now) (max (callTime now) (r.latest l)) = max (callTime now) (r.latest l); omega
-                  rw [hclk_eq_fl] at hev_t hfw
+                  rw [hclk_eq_fl] at event hfw
+                  have hev_t : ev.time = some t := by rw [event]; rfl
                   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
                       ok ((.Named { row := row, generation := g }, []), s'') :=
                     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
@@ -337,8 +339,8 @@ theorem call_open_active_plus
                     · change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
                   have hOT : OnTime r l [ev_fl, ev] t t := fun recoverable => by
                     simpa [List.append_assoc] using hfw (hOT_fl recoverable)
-                  exact ⟨(.Named { row := row, generation := g }, []), s'', [ev_fl, ev],
-                    hcall, hPlus_comb, hAt, hOT⟩
+                  exact .intro hcall (by simp only [openActiveSteps, resetSteps, rowAt_of_read ho, hrst, event]; rfl)
+                    hPlus_comb hAt hOT
 
 end OpenCalls
 

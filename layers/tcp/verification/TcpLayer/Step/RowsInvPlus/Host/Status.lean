@@ -60,7 +60,8 @@ theorem call_status_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.Status nm, data) := by
+    CallSteps mem laws config key cookieKey deviceMtu s l h now (.Status nm, data)
+      (statusSteps nm data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hwf_s1 : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
@@ -116,14 +117,14 @@ theorem call_status_plus
       (by simp [tookAbove, tcpReading, hnm_eq, UserCall.toAsk])
       (by simp only [ups, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
       (by simp [downs])
-    exact ⟨(.Status status, []), s1, _, hcall, hPlus', hAt, hOT⟩
+    exact .intro hcall (by rw [hnm_eq]; rfl) hPlus' hAt hOT
   · have hcall : (tcpHostApi mem).call s now (.Status nm, data) =
         ok ((.Refused .ConnectionDoesNotExist, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
         simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1, hans, bind_ok])
-    exact callOblPlus_of_refused_rowsEquiv now eff (.Status nm) data .ConnectionDoesNotExist
+    exact callSteps_of_refused now eff (.Status nm) data .ConnectionDoesNotExist
       .connectionDoesNotExist H heff hcall (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
 
 end StatusSet
