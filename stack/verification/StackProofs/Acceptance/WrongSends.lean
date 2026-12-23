@@ -78,7 +78,7 @@ theorem first_poll {frames : Step → List (List U8)}
   have w := k.waiting.next (o := o) (s := s) (step := sending frames [] p) (r := r) (more := more) (n := n) quiet held
   rcases (does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)).1 with
     ⟨at_', seq, window, ⟨frame, went, syn, _⟩, _⟩ | why
-  · refine ⟨d, p, seq, now, k.remote, k.source4, k.source, frame, ?_, bare ▸ syn⟩
+  · refine ⟨d, p, seq, now, k.remote, k.source4, k.source, frame, ?_, bare.medium ▸ syn⟩
     have went := List.mem_of_mem_drop went
     change _ ∈ g₀.sent ++ (frames p).map _ at went
     rw [k.fresh.sent, List.nil_append] at went
@@ -142,7 +142,7 @@ theorem asksTooMuch_refuted (sources : fictionet_layer_link.Sources) (ports : en
     simp only [asksTooMuch]
     rw [ite_eq_right (by rw [now]; rintro ⟨_, no⟩; cases no)]
     exact List.mem_singleton.mpr rfl)
-  rw [made_mtu made bare, bare] at few
+  rw [made_mtu made bare.medium, bare.medium] at few
   revert few; decide
 
 /-- The program named no source, so it has to be the host's own, and the SYN has to carry it. -/
@@ -219,7 +219,7 @@ structure OnePoll (s : Settings) (frames : Step → List (List U8)) (d : Dial) (
     ∀ last most, g.sent.length ≤ most → 0 ≤ last → (∀ x ∈ g.sent, x.1 ≤ last) → t < last + 1000 * (1000 * 2 ^ (most - 1) + 1)
 
 theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)} {t : time.Instant}
-    {said : iface.PollResult} {x : List Step} {p : Step} {g : Program} {r : Records} (bare : s.medium = .Ip)
+    {said : iface.PollResult} {x : List Step} {p : Step} {g : Program} {r : Records} (bare : OnBareIp s)
     (replay : Replay o s (x ++ [sending frames [] p]) g r) (call : p.call = .poll t said) (quiet : p.read = []) :
     ∃ g₀ r₀, Replay o s x g₀ r₀ ∧ ∀ d, Waiting g₀ d → g₀.now ≤ t.micros.val → OnePoll s frames d t.micros.val p g₀ g := by
   obtain ⟨g₀, r₀, more, n, before, rfl, now, held, does, rfl⟩ := polled (t := t) (answer := said) replay
@@ -233,7 +233,7 @@ theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)}
   obtain ⟨gone, again⟩ := does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)
   obtain ⟨at_, seq, window, syn, _⟩ := gone.resolve_right not_
   refine ⟨⟨at_, seq, window, syn⟩, fun last most few from0 early => ?_⟩
-  have := (due_again bare w.got ⟨at_, seq, window, syn⟩ few from0 early again).resolve_right not_
+  have := (due_again bare.medium w.got ⟨at_, seq, window, syn⟩ few from0 early again).resolve_right not_
   rw [← now]
   exact this
 

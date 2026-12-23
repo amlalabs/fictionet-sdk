@@ -302,11 +302,20 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     · replace passed : d.now + 180000000 ≤ z.now := passed
       rw [k.now, nowZ] at passed
       exact absurd passed (by decide)
-  · refine no_unsent ?_ (absurd rfl) (held₄.trans (shown₃.settings.addresses false |>.trans ?_)) k.remote k.source4 k.source why
-    · rintro hop ⟨x, mem, asks⟩
-      rw [went x mem, medium] at asks
-      exact (dialFrame_only 0 [] hop).2 asks
-    · rw [callA]; exact addrs₂
+  · refine no_unsent ?_ (fun hop goes => joined ▸ replay.never_spaced (by simp)
+        (changed_all (P := fun step => step.refused = []) (fun _ => rfl) all)
+        (fun x mem => by rw [went x mem]; decide) (goes_to_four goes ?six ?four)) (absurd rfl)
+      (held₄.trans (shown₃.settings.addresses false |>.trans ?addresses)) k.remote k.source4 k.source why
+    case six =>
+      show decide ((RfcFormIpReading.ipAddrOf d.remote.address).length = 16) = false
+      rw [k.remote]; rfl
+    case four =>
+      show (RfcFormIpReading.ipAddrOf d.remote.address).length = 4
+      rw [k.remote]; rfl
+    case addresses => rw [callA]; exact addrs₂
+    rintro hop ⟨x, mem, asks⟩
+    rw [went x mem, medium] at asks
+    exact (dialFrame_only 0 [] hop).2 asks
 
 end
 
