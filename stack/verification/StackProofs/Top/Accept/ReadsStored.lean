@@ -98,25 +98,33 @@ theorem controlRun_runs {s : Settings} {log : List IpLayerTop.IpNativeRoutedEv} 
   | nil made => exact .nil made
   | next _ step _ _ _ ih => exact .snoc ih step
 
-/-- The native timeout is the one every run of the rules over IP's log ends with. -/
-theorem timeout_read {state : p.State} {m : PublicModel p} {s : Settings} {st : IpLayerTop.IpEvolvedState}
+/-- IP at its history, whether a call of Link is under way or not. -/
+theorem reached_ip {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
+    IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
+      state.ifaceState.stack.ip m.ipLog m.ipEvents := by
+  rcases reached.lower.lower with staged | still
+  · exact staged.ip
+  · exact still.ip
+
+/-- The native timeout and `any_ip` are the ones every run of the rules over IP's log ends with. -/
+theorem settings_read {state : p.State} {m : PublicModel p} {s : Settings} {st : IpLayerTop.IpEvolvedState}
     (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (run : ControlRun s.ip (ipStart s) m.ipLog st) :
-    st.timeout4 = state.ifaceState.stack.ip.host.config.reassembly_timeout_ms := by
+    st.anyIp = state.ifaceState.stack.ip.host.config.any_ip ∧
+      st.timeout4 = state.ifaceState.stack.ip.host.config.reassembly_timeout_ms := by
   have native : ∃ st', IpLayerTop.IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix m.ipLog st' ∧
+      state.ifaceState.stack.ip.host.config.any_ip = st'.anyIp ∧
       state.ifaceState.stack.ip.host.config.reassembly_timeout_ms = st'.timeout4 := by
-    have rel : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
-        state.ifaceState.stack.ip m.ipLog m.ipEvents := by
-      rcases reached.lower.lower with staged | still
-      · exact staged.ip
-      · exact still.ip
-    obtain ⟨c, _, _, _, _, st', at_⟩ := rel
+    obtain ⟨c, _, _, _, _, st', at_⟩ := reached_ip reached
     refine ⟨st', at_.runsInit, ?_⟩
     have kept : state.ifaceState.stack.ip.host.config = c := at_.inv.shadowRouted.cfgEq
     rw [kept, at_.cfgBase]
-  obtain ⟨st', runs, same⟩ := native
+    exact ⟨rfl, rfl⟩
+  obtain ⟨st', runs, anyIp, timeout⟩ := native
   have mine := controlRun_runs run
   rw [ip] at mine
-  rw [same, (ipNativeRoutedRuns_settings mine).2.2.2, (ipNativeRoutedRuns_settings runs).2.2.2]
+  have here := ipNativeRoutedRuns_settings mine
+  have there := ipNativeRoutedRuns_settings runs
+  exact ⟨by rw [anyIp, here.1, there.1], by rw [timeout, here.2.2.2, there.2.2.2]⟩
 
 /-! ## The two arms -/
 
@@ -160,7 +168,7 @@ theorem storedReadsTrue (o : Offsets) {s : Settings} {before after : p.State} {m
       obtain rfl := Library.ok_inj (again.symm.trans ran)
       refine ⟨st, run, ?_⟩
       rw [records.ipLog] at run
-      rw [timeout_read reached ip run]
+      rw [(settings_read reached ip run).2]
       exact value
 
 /-- The same at every call of the trace from the model `m`: for every model the call may end at, the
