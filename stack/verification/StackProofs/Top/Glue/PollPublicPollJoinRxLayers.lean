@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.LinkedRecords
 import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
 import StackProofs.Top.Glue.PollPublicPollJoinRxIp
 import StackProofs.Top.Glue.PollPublicPollJoinRxTcp
@@ -347,13 +348,8 @@ theorem publicNet_hands (linked : LinkedRecords m.linkEvents m.ipEvents) :
         · exact .inr large
         obtain ⟨bytes, mc, took⟩ := ip.v6_transport_from_below whole ends
         have records : LinkedRecords (m.linkEvents ++ h₁) (m.ipEvents ++ h₂) := LinkedRecords.append linked lk.records
-        have given : Told.record (fictionet_interface_packets.ToIp.Packet (.Ipv6 bytes mc)) ∈ ups (m.linkEvents ++ h₁) := by
-          rw [records.up]
-          exact List.mem_map.mpr ⟨.record _, List.mem_filterMap.mpr ⟨_, took, rfl⟩, rfl⟩
-        obtain ⟨e, he, ee⟩ := List.mem_filterMap.mp given
-        cases e <;> simp only [Ev.asUp, Option.some.injEq, reduceCtorEq] at ee
-        subst ee
-        exact .inr (m.base.link.handsV6 (Nat.lt_of_not_ge large) _ _ _ ⟨_, link⟩ he bytes mc rfl)
+        have up := StackJoinParts.handed_up_of_came records (List.mem_filterMap.mpr ⟨_, took, rfl⟩)
+        exact .inr (m.base.link.handsV6 (Nat.lt_of_not_ge large) _ _ _ ⟨_, link⟩ up bytes mc rfl)
 
 end Ip
 
