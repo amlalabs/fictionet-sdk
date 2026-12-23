@@ -48,6 +48,7 @@ structure Read (s : Settings) (reply : Nat → List (Slice U8)) (h : sockets.Tcp
   bare : s.medium = .Ip
   takes : TakesFrom step.addressing d
   got : g.got.drop d.got = []
+  under : g.under.drop d.got = []
   syn : SynOf s.medium g d 0 seq 8192
   read : step.read = (reply seq).map (·.val)
   room : min g.limit.val s.mtu.val = 1500
@@ -104,8 +105,9 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
   split at has
   · rename_i good
     refine ⟨_, replying say q, _, more₂, n₂, d, seqOf f, rfl, ⟨⟨by rw [w.dials]; exact List.mem_singleton.mpr rfl, k.handle⟩,
-      flows, bare, takes_from_there (heldQ.trans w.addrs) k.remote k.source4 k.source, ?_, ?_, ?_, ?_⟩⟩
+      flows, bare, takes_from_there (heldQ.trans w.addrs) k.remote k.source4 k.source, ?_, ?_, ?_, ?_, ?_⟩⟩
     · exact List.drop_eq_nil_of_le (Nat.le_of_eq w.got)
+    · show (g₀.under ++ p.read.map _).drop d.got = []; rw [k.fresh.under, quiet]; exact List.drop_nil
     · refine ⟨with8192 f, ?_, by rw [bare, flows]; exact (with8192_syn good.1 _).mpr good.2, ?_⟩
       · rw [k.sent, List.drop_zero]
         show _ ∈ g₀.sent ++ (p.wrote.map with8192).map (p.now, ·)
@@ -187,8 +189,12 @@ theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   rw [call] at tcp
   have read : step.read = [accepts seq, first seq] := by rw [k.read]; simp [withData, octetsOut]
   have came : ∃ d ∈ g₁.dials, d.handle = h ∧ OctetsCame s g₁ step d :=
-    ⟨d, k.has.1, k.has.2, k.bare, k.takes.1, by rw [read]; simp, 0, seq, 8192, 5000, accepts seq, first seq, k.syn, by
-      rw [k.got, read]; rfl, by rw [k.room, accepts_length]; decide, by rw [k.room, first_length]; decide,
+    ⟨d, k.has.1, k.has.2, k.bare, by rw [read]; simp, 0, seq, 8192, 5000, accepts seq, first seq, k.syn, by
+      rw [k.got, read]; rfl, by
+      rw [k.under, read]
+      refine List.forall_mem_cons.mpr ⟨⟨?_, k.takes⟩, List.forall_mem_cons.mpr ⟨⟨?_, k.takes⟩, fun _ no => absurd no List.not_mem_nil⟩⟩
+      · show (accepts seq).length ≤ _; rw [k.room, accepts_length]; decide
+      · show (first seq).length ≤ _; rw [k.room, first_length]; decide,
       by rw [k.flows]; exact accepts_syn seq, by rw [k.flows]; exact first_octets seq⟩
   have shown : (g₁.after o s step r₁ more₁ n₁).shown h = four_ := by
     simp only [Program.after]

@@ -67,7 +67,7 @@ theorem after_shown {o : Offsets} {s : Settings} {g : Program} {step : Step} {r 
   simp only [Program.after]
   split
   · rename_i came
-    obtain ⟨_, _, _, _, _, no, _⟩ := came
+    obtain ⟨_, _, _, _, no, _⟩ := came
     exact absurd quiet no
   · rfl
 
@@ -134,12 +134,13 @@ structure Fresh (g : Program) : Prop where
   now : g.now = 0
   sent : g.sent = []
   got : g.got = []
+  under : g.under = []
   addrs : g.addrs false = [(3221225985, 24)]
 
 /-- A call of a socket keeps it. -/
 theorem Fresh.next {o : Offsets} {s : Settings} {g told : Program} {r more : Records} {step : Step} {tcpNow : Nat}
     (fresh : Fresh g) (shown : CallShows o s g r more step tcpNow) (still : Still step)
-    (sent : told.sent = g.sent) (got : told.got = g.got) (call : onInterface step.call = false) :
+    (sent : told.sent = g.sent) (got : told.got = g.got) (under : told.under = g.under) (call : onInterface step.call = false) :
     Fresh (told.after o s step (r.and more) more tcpNow) where
   now := by
     have clock := shown.clock
@@ -149,6 +150,7 @@ theorem Fresh.next {o : Offsets} {s : Settings} {g told : Program} {r more : Rec
     cases c <;> first | rfl | cases call
   sent := by show told.sent ++ step.wrote.map _ = []; rw [sent, still.2, fresh.sent]; rfl
   got := by show told.got ++ step.read.map _ = []; rw [got, still.1, fresh.got]; rfl
+  under := by show told.under ++ step.read.map _ = []; rw [under, still.1, fresh.under]; rfl
   addrs := by
     show heldBy step.addressing false = _
     rw [shown.settings.addresses false]
@@ -193,12 +195,13 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
   have same₁ : told₁ = _ := tells₁.2.2 (by rw [callA]; rfl)
   subst same₁
   have fresh₁ : Fresh (Program.after o s { limit := s.receiveLimit, now := s.started } a (Records.and {} more₁) more₁ n₁) := by
-    refine ⟨?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · have clock := shown₁.clock
       unfold Clocked at clock
       rw [callA] at clock
       exact clock.trans zero
     · show [] ++ a.wrote.map _ = []; rw [stillA.2]; rfl
+    · show [] ++ a.read.map _ = []; rw [stillA.1]; rfl
     · show [] ++ a.read.map _ = []; rw [stillA.1]; rfl
     · have held := shown₁.settings.addresses false
       rw [callA] at held
@@ -206,14 +209,14 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
   have tcp₂ := tells₂.1
   rw [callB] at tcp₂
   obtain ⟨_, _, _, _, is₂⟩ := tcp₂
-  have fresh₂ := fresh₁.next (told := told₂) shown₂ stillB (by rw [is₂]; rfl) (by rw [is₂]; rfl) (by rw [callB]; rfl)
+  have fresh₂ := fresh₁.next (told := told₂) shown₂ stillB (by rw [is₂]; rfl) (by rw [is₂]; rfl) (by rw [is₂]; rfl) (by rw [callB]; rfl)
   have tcp₃ := tells₃.1
   rw [callC] at tcp₃
   obtain ⟨has, call, nm, source, port, _, ⟨_, address, port', ports, addr, family, some_, fixed⟩, ⟨_, is⟩, is₃, _⟩ := tcp₃
   rw [ports] at is
   injection is with _ sameA sameP
   subst sameA sameP
-  have fresh₃ := fresh₂.next (told := told₃) shown₃ stillC (by rw [is₃]; rfl) (by rw [is₃]; rfl) (by rw [callC]; rfl)
+  have fresh₃ := fresh₂.next (told := told₃) shown₃ stillC (by rw [is₃]; rfl) (by rw [is₃]; rfl) (by rw [is₃]; rfl) (by rw [callC]; rfl)
   have held : heldBy c.addressing false = [(3221225985, 24)] := fresh₃.addrs
   have v4 : isV6 address = false := family
   have value : valueOf address = 3221225985 := by
@@ -233,7 +236,7 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
     refine ⟨?_, ?_⟩
     · rintro ⟨_, _, _, _, _, _, _, _, _, _, _, _, read, _⟩
       rw [stillC.1] at read; cases read
-    · rintro ⟨_, _, _, _, _, read, _⟩
+    · rintro ⟨_, _, _, _, read, _⟩
       exact read stillC.1
   have now₂ : c.now = 0 := fresh₃.now
   refine ⟨⟨⟨address, port', there⟩, h, nm, c.now, (Program.after o s told₂ b (r₁.and more₂) more₂ n₂).sent.length,
