@@ -1416,6 +1416,72 @@ fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
     }
 }
 
+/// On a bare IP link, an IPv6 UDP datagram already waiting on the device at the
+/// very first poll after `set_ip_addrs` is delivered immediately, both on
+/// initial address assignment and when a new IPv6 address is added later.
+#[test]
+fn bare_ip_first_poll_delivers_waiting_ipv6_udp_after_set_ip_addrs() {
+    let a_addr = v6(0xfd00_0000_0000_0000_0000_0000_0000_0001);
+    let b_addr = v6(0xfd00_0000_0000_0000_0000_0000_0000_0002);
+    let b_extra = v6(0xfd00_0000_0000_0000_0000_0000_0000_0003);
+    let t0 = Instant::from_millis(0);
+
+    let mut w = World::new(Medium::Ip);
+    w.a.set_ip_addrs(&[IpCidr::new(a_addr, 64).unwrap()])
+        .unwrap();
+    w.b.set_ip_addrs(&[IpCidr::new(b_addr, 64).unwrap()])
+        .unwrap();
+
+    // Host B has never been polled; bind port 67 and stage one incoming UDP
+    // datagram in host B's receive queue before its first poll.
+    let tx = w.a.bind_udp(5067).unwrap();
+    let rx = w.b.bind_udp(67).unwrap();
+    w.a.udp_mut(&tx)
+        .send_to(b"y", IpEndpoint::new(b_addr, 67))
+        .unwrap();
+    w.a.poll(t0, &mut w.da);
+    assert_eq!(
+        w.db.rx.borrow().len(),
+        1,
+        "one IPv6 UDP frame waits for host B"
+    );
+
+    // Host B's very first poll delivers the waiting frame immediately.
+    w.b.poll(t0, &mut w.db);
+    let mut buf = [0u8; 16];
+    let (n, meta) = w.b.udp_mut(&rx).recv_from(&mut buf).unwrap();
+    assert_eq!(&buf[..n], b"y");
+    assert_eq!(meta.endpoint(), IpEndpoint::new(a_addr, 5067));
+
+    // Adding a second IPv6 address later also makes it ready for an already
+    // waiting frame at the very first poll after `set_ip_addrs`.
+    let t1 = Instant::from_millis(100);
+    w.b.set_ip_addrs(&[
+        IpCidr::new(b_addr, 64).unwrap(),
+        IpCidr::new(b_extra, 64).unwrap(),
+    ])
+    .unwrap();
+    let rx2 = w.b.bind_udp((b_extra, 68)).unwrap();
+    w.a.udp_mut(&tx)
+        .send_to(b"z", IpEndpoint::new(b_extra, 68))
+        .unwrap();
+    w.a.poll(t1, &mut w.da);
+    assert_eq!(
+        w.db.rx.borrow().len(),
+        1,
+        "one IPv6 UDP frame to the new address waits for host B"
+    );
+
+    w.b.poll(t1, &mut w.db);
+    let (n, meta) = w.b.udp_mut(&rx2).recv_from(&mut buf).unwrap();
+    assert_eq!(&buf[..n], b"z");
+    assert_eq!(meta.endpoint(), IpEndpoint::new(a_addr, 5067));
+
+    w.b.close(rx2).unwrap();
+    w.b.close(rx).unwrap();
+    w.a.close(tx).unwrap();
+}
+
 /// On a link without duplicate address detection, a new IPv6 address is held
 /// for `bind_udp` from the moment `set_ip_addrs` sets it; on Ethernet, it is
 /// refused with `NotLocal` until duplicate address detection completes.
