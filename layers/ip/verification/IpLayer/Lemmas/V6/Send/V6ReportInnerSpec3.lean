@@ -267,7 +267,7 @@ theorem v6_report_inner_spec_3
             | _ => False := by
             rcases hrep_msg with ⟨code, hc, hre⟩ | ⟨code, hc, hre⟩ | ⟨code, ptr, hc, hre⟩ <;> simp [hre, x, hc]
           obtain ⟨h', owe, hsend⟩ :=
-            v6_send_spec_3 mem c e4 e6 g4 g6 { host with limit := lim' } q hml hcfg hok he6_ne
+            v6_send_spec_3 mem c e4 e6 g4 g6 { host with limit := lim' } q hml hcfg hok
               ⟨s6, hs6, hs6le, hs6eq⟩ hr6 howes hsz_ge hadd_cap fixed.source from_ rep.error x first second third
               1232#usize (by have := (hostOf_mtu6_ge_1280 hok he6_ne).1; scalar_tac) hmsg_ok
           have hsend_ok := hsend.send_ok

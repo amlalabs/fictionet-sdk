@@ -95,7 +95,7 @@ theorem native_v6_icmp_routed_taking
     accepted6_taking.2 ⟨wf, addressed, (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
       (native_v6_decode_ok_option_limit p header decode)).upper _ _ walk⟩
   by_cases normalMtu : 576 ≤ c.mtu.val
-  · obtain ⟨post⟩ := v6_icmp_taking sV6 qV6 now takes.router link p header offset (orig.toEvolved (Or.inl normalMtu))
+  · obtain ⟨post⟩ := v6_icmp_taking sV6 qV6 now link p header offset (orig.toEvolved (Or.inl normalMtu))
       aged room decode tail addressed accepted h40 wf.2.1 bounds.1 fits endLe bound limit source destination
     obtain ⟨fragments', shape, step⟩ := whole_icmp6_restore_ipv4_routes post.step
     let host' : StackHost R MB := restoreV4Host s.host post.h'

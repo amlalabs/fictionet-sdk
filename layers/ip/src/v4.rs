@@ -967,7 +967,6 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
         ip.reasm.free(at);
         return Arrival::Done;
     }
-    let _ = now;
     if held(&ip.host, slot.cast, ip.reasm.unit(at)).is_some() {
         ip.reasm.hold(at);
         return Arrival::Held;
@@ -983,6 +982,9 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
             if (message.len() >= 8) & (internet(message) == 0) {
                 let kind = message[0];
                 if (kind == 8) & matches!(cast, Cast4::Ours) {
+                    if ip.host.icmp.len >= ip.host.icmp.count {
+                        ip.host.settle_owed(now);
+                    }
                     let request = Echo {
                         identifier: u16::from_be_bytes([message[4], message[5]]),
                         sequence: u16::from_be_bytes([message[6], message[7]]),

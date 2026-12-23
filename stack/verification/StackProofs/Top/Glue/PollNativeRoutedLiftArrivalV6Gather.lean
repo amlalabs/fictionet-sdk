@@ -5,10 +5,9 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
-import StackProofs.Top.Glue.PollEntryIpAgedRun6
+import StackProofs.Top.Glue.PollEntryIpTaken
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Gather
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Gather
-import StackProofs.Top.Glue.PollNativeV4Slot
 import StackProofs.Top.Glue.PollNativeSweptGather6
 
 /-! Native IPv6 fragment gathering on the live routed state, at every MTU.
@@ -30,18 +29,8 @@ variable {R MB : Usize}
 
 /-! ## Native replay: IPv6 gathering never reads or writes the IPv4 Redirect -/
 
-abbrev withV4Slot (h : StackHost R MB) (v : V4Slot) : StackHost R MB :=
-  { h with redirect4_set := v.set, redirect4_src := v.source, redirect4_dst := v.destination
-           redirect4_tos := v.tos, redirect4_gw := v.gateway, last4 := v.last }
-
 abbrev withV4SlotIp (s : StackDriven.IpState R MB) (v : V4Slot) : StackDriven.IpState R MB :=
   { s with host := withV4Slot s.host v }
-
-private theorem v6_send_v4Slot (h : StackHost R MB) (ends : U128 × U128)
-    (msg : fictionet_proto_ip.icmp.Message) (body : Std.Array (Slice U8) 3#usize) (room : Usize) (v : V4Slot) :
-    v6.send (ipMem R MB) (withV4Slot h v) ends msg body room =
-      Std.bind (v6.send (ipMem R MB) h ends msg body room) (fun r => ok (withV4Slot r v)) := by
-  unfold v6.send; frame_steps
 
 private theorem v6_report_v4Slot (h : StackHost R MB) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (invoking : Std.Array (Slice U8) 3#usize)
@@ -51,19 +40,12 @@ private theorem v6_report_v4Slot (h : StackHost R MB) (now : U64)
   unfold v6.report
   frame_steps [← v6_send_v4Slot]
 
-private theorem v6_echo_v4Slot (h : StackHost R MB) (header : fictionet_proto_ip.ipv6.Packet)
-    (offset : Usize) (request : fictionet_proto_ip.icmp.Echo) (p : Slice U8) (v : V4Slot) :
-    v6.echo (ipMem R MB) (withV4Slot h v) header offset request p =
-      Std.bind (v6.echo (ipMem R MB) h header offset request p) (fun r => ok (withV4Slot r v)) := by
-  unfold v6.echo
-  frame_steps [v6_send_v4Slot]
-
-private theorem v6_echo_whole_v4Slot (h : StackHost R MB) (header : fictionet_proto_ip.ipv6.Packet)
+private theorem v6_echo_whole_v4Slot (h : StackHost R MB) (now : U64) (header : fictionet_proto_ip.ipv6.Packet)
     (offset : Usize) (p : Slice U8) (v : V4Slot) :
-    v6.echo_whole (ipMem R MB) (withV4Slot h v) header offset p =
-      Std.bind (v6.echo_whole (ipMem R MB) h header offset p) (fun r => ok (withV4Slot r v)) := by
+    v6.echo_whole (ipMem R MB) (withV4Slot h v) now header offset p =
+      Std.bind (v6.echo_whole (ipMem R MB) h now header offset p) (fun r => ok (withV4Slot r v)) := by
   unfold v6.echo_whole
-  frame_steps [v6_echo_v4Slot]
+  frame_steps [host_settle_owed_frame (ipMem R MB) h now (withV4Slot · v), v6_echo_v4Slot]
 
 private theorem v6_parameter_v4Slot (h : StackHost R MB) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (problem : v6.Problem) (v : V4Slot) :
@@ -305,102 +287,41 @@ theorem step_end6_withRoutes {cfg : HostConfig} {q q' : Whole.State} {ev : Whole
         have := (firstHop_v6_filter_iff (st := { q.paths with routes := routes }) (k := key6 frame.bytes) rfl).mpr found
         simpa only [← only6] using this
 
-/-- A silent timed event either ages or moves only path estimates, or it takes
-a reassembly or an owed frame away for good. -/
-private theorem silent_timed_step {cfg : HostConfig} {H : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev} {t : Nat}
-    (routes : List RouteEntry) (step : Whole.Step cfg ipChoices q ev q')
-    (below : (Whole.whole H ipChoices).below ev = []) (above : (Whole.whole H ipChoices).above ev = [])
-    (down : (Whole.whole H ipChoices).down ev = []) (timed : (Whole.whole H ipChoices).time ev = some t) :
-    q'.reasm.length < q.reasm.length ∨ (q'.reasm = q.reasm ∧ q'.owed.length < q.owed.length) ∨
-    (q'.reasm = q.reasm ∧ q'.owed = q.owed ∧ q'.paths.routes = q.paths.routes ∧
-      Whole.Step cfg ipChoices (withRoutes routes q) ev (withRoutes routes q')) := by
-  have removed {k : Key} (ends : IpLayerRuns.removes ev = some k) : q'.reasm.length < q.reasm.length := by
-    obtain ⟨table, _, r, mem⟩ := IpLayerRuns.step_remove step ends
-    rw [table]
-    exact List.length_filter_lt_length_iff_exists.mpr ⟨_, mem, by simp⟩
-  cases ev <;> simp only [Whole.whole, Machines.Rfc.ofSteps, reduceCtorEq, List.cons_ne_nil] at below above down timed
-  case outTooBig now f =>
-    obtain ⟨rest, owed, _, _, rfl⟩ := step
-    exact Or.inr (Or.inl ⟨rfl, by rw [owed]; simp⟩)
-  case age now k4 k6 =>
-    obtain ⟨lifted, kept⟩ := step_withRoutes routes step (by simp)
-    obtain ⟨_, _, rfl⟩ := step
-    exact Or.inr (Or.inr ⟨rfl, rfl, kept, lifted⟩)
-  case raise now k pmtu =>
-    obtain ⟨paths, ⟨discovers, allowed, below, bounded, kept, others, table, failed, positive⟩, rfl⟩ := step
-    exact Or.inr (Or.inr ⟨rfl, rfl, table, { paths with routes := routes },
-      ⟨discovers, allowed, below, bounded, kept, others, rfl, failed, positive⟩, rfl⟩)
-  case forget now k =>
-    obtain ⟨paths, ⟨allowed, gone, others, table, failed, positive⟩, rfl⟩ := step
-    exact Or.inr (Or.inr ⟨rfl, rfl, table, { paths with routes := routes },
-      ⟨allowed, gone, others, rfl, failed, positive⟩, rfl⟩)
-  all_goals exact Or.inl (removed rfl)
-
 /-- No event of the silent run ends an IPv4 reassembly: the run keeps them all. -/
 theorem agedRun6_endsReasm4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} (aged : AgedRun6 c e4 e6 g4 g6 t q1 ag qa) :
+    {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} {ev : Whole.Ev}
+    (aged : AgedRun6 c e4 e6 g4 g6 t q1 ag qa ev) :
     ∀ e ∈ ag, endsReasm4 e = false := by
-  have walk : ∀ {log : List Whole.Ev} {q : Whole.State},
-      Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) log q →
-      (∀ e ∈ log, (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = []) →
-      (∀ kr ∈ q.reasm, kr ∈ q1.reasm) ∧
-        ((∃ e ∈ log, endsReasm4 e ≠ false) → ∃ kr ∈ q1.reasm, kr ∉ q.reasm) := by
-    intro log q runs
-    induction runs with
-    | nil same => subst same; exact fun _ => ⟨fun _ inside => inside, fun ⟨_, no, _⟩ => by cases no⟩
-    | snoc _ step ih =>
-      intro quiet
-      obtain ⟨within, gone⟩ := ih fun e inside => quiet e (List.mem_append_left _ inside)
-      have last := quiet _ (List.mem_append_right _ (List.mem_singleton_self _))
-      have fewer := step_reasm_of_below_nil step last
-      refine ⟨fun kr inside => within kr (fewer kr inside), fun ⟨e, inside, ends⟩ => ?_⟩
-      rcases List.mem_append.mp inside with old | new
-      · obtain ⟨kr, here, left⟩ := gone ⟨e, old, ends⟩
-        exact ⟨kr, here, fun still => left (fewer kr still)⟩
-      · obtain rfl := List.mem_singleton.mp new
-        cases e with
-        | expireReasm4 now k owe =>
-          obtain ⟨r, entry, _, _, _, _, rfl⟩ := step
-          exact ⟨(k, r), within _ entry, fun still => absurd rfl (of_decide_eq_true (List.mem_filter.mp still).2)⟩
-        | _ => exact absurd rfl ends
   intro e inside
-  by_contra ends
-  obtain ⟨kr, here, left⟩ := (walk aged.runs fun e inside => (aged.silent e inside).1).2 ⟨e, inside, ends⟩
-  exact left (by rw [aged.reasm_eq]; exact here)
+  rcases (aged.silent e inside).2.2.2.2.2 with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> rfl
 
 /-- The silent ageing run before an answered reassembly lifts as a whole. -/
 theorem agedRun6_withRoutes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {t : Nat} {q qa : Whole.State} {ag : List Whole.Ev} (routes : List RouteEntry)
-    (aged : AgedRun6 c e4 e6 g4 g6 t q ag qa) :
+    {t : Nat} {q qa : Whole.State} {ag : List Whole.Ev} {ev : Whole.Ev} (routes : List RouteEntry)
+    (aged : AgedRun6 c e4 e6 g4 g6 t q ag qa ev) :
     Machines.Rfc.Runs (· = withRoutes routes q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag (withRoutes routes qa) ∧
       qa.paths.routes = q.paths.routes := by
   have walk : ∀ {es : List Whole.Ev} {last : Whole.State},
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es last → (∀ e ∈ es, e ∈ ag) →
-      last.reasm.length ≤ q.reasm.length ∧ (last.reasm.length = q.reasm.length → last.reasm = q.reasm ∧
-        last.owed.length ≤ q.owed.length ∧ (last.owed.length = q.owed.length → last.paths.routes = q.paths.routes ∧
-          Machines.Rfc.Runs (· = withRoutes routes q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es (withRoutes routes last))) := by
+      Machines.Rfc.Runs (· = withRoutes routes q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es
+        (withRoutes routes last) ∧ last.paths.routes = q.paths.routes := by
     intro es last runs
     induction runs with
-    | nil same => subst same; exact fun _ => ⟨le_rfl, fun _ => ⟨rfl, le_rfl, fun _ => ⟨rfl, .nil rfl⟩⟩⟩
+    | nil same => subst same; exact fun _ => ⟨.nil rfl, rfl⟩
     | @snoc es mid last e before step ih =>
       intro within
-      obtain ⟨fewer, rest⟩ := ih fun x mem => within x (List.mem_append_left _ mem)
-      obtain ⟨below, above, _, down, timed⟩ := aged.silent e (within e (List.mem_append_right _ (List.mem_singleton_self _)))
-      rcases silent_timed_step routes step below above down timed with gone | ⟨table, paid⟩ | ⟨table, owed, paths, lifted⟩
-      · exact ⟨by omega, fun same => by omega⟩
-      · refine ⟨by rw [table]; exact fewer, fun same => ?_⟩
-        obtain ⟨table', owed', _⟩ := rest (by rw [← table]; exact same)
-        exact ⟨table.trans table', by omega, fun same => by omega⟩
-      · refine ⟨by rw [table]; exact fewer, fun same => ?_⟩
-        obtain ⟨table', owed', tail⟩ := rest (by rw [← table]; exact same)
-        refine ⟨table.trans table', by rw [owed]; exact owed', fun same => ?_⟩
-        obtain ⟨paths', runs'⟩ := tail (by rw [← owed]; exact same)
-        exact ⟨paths.trans paths', runs'.snoc lifted⟩
-  have shape := aged.state_eq
-  obtain ⟨_, rest⟩ := walk aged.runs fun _ mem => mem
-  obtain ⟨_, _, tail⟩ := rest (by rw [shape])
-  obtain ⟨paths, runs⟩ := tail (by rw [shape])
-  exact ⟨runs, paths⟩
+      obtain ⟨runs, kept⟩ := ih fun x mem => within x (List.mem_append_left _ mem)
+      rcases (aged.silent e (within e (List.mem_append_right _ (List.mem_singleton_self _)))).2.2.2.2.2 with
+        ⟨_, _, rfl⟩ | ⟨⟨f, rfl⟩, _⟩
+      · obtain ⟨lifted, same⟩ := step_withRoutes routes step (by simp)
+        exact ⟨runs.snoc lifted, same.trans kept⟩
+      · obtain ⟨rest, facts⟩ := step_out_too_big_facts step
+        refine ⟨runs.snoc (StepOutTooBigFacts.step (rest := rest) {
+          owed_head := facts.owed_head, is_ipv6 := facts.is_ipv6
+          too_big := facts.too_big, state_eq := by rw [facts.state_eq] }), ?_⟩
+        rw [facts.state_eq]
+        exact kept
+  exact walk aged.runs fun _ mem => mem
 
 /-! ## The routed invariant after an IPv6-only update -/
 
@@ -709,7 +630,7 @@ def ClearedGather6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
      (s'.host.now.val = t ∧ ∃ q1 pos field,
       Whole.Step wide ipChoices q0 (.frag6 t (wire p.val) (castOf cast != .unicast) pos field) q1 ∧
       ((a = .Done ∧ kept s' q1) ∨
-       (a = .Done ∧ ∃ ag qa ends sg6 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧ ReasmEnd6 ends ∧ ¬ ends.Reconfig ∧
+       (a = .Done ∧ ∃ ag qa ends sg6 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ends ∧ ReasmEnd6 ends ∧ ¬ ends.Reconfig ∧
           selected sg6 ∧
           TakenStep (hostConfigWithStatic wide none sg6) (hostConfigWithStatic cfg none sg6) ipChoices qa ends q2 ∧
           reads.below ends = [] ∧ reads.above ends = [] ∧ reads.up ends = [] ∧ reads.down ends = [] ∧

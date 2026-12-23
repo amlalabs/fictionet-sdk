@@ -25,6 +25,14 @@ section V6SendReportEvolved
 
 variable {R MB : Usize}
 
+/-- An IPv6 address the host holds is neither a group nor `::` nor `::1`. -/
+theorem IpEvolvedInv.held6_unicast {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State} (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    {e : Cidr6} (entry : e ∈ e6) :
+    e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1 :=
+  (inv.cfgOk.addrs6_ok e entry).2
+
 /-- Static-route black-box wrapper for `v6.send` on `IpEvolvedInv` (or any host
 with live `routes6`), returning `sg6 := selectRoute6 r6 to_ host.now` and the
 exact `V6SendPost` against `{ c with gateway6 := sg6.getD c.gateway6 }`. -/
@@ -32,7 +40,7 @@ theorem v6_send_evolved_3
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (he6_ne : e6 ≠ [])
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (to_ from_ : U128) (msg : fictionet_proto_ip.icmp.Message) (x : Icmp6Message)
     (d0 d1 d2 : Slice U8) (room : Usize) (hroom : room.val + 48 ≤ c.mtu.val)
     (hmsg_ok : match msg with
@@ -67,7 +75,7 @@ theorem v6_send_evolved_3
       addrs4_ok := hinv.cfgOk.addrs4_ok, addrs6_ok := hinv.cfgOk.addrs6_ok,
       groups4_ok := hinv.cfgOk.groups4_ok, groups6_ok := hinv.cfgOk.groups6_ok }
   obtain ⟨h2', owe, post⟩ := v6_send_spec_3 mem c' e4 e6 g4 g6 h_sh q
-    hinv.memLaws rfl hok' he6_ne ⟨s6, hs6, hs6le, hs6eq⟩ rfl hinv.owed hinv.icmpSizeMtu
+    hinv.memLaws rfl hok' ⟨s6, hs6, hs6le, hs6eq⟩ rfl hinv.owed hinv.icmpSizeMtu
     hinv.icmpCountHalf to_ from_ msg x d0 d1 d2 room hroom hmsg_ok
   have hnh : Host.next_hop6 mem s.host to_ = Host.next_hop6 mem h_sh to_ := by
     have h1 := next_hop6_at_static_exact mem s.host s6 s.host.routes6.to_slice hs6 hs6le rfl to_ s.host.now

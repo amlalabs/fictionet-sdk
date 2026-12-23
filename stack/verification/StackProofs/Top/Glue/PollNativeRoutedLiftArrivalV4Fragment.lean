@@ -153,14 +153,19 @@ theorem routed_v4_fragment_arrival
       (obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl)))
       inv1 v61 noStale1 clean1 sync0
   · obtain ⟨_, suffix1, obs1⟩ := input step
-    rcases rest with ⟨inv', v6, _, _, paths1, redirect'⟩ | ⟨ev2, q2, silent, v6, _, _, paths1⟩
+    rcases rest with ⟨inv', v6, _, _, paths1, redirect'⟩ | ⟨drops, left, ev2, q2, room, silent, v6, _, _, paths1⟩
     · exact finish (by rw [clock]; exact suffix1) obs1 inv' v6 (by rw [redirect', paths1]; exact noStale1)
         (by rw [paths1]; exact clean1) (Or.inr clock)
     · have six1 : ConfiguredSix s1.host.six e6 c.gateway6 (min 4 s1.host.address_limits.2.val) q1.six := by
         rw [Whole.step_six step]; exact inv1.six
-      have step2 := silent.step { st with q := q1 } (base.config six1 (lbto step).2.2 (lbto step).1 (lbto step).2.1) anyIp base.addrs4Eq base.routes4Eq base.routes6Eq rfl
-      refine finish (by rw [clock]; exact suffix1.append (.one (st := { st with q := q1 }) step2 silent.keepsSix silent.time_ok))
-        (obs1.quiet (.one silent.below_nil silent.above_nil silent.up_nil silent.down_nil))
+      have host1 := base.config (q := q1) six1 (lbto step).2.2 (lbto step).1 (lbto step).2.1
+      obtain ⟨_, dropped, dropsObs⟩ := RoutedV4Suffix.drops (st := { st with q := q1 }) (t := t) host1 room
+      have step2 := silent.step { st with q := { q1 with owed := left } } host1 anyIp base.addrs4Eq base.routes4Eq base.routes6Eq rfl
+      refine finish (by
+          rw [clock]
+          exact (suffix1.append dropped).append
+            (.one (st := { st with q := { q1 with owed := left } }) step2 silent.keepsSix silent.time_ok))
+        ((obs1.quiet dropsObs).quiet (.one silent.below_nil silent.above_nil silent.up_nil silent.down_nil))
         silent.inv v6 (silent.no_stale (by rw [paths1]; exact noStale1)) ?_ (Or.inr clock)
       rw [← paths1] at clean1
       exact clean1.of_subset_routes fun e member => by

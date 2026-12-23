@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
 
 /-! Low-MTU (`68..575`) native IPv6 reassembly structures (`V6HeldNative`,
 `SilentStep6Native`, `V6ReassembledNativePost`) and silent `v6.echo_whole`. -/
@@ -116,14 +116,14 @@ structure V6ReassembledNativePost
   outcome :
     (a = .Held ∧ Nonempty (V6HeldNative c e4 e6 r4 r6 g4 g6 s' { q with held := some k })) ∨
     (a = .Done ∧ ∃ ag qa ev2 q2,
-      AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ∧
+      AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ev2 ∧
       SilentStep6Native c e4 e6 r4 r6 g4 g6 now.val s' qa ev2 q2)
 
 /-! ## Section 2: Low-MTU `v6.echo_whole` (always unchanged) -/
 
 /-- Low-MTU (`c.mtu.val < 1280`) `v6.echo_whole` specification: since every
-accepted destination is multicast, `v6.echo_whole` always returns `ok s.host`
-unchanged with a valid `Answer6` and zero owed frames. -/
+accepted destination is multicast and the host has no address to answer from,
+`v6.echo_whole` always returns `ok s.host` unchanged with a valid `Answer6` and zero owed frames. -/
 theorem v6_echo_whole_native_of_lt_1280
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -139,7 +139,7 @@ theorem v6_echo_whole_native_of_lt_1280
     (hrec_or_ptb : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true ∨
       ∃ mtu q0, icmp6Meaning (slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)) =
         some (.packetTooBig mtu q0) ∧ mtu.toNat < ipv6MinMtu) :
-    v6.echo_whole (ipMem R MB) s.host h at_ d = ok s.host ∧
+    v6.echo_whole (ipMem R MB) s.host now h at_ d = ok s.host ∧
     ∃ act,
       Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
         (wire d.val) at_.val act [] q.sent6Frag q.paths true q.pmtu6Slots ∧
@@ -155,14 +155,14 @@ theorem v6_echo_whole_native_of_lt_1280
   have hnd_lt128 : ∀ k, k < 128 → icmp6NdNoFragmentType k = false := by
     intro k hk; unfold icmp6NdNoFragmentType; simp; omega
   obtain ⟨om, hom_ok, hom_spec⟩ := v6_message_of_spec h at_ d h40 hle hend_le hsrc hdst hlim
-  have hdisp : v6.echo_whole mem s.host h at_ d =
+  have hdisp : v6.echo_whole mem s.host now h at_ d =
       match om with
-      | some (.V6EchoRequest _ req) =>
-        do let b ← v6.multicast h.destination
-           if b then ok s.host else v6.echo mem s.host h at_ req d
+      | some (.V6EchoRequest _ req) => v6.echo mem s.host h at_ req d
       | _ => ok s.host := by
     conv_lhs => unfold v6.echo_whole; rw [hom_ok, bind_ok]
-    cases om with | none => rfl | some m0 => cases m0 <;> rfl
+    cases om with
+    | none => rfl
+    | some m0 => cases m0 <;> first | (dsimp only; rw [settle_owed_of_lt_1280 hinv hlt now, ite_self, bind_ok]) | rfl
   cases om with
   | none =>
     obtain ⟨err, herr⟩ := hom_spec
@@ -195,8 +195,8 @@ theorem v6_echo_whole_native_of_lt_1280
             | none => act = .discard) →
           Icmp6AllowedAction (protocolConfig6 (hostOf c e4 e6 g4 g6)) ipChoices.recognizes6 false
             (nodeAddresses (hostOf c e4 e6 g4 g6)) (addr6 (source6 (wire d.val))) dst6 m x act false true) →
-        v6.echo_whole mem s.host h at_ d = ok s.host →
-        v6.echo_whole mem s.host h at_ d = ok s.host ∧
+        v6.echo_whole mem s.host now h at_ d = ok s.host →
+        v6.echo_whole mem s.host now h at_ d = ok s.host ∧
         ∃ act, Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
           (wire d.val) at_.val act [] q.sent6Frag q.paths true q.pmtu6Slots ∧
           (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true | _ => True) := by
@@ -277,9 +277,8 @@ theorem v6_echo_whole_native_of_lt_1280
           unfold Icmp6AllowedAction Icmp6MessageAction
           simp [hmean, ipChoices, RfcFormIpReading.ipHostChoices], rfl, rfl, rfl⟩,
           fun ⟨er, her⟩ => absurd her (hno_err er)⟩, trivial⟩
-    | V6EchoRequest _ _ =>
+    | V6EchoRequest _ req =>
       dsimp only at hmean hdisp
-      obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
       have hmd : multicast6 (natBytes 16 h.destination.val) = true := by
         have hmc := addressed6_multicast_of_lt_1280 hinv.cfgOk hlt h40w haddr
         rw [destination6_eq (wire d.val) h40w, ← hdst] at hmc; exact hmc
@@ -306,7 +305,7 @@ theorem v6_echo_whole_native_of_lt_1280
           · rw [ite_eq_left hlt'] at hm'; cases hm'
           · rw [ite_eq_right hlt'] at hm'; cases hm'
         rw [ht128]; decide
-      exact ⟨by rw [hdisp]; exact v6_low_bind hmc_ok (by rw [hmc_v, ite_eq_left hmd]), .discard,
+      exact ⟨by rw [hdisp]; exact v6_echo_eq_host_of_lt_1280 hinv hlt h at_ req d hmd, .discard,
         ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), by
           unfold Icmp6AllowedAction Icmp6MessageAction
           simp only [show icmp6NdNoFragmentType (icmpType (slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val))) = false from hnd128,

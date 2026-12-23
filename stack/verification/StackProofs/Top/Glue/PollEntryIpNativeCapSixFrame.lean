@@ -461,7 +461,7 @@ theorem v4_reassembled_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
     v4.reassembled mem (withSixLimIp s x lim) now at_ =
       Std.bind (v4.reassembled mem s now at_) (fun p => ok (p.1, withSixLimIp p.2 x lim)) := by
   unfold v4.reassembled
-  frame_steps [v4_held_sixLim, v4_host_addressed4_sixLim, v4_echo_sixLim,
+  frame_steps [v4_held_sixLim, v4_host_addressed4_sixLim, host_settle_owed_sixLim, v4_echo_sixLim,
     v4_handle_redirect_sixLim]
 
 private theorem v4_reassembled_sixLim_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -493,46 +493,6 @@ theorem v4_arrive_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       Std.bind (v4.arrive mem s now link p) (fun p => ok (p.1, withSixLimIp p.2 x lim)) := by
   unfold v4.arrive
   frame_steps [v4_host_addressed4_sixLim, v4_deliver_sixLim, v4_fragment_sixLim]
-
-theorem v6_reassembled_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (at_ : Usize)
-    (x : Configured6) (lim : Usize × Usize) :
-    v6.reassembled mem (withSixLimIp s x lim) now at_ =
-      Std.bind (v6.reassembled mem s now at_) (fun p => ok (p.1, withSixLimIp p.2 x lim)) := by
-  unfold v6.reassembled
-  frame_steps [v6_echo_whole_sixLim, v6_parameter_sixLim]
-
-private theorem v6_reassembled_sixLim_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {s1 s2 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now at_ x lim} (hEq : s1 = withSixLimIp s2 x lim) :
-    v6.reassembled mem s1 now at_ = Std.bind (v6.reassembled mem s2 now at_) (fun p => ok (p.1, withSixLimIp p.2 x lim)) := by
-  rw [hEq]; exact v6_reassembled_sixLim mem s2 now at_ x lim
-
-theorem v6_gather_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (pkt : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
-    (x : Configured6) (lim : Usize × Usize) :
-    v6.gather mem (withSixLimIp s x lim) now link p pkt at_ =
-      Std.bind (v6.gather mem s now link p pkt at_) (fun p => ok (p.1, withSixLimIp p.2 x lim)) := by
-  unfold v6.gather
-  frame_steps [ip_expire_key_sixLim, v6_reassembled_sixLim]
-  repeat (any_goals first
-    | (apply bind_congr_pair; intro _ _; try dsimp only)
-    | (apply IpLayerTop.bind_congr_fun; intro _)
-    | (apply IpLayerTop.ite_same <;> intro _))
-  all_goals first
-    | rfl
-    | (apply v6_reassembled_sixLim_eq mem (x := x) (lim := lim); rfl)
-
-theorem v6_arrive_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (x : Configured6) (lim : Usize × Usize) :
-    v6.arrive mem (withSixLimIp s x lim) now link p =
-      Std.bind (v6.arrive mem s now link p) (fun p => ok (p.1, withSixLimIp p.2 x lim)) := by
-  unfold v6.arrive
-  frame_steps [v6_host_for_us6_sixLim, v6_deliver_sixLim, v6_gather_sixLim,
-    host_settle_owed_sixLim, host_tick_sixLim, v6_parameter_sixLim]
 
 theorem ip_release_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (refused : Option (Option Refused))

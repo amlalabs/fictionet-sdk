@@ -1,6 +1,7 @@
 import IpLayer.Top.Rfc.NoticeDone
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Top.Rfc.IpReadingBridge
+import IpLayer.Effect.Router6
 import IpLayer.Step.DropTo
 import IpLayer.Step.Send
 import IpLayer.Lemmas.SpecFields.HostStep
@@ -99,10 +100,8 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     obtain ⟨i, post⟩ := IpLayerDropTo.drop_to_spec mem hinv.memLaws s.host.icmp q.owed u_.next_hop
       hinv.owed hinv.icmpCountHalf
     have hu : Ip.unreachable mem s u_.next_hop u_.resolution =
-        ok { s with host := { s.host with icmp := i }, failed_v6 := failure } := by
-      unfold Ip.unreachable
-      rw [post.run, bind_ok]
-      cases nextHop : u_.next_hop <;> simp [failure, nextHop, bind_ok]
+        ok { s with host := { s.host with icmp := i }, failed_v6 := failure } :=
+      IpLayerDropTo.unreachable_run (resolution := u_.resolution) post.run
     rw [hunr, ok.injEq] at hu
     rw [hu]
   have hfil : q.owed.filter (IpLayerDropTo.Keep u_.next_hop) =
@@ -223,9 +222,8 @@ theorem notice_parameters_same_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
     · have same : host2 = s.host := by simpa only [ite_eq_right valid] using fields
       rw [same]
   have hsix : host2.six = s.host.six := by rw [hhost2]
-  have hr6 : Ip.router6 mem { s with host := host2 } (callNow now) p_.router = ok { s with host := host2 } := by
-    unfold Ip.router6
-    simp [hsix, hsame]
+  have hr6 : Ip.router6 mem { s with host := host2 } (callNow now) p_.router = ok { s with host := host2 } :=
+    IpLayerSix.router6_same (hsix ▸ hsame.symm)
   obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
   have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hlp.now_eq
   have hq'six : q'.six = q.six := Whole.step_six hstep

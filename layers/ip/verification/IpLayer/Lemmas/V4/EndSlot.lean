@@ -4,6 +4,9 @@ import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Top.LaterClock
+import IpLayer.Lemmas.Arrive.IpMoves
+import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
+import IpLayer.Lemmas.V6.Reasm.V6Held
 
 /-! # `Ip::end_slot` on an IPv4 reassembly
 
@@ -247,3 +250,32 @@ theorem end_slot4_spec
     exact end_bind hfree_ok rfl
 
 end IpLayerV4
+
+/-! ### What these calls may do to IP -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem ip_end_slot_moves (laws : MemLaws mem) {i : Usize}
+    (ran : Ip.end_slot mem ip i now = ok ip') : IpMoves mem now ip ip' := by
+  unfold Ip.end_slot at ran
+  obtain ⟨read, time, ran⟩ := Library.bind_ok_inv ran
+  have le := call_time_le time
+  obtain ⟨moved, pick, ran⟩ := Library.bind_ok_inv ran
+  have value := IpLayerHost.later_clock_val pick
+  obtain ⟨slot, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨h1, host, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  refine .of_kept (.trans (.to_clock (t := moved) (by omega) (by omega)) ?_) (reasm_free_slots laws free).1
+  split at host
+  · split at host
+    · exact .of_owed (v4_timed_out_owed ..) host
+    · exact .of_owed (v6_timed_out_owed ..) host
+  · cases Library.ok_inj host; exact .refl _
+
+end IpLayerMoves

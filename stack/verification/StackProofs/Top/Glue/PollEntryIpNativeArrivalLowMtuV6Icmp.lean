@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Owes
 
 /-! Native settle/age prefix (`NativeSettlePre`) and low-MTU (`c.mtu.val < 1280`)
-ICMPv6 handling (`v6_icmp_native_of_lt_1280`, where multicast Echo Requests are silent). -/
+ICMPv6 handling (`v6_icmp_native_of_lt_1280`, where the host has no address to answer an Echo Request from). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -82,7 +82,7 @@ theorem nativeSettlePre_aged
     reasm_eq := by rw [hqa, hq1]
     clock_move := Or.inr ⟨by simp, hnow⟩ }
 
-/-! ## Section 2: Low-MTU `v6.icmp` (multicast Echo Request always silent) -/
+/-! ## Section 2: Low-MTU `v6.icmp` (no address to answer an Echo Request from) -/
 
 private theorem v6_icmp_dispatch_low
     (mem : memory.Memory (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
@@ -107,9 +107,7 @@ private theorem v6_icmp_dispatch_low
            else do let o1 ← v6.quoted h at_ fragments p
                    match o1 with | none => ok (.Done, host) | some e => ok (.Up e, host)
       | some (.V6EchoRequest _ req) =>
-        do let b ← v6.multicast h.destination
-           if b then ok (.Done, host)
-           else do let host1 ← v6.echo mem host h at_ req p; ok (.Done, host1)
+        do let host1 ← v6.echo mem host h at_ req p; ok (.Done, host1)
       | some (.V6EchoReply _) => ok (.Done, host)
       | some (.V6Unknown k _) =>
         if k < 128#u8 then
@@ -157,8 +155,9 @@ structure V6IcmpNativeLowOut
     | .Held | .Refused _ => False)
 
 /-- Low-MTU (`c.mtu.val < 1280`) `v6.icmp` specification directly on
-`IpNativeEvolvedInv`: since every accepted destination is multicast, Echo
-Requests are always silently discarded and `s.host` is never modified. -/
+`IpNativeEvolvedInv`: every accepted destination is multicast and the host has
+no address to answer from, so Echo Requests are silently discarded and `s.host`
+is never modified. -/
 theorem v6_icmp_native_of_lt_1280
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -440,9 +439,8 @@ theorem v6_icmp_native_of_lt_1280
           step := StepIcmp6Facts.step (position := at_.val) (paths := q.paths) (sent6Frag' := q.sent6Frag)
             { upward := rfl, accepted := hacc, answer := hans, state_eq := by cases q; simp }
           arrival_out := rfl }⟩
-    | V6EchoRequest _ _ =>
+    | V6EchoRequest _ req =>
       dsimp only at hmean hdisp
-      obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
       have hmd : multicast6 (natBytes 16 h.destination.val) = true := by
         have hmc := addressed6_multicast_of_lt_1280 hinv.cfgOk hlt h40w haddr
         rw [destination6_eq (wire p.val) h40w, ← hdst] at hmc; exact hmc
@@ -479,7 +477,7 @@ theorem v6_icmp_native_of_lt_1280
         exact ⟨hmean, Or.inr ⟨trivial, Or.inl (by rw [← hdst_mc_iff]; exact hmd)⟩⟩
       exact ⟨{
         a := .Done, out := .none, act := .discard
-        icmp_ok := by rw [hdisp]; exact v6_low_bind hmc_ok (by rw [hmc_v, ite_eq_left hmd])
+        icmp_ok := by rw [hdisp]; exact v6_low_bind (v6_echo_eq_host_of_lt_1280 hinv hlt h at_ req p hmd) rfl
         step := StepIcmp6Facts.step (position := at_.val) (paths := q.paths) (sent6Frag' := q.sent6Frag)
           { upward := rfl, accepted := hacc, answer := hans, state_eq := by cases q; simp }
         arrival_out := rfl }⟩

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
+import IpLayer.Top.Join.RoomMade
 
 /-! The routed events one native IPv4 call adds, relative to the state it
 starts from, with their boundary readings and clock. The routed and the
@@ -143,6 +144,40 @@ theorem RoutedV4Suffix.one (step : IpNativeRoutedStep c₀ st ev { st with q := 
     RoutedV4Suffix c₀ st t t [ev] t q1 :=
   time.elim (.untimed step six) (.at_clock step six)
 
+/-- The messages that make room in a full ring go at the call clock, with no boundary observation. -/
+theorem RoutedV4Suffix.drops {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {drops left : List StackBoundary.Frame}
+    {at_ : Nat} {expiry : U64} {unanswered : Prop}
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (room : IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) at_ expiry st.q drops left unanswered) :
+    ∃ es, RoutedV4Suffix c₀ st t t es t { st.q with owed := left } ∧ RoutedV4Obs c₀ es [] [] [] := by
+  have shape : ∀ e ∈ (drops.map (Whole.Ev.outTooBig t)).map (fun e => IpNativeRoutedEv.evolved (.normal e)),
+      ∃ f, e = .evolved (.normal (.outTooBig t f)) := by
+    intro e inside
+    obtain ⟨_, dropped, rfl⟩ := List.mem_map.mp inside
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp dropped
+    exact ⟨f, rfl⟩
+  refine ⟨_, {
+    runs := runs_native_normal_to_routed host (room.run t) ?_ ?_ ?_
+    keepsSix := fun e inside => by obtain ⟨f, rfl⟩ := shape e inside; intro no; cases no
+    timed := fun e inside => by obtain ⟨f, rfl⟩ := shape e inside; exact Or.inr rfl
+    clock := ?_ }, ?_⟩
+  · intro e inside no
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
+    cases no
+  · intro e inside no
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
+    cases no
+  · intro e inside
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
+    rfl
+  · cases drops with
+    | nil => exact Or.inl ⟨rfl, fun _ no => absurd no List.not_mem_nil⟩
+    | cons f _ => exact Or.inr ⟨rfl, _, List.mem_cons_self, rfl⟩
+  · constructor <;> refine List.flatMap_eq_nil_iff.mpr fun e inside => ?_
+    all_goals
+      obtain ⟨f, rfl⟩ := shape e inside
+      rfl
+
 theorem RoutedV4Suffix.after_le (suffix : RoutedV4Suffix c₀ st n0 t es n1 q1) (le : n0 ≤ t) : n1 ≤ t := by
   rcases suffix.clock with ⟨same, _⟩ | ⟨same, _⟩ <;> omega
 
@@ -251,6 +286,7 @@ theorem RoutedV4Suffix.close
 #print axioms RoutedV4Suffix.untimed
 #print axioms RoutedV4Suffix.at_clock
 #print axioms RoutedV4Suffix.one
+#print axioms RoutedV4Suffix.drops
 #print axioms RoutedV4Suffix.after_le
 #print axioms RoutedV4Obs.append
 #print axioms RoutedV4Obs.quiet

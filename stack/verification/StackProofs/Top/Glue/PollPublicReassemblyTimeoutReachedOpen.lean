@@ -1,11 +1,9 @@
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedSlots
-import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 import CoreProofs.Lemmas.Loop.Admissible
 
-/-! # The slot a fragment goes to
+/-! # The slot a new key opens
 
-A key already gathering goes to its slot, whose times stay. Any other key opens a slot with the
-timeout the call is given, letting the earliest one go when all are in use. -/
+A key with no slot opens one with the timeout the call is given, when one is free. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem)
@@ -15,55 +13,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-
-theorem SlotsTimed.trans {setting earliest latest : U64} {a b c : StackSlots}
-    (first : SlotsTimed setting earliest latest a b) (next : SlotsTimed setting earliest latest b c) :
-    SlotsTimed setting earliest latest a c := by
-  intro i slot read used
-  rcases next i slot read used with ⟨mid, midRead, midUsed, same⟩ | opened
-  · rcases first i mid midRead midUsed with ⟨old, oldRead, oldUsed, was⟩ | opened
-    · exact .inl ⟨old, oldRead, oldUsed, same.key.trans was.key, same.first.trans was.first,
-        same.timeout.trans was.timeout, same.deadline.trans was.deadline⟩
-    · refine .inr ⟨?_, ?_, ?_, ?_⟩
-      · rw [same.timeout, same.key]; exact opened.timeout
-      · rw [same.deadline, same.first, same.timeout]; exact opened.deadline
-      · rw [same.first]; exact opened.after
-      · rw [same.first]; exact opened.before
-  · exact .inr opened
-
-/-- A slot found for a key is in use and has that key. -/
-theorem reassembly_find_hit {r : StackReasm R MB} {key : reasm.Key} {found : Usize}
-    (ran : reasm.Reassembly.find (ipMem R MB) r key = ok found) (inside : found ≠ r.count) :
-    ∃ slot, r.slots.val[found.val]? = some slot ∧ slot.key = key ∧
-      (slot.phase = .Gathering ∨ slot.phase = .Abandoned) := by
-  unfold reasm.Reassembly.find at ran
-  obtain ⟨borrowed, taken, ran⟩ := Library.bind_ok_inv ran
-  have loop : ∀ (i res : Usize), reasm.Reassembly.find_loop r.count key borrowed i = ok res →
-      res = r.count ∨ ∃ slot, r.slots.val[res.val]? = some slot ∧ slot.key = key ∧
-        (slot.phase = .Gathering ∨ slot.phase = .Abandoned) := by
-    apply reasm.Reassembly.find_loop.fixpoint_induct r.count key borrowed
-      (motive := fun f => ∀ i res, f i = ok res → res = r.count ∨
-        ∃ slot, r.slots.val[res.val]? = some slot ∧ slot.key = key ∧
-          (slot.phase = .Gathering ∨ slot.phase = .Abandoned))
-    · exact Loop.answers_admissible1 _
-    · intro f ih i res run
-      dsimp only at run
-      split at run
-      · obtain ⟨slot, index, run⟩ := Library.bind_ok_inv run
-        obtain ⟨used, phase, run⟩ := Library.bind_ok_inv run
-        obtain ⟨same, keys, run⟩ := Library.bind_ok_inv run
-        split at run
-        · rename_i hit
-          cases Library.ok_inj run
-          simp only [Bool.and_eq_true] at hit
-          obtain ⟨_, spec, iff⟩ := IpLayerReassemble.same_key_spec slot.key key
-          cases Library.ok_inj (spec.symm.trans keys)
-          refine .inr ⟨slot, slot_read taken index, iff.mp hit.2, ?_⟩
-          cases h : slot.phase <;> rw [h] at phase <;> cases Library.ok_inj phase <;> simp_all
-        · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          exact ih _ _ run
-      · cases Library.ok_inj run; exact .inl rfl
-  exact (loop _ _ ran).resolve_left inside
 
 /-- What `open` writes when it finds a free slot. -/
 structure OpenedSlot (slots : StackSlots) (i : Usize) (key : reasm.Key) (now ms : U64)
@@ -124,33 +73,6 @@ theorem reassembly_open_slots {r after : StackReasm R MB} {key : reasm.Key} {now
           (List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1), rfl, rfl, rfl, rfl, deadline⟩,
           old, read, written _⟩⟩
 
-theorem OpenedSlot.timed {before after : StackSlots} {i : Usize} {key : reasm.Key}
-    {setting earliest latest now ms : U64} {slot : reasm.Slot}
-    (opened : OpenedSlot after i key now ms slot) (written : after.val = before.val.set i.val slot)
-    (timeout : ms = newSlotTimeout setting key.version) (early : earliest.val ≤ now.val)
-    (late : now.val ≤ latest.val) : SlotsTimed setting earliest latest before after := by
-  intro j got read used
-  by_cases here : i.val = j
-  · subst here
-    rw [opened.read] at read; cases read
-    exact .inr ⟨by rw [opened.timeout, opened.key]; exact timeout,
-      by rw [opened.deadline, opened.first, opened.timeout], opened.first ▸ early, opened.first ▸ late⟩
-  · rw [written, List.getElem?_set_ne here] at read
-    exact .inl ⟨got, read, used, rfl, rfl, rfl, rfl⟩
-
-/-- A live key: the table is returned as it was, whatever timeout is given. -/
-theorem slot_for_live_key {r after : StackReasm R MB} {key : reasm.Key} {now ms : U64} {found i : Usize}
-    (hit : reasm.Reassembly.find (ipMem R MB) r key = ok found) (inside : found.val < r.count.val)
-    (ran : v4.slot_for (ipMem R MB) r key now ms = ok (i, after)) :
-    after = r ∧ (i = found ∨ i = r.count) := by
-  unfold v4.slot_for at ran
-  rw [hit, Std.bind_ok] at ran
-  rw [ite_eq_left (show found < r.count from inside)] at ran
-  iterate 3 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  split at ran
-  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact ⟨rfl, .inr rfl⟩
-  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact ⟨rfl, .inl rfl⟩
-
 /-- A key with no slot: the slot it gets is opened now, with the timeout this call is given. -/
 theorem slot_for_new_key {r after : StackReasm R MB} {key : reasm.Key} {now ms : U64} {i : Usize}
     (miss : reasm.Reassembly.find (ipMem R MB) r key = ok r.count)
@@ -161,32 +83,6 @@ theorem slot_for_new_key {r after : StackReasm R MB} {key : reasm.Key} {now ms :
   obtain ⟨_, ⟨none_, rfl⟩ | ⟨slot, _, opened, _⟩⟩ := reassembly_open_slots ran
   · exact absurd none_ got
   · exact ⟨slot, opened⟩
-
-/-- Both cases, as one step of the table, and the slot handed back is in use. -/
-theorem slot_for_timed {r after : StackReasm R MB} {key : reasm.Key}
-    {setting earliest latest now ms : U64} {i : Usize}
-    (timeout : ms = newSlotTimeout setting key.version) (early : earliest.val ≤ now.val)
-    (late : now.val ≤ latest.val)
-    (ran : v4.slot_for (ipMem R MB) r key now ms = ok (i, after)) :
-    SlotsTimed setting earliest latest r.slots after.slots ∧
-      (i ≠ after.count → SlotUsed after.slots i.val) ∧
-      (i = after.count → SlotsKept r.slots after.slots) := by
-  have start := ran
-  unfold v4.slot_for at ran
-  obtain ⟨found, hit, ran⟩ := Library.bind_ok_inv ran
-  split at ran
-  · rename_i inside
-    obtain ⟨rfl, place⟩ := slot_for_live_key hit inside start
-    refine ⟨(SlotsKept.refl _).timed _ _ _, fun got => ?_, fun _ => .refl _⟩
-    obtain rfl := place.resolve_right got
-    obtain ⟨slot, read, _, phase⟩ := reassembly_find_hit hit got
-    exact ⟨slot, read, by rcases phase with h | h <;> rw [h] <;> nofun⟩
-  · obtain ⟨count, ⟨none_, rfl⟩ | ⟨slot, inside, opened, _, _, written⟩⟩ := reassembly_open_slots ran
-    · exact ⟨(SlotsKept.refl _).timed _ _ _, fun got => absurd none_ got, fun _ => .refl _⟩
-    · refine ⟨opened.timed written timeout early late,
-        fun _ => ⟨slot, opened.read, by rw [opened.phase]; nofun⟩, fun same => ?_⟩
-      rw [same, count] at inside
-      exact absurd inside (Nat.lt_irrefl _)
 
 /-- Under setting 0 a slot has ended at its own first clock. -/
 theorem zero_timeout_expired {r : StackReasm R MB} {i : Usize} {key : reasm.Key} {now later : U64}

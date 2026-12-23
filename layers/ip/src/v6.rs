@@ -327,9 +327,8 @@ const fn error_kind(message: icmp::Message) -> bool {
 }
 
 /// An `ICMPv6` message to this node, checked (RFC 4443 section 2.3): an
-/// Echo Request to a unicast address answered, an error handed to the
-/// transport whose packet it quotes (RFC 4443 section 2.4 (a)), anything
-/// else dropped.
+/// Echo Request answered, an error handed to the transport whose packet it
+/// quotes (RFC 4443 section 2.4 (a)), anything else dropped.
 // Off the datagram path: kept out of line so `deliver` stays small enough
 // to inline wherever it is called.
 #[inline(never)]
@@ -352,9 +351,7 @@ fn icmp<'a, M: Memory>(
         return Arrival::Done;
     };
     if let icmp::Message::V6EchoRequest { echo: request, .. } = message {
-        if !multicast(h.destination) {
-            echo(host, &h, at, request, d);
-        }
+        echo(host, &h, at, request, d);
         return Arrival::Done;
     }
     if !error_kind(message) {
@@ -525,26 +522,32 @@ fn send<M: Memory>(
 
 /// An Echo `request` at `at` of the packet `p` to this node, answered with
 /// an Echo Reply of the same identifier, sequence number and data (RFC 4443
-/// section 4.2).
+/// section 4.2), from the address it was sent to. One sent to a group is
+/// answered from the address the host sends to the requester from: "the
+/// source address of the reply MUST be a unicast address belonging to the
+/// interface on which the Echo Request message was received" (Linux
+/// `icmpv6_echo_reply` answers it too).
 fn echo<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, request: Echo, p: &[u8]) {
     // RFC 4443 4.2: the reply goes to the request's source; the unspecified
     // and loopback addresses are never network destinations (RFC 4291 2.5.2, 2.5.3).
     if (h.source == 0) | (h.source == 1) {
         return;
     }
+    let from = if multicast(h.destination) {
+        match host.source_for6(h.source) {
+            Some(own) => own,
+            None => return,
+        }
+    } else {
+        h.destination
+    };
     let data = &p[at + 8..h.end];
     let reply = icmp::Message::V6EchoReply(request);
     // The whole reply on the reply's path (RFC 4443 section 4.2: "The data
     // received in the ICMPv6 Echo Request message MUST be returned entirely
     // and unmodified"; RFC 8201 section 5.4).
     let room = (host.payload_max6(h.source) as usize).saturating_sub(8);
-    send(
-        host,
-        (h.source, h.destination),
-        reply,
-        [data, &[], &[]],
-        room,
-    );
+    send(host, (h.source, from), reply, [data, &[], &[]], room);
 }
 
 /// A fragment `p` the codec read (RFC 8200 section 4.5), its Fragment
@@ -653,7 +656,7 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
                 at: icmp_at,
             } = h.tail
             {
-                echo_whole(&mut ip.host, &h, icmp_at, ip.reasm.unit(at));
+                echo_whole(&mut ip.host, now, &h, icmp_at, ip.reasm.unit(at));
             }
         }
         Err(refusal) => {
@@ -670,10 +673,11 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
 /// to no transport, its header at `at`: an Echo Request answered as `icmp`
 /// answers one, anything else dropped (a Packet Too Big no transport took
 /// changes no path).
-fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, d: &[u8]) {
-    if let Some(icmp::Message::V6EchoRequest { echo: request, .. }) = message_of(h, at, d)
-        && !multicast(h.destination)
-    {
+fn echo_whole<M: Memory>(host: &mut Host<M>, now: u64, h: &V6, at: usize, d: &[u8]) {
+    if let Some(icmp::Message::V6EchoRequest { echo: request, .. }) = message_of(h, at, d) {
+        if host.icmp.len >= host.icmp.count {
+            host.settle_owed(now);
+        }
         echo(host, h, at, request, d);
     }
 }

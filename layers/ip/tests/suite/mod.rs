@@ -2,6 +2,7 @@ mod answers;
 mod deprecated;
 mod far_clock;
 mod fragments;
+mod group_echo;
 mod ip;
 mod multicast_and_rfc;
 mod no_hangs;

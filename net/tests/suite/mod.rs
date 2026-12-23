@@ -34,6 +34,7 @@ mod malformed_packets;
 mod memory;
 mod no_neighbour_place_free;
 mod no_poll_alloc;
+mod odd_packets;
 mod open_stack_init;
 mod owed_messages_after_poll;
 mod owned_build_past_memory;

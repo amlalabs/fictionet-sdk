@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.NativeOwedReturn
 import IpLayer.Effect.Apply6Stages
+import IpLayer.Lemmas.Arrive.IpMoves
 
 /-! The literal IPv6 configuration tail revalidates the queue from the
 actual address-table result and leaves the prior queue intact until then. -/
@@ -233,3 +234,18 @@ theorem native_configure6_owed_occurrences {Id : Type} (mem : Mem) (laws : MemLa
       nonempty, recheck, same, rfl⟩⟩
 
 end IpLayerDropTo
+
+/-! ### What these calls may do to IP -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem ip_apply6_moves (ran : Ip.apply6 mem ip now = ok ip') : LinkMoves mem now ip ip' := by
+  have frame := IpLayerDropTo.native_apply6_field_frame mem now ran
+  rw [frame]
+  exact ⟨.of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inr ⟨rfl, rfl⟩⟩ rfl, rfl, rfl⟩
+
+end IpLayerMoves

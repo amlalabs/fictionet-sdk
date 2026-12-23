@@ -61,7 +61,7 @@ def FragBody6Evolved
     s'.host.routes4 = s.host.routes4 ∧ s'.host.routes6 = s.host.routes6 ∧ s'.host.last6_until = s.host.last6_until ∧
     ∃ q1, Whole.Step wide ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field) q1 ∧
       ((IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧ q1.sent4 = q.sent4) ∨
-       (∃ ag qa ev2 sg6 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧
+       (∃ ag qa ev2 sg6 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ev2 ∧
          SilentStep6Evolved c e4 e6 r4 r6 g4 g6 t s' q qa ev2 sg6 q2 wide))) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
     HostSameCore { s.host with now := eff } { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 } ∧
@@ -247,7 +247,7 @@ structure GatherFinishEvolvedPost
   outcome : ((a = .Done ∧
      ((IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
        (¬ ∃ n z, Finished r_new n z) ∧ q1.sent4 = q.sent4) ∨
-      ((∃ n z, Finished r_new n z) ∧ ∃ ag qa ev2 sg6 q2, AgedRun6 c e4 e6 g4 g6 t { q1 with held := some k } ag qa ∧
+      ((∃ n z, Finished r_new n z) ∧ ∃ ag qa ev2 sg6 q2, AgedRun6 c e4 e6 g4 g6 t { q1 with held := some k } ag qa ev2 ∧
         SilentStep6Evolved c e4 e6 r4 r6 g4 g6 t s' q qa ev2 sg6 q2 wide))) ∨
     (a = .Held ∧ Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' { q1 with held := some k } wide) ∧ q1.sent4 = q.sent4))
 

@@ -253,7 +253,7 @@ theorem v6_reassembled_native_of_lt_576
                match h1.tail with
                | .Upper i1 icmp_at =>
                  match i1 with
-                 | UScalar.mk (58#8) => v6.echo_whole mem s.host h1 icmp_at unit1
+                 | UScalar.mk (58#8) => v6.echo_whole mem s.host now h1 icmp_at unit1
                  | _ => ok s.host
                | .Ipsec _ _ => ok s.host
                | .NoNext _ => ok s.host
@@ -515,12 +515,12 @@ theorem v6_reassembled_native_of_lt_576
             obtain ⟨p4, pp, hp4, hpp⟩ : ∃ p4 pp, qa.pmtu4 = p4 ∧ qa.paths.paths = pp := ⟨_, _, rfl, rfl⟩
             rw [hp4, hpp] at hqa; subst hqa
             have hheldA : ({ q with pmtu4 := p4, paths := { q.paths with paths := pp }, aged := now.val } : Whole.State).held = none := hinv.heldNone
-            have hagedRun : AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } [.age now.val keep4 keep6]
+            have hagedRun : SilentRun6 c e4 e6 g4 g6 now.val { q with held := some k } [.age now.val keep4 keep6]
                 { q with pmtu4 := p4, paths := { q.paths with paths := pp }, aged := now.val, held := some k } :=
               { runs := by
                   simpa using Machines.Rfc.Runs.snoc (init := fun x => x = { q with held := some k }) (.nil rfl)
                     (IpLayerAge.age_step_held ⟨keep4, keep6, rfl⟩ (some k) hage_step)
-                silent := fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+                silent := fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl, Or.inl ⟨keep4, keep6, rfl⟩⟩
                 state_eq := rfl }
             have hinv_a : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r2 }
                 { q with pmtu4 := p4, paths := { q.paths with paths := pp }, aged := now.val, reasm := qrRest } :=
@@ -548,7 +548,8 @@ theorem v6_reassembled_native_of_lt_576
             exact ⟨.Done, { s with host := s.host, reasm := r2 }, {
               reassembled_ok := hrun_ew, host_eq := rfl
               outcome := Or.inr ⟨rfl, [.age now.val keep4 keep6], _,
-                .completeReasmIcmp6 now.val k (wire unit1.val) (IpLayerV4.castOf sl.cast != .unicast) .none act [], _, hagedRun,
+                .completeReasmIcmp6 now.val k (wire unit1.val) (IpLayerV4.castOf sl.cast != .unicast) .none act [], _,
+                { hagedRun with room := ⟨[], .nil⟩ },
                 { not_reconfig := (by intro hr; cases hr)
                   step := IpLayerRuns.step_completeReasmIcmp6_held hheldA hstep_ic
                   below := rfl, above := rfl, up := rfl, down := rfl, time := Or.inr rfl
@@ -557,7 +558,7 @@ theorem v6_reassembled_native_of_lt_576
               rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                 hdec_ok, bind_ok, htl1, r_mut]
               have hm_ne : ∀ (x : U8), x ≠ 58#u8 →
-                  (match x with | UScalar.mk (58#8) => v6.echo_whole mem s.host h1 at1 unit1 | _ => ok s.host) = ok s.host := by
+                  (match x with | UScalar.mk (58#8) => v6.echo_whole mem s.host now h1 at1 unit1 | _ => ok s.host) = ok s.host := by
                 rintro ⟨bv⟩ hne
                 by_cases hbv : bv = 58#8
                 · subst hbv; exact absurd rfl hne
@@ -627,7 +628,9 @@ theorem v6_reassembled_native_of_lt_576
         (by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn])
     exact ⟨.Done, { s with reasm := r1 }, {
       reassembled_ok := hrun, host_eq := rfl
-      outcome := Or.inr ⟨rfl, [], _, .dropReasm6 k, { q with reasm := qrRest }, AgedRun6.nil,
+      outcome := Or.inr ⟨rfl, [], _, .dropReasm6 k, { q with reasm := qrRest },
+        AgedRun6.nil (IpLayerFrontFitting.not_ringRefuses_drop6 hmem hk_v6 fun _ =>
+            ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := Or.inl ⟨rfl, hgt65⟩ }⟩),
         { not_reconfig := (by intro hr; cases hr)
           step := IpLayerRuns.step_dropReasm6_held hinv.heldNone hstep_ov6
           below := rfl, above := rfl, up := rfl, down := rfl, time := Or.inl rfl

@@ -86,8 +86,9 @@ structure RoutedV4View (c₀ c : Config) (e4₀ e4 : List Cidr4) (e6 : List Cidr
     (Reads : StackDriven.IpState R MB → StackDriven.IpState R MB → Prop) : Prop where
   sixHeld : real.held = local6.held
   sixDefault : real.defaultRouter = local6.defaultRouter
-  arrive : ∀ {a b now p a' b'}, Reads a b → (ipTakes R MB).arrive b now (.Packet p) = ok (a', b') →
-    ∃ s', (ipTakes R MB).arrive a now (.Packet p) = ok (a', s') ∧ Reads s' b'
+  arrive : ∀ {a b now p link a' b'}, Reads a b →
+    (ipTakes R MB).arrive b now (.Packet (.Ipv4 p link)) = ok (a', b') →
+    ∃ s', (ipTakes R MB).arrive a now (.Packet (.Ipv4 p link)) = ok (a', s') ∧ Reads s' b'
   refused : ∀ {a b now why b'}, Reads a b → (ipTakes R MB).refused b now why = ok b' →
     ∃ s', (ipTakes R MB).refused a now why = ok s' ∧ Reads s' b'
   held : ∀ {a b o}, Reads a b → (ipTakes R MB).held b = ok o → (ipTakes R MB).held a = ok o

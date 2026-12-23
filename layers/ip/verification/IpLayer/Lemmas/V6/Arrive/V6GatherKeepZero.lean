@@ -751,7 +751,7 @@ structure FragDone6
   next : ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.frag6 t (wire p.val) (cast != .Unicast) at_f.val field) q1 ∧
       ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ tableOk q1.reasm ∧ q1.sent4 = q.sent4) ∨
-       (∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧ SilentStep6 mem c e4 e6 g4 g6 t s' q tableOk qa ev2 q2))
+       (∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ev2 ∧ SilentStep6 mem c e4 e6 g4 g6 t s' q tableOk qa ev2 q2))
 
 /-- An IPv6 fragment taken in (`frag6`) whose reassembly is held, by name. -/
 structure FragHeld6

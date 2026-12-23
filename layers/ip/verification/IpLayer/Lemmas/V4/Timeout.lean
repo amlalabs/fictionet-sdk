@@ -13,6 +13,8 @@ import IpLayer.Lemmas.SpecFields.MaySend
 import IpLayer.Lemmas.SpecFields.Icmp4Error
 import IpLayer.Lemmas.V4.NoErrorAbout
 import IpLayer.Effect.Constants
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Top.Join.RefusedOwedOnly
 
 /-! # IP layer proofs: V4 Timeout
 
@@ -864,3 +866,23 @@ theorem v4_timed_out_spec
           run := by rw [hto_prefix, hmay_t]; simp only [↓reduceIte, hicmp_n, hp1, htail] }⟩
 
 end IpLayerV4
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+open IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v4_timed_out_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (gathered : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) :
+    v4.timed_out mem h gathered at_ now =
+      Std.bind (v4.timed_out mem h gathered at_ now) (fun r => ok (withOwed h (hostOwed r))) := by
+  unfold v4.timed_out
+  frame_steps closing (v4_send_owed _ _ _ _ _)
+
+end IpLayerMoves

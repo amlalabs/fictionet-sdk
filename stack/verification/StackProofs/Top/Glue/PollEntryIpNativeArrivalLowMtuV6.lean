@@ -375,7 +375,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
             · exact hAt1 x h1 tx htx
             · obtain ⟨ew, hew, rfl⟩ := List.mem_map.mp ha
               change ipEvolvedTime c₀ (.normal ew) = some tx at htx
-              rw [ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ew _ (Or.inl rfl), (hag.silent ew hew).2.2.2.2] at htx
+              rw [ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ew _ (Or.inl rfl), (hag.silent ew hew).2.2.2.2.1] at htx
               injection htx with htx; exact htx.symm
           · rw [List.mem_singleton.mp h2] at htx
             change ipEvolvedTime c₀ ev2' = some tx at htx

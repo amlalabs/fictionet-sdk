@@ -1,5 +1,7 @@
 import IpLayer.Inv.Six
 import IpLayer.Lemmas.Wire
+import CoreProofs.Lemmas.Loop.Admissible
+import IpLayer.Lemmas.Arrive.Answers
 
 /-! # `Ip::deprecate6`'s scan: the deprecated marks
 
@@ -286,5 +288,49 @@ theorem configuredOf_deprecate_same {six : Configured6} {a : U128} {b : Bool} (s
       exact UScalar.eq_of_val_eq this
     rw [h j hjl haddr]
   · rfl
+
+open IpLayerMoves in
+/-- `deprecate6`'s scan keeps the configured addresses. -/
+theorem deprecate6_loop_places {six : Configured6} {changed : Bool} {i : Usize} {address : U128}
+    {deprecated : Bool} {out}
+    (ran : Ip.deprecate6_loop address deprecated six changed i = ok out) :
+    out.1 = six.addresses ∧ out.2.1 = six.len := by
+  revert six changed i out ran
+  apply Ip.deprecate6_loop.fixpoint_induct address deprecated
+    (motive := fun f => ∀ six changed i out, f six changed i = ok out →
+      out.1 = six.addresses ∧ out.2.1 = six.len)
+  · exact Loop.answers_admissible3 _
+  · intro f ih six changed i
+    answer_steps
+    all_goals first | exact ⟨rfl, rfl⟩ | exact ih _ _ _
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+/-- `Ip::deprecate6`: IP configured again when a mark changed. -/
+theorem deprecate6_run {address : U128} {d : Bool} {addresses len assigned deprecated gateway router changes} {changed : Bool}
+    (scan : Ip.deprecate6_loop address d ip.host.six false 0#usize =
+      ok (addresses, len, assigned, deprecated, gateway, router, changes, changed)) :
+    Ip.deprecate6 mem ip now address d =
+      if changed then Ip.apply6 mem { ip with host := { ip.host with six := { addresses, len, assigned, deprecated, gateway, router, changes } } } now
+      else ok { ip with host := { ip.host with six := { addresses, len, assigned, deprecated, gateway, router, changes } } } := by
+  unfold Ip.deprecate6
+  rw [scan, bind_ok]
+  rfl
+
+/-- `Ip::deprecate6` sets marks of the IPv6 table, not its addresses, and may configure IP again. -/
+theorem deprecate6_ran {address : U128} {d : Bool} (ran : Ip.deprecate6 mem ip now address d = ok ip') :
+    ∃ six, (six.addresses = ip.host.six.addresses ∧ six.len = ip.host.six.len) ∧
+      (Ip.apply6 mem { ip with host := { ip.host with six } } now = ok ip' ∨
+        ip' = { ip with host := { ip.host with six } }) := by
+  have scanned := ran
+  unfold Ip.deprecate6 at scanned
+  obtain ⟨⟨addresses, len, assigned, deprecated, gateway, router, changes, changed⟩, scan, -⟩ := Library.bind_ok_inv scanned
+  rw [deprecate6_run scan] at ran
+  refine ⟨{ addresses, len, assigned, deprecated, gateway, router, changes }, deprecate6_loop_places scan, ?_⟩
+  cases changed
+  · exact .inr (Library.ok_inj ran).symm
+  · exact .inl ran
 
 end IpLayerSix

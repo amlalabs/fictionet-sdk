@@ -3,6 +3,12 @@ import IpLayer.Effect.Address6Marks
 import IpLayer.Effect.Deprecate6
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Effect.Apply6
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Lemmas.Arrive.ReportMoves
+import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Lemmas.Host.StaticRouteLifetime
+import IpLayer.Lemmas.V6.Arrive.V6ArriveCarried
+import IpLayer.Step.V4.Arrive
 
 /-! # The link's reports on IP's configured IPv6 addresses
 
@@ -75,10 +81,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         s2 post (fun s3 hl => ?_)
-      have h6 : Ip.address6 mem s (callNow now) (.Deprecated a) = ok s2 := by
-        unfold Ip.address6 Ip.deprecate6
-        simp only [hloop, bind_ok]
-        exact post.run
+      have h6 : Ip.address6 mem s (callNow now) (.Deprecated a) = ok s2 := (IpLayerSix.address6_deprecated hloop).trans post.run
       show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Deprecated a)) = ok (.Done, s3)
       unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       rw [call_time_eq, bind_ok]
@@ -105,10 +108,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         Or.inl ⟨hconf, rfl⟩
       have hrun'C := Machines.Rfc.Runs.snoc hrunC hstepH
       have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
-      have h6 : Ip.address6 mem s (callNow now) (.Deprecated a) = ok s := by
-        unfold Ip.address6 Ip.deprecate6
-        simp only [hloop, bind_ok]
-        rfl
+      have h6 : Ip.address6 mem s (callNow now) (.Deprecated a) = ok s := IpLayerSix.address6_deprecated hloop
       have harr : m.arrive s now (.Address (.Deprecated a)) = ok (.Done, s') := by
         show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Deprecated a)) = ok (.Done, s')
         unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -165,10 +165,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         s2 post (fun s3 hl => ?_)
-      have h6 : Ip.address6 mem s (callNow now) (.Preferred a) = ok s2 := by
-        unfold Ip.address6 Ip.deprecate6
-        simp only [hloop, bind_ok]
-        exact post.run
+      have h6 : Ip.address6 mem s (callNow now) (.Preferred a) = ok s2 := (IpLayerSix.address6_preferred hloop).trans post.run
       show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Preferred a)) = ok (.Done, s3)
       unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       rw [call_time_eq, bind_ok]
@@ -195,10 +192,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         Or.inl ⟨hconf, rfl⟩
       have hrun'C := Machines.Rfc.Runs.snoc hrunC hstepH
       have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
-      have h6 : Ip.address6 mem s (callNow now) (.Preferred a) = ok s := by
-        unfold Ip.address6 Ip.deprecate6
-        simp only [hloop, bind_ok]
-        rfl
+      have h6 : Ip.address6 mem s (callNow now) (.Preferred a) = ok s := IpLayerSix.address6_preferred hloop
       have harr : m.arrive s now (.Address (.Preferred a)) = ok (.Done, s') := by
         show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Preferred a)) = ok (.Done, s')
         unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -255,10 +249,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         s2 post (fun s3 hl => ?_)
-      have h6 : Ip.address6 mem s (callNow now) (.Assigned a) = ok s2 := by
-        unfold Ip.address6
-        simp only [hloop, bind_ok]
-        exact post.run
+      have h6 : Ip.address6 mem s (callNow now) (.Assigned a) = ok s2 := (IpLayerSix.address6_assigned hloop).trans post.run
       show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Assigned a)) = ok (.Done, s3)
       unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       rw [call_time_eq, bind_ok]
@@ -285,10 +276,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         Or.inl ⟨hconf, rfl⟩
       have hrun'C := Machines.Rfc.Runs.snoc hrunC hstepH
       have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
-      have h6 : Ip.address6 mem s (callNow now) (.Assigned a) = ok s := by
-        unfold Ip.address6
-        simp only [hloop, bind_ok]
-        rfl
+      have h6 : Ip.address6 mem s (callNow now) (.Assigned a) = ok s := IpLayerSix.address6_assigned hloop
       have harr : m.arrive s now (.Address (.Assigned a)) = ok (.Done, s') := by
         show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Assigned a)) = ok (.Done, s')
         unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -345,10 +333,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         s2 post (fun s3 hl => ?_)
-      have h6 : Ip.address6 mem s (callNow now) (.Duplicate a d) = ok s2 := by
-        unfold Ip.address6
-        simp only [hloop, bind_ok]
-        exact post.run
+      have h6 : Ip.address6 mem s (callNow now) (.Duplicate a d) = ok s2 := (IpLayerSix.address6_duplicate hloop).trans post.run
       show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Duplicate a d)) = ok (.Done, s3)
       unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       rw [call_time_eq, bind_ok]
@@ -375,10 +360,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         Or.inl ⟨hconf, rfl⟩
       have hrun'C := Machines.Rfc.Runs.snoc hrunC hstepH
       have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
-      have h6 : Ip.address6 mem s (callNow now) (.Duplicate a d) = ok s := by
-        unfold Ip.address6
-        simp only [hloop, bind_ok]
-        rfl
+      have h6 : Ip.address6 mem s (callNow now) (.Duplicate a d) = ok s := IpLayerSix.address6_duplicate hloop
       have harr : m.arrive s now (.Address (.Duplicate a d)) = ok (.Done, s') := by
         show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Duplicate a d)) = ok (.Done, s')
         unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -435,10 +417,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         s2 post (fun s3 hl => ?_)
-      have h6 : Ip.address6 mem s (callNow now) (.Invalid a) = ok s2 := by
-        unfold Ip.address6
-        simp only [hloop, bind_ok]
-        exact post.run
+      have h6 : Ip.address6 mem s (callNow now) (.Invalid a) = ok s2 := (IpLayerSix.address6_invalid hloop).trans post.run
       show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Invalid a)) = ok (.Done, s3)
       unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       rw [call_time_eq, bind_ok]
@@ -465,10 +444,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         Or.inl ⟨hconf, rfl⟩
       have hrun'C := Machines.Rfc.Runs.snoc hrunC hstepH
       have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
-      have h6 : Ip.address6 mem s (callNow now) (.Invalid a) = ok s := by
-        unfold Ip.address6
-        simp only [hloop, bind_ok]
-        rfl
+      have h6 : Ip.address6 mem s (callNow now) (.Invalid a) = ok s := IpLayerSix.address6_invalid hloop
       have harr : m.arrive s now (.Address (.Invalid a)) = ok (.Done, s') := by
         show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address (.Invalid a)) = ok (.Done, s')
         unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -492,3 +468,55 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
 
 end IpLayerTop
+
+/-! ### What these calls may do to IP -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {out}
+    (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      mem ip now below = ok out) :
+    LinkMoves mem (Machines.callNow now) ip out.2 ∧
+      match below with
+      | .Packet _ => IpMoves mem (Machines.callNow now) ip out.2
+      | _ => True := by
+  have both : ∀ {b}, IpMoves mem (Machines.callNow now) ip b →
+      LinkMoves mem (Machines.callNow now) ip b ∧ IpMoves mem (Machines.callNow now) ip b :=
+    fun moves => ⟨moves.link, moves⟩
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at ran
+  rw [Machines.call_time_eq, bind_ok] at ran
+  have clocked : ∀ {c : Bool} {h}, (if c then Host.set_now mem ip.host (Machines.callNow now) else ok ip.host) = ok h →
+      IpMoves mem (Machines.callNow now) ip { ip with host := h } := by
+    intro c h ran
+    split at ran
+    · exact .of_host (host_set_now_moves ran) rfl
+    · cases Library.ok_inj ran; exact .refl _
+  split at ran
+  · split at ran
+    · obtain ⟨_, clock, ran⟩ := Library.bind_ok_inv ran
+      exact both ((clocked clock).trans (v4_arrive_moves laws ran))
+    · obtain ⟨_, clock, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+      exact both ((clocked clock).trans (v6_arrive_moves laws ran))
+    · cases Library.ok_inj ran; exact both (.refl _)
+  · obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran
+    exact ⟨(ip_address6_moves first).after (ip_lower_progress_moves next), trivial⟩
+  · obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran
+    exact ⟨((ip_unreachable_moves first).trans (ip_lower_progress_moves next)).link, trivial⟩
+  · obtain ⟨h, link, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran
+    exact ⟨(LinkMoves.before (.of_host (b := { ip with host := h }) (host_link_parameters_moves link) rfl)
+      (ip_router6_moves first)).after
+      (ip_lower_progress_moves next), trivial⟩
+
+end IpLayerMoves

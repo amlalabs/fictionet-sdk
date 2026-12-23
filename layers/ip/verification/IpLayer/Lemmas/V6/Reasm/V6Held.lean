@@ -2,6 +2,8 @@ import IpLayer.Lemmas.V6.Icmp.V6MessageOf
 import IpLayer.Lemmas.V6.Icmp.V6Transport
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Top.Join.RefusedOwedOnly
 
 /-! # IPv6 reassembly (`v6.held`, `v6.timed_out`, `v6.reassembled`)
 
@@ -889,3 +891,23 @@ theorem overwrite_nat2_eq_set45 (l : Bytes) (n : Nat) (h6 : 6 ≤ l.length) :
           congr 1; omega
 
 end IpLayerV6
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+open IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v6_timed_out_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (gathered : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) :
+    v6.timed_out mem h gathered at_ now =
+      Std.bind (v6.timed_out mem h gathered at_ now) (fun r => ok (withOwed h (hostOwed r))) := by
+  unfold v6.timed_out
+  frame_steps closing (v6_report_owed _ _ _ _ _ _)
+
+end IpLayerMoves

@@ -200,7 +200,7 @@ def FragBody6Native
   (a = .Done ∧ s'.host = { s.host with now := eff } ∧ s'.host.now.val = t ∧
     ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field) q1 ∧
       ((IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm) ∨
-       (∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧
+       (∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ev2 ∧
          SilentStep6Native c e4 e6 r4 r6 g4 g6 t s' qa ev2 q2))) ∨
   (a = .Held ∧ s'.host = { s.host with now := eff } ∧ s'.host.now.val = t ∧
     ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field) q1 ∧
@@ -380,7 +380,7 @@ structure GatherFinishNativePost
     (a = .Done ∧
      ((IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
        (¬ ∃ n z, Finished r_new n z)) ∨
-      ((∃ n z, Finished r_new n z) ∧ ∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t { q1 with held := some k } ag qa ∧
+      ((∃ n z, Finished r_new n z) ∧ ∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t { q1 with held := some k } ag qa ev2 ∧
         SilentStep6Native c e4 e6 r4 r6 g4 g6 t s' qa ev2 q2))) ∨
     (a = .Held ∧ Nonempty (V6HeldNative c e4 e6 r4 r6 g4 g6 s' { q1 with held := some k }))
 

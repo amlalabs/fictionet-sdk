@@ -1056,6 +1056,41 @@ fn an_echo_from_the_unspecified_address_is_not_answered() {
     }
 }
 
+/// RFC 4443 section 4.2: "An Echo Reply SHOULD be sent in response to an Echo Request message
+/// sent to an IPv6 multicast or anycast address. In this case, the source address of the
+/// reply MUST be a unicast address belonging to the interface on which the Echo Request
+/// message was received."
+#[test]
+fn an_echo_request_to_an_ipv6_group_is_answered_from_the_host_s_address() {
+    const JOINED: u128 = 0xff02_0000_0000_0000_0000_0000_0001_0003;
+    // All nodes, the solicited-node group of `ME6`, and a group a program joined.
+    for group in [ALL_NODES, 0xff02_0000_0000_0000_0000_0001_ff00_0001, JOINED] {
+        let mut l = ip();
+        assert!(l.host.join_group6(JOINED));
+        drain(&mut l, 0);
+        let mut echo = vec![128, 0, 0, 0, 0, 7, 0, 1, b'h', b'i'];
+        let sum = checksum6(YOU6, group, 58, &echo);
+        echo[2..4].copy_from_slice(&sum.to_be_bytes());
+        let p = v6(58, YOU6, group, &echo);
+        let input = ToIp::Packet(IpInput::Ipv6 {
+            bytes: &p[..],
+            multicast: true,
+        });
+        assert!(done(l.arrive(0, input)));
+        let out = drain(&mut l, 0);
+        assert_eq!(out.len(), 1, "one Echo Reply to a request to {group:x}");
+        assert_eq!(
+            &out[0][8..24],
+            &ME6.to_be_bytes(),
+            "from the host's address"
+        );
+        assert_eq!(&out[0][24..40], &YOU6.to_be_bytes());
+        assert_eq!((out[0][40], out[0][41]), (129, 0));
+        assert_eq!(&out[0][44..], &echo[4..], "identifier, number and data");
+        assert_eq!(checksum6(ME6, YOU6, 58, &out[0][40..]), 0);
+    }
+}
+
 #[test]
 fn a_fragment_after_the_deadline_never_completes_the_old_datagram() {
     // RFC 1122 3.3.2: the timeout ends the partial datagram; a fragment that
@@ -1775,4 +1810,100 @@ fn a_fragment_of_an_expired_reassembly_ends_that_one() {
     assert!(done(l.arrive(60_000, v6in(&frag6(33, 0, true, 17, &data)))));
     assert_eq!(exceeded(&mut l, 60_000), [(6, 33), (4, 31)]);
     held(l.arrive(60_000, v6in(&frag6(33, 2, false, 17, &data))));
+}
+
+/// An `ICMPv6` Echo Request from you to me with `n` octets of data.
+fn echo6(n: usize) -> Vec<u8> {
+    let mut m = vec![128, 0, 0, 0, 0x12, 0x34, 0, 1];
+    m.extend_from_slice(&counting(n));
+    let sum = checksum6(YOU6, ME6, 58, &m);
+    m[2..4].copy_from_slice(&sum.to_be_bytes());
+    m
+}
+
+/// A host with one place for a message, which holds an Echo Reply that is
+/// too long for its path since a Packet Too Big.
+fn ring_of_an_unsendable_reply() -> Layer4 {
+    let mut limits = Limits::new(1500, 1504);
+    limits.messages = 1;
+    let mut l = layer_with(limits);
+    assert!(done(l.arrive(0, v6in(&v6(58, YOU6, ME6, &echo6(1400))))));
+    l.host.too_big6(1, YOU6, 1280);
+    l
+}
+
+/// RFC 4443 section 4.2: "Every node MUST implement an `ICMPv6` Echo
+/// responder function that receives Echo Requests and originates
+/// corresponding Echo Replies." A reply that can never leave (RFC 8201
+/// section 4) keeps no other from its place, however the request came.
+#[test]
+fn an_ipv6_echo_request_in_fragments_takes_the_place_of_an_unsendable_reply() {
+    let request = echo6(16);
+    let whole = vec![v6(58, YOU6, ME6, &request)];
+    let fragments = vec![
+        frag6(9, 0, true, 58, &request[..16]),
+        frag6(9, 2, false, 58, &request[16..]),
+    ];
+    for packets in [whole, fragments] {
+        let mut l = ring_of_an_unsendable_reply();
+        for p in &packets {
+            assert!(done(l.arrive(2, v6in(p))));
+        }
+        let out = drain(&mut l, 2);
+        assert_eq!(out.len(), 1, "a reply to {} packets", packets.len());
+        assert_eq!(out[0][40], 129, "an Echo Reply");
+        assert_eq!(&out[0][44..], &request[4..]);
+    }
+}
+
+/// The same for IPv4, whose messages share the places (RFC 1122 section
+/// 3.2.2.6: "Every host MUST implement an ICMP Echo server function").
+#[test]
+fn an_ipv4_echo_in_fragments_takes_the_place_of_an_unsendable_reply() {
+    let mut request = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    request.extend_from_slice(&counting(16));
+    let sum = internet(&request);
+    request[2..4].copy_from_slice(&sum.to_be_bytes());
+    let whole = vec![frag4(1, 12, 0, false, 0, &request)];
+    let fragments = vec![
+        frag4(1, 12, 0, true, 0, &request[..16]),
+        frag4(1, 12, 2, false, 0, &request[16..]),
+    ];
+    for packets in [whole, fragments] {
+        let mut l = ring_of_an_unsendable_reply();
+        for p in &packets {
+            assert!(done(l.arrive(2, v4in(p))));
+        }
+        let out = drain(&mut l, 2);
+        assert_eq!(out.len(), 1, "a reply to {} packets", packets.len());
+        assert_eq!(out[0][20], 0, "an Echo Reply");
+        assert_eq!(&out[0][24..], &request[4..]);
+    }
+}
+
+/// Only a message that can never leave gives up its place: replies that
+/// fit their path stay, and a request that finds every place taken gets
+/// none, however it came.
+#[test]
+fn an_echo_request_never_takes_the_place_of_a_reply_that_fits() {
+    let mut limits = Limits::new(1500, 1504);
+    limits.messages = 1;
+    let first = echo6(24);
+    let request = echo6(16);
+    let whole = vec![v6(58, YOU6, ME6, &request)];
+    let fragments = vec![
+        frag6(9, 0, true, 58, &request[..16]),
+        frag6(9, 2, false, 58, &request[16..]),
+    ];
+    for packets in [whole, fragments] {
+        let mut l = layer_with(limits);
+        assert!(done(l.arrive(0, v6in(&v6(58, YOU6, ME6, &first)))));
+        l.host.too_big6(1, YOU6, 1280);
+        for p in &packets {
+            assert!(done(l.arrive(2, v6in(p))));
+        }
+        let out = drain(&mut l, 2);
+        assert_eq!(out.len(), 1);
+        assert_eq!(&out[0][44..], &first[4..], "the reply owed before");
+    }
 }

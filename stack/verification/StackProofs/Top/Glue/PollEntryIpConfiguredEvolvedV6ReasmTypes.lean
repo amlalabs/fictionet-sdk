@@ -193,7 +193,7 @@ structure V6ReassembledEvolvedPost
   routes6 : s'.host.routes6 = s.host.routes6
   last6_until : s'.host.last6_until = s.host.last6_until
   outcome : ((a = .Held ∧ Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' { q with held := some k } wide)) ∨
-       (a = .Done ∧ ∃ ag qa ev sg6 q', AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ∧
+       (a = .Done ∧ ∃ ag qa ev sg6 q', AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ev ∧
          SilentStep6Evolved c e4 e6 r4 r6 g4 g6 now.val s' q qa ev sg6 q' wide))
 
 end V6ReassembledEvolvedTypes

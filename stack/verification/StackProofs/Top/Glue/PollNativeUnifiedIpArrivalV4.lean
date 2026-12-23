@@ -116,11 +116,11 @@ theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
     unfold Whole.Six.defaultRouter
     rw [atSt.inv.six.gateway, atSt.inv.six.router]
     rfl
-  arrive := fun {a b now p a' b'} ⟨six, limits, shadow⟩ run => by
+  arrive := fun {a b now p link a' b'} ⟨six, limits, shadow⟩ run => by
     subst shadow
     obtain ⟨s', actual, six', limits', shadow'⟩ := sixLim_transport
-      (f := fun ip => (ipTakes R MB).arrive ip now (.Packet p))
-      (fun ip configured limit => ip_takes_packet_arrive_sixLim ip now p configured limit) run
+      (f := fun ip => (ipTakes R MB).arrive ip now (.Packet (.Ipv4 p link)))
+      (fun ip configured limit => ip_takes_packet_arrive_sixLim ip now p link configured limit) run
     exact ⟨s', actual, six'.trans six, limits'.trans limits, shadow'⟩
   refused := fun {a b now why b'} ⟨six, limits, shadow⟩ run => by
     subst shadow

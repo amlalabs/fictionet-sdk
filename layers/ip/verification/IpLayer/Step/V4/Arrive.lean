@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
 import IpLayer.Lemmas.V4.Deliver.V4Deliver
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Lemmas.Arrive.IpMoves
 
 /-! # IP layer proofs: V4 Arrive
 
@@ -41,7 +42,7 @@ structure V4ArriveAfterPre
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
   sent4 : q0.sent4 = q.sent4
   limit_last : s'.host.limit.last = s1.host.limit.last
-  outcome : (a = .Done ∧ s' = s1 ∧ v4Protocol (wire p.val) = 1 ∧
+  outcome : (a = .Done ∧ s' = s1 ∧ Whole4 (wire p.val) ∧ v4Protocol (wire p.val) = 1 ∧
      IpLayerFrontFitting.LeftOwed mem s.host now) ∨
    ∃ ev q',
    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
@@ -52,16 +53,19 @@ structure V4ArriveAfterPre
     ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
    ((a = .Done ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
      ((IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6) ∨
-      (∃ ev2 q2,
+      (∃ drops left ev2 q2,
         s'.host.now.val = t ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' ev2 q2 ∧
+        IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 q' drops left
+          (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q' with owed := left } ev2) ∧
+        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q' with owed := left } ev2 q2 ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = [] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = [] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev2 = [] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev2 = [] ∧
         ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∨
          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t) ∧
-        IpInv mem c e4 e6 g4 g6 s' q2 ∧ q2.sent4 = q.sent4 ∧ q2.errors6 = q0.errors6))) ∨
+        IpInv mem c e4 e6 g4 g6 s' q2 ∧ q2.sent4 = q.sent4 ∧ q2.errors6 = q0.errors6 ∧
+        IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) { q' with owed := left } ev2))) ∨
     (∃ u u', a = .Up u ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
       ReadUp4 u u' ∧
       (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4) ∧
@@ -198,10 +202,10 @@ theorem v4_arrive_spec
               limit_last := hlim',
               outcome := Or.inr ⟨_, q1, htaken.step,
                 rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩ }⟩ }⟩
-          rcases htaken.after with ⟨hi, a1, b1⟩ | ⟨ev2, q2, hq⟩
+          rcases htaken.after with ⟨hi, a1, b1⟩ | ⟨drops, left, ev2, q2, room, hq⟩
           · exact Or.inl ⟨hi, a1.trans hs4x, b1⟩
-          · exact Or.inr ⟨ev2, q2, hnow', hq.step, hq.below_nil, hq.above_nil, hq.up_nil, hq.down_nil,
-              hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq⟩
+          · exact Or.inr ⟨drops, left, ev2, q2, hnow', room, hq.step, hq.below_nil, hq.above_nil, hq.up_nil, hq.down_nil,
+              hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq, hq.silent⟩
         · exact ⟨.Held, s', {
             run := harr_op,
             not_refused := trivial,
@@ -305,6 +309,27 @@ theorem v4_arrive_spec
               inv := hinv0,
               sent4 := by rw [hq0],
               limit_last := rfl,
-              outcome := Or.inl ⟨rfl, rfl, hp1v, hrest⟩ }⟩ }⟩
+              outcome := Or.inl ⟨rfl, rfl, hwh, hp1v, hrest⟩ }⟩ }⟩
 
 end IpLayerV4
+
+/-! ### What these calls may do to IP -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v4_arrive_moves (laws : MemLaws mem) {link : fictionet_interface_packets.LinkCast}
+    {p : Slice U8} {out} (ran : v4.arrive mem ip now link p = ok out) : IpMoves mem now ip out.2 := by
+  walk ran out
+  unfold v4.arrive
+  answer_steps
+  all_goals first
+    | exact .refl _
+    | exact .of_host (.same rfl rfl ⟨rfl, rfl⟩) rfl
+    | exact fun _ ran => v4_fragment_moves laws ran
+    | (rename_i ran; exact .of_host (v4_deliver_moves ran) rfl)
+
+end IpLayerMoves

@@ -43,23 +43,27 @@ structure V6EchoWholeEvolvedAnswered
     | _ => True
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, paths := paths' }
 
-/-- Full postcondition of `v6.echo_whole` on `IpEvolvedInv`. -/
+/-- Full postcondition of `v6.echo_whole` on `IpEvolvedInv`: `drops` made room for an Echo Reply and
+`rest` is still owed. -/
 structure V6EchoWholeEvolvedPost
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
-    (h' : IpHostV6W R MB) (paths' : HostPaths)
+    (h' : IpHostV6W R MB) (paths' : HostPaths) (drops rest : List StackBoundary.Frame)
     (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
-  echo_whole_ok : v6.echo_whole (StackEffect.Tx.ipMem R MB) s.host h at_ d = ok h'
+  echo_whole_ok : v6.echo_whole (StackEffect.Tx.ipMem R MB) s.host now h at_ d = ok h'
   core : HostSameCore s.host { h' with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 }
   routes4 : h'.routes4 = s.host.routes4
   routes6 : h'.routes6 = s.host.routes6
   last6_until : h'.last6_until = s.host.last6_until
   limit : h'.limit = s.host.limit
-  outcome : ((∃ act owe sg6, V6EchoWholeEvolvedAnswered c e4 e6 r4 r6 g4 g6 s q now at_ d h' paths' act owe sg6 wide) ∨
-       (s.host.icmp.len.val = s.host.icmp.count.val ∧ paths' = q.paths ∧
-          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q))
+  stale : IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops rest False
+  outcome : ((∃ act owe sg6, V6EchoWholeEvolvedAnswered c e4 e6 r4 r6 g4 g6 s { q with owed := rest } now at_ d
+          h' paths' act owe sg6 wide) ∨
+       (q.ring ≤ rest.length ∧ paths' = q.paths ∧
+          IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops rest True ∧
+          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := rest }))
 
 /-- Native `v6.echo_whole` directly on `IpEvolvedInv` with arbitrary live static
 routes `r4`/`r6`. -/
@@ -67,9 +71,9 @@ theorem v6_echo_whole_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
-    {taken : TakenAddress} (router : taken.v6.isSome = true → e6 ≠ [])
+    {taken : TakenAddress}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (aged : q.aged = s.host.now.val)
+    (aged : q.aged = s.host.now.val) (clock : now.val = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
     (h40 : 40 ≤ d.length) (h40_at : 40 ≤ at_.val)
     (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ d.length) (hend32 : h.end.val ≤ U32.max)
@@ -79,7 +83,7 @@ theorem v6_echo_whole_taking
     (hrec_or_ptb : RecvIcmp6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.val) .none true ∨
       ∃ mtu q0, icmp6Meaning (slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)) =
         some (.packetTooBig mtu q0) ∧ mtu.toNat < ipv6MinMtu) :
-    ∃ h' paths', V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths'
+    ∃ h' paths' drops rest, V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths' drops rest
       (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
   let mem := StackEffect.Tx.ipMem R MB
   let m := slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)
@@ -90,25 +94,24 @@ theorem v6_echo_whole_taking
   have hnd_lt128 : ∀ k, k < 128 → icmp6NdNoFragmentType k = false := by
     intro k hk; unfold icmp6NdNoFragmentType; simp; omega
   obtain ⟨om, hom_ok, hom_spec⟩ := v6_message_of_spec h at_ d h40 hle hend_le hsrc hdst hlim
-  have hdisp : v6.echo_whole mem s.host h at_ d =
+  obtain ⟨ring, drops, rest, room⟩ := echo_room_evolved hinv now clock
+  have hdisp : v6.echo_whole mem s.host now h at_ d =
       match om with
-      | some (.V6EchoRequest _ req) =>
-        do let b ← v6.multicast h.destination
-           if b then ok s.host else v6.echo mem s.host h at_ req d
+      | some (.V6EchoRequest _ req) => v6.echo mem { s.host with icmp := ring } h at_ req d
       | _ => ok s.host := by
     conv_lhs => unfold v6.echo_whole; rw [hom_ok, bind_ok]
-    cases om with | none => rfl | some m0 => cases m0 <;> rfl
+    cases om with | none => rfl | some m0 => cases m0 <;> first | (dsimp only; rw [room.run, bind_ok]) | rfl
   have hnoop : ∀ (act : Icmp6Action),
       Answer6 (q.cfg6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) ipChoices now.val q.paths q.sent6 q.sent6Frag
         (wire d.val) at_.val act [] q.sent6Frag q.paths true q.pmtu6Slots →
       (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.val) .none true | _ => True) →
-      v6.echo_whole mem s.host h at_ d = ok s.host →
-      ∃ h' paths', V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths'
+      v6.echo_whole mem s.host now h at_ d = ok s.host →
+      ∃ h' paths' drops rest, V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths' drops rest
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
     intro act hans hup hok
-    exact ⟨s.host, q.paths,
+    exact ⟨s.host, q.paths, [], q.owed,
       { echo_whole_ok := hok, core := hostSameCore_refl s.host
-        routes4 := rfl, routes6 := rfl, last6_until := rfl, limit := rfl
+        routes4 := rfl, routes6 := rfl, last6_until := rfl, limit := rfl, stale := .nil
         outcome := Or.inl ⟨act, [], none,
           { route_ok := (fun _ h => by cases h), answer := hans, upward := by cases act <;> exact hup
             inv := by cases q; simpa using hinv }⟩ }⟩
@@ -145,8 +148,8 @@ theorem v6_echo_whole_taking
             | none => act = .discard) →
           Icmp6AllowedAction (protocolConfig6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) ipChoices.recognizes6 false
             (nodeAddresses (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) (addr6 (source6 (wire d.val))) dst6 m x act false true) →
-        v6.echo_whole mem s.host h at_ d = ok s.host →
-        ∃ h' paths', V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths'
+        v6.echo_whole mem s.host now h at_ d = ok s.host →
+        ∃ h' paths' drops rest, V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths' drops rest
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
       intro x hx hptb_ge hact hok
       have hrec : RecvIcmp6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.val) .none true := by
@@ -168,67 +171,39 @@ theorem v6_echo_whole_taking
     cases msg with
     | V6EchoRequest _ req =>
       dsimp only at hmean hdisp
-      obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
-      have hdst_mc_iff : multicast6 (natBytes 16 h.destination.val) = v6IsMulticast dst6.toNat := by
-        rw [← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, multicast6_natBytes _ (u128_lt _)]; rfl
-      by_cases hmd : multicast6 (natBytes 16 h.destination.val) = true
-      · have hnd128 : icmp6NdNoFragmentType (icmpType m) = false := by
-          have ht128 : icmpType m = 128 := by
-            have hm' := hmean; unfold icmp6Meaning at hm'
-            by_cases htr : m.length < (if icmp6IsKnown (icmpType m) then 8 else 4)
-            · rw [v6_if_t htr] at hm'; cases hm'
-            rw [v6_if_f htr] at hm'
-            by_cases h1 : icmpType m = 1; · rw [v6_if_t h1] at hm'; cases hm'
-            rw [v6_if_f h1] at hm'
-            by_cases h2 : icmpType m = 2; · rw [v6_if_t h2] at hm'; cases hm'
-            rw [v6_if_f h2] at hm'
-            by_cases h3 : icmpType m = 3; · rw [v6_if_t h3] at hm'; cases hm'
-            rw [v6_if_f h3] at hm'
-            by_cases h4 : icmpType m = 4; · rw [v6_if_t h4] at hm'; cases hm'
-            rw [v6_if_f h4] at hm'
-            by_cases h128 : icmpType m = 128; · exact h128
-            rw [v6_if_f h128] at hm'
-            by_cases h129 : icmpType m = 129; · rw [v6_if_t h129] at hm'; cases hm'
-            rw [v6_if_f h129] at hm'
-            by_cases hlt : icmpType m < 128
-            · rw [v6_if_t hlt] at hm'; cases hm'
-            · rw [v6_if_f hlt] at hm'; cases hm'
-          rw [ht128]; decide
-        refine hnoop .discard
-          ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
-            fun ⟨er, her⟩ => absurd her (hno_err er)⟩
-          trivial (by rw [hdisp]; exact v6_step_bind hmc_ok (by rw [hmc_v, v6_if_t hmd]))
-        unfold Icmp6AllowedAction Icmp6MessageAction
-        simp only [show icmp6NdNoFragmentType (icmpType (slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val))) = false from hnd128,
-          Bool.false_eq_true, and_false, ↓reduceIte]
-        exact ⟨hmean, Or.inr ⟨trivial, Or.inl (by rw [← hdst_mc_iff]; exact hmd)⟩⟩
-      · have hmd_f : multicast6 (natBytes 16 h.destination.val) = false := Bool.eq_false_iff.mpr hmd
-        obtain ⟨h', hecho⟩ :=
-          v6_echo_taking s q now router hinv aged h at_ req d h40 h40_at hle hend_le hend32
-            hlim hsrc hdst haddr hmd_f hno_err hmean true
-        have hew_ok : v6.echo_whole mem s.host h at_ d = ok h' := by
-          rw [hdisp]; exact v6_step_bind hmc_ok (by rw [hmc_v, v6_if_f hmd]; exact hecho.echo_ok)
-        rcases hecho.outcome with ⟨act, owe, sg6, hans⟩ | ⟨hinv', hfull⟩
-        · rcases hans.owe_shape with ⟨_, hnu⟩ | ⟨_, _, rfl⟩
-          · refine ⟨h', q.paths,
-              { echo_whole_ok := hew_ok, core := hostSameCore_pmtu hecho.core
-                routes4 := hecho.routes4, routes6 := hecho.routes6, last6_until := hecho.last6_until
-                limit := hecho.limit
-                outcome := Or.inl ⟨act, owe, sg6,
-                  { route_ok := hans.route_ok, answer := hans.answer, upward := ?_, inv := hans.inv }⟩ }⟩
-            cases act with
-            | toUpperLayer pr0 x0 => exact absurd rfl (hnu pr0 x0)
-            | _ => trivial
-          · exact ⟨h', q.paths,
-              { echo_whole_ok := hew_ok, core := hostSameCore_pmtu hecho.core
-                routes4 := hecho.routes4, routes6 := hecho.routes6, last6_until := hecho.last6_until
-                limit := hecho.limit
-                outcome := Or.inl ⟨_, owe, sg6,
-                  { route_ok := hans.route_ok, answer := hans.answer, upward := trivial, inv := hans.inv }⟩ }⟩
-        · exact ⟨h', q.paths,
-            { echo_whole_ok := hew_ok, core := hostSameCore_pmtu hecho.core
+      obtain ⟨h', hecho⟩ :=
+        v6_echo_taking { s with host := { s.host with icmp := ring } } { q with owed := rest } now room.kept aged h at_ req d h40 h40_at hle hend_le hend32
+          hlim hsrc hdst haddr hno_err hmean true
+      have hew_ok : v6.echo_whole mem s.host now h at_ d = ok h' := by
+        rw [hdisp]; exact hecho.echo_ok
+      have ring_count : ring.count = s.host.icmp.count :=
+        UScalar.eq_of_val_eq (room.kept.ringFrozen.symm.trans hinv.ringFrozen)
+      have core : HostSameCore s.host h' := { hecho.core with icmp_count := hecho.core.icmp_count.trans ring_count }
+      rcases hecho.outcome with ⟨act, owe, sg6, hans⟩ | ⟨hinv', hfull⟩
+      · rcases hans.owe_shape with ⟨_, hnu⟩ | ⟨_, _, rfl⟩
+        · refine ⟨h', q.paths, drops, rest,
+            { echo_whole_ok := hew_ok, core := hostSameCore_pmtu core
               routes4 := hecho.routes4, routes6 := hecho.routes6, last6_until := hecho.last6_until
-              limit := hecho.limit, outcome := Or.inr ⟨hfull, rfl, hinv'⟩ }⟩
+              limit := hecho.limit, stale := room.room.frame False.elim
+              outcome := Or.inl ⟨act, owe, sg6,
+                { route_ok := hans.route_ok, answer := hans.answer, upward := ?_, inv := hans.inv }⟩ }⟩
+          cases act with
+          | toUpperLayer pr0 x0 => exact absurd rfl (hnu pr0 x0)
+          | _ => trivial
+        · exact ⟨h', q.paths, drops, rest,
+            { echo_whole_ok := hew_ok, core := hostSameCore_pmtu core
+              routes4 := hecho.routes4, routes6 := hecho.routes6, last6_until := hecho.last6_until
+              limit := hecho.limit, stale := room.room.frame False.elim
+              outcome := Or.inl ⟨_, owe, sg6,
+                { route_ok := hans.route_ok, answer := hans.answer, upward := trivial, inv := hans.inv }⟩ }⟩
+      · have still : q.ring ≤ rest.length := by
+          have h1 := room.kept.ringFrozen; have h2 := room.kept.owed.frames_len
+          dsimp only at h1 h2 hfull; omega
+        exact ⟨h', q.paths, drops, rest,
+          { echo_whole_ok := hew_ok, core := hostSameCore_pmtu core
+            routes4 := hecho.routes4, routes6 := hecho.routes6, last6_until := hecho.last6_until
+            limit := hecho.limit, stale := room.room.frame False.elim
+            outcome := Or.inr ⟨still, rfl, room.room.frame fun _ => still, hinv'⟩ }⟩
     | V6DestinationUnreachable _ | V6TimeExceeded _ | V6ParameterProblem _ _ =>
       dsimp only at hmean hdisp
       exact herr_close _ hmean (fun _ _ hc => by cases hc)
@@ -307,30 +282,8 @@ theorem v6_echo_whole_taking
       dsimp only at hmean
       exact absurd hmean (icmp6Meaning_ne_none_of_no_error _ _ m hno_err)
 
-/-- The same with nothing taken in. -/
-theorem v6_echo_whole_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (aged : q.aged = s.host.now.val)
-    (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
-    (h40 : 40 ≤ d.length) (h40_at : 40 ≤ at_.val)
-    (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ d.length) (hend32 : h.end.val ≤ U32.max)
-    (hlim : h.end.val = limit6 (wire d.val))
-    (hsrc : h.source.val = v6Src (wire d.val)) (hdst : h.destination.val = v6Dst (wire d.val))
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire d.val))
-    (hrec_or_ptb : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true ∨
-      ∃ mtu q0, icmp6Meaning (slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)) =
-        some (.packetTooBig mtu q0) ∧ mtu.toNat < ipv6MinMtu) :
-    ∃ h' paths', V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths' := by
-  have law := @v6_echo_whole_taking R MB c e4 e6 r4 r6 g4 g6 s q now {} (fun none => by cases none)
-  simp only [hostConfigTaking_none] at law
-  exact law hinv aged h at_ d h40 h40_at hle hend_le hend32 hlim hsrc hdst haddr hrec_or_ptb
-
 end V6EchoWholeEvolved
 
 #print axioms v6_echo_whole_taking
-#print axioms v6_echo_whole_evolved
 
 end StackGlue.Poll

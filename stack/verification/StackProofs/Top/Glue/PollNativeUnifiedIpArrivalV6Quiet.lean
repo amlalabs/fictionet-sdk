@@ -28,7 +28,6 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
     (step : Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
       (.recv6 (wire p.val) mc .none) q1) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
-  let stSh : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := callTime now
   let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
@@ -56,7 +55,7 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
   have evUp : ipNativeRoutedUp c₀ ev = _ := arrivalEv6_up _ _ _ _
   have evDown : ipNativeRoutedDown c₀ ev = _ := arrivalEv6_down _ _ _ _
   have evTime : ipNativeRoutedTime c₀ ev = none := arrivalEv6_time _ _ _ _
-  have runs : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) (pre ++ [ev]) st1 := by
+  have runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (pre ++ [ev]) st1 := by
     exact prelude.run.snoc (arrivalEv6_step (configAt prelude.inv) (by simp [Whole.Ev.Reconfig])
       (.inl prelude.aged.symm) (fun no => absurd rfl no) takenHere.takes (fun _ none => by cases none) step)
   have preserves : ∀ e ∈ pre ++ [ev], e.PreservesSix := by
@@ -77,9 +76,9 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
       subst event
       rw [show r.time ev = none from evTime] at ht
       cases ht
-  obtain ⟨so, actual, related, atTime, onTime⟩ :=
-    atSt.arrive_routed_shadow_onTime (xs := [.below b]) now packet (prelude.arrive p mc quiet)
-      runs preserves prelude.inv prelude.redirect prelude.routes
+  obtain ⟨related, atTime, onTime⟩ :=
+    atSt.arrive_routed_onTime (xs := [.below b]) now packet (prelude.arrive p mc quiet)
+      runs prelude.inv prelude.redirect prelude.routes
       prelude.reasm
       (by rw [List.flatMap_append, List.flatMap_singleton, evBelow]
           rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
@@ -92,7 +91,7 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
       (by rw [List.flatMap_append, List.flatMap_singleton, evDown]
           rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
       nowEq prelude.aged (by rw [clock]; exact timed)
-  exact ⟨.Done, so, actual, trivial, Or.inl ⟨pre ++ [ev],
+  exact ⟨.Done, _, prelude.arrive p mc quiet, trivial, Or.inl ⟨pre ++ [ev],
     fun _ => ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩,
     atTime, onTime, (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
 

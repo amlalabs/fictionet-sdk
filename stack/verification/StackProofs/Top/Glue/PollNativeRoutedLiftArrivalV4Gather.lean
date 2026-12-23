@@ -5,12 +5,14 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
 import IpLayer.Lemmas.V4.SlotFor4
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
+import StackProofs.Top.Glue.PollReassemblyDrop
 
 /-! The native IPv4 fragment call on the routed native IP invariant, with
 arbitrary static routes, default router, broadcast ties and Redirect state. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
+open IpLayerFrontFitting
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -290,13 +292,13 @@ theorem v4_fragment_routed
             rw [heff_val] at hfr; exact hfr)
       have hstep1_drop : ¬ g.PartialOverlap q_base.fragments → ∃ q1x,
           Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
-          q1x.sent4 = q.sent4 ∧ q1x.errors6 = q.errors6 ∧ q1x.paths = q.paths ∧
+          q1x.sent4 = q.sent4 ∧ q1x.errors6 = q.errors6 ∧ q1x.paths = q.paths ∧ q1x.reasm = q1.reasm ∧
           ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
             Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q' := fun hdisj => by
         by_cases hfin : ∃ n z', Finished r_new n z'
-        · exact ⟨{ q1 with held := some k }, hstep1_fin hdisj hfin, rfl, rfl, rfl,
+        · exact ⟨{ q1 with held := some k }, hstep1_fin hdisj hfin, rfl, rfl, rfl, rfl,
             fun q' hs => IpLayerRuns.step_dropReasm4_held hinv.heldNone hs⟩
-        · exact ⟨q1, hstep1_un hdisj hfin, rfl, rfl, rfl, fun _ hs => hs⟩
+        · exact ⟨q1, hstep1_un hdisj hfin, rfl, rfl, rfl, rfl, fun _ hs => hs⟩
       have hpw_rest : qrRest.Pairwise (fun a b => a.1 ≠ b.1) := pairwise_filter hrinv0.pairwise k
       have hnot_in_rest : ∀ qx, (k, qx) ∉ qrRest := fun qx hm => hrest_ne (k, qx) hm rfl
       have hqr1_pw : (qrRest ++ [(k, r_new)]).Pairwise (fun a b => a.1 ≠ b.1) := pairwise_append_fresh hpw_rest k r_new hnot_in_rest
@@ -443,18 +445,20 @@ theorem v4_fragment_routed
               by_contra hnot; exact (mark_ecn_bit_iff ecn'.val).mpr hnot h9
             rw [hecn'_fold, testBit_fold] at hb0 hb3
             simp only [Nat.zero_testBit, Bool.false_or, decide_eq_true_eq] at hb0 hb3; exact ⟨hb0, hb3⟩
+          have droppable : Droppable4 k r_new := fun _ _ _ held left =>
+            StepDropReasm4Facts.step_of held ⟨_, _, _, _, rfl⟩ ⟨.conflictingEcn (fun ⟨_, _, hce, _⟩ => (hce hmix.2).1 hmix.1)⟩ left
           have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) { q with reasm := qrRest } :=
-            StepDropReasm4Facts.step_of (r := r_new) (mem := List.mem_append_right _ List.mem_cons_self)
-              (key_v4 := ⟨_, _, _, _, rfl⟩) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp)
-              ⟨.conflictingEcn (fun ⟨_, _, hce, _⟩ => (hce hmix.2).1 hmix.1)⟩
+            droppable _ _ _ (List.mem_append_right _ List.mem_cons_self) (by simp only [without, q1, hqr1_filter, hinv.heldNone]; simp)
           by_cases overlap : g.PartialOverlap q_base.fragments
           · exact fin .Done { s with host := host_eff, reasm := r3 } hrun3 trivial rfl
               (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, heff_val, { q with reasm := qrRest }, discard_overlap overlap,
                 hinv3, hinv6_rest, rfl, rfl, rfl, rfl⟩))))
-          · obtain ⟨q1x, hstep1x, hs4x, he6x, hpx, hdrop_lift⟩ := hstep1_drop overlap
+          · obtain ⟨q1x, hstep1x, hs4x, he6x, hpx, hreasm, hdrop_lift⟩ := hstep1_drop overlap
+            have hin : (k, r_new) ∈ q1x.reasm := by rw [hreasm]; exact List.mem_append_right _ List.mem_cons_self
             exact fin .Done { s with host := host_eff, reasm := r3 } hrun3 trivial rfl
               (Or.inr (Or.inl ⟨rfl, heff_val, q1x, hstep1x,
-                Or.inr ⟨.evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest }, {
+                Or.inr ⟨[], q1x.owed, .evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest },
+                  .nil (droppable.not_ringRefuses hin), {
                   step := fun st host _ _ _ _ start => by
                     refine ⟨(IpEvolvedStep.normal id _ (by intro hr; cases hr) ?_), IpEvolvedEv.noEnd4 rfl⟩
                     change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _

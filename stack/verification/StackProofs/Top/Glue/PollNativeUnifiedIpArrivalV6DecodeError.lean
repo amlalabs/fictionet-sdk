@@ -33,8 +33,6 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Err refusal)) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
-  let sSh := withShadowSix s e6
-  let stSh : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := callTime now
   let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
@@ -73,7 +71,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
     let ev := arrivalEv6 receive s1.host.now named none
     have reads := arrivalEv6_reads (c₀ := c₀) receive s1.host.now named none
     have readTime : r.time ev = none := reads.2.2.2.2
-    have runs : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) (pre ++ [ev]) st1 := by
+    have runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (pre ++ [ev]) st1 := by
       exact prelude.run.snoc (arrivalEv6_step (configAt prelude.inv) (by simp [receive, Whole.Ev.Reconfig])
         (.inl prelude.aged.symm) (fun no => absurd rfl no) taking (fun _ no => by cases no) step)
     have preserves : ∀ e ∈ pre ++ [ev], e.PreservesSix := by
@@ -94,9 +92,9 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
         subst event
         rw [readTime] at ht
         cases ht
-    obtain ⟨so, actual, related, atTime, onTime⟩ :=
-      atSt.arrive_routed_shadow_onTime (xs := [.below b]) now packet actual
-        runs preserves prelude.inv prelude.redirect prelude.routes
+    obtain ⟨related, atTime, onTime⟩ :=
+      atSt.arrive_routed_onTime (xs := [.below b]) now packet actual
+        runs prelude.inv prelude.redirect prelude.routes
         prelude.reasm
         (by rw [List.flatMap_append, List.flatMap_singleton, reads.1]
             rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
@@ -109,13 +107,13 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
         (by rw [List.flatMap_append, List.flatMap_singleton, reads.2.2.2.1]
             rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
         nowEq prelude.aged (by rw [clock]; exact timed)
-    exact ⟨.Done, so, actual, trivial, Or.inl ⟨pre ++ [ev],
+    exact ⟨.Done, _, actual, trivial, Or.inl ⟨pre ++ [ev],
       fun _ => ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩,
       atTime, onTime, (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
   · rw [same] at actual
     have leftOriginal := prelude.leftOwed left
-    obtain ⟨so, actual, related, atTime, onTime⟩ :=
-      atSt.arrive_routed_shadow_onTime (xs := [.offered b]) now packet actual prelude.run preSix
+    obtain ⟨related, atTime, onTime⟩ :=
+      atSt.arrive_routed_onTime (xs := [.offered b]) now packet actual prelude.run
         prelude.inv prelude.redirect prelude.routes prelude.reasm
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl)
@@ -130,7 +128,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
         (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨
             (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 st.groups4 st.groups6)) (wire p.val) e) from
           Or.inr ⟨err, decoded⟩)
-    exact ⟨.Done, so, actual, trivial, Or.inr ⟨rfl, atSt.waiting_of_leftOwed now admitted leftOriginal,
+    exact ⟨.Done, _, actual, trivial, Or.inr ⟨rfl, atSt.waiting_of_leftOwed now admitted leftOriginal,
       pre, control,
       ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩,
       atTime, onTime⟩⟩
@@ -179,7 +177,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
         simpa only [t, callNow_val, callTime] using selected gw selection
       · rw [show (castOf (if mc then .Multicast else .Unicast) != .unicast) = mc from castRead] at reject
         exact reject
-    have runs : Machines.Rfc.Runs (· = stSh)
+    have runs : Machines.Rfc.Runs (· = st)
         (IpNativeRoutedStep c₀) es { st with q := qa } := by
       rw [show es = ((pre ++ dropEvents) ++ [ev]) ++ [age] by simp [es, List.append_assoc]]
       refine .snoc (.snoc appendDrops rejected) ⟨(IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
@@ -263,12 +261,12 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
           rcases last with rfl | rfl
           · exact arrivalEv6_preservesSix (by simp [rejectEvent, Whole.Ev.Reconfig]) _ _ _
           · simp [age, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
-    obtain ⟨so, actual, related, atTime, onTime⟩ :=
-      atSt.arrive_routed_shadow_onTime (xs := [.below b]) now packet actual runs preserves agedInv
+    obtain ⟨related, atTime, onTime⟩ :=
+      atSt.arrive_routed_onTime (xs := [.below b]) now packet actual runs agedInv
         (redirect.trans prelude.redirect) pathEq reasmEq
         observations.1 observations.2.1 observations.2.2.1 observations.2.2.2 nowEq
         (by rw [agedEq, ended]) (by rw [clock]; exact timed)
-    exact ⟨.Done, so, actual, trivial, Or.inl ⟨es,
+    exact ⟨.Done, _, actual, trivial, Or.inl ⟨es,
       fun _ => ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩,
       atTime, onTime, (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
 

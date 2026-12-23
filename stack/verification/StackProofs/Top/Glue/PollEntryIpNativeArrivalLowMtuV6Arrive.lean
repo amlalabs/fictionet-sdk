@@ -61,7 +61,7 @@ def ArriveBody6Native
          ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
         ((a = .Done ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
             ((IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm) ∨
-             (∃ ag qa ev2 q2, s'.host.now.val = t ∧ AgedRun6 c e4 e6 g4 g6 t q' ag qa ∧
+             (∃ ag qa ev2 q2, s'.host.now.val = t ∧ AgedRun6 c e4 e6 g4 g6 t q' ag qa ev2 ∧
                SilentStep6Native c e4 e6 r4 r6 g4 g6 t s' qa ev2 q2))) ∨
          (∃ u u', a = .Up u ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
             ReadUp6 u u' ∧

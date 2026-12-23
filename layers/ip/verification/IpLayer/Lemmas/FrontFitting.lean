@@ -2,6 +2,8 @@ import IpLayer.Lemmas.PmtuReads
 import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Lemmas.Host.IsDirect4Loop
 
 /-! # Settling the owed ICMP messages against their paths (`Host.settle_owed`)
 
@@ -681,3 +683,21 @@ theorem settled_append_ne_nil {α : Type} (p : α → Bool) (l x : List α)
     · rw [List.cons_append, List.dropWhile_cons_of_neg ha]; simp
 
 end IpLayerFrontFitting
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem host_settle_owed_moves (ran : Host.settle_owed mem h now = ok h') : HostMoves now h h' := by
+  walk ran h'
+  unfold Host.settle_owed
+  answer_steps
+  all_goals first
+    | exact .same rfl rfl ⟨rfl, rfl⟩
+    | (refine .trans ?_ (host_tick_moves (by assumption)).1; exact .same rfl rfl ⟨rfl, rfl⟩)
+
+end IpLayerMoves

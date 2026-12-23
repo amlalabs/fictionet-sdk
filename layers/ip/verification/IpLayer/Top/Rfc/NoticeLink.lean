@@ -3,6 +3,7 @@ import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Step.DropTo
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Effect.Apply6
+import IpLayer.Effect.Router6
 
 /-! # The link's notices of a failed frame, an unresolved next hop, and its parameters
 
@@ -138,9 +139,8 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   have hq'six : q'.six = q.six := Whole.step_six hstep
   by_cases hsame : host.six.router = p_.router
   · -- The link names the router it named before: `router6` changes nothing.
-    have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok { s with host := host } := by
-      unfold Ip.router6
-      simp [hsame]
+    have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok { s with host := host } :=
+      IpLayerSix.router6_same hsame
     obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
     have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
     have hrouter : (RfcFormIpReading.ipLinkParametersOf p_).router = q.six.router := by
@@ -186,11 +186,8 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       { s with host := { host with six := { host.six with router := p_.router } } } (callNow now)
       hinv1.sixLen ⟨hinv1.sixFit.valid, hinv1.sixFit.limit, hinv1.sixFit.arena, hinv1.sixFit.mtu⟩
       s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed hinv1.icmpCountHalf
-    have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 := by
-      unfold Ip.router6
-      have hb : (host.six.router != p_.router) = true := by simpa using hne
-      simp only [hb, ↓reduceIte]
-      exact post.run
+    have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 :=
+      (IpLayerSix.router6_new hne).trans post.run
     have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by
       rw [hHq.now]; exact hstep.symm
     have hrouter : (RfcFormIpReading.ipLinkParametersOf p_).router ≠ q.six.router := by

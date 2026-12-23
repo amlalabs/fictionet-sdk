@@ -14,9 +14,16 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-def v6.reassembledBound (n count size v r : Nat) : Nat :=
+noncomputable def v6.reassembledBound (n count size len v r : Nat) : Nat :=
   200000 + 5000 * n + 10 * count + 10 * fictionet_proto_ip.Counted.decodeInputBound n +
-    10 * v6.reportBound size v r
+    10 * v6.reportBound size v r +
+    len * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
+      icmp.Icmp.front.cost + icmp.Icmp.pop.cost)
+
+theorem v6.reassembledBound_len_mono {n c size l l' v r : Nat} (h : l ≤ l') :
+    v6.reassembledBound n c size l v r ≤ v6.reassembledBound n c size l' v r := by
+  unfold v6.reassembledBound
+  exact Nat.add_le_add_left (Nat.mul_le_mul_right _ h) _
 
 theorem v6.reassembled_capacity_work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -35,7 +42,8 @@ theorem v6.reassembled_capacity_work
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
       ok (bytes, back) → bytes.length ≤ N) :
     Bounded (v6.reassembled memoryMemoryInst ip now «at»)
-      (v6.reassembledBound N ip.reasm.count.val ip.host.icmp.size.val ip.host.v6_len.val ip.host.routes6_len.val) := by
+      (v6.reassembledBound N ip.reasm.count.val ip.host.icmp.size.val ip.host.icmp.len.val
+        ip.host.v6_len.val ip.host.routes6_len.val) := by
   have hMutView := reasm.Reassembly.unit_mut_capacity memoryMemoryInst ip.reasm «at» N
     (hMut ip.reasm.memory)
   have hReadView := fun r j => reasm.Reassembly.unit_capacity memoryMemoryInst r j N
@@ -55,6 +63,7 @@ theorem v6.reassembled_capacity_work
       have hf := reasm.Reassembly.unit_mut_back_count memoryMemoryInst ip.reasm «at» _ _ _ (by assumption)
       simp only [hf]
     simp only [v6.reassembledBound, v6.reportBound, Nat.mul_add]
+    try cost_norm
     try simp only [Nat.max_zero] at *
     scalar_tac
 

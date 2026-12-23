@@ -1,0 +1,110 @@
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Lemmas.Arrive.SlotsMove
+
+/-! # What a call may do to IP: `IpMoves` -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_ip IpLayerWire
+set_option autoImplicit false
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+/-- What a call at `now` that is no setting and no report of the link may do to IP: `HostMoves`, and every reassembly slot in
+use times what it did or was opened in this call. -/
+structure IpMoves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
+  host : HostMoves now ip.host ip'.host
+  slots : SlotsMove mem ip.host.config.reassembly_timeout_ms ip.host.now ip'.host.now
+    ip.reasm.slots ip'.reasm.slots
+
+namespace IpMoves
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+  {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+theorem of_host (host : HostMoves now a.host b.host) (slots : b.reasm.slots = a.reasm.slots) :
+    IpMoves mem now a b := ⟨host, slots ▸ (SlotsKept.refl _).move _ _ _⟩
+
+theorem of_kept (host : HostMoves now a.host b.host) (slots : SlotsKept mem a.reasm.slots b.reasm.slots) :
+    IpMoves mem now a b := ⟨host, slots.move _ _ _⟩
+
+theorem refl (a : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : IpMoves mem now a a := of_host (.refl _) rfl
+
+theorem trans (first : IpMoves mem now a b) (next : IpMoves mem now b c) : IpMoves mem now a c := by
+  refine ⟨first.host.trans next.host, ?_⟩
+  have same : b.host.config.reassembly_timeout_ms = a.host.config.reassembly_timeout_ms :=
+    congrArg (·.1.reassembly_timeout_ms) first.host.settings
+  exact first.slots.trans (same ▸ next.slots) first.host.clock next.host.clock
+
+theorem at_time {t : U64} (moves : IpMoves mem t a b) (le : t.val ≤ max a.host.now.val now.val) :
+    IpMoves mem now a b := ⟨moves.host.at_time le, moves.slots⟩
+
+end IpMoves
+
+/-- A fragment's step after the slot is found: the clock moved to `at_` and the table edited. -/
+theorem IpMoves.of_found {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {at_ : U64}
+    (first : IpMoves mem at_ a b) (le : at_.val ≤ max a.host.now.val now.val)
+    (host : c.host = { b.host with now := at_ }) (clock : b.host.now.val ≤ at_.val)
+    (slots : SlotsMove mem b.host.config.reassembly_timeout_ms at_ at_ b.reasm.slots c.reasm.slots) :
+    IpMoves mem now a c := by
+  refine (first.trans ⟨?_, ?_⟩).at_time le
+  · rw [host]; exact .to_clock clock (by omega)
+  · rw [host]
+    intro i slot read used
+    rcases slots i slot read used with kept | o
+    · exact .inl kept
+    · exact .inr { o with after := clock.trans o.after }
+
+/-- `ip` with the IPv6 table `six` and the IPv6 gateway `gateway6`, which the link reports. -/
+abbrev reported (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (six : Configured6) (gateway6 : U128) :
+    Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
+  { ip with host := { ip.host with six, config := { ip.host.config with gateway6 } } }
+
+theorem IpMoves.reported (moves : IpMoves mem now ip ip') (six : Configured6) (gateway6 : U128) :
+    IpMoves mem now (reported ip six gateway6) (reported ip' six gateway6) := by
+  refine ⟨{ moves.host with settings := ?_ }, moves.slots⟩
+  have same := moves.host.settings
+  simp only [hostSettings, Prod.mk.injEq] at same ⊢
+  exact ⟨by rw [same.1], same.2.1, same.2.2.1, same.2.2.2.1, same.2.2.2.2.1, same.2.2.2.2.2.1,
+    same.2.2.2.2.2.2.1, trivial, same.2.2.2.2.2.2.2.2⟩
+
+/-- What a report of the link at `now` may do to IP: it sets the marks of the IPv6 table, the router
+and the gateway, not the addresses configured, and the rest is as in `IpMoves`. -/
+structure LinkMoves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
+  moves : IpMoves mem now (reported ip ip'.host.six ip'.host.config.gateway6) ip'
+  places : ip'.host.six.addresses = ip.host.six.addresses ∧ ip'.host.six.len = ip.host.six.len
+
+theorem IpMoves.kept (moves : IpMoves mem now ip ip') :
+    ip'.host.config = ip.host.config ∧ ip'.host.six = ip.host.six := by
+  have same := moves.host.settings
+  simp only [hostSettings, Prod.mk.injEq] at same
+  exact ⟨same.1, same.2.2.2.2.2.2.2.1⟩
+
+theorem IpMoves.link (moves : IpMoves mem now ip ip') : LinkMoves mem now ip ip' := by
+  obtain ⟨config, six⟩ := moves.kept
+  refine ⟨?_, by rw [six]; exact ⟨rfl, rfl⟩⟩
+  rw [config, six]; exact moves
+
+namespace LinkMoves
+variable {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+theorem before (first : IpMoves mem now a b) (next : LinkMoves mem now b c) : LinkMoves mem now a c :=
+  ⟨(first.reported _ _).trans next.moves, by rw [← first.kept.2]; exact next.places⟩
+
+theorem after (first : LinkMoves mem now a b) (next : IpMoves mem now b c) : LinkMoves mem now a c := by
+  obtain ⟨config, six⟩ := next.kept
+  refine ⟨?_, by rw [six]; exact first.places⟩
+  rw [config, six]; exact first.moves.trans next
+
+theorem marked {six : Configured6}
+    (places : six.addresses = a.host.six.addresses ∧ six.len = a.host.six.len)
+    (next : LinkMoves mem now { a with host := { a.host with six } } b) : LinkMoves mem now a b :=
+  ⟨next.moves, next.places.1.trans places.1, next.places.2.trans places.2⟩
+
+end LinkMoves
+
+end IpLayerMoves

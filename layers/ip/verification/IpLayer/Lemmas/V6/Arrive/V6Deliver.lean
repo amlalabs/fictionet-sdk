@@ -2,6 +2,9 @@ import IpLayer.Lemmas.V6.Arrive.V6GatherCarried
 import IpLayer.Lemmas.V6.Icmp.V6Icmp
 import IpLayer.Lemmas.Age
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Lemmas.FrontFitting
+import IpLayer.Lemmas.Host.IsDirect4Loop
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
@@ -450,7 +453,7 @@ abbrev ArriveBody6
        ((IpInv mem c e4 e6 g4 g6 s' q' ∧ tableOk q'.reasm ∧ q'.sent4 = q.sent4) ∨
         (∃ ag qa ev2 q2,
           s'.host.now.val = t ∧
-          AgedRun6 c e4 e6 g4 g6 t q' ag qa ∧
+          AgedRun6 c e4 e6 g4 g6 t q' ag qa ev2 ∧
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa ev2 q2 ∧
           (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = [] ∧
           (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = [] ∧
@@ -458,7 +461,8 @@ abbrev ArriveBody6
           (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev2 = [] ∧
           ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∨
            (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t) ∧
-          IpInv mem c e4 e6 g4 g6 s' q2 ∧ tableOk q2.reasm ∧ q2.sent4 = q.sent4))) ∨
+          IpInv mem c e4 e6 g4 g6 s' q2 ∧ tableOk q2.reasm ∧ q2.sent4 = q.sent4 ∧
+          IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) qa ev2))) ∨
       (∃ u u', a = .Up u ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
         ReadUp6 u u' ∧
         (∀ pr d, u = .Upward (.Transport pr d) →
@@ -470,3 +474,25 @@ abbrev ArriveBody6
         heldOk s' q' ∧ q'.sent4 = q.sent4))))
 
 end IpLayerV6
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v6_deliver_moves {hd : fictionet_proto_ip.ipv6.Packet}
+    {link : fictionet_interface_packets.LinkCast} {fragments : Bool} {d : Slice U8} {out}
+    (ran : v6.deliver mem h now hd link fragments d = ok out) : HostMoves now h out.2 := by
+  walk ran out
+  unfold v6.deliver
+  answer_steps
+  all_goals first
+    | (moves_back [(host_tick_moves (by assumption)).1, host_settle_owed_moves (by assumption)]; done)
+    | (intro _ ran
+       refine .trans ?_ (v6_icmp_moves ran)
+       moves_back [(host_tick_moves (by assumption)).1, host_settle_owed_moves (by assumption)])
+
+end IpLayerMoves

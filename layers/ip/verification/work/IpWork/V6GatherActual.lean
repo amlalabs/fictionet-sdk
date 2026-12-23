@@ -18,10 +18,10 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-noncomputable def v6.gatherBound (n bytes count size v4 r4 g4 v6 r6 : Nat) : Nat :=
+noncomputable def v6.gatherBound (n bytes count size len v4 r4 g4 v6 r6 : Nat) : Nat :=
   200000 + 5000 * (n + bytes) + 100 * count +
   expiryBound n count size v4 r4 g4 v6 r6 +
-  fictionet_layer_ip.Counted.v6.reassembledBound n count size v6 r6
+  fictionet_layer_ip.Counted.v6.reassembledBound n count size (len + (count + 1)) v6 r6
 
 theorem v6.gather_capacity_work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -42,7 +42,7 @@ theorem v6.gather_capacity_work
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
       ok (bytes, back) → bytes.length ≤ N) :
     Bounded (v6.gather memoryMemoryInst ip now cast p h at_f)
-      (v6.gatherBound N p.length ip.reasm.count.val ip.host.icmp.size.val ip.host.v4_len.val
+      (v6.gatherBound N p.length ip.reasm.count.val ip.host.icmp.size.val ip.host.icmp.len.val ip.host.v4_len.val
         ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val) := by
   have hComplete := fun r j => reasm.Reassembly.complete.work memoryMemoryInst r j N hRead
   have hKeep := fun r j headers => reasm.Reassembly.keep_headers.work memoryMemoryInst r j headers N hMut
@@ -90,6 +90,8 @@ theorem v6.gather_capacity_work
                   · intro ip1 c hKey
                     have hk := Ip.expire_key_capacity_sizes memoryMemoryInst ip _ eff hKey
                     rcases hk with ⟨hc, hs, hl, hv4, hr4, hg4, hv6, hr6, hg6⟩
+                    have hRoom := v6.reassembledBound_len_mono (n := N) (c := ip.reasm.count.val)
+                      (size := ip.host.icmp.size.val) (v := ip.host.v6_len.val) (r := ip.host.routes6_len.val) hl
                     apply Bounded.bind_sub (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _)
                     · intro slot cSlot hSlot
                       have hSlotCount := v4.slot_for_count memoryMemoryInst ip1.reasm _ _ _ slot cSlot hSlot

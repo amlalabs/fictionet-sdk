@@ -251,3 +251,24 @@ theorem expire_key_spec
         omega
 
 end IpLayerExpire
+
+/-! ### What these calls may do to IP -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem ip_expire_key_moves (laws : MemLaws mem) {key : reasm.Key}
+    (ran : Ip.expire_key mem ip key now = ok ip') : IpMoves mem now ip ip' := by
+  unfold Ip.expire_key at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  · exact ip_expire_moves laws ran
+  · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    split at ran
+    · exact ip_end_slot_moves laws ran
+    · cases Library.ok_inj ran; exact .refl _
+
+end IpLayerMoves

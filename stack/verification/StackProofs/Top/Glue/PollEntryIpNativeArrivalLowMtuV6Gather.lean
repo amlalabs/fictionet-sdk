@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6GatherMarked
 import IpLayer.Top.Fragment.FullTable
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollNativeReasmReordered
+import StackProofs.Top.Glue.PollReassemblyDrop
 
 /-! Low-MTU (`68..575`) native IPv6 fragment gathering (`v6.gather`) directly
 on `IpNativeEvolvedInv`, combining `v6_expire_key_native_of_lt_1280`,
@@ -231,12 +232,12 @@ theorem v6_gather_native_of_lt_576
       have hinv6_rest : ReasmV6Inv (hostOf c e4 e6 g4 g6) qrRest :=
         fun k0 r0' hm0 hk0 => hinv6 k0 r0' (List.mem_filter.mp hm0).1 hk0
       have hstep1_drop : ∃ q1x,
-          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val h.field.val) q1x ∧
+          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val h.field.val) q1x ∧ q1x.reasm = q1.reasm ∧
           ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) q' →
             Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm6 k) q' := by
         by_cases hfin : ∃ n z', Finished r_next n z'
-        · exact ⟨{ q1 with held := some k }, hstep1_held hfin, fun _ hs => IpLayerRuns.step_dropReasm6_held hinv.heldNone hs⟩
-        · exact ⟨q1, hstep1 hfin, fun _ hs => hs⟩
+        · exact ⟨{ q1 with held := some k }, hstep1_held hfin, rfl, fun _ hs => IpLayerRuns.step_dropReasm6_held hinv.heldNone hs⟩
+        · exact ⟨q1, hstep1 hfin, rfl, fun _ hs => hs⟩
       have hqr1_pw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1) := pairwise_append_fresh hpw_rest k r_next hnot_in_rest
       have hqr1_filter : q1.reasm.filter (fun e => decide (e.1 ≠ k)) = qrRest := by
         simp only [q1, List.filter_append, List.filter_cons, List.filter_nil, ne_eq, not_true_eq_false, decide_false,
@@ -285,12 +286,16 @@ theorem v6_gather_native_of_lt_576
       have hdrop_fin : ∀ (r_d : IpReasmLowV6 R MB)
           (hinv_d : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_d } { q with reasm := qrRest })
           (hrun_d : v6.gather mem s_o now cast p h at_f = ok (.Done, { s with host := host_eff, reasm := r_d }))
-          (hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest }),
-          ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := fun r_d hinv_d hrun_d hdrop_ev => by
-        obtain ⟨q1x, hstep1x, hlift⟩ := hstep1_drop
+          (droppable : Droppable6 k r_next),
+          ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := fun r_d hinv_d hrun_d droppable => by
+        obtain ⟨q1x, hstep1x, hreasm, hlift⟩ := hstep1_drop
+        have hin : (k, r_next) ∈ q1x.reasm := by rw [hreasm]; exact List.mem_append_right _ List.mem_cons_self
+        have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } :=
+          droppable _ _ _ (List.mem_append_right _ List.mem_cons_self) (by simp only [without, q1, hqr1_filter, hinv.heldNone]; simp)
         exact fin ⟨.Done, { s with host := host_eff, reasm := r_d }, hrun_d,
           Or.inr (Or.inr (Or.inl ⟨rfl, rfl, heff_val, q1x, hstep1x,
-            Or.inr ⟨[], _, .dropReasm6 k, { q with reasm := qrRest }, AgedRun6.nil,
+            Or.inr ⟨[], _, .dropReasm6 k, { q with reasm := qrRest },
+              AgedRun6.nil (droppable.not_ringRefuses hin),
               { not_reconfig := (by intro hr; cases hr)
                 step := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl
                 time := Or.inl rfl, inv := hinv_d, table := hinv6_rest }⟩⟩))⟩
@@ -387,9 +392,8 @@ theorem v6_gather_native_of_lt_576
               exact ⟨hss2_len.trans hss1l, fun i hi hne => by simp only [hv, hss1_set, List.getElem_set_ne (Ne.symm hne)]⟩
             obtain ⟨r3, hfree3, hinv3⟩ := hinv_free_drop r2 (hwf2.toExc _) (hcnt2.trans hcnt1) (hdm2.trans hdm1)
               (hhold2.trans hhold1) (fun bsx hbsx => hbsrel1 bsx (by rw [hmem2] at hbsx; exact hbsx)) hss2_eq_all
-            have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
-              refine StepDropReasm6Facts.step_of (r := r_next) (mem := List.mem_append_right _ List.mem_cons_self)
-                (key_v6 := hk_v6) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
+            have droppable : Droppable6 k r_next := by
+              refine fun _ _ _ held left => StepDropReasm6Facts.step_of held hk_v6 ?_ left
               rw [hrnext_eq]
               cases hm : f.more with
               | true =>
@@ -421,7 +425,7 @@ theorem v6_gather_native_of_lt_576
               rw [hgather_prefix]; refine v6_low_bind hplace ?_; rw [hpl]
               refine v6_low_bind rfl ?_; simp only [Bool.false_eq_true, ↓reduceIte]
               refine v6_low_bind hends ?_; change (if false = true then _ else _) = _
-              simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hfree3 rfl) hdrop_ev
+              simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hfree3 rfl) droppable
           | true =>
             have hss2_val_set : ∃ newTot : Usize,
                 ss2.val = ss0.val.set atIdx.val { ss0.val[atIdx.val]'hvl0 with reach := newReach, total := newTot } ∧
@@ -473,9 +477,8 @@ theorem v6_gather_native_of_lt_576
               obtain ⟨r4', hfree4, hinv4⟩ := hinv_free_drop r3 (hwf3.toExc _)
                 (hcnt3.trans (hcnt2.trans hcnt1)) (hdm3.trans (hdm2.trans hdm1)) (hhold3.trans (hhold2.trans hhold1))
                 (fun bsx hbsx => hbsrel1 bsx (by rw [hmem3, hmem2] at hbsx; exact hbsx)) hss3_eq_all
-              have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
-                refine StepDropReasm6Facts.step_of (r := r_next) (mem := List.mem_append_right _ List.mem_cons_self)
-                  (key_v6 := hk_v6) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
+              have droppable : Droppable6 k r_next := by
+                refine fun _ _ _ held left => StepDropReasm6Facts.step_of held hk_v6 ?_ left
                 rw [hrnext_eq]
                 have hmix : 0 ∈ r_new.fragments.map Fragment.ecn ∧ 3 ∈ r_new.fragments.map Fragment.ecn := by
                   have h9 : ecn'.val &&& 9 = 9 := by by_contra hne; exact absurd (hb2_iff.mpr hne) (by decide)
@@ -490,7 +493,7 @@ theorem v6_gather_native_of_lt_576
                 refine v6_low_bind hends ?_; change (if true = true then _ else _) = _
                 simp only [↓reduceIte]; refine v6_low_bind hecn_op (v6_low_bind hmark ?_)
                 change (if false = true then _ else _) = _; simp only [Bool.false_eq_true, ↓reduceIte]
-                exact v6_low_bind hfree4 rfl) hdrop_ev
+                exact v6_low_bind hfree4 rfl) droppable
             | true =>
               exact v6_gather_marked_native s_o q_o now t cast p h at_f i1 f
                 h40_atf hatf_128 hi1_val hatf8_le hend_le hlim_eq hfld_pos hv6 haddr hf_next hf_more hzero_props
@@ -535,9 +538,8 @@ theorem v6_gather_native_of_lt_576
           obtain ⟨r3, hfree3, hinv3⟩ := hinv_free_drop r2 hends_post.wf (hends_post.count_eq.trans hcnt1)
             (hends_post.data_max_eq.trans hdm1) (hends_post.holding_eq.trans hhold1)
             (fun bsx hbsx => hbsrel1 bsx (by rw [hends_post.memory_eq] at hbsx; exact hbsx)) hss2_eq_all
-          have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
-            refine StepDropReasm6Facts.step_of (r := r_next) (mem := List.mem_append_right _ List.mem_cons_self)
-              (key_v6 := hk_v6) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
+          have droppable : Droppable6 k r_next := by
+            refine fun _ _ _ held left => StepDropReasm6Facts.step_of held hk_v6 ?_ left
             rw [hrnext_eq]
             have hlast_eq : q_base.last = some (ss0.val[atIdx.val]'hvl0).total.val := by
               rcases hG0.total_last with ⟨hu, _⟩ | ⟨_, hl⟩; exact absurd hu htot_ne; exact hl
@@ -549,7 +551,7 @@ theorem v6_gather_native_of_lt_576
             rw [hgather_prefix]; refine v6_low_bind hplace ?_; rw [hpl]
             refine v6_low_bind rfl ?_; simp only [Bool.false_eq_true, ↓reduceIte]
             refine v6_low_bind hends_post.ok_eq ?_; change (if false = true then _ else _) = _
-            simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hfree3 rfl) hdrop_ev
+            simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hfree3 rfl) droppable
 
 end NativeArrivalLowMtuV6Gather
 

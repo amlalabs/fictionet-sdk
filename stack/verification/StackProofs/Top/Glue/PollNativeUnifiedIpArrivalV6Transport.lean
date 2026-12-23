@@ -145,8 +145,7 @@ theorem IpNativeUnifiedAt.arrive_v6_transport_quiet
     have datagram := delivery.delivered proto dg actual
     have takenHere (x : Bytes) : TakenAt6 { st with q := q1 } (hostOf c e4 e6 st.groups4 st.groups6) e6
         s1.host.now (takenFor6 s1.host x).v6 :=
-      (takenAt6_packet (st := { st with q := q1 }) reached.inv.shadowRouted (by rw [atSt.cfgBase])
-        atSt.routes6Eq x).of_same rfl rfl reached.shadow_held.symm
+      takenAt6_packet (st := { st with q := q1 }) reached.inv.toRoutedInv (by rw [atSt.cfgBase]) atSt.routes6Eq x
     obtain ⟨s', es', actual, _, _, related, timed, onTime⟩ :=
       IpNativeUnifiedAt.refused_v6_datagram_quiet now dg which why reached htail'
         (takenHere (wire p.val)) (fun some_ => (moved (takenFor6_routes some_)).ge)

@@ -278,7 +278,7 @@ theorem v4_fragment_past_last_drops
     let q1 : Whole.State := { q with reasm := qrRest ++ [(k, r_new)] };
     (¬ g.PartialOverlap q_base.fragments → ∃ q1x,
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
-        ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
+        q1x.reasm = q1.reasm ∧ ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q') →
     (g.PartialOverlap q_base.fragments →
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -346,9 +346,7 @@ theorem v4_fragment_past_last_drops
       | false => exact (hm0_iff hm).2.1 rfl
     exact ⟨hss1_len, fun i hi _ => by simp only [hv]⟩
   obtain ⟨r2, hfree2, hinv2⟩ := hinv_free_drop r1 hwf1 hcnt1 hdm1 hhold1 hmem1 hss1_eq_all
-  have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) { q with reasm := qrRest } := by
-    refine StepDropReasm4Facts.step_of (r := r_new) (mem := List.mem_append_right _ List.mem_cons_self)
-      (key_v4 := hk_v4) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
+  have hreason (q : Whole.State) : Nonempty (Reasm4DropReason (hostOf c e4 e6 g4 g6) q r_new) := by
     cases hm : h.more_fragments with
     | true =>
       have hcond := (hm1_iff hm).1
@@ -396,6 +394,9 @@ theorem v4_fragment_past_last_drops
             final := by rw [hg_more]; exact hm
             mem := List.mem_append_left _ hf_mem
             past := by rw [hg_finish, hf_fin]; omega }⟩
+  have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) { q with reasm := qrRest } :=
+    StepDropReasm4Facts.step_of (r := r_new) (mem := List.mem_append_right _ List.mem_cons_self)
+      (key_v4 := hk_v4) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) (reason := hreason _)
   have hrun := discardPastLast r1 r2 hends hfree2
   by_cases overlap : g.PartialOverlap q_base.fragments
   · exact fin ⟨.Done, { s with host := host_eff, reasm := r2 }, {
@@ -403,13 +404,15 @@ theorem v4_fragment_past_last_drops
       limit_last := rfl
       body := Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, heff_val, { q with reasm := qrRest }, {
         step := discard_overlap overlap, inv := hinv2, sent4_eq := rfl, errors6_eq := rfl }⟩))) }⟩
-  · obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop overlap
+  · obtain ⟨q1x, hstep1x, hreasm, hdrop_lift⟩ := hstep1_drop overlap
+    have hin : (k, r_new) ∈ q1x.reasm := by rw [hreasm]; exact List.mem_append_right _ List.mem_cons_self
     exact fin ⟨.Done, { s with host := host_eff, reasm := r2 }, {
       run := hrun
       limit_last := rfl
       body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
         step := hstep1x
-        after := Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest }, {
+        after := Or.inr ⟨[], _, .dropReasm4 k, { q with reasm := qrRest },
+          .nil (IpLayerFrontFitting.not_ringRefuses_drop4 hin hk_v4 hreason), {
           step := hdrop_lift _ hdrop_ev
           below_nil := rfl
           above_nil := rfl

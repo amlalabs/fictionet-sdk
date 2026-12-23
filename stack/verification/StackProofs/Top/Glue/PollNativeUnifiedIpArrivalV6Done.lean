@@ -4,6 +4,9 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
+import StackProofs.Lemmas.Driven.IpMemory
+import IpLayer.Top.Arrive.Packet
+import IpLayer.Top.Arrive.Settings
 
 /-! Exact native IPv6 quiet receipts on the unified routed relation. -/
 
@@ -74,7 +77,7 @@ theorem IpNativeUnifiedAt.arrive_v6_observed_quiet
           (ipNativeRoutedUp c₀ (.evolved (.normal (.recv6 (wire p.val) mc out))))) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
-    ∃ u out s' es q', readback (withShadowSix s' e6).host u out ∧
+    ∃ u out s' es q', readback s'.host u out ∧
       (s'.host.routes6_len ≠ 0#usize → s'.host.now.val = callTime now) ∧
       (ipTakes R MB).arrive s now (.Packet packet) = ok (u.elim .Done .Up, s') ∧
       s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
@@ -84,23 +87,20 @@ theorem IpNativeUnifiedAt.arrive_v6_observed_quiet
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r packet
   let mem := ipMem R MB
-  let s0 := withShadowSix s e6
-  let q0 := withShadowQSix st.q s.host.six e6
-  let st0 : IpEvolvedState := { st with q := q0 }
   obtain ⟨s1, q1, pre, setNow, host, inv, reasm, routes, modelSix, redirect, prelude⟩ :=
-    native_v6_arrival_clock_prelude_routed now atSt.inv.shadowRouted atSt.aged monotone
+    native_v6_arrival_clock_prelude_routed now atSt.inv.toRoutedInv atSt.aged monotone
   let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
   have cast : cast6 mc = ok link := by unfold cast6; dsimp only [link]; cases mc <;> rfl
   obtain ⟨u, out, read, received, step, readUp⟩ := receive inv
   let a : layer.Arrival _ fictionet_interface_packets.Taken := u.elim .Done .Up
   let xs : List IpEv := .below (.Packet packet) :: answer a
-  have packetRun : (ipTakes R MB).arrive s0 now (.Packet packet) = ok (a, s1) := by
+  have packetRun : (ipTakes R MB).arrive s now (.Packet packet) = ok (a, s1) := by
     dsimp only [ipTakes]
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
-    change (do let h0 ← (if s0.host.routes6_len != 0#usize then Host.set_now mem s0.host (callNow now) else ok s0.host)
+    change (do let h0 ← (if s.host.routes6_len != 0#usize then Host.set_now mem s.host (callNow now) else ok s.host)
                let c0 ← cast6 mc
-               v6.arrive mem { s0 with host := h0 } (callNow now) c0 p) = _
+               v6.arrive mem { s with host := h0 } (callNow now) c0 p) = _
     rw [setNow, bind_tc_ok, cast, bind_tc_ok, ← host]
     exact received
   let ev : IpNativeRoutedEv := arrivalEv6 (.recv6 (wire p.val) mc out) s1.host.now
@@ -108,16 +108,16 @@ theorem IpNativeUnifiedAt.arrive_v6_observed_quiet
   obtain ⟨readBelow, readAbove, readUps, readDown, readTime⟩ := arrivalEv6_reads (c₀ := c₀)
     (.recv6 (wire p.val) mc out) s1.host.now (takenFor6 s1.host (wire p.val)).v6 none
   have untimed : ipNativeRoutedTime c₀ ev = none := readTime
-  have config {q : Whole.State} (six : q.six = q0.six) (loopback : q.loopback = q0.loopback)
-      (timeout : q.timeout4 = q0.timeout4) (gateway : q.gateway4 = q0.gateway4) :
+  have config {q : Whole.State} (six : q.six = st.q.six) (loopback : q.loopback = st.q.loopback)
+      (timeout : q.timeout4 = st.q.timeout4) (gateway : q.gateway4 = st.q.gateway4) :
       ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     refine (IpEvolvedState.hostConfig_of_now six loopback timeout gateway).trans ?_
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
+    exact hostsOfConfig_now atSt.cfgBase atSt.inv.toRoutedInv.six (atSt.inv.toRoutedInv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.toRoutedInv.loopback atSt.inv.toRoutedInv.timeout4
   have normal {q q' : Whole.State} {e : Whole.Ev}
-      (six : q.six = q0.six) (loopback : q.loopback = q0.loopback) (timeout : q.timeout4 = q0.timeout4)
-      (gateway : q.gateway4 = q0.gateway4) (ordinary : ¬ e.Reconfig)
+      (six : q.six = st.q.six) (loopback : q.loopback = st.q.loopback) (timeout : q.timeout4 = st.q.timeout4)
+      (gateway : q.gateway4 = st.q.gateway4) (ordinary : ¬ e.Reconfig)
       (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q e q')
       (other : endsReasm4 e = false := by rfl) (quiet : ¬ e.SetsHost := by not_sets_host) :
       IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal e)) { st with q := q' } := by
@@ -129,15 +129,15 @@ theorem IpNativeUnifiedAt.arrive_v6_observed_quiet
     · rw [hq1, hs1]; exact atSt.aged
     · rw [age, clock]
   have recv : IpNativeRoutedStep c₀ { st with q := q1 } ev { st with q := q1 } :=
-    arrivalEv6_step (config modelSix (inv.loopback.trans atSt.inv.shadowRouted.loopback.symm)
-      (inv.timeout4.trans atSt.inv.shadowRouted.timeout4.symm) (inv.gateway4.trans atSt.inv.shadowRouted.gateway4.symm))
+    arrivalEv6_step (config modelSix (inv.loopback.trans atSt.inv.toRoutedInv.loopback.symm)
+      (inv.timeout4.trans atSt.inv.toRoutedInv.timeout4.symm) (inv.gateway4.trans atSt.inv.toRoutedInv.gateway4.symm))
       (by simp [Whole.Ev.Reconfig]) (.inl agedNow.symm)
       (fun no => absurd rfl no)
       (fun _ named => takenFor6_taking inv (by rw [atSt.cfgBase]) atSt.routes6Eq named)
       (fun _ none => by cases none) step
   have keptSix : ev.PreservesSix := arrivalEv6_preservesSix (by simp [Whole.Ev.Reconfig]) _ _ _
   have facts :
-      Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀) (pre ++ [ev]) { st with q := q1 } ∧
+      Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (pre ++ [ev]) { st with q := q1 } ∧
       (∀ e ∈ pre ++ [ev], IpNativeRoutedEv.PreservesSix e) ∧
       r.At (r.clock l now) (pre ++ [ev]) ∧
       s1.host.now.val = r.latest (l ++ (pre ++ [ev])) ∧ q1.aged = s1.host.now.val := by
@@ -155,8 +155,8 @@ theorem IpNativeUnifiedAt.arrive_v6_observed_quiet
         exact atSt.aged
     · let ageEv : IpNativeRoutedEv := .evolved (.normal (.age (callNow now).val k4 k6))
       have ageRun := normal rfl rfl rfl rfl (by simp [Whole.Ev.Reconfig] : ¬ (Whole.Ev.age (callNow now).val k4 k6).Reconfig) ageStep
-      have initial : Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀) [] st0 := .nil rfl
-      have agedRun : Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀) [ageEv] { st with q := q1 } := by
+      have initial : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [] st := .nil rfl
+      have agedRun : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [ageEv] { st with q := q1 } := by
         simpa only [List.nil_append] using initial.snoc ageRun
       refine ⟨.snoc agedRun recv,
         fun e member => by
@@ -206,18 +206,17 @@ theorem IpNativeUnifiedAt.arrive_v6_observed_quiet
     rw [List.flatMap_append, List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from readDown]
     rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;> cases u <;>
       simp [xs, a, answer, ipNativeRoutedDown, ipEvolvedDown, downs, Whole.whole, Machines.Rfc.ofSteps]
-  obtain ⟨s', actual, six, limits, shadow, reached⟩ := atSt.arrive_packet_of_routed_shadow_state now packet packetRun
-    run preserves inv redirect routes (by rw [reasm]; exact atSt.v6_entries) clock aged below above up down
+  have six := (IpLayerTop.arrive_packet StackDriven.ipMem_laws packetRun).2
+  obtain ⟨-, -, -, -, -, -, -, -, limits, -⟩ := IpLayerTop.arrive_settings StackDriven.ipMem_laws packetRun
+  have reached := atSt.of_routed_suffix run inv six limits redirect routes (by rw [reasm]; exact atSt.v6_entries)
+    clock aged below above up down
   have mtu : c.mtu = c₀.mtu := atSt.mtu_eq_base
-  have moved (some_ : s'.host.routes6_len ≠ 0#usize) : s'.host.now.val = callTime now := by
-    change (withShadowSix s' e6).host.routes6_len ≠ 0#usize at some_
-    change (withShadowSix s' e6).host.now.val = callTime now
-    rw [shadow] at some_ ⊢
-    rw [v6_arrival_clock_of_routes atSt.inv.shadowRouted now monotone setNow some_, callNow_val]
+  have moved (some_ : s1.host.routes6_len ≠ 0#usize) : s1.host.now.val = callTime now := by
+    rw [v6_arrival_clock_of_routes atSt.inv.toRoutedInv now monotone setNow some_, callNow_val]
     rfl
-  exact ⟨u, out, s', pre ++ [ev], _, by rw [shadow]; exact read, moved, actual, six, limits, reached,
+  exact ⟨u, out, s1, pre ++ [ev], _, read, moved, packetRun, six, limits, reached,
     fun e he => ipEvQuiet_of_preservesSix (preserves e he), timed,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k re hm _ => atSt.inv.shadowRouted.sound k re hm)
+    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k re hm _ => atSt.inv.toRoutedInv.sound k re hm)
       reached.runsInit inv.heldNone (fun f hf => by rw [← mtu]; exact inv.owedWire f hf) timed⟩
 
 /-- Record an exact receive whose body returns Done or Aeneas Up without
@@ -244,7 +243,7 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
           (ipNativeRoutedUp c₀ (.evolved (.normal (.recv6 (wire p.val) mc out))))) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
-    ∃ u out s' es q', readback (withShadowSix s' e6).host u out ∧
+    ∃ u out s' es q', readback s'.host u out ∧
       (s'.host.routes6_len ≠ 0#usize → s'.host.now.val = callTime now) ∧
       (ipTakes R MB).arrive s now (.Packet packet) = ok (u.elim .Done .Up, s') ∧
       s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧

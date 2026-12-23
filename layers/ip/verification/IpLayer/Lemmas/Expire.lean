@@ -2,6 +2,7 @@ import IpLayer.Lemmas.V4.EndSlot
 import IpLayer.Lemmas.V6.EndSlot
 import IpLayer.Lemmas.SpecFields.ReasmSlots
 import IpLayer.Lemmas.SpecFields.HostStep
+import CoreProofs.Lemmas.Loop.Admissible
 
 /-! # Reassembly expiration (`Ip.expire`) and progress measures
 
@@ -819,3 +820,44 @@ def wantWeight (w : U64) : Nat :=
   if w = 0#u64 then 2 else if w = core.num.U64.MAX then 0 else 1
 
 end IpLayerExpire
+
+/-! ### What these calls may do to IP -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+private theorem ip_expire_loop_moves (laws : MemLaws mem) {i : Usize} {out}
+    (ran : Ip.expire_loop mem ip now i = ok out) :
+    IpMoves mem now ip { ip with host := out.1, reasm := { ip.reasm with slots := out.2.2.1 } } := by
+  revert ip i out ran
+  apply Ip.expire_loop.fixpoint_induct mem now
+    (motive := fun f => ∀ ip i out, f ip i = ok out →
+      IpMoves mem now ip { ip with host := out.1, reasm := { ip.reasm with slots := out.2.2.1 } })
+  · exact Loop.answers_admissible2 _
+  · intro f ih ip i out ran
+    dsimp only at ran
+    split at ran
+    · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨next, ends, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+      have first : IpMoves mem now ip next := by
+        split at ends
+        · exact ip_end_slot_moves laws ends
+        · cases Library.ok_inj ends; exact .refl _
+      have all := first.trans (ih _ _ _ ran)
+      exact ⟨all.host, all.slots⟩
+    · cases Library.ok_inj ran; exact .refl _
+
+theorem ip_expire_moves (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip') : IpMoves mem now ip ip' := by
+  unfold Ip.expire at ran
+  obtain ⟨_, time, ran⟩ := Library.bind_ok_inv ran
+  have le := call_time_le time
+  obtain ⟨_, loop, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  have moves := (ip_expire_loop_moves laws loop).at_time (now := now) (by omega)
+  exact ⟨moves.host, moves.slots⟩
+
+end IpLayerMoves

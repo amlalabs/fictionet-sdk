@@ -3,6 +3,11 @@ import IpLayer.Lemmas.SpecFields.Ipv6Codec
 import IpLayer.Lemmas.V6.ProblemReport
 import IpLayer.Top.Fragment.Refused
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Lemmas.Arrive.IpMoves
+import IpLayer.Lemmas.FrontFitting
+import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Lemmas.V6.Arrive.V6GatherCarried
+import IpLayer.Lemmas.V6.Send.V6Parameter
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
@@ -377,7 +382,7 @@ theorem v6_arrive_carried_spec
             rcases hrest with ⟨hi, hi6, hs4''⟩ | ⟨ag, qa, ev2, q2, hag, hsilent⟩
             · exact Or.inl ⟨hi, hi6, hs4''.trans hs4x⟩
             · exact Or.inr ⟨ag, qa, ev2, q2, hnow', hag, hsilent.step, hsilent.below, hsilent.above, hsilent.up, hsilent.down,
-                hsilent.time, hsilent.inv, hsilent.table, hsilent.sent4_eq.trans hs4x⟩
+                hsilent.time, hsilent.inv, hsilent.table, hsilent.sent4_eq.trans hs4x, hsilent.silent⟩
           · obtain rfl := hheld.held
             have hnow' := hheld.clock
             obtain ⟨q1, hst1, hhd_d, hs4'⟩ := hheld.next
@@ -478,3 +483,29 @@ theorem v6_arrive_optionLimit_done
         exact v6_step_bind hop_ok rfl
 
 end IpLayerV6
+
+/-! ### What these calls may do to IP -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v6_arrive_moves (laws : MemLaws mem) {link : fictionet_interface_packets.LinkCast}
+    {p : Slice U8} {out} (ran : v6.arrive mem ip now link p = ok out) : IpMoves mem now ip out.2 := by
+  walk ran out
+  unfold v6.arrive
+  answer_steps
+  all_goals first
+    | exact .refl _
+    | exact fun _ ran => v6_gather_moves laws ran
+    | (rename_i ran; exact .of_host (v6_deliver_moves ran) rfl)
+    | (rename_i ran _; exact .of_host (host_settle_owed_moves ran) rfl)
+    | (rename_i settled _ _ _ tick _ ran
+       exact .of_host ((host_settle_owed_moves settled).trans
+        (host_tick_then tick (.of_owed (v6_parameter_owed ..) ran))) rfl)
+    | (rename_i tick _ ran
+       exact .of_host (host_tick_then tick (.of_owed (v6_parameter_owed ..) ran)) rfl)
+
+end IpLayerMoves

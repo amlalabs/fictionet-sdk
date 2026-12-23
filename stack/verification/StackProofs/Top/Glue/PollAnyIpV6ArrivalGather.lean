@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
-import StackProofs.Top.Glue.PollEntryIpAgedRun6
+import StackProofs.Top.Glue.PollEntryIpTaken
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalQuiet
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollNativeRoutedLiftExpire
@@ -237,9 +237,11 @@ private theorem native_v6_gather_routed_alone {s : StackDriven.IpState R MB} {st
         below2, above2, up2, down2, timed2, routed2, kept, entries2⟩ | ⟨rfl, ⟨held⟩⟩
     · exact ⟨.Done, _, _, _, actual, { run := run1, slot := slot, outcome := Or.inl ⟨rfl, restore kept, entries1, Or.inr time1⟩ }⟩
     · obtain ⟨agedRuns, routesA⟩ := agedRun6_withRoutes rs aged
-      have run2 := run1.age host agedRuns aged.silent (by exact rfl) (agedRun6_endsReasm4 aged)
+      have run2 := run1.age host agedRuns (fun e inside =>
+        have quiet := aged.silent e inside
+        ⟨quiet.1, quiet.2.1, quiet.2.2.1, quiet.2.2.2.1, quiet.2.2.2.2.1⟩) (by exact rfl) (agedRun6_endsReasm4 aged)
       have agedA (some_ : address.isSome = true) : qa.aged = now.val :=
-        (IpLayerRuns.runs_aged_at aged.runs (fun e mem => Or.inr (aged.silent e mem).2.2.2.2)).elim
+        (IpLayerRuns.runs_aged_at aged.runs (fun e mem => Or.inr (aged.silent e mem).2.2.2.2.1)).elim
           (fun same => same.trans (aged1 some_)) id
       have run3 := run2.snoc_taking (H := H) host taken agedA ends sg6 ordinary2 selected routed2
         (takenStep_end6_withRoutes (routes := rs) (routesA.trans (routes1.trans routes0)) step2 ending)

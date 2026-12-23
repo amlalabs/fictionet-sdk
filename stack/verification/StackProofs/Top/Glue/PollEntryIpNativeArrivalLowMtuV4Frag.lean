@@ -133,7 +133,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       rcases ready.noRedir4 with h4 | hr
       · exact Or.inl h4
       · exact Or.inr (hredir4E.trans hr)
-    obtain ⟨a, s', hfp⟩ := v4_fragment_native (st := { st with q := qE }) (plain4 := ready.plain4)
+    obtain ⟨a, s', hfp⟩ := v4_fragment_native (st := { st with q := qE }) (plain4 := ready.plain4) (small := by rw [hmtu0]; omega)
       atE.hostConfig_eq atE.routes4Eq atE.routes6Eq atE.inv atE.v6_entries hunf hmtu0
       hns hredir4 ready.noBcastTie4 (callNow now) t ht ht_lt link p hdr
       hot hwf hclean addressed fragmented hhl htl htos hid hfo hmf hpr hsrc hdst

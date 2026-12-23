@@ -5,6 +5,9 @@ import IpLayer.Lemmas.WireMut
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.WireSpec
 import IpLayer.Lemmas.SpecFields.MaySend
+import IpLayer.Lemmas.Arrive.SlotsMove
+import IpLayer.Lemmas.Reassemble.ReasmFind
+import IpLayer.Lemmas.Reassemble.ReasmOpenWf
 
 /-! # IP layer proofs: V4 slot lookup
 
@@ -258,3 +261,32 @@ theorem v4_slot_for_spec
       simp only [hlt, ↓reduceIte, hopen]
 
 end IpLayerV4
+
+/-! ### What these calls may do to the reassembly slots -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+theorem v4_slot_for_slots (laws : MemLaws mem) {key : reasm.Key} {setting now : U64} {i : Usize}
+    (ran : v4.slot_for mem r key now (slotTimeout setting key.version) = ok (i, r')) :
+    SlotFound mem setting now r r' i := by
+  unfold v4.slot_for at ran
+  obtain ⟨found, hit, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  · rename_i inside
+    have inside : found.val < r.count.val := inside
+    have used := reasm_find_used hit (fun same => absurd (same ▸ inside) (Nat.lt_irrefl _))
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    split at ran <;> obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+    · exact ⟨rfl, (SlotsKept.refl _).move _ _ _, fun lt => absurd lt (Nat.lt_irrefl _),
+        fun _ => .refl _, Nat.le_refl _⟩
+    · exact ⟨rfl, (SlotsKept.refl _).move _ _ _, fun _ => used, fun _ => .refl _,
+        Nat.le_of_lt inside⟩
+  · exact (reasm_open_slots laws ran).1
+
+end IpLayerMoves

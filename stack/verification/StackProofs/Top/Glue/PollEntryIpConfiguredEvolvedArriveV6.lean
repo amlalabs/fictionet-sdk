@@ -360,7 +360,7 @@ theorem ipEvolvedAt_arrive_v6
           · exact hAt1 evE (by simp) tx htx
           · obtain ⟨ew, hew, rfl⟩ := List.mem_map.mp hx
             change ipEvolvedTime c₀ (.normal ew) = some tx at htx
-            rw [ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ew _ (Or.inl rfl), (hag.silent ew hew).2.2.2.2] at htx
+            rw [ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ew _ (Or.inl rfl), (hag.silent ew hew).2.2.2.2.1] at htx
             injection htx with htx; exact htx.symm
           · have htm2e : ipEvolvedTime c₀ ev2E = (Whole.whole (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ipChoices).time ev2 :=
               ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ev2 _ hev2_form

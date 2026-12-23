@@ -87,8 +87,10 @@ structure FragmentFinish4Post
   limit_last : s'.host.limit.last = s.host.limit.last
   outcome : (a = .Done ∧ s'.host.now.val = t ∧
     ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ (¬ ∃ n z, Finished r_new n z) ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6) ∨
-     ((∃ n z, Finished r_new n z) ∧ ∃ ev2 q2,
-       QuietStep mem c e4 e6 g4 g6 t q s' { q1 with held := some k } ev2 q2))) ∨
+     ((∃ n z, Finished r_new n z) ∧ ∃ drops left ev2 q2,
+       IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 { q1 with held := some k } drops left
+         (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q1 with held := some k, owed := left } ev2) ∧
+       QuietStep mem c e4 e6 g4 g6 t q s' { q1 with held := some k, owed := left } ev2 q2))) ∨
    (a = .Held ∧ FinishHeld4 mem c e4 e6 g4 g6 q t k q1 s')
 
 /-- Shared tail of `v4.fragment`: once the slot matches `q1.reasm`, run `complete` and
@@ -218,7 +220,7 @@ theorem v4_fragment_finish_spec
     obtain ⟨a', s', hreas⟩ :=
       v4_reassembled_spec mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
         { q with reasm := rest ++ [(k, r_new)] } hinv_q1
-        eff t atIdx hat_lt ssc bsc hssc hbsc hvlc hgath_c
+        eff rfl t atIdx hat_lt ssc bsc hssc hbsc hvlc hgath_c
         (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self) hmatch_c
         htot_ne_c hfin_c hreasm_c
     have hreasm_op := hreas.run
@@ -229,14 +231,14 @@ theorem v4_fragment_finish_spec
       run := by refine step_bind hcomp ?_; simp only [↓reduceIte]; exact hreasm_op,
       limit_last := hlim',
       outcome := ?_ }⟩
-    rcases hres' with ⟨rfl, hhd_d⟩ | ⟨rfl, ev2, q2, hquiet⟩
+    rcases hres' with ⟨rfl, hhd_d⟩ | ⟨rfl, drops, left, ev2, q2, room, hquiet⟩
     · exact Or.inr ⟨rfl, {
         now_eq := by rw [hnow']; exact heff_val
         data := hhd_d
         sent4_eq := rfl
         errors6_eq := rfl }⟩
     · exact Or.inl ⟨rfl, by rw [hnow']; exact heff_val,
-        Or.inr ⟨⟨_, z_fin, hfin_c⟩, ev2, q2,
+        Or.inr ⟨⟨_, z_fin, hfin_c⟩, drops, left, ev2, q2, heff_val ▸ room,
           { hquiet with sent4_eq := hquiet.sent4_eq, errors6_eq := hquiet.errors6_eq }⟩⟩
 
 /-- What keeping the header of the offset-zero IPv4 fragment `p` (data `data`) in slot `atIdx`
@@ -758,8 +760,8 @@ theorem v4_fragment_keep_zero_spec
     newReach hdata_le_nr hss3_set hbs3_ot htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold
     hecn'_nmix q0 hm0 hq0
 
-/-- The fragment `p` is taken (`frag4` from `q` to `q1`): either `s'` keeps `IpInv` with `q1`, or a silent step from `q1` ends the
-datagram it completed. -/
+/-- The fragment `p` is taken (`frag4` from `q` to `q1`): either `s'` keeps `IpInv` with `q1`, or a silent step ends the datagram it
+completed, after the drops that make room for its reply (`RoomMade`). -/
 structure FragTaken4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
@@ -767,7 +769,9 @@ structure FragTaken4
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
   after : ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6) ∨
-       (∃ ev2 q2, QuietStep mem c e4 e6 g4 g6 t q s' q1 ev2 q2))
+       (∃ drops left ev2 q2, IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 q1 drops left
+           (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q1 with owed := left } ev2) ∧
+         QuietStep mem c e4 e6 g4 g6 t q s' { q1 with owed := left } ev2 q2))
 
 /-- The fragment `p` is taken (`frag4` from `q` to `q1`) and `s'` holds the datagram it completed. -/
 structure FragHeld4
