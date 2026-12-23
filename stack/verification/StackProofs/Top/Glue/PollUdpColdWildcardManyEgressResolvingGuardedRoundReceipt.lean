@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllRun
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingGuardedRoundPath
 import StackProofs.Top.Glue.PollEgressRound
@@ -107,24 +108,28 @@ inductive ColdWildcardResolvingGuardedRound
     (isIp udpEmpty tcpIdle : Bool) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (ready : State → Prop)
     (start : State) (before : Bool) (history : ColdWildcardResolvingHistory) :
     EgressAdvance State → ColdWildcardResolvingHistory → List Ab → Prop where
-  /-- Neither transport asked for a turn. -/
+  /-- Neither transport asked for a turn. The loop resumes when IP has a message to send now. -/
   | idle (asked : EgressRoundAsked tcp udp udpEmpty tcpIdle start false false)
       (atReady : ready start.clocked) (at_ : history.At udp c₀ facts₀ n start.clocked.sockets) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
-        history (.stop start.clocked before false) history []
+        history (.stop start.clocked (before || StackEffect.owesNow start.ifaceState.stack)
+          (StackEffect.owesNow start.ifaceState.stack)) history []
   /-- The turn sent: the loop goes on. -/
   | sent {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start
         before history .Sent out marked middle) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
         history (.next out true) middle []
-  /-- The turn found nothing to send, or the device had no room. -/
+  /-- The turn found nothing to send, or the device had no room. The loop resumes when IP has a
+  message to send now, unless the device had no room. -/
   | ended {went : iface.Went} {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       (which : went = .Nothing ∨ went = .Full)
       (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start
         before history went out marked middle) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
-        history (.stop out marked false) middle []
+        history (.stop out
+          (match (generalizing := false) went with | .Full => marked | _ => marked || StackEffect.owesNow out.ifaceState.stack)
+          (match (generalizing := false) went with | .Full => false | _ => StackEffect.owesNow out.ifaceState.stack)) middle []
   /-- The turn answered `Retry` and the lower step had no frame. The loop may resume later. -/
   | lowerEnded {went : iface.Went} {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       {stack : Stack R MB} {dev : D}

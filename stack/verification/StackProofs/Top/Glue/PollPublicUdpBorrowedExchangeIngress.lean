@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.Quiet
 import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressIp
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressUdp
@@ -162,7 +163,9 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     apply thenOk (a := true) (by rw [ite_eq_right (by decide)]; exact hDueReady)
     apply thenOk2 (a := sPull.udp) (b := false) rfl
     rw [ite_eq_left (by decide)]
-    exact thenOk hTurn rfl
+    have owes : StackEffect.owesNow iface3.stack = false :=
+      StackEffect.owesNow_empty hIcmp
+    exact thenOk hTurn (by simp only [Std.uncurry_apply_pair, owes, Bool.or_false])
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface2.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := true) (tcpIdle := false)

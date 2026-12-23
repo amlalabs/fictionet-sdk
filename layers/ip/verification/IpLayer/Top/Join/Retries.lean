@@ -26,6 +26,20 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+/-- `deferred_for` leaves the state `deferred` leaves, but for the retry. -/
+theorem deferred_for_state {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {u done : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {retry : fictionet_core.layer.Retry}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem u now
+      retry = ok done) :
+    ∃ u' held, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred mem u now = ok u' ∧
+      done = { u' with retry := held } := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at run
+  obtain ⟨u', put, run⟩ := Library.bind_ok_inv run
+  obtain ⟨front, _, run⟩ := Library.bind_ok_inv run
+  cases front with
+  | none => exact ⟨u', u'.retry, put, (Library.ok_inj run).symm⟩
+  | some _ => exact ⟨u', _, put, (Library.ok_inj run).symm⟩
+
 /-- **`deferred_for` keeps IP's relation.** After `deferred` at `now` took
 `u` to `u'`, and `u'` is related to `l` and `h`, `deferred_for` at `now`
 with any retry answers a state related to the same log and history. -/

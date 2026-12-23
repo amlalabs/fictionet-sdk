@@ -207,13 +207,14 @@ theorem lower_idle_then_transport_idle
 
 #print axioms lower_idle_then_transport_idle
 
-/-- A blocking round asks for resume only after a transport retry whose
-lower step found no frame. The resumed state includes that idle writeback. -/
+/-- A blocking round asks for resume when it ended with a message IP can send now, or after a
+transport retry whose lower step found no frame. The resumed state includes that idle writeback. -/
 theorem egress_round_retry_of_resume
     {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {changed marked : Bool}
     (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.stop out marked true)) :
+    StackEffect.owesNow out.ifaceState.stack = true ∨
     ∃ tick udpState due waits ifaceState dev afterSockets changedAfter stack nextDev,
       Stack.impl.last_now start.ifaceState.stack = ok tick ∧ (due || waits) = true ∧
       iface.egress.InterfaceOf.turn isIp driver tcp udp start.ifaceState now start.dev
@@ -238,7 +239,7 @@ theorem egress_round_retry_of_resume
       | Nothing =>
         have eq := Library.ok_inj step
         cases eq
-        exact ⟨tick, udpState, due, waits, state, dev, sockets, changedAfter, stack, nextDev,
+        exact .inr ⟨tick, udpState, due, waits, state, dev, sockets, changedAfter, stack, nextDev,
           clock, enabled, turn, sent, rfl, rfl⟩
       | Retry => exact (lower_step_not_retry driver now _ _ _ _ sent).elim
       | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
@@ -247,10 +248,10 @@ theorem egress_round_retry_of_resume
         obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
         cases canContinue <;> cases Library.ok_inj step
     | Sent => cases Library.ok_inj step
-    | Nothing => cases Library.ok_inj step
+    | Nothing => injection Library.ok_inj step with out _ owes; subst out; exact .inl owes
     | Full => cases Library.ok_inj step
   · simp only [enabled] at step
-    cases Library.ok_inj step
+    injection Library.ok_inj step with out _ owes; subst out; exact .inl owes
 
 #print axioms egress_round_retry_of_resume
 

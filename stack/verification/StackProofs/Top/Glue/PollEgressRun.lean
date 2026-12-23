@@ -69,7 +69,7 @@ theorem egress_until_blocked_of_run
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
       s before out changed resume) :
     iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
-      s.ifaceState now s.dev s.sockets before = ok (changed, resume, out.toTuple) := by
+      s.ifaceState now s.dev s.sockets before = ok ((changed, resume), out.toTuple) := by
   induction run with
   | stop done =>
     rw [egress_until_blocked_unroll, ← egressRound_bind, done, Std.bind_ok]
@@ -85,27 +85,27 @@ theorem egress_until_blocked_to_run :
       iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
         s now dev socketSet changed = ok out →
       UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-        ⟨s, dev, socketSet⟩ changed ⟨out.2.2.1, out.2.2.2.1, out.2.2.2.2⟩ out.1 out.2.1 := by
+        ⟨s, dev, socketSet⟩ changed ⟨out.2.1, out.2.2.1, out.2.2.2⟩ out.1.1 out.1.2 := by
   apply iface.egress.InterfaceOf.egress_until_blocked_loop.fixpoint_induct
     isIp udpEmpty tcpIdle driver tcp udp now
     (motive := fun loop => ∀ s dev socketSet changed out, loop s dev socketSet changed = ok out →
       UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-        ⟨s, dev, socketSet⟩ changed ⟨out.2.2.1, out.2.2.2.1, out.2.2.2.2⟩ out.1 out.2.1)
+        ⟨s, dev, socketSet⟩ changed ⟨out.2.1, out.2.2.1, out.2.2.2⟩ out.1.1 out.1.2)
   · exact Loop.answers_admissible4 _
   · intro loop ih s dev socketSet changed out result
     have round : egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp
         ⟨s, dev, socketSet⟩ changed
         (fun next after => loop next.ifaceState next.dev next.sockets after)
-        (fun stop after resume => ok (after, resume, stop.toTuple)) = ok out := by
+        (fun stop after resume => ok ((after, resume), stop.toTuple)) = ok out := by
       convert result using 1
-      simp only [egressRoundBody, pullAfterRetry, EgressState.toTuple, choose_either, Std.bind_assoc]
+      simp only [egressRoundBody, pullAfterRetry, EgressState.toTuple, choose_either, StackEffect.quiet_eq, Std.bind_ok, Std.bind_assoc]
       congr 1
     rw [← egressRound_bind] at round
     obtain ⟨advance, ran, rest⟩ := Library.bind_ok_inv round
     cases advance with
     | next mid after => exact .next ran (ih mid.ifaceState mid.dev mid.sockets after out rest)
     | stop finish after resume =>
-      change ok (after, resume, finish.toTuple) = ok out at rest
+      change ok ((after, resume), finish.toTuple) = ok out at rest
       have same := Library.ok_inj rest
       subst out
       cases finish

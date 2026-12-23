@@ -22,6 +22,9 @@ namespace StackGlue.Poll
 
 /-! ## Combined lower-drain rank -/
 
+/-- What IP has left to do: the reassemblies that can end and the owed messages. -/
+noncomputable abbrev ipLeft {R MB : Usize} (s : Stack R MB) : Nat := IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s.ip
+
 /-- Combined lower-drain rank: strictly decreases on every `.Sent` step of
 `InterfaceOf.lower_step` (direct Link emit, IP-retry Link emit + `lower_progress`,
 and IP emit + `Link.wrap`). -/

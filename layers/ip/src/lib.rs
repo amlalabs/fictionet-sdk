@@ -2115,6 +2115,24 @@ impl<M: Memory> Ip<M> {
         })
     }
 
+    /// Whether a message is owed that waits for nothing, so `prepare` at
+    /// `now` offers it. After a `prepare` whose offer was dropped as
+    /// `unsent`, this is whether another message is behind it.
+    #[must_use]
+    #[inline]
+    pub const fn ready(&self, now: u64) -> bool {
+        if self.host.icmp.len == 0 || self.retry.is_some() {
+            return false;
+        }
+        let now = call_time(now);
+        let now = if now > self.host.now {
+            now
+        } else {
+            self.host.now
+        };
+        self.deferred_at != now
+    }
+
     /// `wake` while a message is owed and the layer below deferred it at a
     /// clock IP's time has not passed: the earliest retry or IP timer.
     #[cold]

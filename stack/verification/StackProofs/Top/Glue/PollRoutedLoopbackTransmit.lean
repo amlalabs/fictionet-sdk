@@ -230,13 +230,14 @@ theorem routed_loopback_egress_sends_one (s next : iface.InterfaceOf R0 MB0) (r0
     simp [iface.egress.InterfaceOf.turn, chooseTcp, tcpTurn, udpTurn]
   have scheduled : iface.egress.InterfaceOf.egress_until_blocked_loop true false false bareIpLoopbackDevice
       vecTcpSocketsMemory udpMemory polled stamp ⟨[], none⟩ ss false =
-      ok (true, false, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }) := by
+      ok ((true, false), next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }) := by
     have readTime : Stack.impl.last_now polled.stack = ok polled.stack.last_now := StackEffect.last_now_eq _
     have exactTurn : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         polled stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, true) false =
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-    simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn]
+    simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn, StackEffect.quiet_eq,
+      udp_step_sent_owes_nothing send ready.icmpEmpty]
   have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.egress.InterfaceOf.egress_loop, iface.egress.InterfaceOf.egress_with_udp,

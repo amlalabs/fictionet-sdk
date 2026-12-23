@@ -47,6 +47,16 @@ theorem length_u32_ok (n : Usize) (h : n.val ≤ U32.max) :
   obtain ⟨r, hr, rfl⟩ := ok_of_spec hstep
   exact ⟨hr, hcast⟩
 
+/-- `Icmp.front` answers `none` only when nothing is owed. -/
+theorem front_none_len {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (run : icmp.Icmp.front mem q = ok none) : q.len.val = 0 := by
+  unfold icmp.Icmp.front at run
+  by_cases empty : q.len = 0#usize
+  · rw [empty]; rfl
+  · rw [ite_eq_right empty] at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+
 /-- `Icmp.front` answers `none` when nothing is owed, else `some hd` matching
 the head frame's length, next hop, `bytes`, TOS 0, and `least = 0`. -/
 theorem front_spec

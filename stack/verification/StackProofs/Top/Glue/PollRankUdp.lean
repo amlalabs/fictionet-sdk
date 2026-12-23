@@ -351,6 +351,36 @@ theorem udp_step_egressWork
       obtain ⟨live₂, workLt⟩ := udp_deferred_egressWork_lt mem hM hRows live hnow hprep hdef
       exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
 
+/-- A step of UDP that has nothing to send leaves the stack as it was. -/
+theorem udp_step_nothing_keeps_stack
+    {IS_IP : Bool} {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
+    {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses} {s s' : iface.InterfaceOf R MB} {ts : time.Instant}
+    {dev dev' : D} {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
+    (step : iface.egress.InterfaceOf.udp_step IS_IP driver tcp udp s ts dev set = ok (.Nothing, s', dev', set')) :
+    s'.stack = s.stack := by
+  unfold iface.egress.InterfaceOf.udp_step at step
+  cases IS_IP with
+  | true =>
+    simp only [↓reduceIte] at step
+    obtain ⟨⟨_, _, _⟩, prepares, rest⟩ := Library.bind_ok_inv step
+    simp only [Std.uncurry_apply_pair] at rest
+    cases StackEffect.Tx.PrepareUdpIp.of_run prepares with
+    | idle _ => cases Library.ok_inj rest; rfl
+    | emit _ _ _ =>
+      obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
+      cases sent <;> cases Library.ok_inj rest
+    | later _ _ _ _ | never _ _ _ => cases Library.ok_inj rest
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at step
+    obtain ⟨⟨_, _, _⟩, prepares, rest⟩ := Library.bind_ok_inv step
+    simp only [Std.uncurry_apply_pair] at rest
+    cases StackEffect.Tx.PrepareUdpEth.of_run prepares with
+    | idle _ => cases Library.ok_inj rest; rfl
+    | emit _ _ _ _ _ =>
+      obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
+      cases sent <;> cases Library.ok_inj rest
+    | later _ _ _ _ | never _ _ _ | refused _ _ _ _ _ | unresolved _ _ _ _ => cases Library.ok_inj rest
+
 private theorem udp_turn_run_egressWork
     (IS_IP : Bool)
     (driver : device.Device D)
@@ -418,6 +448,30 @@ theorem udp_turn_egressWork
     s'.stack.last_now = s.stack.last_now := by
   obtain ⟨finalSent, run, _⟩ := udp_turn_to_run turn
   exact udp_turn_run_egressWork IS_IP driver tcp udp hM hRows hsendFacts live hnow run
+
+/-- A turn of UDP that ends with nothing to send left the stack as it was, or sent before that. -/
+theorem udp_turn_nothing_keeps_stack
+    {IS_IP : Bool} {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
+    {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
+    (hM : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : Cfg} {n : Usize} {facts : Udp.Host.Facts} (hsendFacts : facts.sendFacts = sendFactsOf c)
+    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses} {tcpDue changed changed' : Bool}
+    (live : UdpLive udp.fictionet_layer_udpmemoryMemoryInst c n set.udp.udp) (hnow : s.stack.last_now.val < U64.max)
+    (turn : iface.egress.InterfaceOf.udp_turn IS_IP driver tcp udp s ts dev set tcpDue changed =
+      ok (.Nothing, s', dev', set', changed')) :
+    s'.stack = s.stack ∨ udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp <
+      udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp := by
+  obtain ⟨_, run, _⟩ := udp_turn_to_run turn
+  cases run with
+  | stop _ step => exact .inl (udp_step_nothing_keeps_stack step)
+  | sentMore step _ rest =>
+    obtain ⟨live, _, less, _, clock⟩ := udp_step_egressWork IS_IP driver tcp udp hM hRows hsendFacts live hnow step
+    have le := (udp_turn_run_egressWork IS_IP driver tcp udp hM hRows hsendFacts live (clock ▸ hnow) rest).2.1
+    rw [clock] at le
+    exact .inr (Nat.lt_of_le_of_lt le (less (.inl rfl)))
 
 end UdpSteps
 

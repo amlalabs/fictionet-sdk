@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSentOwes
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeEgressCore
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollReceiveLoop
@@ -409,7 +410,8 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       apply thenOk (a := true) (by rw [ite_eq_left hSE]; exact hWaiting)
       rfl)
     rw [ite_eq_left (by decide)]
-    exact thenOk hTurn rfl
+    have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp
+    exact thenOk hTurn (by simp only [Std.uncurry_apply_pair, owes, Bool.or_false])
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface1.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := false) (tcpIdle := false)

@@ -280,7 +280,7 @@ theorem egress_round_header_sites_and_fresh
       exact ⟨reads, hReads, hNow1, hReady1⟩
     | Nothing =>
       cases Library.ok_inj round
-      exact ⟨reads, hReads, hNow1, hReady1.lowerReady, hReady1.clockBound, fun hc => (by cases hc)⟩
+      exact ⟨reads, hReads, hNow1, hReady1.lowerReady, hReady1.clockBound, fun _ => hReady1⟩
     | Full =>
       cases Library.ok_inj round
       exact ⟨reads, hReads, hNow1, hReady1.lowerReady, hReady1.clockBound, fun hc => (by cases hc)⟩
@@ -320,7 +320,7 @@ theorem egress_round_header_sites_and_fresh
           exact ⟨reads, hReads, hNow3.trans (hNow2.trans hNow1), hReady3⟩
   · simp only [enabled, Bool.false_eq_true, ↓reduceIte] at round
     cases Library.ok_inj round
-    exact ⟨[], by simp, rfl, ready.lowerReady, ready.clockBound, fun hc => (by cases hc)⟩
+    exact ⟨[], by simp, rfl, ready.lowerReady, ready.clockBound, fun _ => ready⟩
 
 /-- Every finite `UntilRun` of `egressRound` starting from `IpPollClockReady`
 records every reached native header read site at `s.ifaceState.stack.last_now`

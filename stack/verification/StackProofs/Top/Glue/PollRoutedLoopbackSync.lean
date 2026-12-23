@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollRoutedLoopbackPolled
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
 import StackProofs.Top.Glue.PollBareIpLoopbackReceiveFinish
@@ -294,12 +295,14 @@ theorem routed_finish (s : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
   have readTime : Stack.impl.last_now polled.stack = ok polled.stack.last_now := StackEffect.last_now_eq _
   have scheduled : iface.egress.InterfaceOf.egress_until_blocked_loop true true false bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem polled stamp ⟨[], none⟩ ss false =
-      ok (false, false, polled, ⟨[], none⟩, { ss with tcp := tcpAfter }) := by
+      ok ((false, false), polled, ⟨[], none⟩, { ss with tcp := tcpAfter }) := by
     have exactTurn : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         polled stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, false) false =
         ok (.Nothing, polled, ⟨[], none⟩, { ss with tcp := tcpAfter }, false) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-    simp [readTime, dueAtClock, clocked, exactTurn]
+    have owes : StackEffect.owesNow polled.stack = false :=
+      StackEffect.owesNow_empty ready.icmpEmpty
+    simp [readTime, dueAtClock, clocked, exactTurn, StackEffect.quiet_eq, owes]
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,

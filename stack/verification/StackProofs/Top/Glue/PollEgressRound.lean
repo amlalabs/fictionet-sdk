@@ -1,4 +1,5 @@
 import Library
+import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
@@ -27,7 +28,8 @@ inductive EgressAdvance (S : Type) where
 /-- One round, with the recursive and terminal continuations left open.
 The retry leg sends the lower frame first and drains any remaining lower
 frames. Whether or not the device had room for them, it runs the UDP pull when
-TCP has the next turn. -/
+TCP has the next turn. With nothing more from the transports the egress is to
+resume when IP owes a message it can send now. -/
 def egressRoundBody {Out : Type}
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -66,10 +68,11 @@ def egressRoundBody {Out : Type}
       | .Full =>
         let sockets ← pullAfterRetry udp lowerState
         stop { lowerState with sockets } true false
-    | .Nothing => stop turned marked false
+    | .Nothing =>
+      stop turned (marked || StackEffect.owesNow turned.ifaceState.stack) (StackEffect.owesNow turned.ifaceState.stack)
     | .Full => stop turned marked false
   else
-    stop ready changed false
+    stop ready (changed || StackEffect.owesNow ready.ifaceState.stack) (StackEffect.owesNow ready.ifaceState.stack)
 
 /-- A round with its result retained for the loop invariant. -/
 def egressRound
@@ -140,9 +143,9 @@ theorem egress_until_blocked_unroll
     egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp s changed
       (fun next marked => iface.egress.InterfaceOf.egress_until_blocked_loop
         isIp udpEmpty tcpIdle driver tcp udp next.ifaceState now next.dev next.sockets marked)
-      (fun stop marked resume => ok (marked, resume, stop.toTuple)) := by
+      (fun stop marked resume => ok ((marked, resume), stop.toTuple)) := by
   rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-  simp only [egressRoundBody, pullAfterRetry, choose_either, EgressState.toTuple, Std.bind_assoc]
+  simp only [egressRoundBody, pullAfterRetry, choose_either, EgressState.toTuple, StackEffect.quiet_eq, Std.bind_ok, Std.bind_assoc]
   congr 1
 
 /-- A continuing scheduler round sent a transport frame or sent a lower frame

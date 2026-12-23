@@ -18,12 +18,13 @@ variable {isIp udpEmpty tcpIdle : Bool}
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- The rank obligation on a fixed mode and its live states. A resume edge
-includes the pre-pull and the entire blocking phase. -/
+includes the pre-pull and the entire blocking phase. Its rank is a pair: the
+egress resumes after work of the transports, or after IP dropped a message. -/
 def PollEgressRank
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool) (live : State → Prop) : Prop :=
-  ∃ (roundRank : State → Bool → Nat) (resumeRank : State → Nat),
+  ∃ (roundRank : State → Bool → Nat) (resumeRank : State → Nat × Nat),
     (∀ start out before after, live start →
       egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok (.next out after) →
       roundRank out after < roundRank start before) ∧
@@ -31,7 +32,7 @@ def PollEgressRank
       pullAfterRetry udp start = ok ready →
       UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
         { start with sockets := ready } true out changed true →
-      resumeRank out < resumeRank start)
+      Prod.Lex (· < ·) (· < ·) (resumeRank out) (resumeRank start))
 
 /-- Local totality and preservation needed to use the rank. The lower drain
 returns either backpressure or a complete network-only drain. -/
@@ -50,38 +51,45 @@ structure EgressCalls
   pull : ∀ start, live start →
     ∃ ready, pullAfterRetry udp start = ok ready ∧ live { start with sockets := ready }
 
-/-- The outer loops can both use a rank of the typed socket set. Lower-only
-frames may create lower work, but a blocking phase requesting another resume
-ends on a transport retry, and the pre-pull only reduces transport work. -/
+/-- The inner loop has a rank of the typed socket set. A blocking phase that
+asks for another resume ends on a transport retry, which lowers that rank, or
+with a message IP can send now. If the transports did nothing before that, the
+lower drain left the message, and `burst` fell. The pre-pull only reduces
+transport work. -/
 theorem poll_egress_rank_of_transport_work
     {live : State → Prop} (calls : EgressCalls driver now tcp udp isIp udpEmpty tcpIdle live)
-    (work : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Nat)
+    (work : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Nat) (burst : Stack R MB → Nat)
     (continues : ∀ start out before after, live start →
       egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok (.next out after) →
       work out.sockets < work start.sockets)
     (retry : ∀ start out before after, live start →
       egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok (.stop out after true) →
-      work out.sockets < work start.sockets)
+      work out.sockets < work start.sockets ∨ (work out.sockets ≤ work start.sockets ∧
+        out.ifaceState.stack = start.ifaceState.stack ∧ StackEffect.owesNow out.ifaceState.stack = true))
+    (drained : ∀ start stack dev before changed, live start →
+      LowerDrain driver now start.ifaceState.stack start.dev before stack dev true changed →
+      StackEffect.owesNow stack = true → burst stack < burst start.ifaceState.stack)
     (pull : ∀ start ready, live start → pullAfterRetry udp start = ok ready →
       work ready ≤ work start.sockets) :
     PollEgressRank driver now tcp udp isIp udpEmpty tcpIdle live := by
-  refine ⟨fun state _ => work state.sockets, fun state => work state.sockets, continues, ?_⟩
+  refine ⟨fun state _ => work state.sockets, fun state => (work state.sockets, burst state.ifaceState.stack), continues, ?_⟩
   intro start ready out changed initial pulled phase
   obtain ⟨read, actual, kept⟩ := calls.pull start initial
   have same := Library.ok_inj (actual.symm.trans pulled)
   subst read
   cases phase with
-  | ready drained rounds =>
+  | ready lower rounds =>
     obtain ⟨_, _, _, _, drain, preserved⟩ := calls.lower { start with sockets := ready } true kept
     have equal := Library.ok_inj
-      ((lower_drain_of_run (ifaceState := start.ifaceState) drain).symm.trans (lower_drain_of_run (ifaceState := start.ifaceState) drained))
+      ((lower_drain_of_run (ifaceState := start.ifaceState) drain).symm.trans (lower_drain_of_run (ifaceState := start.ifaceState) lower))
     have stackEq := congrArg (fun result => result.2.1.stack) equal
     have devEq := congrArg (fun result => result.2.2.1) equal
     dsimp at stackEq devEq
     rw [stackEq, devEq] at preserved
     have during : ∀ {s w o f again},
         UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s w o f again →
-        again = true → live s → work o.sockets < work s.sockets := by
+        again = true → live s → work o.sockets < work s.sockets ∨ (work o.sockets ≤ work s.sockets ∧
+          o.ifaceState.stack = s.ifaceState.stack ∧ StackEffect.owesNow o.ifaceState.stack = true) := by
       intro s w o f again run
       induction run with
       | stop done =>
@@ -92,8 +100,17 @@ theorem poll_egress_rank_of_transport_work
         obtain ⟨actual, ran, preserved⟩ := calls.round _ _ hs
         have same := Library.ok_inj (ran.symm.trans advanced)
         subst actual
-        exact Nat.lt_trans (ih again preserved) (continues _ _ _ _ hs advanced)
-    exact Nat.lt_of_lt_of_le (during rounds rfl preserved) (pull start ready initial pulled)
+        have less := continues _ _ _ _ hs advanced
+        exact .inl ((ih again preserved).elim (Nat.lt_trans · less) (Nat.lt_of_le_of_lt ·.1 less))
+    have le := pull start ready initial pulled
+    rcases during rounds rfl preserved with less | ⟨same, stack, owes⟩
+    · exact .left _ _ (Nat.lt_of_lt_of_le less le)
+    · rcases Nat.lt_or_eq_of_le (Nat.le_trans same le) with less | equal
+      · exact .left _ _ less
+      · dsimp only at stack
+        have fell := drained { start with sockets := ready } _ _ _ _ kept lower (stack ▸ owes)
+        rw [← stack] at fell
+        exact Prod.lex_def.mpr (.inr ⟨equal, fell⟩)
 
 #print axioms poll_egress_rank_of_transport_work
 
@@ -137,7 +154,7 @@ theorem egress_loop_of_ranked_progress
     have progress : ∀ state, live state →
         ∃ ready out marked again, pullAfterRetry udp state = ok ready ∧
           UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle { state with sockets := ready }
-            true out marked again ∧ live out ∧ (again = true → resumeRank out < resumeRank state) := by
+            true out marked again ∧ live out ∧ (again = true → Prod.Lex (· < ·) (· < ·) (resumeRank out) (resumeRank state)) := by
       intro state stateLive
       obtain ⟨ready, pulled, preserved⟩ := calls.pull state stateLive
       obtain ⟨out, marked, again, phase, finished⟩ :=
@@ -145,7 +162,8 @@ theorem egress_loop_of_ranked_progress
       refine ⟨ready, out, marked, again, pulled, phase, finished, ?_⟩
       rintro rfl
       exact smallerResume state ready out marked stateLive pulled phase
-    obtain ⟨out, resumed, final⟩ := ResumeRun.of_progress (below := Nat.lt) Nat.lt_wfRel.wf live resumeRank progress kept
+    obtain ⟨out, resumed, final⟩ := ResumeRun.of_progress (below := Prod.Lex (· < ·) (· < ·))
+      (Prod.lex Nat.lt_wfRel Nat.lt_wfRel).wf live resumeRank progress kept
     exact ⟨out, changed, ⟨tcpIdle, mid, true, choice, blocked, resumed⟩, final⟩
 
 /-- Run public poll once the actual pre-egress path has supplied its live

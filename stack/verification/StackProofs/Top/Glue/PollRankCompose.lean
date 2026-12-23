@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollRankComposeCore
-import StackProofs.Top.Glue.PollRankLower
+import StackProofs.Top.Glue.PollRankLowerReady
 import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollRankUdp
 
@@ -75,6 +75,13 @@ theorem transportRankSpec_concrete
   lowerStepClock := by
     intro stack stack' dev dev' went step
     exact (lower_step_keeps_last_now driver now step).1
+  tcpQuiet := by
+    intro s s' dev dev' set set' udpMay changed changed' live ran
+    exact tcp_turn_nothing_keeps_stack live ran
+  udpQuiet := by
+    intro s s' dev dev' set set' tcpDue changed changed' live clock ran
+    have quiet := udp_turn_nothing_keeps_stack hUdpMeta hUdpRows hSendFacts live (clock ▸ hTick) ran
+    rwa [clock] at quiet
 
 /-- Concrete discharge of `PollEgressRank` from `EgressCalls`, reachable TCP/UDP
 layer invariants, fixed egress clock `tick < U64.max`, and storage laws. -/
@@ -96,6 +103,7 @@ theorem poll_egress_rank_concrete
     {live : State → Prop}
     (calls : EgressCalls driver now tcp udp isIp udpEmpty tcpIdle live)
     (liveClock : ∀ s, live s → s.ifaceState.stack.last_now = tick)
+    (retransPos : ∀ s, live s → 0 < s.ifaceState.stack.link.nd.retrans_ms.val)
     (liveTcp : ∀ s, live s →
       TcpLive tcp.fictionet_layer_tcpmemoryMemoryInst tcpLaws tcpCfg tcpKey tcpCookieKey deviceMtu
         s.sockets.tcp.host)
@@ -103,6 +111,7 @@ theorem poll_egress_rank_concrete
       UdpLive udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpRows s.sockets.udp.udp) :
     PollEgressRank driver now tcp udp isIp udpEmpty tcpIdle live :=
   poll_egress_rank_of_split calls liveClock liveTcp liveUdp
+    (fun start _ _ _ _ alive drain owes => lower_drain_owes_burst_lt (retransPos start alive) drain owes)
     (transportRankSpec_concrete driver now tcp udp isIp tick hTick
       hUdpEntries hUdpMeta hUdpRows hSendFacts)
 
@@ -293,7 +302,7 @@ theorem egress_loop_concrete
     lowerStepOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
   egress_loop_of_ranked_progress before choice initial calls
     (poll_egress_rank_concrete driver now tcp udp isIp udpEmpty tcpIdle tick hTick
-      hUdpEntries hUdpMeta hUdpRows hSendFacts calls liveClock liveTcp liveUdp)
+      hUdpEntries hUdpMeta hUdpRows hSendFacts calls liveClock retransPos liveTcp liveUdp)
 
 /-- Concrete public `InterfaceOf.poll` completion with the rank obligation
 discharged directly by `poll_egress_rank_concrete`. -/
@@ -358,7 +367,7 @@ theorem public_poll_concrete
     lowerStepOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
   public_poll_of_ranked_progress prepared choice initial calls
     (poll_egress_rank_concrete driver input.now tcp udp input.isIp input.udpEmpty tcpIdle tick hTick
-      hUdpEntries hUdpMeta hUdpRows hSendFacts calls liveClock liveTcp liveUdp)
+      hUdpEntries hUdpMeta hUdpRows hSendFacts calls liveClock retransPos liveTcp liveUdp)
     sweep
 
 #print axioms transportRankSpec_concrete

@@ -7,7 +7,7 @@ import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # `Ip.prepare`: the owed queue settled, then reassembly expiry
 
-This file: `PreparePost`, `PrepareOut`, `ip_prepare_out`, `ip_prepare_spec_at`, `ip_prepare_spec`. -/
+This file: `PreparePost`, `PrepareOut`, `ip_prepare_out`, `ip_prepare_none`, `ip_prepare_spec_at`, `ip_prepare_spec`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble IpLayerSend IpLayerV4 IpLayerV6
@@ -647,6 +647,52 @@ theorem ip_prepare_out
   · intro kr hkr
     rw [← ht1]
     exact hndue2 kr hkr
+
+/-- When `Ip.prepare` answers nothing, no message is owed or the first is deferred. It holds of every
+state, with no invariant asked. -/
+theorem ip_prepare_none {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (none, s')) :
+    s'.host.icmp.len.val = 0 ∨ DeferredNow s' now := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
+  rw [call_time_eq, bind_ok] at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨aged, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨front, asked, run⟩ := Library.bind_ok_inv run
+  cases front with
+  | none => cases Library.ok_inj run; exact .inl (front_none_len asked)
+  | some unit =>
+    refine .inr ?_
+    obtain ⟨eff, clock, run⟩ := Library.bind_ok_inv run
+    cases waits : aged.retry with
+    | none =>
+      simp only [waits] at run
+      split at run
+      · rename_i off
+        cases Library.ok_inj run
+        exact .inr (by rw [off, ← Library.ok_inj clock, core.cmp.impls.OrdU64.max_val])
+      · cases Library.ok_inj run
+    | some waiting =>
+      obtain ⟨hop, retry⟩ := waiting
+      have held : aged.retry ≠ none := by rw [waits]; exact Option.some_ne_none _
+      simp only [waits] at run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      split at run
+      · cases retry with
+        | At _ =>
+          dsimp only at run
+          split at run
+          · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+            cases Library.ok_inj run
+          · cases Library.ok_inj run; exact .inl held
+        | OnLowerProgress => cases Library.ok_inj run; exact .inl held
+      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        cases Library.ok_inj run
 
 /-- `ip_prepare_out` read at a known answer `o` and state `s'` of `Ip.prepare`. -/
 theorem ip_prepare_spec_at

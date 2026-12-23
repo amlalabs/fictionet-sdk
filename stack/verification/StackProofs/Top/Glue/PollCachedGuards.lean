@@ -104,7 +104,8 @@ theorem egress_round_eligibility_spec
       (waits = true →
         udpEmpty = false ∧ s.sockets.udp.udp.send_error = none ∧
         sockets.udp.UdpSockets.waiting udp s.sockets.udp = ok true) ∧
-      (due = false → waits = false → result = .stop ready changed false) ∧
+      (due = false → waits = false → result = .stop ready (changed || StackEffect.owesNow s.ifaceState.stack)
+        (StackEffect.owesNow s.ifaceState.stack)) ∧
       ((due || waits) = true →
         ∃ went ifaceState dev socketSet marked,
           iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev
@@ -191,7 +192,8 @@ theorem egress_round_stop_both_skipped
       s.ifaceState s.sockets control joined) :
     let ready : State :=
       { s with sockets := { s.sockets with tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } }
-    egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed = ok (.stop ready changed false) ∧
+    egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed =
+      ok (.stop ready (changed || StackEffect.owesNow s.ifaceState.stack) (StackEffect.owesNow s.ifaceState.stack)) ∧
     RelatedByRows
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       ready.ifaceState ready.sockets control joined := by

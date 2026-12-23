@@ -74,6 +74,10 @@ theorem PublicReached.retrans_pos {s : p.State} {m : PublicModel p} (reached : P
     rw [m.base.linkRel] at rel
     exact link_retrans_pos rel
 
+theorem InEgress.retrans_pos {s : p.State} (live : InEgress b Holds tick s) :
+    0 < s.ifaceState.stack.link.nd.retrans_ms.val :=
+  let ⟨_, stands⟩ := live; stands.reached.retrans_pos
+
 /-- One step of Link and IP. -/
 theorem InEgress.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) {s : p.State}
     (live : InEgress b Holds tick s) : ∃ went stack dev,

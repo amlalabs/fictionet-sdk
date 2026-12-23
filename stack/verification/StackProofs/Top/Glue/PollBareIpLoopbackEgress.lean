@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
 import StackProofs.Top.Glue.PollBareIpLoopbackTcpIdle
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollUdpTcpFrame
+import StackProofs.Top.Glue.PollUdpSentOwes
 import StackProofs.Top.Glue.PollBareIpLoopbackMaintenance
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import StackProofs.Effect.Iface.PollResultOf
@@ -107,13 +108,14 @@ theorem bare_ip_loopback_egress_sends_one {R MB : Usize} (s next : iface.Interfa
     simp [iface.egress.InterfaceOf.turn, chooseTcp, tcpTurn, udpTurn]
   have scheduled : iface.egress.InterfaceOf.egress_until_blocked_loop true false false bareIpLoopbackDevice
       vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ ss false =
-      ok (true, false, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }) := by
+      ok ((true, false), next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }) := by
     have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
     have exactTurn : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, true) false =
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-    simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn]
+    simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn, StackEffect.quiet_eq,
+      udp_step_sent_owes_nothing send lower.icmpEmpty]
   have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false
   simp [iface.egress.InterfaceOf.egress_loop, iface.egress.InterfaceOf.egress_with_udp,

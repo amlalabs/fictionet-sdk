@@ -297,6 +297,36 @@ theorem tcp_step_egressWork
         obtain ⟨hlt, hlive'⟩ := tcp_emit_egressWork_lt live hTcpPrep hPayLen hTcpEmit
         exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
 
+/-- A step of TCP that has nothing to send leaves the stack as it was. -/
+theorem tcp_step_nothing_keeps_stack
+    {IS_IP : Bool} {driver : device.Device D} {tcpMem : sockets.TcpMemory TM TE B G C O}
+    {udpMem : sockets.UdpMemory UM UE U P Rows Addr} {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set = ok (.Nothing, s', dev', set')) :
+    s'.stack = s.stack := by
+  unfold iface.egress.InterfaceOf.tcp_step at step
+  cases IS_IP with
+  | true =>
+    simp only [↓reduceIte] at step
+    obtain ⟨⟨_, _, _⟩, prepares, rest⟩ := Library.bind_ok_inv step
+    simp only [uncurry_apply_pair] at rest
+    cases StackEffect.Tx.PrepareTcpIp.of_run prepares with
+    | idle _ => cases Library.ok_inj rest; rfl
+    | emit _ _ _ =>
+      obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
+      cases sent <;> cases Library.ok_inj rest
+    | later _ _ _ _ | never _ _ _ => cases Library.ok_inj rest
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at step
+    obtain ⟨⟨_, _, _⟩, prepares, rest⟩ := Library.bind_ok_inv step
+    simp only [uncurry_apply_pair] at rest
+    cases StackEffect.Tx.PrepareTcpEth.of_run prepares with
+    | idle _ => cases Library.ok_inj rest; rfl
+    | emit _ _ _ _ _ =>
+      obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
+      cases sent <;> cases Library.ok_inj rest
+    | later _ _ _ _ | never _ _ _ | refused _ _ _ _ _ | unresolved _ _ _ _ => cases Library.ok_inj rest
+
 /-- Lifting `tcp_step_egressWork` across any finite `TcpTurnRun`. -/
 theorem tcp_turn_run_egressWork
     {IS_IP : Bool} {driver : device.Device D}
@@ -377,6 +407,36 @@ theorem tcp_turn_egressWork
     exact (egress_done_frame tcpMem s' setMid c0 (joinedView s' setMid c0)
       (finalSent || wentActive went) tcpDone rfl done).1
   simpa only [hHostEq] using ⟨hlive, hle, hlt, hudp, hnow⟩
+
+/-- A turn of TCP that ends with nothing to send left the stack as it was, or sent before that. -/
+theorem tcp_turn_nothing_keeps_stack
+    {IS_IP : Bool} {driver : device.Device D} {tcpMem : sockets.TcpMemory TM TE B G C O}
+    {udpMem : sockets.UdpMemory UM UE U P Rows Addr}
+    {laws : TcpStorageLaws tcpMem.fictionet_layer_tcpmemoryMemoryInst}
+    {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {set setOut : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {udpMay changed changed' : Bool}
+    (live : TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu set.tcp.host)
+    (returned : iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem s ts dev set udpMay changed =
+      ok (.Nothing, s', dev', setOut, changed')) :
+    s'.stack = s.stack ∨ tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst setOut.tcp.host <
+      tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host := by
+  obtain ⟨setMid, finalSent, tcpDone, run, done, rfl, _⟩ := tcp_turn_to_run returned
+  have host : tcpDone.host = setMid.tcp.host := by
+    let c0 : Control := ⟨.First, .Nothing, .Nothing⟩
+    exact (egress_done_frame tcpMem s' setMid c0 (joinedView s' setMid c0)
+      (finalSent || wentActive .Nothing) tcpDone rfl done).1
+  simp only [host]
+  have sent {mid : iface.InterfaceOf R MB} {midDev : D} {midSet}
+      (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set = ok (.Sent, mid, midDev, midSet)) :=
+    tcp_step_egressWork IS_IP driver tcpMem udpMem live step
+  cases run with
+  | stop _ step => exact .inl (tcp_step_nothing_keeps_stack step)
+  | sentIdle step _ _ _ => exact .inr ((sent step).2.2.1 (.inl rfl))
+  | sentMoreWake step _ _ _ _ rest | sentMore step _ _ rest =>
+    obtain ⟨live, _, less, _, _⟩ := sent step
+    exact .inr (Nat.lt_of_le_of_lt (tcp_turn_run_egressWork (by exact live) rest).2.1 (less (.inl rfl)))
 
 /-- `InterfaceOf.udp_step` leaves `sockets.tcp` untouched. -/
 theorem udp_step_keeps_tcp

@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Iface.Quiet
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Effect.Stack.LastNow
 
@@ -53,14 +54,22 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
         ok (.Full, stack, dev)) :
       StandaloneEgressLoop driver now tcp udp isIp start
         { start with ifaceState := { start.ifaceState with stack }, dev } false
-  /-- The lower layers sent nothing and no transport had anything due. -/
+  /-- The lower layers sent nothing, no transport had anything due, and IP has no message to send now. -/
   | noWork {went : iface.Went} {stack : Stack R MB} {dev : D}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev = ok (went, stack, dev))
       (unsent : went = .Nothing ∨ went = .Retry)
-      (asked : StandaloneEgressAsked tcp udp start stack.last_now false false) :
+      (asked : StandaloneEgressAsked tcp udp start stack.last_now false false)
+      (rests : StackEffect.owesNow stack = false) :
       StandaloneEgressLoop driver now tcp udp isIp start
         { ifaceState := { start.ifaceState with stack }, dev
           sockets := { start.sockets with tcp := { start.sockets.tcp with now := stack.last_now } } } false
+  /-- The same, but behind a message the link refused IP has one to send now: egress goes on. -/
+  | nextMessage {went : iface.Went} {stack : Stack R MB} {dev : D} {mid : State}
+      (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev = ok (went, stack, dev))
+      (unsent : went = .Nothing ∨ went = .Retry)
+      (asked : StandaloneEgressAsked tcp udp start stack.last_now false false)
+      (owes : StackEffect.owesNow stack = true) :
+      StandaloneEgressLoop driver now tcp udp isIp start mid true
   /-- A transport took a turn and sent nothing: it had no unit ready, or the
   device took no frame. The loop ended at that turn. -/
   | turnUnsent {went turned : iface.Went} {stack : Stack R MB} {dev : D} {due waits : Bool} {mid : State}
@@ -70,9 +79,10 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
       (turn : iface.egress.InterfaceOf.turn isIp driver tcp udp { start.ifaceState with stack } now dev
         { start.sockets with tcp := { start.sockets.tcp with now := stack.last_now } } (due, waits) false =
           ok (turned, mid.ifaceState, mid.dev, mid.sockets, false))
-      (ended : turned = .Nothing ∨ turned = .Full) :
+      (ended : turned = .Nothing ∧ StackEffect.owesNow mid.ifaceState.stack = false ∨ turned = .Full) :
       StandaloneEgressLoop driver now tcp udp isIp start mid false
-  /-- A transport sent a frame, or refused or put off a unit (`Retry`). -/
+  /-- A transport sent a frame, or refused or put off a unit (`Retry`), or had nothing to send while
+  IP has a message to send now. -/
   | turnWorked {went turned : iface.Went} {stack : Stack R MB} {dev : D} {due waits marked : Bool}
       {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Socks} {mid : State}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev = ok (went, stack, dev))
@@ -81,7 +91,7 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
       (turn : iface.egress.InterfaceOf.turn isIp driver tcp udp { start.ifaceState with stack } now dev
         { start.sockets with tcp := { start.sockets.tcp with now := stack.last_now } } (due, waits) false =
           ok (turned, s', dev', set', marked))
-      (worked : marked = true ∨ turned = .Retry) :
+      (worked : marked = true ∨ turned = .Retry ∨ turned = .Nothing ∧ StackEffect.owesNow s'.stack = true) :
       StandaloneEgressLoop driver now tcp udp isIp start mid true
 
 variable {driver : device.Device D} {now : time.Instant}
@@ -172,12 +182,14 @@ private theorem round_cases {tcpIdle before : Bool} {s : State} {result : Egress
       (if s.sockets.udp.udp.send_error.isNone then sockets.udp.UdpSockets.waiting udp s.sockets.udp
         else ok false) = ok waits ∧
       (((due || waits) = false ∧ result = .stop { s with sockets := { s.sockets with
-          tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } } before false) ∨
+          tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } }
+            (before || StackEffect.owesNow s.ifaceState.stack) (StackEffect.owesNow s.ifaceState.stack)) ∨
         ((due || waits) = true ∧ ∃ went s' dev' set' marked,
           iface.egress.InterfaceOf.turn isIp driver tcp udp s.ifaceState now s.dev
             { s.sockets with tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } (due, waits) before =
               ok (went, s', dev', set', marked) ∧
-          (((went = .Nothing ∨ went = .Full) ∧ result = .stop ⟨s', dev', set'⟩ marked false) ∨
+          ((∃ goesOn, (went = .Nothing ∧ StackEffect.owesNow s'.stack = goesOn ∨ went = .Full ∧ goesOn = false) ∧
+              result = .stop ⟨s', dev', set'⟩ (marked || goesOn) goesOn) ∨
             ((went = .Sent ∨ went = .Retry) ∧
               ((∃ out, result = .next out true) ∨ ∃ out resume, result = .stop out true resume))))) := by
   unfold egressRound egressRoundBody at run
@@ -195,8 +207,8 @@ private theorem round_cases {tcpIdle before : Bool} {s : State} {result : Egress
     simp only [uncurry_apply_pair] at run
     refine .inr ⟨some_, went, s', dev', set', marked, turn, ?_⟩
     cases went with
-    | Nothing => exact .inl ⟨.inl rfl, (Library.ok_inj run).symm⟩
-    | Full => exact .inl ⟨.inr rfl, (Library.ok_inj run).symm⟩
+    | Nothing => exact .inl ⟨_, .inl ⟨rfl, rfl⟩, (Library.ok_inj run).symm⟩
+    | Full => exact .inl ⟨false, .inr ⟨rfl, rfl⟩, by rw [Bool.or_false]; exact (Library.ok_inj run).symm⟩
     | Sent => exact .inr ⟨.inl rfl, .inl ⟨_, (Library.ok_inj run).symm⟩⟩
     | Retry =>
       refine .inr ⟨.inr rfl, ?_⟩
@@ -223,13 +235,13 @@ private theorem until_marked {tcpIdle : Bool} {s out : State} {before changed re
     (set_ : before = true) : changed = true := by
   induction run with
   | stop done =>
-    obtain ⟨_, _, _, _, ⟨_, eq⟩ | ⟨_, _, _, _, _, _, turn, ⟨_, eq⟩ | ⟨_, ⟨_, eq⟩ | ⟨_, _, eq⟩⟩⟩⟩ := round_cases done <;>
+    obtain ⟨_, _, _, _, ⟨_, eq⟩ | ⟨_, _, _, _, _, _, turn, ⟨_, _, eq⟩ | ⟨_, ⟨_, eq⟩ | ⟨_, _, eq⟩⟩⟩⟩ := round_cases done <;>
       cases eq
-    · exact set_
-    · exact (turn_marked turn).2 set_
+    · rw [set_, Bool.true_or]
+    · rw [(turn_marked turn).2 set_, Bool.true_or]
     · rfl
   | next advanced _ ih =>
-    obtain ⟨_, _, _, _, ⟨_, eq⟩ | ⟨_, _, _, _, _, _, _, ⟨_, eq⟩ | ⟨_, ⟨_, eq⟩ | ⟨_, _, eq⟩⟩⟩⟩ :=
+    obtain ⟨_, _, _, _, ⟨_, eq⟩ | ⟨_, _, _, _, _, _, _, ⟨_, _, eq⟩ | ⟨_, ⟨_, eq⟩ | ⟨_, _, eq⟩⟩⟩⟩ :=
       round_cases advanced <;> cases eq
     exact ih rfl
 
@@ -258,26 +270,41 @@ theorem standalone_egress_loop_of_run {start mid : State} {changed : Bool}
       ⟨⟨_, chosen, by cases tcpIdle <;> simpa using a⟩, b⟩
     cases turns with
     | stop done =>
-      obtain ⟨due, waits, a, b, ⟨none_, eq⟩ | ⟨some_, _, _, _, _, marked, turn, ⟨ended, eq⟩ | ⟨worked, work⟩⟩⟩ :=
+      obtain ⟨due, waits, a, b, ⟨none_, eq⟩ | ⟨some_, _, _, _, _, marked, turn, ⟨goesOn, ended, eq⟩ | ⟨worked, work⟩⟩⟩ :=
         round_cases done
-      · cases eq
-        simp only [Bool.false_eq_true, ↓reduceIte] at rest
-        subst rest
-        obtain ⟨rfl, rfl⟩ : due = false ∧ waits = false := by simpa using none_
-        exact .noWork step unsent (asked a b)
-      · cases eq
-        simp only [Bool.false_eq_true, ↓reduceIte] at rest
-        subst rest
-        cases changed with
-        | false => exact .turnUnsent step unsent (asked a b) some_ turn ended
-        | true => exact .turnWorked step unsent (asked a b) some_ turn (.inl rfl)
+      · obtain ⟨rfl, rfl⟩ : due = false ∧ waits = false := by simpa using none_
+        cases owes : StackEffect.owesNow stack with
+        | true =>
+          simp only [owes, Bool.or_true] at eq
+          cases eq
+          exact .nextMessage step unsent (asked a b) owes
+        | false =>
+          simp only [owes, Bool.or_false] at eq
+          cases eq
+          simp only [Bool.false_eq_true, ↓reduceIte] at rest
+          subst rest
+          exact .noWork step unsent (asked a b) owes
+      · cases goesOn with
+        | true =>
+          simp only [Bool.or_true] at eq
+          cases eq
+          exact .turnWorked step unsent (asked a b) some_ turn
+            (.inr (.inr (ended.resolve_right fun full => Bool.noConfusion full.2)))
+        | false =>
+          simp only [Bool.or_false] at eq
+          cases eq
+          simp only [Bool.false_eq_true, ↓reduceIte] at rest
+          subst rest
+          cases changed with
+          | false => exact .turnUnsent step unsent (asked a b) some_ turn (ended.imp_right And.left)
+          | true => exact .turnWorked step unsent (asked a b) some_ turn (.inl rfl)
       · have set_ : changed = true := by
           rcases work with ⟨_, eq⟩ | ⟨_, _, eq⟩ <;> cases eq
           rfl
         subst set_
-        exact .turnWorked step unsent (asked a b) some_ turn (worked.imp (turn_marked turn).1 id)
+        exact .turnWorked step unsent (asked a b) some_ turn (worked.imp (turn_marked turn).1 .inl)
     | next advanced more =>
-      obtain ⟨due, waits, a, b, ⟨_, eq⟩ | ⟨some_, _, _, _, _, marked, turn, ⟨_, eq⟩ | ⟨worked, work⟩⟩⟩ :=
+      obtain ⟨due, waits, a, b, ⟨_, eq⟩ | ⟨some_, _, _, _, _, marked, turn, ⟨_, _, eq⟩ | ⟨worked, work⟩⟩⟩ :=
         round_cases advanced
       · cases eq
       · cases eq
@@ -285,7 +312,7 @@ theorem standalone_egress_loop_of_run {start mid : State} {changed : Bool}
           rcases work with ⟨_, eq⟩ | ⟨_, _, eq⟩ <;> cases eq
           exact until_marked more rfl
         subst set_
-        exact .turnWorked step unsent (asked a b) some_ turn (worked.imp (turn_marked turn).1 id)
+        exact .turnWorked step unsent (asked a b) some_ turn (worked.imp (turn_marked turn).1 .inl)
   cases phase with
   | full lower =>
     simp only [Bool.false_eq_true, ↓reduceIte] at rest

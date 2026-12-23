@@ -157,7 +157,7 @@ private theorem round_kept {isIp udpEmpty tcpIdle : Bool} {s : State} {before : 
   cases some_ : (due || waits) with
   | false =>
     simp only [some_, Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run; exact ⟨⟨id, id, id⟩, id⟩
+    cases Library.ok_inj run; exact ⟨⟨id, id, id⟩, fun set_ => by rw [set_, Bool.true_or]⟩
   | true =>
     simp only [some_, ↓reduceIte] at run
     obtain ⟨⟨went, _, _, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
@@ -166,7 +166,8 @@ private theorem round_kept {isIp udpEmpty tcpIdle : Bool} {s : State} {before : 
     have marks : SocketMarksKept s.sockets _ := ⟨last.marks.arrived, last.marks.touched, last.marks.reported⟩
     cases went with
     | Sent => cases Library.ok_inj run; exact ⟨marks, fun _ => rfl⟩
-    | Nothing | Full => cases Library.ok_inj run; exact ⟨marks, last.bit⟩
+    | Nothing => cases Library.ok_inj run; exact ⟨marks, fun set_ => by rw [last.bit set_, Bool.true_or]⟩
+    | Full => cases Library.ok_inj run; exact ⟨marks, last.bit⟩
     | Retry =>
       obtain ⟨⟨low, _, _⟩, _, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
@@ -252,14 +253,19 @@ private theorem round_no_pull {isIp udpEmpty tcpIdle : Bool} {s : State} {result
   cases some_ : (due || waits) with
   | false =>
     simp only [some_, Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run; exact fun _ => ⟨rfl, .idle rfl⟩
+    cases Library.ok_inj run; exact fun quiet => ⟨quiet, .idle rfl⟩
   | true =>
     simp only [some_, ↓reduceIte] at run
     obtain ⟨⟨went, _, _, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     cases went with
     | Sent => cases Library.ok_inj run; rfl
-    | Nothing | Full =>
+    | Nothing =>
+      cases Library.ok_inj run
+      intro quiet
+      obtain ⟨rfl, rests⟩ := Bool.or_eq_false_iff.mp quiet
+      exact ⟨rests, .turned turned nofun nofun⟩
+    | Full =>
       cases Library.ok_inj run
       rintro rfl
       exact ⟨rfl, .turned turned nofun nofun⟩

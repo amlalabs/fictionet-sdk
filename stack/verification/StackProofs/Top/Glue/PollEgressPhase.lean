@@ -84,15 +84,10 @@ theorem egress_phase_to_run
     rw [← stateEq]
     exact .full lower
   | true =>
-    change Std.bind (iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
-      state now dev start.sockets marked) _ = _ at rest
-    obtain ⟨⟨changed', resume', state', dev', sockets'⟩, loop, answer⟩ := Library.bind_ok_inv rest
-    have same : ((changed', resume'), state', dev', sockets') = ((changed, resume), out.toTuple) :=
-      Library.ok_inj answer
-    simp only [EgressState.toTuple, Prod.mk.injEq] at same
-    obtain ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩ := same
+    change iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
+      state now dev start.sockets marked = _ at rest
     refine .ready lower ?_
-    have run := egress_until_blocked_to_run state dev start.sockets marked _ loop
+    have run := egress_until_blocked_to_run state dev start.sockets marked _ rest
     rw [frame]
     cases out
     exact run

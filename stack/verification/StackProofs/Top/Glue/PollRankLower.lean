@@ -179,14 +179,16 @@ theorem lower_step_keeps_last_now
         · cases Library.ok_inj hemit
           exact ⟨hMidN, hMidR⟩
 
-/-- Every `.Sent` step of `InterfaceOf.lower_step` strictly decreases `lowerDrainRank`. -/
+/-- Every `.Sent` step of `InterfaceOf.lower_step` strictly decreases `lowerDrainRank`,
+and leaves IP no more to do. -/
 theorem lower_step_sent_rank_lt
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
     {s next : Stack R MB} {dev nextDev : D}
     (retransPos : 0 < s.link.nd.retrans_ms.val)
     (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Sent, next, nextDev)) :
-    lowerDrainRank next < lowerDrainRank s := by
+    lowerDrainRank next < lowerDrainRank s ∧
+      IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) next.ip ≤ IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s.ip := by
   unfold iface.egress.InterfaceOf.lower_step at step
   obtain ⟨⟨plan, mid⟩, hprep, step⟩ := Library.bind_ok_inv step
   simp only [Std.uncurry_apply_pair] at step
@@ -259,7 +261,7 @@ theorem lower_step_sent_rank_lt
         have hLinkLt : lowerLinkWork (lowerEffNow s.last_now s.link.now) l2 <
             lowerLinkWork (lowerEffNow s.last_now s.link.now) s.link :=
           Nat.lt_of_lt_of_le hEmitLt hWorkPre
-        omega
+        exact ⟨by omega, hIpFinal⟩
       | @ip iplan hd hMidN hEffMid hRetMid hLinkMid hIpPrep hPlanTot hPlanBnd =>
         simp only [StackEffect.Tx.frame_len_eq] at hflen
         cases Library.ok_inj hflen
@@ -308,7 +310,7 @@ theorem lower_step_sent_rank_lt
         rw [hEffFinal, hL, hI]
         dsimp only
         have hLinkLe := hWrapLe.trans hLinkMid
-        omega
+        exact ⟨by omega, Nat.le_of_lt hIpLt⟩
 
 /-- Discharge `LowerDrain` from one-step `lower_step` totality and preservation
 using well-founded induction on `lowerDrainRank`. -/
@@ -340,7 +342,7 @@ theorem lower_drain_of_step_progress
     | Sent =>
       have hlt : lowerDrainRank next < k := by
         rw [← hrank]
-        exact lower_step_sent_rank_lt driver now (retransPos s dev hlive) hstep
+        exact (lower_step_sent_rank_lt driver now (retransPos s dev hlive) hstep).1
       obtain ⟨stack, dev', continues, changed, hrest, hfinal⟩ :=
         ih (lowerDrainRank next) hlt next nextDev true rfl hnext
       exact ⟨stack, dev', continues, changed, .sent hstep hrest, hfinal⟩

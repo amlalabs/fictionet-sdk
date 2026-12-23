@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.LastNow
@@ -114,7 +115,7 @@ theorem bare_ip_loopback_egress_quiet_after
       rw [ite_eq_left rfl]; exact hTcpTurn
   have hLoop : iface.egress.InterfaceOf.egress_until_blocked_loop true true false
       bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
-      ss true = ok (true, false, ifc, ⟨[], none⟩, ssDone) := by
+      ss true = ok ((true, false), ifc, ⟨[], none⟩, ssDone) := by
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop]
     apply thenOk (show Stack.impl.last_now ifc.stack = ok 0#u64 by
       simp only [StackEffect.last_now_eq]; exact congrArg ok hQuiet.lastNow)
@@ -123,13 +124,15 @@ theorem bare_ip_loopback_egress_quiet_after
       { ss.tcp with now := 0#u64 } 0#u64 = ok true by
       unfold sockets.tcp.TcpSockets.egress_due; rw [hDue]; simp)
     apply thenOk2 (a := ss.udp) (b := false) (by rw [ite_eq_left rfl])
-    rw [ite_eq_left rfl]; exact thenOk5 hTurn rfl
+    have owes : StackEffect.owesNow ifc.stack = false :=
+      StackEffect.owesNow_empty hQuiet.ipIcmpLen
+    rw [ite_eq_left rfl]; exact thenOk5 hTurn (by simp only [StackEffect.quiet_eq, owes, Bool.or_false, Std.bind_ok])
   have hUntil : iface.egress.InterfaceOf.egress_until_blocked true true false
       bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss true = ok ((true, false), ifc, ⟨[], none⟩, ssDone) := by
     unfold iface.egress.InterfaceOf.egress_until_blocked
     apply thenOk4 (bare_ip_loopback_lower_drain_idle ifc loopbackZeroInstant ⟨[], none⟩ true hQuiet)
-    rw [ite_eq_left rfl]; apply thenOk5 hLoop; rfl
+    rw [ite_eq_left rfl]; exact hLoop
   have hForQueues : iface.egress.InterfaceOf.egress_for_queues true true false
       bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss true = ok (true, ifc, ⟨[], none⟩, ssDone) := by

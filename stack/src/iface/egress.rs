@@ -371,7 +371,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// The egress until the device or the transports stop, resumed after a
-    /// refused unit that left the lower layers nothing to send.
+    /// refused unit that left the lower layers nothing to send, or one of
+    /// IP's own that left another message to send.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -447,8 +448,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         }
     }
 
-    /// Whether anything changed, and whether a retry needs egress resumed
-    /// after the lower layers had no frame to send.
+    /// Whether anything changed, and whether egress is to be resumed: after
+    /// a retry when the lower layers had no frame to send, and at the end
+    /// when IP dropped a message that can never go before one that can.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -479,7 +481,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             let udp_may =
                 !UDP_EMPTY && socket_set.udp.udp.send_error.is_none() && socket_set.udp.waiting();
             if !tcp_due && !udp_may {
-                break;
+                return self.quiet(changed);
             }
             let went = self.turn::<D, TM, UM, IS_IP>(
                 timestamp,
@@ -503,17 +505,25 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                         let _ = socket_set.udp.pull_all(self.stack.last_now());
                     }
                     if !more {
-                        break;
+                        return (changed, false);
                     }
                 }
-                Went::Nothing | Went::Full => break,
+                Went::Nothing => return self.quiet(changed),
+                Went::Full => return (changed, false),
             }
         }
-        (changed, false)
     }
 
-    /// A refused transport unit passed its turn without a lower frame:
-    /// check the next UDP head when the one refused was UDP's.
+    /// What `egress_until_blocked` answers when the transports have nothing
+    /// more to send: egress resumes when IP has a message to send now.
+    #[inline]
+    const fn quiet(&self, changed: bool) -> (bool, bool) {
+        let ready = self.stack.ip.ready(self.stack.last_now());
+        (changed | ready, ready)
+    }
+
+    /// A refused unit passed its turn without a lower frame: check the next
+    /// UDP head when the one refused was UDP's.
     #[cold]
     #[inline(never)]
     fn resume_egress<

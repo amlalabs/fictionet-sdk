@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTx
 import StackProofs.Top.Glue.TcpBareEmit
 import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
@@ -360,7 +361,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
       exact hTcpTurn
   have hLoop : iface.egress.InterfaceOf.egress_until_blocked_loop true true false
       bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
-      ss received = ok (true, false, ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }) := by
+      ss received = ok ((true, false), ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }) := by
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop]
     have hLast : Stack.impl.last_now ifc.stack = ok 0#u64 := by
       simp only [StackEffect.last_now_eq]; exact congrArg ok hQuiet.lastNow
@@ -371,8 +372,10 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     rw [ite_eq_right (by decide : ¬ false = true)]
     apply thenOk hDueOk
     apply thenOk2 (a := ss.udp) (b := false) (by rw [ite_eq_left rfl])
+    have owes : StackEffect.owesNow ifcSent.stack = false :=
+      StackEffect.owesNow_empty hQuiet'.ipIcmpLen
     rw [ite_eq_left rfl]
-    exact thenOk5 hTurn rfl
+    exact thenOk5 hTurn (by simp only [StackEffect.quiet_eq, owes, Bool.or_false, Std.bind_ok])
   have hLower := bare_ip_loopback_lower_drain_idle ifc loopbackZeroInstant
     ⟨[], none⟩ received hQuiet
   have hUntil : iface.egress.InterfaceOf.egress_until_blocked true true false
@@ -381,8 +384,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     unfold iface.egress.InterfaceOf.egress_until_blocked
     apply thenOk4 hLower
     rw [ite_eq_left rfl]
-    apply thenOk5 hLoop
-    rfl
+    exact hLoop
   have hForQueues : iface.egress.InterfaceOf.egress_for_queues true true false
       bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss received = ok (true, ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }) := by
