@@ -429,17 +429,23 @@ fn the_reassembly_rank_falls_when_ips_clock_is_past_half() {
         }),
     );
     assert!(ip.host.now >= u64::MAX / 2, "IP's clock is past half");
-    assert_eq!(used(&ip), 2);
+    // The early slot, past its deadline, ended at the new datagram's
+    // arrival with the Time Exceeded it owes; the saturated one is
+    // kept.
+    assert_eq!(used(&ip), 1);
     let now = 70_000;
-    assert!(ip.wake() <= now, "due by the early reassembly");
+    assert!(ip.wake() <= now, "due by the Time Exceeded owed");
     let r0 = rank(&ip);
-    // The Time Exceeded the early slot owes is offered; the layer below takes it.
+    // The Time Exceeded is offered; the layer below takes it.
+    let mut sent = 0;
     while let Some(h) = ip.prepare(now) {
         let mut out = vec![0u8; h.len];
         ip.emit(now, &mut out);
+        sent += 1;
     }
+    assert_eq!(sent, 1, "the early slot's Time Exceeded");
     assert!(matches!(ip.pull(now), Pulled::Nothing));
-    assert_eq!(used(&ip), 1, "the due slot ended, the saturated one kept");
+    assert_eq!(used(&ip), 1, "the saturated one kept");
     assert!(rank(&ip) < r0);
     for t in [now, now + 1, 1 << 40] {
         assert!(ip.prepare(t).is_none());

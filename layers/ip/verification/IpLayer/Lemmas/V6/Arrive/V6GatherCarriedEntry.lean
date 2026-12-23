@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 import IpLayer.Lemmas.Runs
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
-import IpLayer.Lemmas.V6.EndSlot
+import IpLayer.Lemmas.ExpireKey
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Lemmas.Wire
 
@@ -20,13 +20,13 @@ open scoped Classical
 /-- Relates the gathered fragment to the corresponding reassembly table entry. -/
 theorem v6_gather_entry_update
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
-      (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q_o : State) (live : Prop)
+      (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q_o : State)
       (now : U64) (t : ℕ) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv6.Packet)
       (at_f : Usize) (heff_val : ↑(if now > s_o.host.now then now else s_o.host.now) = t) (key : reasm.Key)
       (hkey_eq : keyOf key = Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f))
       (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : State) (pre : List Ev)
       (hexp :
-        IpLayerV6.ExpireKey6CarriedPost mem c e4 e6 g4 g6 s_o q_o live key
+        IpLayerExpire.ExpireKeyPost mem c e4 e6 g4 g6 s_o q_o key
           (if now > s_o.host.now then now else s_o.host.now) s q pre)
       (hinv : IpInv mem c e4 e6 g4 g6 s q) (qr0 : List (Key × Reassembly))
       (hqr0_cases :
@@ -89,7 +89,7 @@ theorem v6_gather_entry_update
     have hq_eq : q_base = q_ex := pairwise_unique_val hinv.reasm.pairwise hm0' hme'
     subst hq_eq
     right; refine ⟨q_base, hm0', ?_, ?_⟩
-    · have hfr := hexp.key_unexpired q_base (by rw [hkey_eq]; exact hm0')
+    · have hfr := hexp.unexpired q_base (by rw [hkey_eq]; exact hm0')
       rw [heff_val] at hfr; exact hfr
     by_cases hov : hasOv
     · left; refine ⟨Or.inr ?_, by simp only [r_next, hov, ↓reduceIte]⟩

@@ -72,7 +72,7 @@ theorem IpNativeUnifiedAt.arrive_v6_transport_read_quiet
           exact ⟨some u, .transport pr.val record, .inr ⟨u, record, rfl, accepted, delivery⟩, actual, step,
             .cons (readUp6_to_reading u _ delivery.read_up) .nil⟩
         · exact ⟨none, .none, .inl rfl, (native_v6_arrive_not_accepted inv (callNow now) p mc accepted).1,
-            recv6_nothing fun _ _ taken => absurd taken.2.1 accepted, .nil⟩)
+            recv6_not_ours accepted, .nil⟩)
   exact ⟨u, s', es, q', read, moved, arrived, six, limits, reached, hq, timed, onTime⟩
 
 /-- A whole IPv6 datagram for an upper layer other than ICMPv6 goes up, if the host accepts it at the

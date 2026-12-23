@@ -515,8 +515,10 @@ theorem ip_build_spec
       reassemblyData4 := rfl
       ringFrozen := rfl
       dataRoom := by
-        show _ ≤ ip4.reasm.data_max.val + 20
+        show _ ≤ ip4.reasm.data_max.val + 20 ∧ (_ → _ ≤ ip4.reasm.data_max.val)
         rw [hr4_eq, hnew0.data_max_eq]
+        have six : IpLayerReassembles.data6Of config.mtu.val ≤ layout.data_max.val := checks.data6Fits
+        refine ⟨?_, fun runs => by rwa [IpLayerReassembles.data6Of, ite_eq_right (by omega)] at six⟩
         unfold FictionetSpec.Ip.Host.limit4 hostOf RfcFormIpReading.ipHostOf
         dsimp only [ipv4MinReassembly]
         omega

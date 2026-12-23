@@ -2,7 +2,6 @@ import IpLayer.Lemmas.Sound
 import IpLayer.Lemmas.V6.Reasm.V6ReassembledStatic
 import IpLayer.Inv.Reasm.Builders
 import IpLayer.Inv.IpInv.FrameTactic
-import IpLayer.Lemmas.SpecFields.StepEvict
 
 /-! # The end of `v6.gather`
 
@@ -258,17 +257,10 @@ theorem v6_gather_finish_spec
         rw [equal] at below
         change [Whole.Below.input (.ipv6 p group)] = [] at below
         contradiction
-      have noEvict : ∀ t p group position field old, ev ≠ .evictReasm6 t p group position field old := by
-        intro t p group position field old equal
-        have below := silent.below
-        rw [equal] at below
-        change [Whole.Below.input (.ipv6 p group)] = [] at below
-        contradiction
       exact Or.inr ⟨finished, ag, qa, ev, q2, hag,
         { silent with
-          table := ⟨silent.table, fun input => (reasmV6Entries_of_step silent.step noFragment
-            (by rw [hag.reasm_eq]; exact carriedQ1.2 input)).resolve_right
-            (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => noEvict t p g pos fld old h)⟩ }⟩
+          table := ⟨silent.table, fun input => reasmV6Entries_of_step silent.step noFragment
+            (by rw [hag.reasm_eq]; exact carriedQ1.2 input)⟩ }⟩
   · exact Or.inr ⟨held, ⟨data, fun input => reasmV6Inv_filter (carriedQ1.2 input) _⟩, sent4⟩
 
 end IpLayerV6

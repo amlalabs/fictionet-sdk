@@ -86,7 +86,7 @@ theorem ip_meets_rfc_aux
       cases pkt with
       | Ipv4 p link =>
         obtain ⟨a, s', harrive⟩ :=
-          v4_arrive_spec mem c e4 e6 g4 g6 s q hinv (hinv.unfinished hrun) (callNow now) (r.clock l now)
+          v4_arrive_spec mem c e4 e6 g4 g6 s q hinv hinv6 (hinv.unfinished hrun) (callNow now) (r.clock l now)
             (by rw [hclk, callNow_val]) (by rw [hclk]; have := hinv.nowBelowMax; omega) link p
         have harr := harrive.run
         have ha_ok := harrive.not_refused
@@ -94,7 +94,6 @@ theorem ip_meets_rfc_aux
         have hpre := hafter.arrival_pre
         have hinv1 := hafter.inv
         have hs4x := hafter.sent4
-        have he6x := hafter.errors6
         have hres := hafter.outcome
         have harr' : m.arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
           show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -104,7 +103,7 @@ theorem ip_meets_rfc_aux
           simp only [call_time_eq, hr4z, Bool.false_eq_true, ↓reduceIte, bind_ok]
           exact harr
         refine ⟨a, s', harr', by cases a <;> exact trivial, ?_⟩
-        obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival4 hpre hHq hrunC
+        obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival hpre hHq hrunC
         have hrun_pre := runs_start_imp (fun _ h => h.1) hrun_preC
         have hpf :=
           pre_facts mem H c e4 e6 g4 g6 now (r.clock l now) hrun hinv hkept hnow_eq hclk hrun_pre hH_pre hinv1 hio_pre hnow1pre
@@ -158,9 +157,7 @@ theorem ip_meets_rfc_aux
           have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
           have hnot6_1 : ∀ t p0 g0 pos0 fld0, ev ≠ .frag6 t p0 g0 pos0 fld0 := by
             intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel; cases hbel
-          have hnot6e_1 : ∀ t p0 g0 pos0 fld0 old, ev ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
-            intro t p0 g0 pos0 fld0 old heq; rw [heq] at hbel; cases hbel
-          have hinv6_1 := (reasmV6Inv_of_step hstep hnot6_1 hinv6).resolve_right (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => hnot6e_1 t p g pos fld old h)
+          have hinv6_1 := reasmV6Inv_of_step hstep hnot6_1 hinv6
           have hnow1 : s'.host.now.val = r.latest (l ++ [ev]) := by
             rw [latest_append, ← hnow_eq]
             rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
@@ -198,9 +195,7 @@ theorem ip_meets_rfc_aux
               have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
               have hnot6_2 : ∀ t p0 g0 pos0 fld0, ev2 ≠ .frag6 t p0 g0 pos0 fld0 := by
                 intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel2; cases hbel2
-              have hnot6e_2 : ∀ t p0 g0 pos0 fld0 old, ev2 ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
-                intro t p0 g0 pos0 fld0 old heq; rw [heq] at hbel2; cases hbel2
-              have hinv6_2 := (reasmV6Inv_of_step hstep2 hnot6_2 hinv6_1).resolve_right (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => hnot6e_2 t p g pos fld old h)
+              have hinv6_2 := reasmV6Inv_of_step hstep2 hnot6_2 hinv6_1
               have hnow2 : s'.host.now.val = r.latest (l ++ [ev, ev2]) := by
                 rw [show l ++ [ev, ev2] = (l ++ [ev]) ++ [ev2] by simp,
                   latest_append, ← hnow1]
@@ -259,7 +254,8 @@ theorem ip_meets_rfc_aux
                         rcases (step_recv4_facts hstep).receive with accepted | refused
                         · exact accepted.right.left
                         · cases refused.right
-                    | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ | evictReasm4 _ _ _ _ => cases htn
+                    | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _
+                    | dropFull4 _ _ _ => cases htn
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru
@@ -325,9 +321,7 @@ theorem ip_meets_rfc_aux
             (fun _ h => by cases h),
             fun hrec => by simpa using hrec⟩
         · left
-          have heff_t : (if callNow now > s.host.now then callNow now else s.host.now).val = r.clock l now := by
-            rw [hclk]; exact ipEff_val now s.host.now
-          obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival6 hpre heff_t hHq hrunC
+          obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival hpre hHq hrunC
           have hrun_pre := runs_start_imp (fun _ h => h.1) hrun_preC
           have hpf :=
             pre_facts mem H c e4 e6 g4 g6 now (r.clock l now) hrun hinv hkept hnow_eq hclk hrun_pre hH_pre hinv1 hio_pre hnow1pre
@@ -472,7 +466,7 @@ theorem ip_meets_rfc_aux
                         rcases hstep.1 with ⟨hrec, _⟩ | ⟨_, hc, _⟩
                         · exact hrec
                         · cases hc
-                    | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ | evictReasm6 _ _ _ _ _ _ => cases htn
+                    | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | dropFull6 _ _ _ | reject6 _ _ _ _ _ => cases htn
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalHost
 import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
+import StackProofs.Top.Glue.PollNativeSweptGather6
 
 /-! # IPv6 arrivals that leave the host as it is, with `any_ip` on or off
 
@@ -31,16 +32,6 @@ theorem addressed6_hostTaking6_of_held {p full : Bytes}
   (addressed6_taking fun d named => takes6_unicast (by
     obtain ⟨rfl, takes, _⟩ := IpAdmissionView.taken_v6 named; exact takes)).2 (.inl held)
 
-/-- A packet with no upper-layer header the host delivers takes no step but its receipt. -/
-theorem recv6_nothing {cfg : HostConfig} {p : Bytes} {group : Bool}
-    (ipsecOnly : ∀ protocol pos, Accepted6 cfg p protocol pos → protocol = 50 ∨ protocol = 51) :
-    Whole.Step cfg ipChoices q (.recv6 p group .none) q := by
-  refine ⟨.inl ⟨?_, ?_⟩, rfl⟩
-  · rintro ⟨protocol, pos, accepted, _, notEsp, notAh, _⟩
-    rcases ipsecOnly protocol pos accepted with esp | ah <;> contradiction
-  · rintro ⟨pos, accepted⟩
-    rcases ipsecOnly 58 pos accepted with esp | ah <;> omega
-
 /-- A packet the wider host does not accept is dropped, and neither it nor the configured host takes
 a step but the receipt. -/
 theorem native_v6_arrive_not_accepted (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
@@ -48,8 +39,8 @@ theorem native_v6_arrive_not_accepted (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4
     (foreign : ¬ Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)) :
     v6.arrive (ipMem R MB) s now (if mc then .Multicast else .Unicast) p = ok (.Done, s) ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) mc .none) q := by
-  refine ⟨?_, recv6_nothing fun _ _ accepted =>
-    absurd (addressed6_hostTaking6_of_held accepted.2.1) foreign⟩
+  refine ⟨?_, recv6_not_ours fun held =>
+    foreign (addressed6_hostTaking6_of_held held)⟩
   obtain ⟨decoded, run, info⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   cases decoded with
   | Ok header =>
@@ -116,7 +107,10 @@ theorem native_v6_arrive_no_delivery (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 
   · rw [tail] at walk
     have noNext := view.no_next at_.val walk
     refine ⟨arrive (by intro offset; simp [tail]) (by unfold v6.deliver; rw [tail]),
-      recv6_nothing fun protocol pos taken => ?_⟩
+      recv6_silent (fun protocol pos taken => ?_) fun _ input => by
+        obtain ⟨_, other⟩ := input.2.2.1
+        rw [hostTaking6, walkFrom_taking] at other
+        exact nomatch other.symm.trans noNext⟩
     have impossible := (accepted6_taking.1 taken).2.2
     rw [show walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val))
       (v6NextHeader (wire p.val)) 40 6 true = .noNext from noNext] at impossible
@@ -124,7 +118,10 @@ theorem native_v6_arrive_no_delivery (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 
   · rw [tail] at walk
     obtain ⟨known, viewIpsec⟩ := view.ipsec pr.val at_.val walk
     refine ⟨arrive (by intro offset; simp [tail]) (by unfold v6.deliver; rw [tail]),
-      recv6_nothing fun protocol pos taken => ?_⟩
+      recv6_silent (fun protocol pos taken => ?_) fun _ input => by
+        obtain ⟨_, other⟩ := input.2.2.1
+        rw [hostTaking6, walkFrom_taking] at other
+        exact nomatch other.symm.trans viewIpsec⟩
     have equal := (accepted6_taking.1 taken).2.2
     rw [show walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val))
       (v6NextHeader (wire p.val)) 40 6 true = .upper pr.val at_.val from viewIpsec] at equal

@@ -1,3 +1,4 @@
+import IpLayer.Top.Fragment.Refused
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalQuiet
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalHeld
 import IpLayer.Lemmas.V6.ProblemReport
@@ -73,19 +74,28 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
   by_cases accepted : Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)
   swap
   · refine .inl ⟨(native_v6_arrive_not_accepted inv now p mc accepted).1,
-      recv6_nothing fun _ _ taken => absurd taken.2.1 accepted⟩
-  have quiet : Whole.Step (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q
-      (.recv6 (wire p.val) mc .none) q :=
-    recv6_nothing fun protocol pos taken =>
-      reasm_not_acc_of_decode_err _ _ _ _ _ (wire p.val) refusal (by cases refusal <;> exact info)
-        protocol pos ((accepted6_held inv).1 taken)
+      recv6_not_ours accepted⟩
+  have raw : match (generalizing := false) refusal with
+      | .OptionLimit q => ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = some q.val
+      | _ => match Ipv6Walk.spec6 refusal with | some err => Ipv6HasError Ipv6Walk.C (wire p.val) err | none => False := by
+    cases refusal <;> exact info
+  have quiet (whole : WellFormed6 (wire p.val) → ∀ position field, walkFrom (hostOf c e4 e6 g4 g6) (wire p.val)
+      (limit6 (wire p.val)) (byteAt (wire p.val) 6) 40 6 true ≠ .fragment position field) :
+      Whole.Step (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q (.recv6 (wire p.val) mc .none) q :=
+    recv6_silent (fun protocol pos taken =>
+      reasm_not_acc_of_decode_err _ _ _ _ _ (wire p.val) refusal raw
+        protocol pos ((accepted6_held inv).1 taken))
+      fun position ⟨well, _, ⟨field, walk⟩, _⟩ => absurd (walkFrom_taking.symm ▸ walk) (whole well position field)
   obtain ⟨fixed?, fixedRun, fixedInfo⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
   have ends : v6.ends (.Err refusal) p = ok (fixed?.map fun f => (f.source, f.destination)) := by
     unfold v6.ends
     exact errorBind fixedRun (by cases fixed? <;> rfl)
   cases fixed? with
   | none =>
-    refine .inl ⟨?_, quiet⟩
+    refine .inl ⟨?_, quiet fun ⟨long, version, _⟩ _ _ _ => by
+      rcases fixedInfo with ⟨short, _⟩ | ⟨_, _, other⟩
+      · exact Nat.not_lt.mpr long short
+      · exact other version⟩
     unfold v6.arrive
     exact errorBind decode (errorBind ends rfl)
   | some fixed =>
@@ -112,7 +122,8 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
     cases selected : IpEffect.problemOf refusal with
     | none =>
       rw [selected] at chosen
-      exact .inl ⟨reach (errorBind chosen rfl), quiet⟩
+      exact .inl ⟨reach (errorBind chosen rfl),
+        quiet (no_fragment_of_silent_refusal c e4 e6 g4 g6 (wire p.val) refusal raw selected)⟩
     | some problem =>
       rw [selected] at chosen code
       obtain ⟨err, hspec_eq, hcle, hrep_eq, hgrp_iff⟩ := code

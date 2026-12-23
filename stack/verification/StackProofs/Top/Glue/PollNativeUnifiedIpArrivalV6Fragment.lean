@@ -62,7 +62,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
   swap
   · exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude
       (native_v6_arrive_not_accepted prelude.inv (callNow now) p mc accepted).1
-      (recv6_nothing fun _ _ taken => absurd taken.2.1 accepted)
+      (recv6_not_ours accepted)
   let address := (takenFor6 s1.host (wire p.val)).v6
   have moved (some_ : address.isSome = true) : s1.host.now = callNow now := UScalar.eq_of_val_eq
     ((prelude.routed (takenFor6_routes some_)).trans nowT.symm)
@@ -72,6 +72,8 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
     ⟨takenAt.fits, fun d named => by rw [← moved (by rw [named]; rfl)]; exact takenAt.takes d named⟩
   obtain ⟨a, next, es, q2, gathered, receipt⟩ := native_v6_gather_routed_taking (st := st1) prelude.inv
     (by change ReasmV6Inv _ q1.reasm; rw [prelude.reasm]; exact atSt.v6_entries) unfinished host1 atSt.routes6Eq
+    (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq
+    (atSt.noStale4.imp id fun fresh e member => by rw [prelude.redirect]; exact fresh e (prelude.routes ▸ member))
     (callNow now) limit (by rw [nowT]; exact prelude.admitted) takenNow
     (fun some_ => prelude.aged.trans (congrArg (·.val) (moved some_))) link p header offset decode fragment accepted
   have shadowRun : (ipTakes R MB).arrive (withShadowSix s e6) now b = ok (a, next) :=

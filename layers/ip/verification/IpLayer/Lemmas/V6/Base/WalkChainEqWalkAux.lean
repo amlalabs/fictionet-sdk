@@ -1,10 +1,10 @@
-import IpLayer.Lemmas.V6.Base.ForUs6Loop
+import IpLayer.Lemmas.V6.Base.WalkOptions
 import IpLayer.Effect.Constants
 import IpLayer.Lemmas.V6.Base.WalkChainOptionLimits
 
 /-! # IPv6 receive, rejection, ICMPv6, and refusal of the IP layer against `rfc/ip`
 
-This file: `walkOptions_ok_iff_options_ok`, `walkChain_eq_walk_aux`, `walkChain_to_walkFrom`, `chainUpperAt_bounds`, `chainUpper_of_chainUpperAt`, `has_fragment_header_loop_spec`, and more. -/
+This file: `WalkAgrees`, `walkChain_eq_walk_aux`, `walkChain_to_walkFrom`, `chainUpperAt_bounds`, `chainUpper_of_chainUpperAt`, `has_fragment_header_loop_spec`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
@@ -16,15 +16,25 @@ open scoped Classical
 
 /-! ## Bridge between `walkChain` (`Ipv6Walk.C`) and `walkFrom` (`hostOf`) -/
 
+/-- An error `walkChain` can find in a packet whose RFC walk ends at a Fragment header: one it passes
+over, or one of that fragment itself, at an octet of a payload of at most 65,535. -/
+def FragmentError : Ipv6Error → Prop
+  | .padNonzero _ | .optionFormat _ | .firstFragmentIncomplete | .fragmentMisaligned => True
+  | .fragmentTooLong position => position ≤ 65575
+  | _ => False
+
 /-- The IPv6 walk `cw` of a packet and the RFC walk `wk` of it agree on every
 outcome: the same upper layer, IPsec as an upper layer, no next header, a
-Fragment header, and on an error only IPsec can be the RFC walk's upper layer. -/
+Fragment header, and on an error only IPsec can be the RFC walk's upper layer.
+At a Fragment header the errors are `FragmentError`s. -/
 structure WalkAgrees (cw : ChainWalk) (wk : Walk) : Prop where
   upper : (∀ pr at_, cw.result = .ok (.upper pr at_) → wk = .upper pr at_)
   ipsec : (∀ pr at_, cw.result = .ok (.ipsec pr at_) → (pr = 50 ∨ pr = 51) ∧ wk = .upper pr at_)
   no_next : (∀ at_, cw.result = .ok (.noNext at_) → wk = .noNext)
   fragment : (∀ at_, cw.result = .ok (.fragmentData at_) → ∃ pos' fld', wk = .fragment pos' fld')
   error : (∀ errs, cw.result = .error errs → ∀ pr at_, wk = .upper pr at_ → pr = 50 ∨ pr = 51)
+  fragment_error : ∀ pos' fld', wk = .fragment pos' fld' →
+    ∀ e, (e ∈ cw.soft ∨ ∃ es, cw.result = .error es ∧ e ∈ es) → FragmentError e
 
 private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (p : Bytes) (hfit : limit6 p ≤ p.length)
@@ -55,7 +65,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
           ipsec := fun _ _ h => (by cases h)
           no_next := fun _ _ => rfl
           fragment := fun _ h => (by cases h)
-          error := fun _ h => (by cases h) }
+          error := fun _ h => (by cases h)
+          fragment_error := fun _ _ h => (by cases h) }
     · have hne59 : nh ≠ nhNoNext := h59
       rw [v6_if_f hne59, v6_if_f h59]
       by_cases h0f : nh = 0 ∧ first = false
@@ -66,7 +77,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
             ipsec := fun _ _ h => (by cases h)
             no_next := fun _ h => (by cases h)
             fragment := fun _ h => (by cases h)
-            error := fun _ _ _ _ h => (by cases h) }
+            error := fun _ _ _ _ h => (by cases h)
+            fragment_error := fun _ _ h => (by cases h) }
       · have hnc0f : ¬ (nh = nhHopByHop ∧ ¬ first = true) := by
           intro ⟨a, b⟩; apply h0f; exact ⟨a, Bool.eq_false_iff.mpr b⟩
         rw [v6_if_f hnc0f, v6_if_f h0f]
@@ -82,7 +94,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                 ipsec := fun _ _ h => (by cases h)
                 no_next := fun _ h => (by cases h)
                 fragment := fun _ h => (by cases h)
-                error := fun _ _ _ _ h => (by cases h) }
+                error := fun _ _ _ _ h => (by cases h)
+                fragment_error := fun _ _ h => (by cases h) }
           · rw [v6_if_f hpl, v6_if_f hpl]
             by_cases hlt8 : (Ipv6Walk.seg p pos (limit6 p)).length < 8
             · have hlt8' : limit6 p < pos + 8 := by omega
@@ -92,7 +105,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                   ipsec := fun _ _ h => (by cases h)
                   no_next := fun _ h => (by cases h)
                   fragment := fun _ h => (by cases h)
-                  error := fun _ _ _ _ h => (by cases h) }
+                  error := fun _ _ _ _ h => (by cases h)
+                  fragment_error := fun _ _ h => (by cases h) }
             · have hge8 : ¬ limit6 p < pos + 8 := by omega
               have hbe2 : be16 (Ipv6Walk.seg p pos (limit6 p)) 2 = be16 p (pos + 2) := by
                 rw [Ipv6Walk.be16_eq, Ipv6Walk.be16_eq, hseg_b 2 (by omega), hseg_b 3 (by omega)]
@@ -106,7 +120,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                     ipsec := fun _ _ h => (by cases h)
                     no_next := fun _ h => (by cases h)
                     fragment := fun _ h => (by cases h)
-                    error := fun _ _ _ _ h => (by cases h) }
+                    error := fun _ _ _ _ h => (by cases h)
+                    fragment_error := fun _ _ h => (by cases h) }
               · have hnc00 : ¬ (be16 p (pos + 2) / 8 = 0 ∧ byteAt p pos = nhHopByHop) := h00
                 rw [v6_if_f hnc00, v6_if_f h00]
                 by_cases hatom : be16 p (pos + 2) / 8 = 0 ∧ ¬ (be16 p (pos + 2) % 2 = 1)
@@ -134,14 +149,33 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                         ipsec := fun _ _ h => (by cases h)
                         no_next := fun _ h => (by cases h)
                         fragment := fun _ _ => ⟨pos, nhPos, rfl⟩
-                        error := fun _ h => (by cases h) }
+                        error := fun _ h => (by cases h)
+                        fragment_error := fun _ _ _ e he => (by
+                          rcases he with he | ⟨_, h, _⟩
+                          · split at he
+                            · rw [List.mem_singleton.mp he]; trivial
+                            · cases he
+                          · cases h) }
                   · rw [v6_if_f herrs]
                     refine
                       { upper := fun _ _ h => (by cases h)
                         ipsec := fun _ _ h => (by cases h)
                         no_next := fun _ h => (by cases h)
                         fragment := fun _ h => (by cases h)
-                        error := fun _ _ _ _ h => (by cases h) }
+                        error := fun _ _ _ _ h => (by cases h)
+                        fragment_error := fun _ _ _ e he => (by
+                          rcases he with he | ⟨_, h, he⟩
+                          · split at he
+                            · rw [List.mem_singleton.mp he]; trivial
+                            · cases he
+                          · cases h
+                            rcases List.mem_append.mp he with he | he <;> split at he
+                            · rw [List.mem_singleton.mp he]; trivial
+                            · cases he
+                            · rw [List.mem_singleton.mp he]
+                              show pos + 2 ≤ 65575
+                              unfold limit6 at hge8; omega
+                            · cases he) }
         · rw [v6_if_f h44]
           by_cases hext : nh = 0 ∨ nh = 60 ∨ nh = 43
           · have hcext : nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting := by
@@ -169,7 +203,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                   ipsec := fun _ _ h => (by cases h)
                   no_next := fun _ h => (by cases h)
                   fragment := fun _ h => (by cases h)
-                  error := fun _ _ _ _ h => (by split at h <;> cases h) }
+                  error := fun _ _ _ _ h => (by split at h <;> cases h)
+                  fragment_error := fun _ _ h => (by split at h <;> cases h) }
             · rw [v6_if_f hl2]
               have hb1 : byteAt (Ipv6Walk.seg p pos (limit6 p)) 1 = byteAt p (pos + 1) := hseg_b 1 (by omega)
               by_cases hfit8 : 8 + 8 * byteAt (Ipv6Walk.seg p pos (limit6 p)) 1 ≤ (Ipv6Walk.seg p pos (limit6 p)).length
@@ -211,7 +246,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                         ipsec := fun _ _ h => (by cases h)
                         no_next := fun _ h => (by cases h)
                         fragment := fun _ h => (by cases h)
-                        error := fun _ _ _ _ h => (by cases h) }
+                        error := fun _ _ _ _ h => (by cases h)
+                        fragment_error := fun _ _ h => (by cases h) }
                 · have hne43 : nh ≠ nhRouting := h43
                   rw [v6_if_f hne43, v6_if_f h43]
                   have hcontent : slice (Ipv6Walk.seg p pos (limit6 p)) 2 (8 + 8 * byteAt p (pos + 1) - 2) =
@@ -248,8 +284,15 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                         simp [optionErrorBefore] at hlim
                     have hok := hopt_iff.mp ⟨hws, hlim_step.1⟩
                     rw [hok]; dsimp only
-                    exact { (ih (byteAt p pos) pos (pos + (8 + 8 * byteAt p (pos + 1))) false
-                      (by omega) (by omega) (by omega) (fun h => (by cases h)) hlim_step.2) with }
+                    have next := ih (byteAt p pos) pos (pos + (8 + 8 * byteAt p (pos + 1))) false
+                      (by omega) (by omega) (by omega) (fun h => (by cases h)) hlim_step.2
+                    exact { next with
+                      fragment_error := fun a b ends e he => (by
+                        rcases he with he | he
+                        · rcases List.mem_append.mp he with he | he
+                          · rcases walkOptions_soft_only _ _ _ _ _ _ _ (le_refl _) e he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+                          · exact next.fragment_error a b ends e (.inl he)
+                        · exact next.fragment_error a b ends e (.inr he)) }
                   | some err =>
                     have hnok : options (hostOf c e4 e6 g4 g6) p (multicast6 (destination6 p)) (nh == 0)
                         (8 + 8 * byteAt p (pos + 1) - 2) (pos + 2) (pos + (8 + 8 * byteAt p (pos + 1))) ≠ .ok :=
@@ -263,21 +306,24 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                           ipsec := fun _ _ h => (by cases h)
                           no_next := fun _ h => (by cases h)
                           fragment := fun _ h => (by cases h)
-                          error := fun _ _ _ _ h => (by cases h) }
+                          error := fun _ _ _ _ h => (by cases h)
+                          fragment_error := fun _ _ h => (by cases h) }
                     | problem _ _ =>
                       refine
                         { upper := fun _ _ h => (by cases h)
                           ipsec := fun _ _ h => (by cases h)
                           no_next := fun _ h => (by cases h)
                           fragment := fun _ h => (by cases h)
-                          error := fun _ _ _ _ h => (by cases h) }
+                          error := fun _ _ _ _ h => (by cases h)
+                          fragment_error := fun _ _ h => (by cases h) }
                     | malformed _ =>
                       refine
                         { upper := fun _ _ h => (by cases h)
                           ipsec := fun _ _ h => (by cases h)
                           no_next := fun _ h => (by cases h)
                           fragment := fun _ h => (by cases h)
-                          error := fun _ _ _ _ h => (by cases h) }
+                          error := fun _ _ _ _ h => (by cases h)
+                          fragment_error := fun _ _ h => (by cases h) }
               · have hlt8 : limit6 p < pos + (8 + 8 * byteAt p (pos + 1)) := by rw [hb1, hseglen] at hfit8; omega
                 rw [v6_dif_f hfit8, v6_if_t hlt8]
                 refine
@@ -285,7 +331,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                     ipsec := fun _ _ h => (by cases h)
                     no_next := fun _ h => (by cases h)
                     fragment := fun _ h => (by cases h)
-                    error := fun _ _ _ _ h => (by split at h <;> cases h) }
+                    error := fun _ _ _ _ h => (by split at h <;> cases h)
+                    fragment_error := fun _ _ h => (by split at h <;> cases h) }
           · have hncext : ¬ (nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting) := by
               unfold nhHopByHop nhDestination nhRouting; omega
             have hnc44 : nh ≠ nhFragment := h44
@@ -301,7 +348,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                     ipsec := fun pr at_ h => ?_
                     no_next := fun _ h => (by cases h)
                     fragment := fun _ h => (by cases h)
-                    error := fun _ h => (by cases h) }
+                    error := fun _ h => (by cases h)
+                    fragment_error := fun _ _ h => (by cases h) }
                 injection h with h1; injection h1 with h2 h3; subst h2; subst h3
                 exact ⟨Or.inr h51, rfl⟩
               · rw [v6_if_f hah]
@@ -310,7 +358,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                     ipsec := fun _ _ h => (by cases h)
                     no_next := fun _ h => (by cases h)
                     fragment := fun _ h => (by cases h)
-                    error := fun _ _ pr at_ h => ?_ }
+                    error := fun _ _ pr at_ h => ?_
+                    fragment_error := fun _ _ h => (by cases h) }
                 injection h with h1 _; subst h1; exact Or.inr h51
             · have hnc51 : nh ≠ nhAuth := h51
               rw [v6_if_f hnc51]
@@ -324,7 +373,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                       ipsec := fun pr at_ h => ?_
                       no_next := fun _ h => (by cases h)
                       fragment := fun _ h => (by cases h)
-                      error := fun _ h => (by cases h) }
+                      error := fun _ h => (by cases h)
+                      fragment_error := fun _ _ h => (by cases h) }
                   injection h with h1; injection h1 with h2 h3; subst h2; subst h3
                   exact ⟨Or.inl h50, rfl⟩
                 · rw [v6_if_f hesp]
@@ -333,7 +383,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                       ipsec := fun _ _ h => (by cases h)
                       no_next := fun _ h => (by cases h)
                       fragment := fun _ h => (by cases h)
-                      error := fun _ _ pr at_ h => ?_ }
+                      error := fun _ _ pr at_ h => ?_
+                      fragment_error := fun _ _ h => (by cases h) }
                   injection h with h1 _; subst h1; exact Or.inl h50
               · rw [v6_if_f h50]
                 have hup_t : (nh = 50 ∨ nh = 51 ∨ nh = 58 ∨ (hostOf c e4 e6 g4 g6).upper6 nh = true) := by
@@ -347,7 +398,8 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                     ipsec := fun _ _ h => (by cases h)
                     no_next := fun _ h => (by cases h)
                     fragment := fun _ h => (by cases h)
-                    error := fun _ h => (by cases h) }
+                    error := fun _ h => (by cases h)
+                    fragment_error := fun _ _ h => (by cases h) }
                 injection h with h1; injection h1 with h2 h3; subst h2; subst h3; rfl
 
 theorem walkChain_to_walkFrom_of_limit (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)

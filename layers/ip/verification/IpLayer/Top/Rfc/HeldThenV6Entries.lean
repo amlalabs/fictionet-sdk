@@ -583,7 +583,7 @@ theorem heldThen_v6_entries
         have hH_fin : HostIs H q_fin (hostOf c e4 e6 g4 g6) := by
           cases which <;> exact (runs_snoc_nr hrun_comp'C hH_comp hrf.step id id).2
         have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
-        have hinv6_fin := (reasmV6Entries_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6_filt).resolve_right (fun ⟨_, _, _, _, _, _, _, h, _⟩ => by cases h)
+        have hinv6_fin := reasmV6Entries_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6_filt
         have habv_rf : RfcFormIpReading.ipReading.above (Machines.Calls.ups h ++ [.record hd.u]) (.refusal why) =
             .handBack (wire hd.unit.val) (castOf hd.cast) hb := by
           rcases hwhich with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>

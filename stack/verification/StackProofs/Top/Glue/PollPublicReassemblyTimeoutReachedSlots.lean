@@ -71,16 +71,6 @@ theorem SlotsTimed.then_kept {setting earliest latest : U64} {a b c : StackSlots
     · rw [same.first]; exact opened.after
     · rw [same.first]; exact opened.before
 
-theorem SlotsKept.then_timed {setting earliest latest : U64} {a b c : StackSlots}
-    (first : SlotsKept a b) (next : SlotsTimed setting earliest latest b c) :
-    SlotsTimed setting earliest latest a c := by
-  intro i slot read used
-  rcases next i slot read used with ⟨mid, midRead, midUsed, same⟩ | opened
-  · obtain ⟨old, oldRead, was, wasUsed⟩ := first i mid midRead
-    exact .inl ⟨old, oldRead, wasUsed midUsed, same.key.trans was.key, same.first.trans was.first,
-      same.timeout.trans was.timeout, same.deadline.trans was.deadline⟩
-  · exact .inr opened
-
 /-- A borrowed slot read and written back. -/
 theorem slot_written {slots : StackSlots} {borrowed : Slice reasm.Slot} {back : Slice reasm.Slot → StackSlots}
     {i : Usize} {old : reasm.Slot} {put : reasm.Slot → Slice reasm.Slot}

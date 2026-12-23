@@ -112,7 +112,8 @@ theorem native_v6_arrive_handed_up (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
   obtain ⟨good, yes, sourceRun, destinationRun, meaning⟩ :=
     v6_ends_hostTaking6 inv wf.1 source destination
   obtain ⟨rfl, rfl⟩ := meaning.1 accepted
-  refine ⟨u, record, ?_, delivered, .inl ⟨recv, noIcmp⟩, rfl⟩
+  refine ⟨u, record, ?_, delivered, .inl ⟨recv, noIcmp, fun position fragment =>
+    (Accepted6.not_fragment wide position fragment).elim⟩, rfl⟩
   rw [v6_arrive_delivers decode sourceRun destinationRun, tail]
   exact handedBind deliver rfl
 

@@ -421,9 +421,10 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
     | none => rfl
     | some q =>
       exfalso
-      exact walk_not_upper_of_walkChainOptionLimit c e4 e6 g4 g6 w hfitp hno_mj
+      refine walk_not_reached_of_walkChainOptionLimit c e4 e6 g4 g6 w hfitp hno_mj
         (limit6 w + 1) (byteAt w 6) 6 40 true q (le_refl _) (by unfold limit6; omega)
-        (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩) hlim_w pr.val at_.val hacc.2.2
+        (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩) hlim_w ?_
+      rw [show walk _ _ _ _ _ _ _ _ _ = Walk.upper pr.val at_.val from hacc.2.2]; trivial
   have hacc_w' : Accepted6 (hostOf c e4 e6 g4 g6) w' pr.val at_.val := by
     refine ⟨⟨by omega, hw'_v6, hfit_w'⟩, ?_, ?_⟩
     · unfold Addressed6 at haddr ⊢; rw [hw'_src, hw'_dst]; exact haddr

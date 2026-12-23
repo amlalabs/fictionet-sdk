@@ -139,7 +139,8 @@ structure IpEvolvedInv
   agedLe : q.aged ≤ s.host.now.val
   slotsFrozen : q.slots = s.reasm.count.val
   ringFrozen : q.ring = s.host.icmp.count.val
-  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
+  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 ∧
+    (1280 ≤ c.mtu.val → 1460 ≤ s.reasm.data_max.val)
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   v4Live : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ q.reasm → r.abandoned = false

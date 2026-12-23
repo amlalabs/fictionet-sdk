@@ -8,7 +8,7 @@ import IpLayer.Top.LaterClock
 /-! # `Ip::end_slot` on an IPv4 reassembly
 
 `Ip::end_slot` is the one place a reassembly ends by its deadline: `Ip::expire` calls it for every slot whose
-deadline came, and `Ip::expire_key` calls it for the slot of the arriving fragment's key. For a slot with an
+deadline came, and `Ip::expire_key` does before a fragment is taken. For a slot with an
 IPv4 key it is `Whole.Step.expireReasm4`: the Time Exceeded message is queued when `v4::timed_out` finds room,
 and the slot is freed either way. -/
 
@@ -24,34 +24,6 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 private theorem end_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {y : β}
     (hx : x = ok a) (hf : f a = ok y) : (x >>= f) = ok y := by
   rw [hx, bind_tc_ok, hf]
-
-/-- The silent event `ev0` an arrival logs ahead of its own (`ArrivalPre`), by name. -/
-structure ArrivalExpired
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev)
-    (ev0 : Whole.Ev) : Prop where
-  pre_eq : pre = [ev0]
-  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0
-  below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev0 = []
-  above_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev0 = []
-  up_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev0 = []
-  down_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev0 = []
-  time_eq : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev0 = some t
-  inv : IpInv mem c e4 e6 g4 g6 s1 q0
-  now_eq : s1.host.now.val = t
-  sent4_eq : q0.sent4 = q.sent4
-  errors6_eq : q0.errors6 = q.errors6
-  limit_last_eq : s1.host.limit.last = s.host.limit.last
-
-/-- What an arrival logs ahead of its own event: nothing, or the silent `expire*` event that ended the
-reassembly of the arriving fragment's key because its deadline had come (`Ip::expire_key`). -/
-def ArrivalPre
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
-  (pre = [] ∧ s1 = s ∧ q0 = q) ∨
-  (∃ ev0, ArrivalExpired mem c e4 e6 g4 g6 t s s1 q q0 pre ev0)
 
 /-- What `Ip.end_slot` does to the IPv4 reassembly in slot `atIdx` past its deadline: the host
 `h1` and reassembly `r1` after it, refining `expireReasm4` owing the frames `owe`. -/
@@ -273,159 +245,5 @@ theorem end_slot4_spec
     refine end_bind hslot_ok ?_; refine end_bind hb1_ok ?_
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]
     exact end_bind hfree_ok rfl
-
-/-- What `Ip.expire_key` does to the IPv4 reassembly of `key` at the time `eff`: the state `s1`
-after it, and the events `pre` it refines from `q` to `q0`. -/
-structure ExpireKey4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (key : reasm.Key) (eff : U64)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
-  run : Ip.expire_key mem s key eff = ok s1
-  arrival_pre : ArrivalPre mem c e4 e6 g4 g6 eff.val s s1 q q0 pre
-  inv : IpInv mem c e4 e6 g4 g6 s1 q0
-  count : s1.reasm.count = s.reasm.count
-  data_max : s1.reasm.data_max = s.reasm.data_max
-  holding : s1.reasm.holding = s.reasm.holding
-  config : s1.host.config = s.host.config
-  now_le : s1.host.now.val ≤ eff.val
-  limit_last : s1.host.limit.last = s.host.limit.last
-  sent4 : q0.sent4 = q.sent4
-  errors6 : q0.errors6 = q.errors6
-  /-- No reassembly of `key` is left past its deadline. -/
-  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline
-  /-- The reassemblies left are some of those there were. -/
-  reasm_subset : ∀ e ∈ q0.reasm, e ∈ q.reasm
-
-/-- `Ip::expire_key` for a key of an IPv4 datagram: the slot of `key`, when its deadline has come, is ended by
-one `expireReasm4`; afterwards no reassembly of `key` is past its deadline at `eff`. -/
-theorem expire_key4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (key : reasm.Key) (hcanon : KeyCanonical key) (hv4 : key.version = .V4)
-    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
-    ∃ s1 q0 pre, ExpireKey4Post mem c e4 e6 g4 g6 s q key eff s1 q0 pre := by
-  obtain ⟨ss, bs, idx, hfind_post⟩ :=
-    reasm_find_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm key hinv.reasm hcanon
-  have hss := hfind_post.slots_ref
-  have hbs := hfind_post.memory_ref
-  have hfind := hfind_post.ok_eq
-  have hle := hfind_post.le_count
-  have hfound := hfind_post.found
-  have hmiss := hfind_post.missing
-  by_cases hlt : idx.val < s.reasm.count.val
-  · obtain ⟨hvl, r_ent, hact, hkey, hmemq, hmatch⟩ := hfound hlt
-    obtain ⟨ss', bs', hvl', b, hexp_post⟩ :=
-      reasm_expired_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm idx eff hinv.reasm hlt
-    have hss' := hexp_post.slots_ref
-    have hbs' := hexp_post.memory_ref
-    have hexp_ok := hexp_post.ok_eq
-    have hb_iff := hexp_post.expired_iff
-    have hb_true := hexp_post.on_expired
-    rw [hss, Result.ok.injEq] at hss'; subst hss'
-    rw [hbs, Result.ok.injEq] at hbs'; subst hbs'
-    cases b with
-    | false =>
-      have hnot : ¬ ((ss.val[idx.val]'hvl').phase.isActive = true ∧
-          (ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) := by
-        intro h; have := hb_iff.mpr h; cases this
-      refine ⟨s, q, [], {
-        run := ?_,
-        arrival_pre := Or.inl ⟨rfl, rfl, rfl⟩,
-        inv := hinv,
-        count := rfl,
-        data_max := rfl,
-        holding := rfl,
-        config := rfl,
-        now_le := heff_ge,
-        limit_last := rfl,
-        sent4 := rfl,
-        errors6 := rfl,
-        unexpired := ?_,
-        reasm_subset := fun _ he => he }⟩
-      · unfold Ip.expire_key
-        refine end_bind hfind ?_
-        simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
-        refine end_bind hexp_ok ?_
-        simp
-      · intro r hr
-        have hpw := hinv.reasm.pairwise
-        have hq_eq : r = r_ent := pairwise_unique_val hpw hr hmemq
-        subst hq_eq
-        have h1 := hmatch.firstEq
-        have h2 := hmatch.timeoutEq
-        have hn2 : ¬ ((ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) :=
-          fun h => hnot ⟨hact, h⟩
-        omega
-    | true =>
-      obtain ⟨hsl_act, _⟩ := hb_iff.mp rfl
-      obtain ⟨r_e2, hmem2, hmatch2, hexp2, _⟩ := hb_true rfl
-      have hkey_eq : (ss.val[idx.val]'hvl').key = key := hkey
-      have hmem3 : (keyOf (ss.val[idx.val]'hvl').key, r_ent) ∈ q.reasm := by rw [hkey_eq]; exact hmemq
-      have hq_eq : r_e2 = r_ent := pairwise_unique_val hinv.reasm.pairwise hmem2 hmem3
-      subst hq_eq
-      have hv4' : (ss.val[idx.val]'hvl').key.version = .V4 := by rw [hkey_eq]; exact hv4
-      obtain ⟨h1, r1, owe, hend_post⟩ :=
-        end_slot4_spec mem c e4 e6 g4 g6 s q hinv idx eff heff_ge heff_lt hlt ss bs hss hbs hvl' hsl_act hv4'
-          r_e2 hmem2 hmatch2 (hunf _ hmem2) hexp2
-      have hend := hend_post.run
-      have hstep := hend_post.step
-      have hinv1 := hend_post.inv
-      have hcnt1 := hend_post.count
-      have hdm1 := hend_post.data_max
-      have hhold1 := hend_post.holding
-      have hnow1 := hend_post.now_eq
-      have hlim1 := hend_post.limit_last
-      rw [hkey_eq] at hstep hinv1
-      refine ⟨{ s with host := h1, reasm := r1 }, _, [.expireReasm4 eff.val (keyOf key) owe], {
-        run := ?_,
-        arrival_pre := Or.inr ⟨_, { pre_eq := rfl, step := ?_, below_nil := rfl, above_nil := rfl,
-                                    up_nil := rfl, down_nil := rfl, time_eq := rfl, inv := hinv1, now_eq := hnow1,
-                                    sent4_eq := rfl, errors6_eq := rfl, limit_last_eq := hlim1 }⟩,
-        inv := hinv1,
-        count := hcnt1,
-        data_max := hdm1,
-        holding := hhold1,
-        config := ?_,
-        now_le := le_of_eq hnow1,
-        limit_last := hlim1,
-        sent4 := rfl,
-        errors6 := rfl,
-        unexpired := ?_,
-        reasm_subset := fun e he => (List.mem_filter.mp he).1 }⟩
-      · unfold Ip.expire_key
-        refine end_bind hfind ?_
-        simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
-        refine end_bind hexp_ok ?_
-        simp only [↓reduceIte]
-        rw [hend]
-      · exact hstep
-      · exact hinv1.cfgEq.trans hinv.cfgEq.symm
-      · intro r hr
-        have := (List.mem_filter.mp hr).2
-        simp at this
-  · have hidx : idx = s.reasm.count := UScalar.eq_of_val_eq (by omega)
-    refine ⟨s, q, [], {
-      run := ?_,
-      arrival_pre := Or.inl ⟨rfl, rfl, rfl⟩,
-      inv := hinv,
-      count := rfl,
-      data_max := rfl,
-      holding := rfl,
-      config := rfl,
-      now_le := heff_ge,
-      limit_last := rfl,
-      sent4 := rfl,
-      errors6 := rfl,
-      unexpired := ?_,
-      reasm_subset := fun _ he => he }⟩
-    · unfold Ip.expire_key
-      refine end_bind hfind ?_
-      simp only [show ¬ (idx < s.reasm.count) from by scalar_tac, ↓reduceIte]
-    · intro r hr
-      exact absurd hr (hmiss hidx r)
 
 end IpLayerV4

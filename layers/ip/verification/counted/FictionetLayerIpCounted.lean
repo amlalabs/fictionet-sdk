@@ -165,7 +165,6 @@ public import FictionetLayerIpCounted.reasm_Reassembly_hold
 public import FictionetLayerIpCounted.reasm_Reassembly_keep_headers
 public import FictionetLayerIpCounted.reasm_Reassembly_mark_ecn
 public import FictionetLayerIpCounted.reasm_Reassembly_new_loop
-public import FictionetLayerIpCounted.reasm_Reassembly_oldest_loop
 public import FictionetLayerIpCounted.reasm_Reassembly_open
 public import FictionetLayerIpCounted.reasm_Reassembly_place_ipv4
 public import FictionetLayerIpCounted.reasm_Reassembly_recount_loop
@@ -203,7 +202,6 @@ public import FictionetLayerIpCounted.v4_cut_to_fit
 public import FictionetLayerIpCounted.v4_datagram
 public import FictionetLayerIpCounted.v4_deliver
 public import FictionetLayerIpCounted.v4_echo
-public import FictionetLayerIpCounted.v4_evict_for
 public import FictionetLayerIpCounted.v4_fragment
 public import FictionetLayerIpCounted.v4_handle_redirect
 public import FictionetLayerIpCounted.v4_held

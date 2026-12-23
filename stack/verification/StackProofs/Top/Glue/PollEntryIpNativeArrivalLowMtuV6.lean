@@ -123,7 +123,10 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
     have := (ipNativeEvolvedRuns_specInv atSt.runsInit).2 e.1 e.2 n z he hf
     rw [atSt.inv.heldNone] at this; simp at this
   let s0 := { s with host := h0 }
-  obtain ⟨a, s', harr6, _, hbody6⟩ := v6_arrive_native_of_lt_576 s0 st.q hinv0 hltC atSt.v6_entries hunf
+  have hns0 : r4 = [] ∨ NoStaleRoute4 (redirOf h0) st.q.paths := by
+    rw [redirOf_of_set_now hset_branch]; exact ready.noStale4
+  obtain ⟨a, s', harr6, _, hbody6⟩ := v6_arrive_native_of_lt_576 s0 st atSt.hostConfig_eq
+    atSt.routes4Eq atSt.routes6Eq hinv0 hltC atSt.v6_entries hunf hns0 ready.noBcastTie4 ready.plain4
     hinv0.owed.count_pos (callNow now) t ht0 ht_lt lc p
   have harr : m.arrive s now (.Packet (.Ipv6 p mc)) = ok (a, s') := by
     change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -166,28 +169,22 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
         Kept r RfcFormIpReading.ipReading (l ++ pre) h ∧ r.At t pre ∧
         r.latest (l ++ pre) ≤ s1.host.now.val ∧
         ((q0.aged = s1.host.now.val ∧ s1.host.now.val = r.latest (l ++ pre)) ∨ s1.host.now.val = t) := by
-      rcases hpre with (⟨rfl, hs1_eq0, rfl⟩ | ⟨k_e, rfl, hst_e, hnow_e⟩) | ⟨preW, rfl, hsp⟩
-      · refine ⟨by simpa using atSt.runs, by simpa using atSt.kept, (fun _ hx => by cases hx), ?_, ?_⟩
-        · rw [List.append_nil, ← atSt.now_eq, hs1_eq0]; rcases hs0_sync with ⟨_, hnw⟩ | hnw
-          · change s.host.now.val ≤ h0.now.val; rw [hnw]
-          · change s.host.now.val ≤ h0.now.val; rw [hnw, hclk]; exact Nat.le_max_right _ _
-        · rw [hs1_eq0]; rcases hs0_sync with ⟨_, hnw⟩ | hnw
-          · left; exact ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged],
-              by change h0.now.val = _; rw [List.append_nil, hnw, atSt.now_eq]⟩
-          · exact Or.inr hnw
-      · let evP : IpEvolvedEv := .normal (.expireReasm6 t k_e none)
-        have hrunP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ [evP]) st0 :=
-          atSt.snoc_normal hst_e (by intro hr; cases hr)
-        have hrunInitP : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evP]) st0 :=
-          runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunP
-        have hkeptP : Kept r RfcFormIpReading.ipReading (l ++ [evP]) h := by
-          simpa using kept_native_evolved_append (xs := []) hrunInitP atSt.kept rfl rfl .nil .nil
-        have hAtP : r.At t [evP] := by
-          intro x hx tx htx; have hxe := List.mem_singleton.mp hx; rw [hxe] at htx
-          change some t = some tx at htx; injection htx with htx; exact htx.symm
-        have hlatP : r.latest (l ++ [evP]) ≤ s1.host.now.val := by
-          rw [hnow_e, IpLayerTop.latest_append, latest_singleton_some _ _ t rfl, ← atSt.now_eq, hclk]; omega
-        exact ⟨hrunP, hkeptP, hAtP, hlatP, Or.inr hnow_e⟩
+      rcases hpre with ⟨_, _, ends⟩ | ⟨_, preW, rfl, hsp⟩
+      · replace ends := ends.run
+        have hrunP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ pre) st0 :=
+          runs_then atSt.runs ends.runs
+        obtain ⟨hkeptP, hAtP, hlatP⟩ := SilentRun.log (r := r) ends rfl rfl rfl rfl rfl
+          ⟨_, runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunP⟩
+          atSt.kept (by rw [← atSt.now_eq, hclk]; exact Nat.le_max_right _ _)
+        refine ⟨hrunP, hkeptP, hAtP, ?_⟩
+        by_cases none_ : pre = []
+        · obtain ⟨hs1_eq0, hq0_eq⟩ := ends.none_ended none_
+          rw [hs1_eq0, hq0_eq, none_, List.append_nil, ← atSt.now_eq]
+          rcases hs0_sync with ⟨_, hnw⟩ | hnw
+          · exact ⟨by change s.host.now.val ≤ h0.now.val; rw [hnw], .inl ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged],
+              by change h0.now.val = _; rw [hnw]⟩⟩
+          · exact ⟨by change s.host.now.val ≤ h0.now.val; rw [hnw, hclk]; exact Nat.le_max_right _ _, .inr hnw⟩
+        · exact ⟨by rw [hlatP none_, ends.now_eq none_], .inr (ends.now_eq none_)⟩
       · have hrunP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ preW.map .normal) st0 :=
           ipNativeEvolved_runs_append atSt.runs (runs_normal_of_whole_native atSt.hostConfig_eq hsp.no_reconfig
             (fun e he => Whole.not_setsHost_of_above_nil (List.flatMap_eq_nil_iff.mp hsp.above_nil e he)) hsp.runs)

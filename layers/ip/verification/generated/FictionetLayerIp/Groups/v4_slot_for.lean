@@ -7,7 +7,6 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_find_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_open
-public import FictionetLayerIp.Groups.v4_evict_for
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,11 +64,6 @@ def v4.slot_for
     if b
     then ok (gathered.count, gathered)
     else ok (found, gathered)
-  else
-    let («at», gathered1) ←
-      reasm.Reassembly.open memoryMemoryInst gathered key now timeout_ms
-    if «at» < gathered1.count
-    then ok («at», gathered1)
-    else v4.evict_for memoryMemoryInst gathered1 key now timeout_ms
+  else reasm.Reassembly.open memoryMemoryInst gathered key now timeout_ms
 
 end fictionet_layer_ip

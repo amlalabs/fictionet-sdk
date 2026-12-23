@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Reasm
 import IpLayer.Lemmas.V6.Arrive.V6GatherKeepZero
 import IpLayer.Lemmas.V6.Arrive.V6GatherCarriedInv
 import IpLayer.Lemmas.V6.Arrive.V6GatherCarriedEntry
+import StackProofs.Top.Glue.PollNativeSweptGather6
 
 /-! Shared `IpEvolvedInv` helpers for IPv6 fragment gathering (`v6.gather`):
 - `FragBody6Evolved`, `V6GatherEvolvedPost`
@@ -52,19 +53,20 @@ def FragBody6Evolved
     (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop :=
   (a = .Done ∧ s' = s ∧
     Whole.Step wide ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf cast != .unicast) .none) q) ∨
+  (a = .Done ∧ s' = { s with host := { s.host with now := eff } } ∧ s'.host.now.val = t ∧
+    IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q ∧
+    Whole.Step wide ipChoices q (.dropFull6 t (wire p.val) (IpLayerV4.castOf cast != .unicast)) q) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
     HostSameCore { s.host with now := eff } { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 } ∧
     s'.host.routes4 = s.host.routes4 ∧ s'.host.routes6 = s.host.routes6 ∧ s'.host.last6_until = s.host.last6_until ∧
-    ∃ q1 ev1, Whole.Frag6Ev t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field ev1 ∧
-      Whole.Step wide ipChoices q ev1 q1 ∧
+    ∃ q1, Whole.Step wide ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field) q1 ∧
       ((IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧ q1.sent4 = q.sent4) ∨
        (∃ ag qa ev2 sg6 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧
          SilentStep6Evolved c e4 e6 r4 r6 g4 g6 t s' q qa ev2 sg6 q2 wide))) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
     HostSameCore { s.host with now := eff } { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 } ∧
     s'.host.routes4 = s.host.routes4 ∧ s'.host.routes6 = s.host.routes6 ∧ s'.host.last6_until = s.host.last6_until ∧
-    ∃ q1 ev1, Whole.Frag6Ev t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field ev1 ∧
-      Whole.Step wide ipChoices q ev1 q1 ∧
+    ∃ q1, Whole.Step wide ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field) q1 ∧
       Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' q1 wide) ∧ q1.sent4 = q.sent4)
 
 /-- Full postcondition of `v6.gather` on `IpEvolvedInv`. -/
@@ -84,11 +86,14 @@ structure V6GatherEvolvedPost
   gather_ok : v6.gather (StackEffect.Tx.ipMem R MB) s now cast p h at_f = ok (a, s')
   arrival : ∃ s1 q0 pre,
     let eff := if now > s.host.now then now else s.host.now
-    ((pre = [] ∧ s1 = s ∧ q0 = q) ∨
-      (∃ k_e owe sg6, pre = [IpEvolvedEv.routed (.expireReasm6 eff.val k_e owe) eff.val none sg6] ∧
+    ((pre = [] ∧ s1 = s ∧ q0 = q ∧
+        ((DroppedFirst6 (hostOf c e4 e6 g4 g6) q (wire p.val) at_f.val ∧ a = .Done ∧ s' = s) ∨
+          ∀ r, (datagramKey6 (wire p.val) at_f.val, r) ∈ q.reasm → eff.val < r.deadline)) ∨
+      (∃ owe sg6, pre = [IpEvolvedEv.routed (.expireReasm6 eff.val
+          (.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val)) owe) eff.val none sg6] ∧
         (∀ gw, sg6 = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 eff.val (some gw.bv)) ∧
         Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
-          (.expireReasm6 eff.val k_e owe) q0 ∧
+          (.expireReasm6 eff.val (.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val)) owe) q0 ∧
         s1.host.now = eff ∧ q0.sent4 = q.sent4)) ∧
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
     ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
@@ -514,8 +519,8 @@ theorem v6_gather_abandoned_overlap_taking
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
       rw [hnext_abandoned]; exact ⟨hqbase_zok, hqbase_pos, hqbase_key⟩
   exact fin ⟨.Done, { s with host := host_eff, reasm := r4' }, overlap_run r4' habandon_post.ok_eq,
-    Or.inr (Or.inl ⟨rfl, heff_val, hostSameCore_refl host_eff, rfl, rfl, rfl,
-      q1, _, Or.inl rfl, hstep1 hnfin_next, Or.inl ⟨hinv4, hinv6_4, rfl⟩⟩)⟩
+    Or.inr (Or.inr (Or.inl ⟨rfl, heff_val, hostSameCore_refl host_eff, rfl, rfl, rfl,
+      q1, hstep1 hnfin_next, Or.inl ⟨hinv4, hinv6_4, rfl⟩⟩))⟩
 
 end V6GatherEvolvedHelpers
 

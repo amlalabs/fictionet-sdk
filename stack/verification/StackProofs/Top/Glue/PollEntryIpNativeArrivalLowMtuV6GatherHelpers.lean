@@ -1,6 +1,9 @@
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollNativeExpireKey
 import IpLayer.Lemmas.Reassemble.SlotSteps
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Reasm
 import IpLayer.Top.LaterClock
+import StackProofs.Top.Glue.PollNativeSweptGather6
 
 /-! Shared `IpNativeEvolvedInv` helpers for low-MTU (`68..575`) IPv6 fragment
 gathering (`v6.gather`):
@@ -66,8 +69,9 @@ theorem v6_expire_key_native_of_lt_1280
     (hlt : c.mtu.val < 1280)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (key : reasm.Key) (hcanon : KeyCanonical key) (hv6 : key.version = .V6)
-    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
+    (key : reasm.Key) (hcanon : KeyCanonical key) (hv6 : key.version = .V6) (eff : U64)
+    (alone : (∃ r, (keyOf key, r) ∈ q.reasm) ∨ ∀ e ∈ q.reasm, eff.val < e.2.deadline)
+    (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
     ∃ s1 q0 pre, ExpireKey6NativeLowPost c e4 e6 r4 r6 g4 g6 s q key eff s1 q0 pre := by
   let mem := ipMem R MB
   obtain ⟨rCfg, hreasm⟩ := hinv.reasm
@@ -92,8 +96,7 @@ theorem v6_expire_key_native_of_lt_1280
         intro h; have := hb_iff.mpr h; cases this
       exact ⟨s, q, [], {
         expire_key_ok := by
-          unfold Ip.expire_key; refine exp_bind_low hfind ?_
-          simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
+          rw [ip_expire_key_run _ _ _ _ _ hfind, ite_eq_right fun same => by rw [same] at hlt_idx; omega]
           refine exp_bind_low hexp_ok ?_; simp
         pre_cases := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, reasm6 := hinv6
         count := rfl, data_max := rfl, holding := rfl, now_le := heff_ge
@@ -156,8 +159,7 @@ theorem v6_expire_key_native_of_lt_1280
         { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ keyOf key)) },
         [.normal (.expireReasm6 eff.val (keyOf key) none)], {
           expire_key_ok := by
-            unfold Ip.expire_key; refine exp_bind_low hfind ?_
-            simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
+            rw [ip_expire_key_run _ _ _ _ _ hfind, ite_eq_right fun same => by rw [same] at hlt_idx; omega]
             refine exp_bind_low hexp_ok ?_; simp only [↓reduceIte]; exact hend_ok
           pre_cases := Or.inr ⟨rfl, hstep, rfl⟩, inv := hinv1
           reasm6 := fun k0 r0 hm0 hk0 => hinv6 k0 r0 (List.mem_filter.mp hm0).1 hk0
@@ -167,8 +169,9 @@ theorem v6_expire_key_native_of_lt_1280
   · have hidx : idx = s.reasm.count := UScalar.eq_of_val_eq (by omega)
     exact ⟨s, q, [], {
       expire_key_ok := by
-        unfold Ip.expire_key; refine exp_bind_low hfind ?_
-        simp only [show ¬ (idx < s.reasm.count) from by scalar_tac, ↓reduceIte]
+        subst hidx
+        exact ip_expire_key_none_due hreasm
+          (alone.resolve_left fun ⟨r, held⟩ => hmiss rfl r held) hfind
       pre_cases := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, reasm6 := hinv6
       count := rfl, data_max := rfl, holding := rfl, now_le := heff_ge
       reasm_subset := fun _ he => he
@@ -191,15 +194,16 @@ def FragBody6Native
     (s' : StackDriven.IpState R MB) : Prop :=
   (a = .Done ∧ s' = s ∧
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf cast != .unicast) .none) q) ∨
+  (a = .Done ∧ s' = { s with host := { s.host with now := eff } } ∧ s'.host.now.val = t ∧
+    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q ∧
+    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropFull6 t (wire p.val) (IpLayerV4.castOf cast != .unicast)) q) ∨
   (a = .Done ∧ s'.host = { s.host with now := eff } ∧ s'.host.now.val = t ∧
-    ∃ q1 ev1, Whole.Frag6Ev t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field ev1 ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1 ∧
+    ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field) q1 ∧
       ((IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm) ∨
        (∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧
          SilentStep6Native c e4 e6 r4 r6 g4 g6 t s' qa ev2 q2))) ∨
   (a = .Held ∧ s'.host = { s.host with now := eff } ∧ s'.host.now.val = t ∧
-    ∃ q1 ev1, Whole.Frag6Ev t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field ev1 ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1 ∧
+    ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field) q1 ∧
       Nonempty (V6HeldNative c e4 e6 r4 r6 g4 g6 s' q1))
 
 /-- Full postcondition of low-MTU `v6.gather` on `IpNativeEvolvedInv`. -/
@@ -218,9 +222,12 @@ structure V6GatherNativePost
   gather_ok : v6.gather (ipMem R MB) s now cast p h at_f = ok (a, s')
   arrival : ∃ s1 q0 pre,
     let eff := if now > s.host.now then now else s.host.now
-    ((pre = [] ∧ s1 = s ∧ q0 = q) ∨
-      (∃ k_e, pre = [IpEvolvedEv.normal (.expireReasm6 eff.val k_e none)] ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 eff.val k_e none) q0 ∧
+    ((pre = [] ∧ s1 = s ∧ q0 = q ∧
+        ((DroppedFirst6 (hostOf c e4 e6 g4 g6) q (wire p.val) at_f.val ∧ a = .Done ∧ s' = s) ∨
+          ∀ r, (datagramKey6 (wire p.val) at_f.val, r) ∈ q.reasm → eff.val < r.deadline)) ∨
+      (pre = [IpEvolvedEv.normal (.expireReasm6 eff.val (.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val)) none)] ∧
+        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+          (.expireReasm6 eff.val (.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val)) none) q0 ∧
         s1.host.now = eff)) ∧
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
     ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
@@ -599,7 +606,7 @@ theorem v6_gather_abandoned_overlap_native
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
       rw [hnext_abandoned]; exact ⟨hqbase_zok, hqbase_pos, hqbase_key⟩
   exact fin ⟨.Done, { s with host := host_eff, reasm := r4' }, overlap_run r4' habandon_post.ok_eq,
-    Or.inr (Or.inl ⟨rfl, rfl, heff_val, q1, _, Or.inl rfl, hstep1 hnfin_next, Or.inl ⟨hinv4, hinv6_4⟩⟩)⟩
+    Or.inr (Or.inr (Or.inl ⟨rfl, rfl, heff_val, q1, hstep1 hnfin_next, Or.inl ⟨hinv4, hinv6_4⟩⟩))⟩
 
 end NativeArrivalLowMtuV6GatherHelpers
 

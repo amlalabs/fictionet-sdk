@@ -71,7 +71,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
   swap
   · exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude
       (native_v6_arrive_not_accepted prelude.inv (callNow now) p mc acceptedHere).1
-      (recv6_nothing fun _ _ taken => absurd taken.2.1 acceptedHere)
+      (recv6_not_ours acceptedHere)
   obtain ⟨a, next, native, outcome⟩ := native_v6_arrive_icmp prelude.inv (callNow now) admit1 p mc header
     offset decode tail bound acceptedHere
   have actual : (ipTakes R MB).arrive sSh now b = ok (a, { s1 with host := next }) :=

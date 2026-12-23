@@ -56,6 +56,8 @@ structure RoutedExpirePost
   /-- No reassembly left open is past the timeout it was opened under. -/
   not_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.deadline
   owed_grows : ∃ extra, st'.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280
+  /-- Each event ends a reassembly of the table before, past its deadline. -/
+  swept : ReasmSweep eff.val s st s' st' (es.map (·.reasmEnd))
 
 private theorem ipNativeRoutedInv_expire_loop
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -65,7 +67,7 @@ private theorem ipNativeRoutedInv_expire_loop
     ∀ (fuel : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState) (atIdx : Usize),
       atIdx.val ≤ s.reasm.count.val → s.reasm.count.val - atIdx.val ≤ fuel →
       st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
-      st.gateway4 = c.gateway4 → st.anyIp = c.any_ip → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 →
+      st.anyIp = c.any_ip → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 →
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q →
       ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm →
       (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) →
@@ -94,19 +96,20 @@ private theorem ipNativeRoutedInv_expire_loop
         (∀ ss, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s'.reasm.slots = ok ss →
           ∀ j, j < s'.reasm.count.val → ∀ (hjl : j < ss.val.length), (ss.val[j]'hjl).phase.isActive = true →
             eff.val < (ss.val[j]'hjl).first.val + (ss.val[j]'hjl).timeout_ms.val) ∧
-        (∃ extra, st'.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280) := by
+        (∃ extra, st'.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280) ∧
+        ReasmSweep eff.val s st s' st' (es.map (·.reasmEnd)) := by
   intro fuel
   induction fuel with
   | zero =>
-    intro s st atIdx hle hdiff _ _ _ _ _ _ hinv hinv6 _ _ _ _ hscan
+    intro s st atIdx hle hdiff _ _ _ _ _ hinv hinv6 _ _ _ _ hscan
     have hcond : ¬ (atIdx < s.reasm.count) := by show ¬ (atIdx.val < s.reasm.count.val); omega
     have hat_eq : atIdx.val = s.reasm.count.val := by omega
     exact ⟨s, st, [], by rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte],
       .nil rfl, (fun _ h => nomatch h), ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
       hinv, hinv6, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h,
-      fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩⟩
+      fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩, .refl⟩
   | succ fuel ih =>
-    intro s st atIdx hle hdiff hHost hGw hAny hA4 hR4 hR6 hinv hinv6 hns hunf_all hnow_le heff_lt hscan
+    intro s st atIdx hle hdiff hHost hAny hA4 hR4 hR6 hinv hinv6 hns hunf_all hnow_le heff_lt hscan
     by_cases hcond : atIdx < s.reasm.count
     · have hat_lt : atIdx.val < s.reasm.count.val := hcond
       obtain ⟨rcfg, hreasm⟩ := hinv.reasm
@@ -131,7 +134,7 @@ private theorem ipNativeRoutedInv_expire_loop
           have helem : ss1.val[j]'hjl = ss.val[j]'hjl0 := by simp only [hset, List.getElem_set_ne (Ne.symm hjeq)]
           rw [helem] at hact ⊢; exact hscan ss hss j (by omega) hjl0 hact
       obtain ⟨s1, st1, es1, hstep_ok, hruns1, hsil1, hmeta1, hinv1, hinv6_1, hred1, hunf1, hcnt1,
-          hpm6_1, hhp6_1, hpme_1, hpmax_1, hcfg_1, hdef1, hret1, hnow1_le, hnil1, hcons1, hscan1, hextra1⟩ :
+          hpm6_1, hhp6_1, hpme_1, hpmax_1, hcfg_1, hdef1, hret1, hnow1_le, hnil1, hcons1, hscan1, hextra1, hswept1⟩ :
           ∃ s1 st1 es1,
             (do let b0 ← reasm.Reassembly.expired (ipMem R MB) s.reasm atIdx eff
                 if b0 then Ip.end_slot (ipMem R MB) s atIdx eff else ok s) = ok s1 ∧
@@ -154,14 +157,15 @@ private theorem ipNativeRoutedInv_expire_loop
             (∀ ss1, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s1.reasm.slots = ok ss1 →
               ∀ j, j < atIdx.val + 1 → ∀ (hjl : j < ss1.val.length), (ss1.val[j]'hjl).phase.isActive = true →
                 eff.val < (ss1.val[j]'hjl).first.val + (ss1.val[j]'hjl).timeout_ms.val) ∧
-            (∃ extra, st1.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280) := by
+            (∃ extra, st1.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280) ∧
+            ReasmSweep eff.val s st s1 st1 (es1.map (·.reasmEnd)) := by
         cases hb : b with
         | false =>
           rw [hb] at hexp_ok hb_iff
           refine ⟨s, st, [], by rw [hexp_ok, bind_ok]; simp,
             .nil rfl, (fun _ h => nomatch h), ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
             hinv, hinv6, rfl, hunf_all, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnow_le,
-            fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h, ?_, ⟨[], by simp, fun _ h => nomatch h⟩⟩
+            fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h, ?_, ⟨[], by simp, fun _ h => nomatch h⟩, .refl⟩
           intro ss1 hss1 j hj hjl hact
           have heq_ss : ss1 = ss := Result.ok_injective (hss1.symm.trans hss); subst ss1
           by_cases hjeq : j = atIdx.val
@@ -193,10 +197,12 @@ private theorem ipNativeRoutedInv_expire_loop
               fun kr hkr => hunf_all kr (List.mem_filter.mp hkr).1,
               hp.count, hp.pmtu6_eq, hp.has_pmtu6_eq, hp.path_mtu_entries_eq, hp.payload_max_eq, hp.config_eq,
               rfl, rfl, by simp [hp.now_eq], (fun h => nomatch h), (fun _ => hp.now_eq),
-              hscan_after r1 hp.slots_free, ⟨owe, rfl, hp.owe_size⟩⟩
+              hscan_after r1 hp.slots_free, ⟨owe, rfl, hp.owe_size⟩,
+              .one hreasm.pairwise hp.count hp.data_max hp.holding rfl rfl rfl hp.ends hentry.1 hexp_rfc
+                fun _ => hp.limit_last⟩
           | V6 =>
             obtain ⟨h1, r1, owe, hrun6, hstep6, hinv6_r, hnow6, hcfg6, hred6, hpm6, hhp6, hpme6, hpmax6,
-                hcnt6, _, _, howe6, hsl6⟩ :=
+                hcnt6, hdm6, hhold6, howe6, hsl6⟩ :=
               ipNativeRoutedInv_end_slot6 hHost hinv hinv6 atIdx eff hnow_le heff_lt
                 hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1 hunf_ent hexp_rfc hreasm hentry.2
             let q1 : Whole.State :=
@@ -215,7 +221,9 @@ private theorem ipNativeRoutedInv_expire_loop
               (fun h => nomatch h), (fun _ => hnow6),
               hscan_after r1 hsl6,
               ⟨owe.toList, rfl, fun f hf => howe6 f (by
-                cases owe with | none => cases hf | some g => simp only [Option.toList_some, List.mem_singleton] at hf; subst hf; rfl)⟩⟩
+                cases owe with | none => cases hf | some g => simp only [Option.toList_some, List.mem_singleton] at hf; subst hf; rfl)⟩,
+              .one hreasm.pairwise hcnt6 hdm6 hhold6 rfl rfl rfl rfl hentry.1 hexp_rfc
+                fun only4 => absurd (by unfold keyOf; rw [hv]) (only4 _ _ _)⟩
       obtain ⟨nextIdx, hadd, hnext_val⟩ := ok_of_spec
         (Usize.add_spec (x := atIdx) (y := 1#usize) (by clear * - hat_lt; scalar_tac))
       have hnext_v : nextIdx.val = atIdx.val + 1 := by simpa using hnext_val
@@ -224,9 +232,9 @@ private theorem ipNativeRoutedInv_expire_loop
       have hns1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) st1.q.paths := by
         rw [hred1, hmeta1.2.2.2.2.2.2]; exact hns
       obtain ⟨s2, st2, es2, hloop2, hruns2, hsil2, hmeta2, hinv2, hinv6_2, hred2,
-          hpm6_2, hhp6_2, hpme_2, hpmax_2, hcfg_2, hdef2, hret2, hnil2, hcons2, hscan2, hextra2⟩ :=
+          hpm6_2, hhp6_2, hpme_2, hpmax_2, hcfg_2, hdef2, hret2, hnil2, hcons2, hscan2, hextra2, hswept2⟩ :=
         ih s1 st1 nextIdx (by rw [hcnt1, hnext_v]; omega) (by rw [hcnt1, hnext_v]; omega)
-          hHost1 (hmeta1.1.trans hGw) ((congrArg Config.any_ip ((ipNativeRoutedRuns_same hruns1 fun e he =>
+          hHost1 ((congrArg Config.any_ip ((ipNativeRoutedRuns_same hruns1 fun e he =>
             ⟨_, (hsil1 e he).2.2.2.2⟩).settings c₀)).trans hAny) (hmeta1.2.1.trans hA4) (hmeta1.2.2.1.trans hR4) (hmeta1.2.2.2.1.trans hR6)
           hinv1 hinv6_1 hns1 hunf1 hnow1_le heff_lt (by rw [hnext_v]; exact hscan1)
       have hruns12 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (es1 ++ es2) st2 := by
@@ -248,7 +256,8 @@ private theorem ipNativeRoutedInv_expire_loop
         hpm6_2.trans hpm6_1, hhp6_2.trans hhp6_1, hpme_2.trans hpme_1, hpmax_2.trans hpmax_1, hcfg_2.trans hcfg_1,
         hdef2.trans hdef1, hret2.trans hret1, ?_, ?_, hscan2,
         ⟨x1 ++ x2, by rw [hx2, hx1, List.append_assoc], fun f hf => by
-          rcases List.mem_append.mp hf with h1 | h2; exact hxs1 f h1; exact hxs2 f h2⟩⟩
+          rcases List.mem_append.mp hf with h1 | h2; exact hxs1 f h1; exact hxs2 f h2⟩,
+        by rw [List.map_append]; exact hswept1.trans hswept2⟩
       · rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte, hexp_ok, bind_ok]
         rw [hexp_ok, bind_ok] at hstep_ok
         cases b with
@@ -270,7 +279,7 @@ private theorem ipNativeRoutedInv_expire_loop
       exact ⟨s, st, [], by rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte],
         .nil rfl, (fun _ h => nomatch h), ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
         hinv, hinv6, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h,
-        fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩⟩
+        fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩, .refl⟩
 
 /-- Exact `Ip.expire` specification on `IpNativeRoutedInv` across the full
 `68..65535` device MTU range under ONLY `r4 = [] ∨ NoStaleRoute4`. -/
@@ -278,7 +287,7 @@ theorem ipNativeRoutedInv_expire
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} (eff : U64)
-    (hBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
+    (hMtu : c.mtu = c₀.mtu) (hAny : st.anyIp = c.any_ip)
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hA4 : st.addrs4 = e4) (hR4 : st.routes4 = r4) (hR6 : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
@@ -287,13 +296,10 @@ theorem ipNativeRoutedInv_expire
     (hunf : ∀ kr ∈ st.q.reasm, ¬ ∃ n z, Finished kr.2 n z)
     (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
     ∃ s' st' es, RoutedExpirePost c₀ c e4 e6 r4 r6 g4 g6 s st eff s' st' es := by
-  have hMtu : c.mtu = c₀.mtu := by rw [hBase]
-  have hGw : st.gateway4 = c.gateway4 := by rw [hBase]
-  have hAny : st.anyIp = c.any_ip := by rw [hBase]
   obtain ⟨s', st', es, hloop, hruns, hsil, hmeta, hinv', hinv6', hred',
-      hpm6', hhp6', hpme', hpmax', hcfg', hdef', hret', hnil', hcons', hscan', hextra'⟩ :=
+      hpm6', hhp6', hpme', hpmax', hcfg', hdef', hret', hnil', hcons', hscan', hextra', hswept⟩ :=
     ipNativeRoutedInv_expire_loop hMtu eff s.reasm.count.val s st 0#usize
-      (by simp) (by simp) hHost hGw hAny hA4 hR4 hR6 hinv hinv6 hns hunf heff_ge heff_lt (fun _ _ _ hj => by simp at hj)
+      (by simp) (by simp) hHost hAny hA4 hR4 hR6 hinv hinv6 hns hunf heff_ge heff_lt (fun _ _ _ hj => by simp at hj)
   have hexp_ok : Ip.expire (ipMem R MB) s eff = ok s' := by
     unfold Ip.expire; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]
     cases s' with
@@ -310,7 +316,7 @@ theorem ipNativeRoutedInv_expire
     run := hexp_ok, runs := hruns, silent := hsil, sameMeta := hmeta, inv := hinv', inv6 := hinv6'
     redir_eq := hred', pmtu6_eq := hpm6', has_pmtu6_eq := hhp6', path_mtu_entries_eq := hpme'
     payload_max_eq := hpmax', config_eq := hcfg', deferred_eq := hdef', retry_eq := hret'
-    none_expired := hnil', now_eq := hcons', not_due := hnot_due, owed_grows := hextra' }⟩
+    none_expired := hnil', now_eq := hcons', not_due := hnot_due, owed_grows := hextra', swept := hswept }⟩
 
 end RoutedLiftExpire
 

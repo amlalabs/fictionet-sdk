@@ -6,6 +6,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_expired
 public import FictionetLayerIp.Groups.Ip_end_slot
+public import FictionetLayerIp.Groups.Ip_expire_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_find_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,12 +48,12 @@ def Ip.expire_key
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let «at» ← reasm.Reassembly.find memoryMemoryInst self.reasm key
-  if «at» < self.reasm.count
-  then
+  if «at» = self.reasm.count
+  then Ip.expire memoryMemoryInst self now
+  else
     let b ← reasm.Reassembly.expired memoryMemoryInst self.reasm «at» now
     if b
     then Ip.end_slot memoryMemoryInst self «at» now
     else ok self
-  else ok self
 
 end fictionet_layer_ip

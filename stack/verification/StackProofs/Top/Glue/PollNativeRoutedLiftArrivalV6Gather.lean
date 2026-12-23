@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Replay
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalTransport
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
@@ -7,6 +8,8 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 import StackProofs.Top.Glue.PollEntryIpAgedRun6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Gather
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Gather
+import StackProofs.Top.Glue.PollNativeV4Slot
+import StackProofs.Top.Glue.PollNativeSweptGather6
 
 /-! Native IPv6 fragment gathering on the live routed state, at every MTU.
 The checked gathering theorems run on the state with its IPv4 Redirect, last
@@ -27,28 +30,12 @@ variable {R MB : Usize}
 
 /-! ## Native replay: IPv6 gathering never reads or writes the IPv4 Redirect -/
 
-/-- The native IPv4 Redirect slot and last IPv4 route of a host. -/
-structure V4Slot where
-  set : Bool
-  source : U32
-  destination : U32
-  tos : U8
-  gateway : U32
-  last : U32 × Option U32
-
-abbrev v4SlotOf (h : StackHost R MB) : V4Slot :=
-  ⟨h.redirect4_set, h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_gw, h.last4⟩
-
 abbrev withV4Slot (h : StackHost R MB) (v : V4Slot) : StackHost R MB :=
   { h with redirect4_set := v.set, redirect4_src := v.source, redirect4_dst := v.destination
            redirect4_tos := v.tos, redirect4_gw := v.gateway, last4 := v.last }
 
 abbrev withV4SlotIp (s : StackDriven.IpState R MB) (v : V4Slot) : StackDriven.IpState R MB :=
   { s with host := withV4Slot s.host v }
-
-private theorem gatherPairCongr {α β γ : Type} {x : Result (α × β)} {f g : α × β → Result γ}
-    (h : ∀ a b, f (a, b) = g (a, b)) : Std.bind x f = Std.bind x g := by
-  congr 1; funext p; exact h p.1 p.2
 
 private theorem v6_send_v4Slot (h : StackHost R MB) (ends : U128 × U128)
     (msg : fictionet_proto_ip.icmp.Message) (body : Std.Array (Slice U8) 3#usize) (room : Usize) (v : V4Slot) :
@@ -104,21 +91,27 @@ private theorem v6_reassembled_v4Slot_eq {s1 s2 : StackDriven.IpState R MB} {now
       Std.bind (v6.reassembled (ipMem R MB) s2 now idx) (fun p => ok (p.1, withV4SlotIp p.2 v)) := by
   rw [same]; exact v6_reassembled_v4Slot s2 now idx v
 
-/-- Expiring the slot of an IPv6 key reaches only the IPv6 timeout report. -/
+/-- The expiry before a fragment whose IPv6 reassembly is there, or with no reassembly due, reaches only the
+IPv6 timeout report. -/
 private theorem ip_expire_key_v6_v4Slot
     {rCfg : HostConfig} {table : List (Key × Reassembly)}
     (s : StackDriven.IpState R MB) (key : reasm.Key) (now : U64) (v : V4Slot)
     (table_ok : ReasmInv (ipMem R MB) rCfg s.reasm table)
-    (canonical : KeyCanonical key) (version : key.version = .V6) :
+    (canonical : KeyCanonical key) (version : key.version = .V6)
+    (alone : (∃ r, (keyOf key, r) ∈ table) ∨ ∀ e ∈ table, now.val < e.2.deadline) :
     Ip.expire_key (ipMem R MB) (withV4SlotIp s v) key now =
       Std.bind (Ip.expire_key (ipMem R MB) s key now) (fun r => ok (withV4SlotIp r v)) := by
   obtain ⟨slots, bytes, idx, post⟩ := reasm_find_spec (ipMem R MB) rCfg s.reasm table key table_ok canonical
-  unfold Ip.expire_key
-  rw [show reasm.Reassembly.find (ipMem R MB) (withV4SlotIp s v).reasm key = ok idx from post.ok_eq, bind_ok, bind_ok]
   by_cases found : idx < s.reasm.count
   swap
-  · rw [ite_eq_right (show ¬ idx < (withV4SlotIp s v).reasm.count from found), ite_eq_right found, bind_ok]
-  rw [ite_eq_left (show idx < (withV4SlotIp s v).reasm.count from found), ite_eq_left found]
+  · have last : idx = s.reasm.count := UScalar.eq_of_val_eq (Nat.le_antisymm post.le_count (Nat.le_of_not_lt found))
+    have absent := last ▸ post.ok_eq
+    have late := alone.resolve_left fun ⟨r, held⟩ => post.missing last r held
+    rw [ip_expire_key_none_due table_ok late absent, bind_ok]
+    exact ip_expire_key_none_due (s := withV4SlotIp s v) table_ok late absent
+  have before : idx ≠ s.reasm.count := fun same => by rw [same] at found; exact Nat.lt_irrefl _ found
+  rw [ip_expire_key_run _ (withV4SlotIp s v) _ _ _ post.ok_eq, ip_expire_key_run _ s _ _ _ post.ok_eq,
+    ite_eq_right (show idx ≠ (withV4SlotIp s v).reasm.count from before), ite_eq_right before]
   obtain ⟨_, slot⟩ := post.found_at found
   obtain ⟨_, slotRead⟩ := reasm_slot_spec (ipMem R MB) s.reasm idx table_ok.wf found slots post.slots_ref
   have version6 := (congrArg reasm.Key.version slot.key_eq).trans version
@@ -138,22 +131,34 @@ private theorem ip_expire_key_v6_v4Slot
     · apply IpLayerTop.bind_congr_fun; intro _; rfl
   frame_steps [ended]
 
-/-- Native IPv6 fragment gathering runs the same for any IPv4 Redirect slot
-and last IPv4 route, and leaves both as they were. -/
+/-- When the datagram has a reassembly, or none is due, native IPv6 fragment gathering runs the same
+for any IPv4 Redirect slot and last IPv4 route, and leaves both as they were. -/
 theorem v6_gather_v4Slot
     {rCfg : HostConfig} {table : List (Key × Reassembly)}
     (s : StackDriven.IpState R MB) (now : U64) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize) (v : V4Slot)
-    (table_ok : ReasmInv (ipMem R MB) rCfg s.reasm table) :
+    (table_ok : ReasmInv (ipMem R MB) rCfg s.reasm table)
+    (alone : ∀ f, fictionet_proto_ip.ipv6.fragment_at p offset = ok (some f) →
+      (∃ r, (keyOf (fragmentKey6 header f), r) ∈ table) ∨ ∀ e ∈ table, max now.val s.host.now.val < e.2.deadline) :
     v6.gather (ipMem R MB) (withV4SlotIp s v) now cast p header offset =
       Std.bind (v6.gather (ipMem R MB) s now cast p header offset) (fun p => ok (p.1, withV4SlotIp p.2 v)) := by
-  have expire (source destination : U128) (id : U32) (eff : U64) :=
-    ip_expire_key_v6_v4Slot s { source := source, destination := destination, id := id, version := .V6, protocol := 0#u8 }
-      eff v table_ok rfl rfl
+  obtain ⟨eff, clock, time⟩ : ∃ eff : U64, (if now > s.host.now then ok now else ok s.host.now) = ok eff ∧
+      eff.val = max now.val s.host.now.val := by
+    split_ifs with later
+    · exact ⟨now, rfl, (Nat.max_eq_left (Nat.le_of_lt later)).symm⟩
+    · exact ⟨s.host.now, rfl, (Nat.max_eq_right (Nat.le_of_not_lt later)).symm⟩
   unfold v6.gather
+  obtain ⟨found, read, _⟩ := ok_of_spec (Ipv6Write.ipv6_fragment_read p offset)
+  rw [read]
+  cases found with
+  | none => simp only [bind_ok]
+  | some f =>
+  have expire := ip_expire_key_v6_v4Slot s (fragmentKey6 header f) eff v table_ok rfl rfl
+    (by rw [time]; exact alone f read)
+  simp only [bind_ok]
+  rw [show (withV4SlotIp s v).host.now = s.host.now from rfl, clock]
   frame_steps [expire, v6_reassembled_v4Slot]
   repeat (any_goals first
-    | (apply gatherPairCongr; intro _ _; try dsimp only)
     | (apply IpLayerTop.bind_congr_fun; intro _)
     | (apply IpLayerTop.ite_same <;> intro _))
   all_goals first
@@ -171,17 +176,19 @@ theorem v6_gather_clearV4
     {s s' : StackDriven.IpState R MB} {now : U64} {cast : fictionet_interface_packets.LinkCast}
     {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {offset : Usize} {a : RoutedV6IcmpArrival}
     (table_ok : ReasmInv (ipMem R MB) rCfg s.reasm table)
+    (alone : ∀ f, fictionet_proto_ip.ipv6.fragment_at p offset = ok (some f) →
+      (∃ r, (keyOf (fragmentKey6 header f), r) ∈ table) ∨ ∀ e ∈ table, max now.val s.host.now.val < e.2.deadline)
     (run : v6.gather (ipMem R MB) { s with host := clearV4Host s.host } now cast p header offset = ok (a, s')) :
     v6.gather (ipMem R MB) s now cast p header offset = ok (a, restoreV4Ip s s') ∧
       v4SlotOf (restoreV4Host s.host s'.host) = v4SlotOf s.host := by
   let slot := v4SlotOf s.host
-  have cleared := v6_gather_v4Slot s now cast p header offset { slot with set := false, last := (0#u32, none) } table_ok
+  have cleared := v6_gather_v4Slot s now cast p header offset { slot with set := false, last := (0#u32, none) } table_ok alone
   have actual : Std.bind (v6.gather (ipMem R MB) s now cast p header offset)
       (fun r => ok (r.1, withV4SlotIp r.2 { slot with set := false, last := (0#u32, none) })) = ok (a, s') :=
     cleared.symm.trans run
   obtain ⟨⟨b, s0⟩, first, rest⟩ := Library.bind_ok_inv actual
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  have same := v6_gather_v4Slot s now cast p header offset slot table_ok
+  have same := v6_gather_v4Slot s now cast p header offset slot table_ok alone
   have again : (ok (b, s0) : Result (RoutedV6IcmpArrival × StackDriven.IpState R MB)) =
       ok (b, withV4SlotIp s0 slot) := by
     have direct : v6.gather (ipMem R MB) s now cast p header offset =
@@ -202,20 +209,17 @@ abbrev withRoutes (routes : List RouteEntry) (q : Whole.State) : Whole.State :=
 read the route entries. -/
 theorem step_withRoutes {cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} (routes : List RouteEntry)
     (step : Whole.Step cfg ipChoices q ev q')
-    (blind : (∃ p group, ev = .recv6 p group .none) ∨ (∃ t p group pos field, Whole.Frag6Ev t p group pos field ev) ∨
+    (blind : (∃ p group, ev = .recv6 p group .none) ∨ (∃ t p group, ev = .dropFull6 t p group) ∨ (∃ t p group pos field, ev = .frag6 t p group pos field) ∨
       (∃ k, ev = .dropReasm6 k) ∨ (∃ t k owe, ev = .expireReasm6 t k owe) ∨ (∃ t k4 k6, ev = .age t k4 k6) ∨
       (∃ k full group out, ev = .completeReasm6 k full group out)) :
     Whole.Step cfg ipChoices (withRoutes routes q) ev (withRoutes routes q') ∧ q'.paths.routes = q.paths.routes := by
-  rcases blind with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl | ⟨_, rfl⟩⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
+  rcases blind with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
   · obtain ⟨rule, rfl⟩ := step; exact ⟨⟨rule, rfl⟩, rfl⟩
+  · obtain ⟨held, full, rfl⟩ := step; exact ⟨⟨held, full, rfl⟩, rfl⟩
   · obtain ⟨held, wf, addr, walk, queue, r', entry, next⟩ := step
     rcases next with ⟨open_, rfl⟩ | ⟨done, rfl⟩
     · exact ⟨⟨held, wf, addr, walk, queue, r', entry, Or.inl ⟨open_, rfl⟩⟩, rfl⟩
     · exact ⟨⟨held, wf, addr, walk, queue, r', entry, Or.inr ⟨done, rfl⟩⟩, rfl⟩
-  · obtain ⟨held, wf, addr, walk, queue, fresh, full, oldest, next⟩ := step
-    rcases next with ⟨open_, rfl⟩ | ⟨done, rfl⟩
-    · exact ⟨⟨held, wf, addr, walk, queue, fresh, full, oldest, Or.inl ⟨open_, rfl⟩⟩, rfl⟩
-    · exact ⟨⟨held, wf, addr, walk, queue, fresh, full, oldest, Or.inr ⟨done, rfl⟩⟩, rfl⟩
   · obtain ⟨r, mem, key, reason, rfl⟩ := step; exact ⟨⟨r, mem, key, reason, rfl⟩, rfl⟩
   · obtain ⟨r, mem, key, due, unfinished, reply, rfl⟩ := step
     exact ⟨⟨r, mem, key, due, unfinished, reply, rfl⟩, rfl⟩
@@ -682,7 +686,7 @@ theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
 /-! ## Native gathering on the routed invariant -/
 
 /-- What gathering did on the cleared state, for every MTU: an optional
-expiry of the key's old reassembly, then a dropped fragment, or the fragment
+expiry of the key's old reassembly, then a dropped fragment, a fragment dropped at a full table, or the fragment
 event followed by nothing, by the end of its reassembly, or by a hold. -/
 def ClearedGather6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128) (t : Nat)
@@ -700,8 +704,10 @@ def ClearedGather6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       Whole.Step (hostConfigWithStatic cfg none sg6) ipChoices q (.expireReasm6 t k owe) q0)) ∧
     ((a = .Done ∧ s' = s1 ∧ kept s1 q0 ∧
       Whole.Step wide ipChoices q0 (.recv6 (wire p.val) (castOf cast != .unicast) .none) q0) ∨
-     (s'.host.now.val = t ∧ ∃ q1 ev pos field,
-      Whole.Frag6Ev t (wire p.val) (castOf cast != .unicast) pos field ev ∧ Whole.Step wide ipChoices q0 ev q1 ∧
+     (a = .Done ∧ s'.host.now.val = t ∧ kept s' q0 ∧
+      Whole.Step wide ipChoices q0 (.dropFull6 t (wire p.val) (castOf cast != .unicast)) q0) ∨
+     (s'.host.now.val = t ∧ ∃ q1 pos field,
+      Whole.Step wide ipChoices q0 (.frag6 t (wire p.val) (castOf cast != .unicast) pos field) q1 ∧
       ((a = .Done ∧ kept s' q1) ∨
        (a = .Done ∧ ∃ ag qa ends sg6 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧ ReasmEnd6 ends ∧ ¬ ends.Reconfig ∧
           selected sg6 ∧
@@ -710,7 +716,7 @@ def ClearedGather6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           (reads.time ends = none ∨ reads.time ends = some t) ∧ (sg6 ≠ none → reads.time ends = some t) ∧ kept s' q2) ∨
        (a = .Held ∧ Nonempty (V6HeldNative c e4 e6 r4 r6 g4 g6 s' q1 wide)))))
 
-/-- The two checked gathering theorems cover every native MTU. -/
+/-- The two checked gathering theorems cover every native MTU. The datagram has a reassembly, or none is due. -/
 theorem cleared_gather6_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -722,6 +728,8 @@ theorem cleared_gather6_taking
     (now : U64) (bounded : now.val < U64.max) (admitted : s.host.now.val ≤ now.val)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (alone : (∃ r, (Key.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) offset.val), r) ∈ q.reasm) ∨
+      ∀ e ∈ q.reasm, now.val < e.2.deadline)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (fragment : header.tail = .Fragment offset)
@@ -738,24 +746,25 @@ theorem cleared_gather6_taking
     · exact Nat.le_antisymm admitted (Nat.le_of_not_lt later)
   by_cases normal : 576 ≤ c.mtu.val
   · obtain ⟨a, s', post⟩ := v6_gather_taking fits s q (inv.toEvolved (Or.inl normal)) entries unfinished now now.val time
-      bounded cast p header offset decode fragment long wf.2.1 addressed source destination
+      bounded cast p header offset alone decode fragment long wf.2.1 addressed source destination
     refine ⟨a, s', post.gather_ok, ?_⟩
     obtain ⟨s1, q0, pre, first, inv1, entries1, _, body⟩ := post.arrival
     refine ⟨s1, q0, ?_, ?_⟩
-    · rcases first with ⟨_, rfl, rfl⟩ | ⟨k, owe, sg6, _, selected, step, time1, _⟩
+    · rcases first with ⟨_, rfl, rfl, _⟩ | ⟨owe, sg6, _, selected, step, time1, _⟩
       · exact Or.inl ⟨rfl, rfl⟩
       · rw [clock] at step
-        exact Or.inr ⟨by rw [time1]; exact clock, k, owe, sg6, fun gw chosen => by rw [← clock]; exact selected gw chosen, step⟩
-    · rcases body with ⟨done, same, drop⟩ | ⟨done, time1, _, _, _, _, q1, ev, frag, step, rest⟩ |
-          ⟨held, time1, _, _, _, _, q1, ev, frag, step, ⟨payload⟩, _⟩
+        exact Or.inr ⟨by rw [time1]; exact clock, _, owe, sg6, fun gw chosen => by rw [← clock]; exact selected gw chosen, step⟩
+    · rcases body with ⟨done, same, drop⟩ | ⟨done, _, time1, inv2, full⟩ | ⟨done, time1, _, _, _, _, q1, step, rest⟩ |
+          ⟨held, time1, _, _, _, _, q1, step, ⟨payload⟩, _⟩
       · exact Or.inl ⟨done, same, ⟨inv1.toNative, entries1⟩, drop⟩
-      · refine Or.inr ⟨time1, q1, ev, _, _, frag, step, ?_⟩
+      · exact Or.inr (Or.inl ⟨done, time1, ⟨inv2.toNative, entries1⟩, full⟩)
+      · refine Or.inr <| Or.inr ⟨time1, q1, _, _, step, ?_⟩
         rcases rest with ⟨inv2, entries2, _⟩ | ⟨ag, qa, ends, sg6, q2, aged, silent⟩
         · exact Or.inl ⟨done, inv2.toNative, entries2⟩
         · exact Or.inr (Or.inl ⟨done, ag, qa, ends, sg6, q2, aged, silent.reasm6_end, silent.not_reconfig, silent.route_ok,
             silent.takes, silent.below, silent.above, silent.up, silent.down, silent.time, silent.time_if_routed,
             silent.inv.toNative, silent.table⟩)
-      · exact Or.inr ⟨time1, q1, ev, _, _, frag, step, Or.inr (Or.inr ⟨held, ⟨payload.toNative⟩⟩)⟩
+      · exact Or.inr (Or.inr ⟨time1, q1, _, _, step, Or.inr (Or.inr ⟨held, ⟨payload.toNative⟩⟩)⟩)
   · obtain ⟨empty, _⟩ := inv.e6_nil_and_v6_len_zero_of_lt_1280 (by omega)
     obtain rfl : taken6 = none := by
       cases taken6 with
@@ -763,26 +772,27 @@ theorem cleared_gather6_taking
       | some _ => exact absurd empty (fits.router rfl)
     simp only [hostConfigTaking_none] at addressed ⊢
     obtain ⟨a, s', post⟩ := v6_gather_native_of_lt_576 s q inv (Nat.lt_of_not_le normal) entries unfinished now now.val time
-      bounded cast p header offset decode fragment long wf.2.1 addressed source destination
+      bounded cast p header offset alone decode fragment long wf.2.1 addressed source destination
     refine ⟨a, s', post.gather_ok, ?_⟩
     have plain : hostConfigWithStatic (hostOf c e4 e6 g4 g6) none none = hostOf c e4 e6 g4 g6 := by
       simp [hostConfigWithStatic]
     obtain ⟨s1, q0, pre, first, inv1, entries1, body⟩ := post.arrival
     refine ⟨s1, q0, ?_, ?_⟩
-    · rcases first with ⟨_, rfl, rfl⟩ | ⟨k, _, step, time1⟩
+    · rcases first with ⟨_, rfl, rfl, _⟩ | ⟨_, step, time1⟩
       · exact Or.inl ⟨rfl, rfl⟩
       · rw [clock] at step
-        exact Or.inr ⟨by rw [time1]; exact clock, k, none, none, (fun _ none => by cases none), by rw [plain]; exact step⟩
-    · rcases body with ⟨done, same, drop⟩ | ⟨done, _, time1, q1, ev, frag, step, rest⟩ |
-          ⟨held, _, time1, q1, ev, frag, step, payload⟩
+        exact Or.inr ⟨by rw [time1]; exact clock, _, none, none, (fun _ none => by cases none), by rw [plain]; exact step⟩
+    · rcases body with ⟨done, same, drop⟩ | ⟨done, _, time1, inv2, full⟩ | ⟨done, _, time1, q1, step, rest⟩ |
+          ⟨held, _, time1, q1, step, payload⟩
       · exact Or.inl ⟨done, same, ⟨inv1, entries1⟩, drop⟩
-      · refine Or.inr ⟨time1, q1, ev, _, _, frag, step, ?_⟩
+      · exact Or.inr (Or.inl ⟨done, time1, ⟨inv2, entries1⟩, full⟩)
+      · refine Or.inr <| Or.inr ⟨time1, q1, _, _, step, ?_⟩
         rcases rest with ⟨inv2, entries2⟩ | ⟨ag, qa, ends, q2, aged, silent⟩
         · exact Or.inl ⟨done, inv2, entries2⟩
         · exact Or.inr (Or.inl ⟨done, ag, qa, ends, none, q2, aged, silent.reasm6_end, silent.not_reconfig,
             (fun _ none => by cases none), by rw [plain]; exact takenStep_self.2 silent.step, silent.below, silent.above, silent.up, silent.down,
             silent.time, (fun no => absurd rfl no), silent.inv, silent.table⟩)
-      · exact Or.inr ⟨time1, q1, ev, _, _, frag, step, Or.inr (Or.inr ⟨held, payload⟩)⟩
+      · exact Or.inr (Or.inr ⟨time1, q1, _, _, step, Or.inr (Or.inr ⟨held, payload⟩)⟩)
 
 #print axioms v6_gather_v4Slot
 #print axioms v6_gather_clearV4

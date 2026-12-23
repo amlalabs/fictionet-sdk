@@ -583,11 +583,12 @@ fn gather<'a, M: Memory>(
         id: f.identification,
     };
     ip.expire_key(&key, eff);
+    // The deadlines were judged at `eff`: no later call judges them earlier.
+    ip.host.now = eff;
     let at = slot_for(&mut ip.reasm, &key, eff, REASSEMBLY_MS);
     if at == ip.reasm.count {
         return Arrival::Done;
     }
-    ip.host.now = eff;
     let now = eff;
     // RFC 5722: an overlapping fragment abandons the packet, and the
     // fragments still to come are discarded with it: checked first, so no

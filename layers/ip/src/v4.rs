@@ -897,6 +897,8 @@ fn fragment<'a, M: Memory>(
         id: u32::from(h.identification),
     };
     ip.expire_key(&key, eff);
+    // The deadlines were judged at `eff`: no later call judges them earlier.
+    ip.host.now = eff;
     let at = slot_for(
         &mut ip.reasm,
         &key,
@@ -906,7 +908,6 @@ fn fragment<'a, M: Memory>(
     if at == ip.reasm.count {
         return Arrival::Done;
     }
-    ip.host.now = eff;
     let now = eff;
     // RFC 791 section 3.2: one total length; RFC 3168 section 5.3: no CE
     // with Not-ECT. A set that breaks either is not reassembled.
@@ -938,9 +939,11 @@ fn fragment<'a, M: Memory>(
 
 /// The slot gathering `key`'s fragments, opened with a deadline of
 /// `timeout_ms` from `now` when none is; the slots' count when there is no
-/// room, or the slot was given up. When every slot is in use, the
-/// incomplete datagram whose first fragment came earliest is given up to
-/// make room (`evict_for`).
+/// room, or the slot was given up. When every slot is in use the fragment
+/// is dropped: no live reassembly is given up for it (`rfc/ip`'s
+/// DEVIATIONS, "Reassembly uses fixed storage"; Linux's `inet_frag_find`
+/// drops the new fragment over its memory limit). The expired ones have
+/// ended before, each with its Time Exceeded (`Ip::expire_key`).
 pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout_ms: u64) -> usize {
     let found = gathered.find(key);
     if found < gathered.count {
@@ -949,25 +952,6 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
         }
         return found;
     }
-    let at = gathered.open(*key, now, timeout_ms);
-    if at < gathered.count {
-        return at;
-    }
-    evict_for(gathered, key, now, timeout_ms)
-}
-
-/// Every slot is in use: the slot of the incomplete datagram whose first
-/// fragment came earliest (`oldest`) is given up and opened for `key`; the
-/// slots' count when no slot can be given up. Kept out of line: the common
-/// path of `slot_for` stays as short as before.
-#[cold]
-#[inline(never)]
-fn evict_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout_ms: u64) -> usize {
-    let oldest = gathered.oldest();
-    if oldest == gathered.count {
-        return gathered.count;
-    }
-    gathered.free(oldest);
     gathered.open(*key, now, timeout_ms)
 }
 

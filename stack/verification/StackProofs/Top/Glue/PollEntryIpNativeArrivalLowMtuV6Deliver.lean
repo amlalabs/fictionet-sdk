@@ -85,7 +85,7 @@ theorem v6_deliver_native_of_lt_576
            | .Ipsec pr a => .ipsec pr.val a.val
            | .NoNext a => .noNext a.val
            | .Fragment a => .fragmentData (a.val + 8)))
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) (whole : ∀ at_, h.tail ≠ .Fragment at_) :
     ∃ a h', V6DeliverNativeLowPost c e4 e6 r4 r6 g4 g6 s q now t link p h a h' := by
   let mem := ipMem R MB
   have hfitw : (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) := by
@@ -104,9 +104,8 @@ theorem v6_deliver_native_of_lt_576
     have hacc_eq : ∀ pr' pos', Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr' pos' → pr' = pr.val := by
       intro pr' pos' ha; have := ha.2.2; rw [hwf_u] at this; injection this with h1 _; exact h1.symm
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) q := by
-      refine ⟨Or.inl ⟨?_, ?_⟩, rfl⟩
-      · rintro ⟨pr', pos', ha, _, h50, h51, _⟩; rcases hpr_ipsec with h50' | h51' <;> have := hacc_eq _ _ ha <;> omega
-      · rintro ⟨pos', ha⟩; rcases hpr_ipsec with h50' | h51' <;> have := hacc_eq _ _ ha <;> omega
+      refine recv6_silent (fun pr' pos' ha => hacc_eq pr' pos' ha ▸ hpr_ipsec) fun _ ⟨_, _, ⟨_, other⟩, _⟩ => ?_
+      cases other.symm.trans hwf_u
     exact ⟨.Done, s.host, {
       deliver_ok := by unfold v6.deliver; rw [htl], not_held := trivial
       outcome := Or.inr ⟨s, q, [], nativeSettlePre_nil hinv, (fun h => absurd rfl h),
@@ -118,24 +117,14 @@ theorem v6_deliver_native_of_lt_576
     have hna : ∀ pr' pos', ¬ Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr' pos' := by
       intro pr' pos' ha; have := ha.2.2; rw [hwf_nn] at this; cases this
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) q :=
-      ⟨Or.inl ⟨fun ⟨pr', pos', ha, _⟩ => hna pr' pos' ha, fun ⟨pos', ha⟩ => hna 58 pos' ha⟩, rfl⟩
+      recv6_silent (fun pr' pos' ha => (hna pr' pos' ha).elim) fun _ ⟨_, _, ⟨_, other⟩, _⟩ => by
+        cases other.symm.trans hwf_nn
     exact ⟨.Done, s.host, {
       deliver_ok := by unfold v6.deliver; rw [htl], not_held := trivial
       outcome := Or.inr ⟨s, q, [], nativeSettlePre_nil hinv, (fun h => absurd rfl h),
         .recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none, q, (by intro hr; cases hr),
         hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩, rfl, hinv, rfl⟩ }⟩
-  | Fragment a =>
-    rw [htl] at hcw_ok
-    obtain ⟨_, _, hwf_f⟩ := hto_wf.fragment (a.val + 8) hcw_ok
-    have hna : ∀ pr' pos', ¬ Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr' pos' := by
-      intro pr' pos' ha; have := ha.2.2; rw [hwf_f] at this; cases this
-    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) q :=
-      ⟨Or.inl ⟨fun ⟨pr', pos', ha, _⟩ => hna pr' pos' ha, fun ⟨pos', ha⟩ => hna 58 pos' ha⟩, rfl⟩
-    exact ⟨.Done, s.host, {
-      deliver_ok := by unfold v6.deliver; rw [htl], not_held := trivial
-      outcome := Or.inr ⟨s, q, [], nativeSettlePre_nil hinv, (fun h => absurd rfl h),
-        .recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none, q, (by intro hr; cases hr),
-        hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩, rfl, hinv, rfl⟩ }⟩
+  | Fragment a => exact absurd htl (whole a)
   | Upper pr at_ =>
     rw [htl] at hcw_ok
     have hwf_u := hto_wf.upper pr.val at_.val hcw_ok
@@ -322,7 +311,7 @@ theorem v6_deliver_native_of_lt_576
             (by have hr := htr.recv; unfold IpLayerV4.castOf; cases link <;> simpa [bne, BEq.beq] using hr)
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) (.transport pr.val rec6)) q :=
-          ⟨Or.inl ⟨hrv, hnot58⟩, rfl⟩
+          ⟨Or.inl ⟨hrv, hnot58, fun position fragment => (Accepted6.not_fragment hacc position fragment).elim⟩, rfl⟩
         exact ⟨.Up u, s.host, {
           deliver_ok := by unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, htr.transport_ok]
           not_held := trivial

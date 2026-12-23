@@ -98,24 +98,11 @@ private theorem ip_expire_key_route6Kept
   unfold fictionet_layer_ip.Ip.expire_key at he
   obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
   split at he
+  · exact .of_same (ip_expire_keeps_route6 he) hcur
   · obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
     cases b with
     | false => cases Library.ok_inj he; exact hcur
-    | true =>
-      unfold fictionet_layer_ip.Ip.end_slot at he
-      obtain ⟨now1, hct, he⟩ := Library.bind_ok_inv he
-      obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
-      obtain ⟨slot, -, he⟩ := Library.bind_ok_inv he
-      obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
-      obtain ⟨h1, hh1, he⟩ := Library.bind_ok_inv he
-      obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
-      cases Library.ok_inj he
-      rcases if_eq_ok_cases hh1 with hh1 | hh1
-      · cases hver : slot.key.version with
-        | V4 => simp only [hver] at hh1; exact .of_same (v4_timed_out_keeps_route6 hh1) hcur
-        | V6 => simp only [hver] at hh1; exact .of_same (v6_timed_out_keeps_route6 hh1) hcur
-      · cases Library.ok_inj hh1; exact hcur
-  · cases Library.ok_inj he; exact hcur
+    | true => exact .of_same (ip_end_slot_keeps_route6 he) hcur
 
 private theorem v4_reassembled_keeps_route6
     {ip ip' : StackEffect.StackIp R MB} {now : U64} {at_ : Usize} {a}

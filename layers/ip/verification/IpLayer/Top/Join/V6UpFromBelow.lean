@@ -7,7 +7,7 @@ import LayerRfc
 IP hands a transport an IPv6 datagram only for an event of `rfc/ip` that
 makes one (`Kept.up`): `recv6` and `icmp6` take the IPv6 packet themselves;
 `completeReasm6` and `completeReasmIcmp6` finish a reassembly whose key is
-IPv6, which a `frag6` or `evictReasm6` of the run opened by taking an IPv6
+IPv6, which a `frag6` of the run opened by taking an IPv6
 packet (`runs_v6_key_took`). The IPv4 events cannot make one: the source the
 record carries is four octets for them (`received4`), sixteen for a datagram
 with IPv6 endpoints (`ipDatagramWire`), and `RecvIcmp4` hands no datagram.

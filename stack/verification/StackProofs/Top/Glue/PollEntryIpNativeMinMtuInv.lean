@@ -283,7 +283,8 @@ structure IpNativeEvolvedInv
   agedLe : q.aged ≤ s.host.now.val
   slotsFrozen : q.slots = s.reasm.count.val
   ringFrozen : q.ring = s.host.icmp.count.val
-  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
+  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 ∧
+    (1280 ≤ c.mtu.val → 1460 ≤ s.reasm.data_max.val)
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   v4Live : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ q.reasm → r.abandoned = false
@@ -340,7 +341,7 @@ theorem IpNativeEvolvedInv.nativeBounds {c e4 e6 r4 r6 g4 g6 s q}
 theorem IpNativeEvolvedInv.data_room_576 {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     max 576 c.mtu.val ≤ s.reasm.data_max.val + 20 := by
-  have hr := h.dataRoom
+  have hr := h.dataRoom.1
   have hle := h.cfgOk.mtu_le
   unfold FictionetSpec.Ip.Host.limit4 hostOf RfcFormIpReading.ipHostOf ipv4MinReassembly at hr
   dsimp only at hr

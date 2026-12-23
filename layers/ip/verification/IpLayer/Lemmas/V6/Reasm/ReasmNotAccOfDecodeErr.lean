@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.SpecFields.StepArrive
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.StepReasm6
+import IpLayer.Lemmas.V6.ProblemReport
 import IpLayer.Lemmas.V6.TooBig
 
 /-! # IPv6 reassembly (`v6.held`, `v6.timed_out`, `v6.reassembled`)
@@ -184,35 +185,15 @@ theorem reasmV6Stored_append_v6 {protocol : FictionetSpec.Ip.Ipv6Config}
 
 
 /-- Non-fragment events retain or remove existing IPv6 entries. This is
-the same frame for both stored facts and the stronger live admission. An
-`evictReasm6` removes the reassembly `old` and adds the new datagram's own entry,
-as `frag6` does; the entries kept are those of `q` but `old`. -/
+the same frame for both stored facts and the stronger live admission. -/
 theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
     (hinv6 : ReasmV6Entries zeroOk q.reasm) :
-    ReasmV6Entries zeroOk q'.reasm ∨
-      ∃ t p g pos fld old r', ev = .evictReasm6 t p g pos fld old ∧
-        q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ old)) ++
-          [(FictionetSpec.Ip.Host.Key.v6 (source6 p) (destination6 p) (fragId p pos), r')] ∧
-        ReasmV6Entries zeroOk (q.reasm.filter (fun e => decide (e.1 ≠ old))) := by
-  by_cases hevict : ∃ t p g pos fld old, ev = .evictReasm6 t p g pos fld old
-  · obtain ⟨t, p, g, pos, fld, old, rfl⟩ := hevict
-    right
-    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
-      exact ⟨t, p, g, pos, fld, old, _, rfl, by rw [hq'], reasmV6Entries_filter hinv6 _⟩
-  left
-  have hnotEvict6 : ∀ t p g pos fld old, ev ≠ .evictReasm6 t p g pos fld old :=
-    fun t p g pos fld old h => hevict ⟨t, p, g, pos, fld, old, h⟩
+    ReasmV6Entries zeroOk q'.reasm := by
   cases ev with
   | frag6 t p g pos fld => exact absurd rfl (hnot6 t p g pos fld)
-  | evictReasm6 t p g pos fld old => exact absurd rfl (hnotEvict6 t p g pos fld old)
-  | evictReasm4 now p link old =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
-      (rw [hq']; exact reasmV6Entries_append_v4 (reasmV6Entries_filter hinv6 _) ⟨_, _, _, _, rfl⟩)
   | frag4 now p link =>
     obtain ⟨_, _, _, _, _, _, r', _, hq'⟩ := hstep
     rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
@@ -253,6 +234,12 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | recv4 _ _ _ =>
     rw [(step_recv4_facts hstep).state_eq]
     exact hinv6
+  | dropFull4 _ _ _ =>
+    rw [(step_drop_full4_facts hstep).state_eq]
+    exact hinv6
+  | dropFull6 _ _ _ =>
+    obtain ⟨_, facts⟩ := step_drop_full6_facts hstep
+    rw [facts.state_eq]; exact hinv6
   | recv6 _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send4Unsent _ _ _ _ _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send4Refused _ _ _ _ => obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
@@ -378,77 +365,6 @@ def Icmp6Reads (p : Bytes) (pos : Nat) (x : Icmp6Message) : Prop :=
   icmp6Meaning (slice p pos (limit6 p - pos)) = some x ∧
   ∀ e, ¬ Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) (slice p pos (limit6 p - pos)) e
 
-private theorem reasm_walkOptions_soft_only (cfg : Ipv6Config) (isHbh : Bool) (hStart pl : Nat) :
-    ∀ (n pos : Nat) (bs : Bytes), bs.length ≤ n →
-      ∀ e ∈ (walkOptions cfg isHbh hStart pl pos bs).soft,
-        (∃ k, e = .padNonzero k) ∨ (∃ k, e = .optionFormat k) := by
-  intro n; induction n with
-  | zero =>
-    intro pos bs hle e he
-    cases bs with
-    | nil => unfold walkOptions at he; cases he
-    | cons _ _ => simp at hle
-  | succ n ih =>
-    intro pos bs hle e he
-    cases bs with
-    | nil => unfold walkOptions at he; cases he
-    | cons ty rest =>
-      unfold walkOptions at he
-      by_cases h0 : ty.toNat = 0
-      · rw [v6_if_t h0] at he; exact ih (pos + 1) rest (by simp at hle; omega) e he
-      · rw [v6_if_f h0] at he
-        cases rest with
-        | nil => cases he
-        | cons len tail =>
-          dsimp only at he
-          by_cases hgt : len.toNat > tail.length
-          · rw [v6_if_t hgt] at he; cases he
-          · rw [v6_if_f hgt] at he
-            have hdrop_le : (tail.drop len.toNat).length ≤ n := by simp at hle ⊢; omega
-            by_cases h1 : ty.toNat = 1
-            · rw [v6_if_t h1] at he; dsimp only at he
-              simp only [List.mem_append, List.mem_map] at he
-              rcases he with ⟨k, _, rfl⟩ | he
-              · exact Or.inl ⟨_, rfl⟩
-              · exact ih (pos + 2 + len.toNat) (tail.drop len.toNat) hdrop_le e he
-            · rw [v6_if_f h1] at he
-              by_cases h5 : ty.toNat = 5 ∧ isHbh = true
-              · rw [v6_if_t h5] at he
-                by_cases hl2 : len.toNat ≠ 2
-                · rw [v6_if_t hl2] at he; cases he
-                · rw [v6_if_f hl2] at he; dsimp only at he
-                  simp only [List.mem_append] at he
-                  rcases he with he | he
-                  · by_cases hmod : (pos - hStart) % 2 ≠ 0
-                    · rw [v6_if_t hmod] at he; simp only [List.mem_singleton] at he; exact Or.inr ⟨_, he⟩
-                    · rw [v6_if_f hmod] at he; cases he
-                  · exact ih (pos + 2 + len.toNat) (tail.drop len.toNat) hdrop_le e he
-              · rw [v6_if_f h5] at he
-                by_cases h194 : ty.toNat = 194
-                · rw [v6_if_t h194] at he
-                  by_cases hnh : ¬ isHbh = true
-                  · rw [v6_if_t hnh] at he; cases he
-                  · rw [v6_if_f hnh] at he
-                    by_cases hl4 : len.toNat ≠ 4
-                    · rw [v6_if_t hl4] at he; cases he
-                    · rw [v6_if_f hl4] at he
-                      by_cases hpl0 : pl ≠ 0
-                      · rw [v6_if_t hpl0] at he; cases he
-                      · rw [v6_if_f hpl0] at he
-                        by_cases hj : be32 (tail.take len.toNat) 0 ≤ 65535
-                        · rw [v6_if_t hj] at he; cases he
-                        · rw [v6_if_f hj] at he; dsimp only at he
-                          simp only [List.mem_append] at he
-                          rcases he with he | he
-                          · by_cases hmod : (pos - hStart) % 4 ≠ 2
-                            · rw [v6_if_t hmod] at he; simp only [List.mem_singleton] at he; exact Or.inr ⟨_, he⟩
-                            · rw [v6_if_f hmod] at he; cases he
-                          · exact ih (pos + 2 + len.toNat) (tail.drop len.toNat) hdrop_le e he
-                · rw [v6_if_f h194] at he
-                  by_cases hrec : cfg.recognizesOption ty.toNat = true ∨ optionAction ty.toNat = 0
-                  · rw [v6_if_t hrec] at he; exact ih (pos + 2 + len.toNat) (tail.drop len.toNat) hdrop_le e he
-                  · rw [v6_if_f hrec] at he; cases he
-
 private theorem reasm_walkChain_upper_soft_only (cfg : Ipv6Config) (pl : Nat) :
     ∀ (n nh nhPos : Nat) (isFirst : Bool) (pos : Nat) (l : Bytes) (basePl pr at_ : Nat),
       l.length ≤ n →
@@ -508,7 +424,7 @@ private theorem reasm_walkChain_upper_soft_only (cfg : Ipv6Config) (pl : Nat) :
           | none =>
             rw [hst] at hres he; simp only [List.mem_append] at he
             rcases he with he | he
-            · exact reasm_walkOptions_soft_only cfg (decide (nh = nhHopByHop)) pos basePl _ (pos + 2) _ (le_refl _) e he
+            · exact walkOptions_soft_only cfg (decide (nh = nhHopByHop)) pos basePl _ (pos + 2) _ (le_refl _) e he
             · exact ih _ _ false _ (l.drop (8 + 8 * byteAt l 1)) basePl pr at_ hdrop_le hres e he
       · simp only [hfit, ↓reduceDIte] at hres; cases hres
     rw [v6_if_f hext] at hres he
@@ -540,6 +456,35 @@ private theorem reasm_walkChain_upper_soft_only (cfg : Ipv6Config) (pl : Nat) :
     · rw [v6_if_t hrec] at he; cases he
     · rw [v6_if_f hrec] at hres; cases hres
 
+/-- A packet whose Hop-by-Hop header should carry its Payload Length and does not: the RFC walk ends in
+an error or a discard. -/
+theorem walk_of_missing_jumbo (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes)
+    (hmj : v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6ValidJumboField b = none) :
+    let wk := walkFrom (hostOf c e4 e6 g4 g6) b (limit6 b) (byteAt b 6) 40 6 true
+    (∀ pr pos, wk ≠ .upper pr pos) ∧ ∀ pos field, wk ≠ .fragment pos field := by
+  constructor <;> intro x y hwf_u
+  all_goals
+    have hwalk_u := hwf_u
+    unfold walkFrom at hwalk_u; rw [walk] at hwalk_u
+    have hnh0 : byteAt b 6 = 0 := hmj.2.1
+    have hmj_t : (true && (byteAt b 6 == 0) && (v6PayloadLength b == 0) &&
+        (validJumbo6 b).isNone) = true := by
+      simp only [hnh0, hmj.1, validJumbo6, hmj.2.2, Option.map_none, Option.isNone_none, beq_self_eq_true, Bool.and_self]
+    have hne59 : ¬ (byteAt b 6 = 59) := by omega
+    have hne0f : ¬ (byteAt b 6 = 0 ∧ true = false) := by intro ⟨_, h⟩; cases h
+    have hne44 : ¬ (byteAt b 6 = 44) := by omega
+    have hisext : byteAt b 6 = 0 ∨ byteAt b 6 = 60 ∨ byteAt b 6 = 43 := Or.inl hnh0
+    have hne43 : ¬ (byteAt b 6 = 43) := by omega
+    rw [v6_if_f hne59, v6_if_f hne0f, v6_if_f hne44, v6_if_t hisext, hmj_t] at hwalk_u
+    dsimp only at hwalk_u; rw [v6_if_t rfl] at hwalk_u
+    by_cases h48 : b.length < 40 + (8 + 8 * byteAt b (40 + 1))
+    · rw [v6_if_t h48] at hwalk_u; split at hwalk_u <;> cases hwalk_u
+    · rw [v6_if_f h48, v6_if_f hne43] at hwalk_u
+      cases ho : options (hostOf c e4 e6 g4 g6) b (multicast6 (destination6 b))
+          (byteAt b 6 == 0) (8 + 8 * byteAt b (40 + 1) - 2) (40 + 2)
+          (40 + (8 + 8 * byteAt b (40 + 1))) <;>
+        (rw [ho] at hwalk_u; cases hwalk_u)
+
 theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (b : Bytes) (refusal : fictionet_proto_ip.ipv6.Error)
     (herr_c : match refusal with
@@ -549,7 +494,7 @@ theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Ci
   intro pr pos ⟨⟨h40w, hv6w, hfitw⟩, _, hwf_u⟩
   by_cases hopt : ∃ q, refusal = .OptionLimit q
   · obtain ⟨q, rfl⟩ := hopt
-    exact absurd hwf_u (walkFrom_not_upper_of_optionLimit c e4 e6 g4 g6 b hfitw h40w hv6w herr_c pr pos)
+    exact (walkFrom_not_reached_of_optionLimit c e4 e6 g4 g6 b hfitw h40w hv6w herr_c (by rw [hwf_u]; trivial)).elim
   have herr_ex : ∃ err, Ipv6Walk.spec6 refusal = some err ∧ Ipv6HasError Ipv6Walk.C b err := by
     cases refusal with
     | OptionLimit q => exact absurd ⟨q, rfl⟩ hopt
@@ -578,31 +523,10 @@ theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Ci
     | IpsecMalformed _ | JumboMalformed _ =>
       simp only [Ipv6Walk.spec6, Option.some.injEq] at hspec; subst hspec
       exact herr_c.2.2
-  have hno_mj : ¬ (v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧
-      v6ValidJumboField b = none) := by
-    intro hmj
-    have hwalk_u := hwf_u
-    unfold walkFrom at hwalk_u; rw [walk] at hwalk_u
-    have hnh0 : byteAt b 6 = 0 := hmj.2.1
-    have hmj_t : (true && (byteAt b 6 == 0) && (v6PayloadLength b == 0) &&
-        (validJumbo6 b).isNone) = true := by
-      simp only [hnh0, hmj.1, validJumbo6, hmj.2.2, Option.map_none, Option.isNone_none, beq_self_eq_true, Bool.and_self]
-    have hne59 : ¬ (byteAt b 6 = 59) := by omega
-    have hne0f : ¬ (byteAt b 6 = 0 ∧ true = false) := by intro ⟨_, h⟩; cases h
-    have hne44 : ¬ (byteAt b 6 = 44) := by omega
-    have hisext : byteAt b 6 = 0 ∨ byteAt b 6 = 60 ∨ byteAt b 6 = 43 := Or.inl hnh0
-    have hne43 : ¬ (byteAt b 6 = 43) := by omega
-    rw [v6_if_f hne59, v6_if_f hne0f, v6_if_f hne44, v6_if_t hisext, hmj_t] at hwalk_u
-    dsimp only at hwalk_u; rw [v6_if_t rfl] at hwalk_u
-    by_cases h48 : b.length < 40 + (8 + 8 * byteAt b (40 + 1))
-    · rw [v6_if_t h48] at hwalk_u; split at hwalk_u <;> cases hwalk_u
-    · rw [v6_if_f h48, v6_if_f hne43] at hwalk_u
-      cases ho : options (hostOf c e4 e6 g4 g6) b (multicast6 (destination6 b))
-          (byteAt b 6 == 0) (8 + 8 * byteAt b (40 + 1) - 2) (40 + 2)
-          (40 + (8 + 8 * byteAt b (40 + 1))) <;>
-        (rw [ho] at hwalk_u; cases hwalk_u)
+  have hno_mj : ¬ (v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6ValidJumboField b = none) :=
+    fun hmj => (walk_of_missing_jumbo c e4 e6 g4 g6 b hmj).1 _ _ hwf_u
   cases hlim_at : ipv6OptionLimitAt Ipv6Walk.C 8 b with
-  | some q => exact absurd hwf_u (walkFrom_not_upper_of_optionLimit c e4 e6 g4 g6 b hfitw h40w hv6w hlim_at pr pos)
+  | some q => exact (walkFrom_not_reached_of_optionLimit c e4 e6 g4 g6 b hfitw h40w hv6w hlim_at (by rw [hwf_u]; trivial)).elim
   | none =>
   have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 b hfitw hno_mj h40w hv6w hlim_at
   cases hcw : (ipv6Walk Ipv6Walk.C b).result with
@@ -654,5 +578,59 @@ theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Ci
           have hsoft := reasm_walkChain_upper_soft_only Ipv6Walk.C _ _ _ _ _ _ _ _ _ _ (le_refl _) hcw _ hsm
           rcases hsoft with ⟨_, h⟩ | ⟨_, h⟩ <;> (subst h; cases refusal <;> simp [Ipv6Walk.spec6] at hspec)
         · rw [hcw] at heq; cases heq
+
+/-- The errors of a packet whose walk ends at a Fragment header. -/
+theorem fragment_error_of_decode (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (b : Bytes) (e : Ipv6Error) (herr : Ipv6HasError Ipv6Walk.C b e) (well : WellFormed6 b) {pos field : Nat}
+    (hw : walkFrom (hostOf c e4 e6 g4 g6) b (limit6 b) (byteAt b 6) 40 6 true = .fragment pos field) : FragmentError e := by
+  obtain ⟨h40, hv6, hfit⟩ := well
+  have hno_mj : ¬ (v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6ValidJumboField b = none) :=
+    fun hmj => (walk_of_missing_jumbo c e4 e6 g4 g6 b hmj).2 _ _ hw
+  have within : ipv6OptionLimitAt Ipv6Walk.C 8 b = none := by
+    cases limit : ipv6OptionLimitAt Ipv6Walk.C 8 b with
+    | none => rfl
+    | some _ => exact (walkFrom_not_reached_of_optionLimit c e4 e6 g4 g6 b hfit h40 hv6 limit (by rw [hw]; trivial)).elim
+  have errors := (walkChain_to_walkFrom c e4 e6 g4 g6 b hfit hno_mj h40 hv6 within).fragment_error pos field hw
+  have rest : v6EarlyHbhError Ipv6Walk.C b = some e ∨
+      (b.length ≥ 40 + v6PacketPayloadLength b ∧ (e ∈ (ipv6Walk Ipv6Walk.C b).soft ∨
+        ∃ es, (ipv6Walk Ipv6Walk.C b).result = .error es ∧ e ∈ es)) := by
+    have hfit' : 40 + v6PacketPayloadLength b ≤ b.length := hfit
+    cases e with
+    | truncated => exfalso; unfold Ipv6HasError at herr; rcases herr with hlt | ⟨_, _, hlt⟩ <;> omega
+    | badVersion => exfalso; unfold Ipv6HasError at herr; exact herr.2 hv6
+    | _ => exact herr.2.2
+  rcases rest with early | ⟨_, found⟩
+  · unfold v6EarlyHbhError at early
+    by_cases hc : v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ b.length ≥ 48 + 8 * byteAt b 41
+    · rw [v6_if_t hc] at early
+      unfold ipv6Walk at errors; rw [v6_if_f hno_mj, hc.2.1, hc.1] at errors
+      unfold walkChain at errors
+      have hne59 : ¬ (nhHopByHop = nhNoNext) := by decide
+      have hne0f : ¬ (nhHopByHop = nhHopByHop ∧ ¬ true = true) := by decide
+      have hisext : nhHopByHop = nhHopByHop ∨ nhHopByHop = nhDestination ∨ nhHopByHop = nhRouting := Or.inl rfl
+      have hne43 : ¬ (nhHopByHop = nhRouting) := by decide
+      rw [v6_if_f hne59, v6_if_f hne0f, v6_if_t hisext] at errors
+      by_cases hl2 : (v6Payload b).length < 2
+      · rw [v6_if_t hl2] at errors
+        exact (errors (.extOverrun 6) (.inr ⟨_, rfl, List.mem_singleton.mpr rfl⟩)).elim
+      · rw [v6_if_f hl2] at errors
+        by_cases hfit8 : 8 + 8 * byteAt (v6Payload b) 1 ≤ (v6Payload b).length
+        · simp only [hfit8, ↓reduceDIte] at errors; rw [v6_if_f hne43] at errors
+          have hb41 : byteAt (v6Payload b) 1 = byteAt b 41 := by
+            unfold v6Payload slice byteAt
+            rw [List.getElem?_take_of_lt (by unfold v6Payload slice at hl2; rw [List.length_take, List.length_drop] at hl2; omega),
+                List.getElem?_drop]
+          have hsl42 : slice (v6Payload b) 2 (8 + 8 * byteAt (v6Payload b) 1 - 2) = slice b 42 (6 + 8 * byteAt b 41) := by
+            rw [hb41]; unfold v6Payload slice
+            rw [List.drop_take, List.take_take, List.drop_drop]
+            have hle8 : 8 + 8 * byteAt b 41 ≤ v6PacketPayloadLength b := by
+              rw [hb41] at hfit8; unfold v6Payload slice at hfit8; rw [List.length_take, List.length_drop] at hfit8; omega
+            congr 1; omega
+          rw [hsl42, show decide True = true from rfl, show (40 : Nat) + 2 = 42 from rfl, early] at errors
+          exact errors e (.inr ⟨_, rfl, List.mem_singleton.mpr rfl⟩)
+        · simp only [hfit8, ↓reduceDIte] at errors
+          exact (errors (.extOverrun 41) (.inr ⟨_, rfl, List.mem_singleton.mpr rfl⟩)).elim
+    · rw [v6_if_f hc] at early; cases early
+  · exact errors e found
 
 end IpLayerV6

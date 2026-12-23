@@ -2,7 +2,7 @@ import IpLayer.Lemmas.SpecFields.StepReasm
 
 /-! # Named views of `Whole.Step`: IPv6 reassembly events
 
-One view per clause of `Whole.Step` for `frag6`, `completeReasm6`,
+One view per clause of `Whole.Step` for `frag6`, `dropFull6`, `completeReasm6`,
 `completeReasmIcmp6`, `completeReasmReject6`, `dropReasm6`, `releaseHeld` and
 `expireReasm6`: `Step<Event>Facts`, with `step_<event>_facts` and
 `Step<Event>Facts.step`. Each view is a structure with one named field per
@@ -67,6 +67,27 @@ theorem StepFrag6Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {now :
   obtain ⟨x_held_none, x_well_formed, x_addressed, x_walk, x_queueable, x_entry,
       x_next_state⟩ := hview
   exact ⟨x_held_none, x_well_formed, x_addressed, x_walk, x_queueable, r', x_entry, x_next_state⟩
+
+/-- A fragment of a new datagram is dropped at a full table; everything there stays: reassemblies of
+other datagrams before their deadline. -/
+structure StepDropFull6Facts (cfg : HostConfig) (q : State) (now : Nat) (p : List UInt8) (q' : State)
+    (position : Nat) : Prop where
+  held_none : q.held = none
+  input : Frag6Input cfg p position
+  full : q.slots ≤ q.reasm.length
+  in_use : ∀ e ∈ q.reasm, e.1 ≠ .v6 (source6 p) (destination6 p) (fragId p position) ∧ now < e.2.deadline
+  state_eq : q' = q
+
+theorem step_drop_full6_facts {cfg : HostConfig} {ch : Choices} {q q' : State}
+    {now : Nat} {p : List UInt8} {group : Bool}
+    (step : Step cfg ch q (.dropFull6 now p group) q') : ∃ position, StepDropFull6Facts cfg q now p q' position := by
+  obtain ⟨held, ⟨position, input, full, in_use⟩, state⟩ := step
+  exact ⟨position, { held_none := held, input, full, in_use, state_eq := state }⟩
+
+theorem StepDropFull6Facts.step {cfg : HostConfig} {ch : Choices} {q q' : State}
+    {now : Nat} {p : List UInt8} {group : Bool} {position : Nat}
+    (facts : StepDropFull6Facts cfg q now p q' position) : Step cfg ch q (.dropFull6 now p group) q' :=
+  ⟨facts.held_none, ⟨position, facts.input, facts.full, facts.in_use⟩, facts.state_eq⟩
 
 /-- The facts of a `completeReasm6` step (RFC 8200 4.5), with its witnesses, by name. -/
 structure StepCompleteReasm6Facts (cfg : HostConfig) (q : State) (k : Key) (full : List UInt8)

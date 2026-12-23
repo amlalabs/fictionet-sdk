@@ -1,4 +1,6 @@
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEntryIpNativeCapSixFrameHost
+import IpLayer.Lemmas.Expire
 
 /-! # Top-level `Ip` parametric framing and non-reconfiguring RFC step lifting
 
@@ -123,14 +125,6 @@ theorem ip_end_slot_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     · intro _; frame_steps
   · rfl
 
-theorem ip_expire_key_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key) (now : U64)
-    (x : Configured6) (lim : Usize × Usize) :
-    Ip.expire_key mem (withSixLimIp s x lim) key now =
-      Std.bind (Ip.expire_key mem s key now) (fun r => ok (withSixLimIp r x lim)) := by
-  unfold Ip.expire_key
-  frame_steps [ip_end_slot_sixLim]
-
 private theorem reasm_free_count_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {g r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {at_ : Usize}
     (hr : reasm.Reassembly.free mem g at_ = ok r) : r.count = g.count := by
@@ -204,6 +198,14 @@ theorem ip_expire_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   apply IpLayerTop.bind_congr_fun; intro now1
   rw [ip_expire_loop_sixLim_fuel mem x lim now1 s.reasm.count.val s 0#usize (by scalar_tac)]
   frame_steps
+
+theorem ip_expire_key_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key) (now : U64)
+    (x : Configured6) (lim : Usize × Usize) :
+    Ip.expire_key mem (withSixLimIp s x lim) key now =
+      Std.bind (Ip.expire_key mem s key now) (fun r => ok (withSixLimIp r x lim)) := by
+  exact ip_expire_key_carries mem (withSixLimIp · x lim) key now rfl (ip_expire_sixLim ..)
+    fun _ => ip_end_slot_sixLim ..
 
 private theorem host_cache_hop4_sixLim_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s d tos x lim} (hEq : h1 = withSixLimHost h2 x lim) :
@@ -636,9 +638,8 @@ theorem wholeStep_lift_six
     obtain ⟨a, b, c, d, e, f, r', g, hr⟩ := hStep
     exact ⟨a, b, c, d, e, f, r', g, hr.elim (fun ⟨h1, h2⟩ => Or.inl ⟨h1, by rw [h2]⟩) (fun ⟨h1, h2⟩ => Or.inr ⟨h1, by rw [h2]⟩)⟩
   | discardOverlap4 _ _ _ => obtain ⟨a, b, c, d, e, r, f, g, h1, rfl⟩ := hStep; exact ⟨a, b, c, d, e, r, f, g, h1, rfl⟩
-  | evictReasm4 _ _ _ _ =>
-    obtain ⟨a, b, c, d, e, f, g, h1, i, hr⟩ := hStep
-    exact ⟨a, b, c, d, e, f, g, h1, i, hr.elim (fun ⟨j, h2⟩ => Or.inl ⟨j, by rw [h2]⟩) (fun ⟨j, h2⟩ => Or.inr ⟨j, by rw [h2]⟩)⟩
+  | dropFull4 _ _ _ => obtain ⟨a, b, c, d, e, rfl⟩ := hStep; exact ⟨a, b, c, d, e, rfl⟩
+  | dropFull6 _ _ _ => obtain ⟨a, b, rfl⟩ := hStep; exact ⟨a, b, rfl⟩
   | completeReasm4 _ _ _ _ => obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, rfl⟩ := hStep; exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, rfl⟩
   | completeReasmIcmp4 _ _ _ _ _ _ _ => obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, paths, owed', m, p, rfl⟩ := hStep; exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, paths, owed', m, p, rfl⟩
   | dropReasm4 _ | dropReasm6 _ => obtain ⟨r, a, b, c, rfl⟩ := hStep; exact ⟨r, a, b, c, rfl⟩
@@ -646,9 +647,6 @@ theorem wholeStep_lift_six
   | frag6 _ _ _ _ _ =>
     obtain ⟨a, b, c, d, e, r', f, hr⟩ := hStep
     exact ⟨a, b, c, d, e, r', f, hr.elim (fun ⟨h1, h2⟩ => Or.inl ⟨h1, by rw [h2]⟩) (fun ⟨h1, h2⟩ => Or.inr ⟨h1, by rw [h2]⟩)⟩
-  | evictReasm6 _ _ _ _ _ _ =>
-    obtain ⟨a, b, c, d, e, f, g, h1, hr⟩ := hStep
-    exact ⟨a, b, c, d, e, f, g, h1, hr.elim (fun ⟨j, h2⟩ => Or.inl ⟨j, by rw [h2]⟩) (fun ⟨j, h2⟩ => Or.inr ⟨j, by rw [h2]⟩)⟩
   | completeReasm6 _ _ _ _ => obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, rfl⟩ := hStep; exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, rfl⟩
   | completeReasmIcmp6 _ _ _ _ _ _ _ => obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, pos, paths, sf, k, l, rfl⟩ := hStep; exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, pos, paths, sf, k, l, rfl⟩
   | completeReasmReject6 _ _ _ _ _ owe => obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, rfl⟩ := hStep; exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, by rw [state_owe_withSix]; rfl⟩

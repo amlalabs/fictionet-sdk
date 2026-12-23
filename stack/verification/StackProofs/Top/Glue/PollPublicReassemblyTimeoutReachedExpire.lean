@@ -1,5 +1,7 @@
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedHost
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedOpen
+import IpLayer.Lemmas.Expire
 
 /-! # A call of IP from its host part and its slots, and expiry -/
 
@@ -58,17 +60,6 @@ theorem ip_end_slot_timed {ip ip' : StackEffect.StackIp R MB} {i : Usize} {now :
   obtain ⟨setting, table, clock⟩ := kept
   exact ⟨setting, table, by rw [clock]; exact early, by rw [clock]⟩
 
-theorem ip_expire_key_timed {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
-    (ran : Ip.expire_key (ipMem R MB) ip key now = ok ip') : IpTimed now ip ip' := by
-  unfold Ip.expire_key at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  split at ran
-  · obtain ⟨b, _, ran⟩ := Library.bind_ok_inv ran
-    cases b with
-    | false => cases Library.ok_inj ran; exact .refl _
-    | true => exact ip_end_slot_timed ran
-  · cases Library.ok_inj ran; exact .refl _
-
 theorem ip_expire_timed {s s' : StackEffect.StackIp R MB} {now : U64}
     (ran : Ip.expire (ipMem R MB) s now = ok s') : IpTimed now s s' := by
   have loop : ∀ (t : U64) (ip : StackEffect.StackIp R MB) (i : Usize) res,
@@ -102,5 +93,12 @@ theorem ip_expire_timed {s s' : StackEffect.StackIp R MB} {now : U64}
   have same := call_time_of_lt below time
   subst same
   exact loop _ s 0#usize _ run _ rfl rfl early below
+
+theorem ip_expire_key_timed {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
+    (ran : Ip.expire_key (ipMem R MB) ip key now = ok ip') : IpTimed now ip ip' := by
+  rcases ip_expire_key_cases ran with ran | rfl | ⟨_, ran⟩
+  · exact ip_expire_timed ran
+  · exact .refl _
+  · exact ip_end_slot_timed ran
 
 end StackGlue.Poll

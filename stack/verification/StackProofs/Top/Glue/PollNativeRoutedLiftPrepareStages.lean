@@ -471,7 +471,7 @@ theorem ipNativeRouted_prepare_stages_from
         · congr 1; exact UScalar.eq_of_val_eq (by have : ¬ h1.now.val < (callNow now).val := hgt; omega)
       by_cases hdue : s.reasm.earliest ≤ callNow now
       · obtain ⟨s2, st2, es2, hp⟩ := ipNativeRoutedInv_expire (callNow now)
-          (by rw [same1.settings c₀, hst1_meta.1]; exact hCfg) hHost1
+          (by rw [hCfg]) ((congrArg Config.any_ip (same1.settings c₀)).trans (by rw [hCfg])) hHost1
           (hst1_meta.2.1.trans hAddr) (hst1_meta.2.2.1.trans hR4) (hst1_meta.2.2.2.1.trans hR6)
           hinv1 hinv6_1 hns1 hunf1 h1_le hcall_lt
         have h2_or' : s2.host.now = s.host.now ∨ s2.host.now = callNow now := by

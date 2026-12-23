@@ -314,7 +314,7 @@ theorem IpNativeUnifiedAt.arrive_v6_terminal_quiet
           Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
       · exact native_v6_arrive_no_delivery inv (callNow now) p mc header decode accepted terminal
       · exact ⟨(native_v6_arrive_not_accepted inv (callNow now) p mc accepted).1,
-          recv6_nothing fun _ _ taken => absurd taken.2.1 accepted⟩)
+          recv6_not_ours accepted⟩)
 
 /-- The actual no-next-header, IPsec and oversized upper terminals
 return Done at native capacity, whether the host accepts them or not. -/

@@ -7,7 +7,6 @@ import IpLayer.Lemmas.SpecFields.Storage
 import IpLayer.Lemmas.WireMut
 import IpLayer.Inv.Reasm.Builders
 import IpLayer.Inv.IpInv.FrameTactic
-import IpLayer.Lemmas.SpecFields.StepEvict
 
 /-! # IP layer proofs: V4 Arrive
 
@@ -759,27 +758,24 @@ theorem v4_fragment_keep_zero_spec
     newReach hdata_le_nr hss3_set hbs3_ot htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold
     hecn'_nmix q0 hm0 hq0
 
-/-- The fragment `p` is taken (`frag4` from `q` to `q1`, or `evictReasm4` when it takes the place of
-another reassembly): either `s'` keeps `IpInv` with `q1`, or a silent step from `q1` ends the
+/-- The fragment `p` is taken (`frag4` from `q` to `q1`): either `s'` keeps `IpInv` with `q1`, or a silent step from `q1` ends the
 datagram it completed. -/
 structure FragTaken4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) : Prop where
-  step : ∃ ev, Whole.Frag4Ev t (wire p.val) (castOf link) ev ∧
-    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q1
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
   after : ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6) ∨
        (∃ ev2 q2, QuietStep mem c e4 e6 g4 g6 t q s' q1 ev2 q2))
 
-/-- The fragment `p` is taken (`Frag4Ev`, from `q` to `q1`) and `s'` holds the datagram it completed. -/
+/-- The fragment `p` is taken (`frag4` from `q` to `q1`) and `s'` holds the datagram it completed. -/
 structure FragHeld4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) : Prop where
-  step : ∃ ev, Whole.Frag4Ev t (wire p.val) (castOf link) ev ∧
-    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q1
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
   data : Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q1)
   sent4_eq : q1.sent4 = q.sent4
   errors6_eq : q1.errors6 = q.errors6
@@ -796,8 +792,8 @@ structure FragDiscardedOverlap4
   errors6_eq : q'.errors6 = q.errors6
 
 /-- What the arrival of an IPv4 fragment does from the state `s`, `q` that remains once the reassembly of its key
-past its deadline has ended: it drops the fragment (`recv4` with no output), or takes it (`frag4`) with the
-datagram it may complete, or holds the completed datagram. -/
+past its deadline has ended: it drops the fragment (`recv4` with no output, or `dropFull4` at a full table),
+or takes it (`frag4`) with the datagram it may complete, or holds the completed datagram. -/
 abbrev FragBody
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
@@ -816,7 +812,9 @@ abbrev FragBody
   (a = .Held ∧ s'.host.now.val = t ∧
     ∃ q1, FragHeld4 mem c e4 e6 g4 g6 t link p q s' q1) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
-    ∃ q', FragDiscardedOverlap4 mem c e4 e6 g4 g6 t link p q s' q')
+    ∃ q', FragDiscardedOverlap4 mem c e4 e6 g4 g6 t link p q s' q') ∨
+  (a = .Done ∧ s'.host.now.val = t ∧ IpInv mem c e4 e6 g4 g6 s' q ∧
+    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropFull4 t (wire p.val) (castOf link)) q)
 
 theorem hostOf_limit4_ge {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
     {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := by

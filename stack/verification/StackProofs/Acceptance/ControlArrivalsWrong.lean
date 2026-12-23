@@ -1,13 +1,14 @@
 import StackProofs.Acceptance.ControlOwed
 import StackAcceptance.IpPackets6
 
-/-! # Hosts with four IP bugs are refused
+/-! # Hosts with five IP bugs are refused
 
 No run of `ControlRun` has the step of a host that
 
 * drops a packet with an AH or ESP header in silence, whole or malformed (`ipsec_dropped_refuted`);
 * hands up a packet to an interface-local group from another node (`interface_local_refuted`), or one with too much padding (`padded_refuted`);
-* leaves an Echo Request to a group unanswered with no reason (`group_echo_refuted`).
+* leaves an Echo Request to a group unanswered with no reason (`group_echo_refuted`);
+* gives up a reassembly whose deadline is still to come, for a fragment of another datagram (`fragment_keeps_live_reassemblies`).
 
 `ah_packet`, `ah_malformed`, `local_packet`, `padded_packet` and `echo_packet` are packets these speak of. -/
 
@@ -23,15 +24,16 @@ namespace StackAccept
 variable {c₀ : fictionet_layer_ip.Config} {start : IpEvolvedState → Prop} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
   {e : IpNativeRoutedEv}
 
-/-- The last event of a run is one the text allows, at the state before it. -/
-theorem last_arrived (run : ControlRun c₀ start (log ++ [e]) st) : ∃ before, ControlRun c₀ start log before ∧ Arrived c₀ before e := by
+/-- The last event of a run is a step of the rules, and one the text allows, at the state before it. -/
+theorem last_event (run : ControlRun c₀ start (log ++ [e]) st) :
+    ∃ before, ControlRun c₀ start log before ∧ IpNativeRoutedStep c₀ before e st ∧ Arrived c₀ before e := by
   generalize is : log ++ [e] = whole at run
   cases run with
   | nil => exact absurd is (by simp)
-  | next run _ _ _ arrived =>
+  | next run step _ _ arrived =>
     obtain ⟨rfl, h⟩ := List.append_inj' is rfl
     cases h
-    exact ⟨_, run, arrived⟩
+    exact ⟨_, run, step, arrived⟩
 
 /-- The host in force at `e` walks a packet's headers as every host of the stack does. -/
 theorem walks (st : IpEvolvedState) (e : IpNativeRoutedEv) : Walks (hostConfigTaking (st.hostConfig c₀) (takenIn e)) :=
@@ -53,7 +55,7 @@ theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position
     (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
-  obtain ⟨before, ran, arrived⟩ := last_arrived run
+  obtain ⟨before, ran, -, arrived⟩ := last_event run
   have same := walks (c₀ := c₀) before e
   simp only [Arrived, known] at arrived
   rcases arrived with (h | h | (h | h) | h | h | h) | ⟨_, _, h, _⟩
@@ -75,7 +77,7 @@ theorem dropped_not_told {p : List UInt8} {group : Bool} {protocol : Nat} {d : R
       Dropped6 (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.q.loopback p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
-  obtain ⟨before, ran, arrived⟩ := last_arrived run
+  obtain ⟨before, ran, -, arrived⟩ := last_event run
   simp only [Arrived, known, Told6] at arrived
   exact arrived (drop before ran)
 
@@ -98,10 +100,60 @@ theorem group_echo_refuted {now : Nat} {p : List UInt8} {group : Bool} {out : Ho
       EchoRequest6 cfg p ∧ ¬ EchoDrop6 cfg st.q (Answerable6 st cfg p) (longest6 st cfg p) p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
-  obtain ⟨before, ran, arrived⟩ := last_arrived run
+  obtain ⟨before, ran, -, arrived⟩ := last_event run
   simp only [Arrived, known, Told6] at arrived
   obtain ⟨echo, may⟩ := asks before ran
   exact may ((arrived.2 echo).mp trivial)
+
+/-- A fragment of the datagram `k` arrives at the clock `now`, and the host takes it in or drops it. -/
+def FragmentArrives (now : Nat) (k : Key) : Whole.Ev → Prop
+  | .frag4 t p _ | .discardOverlap4 t p _ | .dropFull4 t p _ => t = now ∧ k = Host.key4 p
+  | .frag6 t p _ position _ => t = now ∧ k = .v6 (source6 p) (destination6 p) (fragId p position)
+  | .dropFull6 t p _ => t = now ∧ ∃ position field, walked bare p = .fragment position field ∧
+      k = .v6 (source6 p) (destination6 p) (fragId p position)
+  | _ => False
+
+/-- No rule for a fragment that arrives touches a reassembly of another datagram. -/
+theorem step_keeps_others {cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} {now : Nat} {k other : Key} {r : Reassembly}
+    (arrives : FragmentArrives now k ev) (step : Whole.Step cfg ipChoices q ev q') (there : (other, r) ∈ q.reasm)
+    (apart : other ≠ k) : (other, r) ∈ q'.reasm := by
+  cases ev <;> try exact arrives.elim
+  case dropFull4 => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact there
+  case dropFull6 => obtain ⟨_, _, rfl⟩ := step; exact there
+  all_goals obtain ⟨rfl, rfl⟩ := arrives
+  case discardOverlap4 =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := step
+    exact List.mem_filter.mpr ⟨there, decide_eq_true apart⟩
+  case frag4 =>
+    obtain ⟨_, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
+      exact List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true apart⟩)
+  case frag6 =>
+    obtain ⟨_, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
+      exact List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true apart⟩)
+
+/-- When a fragment arrives, every reassembly of another datagram whose deadline is still to come stays as it is. -/
+theorem fragment_keeps_live_reassemblies {ev : Whole.Ev} {now : Nat} {k : Key} (known : wholeEvent e = some ev)
+    (arrives : FragmentArrives now k ev) (run : ControlRun c₀ start (log ++ [e]) st) :
+    ∃ before, ControlRun c₀ start log before ∧ IpNativeRoutedStep c₀ before e st ∧
+      ∀ other r, (other, r) ∈ before.q.reasm → other ≠ k → now < r.deadline → (other, r) ∈ st.q.reasm := by
+  obtain ⟨before, ran, step, -⟩ := last_event run
+  refine ⟨before, ran, step, fun other r there apart _ => ?_⟩
+  cases e with
+  | evolved e =>
+    obtain ⟨step, -, -⟩ := step
+    cases e <;> simp only [wholeEvent, Option.some.injEq, reduceCtorEq] at known <;> subst known
+    case normal ev =>
+      obtain ⟨⟨_, q', step, rfl⟩, _⟩ := step
+      have ordinary : ¬ ev.Reconfig := by cases ev <;> first | exact arrives.elim | exact id
+      exact step_keeps_others arrives ((Whole.hostStep_iff ordinary).1 step) there apart
+    case routed => obtain ⟨_, _, _, _, _, _, step, rfl⟩ := step; exact step_keeps_others arrives step there apart
+    case taken ev _ _ _ _ =>
+      obtain ⟨_, _, _, _, _, _, _, step, rfl⟩ := step
+      cases ev <;> first | exact arrives.elim | exact step_keeps_others arrives step there apart
+    case routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact arrives.elim
+    case routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact arrives.elim
+    case configuredReconfig6 => obtain ⟨_, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> exact arrives.elim
+  | _ => cases known
 
 /-! ## The packets -/
 

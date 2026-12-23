@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
+import StackProofs.Top.Glue.PollNativeOwedExpireSlots
 import StackProofs.Top.Glue.PollPublicRouteLifecycleIpArrive
 import IpLayer.Top.SetNow
 
@@ -244,6 +245,32 @@ private theorem v6_timed_out_arrival_clock {tick : U64}
     frame_steps closing (IpLayerTop.v6_report_owed _ _ _ _ _ _)
   exact ready.of_owed hEq ht
 
+private theorem ip_end_slot_arrival_clock {tick : U64}
+    {ip ip' : StackEffect.StackIp R MB} {at_ : Usize}
+    (he : fictionet_layer_ip.Ip.end_slot (ipMem R MB) ip at_ tick = ok ip')
+    (ready : ArrivalClock tick ip.host) (bounded : tick.val < U64.max) :
+    ArrivalClock tick ip'.host := by
+  unfold fictionet_layer_ip.Ip.end_slot at he
+  obtain ⟨now1, hct, he⟩ := Library.bind_ok_inv he
+  rw [call_time_eq, callNow_of_lt bounded] at hct
+  have timeEq := Library.ok_inj hct
+  subst now1
+  obtain ⟨moved, pick, he⟩ := Library.bind_ok_inv he
+  rw [ready.1] at pick
+  cases Library.ok_inj ((IpLayerHost.later_clock_of_ge (le_refl _)).symm.trans pick)
+  have atTick : ArrivalClock tick { ip.host with now := tick } :=
+    ready.of_fields ready.1.symm rfl rfl
+  obtain ⟨slot, -, he⟩ := Library.bind_ok_inv he
+  obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
+  obtain ⟨h1, hh1, he⟩ := Library.bind_ok_inv he
+  obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
+  cases Library.ok_inj he
+  rcases if_eq_ok_cases hh1 with hh1 | hh1
+  · cases hver : slot.key.version with
+    | V4 => simp only [hver] at hh1; exact v4_timed_out_arrival_clock atTick hh1
+    | V6 => simp only [hver] at hh1; exact v6_timed_out_arrival_clock atTick hh1
+  · cases Library.ok_inj hh1; exact atTick
+
 private theorem ip_expire_key_arrival_clock {tick : U64}
     {ip ip' : StackEffect.StackIp R MB} {key : fictionet_layer_ip.reasm.Key}
     (he : fictionet_layer_ip.Ip.expire_key (ipMem R MB) ip key tick = ok ip')
@@ -252,31 +279,15 @@ private theorem ip_expire_key_arrival_clock {tick : U64}
   unfold fictionet_layer_ip.Ip.expire_key at he
   obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
   split at he
+  · obtain ⟨clock, time, steps⟩ := native_ip_expire_slots he
+    rw [call_time_eq, callNow_of_lt bounded] at time
+    cases Library.ok_inj time
+    exact steps.keeps (P := fun ip => ArrivalClock tick ip.host)
+      (fun _ ended held => ip_end_slot_arrival_clock ended held bounded) ready
   · obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
     cases b with
     | false => cases Library.ok_inj he; exact ready
-    | true =>
-      unfold fictionet_layer_ip.Ip.end_slot at he
-      obtain ⟨now1, hct, he⟩ := Library.bind_ok_inv he
-      rw [call_time_eq, callNow_of_lt bounded] at hct
-      have timeEq := Library.ok_inj hct
-      subst now1
-      obtain ⟨moved, pick, he⟩ := Library.bind_ok_inv he
-      rw [ready.1] at pick
-      cases Library.ok_inj ((IpLayerHost.later_clock_of_ge (le_refl _)).symm.trans pick)
-      have atTick : ArrivalClock tick { ip.host with now := tick } :=
-        ready.of_fields ready.1.symm rfl rfl
-      obtain ⟨slot, -, he⟩ := Library.bind_ok_inv he
-      obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
-      obtain ⟨h1, hh1, he⟩ := Library.bind_ok_inv he
-      obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
-      cases Library.ok_inj he
-      rcases if_eq_ok_cases hh1 with hh1 | hh1
-      · cases hver : slot.key.version with
-        | V4 => simp only [hver] at hh1; exact v4_timed_out_arrival_clock atTick hh1
-        | V6 => simp only [hver] at hh1; exact v6_timed_out_arrival_clock atTick hh1
-      · cases Library.ok_inj hh1; exact atTick
-  · cases Library.ok_inj he; exact ready
+    | true => exact ip_end_slot_arrival_clock he ready bounded
 
 private theorem v4_reassembled_arrival_clock {tick : U64}
     {ip ip' : StackEffect.StackIp R MB} {now : U64} {at_ : Usize} {a}
@@ -445,7 +456,7 @@ private theorem v4_fragment_arrival_clock {tick : U64}
           obtain ⟨⟨_, _⟩, -, hf⟩ := Library.bind_ok_inv hf
           simp only [Std.uncurry_apply_pair] at hf
           rcases if_eq_ok_cases hf with hf | hf
-          · cases (Library.ok_pair_inj hf).2; exact afterExpire
+          · cases (Library.ok_pair_inj hf).2; exact updated
           · obtain ⟨⟨b1, _⟩, -, hf⟩ := Library.bind_ok_inv hf
             simp only [Std.uncurry_apply_pair] at hf
             cases b1 with
@@ -527,7 +538,7 @@ private theorem v6_gather_arrival_clock {tick : U64}
             obtain ⟨⟨_, _⟩, -, hg⟩ := Library.bind_ok_inv hg
             simp only [Std.uncurry_apply_pair] at hg
             rcases if_eq_ok_cases hg with hg | hg
-            · cases (Library.ok_pair_inj hg).2; exact afterExpire
+            · cases (Library.ok_pair_inj hg).2; exact updated
             · obtain ⟨⟨_, _⟩, -, hg⟩ := Library.bind_ok_inv hg
               simp only [Std.uncurry_apply_pair] at hg
               obtain ⟨b1, -, hg⟩ := Library.bind_ok_inv hg

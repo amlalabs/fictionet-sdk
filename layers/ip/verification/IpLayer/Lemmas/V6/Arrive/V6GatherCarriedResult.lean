@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.V6.Arrive.V6GatherKeepZero
-import IpLayer.Lemmas.V6.EndSlot
+import IpLayer.Lemmas.ExpireKey
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Lemmas.V6.Reasm.V6HeldData
 
@@ -29,11 +29,10 @@ structure GatherArrival6
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop)
     (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
-  pre_ok : ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now) s s1 q q0 pre zeroOk
+  pre_ok : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
   table : tableOk q0.reasm
   sent4_eq : q0.sent4 = q.sent4
@@ -56,7 +55,7 @@ structure V6GatherCarriedPost
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   gather_ok : v6.gather mem s now cast p h at_f = ok (a, s')
   arrival : ∃ s1 q0 pre, GatherArrival6 mem c e4 e6 g4 g6 s q now t cast p h at_f a s'
-        (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) (ReasmV6Carried (hostOf c e4 e6 g4 g6) live)
+        (ReasmV6Carried (hostOf c e4 e6 g4 g6) live)
         (V6HeldCarried mem c e4 e6 g4 g6 live) s1 q0 pre
 
 end IpLayerV6

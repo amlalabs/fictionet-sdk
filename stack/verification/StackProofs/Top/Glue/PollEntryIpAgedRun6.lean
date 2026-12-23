@@ -19,7 +19,7 @@ theorem step_reasm_of_below_nil {H : Whole.Hosts} {cfg : HostConfig} {ch : Whole
     ∀ kr ∈ q'.reasm, kr ∈ q.reasm := by
   have hstep := step
   cases e with
-  | frag4 | frag6 | evictReasm4 | evictReasm6 | discardOverlap4 => cases none_
+  | frag4 | frag6 | discardOverlap4 | dropFull4 | dropFull6 => cases none_
   | completeReasm4 _ _ _ _ =>
     obtain ⟨hf⟩ := step_complete_reasm4_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact (List.mem_filter.mp hm).1

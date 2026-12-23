@@ -18,9 +18,9 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-def v6.gatherBound (n bytes count size v4 r4 g4 v6 r6 : Nat) : Nat :=
+noncomputable def v6.gatherBound (n bytes count size v4 r4 g4 v6 r6 : Nat) : Nat :=
   200000 + 5000 * (n + bytes) + 100 * count +
-  maintenanceHostBound n size v4 r4 g4 v6 r6 +
+  expiryBound n count size v4 r4 g4 v6 r6 +
   fictionet_layer_ip.Counted.v6.reassembledBound n count size v6 r6
 
 theorem v6.gather_capacity_work
@@ -90,7 +90,7 @@ theorem v6.gather_capacity_work
                   · intro ip1 c hKey
                     have hk := Ip.expire_key_capacity_sizes memoryMemoryInst ip _ eff hKey
                     rcases hk with ⟨hc, hs, hl, hv4, hr4, hg4, hv6, hr6, hg6⟩
-                    apply Bounded.bind_sub (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _ hMut)
+                    apply Bounded.bind_sub (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _)
                     · intro slot cSlot hSlot
                       have hSlotCount := v4.slot_for_count memoryMemoryInst ip1.reasm _ _ _ slot cSlot hSlot
                       rcases slot with ⟨j, r⟩

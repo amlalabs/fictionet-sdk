@@ -361,6 +361,77 @@ fn ipv4_fragments_that_break_the_rules_are_not_reassembled() {
     assert!(done(l.arrive(0, v4in(&frag4(17, 4, 1, false, 0, &[1; 8])))));
 }
 
+/// `rfc/ip/DEVIATIONS.md`, "Reassembly uses fixed storage": "A fragment that needs a new slot
+/// is dropped when every slot is in use. An incoming fragment cannot evict another datagram
+/// from a live slot." Linux `inet_frag_find` drops the new one too.
+#[test]
+fn a_full_table_keeps_its_reassemblies_and_drops_a_new_datagram() {
+    let part = |six: bool, id: u8, last: bool| {
+        if six {
+            frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8])
+        } else {
+            frag4(17, u16::from(id), u16::from(last), !last, 0, &[id; 8])
+        }
+    };
+    fn packet(six: bool, p: &[u8]) -> ToIp<&[u8]> {
+        if six { v6in(p) } else { v4in(p) }
+    }
+    for (there, new) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut l = ip();
+        for id in 1..=4 {
+            let first = part(there, id, false);
+            assert!(done(l.arrive(u64::from(id), packet(there, &first))));
+        }
+        let fifth = part(new, 5, false);
+        assert!(done(l.arrive(5, packet(new, &fifth))));
+        for id in 1..=4 {
+            let last = part(there, id, true);
+            assert!(
+                matches!(l.arrive(6, packet(there, &last)), Arrival::Held),
+                "datagram {id} was given up for a new one (IPv6: {there}, {new})"
+            );
+            l.release(6, None);
+        }
+        let last = part(new, 5, true);
+        assert!(
+            done(l.arrive(6, packet(new, &last))),
+            "its start was dropped"
+        );
+        assert!(drain(&mut l, 6).is_empty(), "no message about any of them");
+    }
+}
+
+/// The IPv4 fragment a full table drops has come at its time all the same: the clock moves to
+/// it, so a reassembly that a later call at an older time starts lasts its whole time from there.
+#[test]
+fn an_ipv4_fragment_a_full_table_drops_moves_the_clock() {
+    let part = |id: u8, last: bool| frag4(17, u16::from(id), u16::from(last), !last, 0, &[id; 8]);
+    let mut l = ip();
+    for id in 1..=4 {
+        assert!(done(l.arrive(u64::from(id), v4in(&part(id, false)))));
+    }
+    assert!(done(l.arrive(1_000, v4in(&part(5, false)))));
+    held(l.arrive(10, v4in(&part(1, true))));
+    l.release(10, None);
+    assert!(done(l.arrive(10, v4in(&part(6, false)))));
+    held(l.arrive(60_999, v4in(&part(6, true))));
+}
+
+/// The same for IPv6.
+#[test]
+fn an_ipv6_fragment_a_full_table_drops_moves_the_clock() {
+    let part = |id: u8, last: bool| frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8]);
+    let mut l = ip();
+    for id in 1..=4 {
+        assert!(done(l.arrive(u64::from(id), v6in(&part(id, false)))));
+    }
+    assert!(done(l.arrive(1_000, v6in(&part(5, false)))));
+    held(l.arrive(10, v6in(&part(1, true))));
+    l.release(10, None);
+    assert!(done(l.arrive(10, v6in(&part(6, false)))));
+    held(l.arrive(60_999, v6in(&part(6, true))));
+}
+
 #[test]
 fn ce_survives_ipv4_reassembly() {
     let mut l = ip();
@@ -1260,31 +1331,6 @@ fn ipv4_same_octet_overlaps_leave_room_for_the_next_datagram() {
     l.release(110_000, None);
 }
 
-/// With every slot in use, a new datagram takes the slot of the incomplete
-/// datagram whose first fragment came earliest, using the lowest slot on a tie.
-/// The other datagrams are kept and can still complete.
-#[test]
-fn a_full_table_gives_up_the_oldest_incomplete_datagram() {
-    let mut l = ip();
-    let first = |id: u16| frag4(17, id, 0, true, 0, &[id as u8; 8]);
-    let last = |id: u16| frag4(17, id, 1, false, 0, &[id as u8; 8]);
-    // A at 1 ms, B and C at 2 ms, D at 3 ms: slots 0 to 3.
-    for (id, at) in [(1, 1), (2, 2), (3, 2), (4, 3)] {
-        assert!(done(l.arrive(at, v4in(&first(id)))));
-    }
-    // E evicts A, the oldest; F evicts B, the lower of B and C.
-    assert!(done(l.arrive(4, v4in(&first(5)))));
-    assert!(done(l.arrive(5, v4in(&first(6)))));
-    held(l.arrive(6, v4in(&last(3))));
-    l.release(6, None);
-    assert!(done(l.arrive(7, v4in(&last(2)))));
-    assert!(l.held().is_none());
-    held(l.arrive(8, v4in(&last(4))));
-    l.release(8, None);
-    held(l.arrive(9, v4in(&last(5))));
-    l.release(9, None);
-}
-
 /// RFC 4862 5.4.5: a duplicate address is no longer assigned, and IP holds
 /// it no more; a reassembly its first fragment opened while it was held
 /// stays in its slot until it completes or times out (RFC 8200 4.5), so
@@ -1533,4 +1579,200 @@ fn a_new_reassembly_timeout_leaves_a_reassembly_under_way_its_deadline() {
         l.arrive(41_000, v4in(&frag4(17, 8, 2, false, 0, &data[16..])))
     ));
     assert!(l.held().is_none(), "the second reassembly timed out");
+}
+
+/// A full table and a new datagram's fragment after the others' deadline:
+/// the reassemblies past their deadline end as at a pull, each with its
+/// Time Exceeded (RFC 1122 section 3.3.2, Linux `ip_expire`), so the new
+/// datagram gets a slot.
+#[test]
+fn an_arrival_at_a_full_table_ends_the_expired_reassemblies_with_time_exceeded() {
+    let mut l = ip();
+    let payload = counting(64);
+    for id in [11u16, 12, 13, 14] {
+        assert!(done(
+            l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &payload)))
+        ));
+    }
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(17, 15, 0, true, 0, &payload)))
+    ));
+    let out = drain(&mut l, 60_000);
+    let time_exceeded = out
+        .iter()
+        .filter(|p| p.len() >= 28 && p[9] == 1 && p[20] == 11 && p[21] == 1)
+        .count();
+    assert_eq!(
+        time_exceeded, 4,
+        "one for each reassembly past its deadline"
+    );
+    let last = frag4(17, 15, 8, false, 0, &payload);
+    assert!(
+        matches!(l.arrive(60_000, v4in(&last)), Arrival::Held),
+        "the new datagram got a slot"
+    );
+}
+
+/// The same for IPv6 (RFC 8200 section 4.5, Linux `ip6_frag_expire`).
+#[test]
+fn an_ipv6_arrival_at_a_full_table_ends_the_expired_reassemblies_with_time_exceeded() {
+    let mut l = ip();
+    let data = counting(16);
+    for id in [21u32, 22, 23, 24] {
+        assert!(done(l.arrive(0, v6in(&frag6(id, 0, true, 17, &data)))));
+    }
+    assert!(done(l.arrive(60_000, v6in(&frag6(25, 0, true, 17, &data)))));
+    let out = drain(&mut l, 60_000);
+    let time_exceeded = out
+        .iter()
+        .filter(|p| p.len() >= 48 && p[6] == 58 && p[40] == 3 && p[41] == 1)
+        .count();
+    assert_eq!(
+        time_exceeded, 4,
+        "one for each reassembly past its deadline"
+    );
+}
+
+/// Four reassemblies: IPv4 31 and IPv6 33 with their first fragment, IPv4 32
+/// and IPv6 34 without. Each came at its time in `at`.
+fn four_reassemblies(at: [u64; 4]) -> Layer4 {
+    let data = counting(16);
+    let mut l = ip();
+    assert!(done(
+        l.arrive(at[0], v4in(&frag4(17, 31, 0, true, 0, &data)))
+    ));
+    assert!(done(
+        l.arrive(at[1], v4in(&frag4(17, 32, 2, true, 0, &data)))
+    ));
+    assert!(done(l.arrive(at[2], v6in(&frag6(33, 0, true, 17, &data)))));
+    assert!(done(l.arrive(at[3], v6in(&frag6(34, 2, true, 17, &data)))));
+    l
+}
+
+/// The version and identification of the datagram each owed Time Exceeded
+/// (fragment reassembly) quotes, in the order they are sent.
+fn exceeded(l: &mut Layer4, now: u64) -> Vec<(u8, u32)> {
+    drain(l, now)
+        .iter()
+        .filter_map(|p| match (p[0] >> 4, p[6], p[9]) {
+            (4, _, 1) if p[20..22] == [11, 1] => {
+                Some((4, u32::from(u16::from_be_bytes([p[32], p[33]]))))
+            }
+            (6, 58, _) if p[40..42] == [3, 1] => {
+                Some((6, u32::from_be_bytes([p[92], p[93], p[94], p[95]])))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Reassemblies of both families past their deadline end at one arrival, of
+/// either family, so the new datagram has a slot. One whose first fragment
+/// came owes its Time Exceeded, one whose first fragment did not owes none
+/// (RFC 792, RFC 8200 section 4.5).
+#[test]
+fn an_arrival_ends_the_expired_reassemblies_of_both_families() {
+    let data = counting(16);
+    for (first, last) in [
+        (
+            v4in(&frag4(17, 35, 0, true, 0, &data)),
+            v4in(&frag4(17, 35, 2, false, 0, &data)),
+        ),
+        (
+            v6in(&frag6(35, 0, true, 17, &data)),
+            v6in(&frag6(35, 2, false, 17, &data)),
+        ),
+    ] {
+        let mut l = four_reassemblies([0; 4]);
+        assert!(done(l.arrive(60_000, first)));
+        held(l.arrive(60_000, last));
+        l.release(60_000, None);
+        assert_eq!(exceeded(&mut l, 60_000), [(4, 31), (6, 33)]);
+    }
+}
+
+/// The same with slots to spare: the Time Exceeded is owed from that arrival on, so it goes
+/// out before the reply to an Echo Request that comes next.
+#[test]
+fn an_arrival_ends_an_expired_reassembly_when_slots_are_free() {
+    let data = counting(16);
+    let mut ping = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    let sum = internet(&ping);
+    ping[2..4].copy_from_slice(&sum.to_be_bytes());
+
+    let mut l = ip();
+    assert!(done(l.arrive(0, v4in(&frag4(17, 31, 0, true, 0, &data)))));
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(17, 32, 0, true, 0, &data)))
+    ));
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(1, 40, 0, false, 0, &ping)))
+    ));
+    let out = drain(&mut l, 60_000);
+    assert_eq!(out.len(), 2);
+    assert_eq!(out[0][20..22], [11, 1], "Time Exceeded");
+    assert_eq!(out[1][20], 0, "Echo Reply");
+}
+
+/// The same for IPv6.
+#[test]
+fn an_ipv6_arrival_ends_an_expired_reassembly_when_slots_are_free() {
+    let data = counting(16);
+    let mut l = ip();
+    assert!(done(l.arrive(0, v6in(&frag6(33, 0, true, 17, &data)))));
+    assert!(done(l.arrive(60_000, v6in(&frag6(34, 0, true, 17, &data)))));
+    let mut ping = vec![128, 0, 0, 0, 0, 1, 0, 1, b'h', b'i'];
+    let sum = checksum6(YOU6, ME6, 58, &ping);
+    ping[2..4].copy_from_slice(&sum.to_be_bytes());
+    assert!(done(l.arrive(60_000, v6in(&v6(58, YOU6, ME6, &ping)))));
+    let out = drain(&mut l, 60_000);
+    assert_eq!(out.len(), 2);
+    assert_eq!(out[0][40..42], [3, 1], "Time Exceeded");
+    assert_eq!(out[1][40], 129, "Echo Reply");
+}
+
+/// A reassembly whose deadline has not come stays when others end, and
+/// still completes.
+#[test]
+fn an_arrival_leaves_a_reassembly_that_is_not_yet_due() {
+    let data = counting(16);
+    let mut l = four_reassemblies([0, 0, 0, 1]);
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(17, 35, 0, true, 0, &data)))
+    ));
+    assert_eq!(exceeded(&mut l, 60_000), [(4, 31), (6, 33)]);
+    assert!(done(l.arrive(60_000, v6in(&frag6(34, 0, true, 17, &data)))));
+    held(l.arrive(60_000, v6in(&frag6(34, 4, false, 17, &data))));
+}
+
+/// With room for one more message, each expired reassembly still ends, and
+/// the errors there is no room for are lost.
+#[test]
+fn an_arrival_ends_the_expired_reassemblies_when_the_queue_is_full() {
+    let data = counting(16);
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut l = four_reassemblies([0; 4]);
+    for _ in 1..Limits::new(1500, 1504).messages {
+        assert!(done(
+            l.arrive(59_999, v4in(&frag4(1, 40, 0, false, 0, &echo)))
+        ));
+    }
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(17, 35, 0, true, 0, &data)))
+    ));
+    assert_eq!(exceeded(&mut l, 60_000), [(4, 31)]);
+}
+
+/// A fragment with the key of an expired reassembly ends that one alone and
+/// opens a new one. The others end at the next pull, so their Time Exceeded
+/// comes after its own, though their slots come first.
+#[test]
+fn a_fragment_of_an_expired_reassembly_ends_that_one() {
+    let data = counting(16);
+    let mut l = four_reassemblies([0; 4]);
+    assert!(done(l.arrive(60_000, v6in(&frag6(33, 0, true, 17, &data)))));
+    assert_eq!(exceeded(&mut l, 60_000), [(6, 33), (4, 31)]);
+    held(l.arrive(60_000, v6in(&frag6(33, 2, false, 17, &data))));
 }

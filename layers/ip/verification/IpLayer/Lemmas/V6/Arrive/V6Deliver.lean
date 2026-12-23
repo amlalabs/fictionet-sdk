@@ -5,7 +5,7 @@ import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
-This file: `v6_gather_spec`, `v6_deliver_spec`, `walkOptions_soft_only`, `walkChain_upper_soft_only`, `ArriveBody6`. -/
+This file: `v6_gather_spec`, `v6_deliver_spec`, `ArriveBody6`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerV4
@@ -33,7 +33,7 @@ structure V6GatherPost
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   gather_ok : v6.gather mem s now cast p h at_f = ok (a, s')
   arrival : ∃ s1 q0 pre, GatherArrival6 mem c e4 e6 g4 g6 s q now t cast p h at_f a s'
-        (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) (ReasmV6Inv (hostOf c e4 e6 g4 g6))
+        (ReasmV6Inv (hostOf c e4 e6 g4 g6))
         (fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log)) s1 q0 pre
 
 theorem v6_gather_spec
@@ -56,17 +56,11 @@ theorem v6_gather_spec
     v6_gather_carried_spec mem c e4 e6 g4 g6 s q hinv True
       ⟨reasmV6Inv_stored hinv6, fun _ => hinv6⟩ hunf now t ht ht_lt cast p h at_f hdec htail h40 hv6 haddr hsrc hdst
   obtain ⟨s1, q0, pre, harr⟩ := hg.arrival
-  have before := harr.pre_ok
   have live0 := harr.table.2 True.intro
-  have beforeLive : ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now)
-      s s1 q q0 pre := by
-    rcases before with empty | ⟨ev, expired⟩
-    · exact Or.inl empty
-    · exact Or.inr ⟨ev, { expired with entries := live0 }⟩
   exact ⟨a, s',
     { gather_ok := hg.gather_ok
       arrival := ⟨s1, q0, pre,
-        { pre_ok := beforeLive, inv := harr.inv, table := live0, sent4_eq := harr.sent4_eq,
+        { pre_ok := harr.pre_ok, inv := harr.inv, table := live0, sent4_eq := harr.sent4_eq,
           body := harr.body.map (fun _ table => table.2 True.intro)
             (fun _ _ held => v6HeldCarried_live True.intro held) }⟩ }⟩
 
@@ -139,7 +133,7 @@ theorem v6_deliver_spec
            | .Ipsec pr a => .ipsec pr.val a.val
            | .NoNext a => .noNext a.val
            | .Fragment a => .fragmentData (a.val + 8)))
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) (whole : ∀ at_, h.tail ≠ .Fragment at_) :
     ∃ a h', V6DeliverPost mem c e4 e6 g4 g6 s q now t link p h a h' := by
   have hfitw : (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) := by
     have : (wire p.val).length = p.length := wire_length p.val; unfold limit6 payloadLength6 at hlim_eq; omega
@@ -157,9 +151,9 @@ theorem v6_deliver_spec
     have hacc_eq : ∀ pr' pos', Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr' pos' → pr' = pr.val := by
       intro pr' pos' ha; have := ha.2.2; rw [hwf_u] at this; injection this with h1 _; exact h1.symm
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (link != .Unicast) .none) q := by
-      refine ⟨Or.inl ⟨?_, ?_⟩, rfl⟩
-      · rintro ⟨pr', pos', ha, _, h50, h51, _⟩; rcases hpr_ipsec with h50' | h51' <;> have := hacc_eq _ _ ha <;> omega
-      · rintro ⟨pos', ha⟩; rcases hpr_ipsec with h50' | h51' <;> have := hacc_eq _ _ ha <;> omega
+      refine recv6_silent (fun pr' pos' ha => hacc_eq pr' pos' ha ▸ hpr_ipsec) fun position fragment => ?_
+      obtain ⟨_, walk⟩ := fragment.2.2.1
+      rw [hwf_u] at walk; cases walk
     exact ⟨.Done, s.host,
       { deliver_ok := by unfold v6.deliver; rw [htl]
         not_held := trivial
@@ -170,22 +164,14 @@ theorem v6_deliver_spec
     have hna : ∀ pr' pos', ¬ Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr' pos' := by
       intro pr' pos' ha; have := ha.2.2; rw [hwf_nn] at this; cases this
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (link != .Unicast) .none) q :=
-      ⟨Or.inl ⟨fun ⟨pr', pos', ha, _⟩ => hna pr' pos' ha, fun ⟨pos', ha⟩ => hna 58 pos' ha⟩, rfl⟩
+      recv6_silent (fun pr' pos' ha => (hna pr' pos' ha).elim) fun position fragment => by
+        obtain ⟨_, walk⟩ := fragment.2.2.1
+        rw [hwf_nn] at walk; cases walk
     exact ⟨.Done, s.host,
       { deliver_ok := by unfold v6.deliver; rw [htl]
         not_held := trivial
         outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
-  | Fragment a =>
-    rw [htl] at hcw_ok
-    obtain ⟨_, _, hwf_f⟩ := hto_wf.fragment (a.val + 8) hcw_ok
-    have hna : ∀ pr' pos', ¬ Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr' pos' := by
-      intro pr' pos' ha; have := ha.2.2; rw [hwf_f] at this; cases this
-    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (link != .Unicast) .none) q :=
-      ⟨Or.inl ⟨fun ⟨pr', pos', ha, _⟩ => hna pr' pos' ha, fun ⟨pos', ha⟩ => hna 58 pos' ha⟩, rfl⟩
-    exact ⟨.Done, s.host,
-      { deliver_ok := by unfold v6.deliver; rw [htl]
-        not_held := trivial
-        outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
+  | Fragment a => exact (whole a htl).elim
   | Upper pr at_ =>
     rw [htl] at hcw_ok
     have hwf_u := hto_wf.upper pr.val at_.val hcw_ok
@@ -416,7 +402,7 @@ theorem v6_deliver_spec
         have hnot58 : ¬ ∃ pos', Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos' := by
           rintro ⟨pos', ha'⟩; have h1 := hacc.2.2; have h2 := ha'.2.2; rw [h1] at h2; injection h2 with hp _; exact hne58 hp
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (link != .Unicast) (.transport pr.val rec6)) q :=
-          ⟨Or.inl ⟨hrecv6, hnot58⟩, rfl⟩
+          ⟨Or.inl ⟨hrecv6, hnot58, fun position fragment => (Accepted6.not_fragment hacc position fragment).elim⟩, rfl⟩
         exact ⟨.Up u, s.host,
           { deliver_ok := by
               unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, htr_ok]
@@ -430,168 +416,6 @@ theorem v6_deliver_spec
                 exact ⟨h40d, hv6d, ⟨at_.val, haccd⟩, hlimd⟩⟩, hinv, rfl, rfl, rfl⟩ }⟩
 
 /-! ## `v6.arrive` -/
-
-private theorem walkOptions_soft_only (cfg : Ipv6Config) (isHbh : Bool) (hStart pl : Nat) :
-    ∀ (n pos : Nat) (bs : Bytes), bs.length ≤ n →
-      ∀ e ∈ (walkOptions cfg isHbh hStart pl pos bs).soft,
-        (∃ k, e = .padNonzero k) ∨ (∃ k, e = .optionFormat k) := by
-  intro n; induction n with
-  | zero =>
-    intro pos bs hle e he
-    cases bs with
-    | nil => unfold walkOptions at he; cases he
-    | cons _ _ => simp at hle
-  | succ n ih =>
-    intro pos bs hle e he
-    cases bs with
-    | nil => unfold walkOptions at he; cases he
-    | cons ty rest =>
-      unfold walkOptions at he
-      by_cases h0 : ty.toNat = 0
-      · rw [v6_if_t h0] at he; exact ih (pos + 1) rest (by simp at hle; omega) e he
-      · rw [v6_if_f h0] at he
-        cases rest with
-        | nil => cases he
-        | cons len tail =>
-          dsimp only at he
-          by_cases hgt : len.toNat > tail.length
-          · rw [v6_if_t hgt] at he; cases he
-          · rw [v6_if_f hgt] at he
-            have hdrop_le : (tail.drop len.toNat).length ≤ n := by simp at hle ⊢; omega
-            by_cases h1 : ty.toNat = 1
-            · rw [v6_if_t h1] at he; dsimp only at he
-              simp only [List.mem_append, List.mem_map] at he
-              rcases he with ⟨k, _, rfl⟩ | he
-              · exact Or.inl ⟨_, rfl⟩
-              · exact ih (pos + 2 + len.toNat) (tail.drop len.toNat) hdrop_le e he
-            · rw [v6_if_f h1] at he
-              by_cases h5 : ty.toNat = 5 ∧ isHbh = true
-              · rw [v6_if_t h5] at he
-                by_cases hl2 : len.toNat ≠ 2
-                · rw [v6_if_t hl2] at he; cases he
-                · rw [v6_if_f hl2] at he; dsimp only at he
-                  simp only [List.mem_append] at he
-                  rcases he with he | he
-                  · by_cases hmod : (pos - hStart) % 2 ≠ 0
-                    · rw [v6_if_t hmod] at he; simp only [List.mem_singleton] at he; exact Or.inr ⟨_, he⟩
-                    · rw [v6_if_f hmod] at he; cases he
-                  · exact ih (pos + 2 + len.toNat) (tail.drop len.toNat) hdrop_le e he
-              · rw [v6_if_f h5] at he
-                by_cases h194 : ty.toNat = 194
-                · rw [v6_if_t h194] at he
-                  by_cases hnh : ¬ isHbh = true
-                  · rw [v6_if_t hnh] at he; cases he
-                  · rw [v6_if_f hnh] at he
-                    by_cases hl4 : len.toNat ≠ 4
-                    · rw [v6_if_t hl4] at he; cases he
-                    · rw [v6_if_f hl4] at he
-                      by_cases hpl0 : pl ≠ 0
-                      · rw [v6_if_t hpl0] at he; cases he
-                      · rw [v6_if_f hpl0] at he
-                        by_cases hj : be32 (tail.take len.toNat) 0 ≤ 65535
-                        · rw [v6_if_t hj] at he; cases he
-                        · rw [v6_if_f hj] at he; dsimp only at he
-                          simp only [List.mem_append] at he
-                          rcases he with he | he
-                          · by_cases hmod : (pos - hStart) % 4 ≠ 2
-                            · rw [v6_if_t hmod] at he; simp only [List.mem_singleton] at he; exact Or.inr ⟨_, he⟩
-                            · rw [v6_if_f hmod] at he; cases he
-                          · exact ih (pos + 2 + len.toNat) (tail.drop len.toNat) hdrop_le e he
-                · rw [v6_if_f h194] at he
-                  by_cases hrec : cfg.recognizesOption ty.toNat = true ∨ optionAction ty.toNat = 0
-                  · rw [v6_if_t hrec] at he; exact ih (pos + 2 + len.toNat) (tail.drop len.toNat) hdrop_le e he
-                  · rw [v6_if_f hrec] at he; cases he
-
-theorem walkChain_upper_soft_only (cfg : Ipv6Config) (pl : Nat) :
-    ∀ (n nh nhPos : Nat) (isFirst : Bool) (pos : Nat) (l : Bytes) (basePl pr at_ : Nat),
-      l.length ≤ n →
-      (walkChain cfg pl nh nhPos isFirst pos l basePl).result = .ok (.upper pr at_) →
-      ∀ e ∈ (walkChain cfg pl nh nhPos isFirst pos l basePl).soft,
-        (∃ k, e = .padNonzero k) ∨ (∃ k, e = .optionFormat k) := by
-  intro n; induction n with
-  | zero =>
-    intro nh nhPos isFirst pos l basePl pr at_ hle hres e he
-    have hl0 : l.length = 0 := by omega
-    unfold walkChain at hres he
-    by_cases h59 : nh = nhNoNext; · rw [v6_if_t h59] at hres; cases hres
-    rw [v6_if_f h59] at hres he
-    by_cases h0f : nh = nhHopByHop ∧ ¬ isFirst = true; · rw [v6_if_t h0f] at hres; cases hres
-    rw [v6_if_f h0f] at hres he
-    by_cases hext : nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting
-    · rw [v6_if_t hext, v6_if_t (show l.length < 2 by omega)] at hres; cases hres
-    rw [v6_if_f hext] at hres he
-    by_cases h44 : nh = nhFragment
-    · rw [v6_if_t h44] at hres
-      by_cases hpl : pl > 65535; · rw [v6_if_t hpl] at hres; cases hres
-      have hl8 : l.length < 8 := by omega
-      rw [v6_if_f hpl] at hres; simp only [hl8, ↓reduceDIte] at hres; cases hres
-    rw [v6_if_f h44] at hres he
-    by_cases h51 : nh = nhAuth
-    · rw [v6_if_t h51] at hres; split_ifs at hres; all_goals cases hres
-    rw [v6_if_f h51] at hres he
-    by_cases h50 : nh = 50
-    · rw [v6_if_t h50] at hres; split_ifs at hres; all_goals cases hres
-    rw [v6_if_f h50] at hres he
-    by_cases hrec : nh = nhIcmpv6 ∨ cfg.recognizesUpper nh = true
-    · rw [v6_if_t hrec] at he; cases he
-    · rw [v6_if_f hrec] at hres; cases hres
-  | succ n ih =>
-    intro nh nhPos isFirst pos l basePl pr at_ hle hres e he
-    unfold walkChain at hres he
-    by_cases h59 : nh = nhNoNext; · rw [v6_if_t h59] at hres; cases hres
-    rw [v6_if_f h59] at hres he
-    by_cases h0f : nh = nhHopByHop ∧ ¬ isFirst = true; · rw [v6_if_t h0f] at hres; cases hres
-    rw [v6_if_f h0f] at hres he
-    by_cases hext : nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting
-    · rw [v6_if_t hext] at hres he
-      by_cases hl2 : l.length < 2; · rw [v6_if_t hl2] at hres; cases hres
-      rw [v6_if_f hl2] at hres he
-      by_cases hfit : 8 + 8 * byteAt l 1 ≤ l.length
-      · simp only [hfit, ↓reduceDIte] at hres he
-        have hdrop_le : (l.drop (8 + 8 * byteAt l 1)).length ≤ n := by simp; omega
-        by_cases hr : nh = nhRouting
-        · rw [v6_if_t hr] at hres he
-          by_cases hsl : byteAt (slice l 2 (8 + 8 * byteAt l 1 - 2)) 1 ≠ 0
-          · rw [v6_if_t hsl] at hres; cases hres
-          · rw [v6_if_f hsl] at hres he
-            exact ih _ _ false _ (l.drop (8 + 8 * byteAt l 1)) basePl pr at_ hdrop_le hres e he
-        · rw [v6_if_f hr] at hres he
-          cases hst : (walkOptions cfg (decide (nh = nhHopByHop)) pos basePl (pos + 2) (slice l 2 (8 + 8 * byteAt l 1 - 2))).stop with
-          | some e0 => rw [hst] at hres; cases hres
-          | none =>
-            rw [hst] at hres he; simp only [List.mem_append] at he
-            rcases he with he | he
-            · exact walkOptions_soft_only cfg (decide (nh = nhHopByHop)) pos basePl _ (pos + 2) _ (le_refl _) e he
-            · exact ih _ _ false _ (l.drop (8 + 8 * byteAt l 1)) basePl pr at_ hdrop_le hres e he
-      · simp only [hfit, ↓reduceDIte] at hres; cases hres
-    rw [v6_if_f hext] at hres he
-    by_cases h44 : nh = nhFragment
-    · rw [v6_if_t h44] at hres
-      by_cases hpl : pl > 65535; · rw [v6_if_t hpl] at hres; cases hres
-      rw [v6_if_f hpl] at hres
-      by_cases hl8 : l.length < 8
-      · simp only [hl8, ↓reduceDIte] at hres; cases hres
-      · simp only [hl8, ↓reduceDIte] at hres
-        by_cases hc1 : be16 l 2 / 8 = 0 ∧ byteAt l 0 = nhHopByHop
-        · rw [v6_if_t hc1] at hres; cases hres
-        · rw [v6_if_f hc1] at hres
-          by_cases hc2 : be16 l 2 / 8 = 0 ∧ ¬ (be16 l 2 % 2 = 1)
-          · rw [v6_if_t hc2] at hres
-            have hdrop_le : (l.drop 8).length ≤ n := by simp; omega
-            rw [v6_if_t h44, v6_if_f hpl] at he; simp only [hl8, ↓reduceDIte] at he
-            rw [v6_if_f hc1, v6_if_t hc2] at he
-            exact ih _ _ false _ (l.drop 8) basePl pr at_ hdrop_le hres e he
-          · rw [v6_if_f hc2] at hres; split_ifs at hres <;> cases hres
-    rw [v6_if_f h44] at hres he
-    by_cases h51 : nh = nhAuth
-    · rw [v6_if_t h51] at hres; split_ifs at hres; all_goals cases hres
-    rw [v6_if_f h51] at hres he
-    by_cases h50 : nh = 50
-    · rw [v6_if_t h50] at hres; split_ifs at hres; all_goals cases hres
-    rw [v6_if_f h50] at hres he
-    by_cases hrec : nh = nhIcmpv6 ∨ cfg.recognizesUpper nh = true
-    · rw [v6_if_t hrec] at he; cases he
-    · rw [v6_if_f hrec] at hres; cases hres
 
 /-- The exact arrival result, sharing its source events and clock facts
 between stored and live retained-fragment certificates. -/
@@ -608,14 +432,12 @@ abbrev ArriveBody6
     (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop :=
       ReasmV6Inv (hostOf c e4 e6 g4 g6))
     (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop :=
-      fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log))
-    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) : Prop :=
+      fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log)) : Prop :=
   (match a with | .Refused _ => False | _ => True) ∧
   ((a = .Done ∧ s' = s ∧ IpLayerFrontFitting.LeftOwed mem s.host now ∧
     ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
      (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e))) ∨
-   (∃ s1 q0 pre, (ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now)
-        s s1 q q0 pre zeroOk ∨ IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) ∧
+   (∃ s1 q0 pre, (IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨ IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) ∧
      IpInv mem c e4 e6 g4 g6 s1 q0 ∧ tableOk q0.reasm ∧ q0.sent4 = q.sent4 ∧
      ∃ ev q',
      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧

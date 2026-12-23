@@ -216,7 +216,7 @@ theorem fragment_slot_timed {ip ip1 : StackEffect.StackIp R MB} {now eff ms : U6
     (expired : IpTimed eff ip ip1)
     (timeout : ms = newSlotTimeout ip1.host.config.reassembly_timeout_ms key.version)
     (slot : v4.slot_for (ipMem R MB) ip1.reasm key eff ms = ok (i, r)) :
-    (i = r.count → IpTimed now ip { ip1 with reasm := r }) ∧
+    (i = r.count → IpTimed now ip { ip1 with host := { ip1.host with now := eff }, reasm := r }) ∧
       (i ≠ r.count → SlotUsed r.slots i.val ∧ ∀ last : StackReasm R MB, SlotsKept r.slots last.slots →
         IpTimed now ip { ip1 with host := { ip1.host with now := eff }, reasm := last }) := by
   have same : ip.host.now.val ≤ now.val → eff = now := by
@@ -230,7 +230,7 @@ theorem fragment_slot_timed {ip ip1 : StackEffect.StackIp R MB} {now eff ms : U6
   constructor
   · intro none_ early below
     obtain rfl := same early
-    exact expired.trans (.of_kept (HostTimed.refl _)
+    exact expired.trans (.of_kept (fun early _ => ⟨rfl, rfl, early, Nat.le_refl _⟩)
       ((slot_for_timed (earliest := eff) (latest := eff) timeout (Nat.le_refl _) (Nat.le_refl _)
         slot).2.2 none_)) early below
   · intro got
