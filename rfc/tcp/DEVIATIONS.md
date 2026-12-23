@@ -979,3 +979,24 @@ Kinds:
 - **RFC 9293 3.4:** sequence numbers wrap without end; no limit is given.
 - **Kind:** Adds a limit (positions are counted in 64 bits).
 - **Goes away:** no.
+
+## An ACK the layer below puts off has no 0.5-second limit
+
+- **Does:** when the layer below answers `Sending::Later` for a segment of the
+  connection, whatever its reason, TCP keeps what that segment carries, an ACK
+  too, and offers it again once time has moved on or that layer lets go
+  (`Layer::unblocked`). If the answer comes less than 0.5 seconds after a
+  segment arrived, the limit no longer holds for the ACK of that arrival
+  (`AckDeferredBelow`), also after the layer below lets go. For arrivals with
+  text or a FIN that moved RCV.NXT, on a connection that has not ended,
+  `LetGo` limits it again from there: from the moment the layer below lets go,
+  TCP wakes at once or before such an ACK is 0.5 seconds late, and once it has
+  no segment left to send it owes none that late.
+- **RFC 9293 3.8.6.3:** "an ACK should not be excessively delayed; in
+  particular, the delay MUST be less than 0.5 seconds (MUST-40)."
+- **Kind:** Departs.
+- **Why:** a segment the layer below does not take cannot go, and the RFC does
+  not speak of that case. Shown by
+  `an_ack_put_off_goes_when_the_layer_below_lets_go`
+  (`layers/tcp/tests/suite/let_go.rs`).
+- **Goes away:** no.
