@@ -291,8 +291,8 @@ theorem router_advertised_nd_and_lift
         have hmev_t : m_ev = true := by
           have hb := hstep_ev'.body
           cases cl with
-          | peer => obtain ⟨_, _, _, _, _, hq⟩ := hb; rw [hq] at hmd; exact hmd
-          | send => rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, _, _, hq⟩ <;> (rw [hq] at hmd; exact hmd)
+          | peer => rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, hq⟩ <;> (rw [hq] at hmd; exact hmd)
+          | send => rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, _, _, hq⟩ | ⟨_, _, hq⟩ <;> (rw [hq] at hmd; exact hmd)
           | router => rcases hb with ⟨_, _, _, _, hq⟩ | ⟨_, _, _, hq⟩ | ⟨_, _, hq⟩ <;> (rw [hq] at hmd; exact hmd)
         rcases hstep_ev'.missed.mp hmev_t with h1 | h2
         · exact hm0_to_mnd h1
@@ -304,13 +304,17 @@ theorem router_advertised_nd_and_lift
         have hb := hstep_ev'.body
         have hov_qapp : q_app0.nd.Overdue c s.now.val := by
           cases cl with
-          | peer => obtain ⟨_, _, _, _, _, hq⟩ := hb; rw [hq] at hov; exact overdue_after_collect (m := m_ev) hov
+          | peer =>
+            rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, hq⟩
+            · rw [hq] at hov; exact overdue_after_collect (m := m_ev) hov
+            · rw [hq] at hov; exact overdue_after_failed_cleared hov
           | send =>
-            rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, _, _, hq⟩
+            rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, _, _, hq⟩ | ⟨_, _, hq⟩
             · rw [hq] at hov; exact overdue_after_collect (m := m_ev) hov
             · rw [hq] at hov
               have hov' : ({ (q_app0.nd.setEntry s.now.val v none false) with missedDeadline := m_ev } : _root_.Link.Calls.NdState).Overdue c s.now.val := hov
               exact overdue_after_collect (m := m_ev) hov'
+            · rw [hq] at hov; exact overdue_after_failed_cleared hov
           | router =>
             rcases hb with ⟨_, _, _, _, hq⟩ | ⟨_, _, _, hq⟩ | ⟨_, _, hq⟩
             · rw [hq] at hov; exact overdue_after_collect (m := m_ev) hov
@@ -321,8 +325,8 @@ theorem router_advertised_nd_and_lift
         have hmev_t : m_ev = true := hstep_ev'.missed.mpr (Or.inr hov_qapp)
         left
         cases cl with
-        | peer => obtain ⟨_, _, _, _, _, hq⟩ := hb; rw [hq]; exact hmev_t
-        | send => rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, _, _, hq⟩ <;> (rw [hq]; exact hmev_t)
+        | peer => rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, hq⟩ <;> (rw [hq]; exact hmev_t)
+        | send => rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, _, _, hq⟩ | ⟨_, _, hq⟩ <;> (rw [hq]; exact hmev_t)
         | router => rcases hb with ⟨_, _, _, _, hq⟩ | ⟨_, _, _, hq⟩ | ⟨_, _, hq⟩ <;> (rw [hq]; exact hmev_t)
       have hqev_at : q_ev.at s.now.val = q_ev := state_at_eq (by rw [hqev_arp, inv.clock_eq])
       have hqev_rec : _root_.Link.Nd.ReceivesConfiguredFor true (q_ev.nd.rx c s.now.val) ip icmp

@@ -444,11 +444,14 @@ theorem step_nsFine {c : _root_.Link.Calls.Config}
     have hb := hstep.body
     cases cl with
     | peer =>
-      obtain ⟨_, _, _, _, _, rfl⟩ := hb
-      exact ⟨hle, ((nsFine_setEntry q.nd t a none false).frame rfl rfl rfl rfl rfl).mono hle⟩
+      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
+      · exact ⟨hle, ((nsFine_setEntry q.nd t a none false).frame rfl rfl rfl rfl rfl).mono hle⟩
+      · ns_timed hle
     | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;>
-        exact ⟨hle, ((nsFine_setEntry q.nd t a none false).frame rfl rfl rfl rfl rfl).mono hle⟩
+      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
+      · exact ⟨hle, ((nsFine_setEntry q.nd t a none false).frame rfl rfl rfl rfl rfl).mono hle⟩
+      · exact ⟨hle, ((nsFine_setEntry q.nd t a none false).frame rfl rfl rfl rfl rfl).mono hle⟩
+      · ns_timed hle
     | router =>
       rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · exact ⟨hle, ((nsFine_setEntry q.nd t a none false).frame rfl rfl rfl rfl rfl).mono hle⟩

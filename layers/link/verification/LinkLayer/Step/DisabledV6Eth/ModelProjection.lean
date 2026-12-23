@@ -406,13 +406,13 @@ private theorem evict_frame {c : _root_.Link.Calls.Config}
   refine ⟨step.clock_le, ?_⟩
   cases claim with
   | peer =>
-    obtain ⟨_, _, _, _, _, next⟩ := body
-    subst next
-    exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
+    rcases body with ⟨_, _, _, _, _, next⟩ | ⟨_, _, next⟩ <;> subst next <;>
+      exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
   | send =>
-    rcases body with ⟨_, _, _, _, _, next⟩ | ⟨_, _, _, _, next⟩ <;> subst next
+    rcases body with ⟨_, _, _, _, _, next⟩ | ⟨_, _, _, _, next⟩ | ⟨_, _, next⟩ <;> subst next
     · exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
     · exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
   | router =>
     rcases body with ⟨_, _, _, _, next⟩ | ⟨_, _, _, next⟩ | ⟨_, _, next⟩ <;> subst next
     · exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩

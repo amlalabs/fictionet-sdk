@@ -196,16 +196,18 @@ theorem step_off {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') (h : 
     obtain ⟨-, -, -, -, m, -, hr⟩ := st
     cases claim with
     | peer _ =>
-      obtain ⟨en, -, -, -, -, rfl⟩ := hr
-      exact (h.setEntry t a none false).of_eq rfl rfl
+      rcases hr with ⟨en, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩
+      · exact (h.setEntry t a none false).of_eq rfl rfl
+      · exact h.of_eq rfl rfl
     | send _ =>
-      rcases hr with ⟨en, -, -, -, -, rfl⟩ | ⟨en, -, -, -, rfl⟩
+      rcases hr with ⟨en, -, -, -, -, rfl⟩ | ⟨en, -, -, -, rfl⟩ | ⟨-, -, rfl⟩
       · exact (h.setEntry t a none false).of_eq rfl rfl
       · exact (h.setEntry t a none false).of_append rfl rfl (by
           intro u mem x
           rw [List.mem_singleton] at mem
           subst mem
           exact fun e => Up.noConfusion e)
+      · exact h.of_eq rfl rfl
     | router _ =>
       rcases hr with ⟨en, -, -, -, rfl⟩ | ⟨en, -, -, rfl⟩ | ⟨-, -, rfl⟩
       · exact (h.setEntry t a none false).of_append rfl rfl (by

@@ -198,8 +198,15 @@ theorem offNotices_step {c : Config} {q q' : State} {e : Ev}
   | evict _ claim a =>
     obtain ⟨-, -, -, -, _, -, hrem⟩ := st
     cases claim with
-    | peer _ => obtain ⟨_, hc, -⟩ := hrem; rw [h.cacheNone a] at hc; cases hc
-    | send _ => rcases hrem with ⟨_, hc, -⟩ | ⟨_, hc, -⟩ <;> (rw [h.cacheNone a] at hc; cases hc)
+    | peer _ =>
+      rcases hrem with ⟨_, hc, -⟩ | ⟨-, hf, -⟩
+      · rw [h.cacheNone a] at hc; cases hc
+      · rw [h.failedNone a] at hf; cases hf
+    | send _ =>
+      rcases hrem with ⟨_, hc, -⟩ | ⟨_, hc, -⟩ | ⟨-, hf, -⟩
+      · rw [h.cacheNone a] at hc; cases hc
+      · rw [h.cacheNone a] at hc; cases hc
+      · rw [h.failedNone a] at hf; cases hf
     | router _ =>
       rcases hrem with ⟨_, hc, -⟩ | ⟨_, hc, -⟩ | ⟨-, hf, -⟩
       · rw [h.cacheNone a] at hc; cases hc
