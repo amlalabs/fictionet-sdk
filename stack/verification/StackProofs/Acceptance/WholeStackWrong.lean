@@ -331,7 +331,7 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
     intro r more n
     simp only [Program.after, callA]
     rw [ite_eq_left (show (answering say a).refused = [] from refused), now₁]
-  have later := due_.later 0 (settled _ _ _) rfl soon.micros.val rfl
+  have later := due_.later 0 (settled _ _ _) rfl (by simp [msOf, countsFrom, U64.max_eq]) soon.micros.val rfl
   rw [same] at later
   exact Nat.not_lt_zero _ later
 
