@@ -263,8 +263,19 @@ def Step (c : Config) (q : State) : Ev → State → Prop
             !(c.maxAddrs4.any (· ≤ q.addrs4.length)) then
           { q with addrs4 := q.addrs4 ++ [(etherTypeIPv4, a)] }
         else q
+      /-
+      A withdrawn address is no local protocol address any more, so the
+      replies still queued for it do not go.
+
+      RFC 826, Packet Reception, verbatim:
+
+         Swap hardware and protocol fields, putting the local
+             hardware and protocol addresses in the sender fields.
+      -/
       | .withdraw a =>
-        q' = { q with addrs4 := q.addrs4.filter (fun p => p != (etherTypeIPv4, a)) }
+        q' = { q with
+          addrs4 := q.addrs4.filter (fun p => p != (etherTypeIPv4, a))
+          arp := { q.arp with owed := q.arp.owed.filter (fun o => o.reply.packet.spa != a) } }
   | .request t rq own' reports, q' => q.arp.clock ≤ t ∧
       ∃ m, missedAt c q.nd t m ∧
       (((match rq with
