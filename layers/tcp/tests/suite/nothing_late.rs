@@ -1,0 +1,200 @@
+//! What is due when the layer has no segment left to give and none is put off
+//! (`TcpLate` and `ShouldEnd` of the whole-stack theorem): the runs that
+//! decide each of their arms. One host and a peer written by hand, driven by
+//! the calls a stack makes.
+
+use crate::common::two_hosts::{World, address};
+use crate::common::{B_TO_A, F_ACK, F_FIN, F_PSH, F_SYN, ack_of, bytes_of, flags_of, seq_of};
+use fictionet_core::Address;
+use fictionet_core::layer::Layer;
+use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpSetting, TcpState};
+use fictionet_proto_tcp::segment::{Outgoing, Summary};
+
+/// The host 0, connected to a peer the test writes.
+struct Run {
+    w: World,
+    name: TcpName,
+    /// The peer's next sequence number, and what it acknowledges.
+    seq: u32,
+    ack: u32,
+}
+
+impl Run {
+    fn set(&mut self, setting: TcpSetting) {
+        let name = self.name;
+        let answer = self.w.call(0, TcpHostCall::Set { name, setting });
+        assert_eq!(answer, TcpHostAnswer::Taken);
+    }
+
+    /// A segment of the peer arrives.
+    fn peer_sends(&mut self, flags: u8, window: u16, text: &[u8]) {
+        let out = Outgoing {
+            source_port: 80,
+            destination_port: 1000,
+            sequence: self.seq,
+            acknowledgment: self.ack,
+            flags,
+            window,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let _ = self.w.arrive(0, &bytes_of(&B_TO_A, &out, text));
+        let controls = u32::from(flags & F_SYN != 0) + u32::from(flags & F_FIN != 0);
+        self.seq = self.seq.wrapping_add(text.len() as u32 + controls);
+    }
+
+    /// The host opens at 1; the peer answers `rtt` later.
+    fn open(rtt: u64, window: u16, before: &[TcpSetting]) -> Self {
+        let mut w = World::new(7);
+        let call = TcpHostCall::OpenActive {
+            row: 0,
+            local_address: Address::v4(address(0)),
+            local_port: 1000,
+            remote_address: Address::v4(address(1)),
+            remote_port: 80,
+        };
+        let TcpHostAnswer::Named(name) = w.call(0, call) else {
+            panic!("the OPEN is taken")
+        };
+        let mut run = Self {
+            w,
+            name,
+            seq: 5000,
+            ack: 0,
+        };
+        for s in before {
+            run.set(*s);
+        }
+        let syn = run.w.send_one(0).expect("the SYN");
+        run.ack = seq_of(&syn).wrapping_add(1);
+        run.w.now += rtt;
+        run.peer_sends(F_SYN | F_ACK, window, &[]);
+        let _ = run.all();
+        assert_eq!(run.state(), Some(TcpState::Established));
+        run
+    }
+
+    fn state(&self) -> Option<TcpState> {
+        self.w.hosts[0].row_state(0)
+    }
+
+    fn send(&mut self, count: usize) {
+        let name = self.name;
+        let answer = self.w.send(0, name, &vec![7; count], false);
+        assert_eq!(answer, TcpHostAnswer::Taken);
+    }
+
+    /// Every segment the host has at this time.
+    fn all(&mut self) -> Vec<Vec<u8>> {
+        core::iter::from_fn(|| self.w.send_one(0)).collect()
+    }
+
+    /// `prepare` has no segment, and nothing waits below.
+    fn quiet(&mut self) {
+        let now = self.w.now;
+        assert!(Layer::prepare(&mut self.w.hosts[0], now).is_none());
+        assert!(!self.w.hosts[0].waits_below());
+    }
+
+    /// The program closes the connection, and the FIN goes.
+    fn close(&mut self) {
+        let name = self.name;
+        let _ = self.w.call(0, TcpHostCall::Close { name });
+        let sent = self.all();
+        assert_eq!(flags_of(sent.last().expect("the FIN")) & F_FIN, F_FIN);
+        self.ack = self.ack.wrapping_add(1);
+    }
+}
+
+/// The user timeout of a connection nothing waits below for.
+#[test]
+fn a_user_timeout_ends_a_connection() {
+    let mut r = Run::open(0, 4000, &[]);
+    r.set(TcpSetting::UserTimeoutMs(700));
+    r.w.now = 1000;
+    r.send(100);
+    assert_eq!(r.all().len(), 1);
+    r.w.now = 1699;
+    r.quiet();
+    assert_eq!(r.state(), Some(TcpState::Established));
+    r.w.now = 1700;
+    r.quiet();
+    assert_eq!(r.state(), None);
+}
+
+/// The first keep-alive goes one interval after the last segment or call,
+/// also at a late poll (RFC 9293 3.8.4).
+#[test]
+fn the_first_keep_alive_goes_after_its_interval() {
+    for late in [0, 1, 7000] {
+        let mut r = Run::open(0, 4000, &[TcpSetting::KeepAliveMs(3000)]);
+        r.w.now = 1000;
+        r.send(100);
+        assert_eq!(r.all().len(), 1);
+        r.w.now = 1100;
+        r.ack = r.ack.wrapping_add(100);
+        r.peer_sends(F_ACK, 4000, &[]);
+        r.w.now = 4099;
+        r.quiet();
+        r.w.now = 4100 + late;
+        let sent = r.all();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(seq_of(&sent[0]), r.ack.wrapping_sub(1));
+        r.quiet();
+    }
+}
+
+/// An ACK owed for 500 ms and more goes at a late poll, or waits for the layer
+/// below (RFC 9293 3.8.6.3).
+#[test]
+fn an_ack_owed_for_long_goes_or_waits_below() {
+    let mut r = Run::open(0, 4000, &[]);
+    r.w.now = 1000;
+    r.peer_sends(F_ACK | F_PSH, 4000, &[7; 100]);
+    r.w.now = 1700;
+    let now = r.w.now;
+    assert!(Layer::prepare(&mut r.w.hosts[0], now).is_some());
+    Layer::deferred(&mut r.w.hosts[0], now);
+    assert!(Layer::prepare(&mut r.w.hosts[0], now).is_none());
+    assert!(r.w.hosts[0].waits_below());
+    // What was put off earlier is asked for again at the next time.
+    r.w.now = 1701;
+    let sent = r.all();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(ack_of(&sent[0]), r.seq);
+    r.quiet();
+}
+
+/// TIME-WAIT is over after two MSL, also at a late poll (RFC 9293 3.6.1).
+#[test]
+fn time_wait_ends_after_two_msl() {
+    for late in [0, 9000] {
+        let mut r = Run::open(0, 4000, &[]);
+        r.w.now = 1000;
+        r.close();
+        r.peer_sends(F_ACK | F_FIN, 4000, &[]);
+        let _ = r.all();
+        assert_eq!(r.state(), Some(TcpState::TimeWait));
+        r.w.now = 1000 + 240_000 - 1;
+        r.quiet();
+        assert_eq!(r.state(), Some(TcpState::TimeWait));
+        r.w.now += 1 + late;
+        r.quiet();
+        assert_eq!(r.state(), None);
+    }
+}
+
+/// The ACK of the FIN ends a connection the peer closed first, at once
+/// (RFC 9293 3.10.7.4, LAST-ACK STATE).
+#[test]
+fn the_ack_of_the_fin_ends_last_ack() {
+    let mut r = Run::open(0, 4000, &[]);
+    r.w.now = 1000;
+    r.peer_sends(F_ACK | F_FIN, 4000, &[]);
+    let _ = r.all();
+    r.close();
+    r.quiet();
+    assert_eq!(r.state(), Some(TcpState::LastAck));
+    r.peer_sends(F_ACK, 4000, &[]);
+    assert_eq!(r.state(), None);
+}
