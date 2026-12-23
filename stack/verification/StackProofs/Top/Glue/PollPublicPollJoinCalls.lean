@@ -31,6 +31,14 @@ theorem PublicPollMade.steps {before after : p.State} {call : PublicCall p befor
   let ⟨next, seen, valid, there, _⟩ := ran.shows reached
   ⟨next, seen, valid, there⟩
 
+/-- A run of native steps of a poll leaves the receive limit of Link as it was. -/
+theorem PublicPollMade.limit {a b : p.State} {m : PublicModel p} {device : List (PublicDeviceEvent p.D) → Prop}
+    {made : List (IpStepMade p.R p.MB p.UdpTurn) → Prop} {extra : PublicModel p → Prop}
+    (ran : PublicPollMade p a b m device made extra) :
+    b.ifaceState.stack.link.receive_limit = a.ifaceState.stack.link.receive_limit :=
+  let ⟨_, _, _, _, saw, _⟩ := ran
+  saw.limit
+
 theorem public_is_ip_medium {state : p.State} {isIp : Bool}
     (run : Stack.is_ip_medium state.ifaceState.stack = ok isIp) :
     isIp = isIpMediumBool state.ifaceState.stack.link.medium :=
@@ -52,11 +60,15 @@ private theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now 
   (public_egress_loop_ran laws medium loop at_ synced).thenNone fun _ _ at_ synced =>
     .quiet (PublicPollRan.madeNone at_ (laws.sweep sweep _ at_ synced))
 
-theorem PublicCall.poll_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
+/-- The native steps of `poll`, with its device calls and its list of the steps of IP. -/
+theorem PublicCall.poll_made {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
     (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) :
-    (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Steps model := by
+    PublicPollMade p before next model
+      (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).DeviceCalls
+      (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).IpSteps
+      (PublicSynced p next) := by
   obtain ⟨input, mid, changed, swept, prefix_, loop, sweep, _, sameIface, sameDev⟩ :=
     (public_poll_run_iff p.driver p.tcp p.udp before next timestamp answer).mp ran
   have state : mid.withSockets next.sockets = next := by
@@ -67,19 +79,31 @@ theorem PublicCall.poll_joins {before : p.State} {model : PublicModel p} (reache
   have sent {m : PublicModel p} (at_ : PublicPollAt p input.state m) (synced : PublicSynced p input.state m) :=
     egress_and_sweep laws medium loop sweep at_ synced
   rw [state] at sent
-  refine PublicPollMade.steps reached (PublicPollMade.then (public_poll_before_egress_ran laws prefix_ reached)
-    (fun _ _ at_ synced => sent at_ synced) ?_ ?_)
+  refine PublicPollMade.then (public_poll_before_egress_ran laws prefix_ reached)
+    (fun _ _ at_ synced => sent at_ synced) ?_ ?_
   · rintro _ _ ⟨frames, rx, rfl⟩ ⟨writes, tx, rfl⟩
     exact ⟨input, frames, writes, prefix_, rx, tx, rfl⟩
   · rintro _ egress ⟨eff, timed, cfg, acquiring, first, routes, receive, advance, owed, entry, a, b, rfl⟩ c
     exact ⟨eff, timed, cfg, acquiring, first, input, routes, receive, egress, advance, owed, entry, prefix_, a, b, c, rfl⟩
 
-theorem PublicCall.pollEgress_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
+theorem PublicCall.poll_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
+    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
+    (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+      ok (answer, next.toTuple)) :
+    (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Steps model :=
+  PublicPollMade.steps reached (PublicCall.poll_made laws reached ran)
+
+/-- The native steps of `poll_egress`, with its device calls and its list of the steps of IP. -/
+theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
     (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
-    (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
-      PublicCall p before next).Steps model := by
+    PublicPollMade p before next model
+      (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
+        PublicCall p before next).DeviceCalls
+      (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
+        PublicCall p before next).IpSteps
+      (PublicSynced p next) := by
   obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, run⟩ :=
     (standalone_egress_run_iff p.driver p.tcp p.udp).mp ran
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
@@ -107,33 +131,54 @@ theorem PublicCall.pollEgress_joins {before : p.State} {model : PublicModel p} (
   have sent {m : PublicModel p} (at_ : PublicPollAt p entry m) (synced : PublicSynced p entry m) :=
     egress_and_sweep laws (public_is_ip_medium run.medium) run.loop run.sweep at_ synced
   rw [show mid.withSockets next.sockets = next from run.final.symm] at sent
-  refine PublicPollMade.steps reached (PublicPollMade.then entered (fun _ _ at_ synced => sent at_ synced) ?_ ?_)
+  refine PublicPollMade.then entered (fun _ _ at_ synced => sent at_ synced) ?_ ?_
   · rintro _ _ ⟨rfl, dev⟩ ⟨writes, tx, rfl⟩
     exact ⟨eff, timed, writes, run.advance, dev ▸ tx, rfl⟩
   · rintro _ egress ⟨acquiring, first, routes, pull, sockets_, a, b, rfl⟩ c
     exact ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, answer, next, acquiring, first, routes, pull, egress,
       run, sockets_, a, b, c, rfl⟩
 
-theorem PublicCall.pollMaintenance_joins {before : p.State} {model : PublicModel p}
+theorem PublicCall.pollEgress_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
+    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
+    (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+      before.sockets = ok (answer, next.toTuple)) :
+    (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
+      PublicCall p before next).Steps model :=
+  PublicPollMade.steps reached (PublicCall.pollEgress_made laws reached ran)
+
+/-- The native steps of `poll_maintenance`, with its device calls and its list of the steps of IP. -/
+theorem PublicCall.pollMaintenance_made {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}
     (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
       ok (next, nextSockets)) :
-    (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
-      PublicCall p before ((before.withIface next).withSockets nextSockets)).Steps model := by
+    PublicPollMade p before ((before.withIface next).withSockets nextSockets) model
+      (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
+        PublicCall p before ((before.withIface next).withSockets nextSockets)).DeviceCalls
+      (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
+        PublicCall p before ((before.withIface next).withSockets nextSockets)).IpSteps
+      (fun _ => True) := by
   obtain ⟨steps, made, chain⟩ := poll_maintenance_steps ran
-  refine PublicPollMade.steps reached (extra := fun _ => True) (PublicPollRan.still_ reached
+  refine PublicPollRan.still_ reached
     ((laws.maintenance ran model reached).weaken (fun _ h => h.1) fun _ _ _ h => ⟨trivial, h⟩) chain ?_ made (fun _ _ h => h) (by
       obtain ⟨_, _, _, _, _, _, _, configured, pulled, rfl⟩ := made
       intro step here
       rcases List.mem_append.mp here with here | here
       · exact configured.others step here
-      · obtain rfl := List.mem_singleton.mp here; simp))
+      · obtain rfl := List.mem_singleton.mp here; simp)
   obtain ⟨_, _, _, routes, calls, _, _, configured, pulled, rfl⟩ := made
   rw [ipCallsOf_append, ipCallsOf_one]
   intro call here
   rcases List.mem_append.mp here with here | here
   · exact configured.idle call here
   · exact pulled.still call here
+
+theorem PublicCall.pollMaintenance_joins {before : p.State} {model : PublicModel p}
+    (reached : PublicReached p before model) {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}
+    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
+      ok (next, nextSockets)) :
+    (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
+      PublicCall p before ((before.withIface next).withSockets nextSockets)).Steps model :=
+  PublicPollMade.steps reached (PublicCall.pollMaintenance_made laws reached ran)
 
 #print axioms PublicCall.poll_joins
 #print axioms PublicCall.pollEgress_joins

@@ -27,13 +27,18 @@ private theorem acquiring_if {state : p.State} {acquiring active : Bool} {next :
     obtain rfl := Library.ok_inj run
     exact .still at_ synced
 
-theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicModel p}
+/-- The native steps of `poll_ingress_single`, with its device calls and its list of the steps of IP. -/
+theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     {next : p.State}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
-    (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
-      PublicCall p before next).Steps model := by
+    PublicPollMade p before next model
+      (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
+        PublicCall p before next).DeviceCalls
+      (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
+        PublicCall p before next).IpSteps
+      (fun _ => True) := by
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, run⟩ := ingress_single_run_iff.mp ran
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
   have entered : PublicQuiet p before ready model (fun steps => ∃ first routes pull,
@@ -67,8 +72,8 @@ theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicMod
     exact ⟨eff, timed, cfg, acquiring, active, ready, frame, answer, next, first, routes, pull, y, run, sockets_, a, b, c, rfl⟩
   cases received : run.receive with
   | @empty dev none_ =>
-    refine PublicPollMade.steps reached (extra := fun _ => True) (PublicPollMade.then entered
-      (d₂ := fun events => events = []) (made₂ := SingleFrameSteps p acquiring active eff ready) (fun m' _ at_ _ => ?_) ?_ listed)
+    refine PublicPollMade.then entered
+      (d₂ := fun events => events = []) (made₂ := SingleFrameSteps p acquiring active eff ready) (fun m' _ at_ _ => ?_) ?_ listed
     · refine PublicPollMade.map (PublicPollRan.madeNone at_ (e := fun _ => True) ⟨m', [], .refl m', rfl, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
         (fun _ here => nomatch here), rfl,
         ⟨at_.lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩, trivial, rfl, rfl, rfl⟩)
@@ -108,13 +113,13 @@ theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicMod
           (state := ⟨{ ready.ifaceState with stack := cleared }, released, arrived⟩) pull at_ synced)
           fun _ y a b => ⟨y, b, by rw [a]⟩).thenNone
             fun _ _ at_ synced => PublicPollRan.madeNone at_ (laws.finishPoll (before := ⟨final, released, pulled⟩) finish _ at_ synced)
-    refine PublicPollMade.steps reached (PublicPollMade.then entered (d₂ := fun events => events = [.received taken])
+    refine PublicPollMade.weaken (PublicPollMade.then entered (d₂ := fun events => events = [.received taken])
       (made₂ := SingleFrameSteps p acquiring active eff ready) (fun _ _ at_ synced =>
         PublicPollMade.then (d₂ := fun events => events = [.received taken])
           (made₂ := fun steps => ∃ z, PullSteps p cleared arrived z ∧ steps = ⟨.frame taken, calls⟩ ::
             (if acquiring then [acquiringStep p false delivered cleared] else []) ++ z) (enters at_ synced)
           (fun _ _ at_ synced => PublicPollMade.then (delivers at_ synced) (fun _ _ at_ synced => later at_ synced) ?_ ?_) ?_ ?_)
-      ?_ listed)
+      ?_ listed) (fun _ h => h) fun _ _ _ _ => trivial
     · rintro _ _ rfl ⟨rfl, _⟩; rfl
     · rintro _ _ rfl ⟨z, a, rfl⟩; exact ⟨z, a, rfl⟩
     · rintro _ _ ⟨rfl, _⟩ rfl; rfl
@@ -123,6 +128,15 @@ theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicMod
       rwa [List.append_assoc] at listed
     · rintro _ _ ⟨rfl, _⟩ rfl
       exact device _ rfl
+
+theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicModel p}
+    (reached : PublicReached p before model) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    {next : p.State}
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+      before.sockets = ok (answer, next.toTuple)) :
+    (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
+      PublicCall p before next).Steps model :=
+  PublicPollMade.steps reached (PublicCall.pollIngressSingle_made laws reached ran)
 
 #print axioms PublicCall.pollIngressSingle_joins
 
