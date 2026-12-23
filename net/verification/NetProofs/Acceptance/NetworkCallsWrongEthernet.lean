@@ -45,7 +45,7 @@ private abbrev Eth : PublicProfile := .owned 7172#usize 6000#usize quiet .Off
 private def station : Std.Array U8 6#usize := Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)
 
 /-- A network on it, as constructed: no address, no neighbour, one probe for each address. -/
-private theorem fresh_ethernet : ∃ n : NetOf Eth, Reached n ∧ NeighbourTableReady n.iface.core.stack.link ∧
+private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) ∧ NeighbourTableReady n.iface.core.stack.link ∧
     n.iface.core.stack.ip.host.config.any_ip = false ∧ n.iface.core.stack.link.medium = .Ethernet ∧
     n.iface.core.stack.link.nd.dad_transmits = 1#u8 ∧ n.iface.core.stack.link.broadcasts_len = 0#usize ∧
     n.iface.core.stack.link.neighbour_hint = fictionet_layer_link.NeighbourHint.EMPTY ∧
@@ -74,7 +74,7 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, Reached n ∧ NeighbourTable
   match LinkEffect.link_new_to_run _ _ _ _ _ _ _ _ linkNew with
   | .created (ndCall := ndNew) (fields := fields) .. =>
     obtain ⟨_, nd⟩ := LinkEffect.nd_new_to_run _ _ _ _ _ _ _ _ _ ndNew
-    refine ⟨{ iface := { core := limited }, sockets := ss }, ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩, start.neighbours, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨{ iface := { core := limited }, sockets := ss }, ⟨_, _, ⟨start⟩, .nil _, by decide⟩, start.neighbours, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact congrArg (·.any_ip) config
     · exact (congrArg (·.medium) link).trans (fields.mediumEq.trans ethernet)
     · refine (congrArg (·.nd.dad_transmits) link).trans ?_
@@ -136,7 +136,8 @@ theorem untested_refuted : ¬ NetworkCallsMeet untested := by
 
 theorem forgets_refuted : ¬ NeighbourMeetsItsUse forgets := by
   intro meets
-  obtain ⟨n, reached, ready, _, ethernet, _, broadcasts, hint, rows⟩ := fresh_ethernet
+  obtain ⟨n, stamps, ready, _, ethernet, _, broadcasts, hint, rows⟩ := fresh_ethernet
+  have reached := stamps.reached
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
   have number : number4 address = 16843009#u32 := by decide
   have empty : ∀ row ∈ n.iface.core.stack.link.neighbours.val, row = fictionet_layer_link.NO_NEIGHBOUR := by

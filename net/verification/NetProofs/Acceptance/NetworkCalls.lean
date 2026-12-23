@@ -251,7 +251,12 @@ def HostMayHold (cidrs : Slice IpCidr) : Prop :=
 
 end
 
-/-- "Replaces the addresses with `cidrs`": `next` is the network after the call was taken. -/
+/-- "Replaces the addresses with `cidrs`": `next` is the network after the call was taken.
+
+What `held`, `leftOut` and `tested` leave out: a network that a program has after 2^61 or more polls and calls that set
+the addresses or `any_ip`. The stack stamps its addresses with a counter of 63 bits, and the sockets copy the addresses
+when their stamp is another. When the counter has gone all the way round since they last did, they keep the old
+addresses, and a bind is asked of those. Nothing is said here of such a network; every one before it is meant. -/
 structure AddressesMeetTheirUse (calls : NetworkCalls) : Prop where
   /-- "`Address`, with the addresses as they were, for more than half of `IFACE_MAX_ADDR_COUNT` in one family ... or any
   IPv6 address on a link whose IP MTU is under 1280". -/
@@ -265,16 +270,16 @@ structure AddressesMeetTheirUse (calls : NetworkCalls) : Prop where
     ∃ shown, calls.ipAddrs p next = ok shown ∧ shown.val = cidrs.val
   /-- "An IPv4 address is the host's from this call. An IPv6 address is the host's from this call on a link with no
   address test." -/
-  held : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), Reached n →
+  held : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), ReachedInStamps n (2 ^ 61) →
     calls.setIpAddrs p n cidrs = ok (.Ok (), next) → ∀ cidr ∈ cidrs.val,
       IsIpv4 cidr.address ∨ (¬ Tests n ∧ Tells n) → Usable next cidr.address
   /-- An address the list leaves out is the host's no more. With `any_ip` on, others may be used too. -/
-  leftOut : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), Reached n →
+  leftOut : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), ReachedInStamps n (2 ^ 61) →
     calls.setIpAddrs p n cidrs = ok (.Ok (), next) → calls.anyIp p n = ok false → ∀ address,
       ¬ IsUnspecified address → (∀ cidr ∈ cidrs.val, cidr.address ≠ address) → Unusable next address
   /-- "And from the poll at which its Duplicate Address Detection passes on Ethernet. Until then a send naming it as
   the source is refused and a bind to it is refused": an address that was not in the list before the call. -/
-  tested : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs before : Slice IpCidr), Reached n →
+  tested : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs before : Slice IpCidr), ReachedInStamps n (2 ^ 61) →
     calls.setIpAddrs p n cidrs = ok (.Ok (), next) → calls.anyIp p n = ok false → Tests n → calls.ipAddrs p n = ok before →
       ∀ cidr ∈ cidrs.val, ¬ IsIpv4 cidr.address → (∀ old ∈ before.val, old.address ≠ cidr.address) →
         Unusable next cidr.address

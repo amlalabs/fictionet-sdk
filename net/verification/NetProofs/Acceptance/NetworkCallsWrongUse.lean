@@ -100,7 +100,7 @@ theorem homeless_refuted : ¬ AddressesMeetTheirUse homeless := by
   intro meets
   obtain ⟨iface0, ss, ⟨start⟩⟩ := some_start
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
-  have usable := meets.held Lo n _ (Slice.from [⟨one_, 32#u8⟩] (by scalar_tac)) ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩ rfl
+  have usable := meets.held Lo n _ (Slice.from [⟨one_, 32#u8⟩] (by scalar_tac)) ⟨_, _, ⟨start⟩, .nil _, by decide⟩ rfl
     ⟨one_, 32#u8⟩ (by simp) (.inl trivial)
   have none_ := holding_ones n n.iface.core.stack.ip.host.v4 0#usize (by decide)
   cases Library.ok_inj (usable.sends.symm.trans none_)
@@ -118,7 +118,7 @@ theorem squats_refuted : ¬ AddressesMeetTheirUse squats := by
       Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, n]
     rw [(ipNativeUnifiedRel_any_ip (before := iface0.stack) first.lower.lower.ip ran).2.ip]
   have unusable := meets.leftOut Lo n _ (Slice.from [] (by scalar_tac))
-    ⟨_, _, ⟨start⟩, ⟨.cons (.setAnyIp false stack ran) (.nil _)⟩⟩ rfl off one_
+    ⟨_, _, ⟨start⟩, .cons (.setAnyIp false stack ran) (.nil _), by simp [stampCalls, stampCall]⟩ rfl off one_
     (fun zero => absurd (zero 1#u8 (by simp)) (by decide)) (by simp)
   have held := holding_ones n ones 1#usize (by decide)
   cases Library.ok_inj (unusable.sends.symm.trans held)
