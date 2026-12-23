@@ -1834,4 +1834,90 @@ mod tests {
             assert_eq!(before, after, "{a4:?} {a6:?}");
         }
     }
+
+    /// IPv4 addresses with their prefixes: the first seven a host may hold.
+    const POOL4: [(u32, u8); 12] = [
+        (0x0a00_0001, 24),
+        (0x0a00_0102, 24),
+        (0xc0a8_0105, 16),
+        (0xac10_0001, 12),
+        (0x0a00_0001, 32),
+        (0x0a00_0203, 31),
+        (0x6440_0001, 10),
+        (0x0a00_00ff, 24),
+        (0x7f00_0001, 8),
+        (0xe000_0005, 24),
+        (0, 0),
+        (0x0a00_0001, 40),
+    ];
+
+    /// IPv6 addresses with their prefixes: the first five a host may hold.
+    const POOL6: [(u128, u8); 9] = [
+        (0x2001_0db8_0000_0000_0000_0000_0000_0001, 64),
+        (0x2001_0db8_0000_0001_0000_0000_0000_0002, 64),
+        (0xfe80_0000_0000_0000_0000_0000_0000_0003, 64),
+        (0xfd00_0000_0000_0000_0000_0000_0000_0004, 48),
+        (0x2001_0db8_0000_0000_0000_0000_0000_0001, 128),
+        (0xff02 << 112 | 1, 64),
+        (0, 0),
+        (1, 128),
+        (0x2001_0db8_0000_0000_0000_0000_0000_0005, 129),
+    ];
+
+    /// `configure` refuses a list for one reason only: IP says a host may
+    /// not hold the addresses. Whatever the stack already holds, on either
+    /// medium and with up to eight addresses of each family, its answer is
+    /// `Ip::addrs_valid`'s.
+    #[test]
+    fn configure_refuses_only_what_ip_refuses() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = |below: usize| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) as usize % below
+        };
+        let (mut taken, mut refused) = (0, 0);
+        for medium in [LinkMedium::Ip, LinkMedium::Ethernet] {
+            let mut stack = <Stack>::new(
+                medium,
+                [2, 0, 0, 0, 0, 1],
+                1500,
+                fictionet_layer_link::Sources {
+                    nd: fictionet_core::NdSource::new([1; 32]),
+                    dad: fictionet_core::DadSource::new([2; 32]),
+                },
+                0,
+            )
+            .unwrap();
+            for _ in 0..20_000 {
+                let mut a4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
+                let n4 = draw(IFACE_MAX_ADDR_COUNT + 1);
+                for cidr in &mut a4[..n4] {
+                    let among = if draw(4) == 0 { POOL4.len() } else { 7 };
+                    let (address, prefix) = POOL4[draw(among)];
+                    *cidr = Cidr4 { address, prefix };
+                }
+                let mut a6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
+                let n6 = draw(IFACE_MAX_ADDR_COUNT + 1);
+                for cidr in &mut a6[..n6] {
+                    let among = if draw(4) == 0 { POOL6.len() } else { 5 };
+                    let (address, prefix) = POOL6[draw(among)];
+                    *cidr = Cidr6 { address, prefix };
+                }
+                let valid = Ip::<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>::addrs_valid(
+                    &a4[..n4],
+                    &a6[..n6],
+                );
+                let answer = apply(&mut stack, &a4[..n4], &a6[..n6]);
+                assert_eq!(answer, valid, "{:?} {:?}", &a4[..n4], &a6[..n6]);
+                if answer {
+                    taken += 1;
+                } else {
+                    refused += 1;
+                }
+            }
+        }
+        assert!(taken > 1_000 && refused > 1_000, "{taken} {refused}");
+    }
 }

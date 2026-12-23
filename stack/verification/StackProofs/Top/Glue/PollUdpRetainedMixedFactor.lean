@@ -289,7 +289,7 @@ private theorem routes_due_keeps_medium_local {R MB : Usize}
   obtain ⟨⟨applied, st'⟩, hcfg, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   cases applied with
-  | false => rw [stack_configure_native_refused hcfg]
+  | false => rw [(stack_configure_native_refused hcfg).1]
   | true => exact (stack_configure_factor hcfg).2.1.1
 
 /-- Factor any non-bootstrap `pollBeforeEgress` into its exact Location 1
