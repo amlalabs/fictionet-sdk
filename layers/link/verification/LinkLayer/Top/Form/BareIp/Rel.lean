@@ -1,5 +1,6 @@
 import LinkLayer.Step.BareIp
 import LinkLayer.Top.Form.BareIp.Request
+import LinkLayer.Top.Form.Finish
 
 /-! # The relation of a bare IP link and its log
 
@@ -155,24 +156,18 @@ private theorem bareConfig_drain_owedUp {c : _root_.Link.Calls.Config} (bare : c
     refine ⟨q', ?_, by rw [hq']⟩
     simpa using LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep) hrun'
 
-theorem bareConfig_recoverable_any {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
-    (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
-    (inv : BareIpInv (effectiveConfig c₀ cs) s cs.state) (t : Nat) :
-    (linkConfigRfc c₀).Recoverable l t := by
+/-- Link's own events finish any state on the IP medium, from any time. -/
+theorem bareConfig_finishes {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {cs : LinkConfigState}
+    (inv : BareIpInv (effectiveConfig c₀ cs) s cs.state) (t : Nat) : Finishes c₀ cs t := by
   obtain ⟨q', hrun', hq'⟩ := bareConfig_drain_owedUp inv.bareIp_true cs.state.nd.owedUp cs.state rfl
-  let tail : List _root_.Link.Calls.Ev := cs.state.nd.owedUp.map (fun u => .up u none)
-  refine ⟨tail.map LinkConfigEv.normal, ?_, ?_, ?_⟩
+  refine ⟨_, q', ?_, ?_, hrun', ?_⟩
   · intro e he
-    rw [List.mem_map] at he; obtain ⟨e₀, he₀, rfl⟩ := he
-    rw [List.mem_map] at he₀; obtain ⟨u, -, rfl⟩ := he₀
+    obtain ⟨u, -, rfl⟩ := List.mem_map.mp he
     exact ⟨rfl, rfl⟩
   · intro e he t' ht'
-    rw [List.mem_map] at he; obtain ⟨e₀, he₀, rfl⟩ := he
-    rw [List.mem_map] at he₀; obtain ⟨u, -, rfl⟩ := he₀
+    obtain ⟨u, -, rfl⟩ := List.mem_map.mp he
     cases ht'
-  · refine ⟨{ cs with state := q' }, linkConfigRuns_append_normal hrun hrun', ?_⟩
-    have inv' : BareIpInv (effectiveConfig c₀ cs) { s with owed_up_len := 0#usize } q' :=
+  · have inv' : BareIpInv (effectiveConfig c₀ cs) { s with owed_up_len := 0#usize } q' :=
       (LinkBareIpFrame.inv_frame inv [.owedUpLen] [.ndOwedUp]
         (by frame_same)
         (by frame_same [hq'])
@@ -187,7 +182,7 @@ theorem bareConfig_onTime {c₀ : _root_.Link.Calls.Config}
     (hrun' : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) (l ++ es) cs')
     (inv' : BareIpInv (effectiveConfig c₀ cs') s' cs'.state) (t1 t2 : Nat) :
     Machines.Calls.OnTime (linkConfigRfc c₀) l es t1 t2 :=
-  fun _ => bareConfig_recoverable_any hrun' inv' t1
+  fun _ => (bareConfig_finishes inv' t1).recoverable hrun'
 
 /-- No event of such a link leaves anything late, at any time: it owes nothing with a deadline. -/
 theorem BareIpConfigRel.onTime {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}

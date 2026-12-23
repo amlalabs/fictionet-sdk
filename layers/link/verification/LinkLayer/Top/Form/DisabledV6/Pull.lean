@@ -1,4 +1,5 @@
 import LinkLayer.Top.Form.DisabledV6.Rel
+import LinkLayer.Top.Form.Finish
 import LinkLayer.Top.Mtu.Off
 
 /-! # Clock, recovery and wake on Ethernet under MTU 1280
@@ -43,13 +44,12 @@ private theorem drain_owedUp_steps_cfg {c : _root_.Link.Calls.Config} :
     refine ⟨q', ?_, by rw [hq']⟩
     simpa [List.singleton_append] using runs_append (runs_single hst) hr'
 
-/-- Every state under `DisabledV6EthConfigRelBody` is `Recoverable` at any time `t`:
+/-- Link's own events finish every state under `DisabledV6EthConfigRelBody`, from any time `t`:
 draining ARP replies and upward reports uses only untimed own events and reaches `Done`. -/
-theorem disabledV6EthConfig_recoverable_any {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
-    (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
+theorem disabledV6EthConfig_finishes {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {cs : LinkConfigState}
     (inv : DisabledV6EthInv (effectiveConfig c₀ cs) s cs.state) (t : Nat) :
-    (linkConfigRfc c₀).Recoverable l t := by
+    Finishes c₀ cs t := by
   have henc := LinkLayerProgress.arp_owed_encodable_of_stateInv inv.shadow
   obtain ⟨ext1, hown1, htime1, hrun1⟩ :=
     LinkLayerProgress.drain_arp_owed (c := effectiveConfig c₀ cs)
@@ -57,19 +57,14 @@ theorem disabledV6EthConfig_recoverable_any {c₀ : _root_.Link.Calls.Config}
   let q1 : _root_.Link.Calls.State := { cs.state with arp := { cs.state.arp with owed := [] } }
   obtain ⟨q2, hrun2, hq2⟩ := drain_owedUp_steps_cfg (c := effectiveConfig c₀ cs)
     q1.nd.owedUp q1 rfl inv.nd_empty.q_routers_none inv.router_told_none
-  let ext : List _root_.Link.Calls.Ev := ext1 ++ q1.nd.owedUp.map (fun u => .up u none)
-  refine ⟨ext.map LinkConfigEv.normal, ?_, ?_, { cs with state := q2 },
-    linkConfigRuns_append_normal hrun (runs_append hrun1 hrun2), ?_⟩
+  refine ⟨ext1 ++ q1.nd.owedUp.map (fun u => .up u none), q2, ?_, ?_, runs_append hrun1 hrun2, ?_⟩
   · intro e he
-    obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp he
-    rcases List.mem_append.mp he0 with h1 | h2
-    · exact hown1 e0 h1
+    rcases List.mem_append.mp he with h1 | h2
+    · exact hown1 e h1
     · obtain ⟨u, -, rfl⟩ := List.mem_map.mp h2; exact ⟨rfl, rfl⟩
   · intro e he t' ht'
-    obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp he
-    rcases List.mem_append.mp he0 with h1 | h2
-    · have ht0 : (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e0 = some t' := ht'
-      rw [htime1 e0 h1] at ht0; cases ht0
+    rcases List.mem_append.mp he with h1 | h2
+    · rw [htime1 e h1] at ht'; cases ht'
     · obtain ⟨u, -, rfl⟩ := List.mem_map.mp h2; cases ht'
   · subst hq2
     refine ⟨⟨rfl, ?_⟩, rfl, inv.q_missed_false, fun h => by rw [inv.q_ipv6_disabled] at h; cases h⟩
@@ -81,7 +76,7 @@ theorem disabledV6EthConfig_onTime {c₀ : _root_.Link.Calls.Config}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) (l ++ es) cs')
     (inv' : DisabledV6EthInv (effectiveConfig c₀ cs') s' cs'.state) (t t' : Nat) :
     Machines.Calls.OnTime (linkConfigRfc c₀) l es t t' :=
-  fun _ => disabledV6EthConfig_recoverable_any hrun inv' t
+  fun _ => (disabledV6EthConfig_finishes inv' t).recoverable hrun
 
 /-- No event of such a link leaves anything late, at any time: it owes nothing with a deadline. -/
 theorem DisabledV6EthConfigRel.onTime {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -110,7 +105,7 @@ theorem disabledV6EthConfigRel_wake_spec {c₀ : _root_.Link.Calls.Config}
       ∀ (_ : w.val = U64.max) (t : Nat), ¬ (linkConfigRfc c₀).Recoverable l t → False := by
   obtain ⟨cs, body⟩ := rel
   obtain ⟨w, hw, -⟩ := LinkEffect.wake_effect Mem s
-  exact ⟨w, hw, fun _ t hnot => absurd (disabledV6EthConfig_recoverable_any body.runs body.inv t) hnot⟩
+  exact ⟨w, hw, fun _ t hnot => absurd ((disabledV6EthConfig_finishes body.inv t).recoverable body.runs) hnot⟩
 
 /-- IPv6 is off at every state of a log with an MTU under 1280. -/
 theorem linkConfigRuns_off {c₀ : _root_.Link.Calls.Config} (hc : c₀.deviceMtu < 1280)

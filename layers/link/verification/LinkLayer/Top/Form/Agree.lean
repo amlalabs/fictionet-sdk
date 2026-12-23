@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-private theorem linkStep_dadNonce_bound {c : _root_.Link.Calls.Config}
+theorem linkStep_dadNonce_bound {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
     (hb : LinkLayerProgress.DadNonceBound c q) (hstep : _root_.Link.Calls.Step c q e q') :
     LinkLayerProgress.DadNonceBound c q' := by

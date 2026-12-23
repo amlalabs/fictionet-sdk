@@ -646,7 +646,7 @@ theorem bareIpConfig_meets_rfc (c₀ : _root_.Link.Calls.Config) :
   wake := fun {s l h} ⟨cs, body⟩ => by
     refine ⟨if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX, bare_wake_eq body.inv, ?_⟩
     intro _ t hnot
-    exact absurd (bareConfig_recoverable_any body.runs body.inv t) hnot
+    exact absurd ((bareConfig_finishes body.inv t).recoverable body.runs) hnot
   progress := by
     refine ⟨fun s => s.owed_up_len.val, fun _ => 0, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro s l h now s' ⟨_, body⟩ hpull

@@ -81,13 +81,13 @@ theorem linkConfigRel_wake_spec {c₀ : _root_.Link.Calls.Config}
         simp [LinkEffect.whenAt]
       have ht : t = s.now.val + 1 := by omega
       subst ht
-      exact hnrec (linkConfig_not_overdue_recoverable body.runs body.inv hnm
-        (body.quiet_next hdef) (by rw [body.inv.clock_eq]; omega) hperm hlive)
+      exact hnrec ((linkConfig_not_overdue_finishes body.inv hnm
+        (body.quiet_next hdef) (by rw [body.inv.clock_eq]; omega) hperm hlive).recoverable body.runs)
   have hnot_ok : ¬ (w.val = U64.max ∨ t ≤ w.val) := by
     intro hdisj
     have hnod := LinkLayerProgress.wake_not_overdue body.inv hperm hlive hplain hnow_lt hdisj
-    exact hnrec (linkConfig_not_overdue_recoverable body.runs body.inv hnm hnod
-      (by rw [body.inv.clock_eq]; omega) hperm hlive)
+    exact hnrec ((linkConfig_not_overdue_finishes body.inv hnm hnod
+      (by rw [body.inv.clock_eq]; omega) hperm hlive).recoverable body.runs)
   push Not at hnot_ok
   exact ⟨hnot_ok.1, by omega⟩
 

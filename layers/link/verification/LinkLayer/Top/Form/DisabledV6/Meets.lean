@@ -179,7 +179,7 @@ theorem disabledV6EthConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) :
   wake := fun hrel => by
     obtain ⟨w, hw, _⟩ := disabledV6EthConfigRel_wake_spec hrel
     obtain ⟨_, body⟩ := hrel
-    exact ⟨w, hw, fun _ t hnr => absurd (disabledV6EthConfig_recoverable_any body.runs body.inv t) hnr⟩
+    exact ⟨w, hw, fun _ t hnr => absurd ((disabledV6EthConfig_finishes body.inv t).recoverable body.runs) hnr⟩
   progress := disabledV6EthConfigRel_progress c₀
 
 /-- Bundle-aligned `MeetsRfc` matching `ParametricJoinedBundle.m₁` for the

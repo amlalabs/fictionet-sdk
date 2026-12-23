@@ -2,11 +2,12 @@ import LinkLayer.Effect.Unblocked
 import LinkLayer.Top.Deps.Mark
 import LinkLayer.Top.Deps.Wake
 import LinkLayer.Top.Form.Ethernet.Rel
+import LinkLayer.Top.Form.Finish
 import LinkLayer.Top.Form.Missed
 
 /-! # When a log of Ethernet with IPv6 can still be finished
 
-`linkConfig_not_overdue_recoverable`: with no deadline missed, the link's own events finish the log.
+`linkConfig_not_overdue_finishes`: with no deadline missed, the link's own events finish the log.
 `finish_linkConfigRel` turns a step of the invariant into a step of `LinkConfigRel`. -/
 
 open Aeneas Aeneas.Std Result
@@ -52,10 +53,9 @@ theorem linkConfig_dropped_not_recoverable {c₀ : _root_.Link.Calls.Config}
       · rintro ⟨s', hs', -⟩; rw [hnod (t - 1) (by omega)] at hs'; cases hs'
     exact linkConfig_overdue_not_recoverable hrun hod (fun y hy => hnod y (by omega))
 
-/-- Any clean `StateInv` state at `clock ≤ t` is recoverable in `linkConfigRfc c₀` at `t`. -/
-theorem linkConfig_not_overdue_recoverable {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState} {t : Nat}
-    (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
+/-- Link's own events finish any clean `StateInv` state at `clock ≤ t`. -/
+theorem linkConfig_not_overdue_finishes {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {cs : LinkConfigState} {t : Nat}
     (inv : StateInv (effectiveConfig c₀ cs) s cs.state)
     (hnm : cs.state.nd.missedDeadline = false)
     (hnod : ¬ cs.state.nd.Overdue (effectiveConfig c₀ cs) t)
@@ -64,7 +64,7 @@ theorem linkConfig_not_overdue_recoverable {c₀ : _root_.Link.Calls.Config}
     (hperm : cs.state.nd.owedNa.Perm live)
     (hnodrop : List.Forall₂ (NdNaRel (effectiveConfig c₀ cs) cs.state s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live) :
-    (linkConfigRfc c₀).Recoverable l t := by
+    Finishes c₀ cs t := by
   let c := effectiveConfig c₀ cs
   obtain ⟨ext1, hown1, htime1, hrun1⟩ :=
     LinkLayerProgress.drain_arp_owed inv.bareIp_false cs.state.arp.owed.length cs.state rfl
@@ -76,20 +76,15 @@ theorem linkConfig_not_overdue_recoverable {c₀ : _root_.Link.Calls.Config}
       (LinkLayerProgress.simRank dom { cs.state with arp := { cs.state.arp with owed := [] } } +
         LinkLayerProgress.simRouters rdom { cs.state with arp := { cs.state.arp with owed := [] } })
       { cs.state with arp := { cs.state.arp with owed := [] } } t (le_refl _) si
-  refine ⟨(ext1 ++ ext2).map LinkConfigEv.normal, ?_, ?_, { cs with state := q_fin },
-    linkConfigRuns_append_normal hrun (LinkLayerProgress.runs_append hrun1 sim_finish_post.runs),
+  refine ⟨ext1 ++ ext2, q_fin, ?_, ?_, LinkLayerProgress.runs_append hrun1 sim_finish_post.runs,
     sim_finish_post.done⟩
-  · intro ev hev
-    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hev
+  · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · exact hown1 e h1
     · exact sim_finish_post.own e h2
-  · intro ev hev t' ht'
-    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hev
+  · intro e he t' ht'
     rcases List.mem_append.mp he with h1 | h2
-    · have ht1 := htime1 e h1
-      change (_root_.Link.Calls.rfc c).time e = some t' at ht'
-      rw [ht1] at ht'; cases ht'
+    · rw [htime1 e h1] at ht'; cases ht'
     · exact sim_finish_post.from_at e h2 t' ht'
 
 /-- `At` for mapped normal events from per-event time bounds. -/
@@ -137,8 +132,8 @@ theorem linkConfig_onTime_of_cleanAt {c₀ : _root_.Link.Calls.Config}
         (by rw [hd]; exact List.mem_cons_self) t' hclk_pre hrec
   rw [hdrop_nil, List.nil_append] at hperm
   obtain ⟨hnm', hnod', live', hperm', hlive'⟩ := hclean ⟨hnm, hnod, live, hperm, hlive⟩
-  exact linkConfig_not_overdue_recoverable (linkConfigRuns_append_normal hrun hrun_es)
-    inv' hnm' hnod' hclk_post hperm' hlive'
+  exact (linkConfig_not_overdue_finishes (cs := { cs with state := q' })
+    inv' hnm' hnod' hclk_post hperm' hlive').recoverable (linkConfigRuns_append_normal hrun hrun_es)
 
 /-- Result bundle returned by `finish_linkConfigRel`. -/
 structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)

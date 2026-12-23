@@ -29,7 +29,7 @@ theorem LinkConfigRel.tested_deadline {c₀ : _root_.Link.Calls.Config} {s : Sta
   obtain ⟨live, same, rows⟩ := owed_na_live body.inv zero clean
   obtain ⟨t, _, late, still⟩ := tested_overdue body.inv tested
   rw [latest]
-  exact ⟨linkConfig_not_overdue_recoverable body.runs body.inv clean (overdue_zero _) (by omega) same rows,
+  exact ⟨(linkConfig_not_overdue_finishes body.inv clean (overdue_zero _) (by omega) same rows).recoverable body.runs,
     t, linkConfig_overdue_not_recoverable body.runs late still⟩
 
 /-- The one IPv6 address asked of a Link that holds none is tested. -/
