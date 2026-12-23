@@ -98,7 +98,8 @@ structure TcpStatusOf (h : sockets.TcpHandle) (status : sockets.tcp.TcpStatus) :
   /-- "Octets in the send buffer, sent and not acknowledged or not yet sent." -/
   queued : if status.state = .Closed then status.send_queue = 0#usize
     else ∀ nm, g.nm h = some nm → ConnectionNow o s r nm fun c log =>
-      status.send_queue.val + ackedStreamOffset c.agreed (proj (entries log)) = written (entries log)
+      status.send_queue.val + ackedStreamOffset c.agreed (proj (entries log)) =
+        written (entries log) + (if ourFinAcked c.agreed (proj (entries log)) then 1 else 0)
   /-- "The local end of the connection, once it has one", and the remote one. -/
   ends : if status.state = .Closed ∨ status.state = .Listen then status.«local» = none ∧ status.remote = none
     else ∀ nm, g.nm h = some nm → ConnectionNow o s r nm fun c _ =>
