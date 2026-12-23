@@ -36,7 +36,8 @@ private theorem configure_add4_address_frame {before after : StackDifftest.Stack
       cases (Library.ok_pair_inj run).2
       rfl
 
-private theorem configure_loop1_address_frame (addrs : Array Cidr4 8#usize) (len : Usize) :
+/-- Installing the IPv4 addresses writes the IPv4 address table only. -/
+theorem configure_loop1_address_frame (addrs : Array Cidr4 8#usize) (len : Usize) :
     ∀ (fuel : Nat) (host : StackDifftest.StackHost R MB)
       (link : _) (broadcasts : Array U32 4#usize) (broadcastCount cursor : Usize) {out : _},
       len.val - cursor.val ≤ fuel →

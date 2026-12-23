@@ -1,0 +1,215 @@
+import IpLayer.Top.LoopedFragment
+import LinkLayer.Top.WakeClock
+import StackProofs.Top.Glue.BareIngress
+import StackProofs.Top.Glue.PollBareIpLoopbackConfiguredQuiet
+import StackProofs.Top.Glue.PollBareIpLoopbackIngress
+import StackProofs.Top.Glue.PollDeadlineIp
+import StackProofs.Top.Glue.PollIpIdle
+import StackProofs.Top.Glue.PollPublicIngressSingleRun
+import StackProofs.Top.Glue.PollReturnsLoopback
+import StackProofs.Top.Glue.PollRoutedLoopbackSync
+
+/-! # A network whose IP waits for the rest of a datagram
+
+A bare-IP loopback device with one frame, an IPv4 fragment. The interface gets its address, and one
+`poll_ingress_single` takes the fragment in. IP then has a timer, and the other layers have none. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open StackEffect.StorageSliceVec
+open StackEffect.Tx (ipMem linkMem)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+private abbrev Lo : PublicProfile := .owned 7172#usize 6000#usize bareIpLoopbackDevice .Off
+
+/-- The device with the fragment. -/
+def loopedDevice : BareIpLoopbackState := ⟨[IpLayerTop.loopedFragment], none⟩
+
+/-- The constructor reads what the device can do, and that is the same whatever waits on it. -/
+theorem loopback_new_any {R MB : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {dev : BareIpLoopbackState} {now : time.Instant} {s : iface.InterfaceOf R MB} (other : BareIpLoopbackState)
+    (run : iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports dev now = ok (some s, dev)) :
+    iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports other now = ok (some s, other) := by
+  unfold iface.InterfaceOf.new at run ⊢
+  obtain ⟨_, caps, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _, _⟩, link, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, arena, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, mtu, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
+  obtain ⟨made, new, run⟩ := Library.bind_ok_inv run
+  have caps : bareIpLoopbackDevice.capabilities other = ok _ := caps
+  simp only [caps, link, arena, mtu, clock, new, Std.bind_ok, Std.uncurry_apply_pair]
+  cases made with
+  | none => cases (Library.ok_pair_inj run).1
+  | some stack =>
+    obtain ⟨_, loop, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, cast, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, stream, run⟩ := Library.bind_ok_inv run
+    obtain ⟨same, _⟩ := Library.ok_pair_inj run
+    simp only [loop, cast, stream, Std.bind_ok]
+    rw [same]
+
+/-- The fragment is kept: no transport is handed anything. -/
+theorem looped_fragment_deliver {R MB : Usize} {U : Type} (upper : Upper U) (s : Stack R MB) (u u' : U)
+    {ip : StackEffect.StackIp R MB} (fits : IpLayerTop.loopedFragment.len ≤ s.link.receive_limit)
+    (due : Stack.sync_link_due s = ok s) (routes4 : s.ip.host.routes4_len = 0#usize)
+    (kept : v4.arrive (ipMem R MB) s.ip (Machines.callNow s.last_now) .Unicast IpLayerTop.loopedFragment = ok (.Done, ip))
+    (freed : upper.unblocked u = ok u') :
+    Stack.deliver_frame_ip upper s u IpLayerTop.loopedFragment = ok ({ s with ip }, u') := by
+  have first : Slice.index_usize IpLayerTop.loopedFragment 0#usize = ok 69#u8 := by
+    simp [Slice.index_usize, Slice.getElem?_Usize_eq, IpLayerTop.loopedFragment]
+  have nonempty : core.slice.Slice.is_empty IpLayerTop.loopedFragment = ok false := by
+    simp [core.slice.Slice.is_empty, Slice.length, IpLayerTop.loopedFragment]
+  have limit : fictionet_layer_link.Link.impl.receive_limit linkMem s.link = ok s.link.receive_limit := rfl
+  have version : (69#u8 : U8) >>> 4#i32 = ok 4#u8 := by
+    obtain ⟨v, run, value, _⟩ := Library.ok_of_spec
+      (U8.ShiftRight_IScalar_spec 69#u8 4#i32 (by decide) (by decide))
+    have eq : v = 4#u8 := UScalar.eq_of_val_eq (value.trans (by decide))
+    rwa [eq] at run
+  have ingress : deliver_ip_packet upper s.ip u s.last_now
+      (.Packet (.Ipv4 IpLayerTop.loopedFragment .Unicast)) = ok (none, ip, u') := by
+    simp [deliver_ip_packet,
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+      Machines.call_time_eq, routes4, kept, freed]
+  have still : Stack.sync_link_due { s with ip } = ok { s with ip } := by
+    rw [StackEffect.sync_link_due_eq] at due ⊢
+    split at due <;> rename_i order <;>
+      · have order := order
+        simp only [order, ↓reduceIte]
+        have same := congrArg Stack.link_due (Library.ok_inj due)
+        dsimp only at same
+        rw [same]
+  simp only [Stack.deliver_frame_ip, nonempty, limit, fits, first, version, ingress, still,
+    Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+
+/-- What `poll_ingress_single` leaves: IP waits, and nothing else does. -/
+structure WaitsForRest (s : Lo.State) : Prop where
+  clock : s.ifaceState.stack.ip.host.now = 0#u64
+  waits : s.ifaceState.stack.ip.reasm.earliest ≠ core.num.U64.MAX
+  link : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake linkMem
+    s.ifaceState.stack.link = ok core.num.U64.MAX
+  tcp : OwnedTcpIdle s.sockets.tcp.host
+  udp : s.sockets.udp.count = 0#usize
+
+/-- The sockets after their first sync: still none, and nothing owed. -/
+private structure SyncedIdle (row : RoutedUdpRow) (ss : AppVecSockets) : Prop where
+  rows : ss.udp.udp.rows.slice.val = [row, row]
+  tcpDeferred : ss.tcp.host.deferred_mask = 0#u8
+  tcpReports : ss.tcp.host.reports_owed = false
+  udpDeferred : ss.udp.udp.deferred_at = core.num.U64.MAX
+  udpError : ss.udp.udp.send_error = none
+  tcpIdle : OwnedTcpIdle ss.tcp.host
+  tcpFacade : ss.tcp.pending = false ∧ ss.tcp.room_given = false
+  udpCount : ss.udp.count = 0#usize
+
+/-- The interface gets its address, and then one call takes the fragment in. -/
+theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    {tcpKey udpKey : Std.Array U8 32#usize} {ss : AppVecSockets}
+    (set : StandardOwnedSocketStart 0#u32 tcpKey udpKey 0#u32 ss) :
+    ∃ fresh next : iface.InterfaceOf 7172#usize 6000#usize,
+      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports loopedDevice ⟨0#i64⟩ =
+        ok (some fresh, loopedDevice) ∧
+      iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, next) ∧
+      ∀ m, PublicReached Lo ⟨next, loopedDevice, ss⟩ m → ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
+        iface.ingress.InterfaceOf.poll_ingress_single Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice ss =
+          ok (answer, out.toTuple) ∧ WaitsForRest out := by
+  obtain ⟨fresh, next, make, configured, _, mtu, source, medium, one, head, _, sizes, now, unchanged, generation, noNotices,
+    linkLater, sixCurrent, ready, _, _, limit, due⟩ := bare_ip_loopback_interface_configure sources ports ⟨0#i64⟩
+  have quiet := (bare_ip_loopback_configured_interface_quiet sources ports ⟨0#i64⟩ fresh next make configured mtu medium
+    source sizes head one loopback_zero_instant_ms).1
+  have made := iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ _ fresh make
+  obtain ⟨idle, table⟩ := set_ip_addrs_ip_idle configured made.ip_idle
+  have free : 0 < next.stack.ip.reasm.count.val := by rw [table, made.ip_slots]; decide
+  refine ⟨fresh, next, loopback_new_any loopedDevice make, configured, fun m reached => ?_⟩
+  -- the fragment is for this host, and is kept
+  obtain ⟨header, data, fragment, length, from_, dest⟩ := IpLayerTop.looped_fragment
+  have taken := reached.ipRel.1.takes_fragment idle free fragment (by rw [length]; decide)
+    (Machines.callNow next.stack.last_now) .Unicast
+  have here := bare_ip_loopback_classify_ipv4 next.stack.ip.host one head (by rw [ready.config]; rfl)
+  rw [← fragment.arrive (by rw [from_, dest]; exact here)] at taken
+  obtain ⟨ip, kept, clock, six, waits⟩ : ∃ ip : StackEffect.StackIp 7172#usize 6000#usize,
+      v4.arrive (ipMem 7172#usize 6000#usize) next.stack.ip (Machines.callNow next.stack.last_now) .Unicast
+        IpLayerTop.loopedFragment = ok (.Done, ip) ∧
+      ip.host.now = 0#u64 ∧ ip.host.six = next.stack.ip.host.six ∧ ip.reasm.earliest ≠ core.num.U64.MAX := by
+    obtain ⟨_, kept, waits⟩ := taken
+    refine ⟨_, kept, ?_, rfl, waits⟩
+    change (if Machines.callNow next.stack.last_now > next.stack.ip.host.now then _ else _) = _
+    rw [quiet.lastNow, quiet.ipHostNow]
+    rw [Machines.callNow_of_lt (by simp [U64.max, U64.numBits])]
+    simp
+  -- the sockets before it
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, udpCount, _, _, _, _, udpRowsEq, _, _, _, still⟩ := set
+  obtain ⟨x, rowsNow, addr, empty⟩ : ∃ x : RoutedUdpRow,
+      ss.udp.udp.rows.slice.val = [x, x] ∧ x.address = none ∧ x.tx.len = 0#usize := by
+    rw [udpRowsEq]; exact ⟨_, rfl, rfl, rfl⟩
+  obtain ⟨rows, gen, syncRun, _, syncedRows⟩ :=
+    routed_sync_rows next (clockedSockets ss next.stack.last_now) x source sizes still.tcpDeferred
+      (by rw [clockedSockets_config_gen, still.generation]; decide) still.udpError still.udpDeferred rowsNow addr empty
+  -- the call returns, so each of its steps is the one that runs
+  obtain ⟨answer, out, run⟩ : ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
+      iface.ingress.InterfaceOf.poll_ingress_single Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice ss =
+        ok (answer, out.toTuple) :=
+    reached.pollIngressSingle_returns bareIpLoopback_receives trivial (poll_premises (addressesSet_owned _ _ _ _)) ⟨0#i64⟩
+  refine ⟨answer, out, run, ?_⟩
+  obtain ⟨eff, timed, cfg, acquiring, active, polled, frame, steps⟩ :=
+    (ingress_single_run_iff (start := (⟨next, loopedDevice, ss⟩ : Lo.State))).mp run
+  obtain ⟨advance, routes, entry, device, receive⟩ := steps
+  have effective : iface.InterfaceOf.advance_time next ⟨0#i64⟩ = ok (⟨0#i64⟩, next) := by
+    unfold iface.InterfaceOf.advance_time
+    simp [now, StackTime.total_micros_eq]
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (effective.symm.trans advance)
+  simp only [unchanged, Bool.false_eq_true, ↓reduceIte] at routes
+  obtain rfl := Library.ok_inj routes
+  obtain ⟨ready_, dev, socks⟩ := polled
+  dsimp only at entry device receive
+  subst device
+  have notAcquiring : sockets.upper.SocketSet.has_ipv4_bootstrap Lo.tcp Lo.udp (clockedSockets ss next.stack.last_now) =
+      ok false := by
+    unfold sockets.upper.SocketSet.has_ipv4_bootstrap
+    rw [clockedSockets_config_gen ss next.stack.last_now, still.generation]
+    simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
+  cases entry with
+  | matched same _ =>
+    rw [clockedSockets_config_gen ss next.stack.last_now, still.generation] at same
+    exact absurd same.symm generation.1
+  | acquiring _ asks _ _ _ => cases Library.ok_inj (notAcquiring.symm.trans asks)
+  | @regular _ _ synced _ _ _ sync pull =>
+    have idle : SyncedIdle (routedCheckedRow x) synced := by
+      rw [← Library.ok_inj (syncRun.symm.trans sync)]
+      exact ⟨syncedRows, still.tcpDeferred, still.tcpReports, still.udpDeferred, still.udpError,
+        ⟨still.tcpIdle.row, still.tcpIdle.count, still.tcpIdle.owed, still.tcpIdle.deferred, still.tcpIdle.prepared⟩,
+        still.tcpFacade, udpCount⟩
+    have pulled := bare_ip_loopback_pull_after_receive next synced _ _ idle.rows empty empty idle.udpError idle.tcpReports
+      noNotices linkLater sixCurrent
+    obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans pull)
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
+    cases receive with
+    | empty none_ => cases (Library.ok_pair_inj none_).1
+    | frame some_ total enter deliver leave release again finish totalAfter =>
+      obtain ⟨is, rfl⟩ := Library.ok_pair_inj some_
+      obtain rfl := Option.some.inj is
+      obtain rfl := Library.ok_inj enter
+      obtain rfl := Library.ok_inj leave
+      have delivered := looped_fragment_deliver (socketUpper Lo.tcp Lo.udp) next.stack _ _
+        (by rw [limit]; simp [IpLayerTop.loopedFragment, core.num.Usize.MAX]; scalar_tac) due ready.emptyRoutes kept
+        (owned_unblocked_cold { synced with udp_quiet := true } idle.tcpDeferred idle.udpDeferred)
+      replace delivered := (deliver_frame_ip_eq _ _ _ _ medium).symm.trans delivered
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (delivered.symm.trans deliver)
+      have pulled := bare_ip_loopback_pull_after_receive { next with stack := { next.stack with ip } }
+        { synced with udp_quiet := true, tcp := { synced.tcp with due_at := 0#u64, input := true, touched := true } } _ _ idle.rows
+        empty empty idle.udpError idle.tcpReports noNotices linkLater (by rw [six]; exact sixCurrent)
+      obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans again)
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
+      unfold sockets.upper.SocketSet.finish_poll sockets.upper.SocketSet.finish_egress_poll at finish
+      simp only [idle.tcpFacade.1, idle.tcpFacade.2, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair] at finish
+      obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
+      refine ⟨clock, waits, ?_, ?_, idle.udpCount⟩
+      · exact LinkLayerTop.wake_never linkMem quiet.linkOwedLen quiet.linkOwedUpLen quiet.linkDueField quiet.linkArpDue
+          (by rw [quiet.linkNow]; decide)
+      · exact ⟨idle.tcpIdle.row, idle.tcpIdle.count, idle.tcpIdle.owed, idle.tcpIdle.deferred, idle.tcpIdle.prepared⟩
+
+#print axioms looped_fragment_poll
+
+end StackGlue.Poll

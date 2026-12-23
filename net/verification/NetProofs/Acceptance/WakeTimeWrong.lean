@@ -1,7 +1,7 @@
 import IpLayer.Top.Wake
 import NetProofs.Acceptance.WakeTime
+import NetProofs.Acceptance.WakeTimeStart
 import LinkLayer.Top.WakeClock
-import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import TcpLayer.Top.Wake.Far
@@ -40,32 +40,7 @@ def always : Wakes where
 
 /-! ## Two real uses -/
 
-private def keys : fictionet_layer_link.Sources := ⟨⟨Array.repeat 32#usize 0#u8⟩, ⟨Array.repeat 32#usize 0#u8⟩⟩
-private def ports : entropy.PortSource := ⟨Array.repeat 32#usize 0#u8⟩
-private def zeros : Std.Array U8 32#usize := Array.repeat 32#usize 0#u8
-
 private abbrev Lo := OwnedLoopbackNet
-
-/-- The state the constructors made at time 0. -/
-private theorem startOf {fresh : Lo.Iface} {ss : Lo.Sockets}
-    (make : iface.InterfaceOf.new Lo.R Lo.MB Lo.driver none keys ports ⟨[], none⟩ ⟨0#i64⟩ = ok (some fresh, ⟨[], none⟩))
-    (set : StandardOwnedSocketStart 0#u32 zeros zeros 0#u32 ss) :
-    Nonempty (PublicNetStart Lo ⟨fresh, ⟨[], none⟩, ss⟩) := by
-  obtain ⟨_, tcp, udp, makeTcp, makeUdp, made, _⟩ := set.before_sync
-  exact ⟨{ address := none, linkSources := keys, ports, device := ⟨[], none⟩, now := ⟨0#i64⟩, fresh
-           receiveLimit := fresh.stack.link.receive_limit, id := 0#u32, tcpCfg := _, tcpArenas := _, tcpKey := zeros
-           cookieKey := none, tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
-           udp, udpEntries := _, caps := _, ifaceNew := make
-           limited := StackEffect.set_receive_limit_kept _
-           iface := rfl, tcpNew := makeTcp, installed := rfl, udpNew := makeUdp, socketsNew := made }⟩
-
-/-- The stack's clock at time 0. -/
-private theorem clock_zero {s : Lo.Iface} (now : s.now = ⟨0#i64⟩)
-    (read : clock.micros_to_ms s.now.micros = ok s.stack.last_now) : s.stack.last_now.val = 0 := by
-  rw [now] at read
-  obtain ⟨ms, run, value, _⟩ := micros_to_ms_spec 0#i64
-  rw [Library.ok_inj (read.symm.trans run)]
-  exact value
 
 private theorem minted {id : U32} {tcpKey udpKey : Std.Array U8 32#usize} {mtu : U32} {ss s₁ s₂ : AppVecSockets}
     {a b : sockets.UdpHandle} (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
@@ -144,7 +119,8 @@ private theorem at_once {wakes : Wakes} (meets : WakesMeet wakes) :
     ⟨by rw [two]; decide, owned_udp_read_row n.sockets.udp 0#usize rowA (by rw [rows]; rfl), busy⟩ (.inl deferred)
   have zero : at_ = ⟨0#i64⟩ := by
     have none_ : readMicros n.iface.core.stack.last_now ⟨0#i64⟩ = 0 := by
-      simp [readMicros, clock_zero now reached.lower.timeRead]
+      have start : n.iface.core.stack.last_now.val = 0 := clock_zero now reached.lower.timeRead
+      simp [readMicros, start]
     have value : at_.micros.val = 0 := value.trans none_
     cases at_
     exact congrArg time.Instant.mk (IScalar.eq_of_val_eq value)

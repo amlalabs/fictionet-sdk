@@ -6,7 +6,9 @@ import LinkLayer.Effect.Wake
 behind the time `t` the caller is at. It is then no later than the wake read with the clock at
 `t`, or no later than `t` itself.
 
-`wake_later`: with nothing owed and no timer at 0, the wake is not 0. -/
+`wake_later`: with nothing owed and no timer at 0, the wake is not 0.
+
+`wake_never`: with nothing owed and both timers off, there is no wake. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -79,7 +81,18 @@ theorem wake_later (mem : memory.Memory M A N O N6 R6 D6 Ow OU) {s : Link M A N 
       omega
     | timer _ _ => split <;> assumption
 
+/-- Nothing owed and no timer runs. -/
+theorem wake_never (mem : memory.Memory M A N O N6 R6 D6 Ow OU) {s : Link M A N O N6 R6 D6 Ow OU}
+    (owed : s.owed_len = 0#usize) (up : s.owed_up_len = 0#usize) (due : s.due = core.num.U64.MAX)
+    (arp : s.arp_due = core.num.U64.MAX) (now : s.now < core.num.U64.MAX) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake mem s = ok core.num.U64.MAX := by
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
+  have later : ¬ core.num.U64.MAX ≤ s.now := not_le.mpr now
+  simp only [owed, up, due, arp, gt_iff_lt, lt_irrefl, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+    Std.bind_ok, later]
+
 #print axioms wake_behind
 #print axioms wake_later
+#print axioms wake_never
 
 end LinkLayerTop

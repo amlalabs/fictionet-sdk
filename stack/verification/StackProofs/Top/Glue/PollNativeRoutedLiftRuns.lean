@@ -483,6 +483,30 @@ theorem ipNativeRouted_step_keeps_entry {st st' : IpEvolvedState} {e : IpNativeR
   | orderedExpire4 _ _ _ => cases untimed
   | routedRedirect4 => cases untimed
 
+/-- A log with an overdue datagram cannot be finished: only the timer ends the reassembly, and its time is over. -/
+theorem ipNativeRouted_overdue_not_recoverable {l : List IpNativeRoutedEv} {st0 : IpEvolvedState} {t : Nat}
+    (hrun0 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st0)
+    (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
+    (over : st0.q.Overdue t) : ¬ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l t := by
+  intro ⟨ext0, _, hfrom0, ⟨⟨stf, hfinRun0, _, hreFin0, _⟩, hlogFin0⟩⟩
+  obtain ⟨k, r, hm, hu, hlate⟩ := over
+  have hkeep : ∀ ex : List IpNativeRoutedEv, (∃ rest, ext0 = ex ++ rest) →
+      ∀ st', IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ ex) st' → (k, r) ∈ st'.q.reasm := by
+    intro ex
+    induction ex using List.reverseRecOn with
+    | nil =>
+      intro _ st' h'; rw [List.append_nil] at h'
+      exact (ipNativeRoutedRuns_det hrun0 h').2.2.2.2.1 ▸ hm
+    | append_singleton ex0 e ih =>
+      intro ⟨rest, hext⟩ st' h'; rw [← List.append_assoc] at h'
+      obtain ⟨st1, h1, hs1⟩ := ipNativeRoutedRuns_snoc_inv h'
+      have hk1 := ih ⟨e :: rest, by rw [hext]; simp⟩ st1 h1
+      exact ipNativeRouted_step_keeps_entry (ipNativeRoutedRuns_specInv h1) hs1 hk1 hu
+        (hsound0 k r hm hu) hlate (fun te hte => hfrom0 e (by rw [hext]; simp) te hte)
+        (fun te hte => hlogFin0 (l ++ ex0) e rest st1 te (by rw [hext]; simp [List.append_assoc]) h1 hte)
+  have := hkeep ext0 ⟨[], by simp⟩ stf hfinRun0
+  rw [hreFin0] at this; cases this
+
 /-- Complete `OnTime` bridge for `ipNativeRoutedRfc`. -/
 theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : IpEvolvedState} {t : Nat}
     (hrun0 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st0)
@@ -493,27 +517,10 @@ theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : I
     (hat : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
   intro hrec0
-  obtain ⟨ext0, _, hfrom0, ⟨⟨stf, hfinRun0, _, hreFin0, _⟩, hlogFin0⟩⟩ := hrec0
+  obtain ⟨ext0, _, _, ⟨_, hlogFin0⟩⟩ := id hrec0
   have hlog0 : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l := fun pre e post st' tx heq hpre htx =>
     hlogFin0 pre e (post ++ ext0) st' tx (by simp [heq, List.append_assoc]) hpre htx
-  have hno0 : ¬ st0.q.Overdue t := by
-    intro ⟨k, r, hm, hu, hlate⟩
-    have hkeep : ∀ ex : List IpNativeRoutedEv, (∃ rest, ext0 = ex ++ rest) →
-        ∀ st', IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ ex) st' → (k, r) ∈ st'.q.reasm := by
-      intro ex
-      induction ex using List.reverseRecOn with
-      | nil =>
-        intro _ st' h'; rw [List.append_nil] at h'
-        exact (ipNativeRoutedRuns_det hrun0 h').2.2.2.2.1 ▸ hm
-      | append_singleton ex0 e ih =>
-        intro ⟨rest, hext⟩ st' h'; rw [← List.append_assoc] at h'
-        obtain ⟨st1, h1, hs1⟩ := ipNativeRoutedRuns_snoc_inv h'
-        have hk1 := ih ⟨e :: rest, by rw [hext]; simp⟩ st1 h1
-        exact ipNativeRouted_step_keeps_entry (ipNativeRoutedRuns_specInv h1) hs1 hk1 hu
-          (hsound0 k r hm hu) hlate (fun te hte => hfrom0 e (by rw [hext]; simp) te hte)
-          (fun te hte => hlogFin0 (l ++ ex0) e rest st1 te (by rw [hext]; simp [List.append_assoc]) h1 hte)
-    have := hkeep ext0 ⟨[], by simp⟩ stf hfinRun0
-    rw [hreFin0] at this; cases this
+  have hno0 : ¬ st0.q.Overdue t := fun over => ipNativeRouted_overdue_not_recoverable hrun0 hsound0 over hrec0
   have hExt : ∀ (es' : List IpNativeRoutedEv) (st' : IpEvolvedState),
       IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es') st' →
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es' →
@@ -551,6 +558,7 @@ end RoutedRunTheory
 #print axioms ipNativeRouted_overdue_runs
 #print axioms ipNativeRouted_overdue_mono
 #print axioms ipNativeRouted_recoverable_of_not_overdue
+#print axioms ipNativeRouted_overdue_not_recoverable
 #print axioms ipNativeRouted_onTime_of_runs
 
 end StackGlue.Poll

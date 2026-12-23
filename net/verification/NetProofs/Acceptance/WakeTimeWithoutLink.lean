@@ -1,0 +1,67 @@
+import NetProofs.Acceptance.WakeTimeStart
+import NetProofs.Acceptance.WakeTimeWithout
+import StackProofs.Top.Glue.PollCachedGuardsCache
+import StackProofs.Top.Glue.PollReturnsConfigure
+import StackProofs.Top.Glue.PollTestedAddress
+import TcpLayer.Top.Wake.Far
+
+/-! # A network that leaves out Link's timers does not meet the statement
+
+`testing`: a network over an Ethernet device, given its first IPv6 address. Link tests the address
+(RFC 4862 5.4), and its log has a deadline. The other layers have nothing to wait for, so calls that
+leave Link out answer `None`, and the statement's clause for Link refuses that. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackGlue.Poll NetCalls
+
+set_option autoImplicit false
+
+namespace NetAccept
+
+/-- An Ethernet network with owned storage. -/
+abbrev Eth : PublicProfile := .owned 7172#usize 6000#usize testedDevice .Off
+
+/-- Public calls reach a state where Link has a deadline and the other layers wait for nothing. -/
+theorem testing : ∃ (initial : Eth.State) (n : NetOf Eth) (dev : Eth.D) (_ : PublicNetStart Eth initial)
+    (_ : PublicTrace Eth initial (stateOf n dev)),
+      (∀ m, PublicReached Eth (stateOf n dev) m → ∃ t, Deadline m.base.link.r₁ m.linkLog t) ∧
+      ipWake Eth n = ok core.num.U64.MAX ∧ tcpWake Eth n = ok core.num.U64.MAX ∧
+      udpWake Eth n = ok core.num.U64.MAX := by
+  obtain ⟨fresh, make, zero, ethernet, linkMtu, mtu, noOwn, limit, idle⟩ := tested_interface keys ports
+  obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
+  obtain ⟨start⟩ := startOf (driver := testedDevice) make set
+  obtain ⟨_, m, _, _, _, _, _, _, reached, _⟩ := public_net_trace_correspondence Eth start (.nil _)
+  obtain ⟨rel, low⟩ := reached.linkConfigRel_zero zero ethernet (by rw [mtu]; decide)
+  have same : (unlimitedStack fresh.stack).link = fresh.stack.link := by
+    change { fresh.stack.link with receive_limit := core.num.Usize.MAX } = fresh.stack.link
+    rw [← limit]
+  rw [same] at rel
+  obtain ⟨answer, next, ran⟩ : ∃ answer next, iface.InterfaceOf.set_ip_addrs fresh testedCidrs = ok (answer, next) :=
+    reached.setIpAddrs_returns testedCidrs
+  obtain ⟨rfl, tested, idle, last, medium, kept⟩ := tested_set_ip_addrs ran (by rw [linkMtu]; decide) rel
+    (zero.trans low.symm) noOwn idle
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, count, idle_⟩ := set.before_sync
+  have calls : PublicTrace Eth ⟨fresh, (), ss⟩ ⟨next, (), ss⟩ := .cons (.setIpAddrs testedCidrs true next (by exact ran)) (.nil _)
+  obtain ⟨_, m', _, _, _, _, _, _, there, _⟩ := public_net_trace_correspondence Eth start calls
+  refine ⟨_, { iface := { core := next }, sockets := ss }, (), start, calls, fun m reached => ?_, idle.wake, ?_, ?_⟩
+  · obtain ⟨now, t, late⟩ := reached.link_deadline (last.trans zero) (medium.trans ethernet)
+      (by change 1280 ≤ next.cx.device_ip_mtu.val; rw [kept, mtu]; decide) tested
+    exact ⟨t, now, late⟩
+  · exact idle_.tcpIdle.wake.trans (congrArg ok TcpLayerTop.far_eq)
+  · exact udp_idle_wake_of_no_named_empty Eth.udp Eth.storage.udpLayer.rows there.udp.carrier.table.rowCount
+      there.udp.carrier.table.toUdpNoNamedEmpty count
+
+theorem withoutLink_refuted : ¬ WakesMeet withoutLink := by
+  intro meets
+  obtain ⟨initial, n, dev, start, calls, due_, ip, tcp, udp⟩ := testing
+  obtain ⟨_, m, _, _, _, _, _, _, reached, _⟩ := public_net_trace_correspondence Eth start calls
+  obtain ⟨due, delay, run, _, right⟩ := meets Eth n dev start calls m reached ⟨0#i64⟩
+  have silent : withoutLink.pollAt Eth n ⟨0#i64⟩ = ok (none, n) :=
+    (wakesOf_never (p := Eth) (least := fun p n => first (ipWake p n) (first (tcpWake p n) (udpWake p n)))
+      (first_never ip (first_never tcp udp)) ⟨0#i64⟩).1
+  obtain rfl := (Prod.mk.inj (Library.ok_inj (run.symm.trans silent))).1
+  obtain ⟨t, deadline⟩ := due_ m reached
+  obtain ⟨_, none_, _⟩ := right.link t deadline
+  cases none_
+
+end NetAccept

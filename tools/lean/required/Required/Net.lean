@@ -2,6 +2,8 @@ import RestsOnFoundations
 import NetProofs.Top.Top
 import NetProofs.Top.Concrete
 import NetProofs.Top.WakeTime
+import NetProofs.Acceptance.WakeTimeWithoutIp
+import NetProofs.Acceptance.WakeTimeWithoutLink
 import NetProofs.Acceptance.WakeTimeWrong
 
 /-! The release theorems of the library `net`: each rests on Lean's
@@ -22,3 +24,5 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.never_refuted
   NetAccept.late_refuted
   NetAccept.always_refuted
+  NetAccept.withoutLink_refuted
+  NetAccept.withoutIp_refuted

@@ -49,7 +49,8 @@ private theorem udp_reads_addresses (ad : UdpAddresses) :
   unfold fictionet_layer_udp.memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList.any_ip
   rfl
 
-private theorem unblock_cold_owned (ss : AppVecSockets)
+/-- Word that the way is free, to owned sockets with nothing deferred: TCP's next turn runs. -/
+theorem owned_unblocked_cold (ss : AppVecSockets)
     (tcpCold : ss.tcp.host.deferred_mask = 0#u8) (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX) :
     sockets.upper.SocketSet.unblocked_cold vecTcpSocketsMemory udpSockMem ss =
       ok { ss with tcp := { ss.tcp with due_at := 0#u64, input := true, touched := true } } := by
@@ -244,7 +245,7 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
   apply thenOk hBoot
   apply thenOk (a := ifc.stack.config_gen) rfl
   apply thenOk genCall
-  exact unblock_cold_owned _ hTcpDef hUdpDef
+  exact owned_unblocked_cold _ hTcpDef hUdpDef
 
 /-- The frame cycle of the routed loopback's first poll: the drain moves the
 IP clock, the TCP turn finds nothing, and the poll reports a change only if an
