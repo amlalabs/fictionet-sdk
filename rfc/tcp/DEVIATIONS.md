@@ -677,6 +677,22 @@ Kinds:
   gives them before the error too.
 - **Goes away:** no.
 
+## RECEIVE gives the octets left while the connection closes
+
+- **Does:** in CLOSING, LAST-ACK and TIME-WAIT a RECEIVE gives the octets
+  received in order and not yet read, and only then "connection closing"
+  (`UserCallsStateOk`, `RefusedOk`).
+- **RFC 9293 3.10.3, CLOSING, LAST-ACK and TIME-WAIT STATE:** "Return "error:
+  connection closing"."
+- **Kind:** Departs.
+- **Why:** they were acknowledged, so the peer takes them as delivered, and
+  refusing would lose them. Linux `tcp_recvmsg_locked` reads the receive queue
+  first and looks at the end of the connection only when nothing is left there
+  (6.12, by its source, not run). Tests: `octets_left_in_closing`,
+  `octets_left_in_last_ack` and `octets_left_in_time_wait`
+  (`net/tests/suite/tcp_read_after_end.rs`).
+- **Goes away:** no.
+
 ## RECEIVE in CLOSED says how the connection ended
 
 - **Does:** after the last octet a RECEIVE gets "connection closing" if the

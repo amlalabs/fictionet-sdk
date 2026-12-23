@@ -1,7 +1,7 @@
-//! What a TCP socket reads once its connection has ended: the octets it
-//! received in order first, then the end, the same answer from every read
-//! call every time. Each rule runs on owned and on borrowed memory; the
-//! peer is a second network on one in-memory IP link.
+//! What a TCP socket reads once its connection has ended, or once both sides
+//! have closed it: the octets it received in order first, then the end, the
+//! same answer from every read call every time. Each rule runs on owned and on
+//! borrowed memory; the peer is a second network on one in-memory IP link.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::collections::VecDeque;
@@ -183,6 +183,24 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
         self.ended(ours, end);
     }
 
+    /// In `state`, which both sides' CLOSE led to, `data` is read from our
+    /// connection in two parts, and then every read answers `Finished`.
+    fn reads_while_closing(&mut self, ours: &TcpStream, state: State, data: &[u8]) {
+        let mut s = self.net.tcp_mut(ours);
+        let mut out = vec![0; data.len()];
+        for (left, part) in [(data.len(), &data[..5]), (data.len() - 5, &data[5..])] {
+            let status = s.status().unwrap();
+            assert_eq!((status.state, status.recv_queue), (state, left));
+            assert_eq!(s.recv(&mut out[..part.len()]), Ok(part.len()));
+            assert_eq!(out[..part.len()], *part);
+        }
+        for _ in 0..2 {
+            let status = s.status().unwrap();
+            assert_eq!((status.state, status.recv_queue), (state, 0));
+            assert_eq!(s.recv(&mut out), Err(Error::Finished));
+        }
+    }
+
     /// Every read call answers `end`, now and after further polls.
     fn ended(&mut self, ours: &TcpStream, end: Error) {
         for _ in 0..2 {
@@ -224,6 +242,9 @@ macro_rules! on_each_memory {
 }
 
 on_each_memory!(
+    octets_left_in_closing,
+    octets_left_in_last_ack,
+    octets_left_in_time_wait,
     after_both_sides_closed_and_our_fin_was_acknowledged,
     after_time_wait,
     across_the_end_of_the_buffer,
@@ -246,6 +267,41 @@ mod rules {
     use super::*;
 
     const DATA: &[u8] = b"the body of a request";
+
+    pub fn octets_left_in_closing<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        w.deliver(&theirs, DATA);
+        // Our FIN is lost, so the peer's FIN does not acknowledge it.
+        w.up = false;
+        w.net.tcp_mut(&ours).shutdown().unwrap();
+        w.settle();
+        w.up = true;
+        w.peer.tcp_mut(&theirs).shutdown().unwrap();
+        w.settle();
+        w.reads_while_closing(&ours, State::Closing, DATA);
+    }
+
+    pub fn octets_left_in_last_ack<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        w.deliver(&theirs, DATA);
+        w.peer.tcp_mut(&theirs).shutdown().unwrap();
+        w.settle();
+        // Our FIN is lost, so nothing acknowledges it.
+        w.up = false;
+        w.net.tcp_mut(&ours).shutdown().unwrap();
+        w.settle();
+        w.reads_while_closing(&ours, State::LastAck, DATA);
+    }
+
+    pub fn octets_left_in_time_wait<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        w.net.tcp_mut(&ours).shutdown().unwrap();
+        w.settle();
+        w.deliver(&theirs, DATA);
+        w.peer.tcp_mut(&theirs).shutdown().unwrap();
+        w.settle();
+        w.reads_while_closing(&ours, State::TimeWait, DATA);
+    }
 
     pub fn after_both_sides_closed_and_our_fin_was_acknowledged<TM: TcpMemory, UM: UdpMemory>(
         mut w: World<TM, UM>,
