@@ -126,7 +126,7 @@ theorem PublicReached.link_deadline (reached : PublicReached p state m)
       ∃ t, ¬ m.base.link.r₁.Recoverable m.linkLog t := by
   obtain ⟨rel, low⟩ := reached.linkConfigRel_zero zero ethernet six
   rw [m.base.linkRfc]
-  exact rel.tested_deadline (congrArg UScalar.val low) tested
+  exact LinkConfigRel.tested_deadline rel (congrArg UScalar.val low) tested
 
 end Reached
 
