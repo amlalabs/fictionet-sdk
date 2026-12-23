@@ -91,7 +91,8 @@ theorem nd_has_tentative_spec (hlen : ndState.own_len.val ≤ 4) :
     ∃ b, nd.Nd.has_tentative Mem ndState = ok b ∧
       (b = true ↔ ∃ i < ndState.own_len.val, ∃ o, ndState.own.val[i]? = some o ∧ o.state = .Tentative) := by
   unfold nd.Nd.has_tentative
-  obtain ⟨owned, hown, hownv, hownl⟩ := nd_owned_spec ndState hlen
+  obtain ⟨owned, hown, hownv, hownl⟩ := LinkLayerNdCore.owned_spec ndState hlen
+  have hownl : owned.val.length = ndState.own_len.val := hownl
   rw [hown, Std.bind_ok]
   obtain ⟨b, hloop, hb_iff⟩ := nd_has_tentative_loop_spec owned 0#usize (by simp)
   refine ⟨b, hloop, ?_⟩
@@ -811,7 +812,7 @@ theorem header_v6_spec
           have cacheRead := nd_entry_stateInv inv addr entryRead hne0
           by_cases room : LinkEffect.ResolutionRoom Mem s a
           · -- A fresh token is available or this send already has a live episode.
-            obtain ⟨src, hsrc, -⟩ := nd_assigned_source_spec s.nd inv.own_len_le
+            obtain ⟨src, hsrc, -⟩ := LinkLayerNdCore.assigned_source_first s.nd inv.own_len_le
             obtain ⟨btent, htent, -⟩ := nd_has_tentative_spec s.nd inv.own_len_le
             by_cases href_cond : (src = 0#u128) && (¬ btent)
             · have noSource : src = 0#u128 ∧ btent = false := by

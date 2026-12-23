@@ -305,7 +305,8 @@ theorem next_due_loop2_spec (due : U64) (routers : Slice nd.Router6) (k : Usize)
 theorem next_due_spec (s : ArrayLink) (hlen : s.nd.own_len.val ≤ 4) :
     ∃ d, discovery.Link.next_due Mem s = ok d ∧ dueBound { s with due := d } := by
   unfold discovery.Link.next_due
-  obtain ⟨owned, hown, hownv, hownl⟩ := nd_owned_spec s.nd hlen
+  obtain ⟨owned, hown, hownv, hownl⟩ := LinkLayerNdCore.owned_spec s.nd hlen
+  have hownl : owned.val.length = s.nd.own_len.val := hownl
   obtain ⟨d0, hd0, hd0_le, hd0_own⟩ := next_due_loop0_spec s.nd.solicit_at owned 0#usize (by simp)
   obtain ⟨d1, hd1, hd1_le, hd1_cache⟩ := next_due_loop1_spec s d0 s.nd.cache.to_slice 0#usize (by simp)
   obtain ⟨d2, hd2, hd2_le, hd2_rtr⟩ := next_due_loop2_spec d1 s.nd.routers.to_slice 0#usize (by simp)
@@ -457,7 +458,8 @@ theorem ready_dad_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 
     have hlt8 := s.nd.dad_transmits.hBounds
     simp only [UScalarTy.numBits] at hlt8
     exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨owned, hown, hownv, hownl⟩ := nd_owned_spec s.nd hlen
+  obtain ⟨owned, hown, hownv, hownl⟩ := LinkLayerNdCore.owned_spec s.nd hlen
+  have hownl : owned.val.length = s.nd.own_len.val := hownl
   obtain ⟨idx, loop_post⟩ :=
     ready_dad_loop_spec now tr s.nd.retrans_ms owned 0#usize (by simp)
   have hile := loop_post.idx_le
@@ -662,7 +664,7 @@ structure ReadyNsSpecPost (s : ArrayLink) (now : U64) (idx : Aeneas.Std.Usize) (
 
 theorem ready_ns_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 4) :
     ∃ idx src, ReadyNsSpecPost s now idx src := by
-  obtain ⟨src, hsrc, -⟩ := nd_assigned_source_spec s.nd hlen
+  obtain ⟨src, hsrc, -⟩ := LinkLayerNdCore.assigned_source_first s.nd hlen
   by_cases h0 : src = 0#u128
   · refine ⟨8#usize, 0#u128, { assigned := by rw [← h0]; exact hsrc,
                                run := ?_,

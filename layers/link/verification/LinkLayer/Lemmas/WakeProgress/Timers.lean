@@ -427,10 +427,8 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       by_cases hcore1_lt : coreWakeRank s1 < coreWakeRank s
       · omega
       · have heq_own : s1.nd.own = s.nd.own := hown_eq0 (by omega)
-        have hasrc_eq : nd.Nd.assigned_source Mem s1.nd = nd.Nd.assigned_source Mem s.nd := by
-          unfold nd.Nd.assigned_source nd.Nd.owned
-          have hlen_eq : s1.nd.own_len = s.nd.own_len := by rw [hs1_eq]
-          rw [heq_own, hlen_eq]
+        have hasrc_eq : nd.Nd.assigned_source Mem s1.nd = nd.Nd.assigned_source Mem s.nd :=
+          LinkLayerNdCore.assigned_source_same Mem heq_own (by rw [hs1_eq])
         have hcond1 : ((s.nd.cache.val[j]'hj).want_ns = .Nothing ∧
             (((s.nd.cache.val[j]'hj).entry.reach = .Reachable ∧ (s.nd.cache.val[j]'hj).since.val + s1.nd.reachable_ms.val ≤ s1.now.val) ∨
              ((s.nd.cache.val[j]'hj).entry.reach = .Delay ∧ (s.nd.cache.val[j]'hj).since.val + 5000 ≤ s1.now.val) ∨

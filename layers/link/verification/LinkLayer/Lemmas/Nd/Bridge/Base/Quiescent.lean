@@ -23,7 +23,7 @@ import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
-This file: `dad_timer_quiescent`, `timers_loop0_quiescent`, `resolve_owed_na_pure`, `assigned_source_pure`, and more. -/
+This file: `dad_timer_quiescent`, `timers_loop0_quiescent`, `resolve_owed_na_pure`, and more. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore
@@ -285,29 +285,6 @@ theorem resolve_owed_na_pure (s : ArrayLink) (dst : U128) (en : nd.Entry)
   obtain ⟨s', run⟩ := resolve_owed_na_total s s.now dst en hs hlen
   obtain ⟨start, len, -⟩ := resolve_owed_na_count (fun _ => false) (fun _ _ => rfl) run hs hlen
   exact ⟨s', run, LinkEffect.resolve_owed_na_frame Mem run, start, len⟩
-
-/-- Helper: pure `assigned_source` evaluation (only needs `own_len ≤ 4`). -/
-theorem assigned_source_pure (n : ArrayNd) (hle : n.own_len.val ≤ 4) :
-    ∃ asrc : U128, nd.Nd.assigned_source Mem n = ok asrc := by
-  obtain ⟨sl, hsl, -, -⟩ := owned_spec n hle
-  have hloop : ∀ (k : Nat) (i : Usize), sl.val.length - i.val = k → i.val ≤ sl.val.length →
-      ∃ r, nd.Nd.assigned_source_loop sl i = ok r := by
-    intro k; induction k with
-    | zero => intro i hk hle; refine ⟨0#u128, ?_⟩; rw [nd.Nd.assigned_source_loop.eq_1]; simp [show ¬ (i < sl.len) by simp [Slice.len]; scalar_tac]
-    | succ k ih =>
-      intro i hk hle; rw [nd.Nd.assigned_source_loop.eq_1]
-      have hlt : i < sl.len := by simp [Slice.len]; scalar_tac
-      rw [ite_eq_left hlt]
-      obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl i (by simp [Slice.length]; omega))
-      rw [ho, Std.bind_ok]
-      cases o.state
-      · obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-        obtain ⟨r, hr⟩ := ih i1 (by scalar_tac) (by scalar_tac); exact ⟨r, by simp [hi1, hr]⟩
-      · exact ⟨o.address, by simp⟩
-      · obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-        obtain ⟨r, hr⟩ := ih i1 (by scalar_tac) (by scalar_tac); exact ⟨r, by simp [hi1, hr]⟩
-  unfold nd.Nd.assigned_source; rw [hsl, Std.bind_ok]
-  exact hloop sl.val.length 0#usize (by simp) (Nat.zero_le _)
 
 /-- What `apply6_existing_slot_pure` gives about `s1`. -/
 structure Apply6ExistingSlotPurePost (s : ArrayLink) (place : Usize) (n : nd.Neighbour6) (after : Option nd.Entry) (actions : nd.Actions) (s1 : ArrayLink) : Prop where

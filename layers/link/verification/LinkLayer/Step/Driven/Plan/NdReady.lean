@@ -149,12 +149,11 @@ theorem nd_ready_len_told {s s' : ArrayLink}
     discovery.Link.nd_ready_len Mem s' now = ok len := by
   refine nd_ready_len_congr' own (by rw [frame]; exact own) ?_ ?_ ?_
     (by rw [frame]) (by rw [frame]) ?_ h
-  · unfold discovery.Link.ready_dad nd.Nd.owned
-    rw [frame]
+  · unfold discovery.Link.ready_dad
+    rw [LinkLayerNdCore.owned_same Mem (n := s.nd) (by rw [frame]) (by rw [frame]), frame]
   · unfold discovery.Link.ready_rs
     rw [frame]
-  · unfold nd.Nd.assigned_source nd.Nd.owned
-    rw [frame]
+  · exact LinkLayerNdCore.assigned_source_same Mem (by rw [frame]) (by rw [frame])
   · unfold nsReadyPred
     rw [frame]
 
