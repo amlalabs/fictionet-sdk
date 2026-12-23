@@ -1,0 +1,70 @@
+import RestsOnFoundations
+import StackProofs.Acceptance.WrongData
+import StackProofs.Acceptance.WrongEcho
+import StackProofs.Acceptance.WrongOldRoute
+import StackProofs.Acceptance.WrongQuestions
+import StackProofs.Acceptance.WrongReads
+import StackProofs.Acceptance.WrongRedial
+import StackProofs.Acceptance.WrongRefusal
+import StackProofs.Acceptance.WrongUnreachable
+
+/-! The wrong stacks that `StackAccept.MeetsRfc`, the statement on the whole stack, refuses, and the right runs that its
+clauses let pass. That the stack itself meets the statement (`StackAccept.ProgramMeetsRfc`) is not proved. Each theorem here
+rests on Lean's foundations alone (`RestsOnFoundations`). -/
+
+#rests_on_foundations
+  StackAccept.real_use
+  StackAccept.right_answers
+  StackAccept.right_with_one_kept
+  StackAccept.blames_answers
+  StackAccept.right_station
+  StackAccept.replies_far
+  StackAccept.first_excused
+  StackAccept.right_unreachable
+
+#rests_on_foundations
+  StackAccept.refusesEvery_refuted
+  StackAccept.readsZeros_refuted
+  StackAccept.tookEverything_refuted
+  StackAccept.queuedEvery_refuted
+  StackAccept.closesEvery_refuted
+  StackAccept.refusesGroups_refuted
+  StackAccept.alwaysNow_refuted
+  StackAccept.aMicroLater_refuted
+  StackAccept.answersForAll_refuted
+  StackAccept.keepsData_refuted
+  StackAccept.blames_refuted
+  StackAccept.drops_refuted
+  StackAccept.losesOne_refuted
+  StackAccept.answersTwice_refuted
+  StackAccept.swaps_refuted
+  StackAccept.invents_refuted
+  StackAccept.fromNinth_refuted
+  StackAccept.answersEight_refuted
+  StackAccept.garbles_refuted
+  StackAccept.givesTos_refuted
+  StackAccept.wrongHop_refuted
+  StackAccept.byOldRoute_refuted
+  StackAccept.hidesGroups_refuted
+  StackAccept.hidesAddresses_refuted
+  StackAccept.alwaysListens_refuted
+  StackAccept.forgetsNagle_refuted
+  StackAccept.neverWakes_refuted
+  StackAccept.ignoresReset_refuted
+  StackAccept.dropsData_refuted
+  StackAccept.oneSyn_refuted_by_a_second_dial
+  StackAccept.staleRefusal_refuted
+  StackAccept.neverSends_refuted
+  StackAccept.stopsAt_refuted
+  StackAccept.wrongSource_refuted
+  StackAccept.oneSyn_refuted
+  StackAccept.lateForEver_refuted
+  StackAccept.asksTooMuch_refuted
+  StackAccept.saysNothing_refuted
+  StackAccept.wrongCode_refuted
+  StackAccept.quotesLess_refuted
+  StackAccept.garblesQuote_refuted
+  StackAccept.tellsEight_refuted
+  StackAccept.asNine_refuted
+  StackAccept.twice_refuted
+  StackAccept.swapsErrors_refuted
