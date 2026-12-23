@@ -81,7 +81,7 @@ theorem rto_ms_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
 
 theorem unsent_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
     conn.Conn.unsent iR iM eR eM (rxw a b x) = conn.Conn.unsent iR iM eR eM x := by
-  simp only [conn.Conn.unsent_eq] <;> rfl
+  rw [conn.Conn.unsent_eq, conn.Conn.unsent_eq]
 
 theorem idle_on_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
     alive.Conn.idle_on iR iM eR eM (rxw a b x) = alive.Conn.idle_on iR iM eR eM x := by
@@ -93,9 +93,6 @@ theorem set_retransmit_rxw (x d : conn.Conn B E) (t : U64) (a : Bool) (b : U16)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
     conn.Conn.set_retransmit iR iM eR eM (rxw a b x) t = ok (rxw a b d) := by
   rewrite [conn.Conn.set_retransmit_eq] at h ⊢
-  dsimp only [rxw]
-  obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
-  refine bind_ok_step ht1 ?_
   obtain rfl := ok_inj h
   rfl
 
@@ -308,10 +305,8 @@ private theorem clear_limited_transmit_rxw (x d : conn.Conn B E) (a : Bool) (b :
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
     conn.Conn.clear_limited_transmit iR iM eR eM (rxw a b x) = ok (rxw a b d) := by
   rewrite [conn.Conn.clear_limited_transmit_eq] at h ⊢
-  simp only [rxw, lift, bind_ok]
-  simp only [lift, bind_ok] at h
-  split at h <;> rename_i hbit <;> simp only [hbit, ↓reduceIte] <;>
-    rw [← ok_inj h]; rfl
+  obtain rfl := ok_inj h
+  rfl
 
 private theorem ep_round_check_rxw (x d : conn.Conn B E) (covered a : Bool) (b : U16)
     (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :

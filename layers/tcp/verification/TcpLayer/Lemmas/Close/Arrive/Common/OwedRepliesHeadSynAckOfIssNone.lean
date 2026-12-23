@@ -471,9 +471,8 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     set persistDue := decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val)
     have hpersist_due : seq.reached s2.incarnation.timers.persist now1 = ok persistDue := by
       rw [TcpLayerTier1.reached_eq_set_first]
-    have hunsent : ∃ u : U64, conn.Conn.unsent iR iM eR eM (TcpEffect.tickAcked s2 ackDue) = ok u := by
-      simp only [conn.Conn.unsent_eq, TcpEffect.sub0_eq, bind_ok, lift]
-      exact ⟨_, rfl⟩
+    have hunsent : ∃ u : U64, conn.Conn.unsent iR iM eR eM (TcpEffect.tickAcked s2 ackDue) = ok u :=
+      ⟨_, conn.Conn.unsent_eq iR iM eR eM _⟩
     obtain ⟨u, hu⟩ := hunsent
     obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists
       { s2.incarnation.timers with

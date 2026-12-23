@@ -355,7 +355,6 @@ theorem set_retransmit_storage_frame (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
     AckStorageFrame full x d := by
   rewrite [conn.Conn.set_retransmit_eq] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
 
 theorem set_retransmit_frame (x d : conn.Conn B E) (t : U64)
@@ -403,8 +402,7 @@ theorem clear_limited_storage_frame (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
     AckStorageFrame full x d := by
   rewrite [conn.Conn.clear_limited_transmit_eq] at h
-  simp only [lift, bind_ok] at h
-  split at h <;> rw [← ok_inj h] <;> rfl
+  rw [← ok_inj h]
 
 theorem clear_limited_receive_frame (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :

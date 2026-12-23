@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuietReadback
 import TcpLayer.Lemmas.Calls.TakePredictedStateAckBadSum
 import TcpLayer.Effect.Tcp.TakePredicted
@@ -190,12 +191,7 @@ theorem loopback_native_predict_client_fin_ack_with_quiet
     rw [← afterStamps]
   erw [etaOff]
   have unsent : conn.Conn.unsent bRef bMut eRef eMut after = ok 0#u64 := by
-    have zero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 := UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; rfl)
-    rw [conn.Conn.unsent_eq, afterEmpty, zero, next, una]
-    simp only [TcpEffect.sub0_eq, lift, Std.bind_ok]
-    congr 1
-    apply UScalar.eq_of_val_eq
-    simp [Library.u64_saturating_sub_val]
+    exact tcp_unsent_empty _ _ _ _ afterEmpty
   rw [unsent, Std.bind_ok, fin, ready.fin, Std.bind_ok, Std.uncurry_apply_pair]
   cases hr : after.incarnation.resend <;> cases hk : after.incarnation.keep_alive_owed <;>
     cases after.reports.pending <;> simp <;>

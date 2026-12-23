@@ -1,5 +1,8 @@
-import FictionetLayerTcp
-import TcpLayer.Effect.Seq.Min64
+module
+
+public import FictionetLayerTcp
+public import TcpLayer.Effect.Seq.Min64
+import all FictionetLayerTcp.Groups.conn_Timers_settle
 
 /-! # `Timers::settle`, the one place proofs read it
 
@@ -13,6 +16,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
+
+@[expose] public section
 
 namespace TcpEffect
 

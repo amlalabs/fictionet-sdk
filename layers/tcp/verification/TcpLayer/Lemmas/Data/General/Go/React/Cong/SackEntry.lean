@@ -365,8 +365,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E}
       self3.settings = self2.settings ∧ self3.state = self2.state ∧
       self3.congestion = self2.congestion ∧ self3.cc = cc := by
     rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-    simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, c2cc⟩
+    rw [← ok_inj clearRun]; exact ⟨rfl, rfl, rfl, rfl, rfl, c2cc⟩
   obtain ⟨budget, budgetShape⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_total_spec
     iR iM eR eM (TcpEffect.enterSackPreBudget self3 flight maxPrev)
     flight row.incarnation.send.una row.incarnation.send.max

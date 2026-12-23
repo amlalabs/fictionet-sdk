@@ -264,9 +264,8 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   have clearFrame : cleared.congestion = x.congestion ∧ cleared.send = x.send ∧
       cleared.settings = x.settings ∧ ColdKeep x cleared ∧ cleared.ecn = x.ecn := by
     rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-    simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun] <;>
-      exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    rw [← ok_inj clearRun]
+    exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   obtain ⟨clearCong, clearSend, clearSettings, clearCold, clearEcn⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h

@@ -146,8 +146,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
   have noTimestamp : tsAfter advanced seg.stamps = advanced := by
     rw [noStamps]; unfold tsAfter; cases advanced.agreed.stamps <;> rfl
   obtain ⟨unsent, unsentRun⟩ : ∃ u, conn.Conn.unsent bRef bMut eRef eMut advanced = ok u := by
-    rw [conn.Conn.unsent_eq, TcpEffect.sub0_eq, Std.bind_ok, lift, Std.bind_ok, TcpEffect.sub0_eq]
-    exact ⟨_, rfl⟩
+    exact ⟨_, conn.Conn.unsent_eq _ _ _ _ _⟩
   have empty : advanced.send_buffer.len.val = 0 := by
     rw [advLen, openBuffer, fields.sendBufLen]
     rfl

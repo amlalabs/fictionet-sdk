@@ -94,8 +94,8 @@ theorem refresh_cold_mask_waiter {row out : conn.Conn B E}
 private theorem clear_limited_transmit_waiter {row out : conn.Conn B E}
     (run : conn.Conn.clear_limited_transmit iR iM eR eM row = ok out) : Keeps out row := by
   rw [conn.Conn.clear_limited_transmit_eq] at run
-  simp only [lift, bind_ok] at run
-  split at run <;> obtain rfl := Library.ok_inj run <;> keeps_row
+  obtain rfl := Library.ok_inj run
+  keeps_row
 
 theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
     (run : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok out)

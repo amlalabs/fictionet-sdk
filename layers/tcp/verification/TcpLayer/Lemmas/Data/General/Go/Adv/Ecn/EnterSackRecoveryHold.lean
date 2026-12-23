@@ -201,8 +201,7 @@ theorem enter_sack_recovery_timer_rtt {x d : conn.Conn B E} {ece : Bool}
     have k3 : TailKeep (TcpEffect.enterSackCapCwnd s1 s2 ece) s4 ∧
         s4.state = (TcpEffect.enterSackCapCwnd s1 s2 ece).state := by
       rewrite [conn.Conn.clear_limited_transmit_eq] at clearOk
-      simp only [lift, bind_ok] at clearOk
-      split at clearOk <;> rw [← ok_inj clearOk] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      rw [← ok_inj clearOk]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     have k4 := init_recovery_budget_tk budgetOk
     have s4st := (TcpLayerArrive.init_recovery_budget_frame iR iM eR eM _ _ _ _ _ budgetOk).2.1
     have k5 := refresh_cold_mask_tk (iR := iR) (iM := iM) (eR := eR) (eM := eM) refreshOk

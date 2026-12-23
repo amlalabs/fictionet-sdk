@@ -191,8 +191,7 @@ theorem enter_sack_recovery_ece_le {row next : conn.Conn B E} {ended newSack : B
       · exact le_rfl
     have clearCong : self3.congestion = (TcpEffect.enterSackCapCwnd row self1 true).congestion := by
       rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-      simp only [lift, bind_ok] at clearRun
-      split at clearRun <;> (rw [← ok_inj clearRun]; rfl)
+      (rw [← ok_inj clearRun]; rfl)
     obtain ⟨budget, budgetShape⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_total_spec
       iR iM eR eM _ _ row.incarnation.send.una row.incarnation.send.max
     rw [budgetShape] at budgetRun

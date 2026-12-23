@@ -175,54 +175,44 @@ theorem new_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (counts : Counts 
   obtain ⟨owed, _, owedRead, _⟩ := laws.owed arenas.owed
   obtain ⟨b, checked, fits⟩ := buffers_fit_answers laws counts config arenas.rows
   obtain ⟨table, reset⟩ := reset_rows_answers laws counts arenas.rows
+  obtain ⟨o, made⟩ := TcpEffect.Tcp.new_returns key counted owedRead checked reset
   have half := TcpEffect.maxHalf_val
   have length : (Slice.len owed).val = owed.length := by simp
-  rw [TcpEffect.Tcp.new_eq, TcpEffect.max_half_eq, bind_ok]
-  split
-  · rename_i large
-    refine ⟨none, rfl, nofun, fun good => ?_⟩
-    have := good.receive_bytes
-    have := good.send_bytes
-    simp only [Bool.or_eq_true, decide_eq_true_eq] at large
-    scalar_tac
-  rename_i small
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, not_lt] at small
-  rw [TcpEffect.layout_eq, bind_ok, counted, bind_ok]
-  split
-  · rename_i few
-    refine ⟨none, rfl, nofun, fun good => ?_⟩
-    have := good.places n counted
-    have few : n.val < config.connections.val := few
-    omega
-  rename_i enough
-  have enough : ¬ n.val < config.connections.val := enough
-  rw [owedRead, bind_ok]
-  dsimp only
-  split
-  · rename_i bad
-    refine ⟨none, rfl, nofun, fun good => ?_⟩
-    obtain ⟨least, some_, most⟩ := good.owed owed owedRead
-    simp only [Bool.or_eq_true, decide_eq_true_eq, TcpEffect.layoutOf] at bad
-    scalar_tac
-  rename_i placed
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, not_lt, TcpEffect.layoutOf] at placed
-  rw [checked, bind_ok]
-  cases b with
-  | false =>
-    refine ⟨none, by simp only [Bool.false_eq_true, ↓reduceIte], nofun, fun good => ?_⟩
-    exact absurd (fits.mpr good.rows) (by decide)
-  | true =>
-    simp only [↓reduceIte, reset, bind_ok]
-    refine ⟨some _, rfl, fun _ => ⟨?_, ?_, ?_, ?_, fits.mp rfl⟩, fun _ => rfl⟩
+  refine ⟨o, made, fun is => ?_, fun good => ?_⟩
+  · obtain ⟨s, rfl⟩ := Option.isSome_iff_exists.mp is
+    obtain ⟨receive, send, ⟨m, counted', enough⟩, ⟨read, owedRead', least, some_, most⟩, buffers, -⟩ :=
+      (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
+    obtain rfl := Library.ok_inj (checked.symm.trans buffers)
+    rw [counted] at counted'
+    obtain rfl := Library.ok_inj counted'
+    rw [owedRead] at owedRead'
+    obtain rfl := Library.ok_inj owedRead'
+    have enough : config.connections.val ≤ n.val := enough
+    have least : config.resets.val ≤ (Slice.len owed).val := least
+    refine ⟨?_, ?_, ?_, ?_, fits.mp rfl⟩
     · scalar_tac
     · scalar_tac
     · intro m counted'
       rw [counted] at counted'
       obtain rfl := Library.ok_inj counted'
-      omega
+      exact enough
     · intro o read
       rw [owedRead] at read
       obtain rfl := Library.ok_inj read
       scalar_tac
+  · have := good.receive_bytes
+    have := good.send_bytes
+    have places := good.places n counted
+    obtain ⟨least, some_, most⟩ := good.owed owed owedRead
+    obtain rfl : b = true := fits.mpr good.rows
+    have host := (TcpEffect.Tcp.new_some mem config arenas key _).mpr
+      { receive_le := show config.receive_bytes.val ≤ TcpEffect.maxHalf.val by scalar_tac
+        send_le := show config.send_bytes.val ≤ TcpEffect.maxHalf.val by scalar_tac
+        rows_enough := ⟨n, counted, places⟩
+        owed_enough := ⟨owed, owedRead, show config.resets.val ≤ (Slice.len owed).val by omega,
+          by scalar_tac, show (Slice.len owed).val ≤ TcpEffect.maxHalf.val by omega⟩
+        buffers := checked, rows := ⟨table, reset, rfl⟩ }
+    obtain rfl := Library.ok_inj (made.symm.trans host)
+    rfl
 
 end TcpTop

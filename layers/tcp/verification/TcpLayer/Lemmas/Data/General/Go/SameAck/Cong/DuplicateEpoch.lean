@@ -580,13 +580,11 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
         s0.send_cold.prev_loss_start = self2.send_cold.prev_loss_start ∧
         s0.send_cold.prev_loss_end = self2.send_cold.prev_loss_end ∧ s0.cc = self2.cc := by
       rewrite [conn.Conn.clear_limited_transmit_eq] at hs0
-      simp only [lift, bind_ok] at hs0
-      split at hs0 <;> rw [← ok_inj hs0] <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      rw [← ok_inj hs0]; exact ⟨rfl, rfl, rfl, rfl⟩
     have e0k : s0.incarnation.send = self2.incarnation.send ∧
         s0.send_cold.largest_flight_segment = self2.send_cold.largest_flight_segment := by
       rewrite [conn.Conn.clear_limited_transmit_eq] at hs0
-      simp only [lift, bind_ok] at hs0
-      split at hs0 <;> rw [← ok_inj hs0] <;> exact ⟨rfl, rfl⟩
+      rw [← ok_inj hs0]; exact ⟨rfl, rfl⟩
     obtain ⟨s4, hs4, hs3⟩ := bind_ok_inv hs3
     obtain ⟨b1, b3, b4, b5, bcc⟩ := init_recovery_budget_cold hs4
     have b8 := init_recovery_budget_le hs4

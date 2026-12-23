@@ -348,21 +348,15 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
   let cleared := { adjusted with incarnation.cold_mask := clearedMask, incarnation.send_cold := clearedCold }
   have clearRun : conn.Conn.clear_limited_transmit iR iM eR eM adjusted = ok cleared := by
     rewrite [conn.Conn.clear_limited_transmit_eq]
-    simp only [lift, bind_ok]
     have hcm : adjusted.incarnation.cold_mask = mask1 := by
       dsimp only [adjusted, TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
       cases ece <;> rfl
     have hsc : adjusted.incarnation.send_cold = { old.send_cold with sack_dups := dups1 } := by
       dsimp only [adjusted, TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
       cases ece <;> rfl
-    change (if (adjusted.incarnation.cold_mask &&& conn.COLD_LIMITED) != 0#u8 then _ else _) = _
-    rw [hcm]
-    change (if limited then _ else _) = _
-    split <;> rename_i branch
-    · simp only [branch, ↓reduceIte, cleared, clearedMask, clearedCold, hcm, hsc]
-    · simp only [branch, Bool.false_eq_true, ↓reduceIte, cleared, clearedMask, clearedCold, hcm, hsc]
-      dsimp only [adjusted, TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
-      cases ece <;> rfl
+    simp only [TcpLayerTopTimersTickRto.clearLimitedTransmit, hcm, hsc, cleared, clearedMask, clearedCold, limited]
+    by_cases branch : ((mask1 &&& conn.COLD_LIMITED) != 0#u8) = true <;>
+      simp only [branch, Bool.false_eq_true, ↓reduceIte]
   have clearDeferred : clearedMask.val &&& conn.COLD_DEFERRED.val = mask1.val &&& conn.COLD_DEFERRED.val := by
     unfold clearedMask
     split
@@ -597,22 +591,23 @@ theorem clear_limited_transmit_total (x : conn.Conn B E) :
       cold = { x.incarnation.send_cold with
         limited_sent := cold.limited_sent, limited_credit := cold.limited_credit } := by
   rewrite [conn.Conn.clear_limited_transmit_eq]
-  simp only [lift, bind_ok]
-  split
+  by_cases limited : ((x.incarnation.cold_mask &&& conn.COLD_LIMITED) != 0#u8) = true
   · let mask := x.incarnation.cold_mask &&& ~~~conn.COLD_LIMITED
     have bit (k : Nat) (separate : ((~~~conn.COLD_LIMITED : U8).val &&& k) = k) :
         (mask.val &&& k) = (x.incarnation.cold_mask.val &&& k) := by
       rw [show mask.val = x.incarnation.cold_mask.val &&& (~~~conn.COLD_LIMITED : U8).val by
         exact UScalar.val_and _ _, Nat.and_assoc, separate]
     refine ⟨mask, { x.incarnation.send_cold with limited_sent := 0#u64, limited_credit := 0#u8 },
-      rfl, bit _ ?_, bit _ ?_, bit _ ?_, rfl⟩
+      by simp only [TcpLayerTopTimersTickRto.clearLimitedTransmit, limited, ↓reduceIte, mask], bit _ ?_, bit _ ?_, bit _ ?_, rfl⟩
     · rewrite [conn.COLD_LIMITED_eq, conn.COLD_TX_eq]
       decide
     · rewrite [conn.COLD_LIMITED_eq, conn.COLD_RX_eq]
       decide
     · rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
       decide
-  · exact ⟨x.incarnation.cold_mask, x.incarnation.send_cold, rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨x.incarnation.cold_mask, x.incarnation.send_cold,
+      by simp only [TcpLayerTopTimersTickRto.clearLimitedTransmit, limited, Bool.false_eq_true, ↓reduceIte],
+      rfl, rfl, rfl, rfl⟩
 
 end ConnUna
 end TcpLayerTopCloseArriveUnaSpec

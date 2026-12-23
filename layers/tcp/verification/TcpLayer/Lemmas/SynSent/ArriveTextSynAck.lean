@@ -164,7 +164,6 @@ private theorem set_retransmit_preserves {B E : Type} (iR : core.convert.AsRef B
     (h : conn.Conn.set_retransmit iR iM eR eM c t = ok c') :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.state = c.incarnation.state ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ (c'.incarnation.recv, c'.early) = (c.incarnation.recv, c.early) := by
   rewrite [conn.Conn.set_retransmit_eq] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
@@ -254,7 +253,6 @@ private theorem text_taken_preserves {B E : Type} (iR : core.convert.AsRef B (Sl
     · split at h
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         rewrite [conn.Conn.set_ack_eq] at h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, rfl, hack, rfl, rfl⟩
       · rw [← ok_inj h]; exact ⟨rfl, rfl, hack, rfl, rfl⟩
 

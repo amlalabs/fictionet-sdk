@@ -147,10 +147,10 @@ theorem set_retransmit_spec {B E : Type}
       w.val =
         min at'.val (min c.timers.persist.val
           (min c.timers.time_wait.val (min c.timers.ack.val c.timers.idle.val))) := by
-  rewrite [conn.Conn.set_retransmit_eq]
-  obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.timers with retransmit := at' }
-  rw [hw, bind_ok]
-  exact ⟨w, rfl, by have h := hwv; dsimp only at h; omega⟩
+  refine ⟨_, conn.Conn.set_retransmit_eq bR bM eR eM c at', ?_⟩
+  rw [TcpEffect.wakeOf_val]
+  change min at'.val (min c.timers.ack.val (min c.timers.time_wait.val (min c.timers.persist.val c.timers.idle.val))) = _
+  omega
 
 theorem syn_acked_initial_count_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

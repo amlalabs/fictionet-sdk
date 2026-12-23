@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Lemmas.Frame.Outer.Run
 
 /-! # `conn.Conn.clear_limited_transmit` keeps the row's bound address and listener port
@@ -22,7 +23,7 @@ theorem conn_Conn_clear_limited_transmit_out
     (self : conn.Conn B E)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
     Out b l m (conn.Conn.clear_limited_transmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
-  unfold conn.Conn.clear_limited_transmit
-  outer_run []
+  rw [conn.Conn.clear_limited_transmit_eq]
+  exact .of_ok h
 
 end TcpLayerOuter

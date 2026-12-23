@@ -44,7 +44,7 @@ theorem retransmit_timeout_weight {B E : Type}
       (TcpLayerRetransmitTimeout.retransmitCancelled row) =
         ok (TcpLayerTopTimersTickRto.clearLimitedTransmit
           (TcpLayerRetransmitTimeout.retransmitCancelled row)) :=
-    TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM _
+    conn.Conn.clear_limited_transmit_eq iR iM eR eM _
   have base : 8 + 8 * probeAnsBit row + 4 * resetBit row ≤ rowWeight now.val row := by
     unfold rowWeight; rw [tickingAt_false]; omega
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now row').mp h with

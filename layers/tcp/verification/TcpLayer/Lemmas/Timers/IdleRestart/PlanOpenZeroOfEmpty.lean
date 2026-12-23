@@ -125,12 +125,8 @@ private theorem plan_new_zero_of_empty {B E : Type}
   have hcast : UScalar.cast .U64 row.send_buffer.len = 0#u64 :=
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hempty]; rfl)
   have hunsent : conn.Conn.unsent bR bM eR eM row = ok 0#u64 := by
-    rewrite [conn.Conn.unsent_eq]
-    obtain ⟨sent0, hsent0, _⟩ := TcpLayerTopTimersTickRow.seq_sub0_spec
-      row.incarnation.send.next row.incarnation.send.una
-    rw [hsent0, bind_ok, hcast]
-    simp only [lift, bind_ok]
-    exact seq_sub0_zero_left sent0
+    rw [conn.Conn.unsent_eq, hcast]
+    exact congrArg ok (UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; exact Nat.zero_sub _))
   have hnew_tx_empty : ∀ (r0 : conn.Conn B E) (counted : Bool),
       output.Conn.plan_new_tx bR bM eR eM r0 0#u64 counted = ok (.Segment plan) →
       plan.text = 0#u64 := by

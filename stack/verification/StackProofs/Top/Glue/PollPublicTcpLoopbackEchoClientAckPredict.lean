@@ -10,7 +10,7 @@ import TcpLayer.Effect.Arrive.AdvanceUna
 import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Arrive.UpdateWindowScaled
-import TcpLayer.Effect.Conn.Unsent
+import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 
@@ -340,16 +340,10 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
     change endSeq.val = pre.incarnation.send.iss.val at hv
     omega
   rw [advAt _ ?lit, Std.bind_ok, tw, Std.bind_ok]
-  simp only [advStamps, conn.Conn.unsent_eq, advNextEq, advUna, advLenZero, advResend, advKeep, advAck,
-    TcpEffect.sub0_eq, Std.bind_ok, lift, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+  simp only [advStamps, tcp_unsent_empty, advNextEq, advUna, advLenZero, advResend, advKeep, advAck,
+    Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
     Bool.false_or, Bool.or_false, decide_false, issNe]
-  have subSelf : core.num.U64.saturating_sub endSeq endSeq = 0#u64 :=
-    UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; simp)
-  have castZero : UScalar.cast UScalarTy.U64 (0#usize : Usize) = 0#u64 :=
-    UScalar.eq_of_val_eq (by simp [UScalar.cast_val_eq])
-  have subZero : core.num.U64.saturating_sub 0#u64 0#u64 = 0#u64 :=
-    UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; simp)
-  simp only [subSelf, castZero, subZero, show ¬ (0#u64 : U64) > 0#u64 by decide, decide_false,
+  simp only [show ¬ (0#u64 : U64) > 0#u64 by decide, decide_false,
     not_true_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
   -- the frames the total spec leaves out
   have storage := TcpLayerArrive.una_step_receive_storage bRef bMut eRef eMut c wire.seg endSeq true

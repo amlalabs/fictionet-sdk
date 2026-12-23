@@ -207,7 +207,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
     refine ⟨_, accepted, _, seatedRow, sent, write, acceptSyn, seatIss, synAckEnd,
       TcpEffect.rtoMs seatedRow, armed, ?_, ?_, rfl⟩
     · exact TcpEffect.rto_ms_eq _ _ _ _ _
-    · rw [conn.Conn.set_retransmit_eq, TcpEffect.settle_eq, bind_ok]
+    · rw [conn.Conn.set_retransmit_eq]
 
 #print axioms cookie_confirmation_lowest_listener_rfc
 

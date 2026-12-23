@@ -83,11 +83,7 @@ theorem conn_set_retransmit_spec {B E : Type}
       t.wake.val =
         min at_.val (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val))) := by
   rewrite [conn.Conn.set_retransmit_eq]
-  obtain ⟨t, ht⟩ : ∃ t', conn.Timers.settle { c.incarnation.timers with retransmit := at_ } = ok t' :=
-    ⟨_, TcpEffect.settle_eq _⟩
-  obtain ⟨hteq, hwake⟩ := TcpEffect.settle_wake _ _ ht
-  rw [ht, bind_ok]
-  exact ⟨t, rfl, by rw [hteq], by rw [hteq], by rw [hteq], by rw [hteq], by rw [hteq], hwake⟩
+  exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, TcpEffect.wakeOf_val _⟩
 
 theorem conn_owe_challenge_ack_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

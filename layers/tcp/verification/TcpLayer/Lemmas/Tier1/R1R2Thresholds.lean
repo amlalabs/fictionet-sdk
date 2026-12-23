@@ -154,7 +154,7 @@ theorem r1_r2_thresholds_rfc
   have run := (retransmit_timeout_effect iR iM eR eM c now c').mp h
   cases run with
   | listen clear elapsedRun r2Run synRcvd back listen =>
-    obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM (retransmitCancelled c)))
+    obtain rfl := Library.ok_inj (clear.symm.trans (conn.Conn.clear_limited_transmit_eq iR iM eR eM (retransmitCancelled c)))
     obtain ⟨listened⟩ :=
       (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ _).mp listen
     rw [TcpEffect.listen_again_eq] at listened
@@ -174,7 +174,7 @@ theorem r1_r2_thresholds_rfc
           TcpLayerPassiveBackToListen.abandonedReports_pending_kept (a3 f o).2⟩⟩
   | close clear elapsedRun r2Run stays notBack sendClear
       earlyClear sackedClear closeRow =>
-    obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM (retransmitCancelled c)))
+    obtain rfl := Library.ok_inj (clear.symm.trans (conn.Conn.clear_limited_transmit_eq iR iM eR eM (retransmitCancelled c)))
     have backEq := Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM _).symm.trans stays)
     have marks := TcpLayerRtoOutcomes.aborted_marks iR iM eR eM (advised (clearLimitedTransmit (retransmitCancelled c))) c'
       sendClear earlyClear sackedClear closeRow
@@ -193,7 +193,7 @@ theorem r1_r2_thresholds_rfc
       exact ⟨marks.r1_advised.trans a1, marks.advice_owed.trans a2, fun f o =>
         ⟨marks.r1_report.trans (a3 f o).1, marks.pending⟩⟩
   | waitingFirst clear elapsedRun notR2 _ backoff =>
-    obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM (retransmitCancelled c)))
+    obtain rfl := Library.ok_inj (clear.symm.trans (conn.Conn.clear_limited_transmit_eq iR iM eR eM (retransmitCancelled c)))
     obtain ⟨state, -, -, -, -, -, -, -, -, -, retrans, reportsSame⟩ :=
       TcpLayerRtoOutcomes.backoff_frame iR iM eR eM (advised (clearLimitedTransmit (retransmitCancelled c))) c' now _ backoff
     refine ⟨fun cond => absurd notR2 (by rw [r2Of _ (elapsedOf elapsedRun) cond]; exact fun e => Bool.noConfusion e),
@@ -203,7 +203,7 @@ theorem r1_r2_thresholds_rfc
     rw [reportsSame]
     exact a3 f o
   | retransmit clear elapsedRun notR2 _ _ _ _ _ refresh _ _ _ rearm =>
-    obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM (retransmitCancelled c)))
+    obtain rfl := Library.ok_inj (clear.symm.trans (conn.Conn.clear_limited_transmit_eq iR iM eR eM (retransmitCancelled c)))
     obtain ⟨mask, maskRun⟩ := refresh_cold_mask_eq iR iM eR eM _
     obtain rfl := Library.ok_inj (refresh.symm.trans maskRun)
     cases rearm with

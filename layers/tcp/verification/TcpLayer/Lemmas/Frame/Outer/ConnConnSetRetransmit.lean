@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Lemmas.Frame.Outer.Run
 
 /-! # `conn.Conn.set_retransmit` keeps the row's bound address and listener port
@@ -23,7 +24,7 @@ theorem conn_Conn_set_retransmit_out
     («at» : Std.U64)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
     Out b l m (conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self «at») id := by
-  unfold conn.Conn.set_retransmit
-  outer_run []
+  rw [conn.Conn.set_retransmit_eq]
+  exact .of_ok h
 
 end TcpLayerOuter

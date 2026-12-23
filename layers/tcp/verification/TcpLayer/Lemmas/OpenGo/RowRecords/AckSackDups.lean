@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Conn.EndLimitedCredit
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -190,8 +191,7 @@ theorem clear_limited_transmit_sack_dups {B E : Type}
     b.send_cold.sack_dups = a.send_cold.sack_dups ∧ b.congestion.recovery = a.congestion.recovery ∧
       b.send = a.send := by
   rw [conn.Conn.clear_limited_transmit_eq] at hc
-  simp only [lift, bind_ok] at hc
-  split at hc <;> (rw [← TcpLayerArrive.ok_inj hc]; exact ⟨rfl, rfl, rfl⟩)
+  (rw [← TcpLayerArrive.ok_inj hc]; exact ⟨rfl, rfl, rfl⟩)
 
 theorem enter_sack_entered_dups_zero {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -334,7 +334,7 @@ theorem duplicate_sack_dups {B E : Type}
       intro self1 self2 c2 cc hl
       cases hl with
       | end_credit _ end_ok =>
-        unfold conn.Conn.end_limited_credit at end_ok
+        rw [conn.Conn.end_limited_credit_eq] at end_ok
         rw [← TcpLayerArrive.ok_inj end_ok]; exact ⟨rfl, rfl, rfl⟩
       | grant _ _ _ _ => exact ⟨rfl, rfl, rfl⟩
       | no_grant _ _ _ => exact ⟨rfl, rfl, rfl⟩

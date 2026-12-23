@@ -351,7 +351,6 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     { preRefr5 with incarnation := { preRefr5.incarnation with cold_mask := m5 } }
   have hSetRetFar : conn.Conn.set_retransmit bRef bMut eRef eMut afterRefr5 seq.FAR =
       ok { afterRefr5 with incarnation := { afterRefr5.incarnation with timers := conn.Timers.NONE } } := by
-    rw [conn.Conn.set_retransmit_eq]
     have hTNone : ({ afterRefr5.incarnation.timers with retransmit := seq.FAR } : conn.Timers) =
         { conn.Timers.NONE with wake := afterRefr5.incarnation.timers.wake } := by
       change
@@ -360,13 +359,15 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
           clientRow.incarnation.timers.idle afterRefr5.incarnation.timers.wake) = _
       rw [hC.timersPersist, hC.timersTimeWait, hC.timersAck, hC.timersIdle]
       unfold conn.Timers.NONE; rfl
-    rw [hTNone]
-    obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists
-      ({ conn.Timers.NONE with wake := afterRefr5.incarnation.timers.wake } : conn.Timers)
-    have hWFar : w = seq.FAR := by
+    have hWFar : TcpEffect.wakeOf { conn.Timers.NONE with wake := afterRefr5.incarnation.timers.wake } = seq.FAR := by
       apply UScalar.eq_of_val_eq
-      rw [hwv]; unfold conn.Timers.NONE; simp
-    rw [hw, hWFar, Std.bind_ok]; unfold conn.Timers.NONE; rfl
+      rw [TcpEffect.wakeOf_val]; unfold conn.Timers.NONE; simp
+    have hTimers : ({ ({ afterRefr5.incarnation.timers with retransmit := seq.FAR } : conn.Timers) with
+        wake := TcpEffect.wakeOf { afterRefr5.incarnation.timers with retransmit := seq.FAR } } : conn.Timers) =
+        conn.Timers.NONE := by
+      rw [hTNone, hWFar]; unfold conn.Timers.NONE; rfl
+    exact (conn.Conn.set_retransmit_eq bRef bMut eRef eMut afterRefr5 seq.FAR).trans
+      (congrArg (fun t => ok { afterRefr5 with incarnation := { afterRefr5.incarnation with timers := t } }) hTimers)
   let self5 : LoopbackTcpRow :=
     { afterRefr5 with incarnation := { afterRefr5.incarnation with timers := conn.Timers.NONE } }
   have hSynAcked : arrive.Conn.syn_acked bRef bMut eRef eMut synAckedIn seg = ok self5 := by

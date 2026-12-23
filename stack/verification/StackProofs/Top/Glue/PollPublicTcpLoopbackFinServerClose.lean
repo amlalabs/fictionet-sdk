@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseHost
 import StackProofs.Effect.Sockets.Close
 
@@ -71,13 +72,7 @@ theorem loopback_native_server_close
     simp only [noFin, closeWait, ↓reduceIte, Std.bind_ok]
     have unsent {row : LoopbackTcpRow} (rowEmpty : row.send_buffer.len = 0#usize) :
         conn.Conn.unsent bRef bMut eRef eMut row = ok 0#u64 := by
-      have castZero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
-        UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; rfl)
-      rw [conn.Conn.unsent_eq, rowEmpty, castZero]
-      simp only [TcpEffect.sub0_eq, lift, Std.bind_ok]
-      congr 1
-      apply UScalar.eq_of_val_eq
-      simp [Library.u64_saturating_sub_val]
+      exact tcp_unsent_empty _ _ _ _ rowEmpty
     rw [unsent]
     · simp only [Std.bind_ok, ↓reduceIte, lift, closed, loopbackServerCloseRow]
     · exact empty

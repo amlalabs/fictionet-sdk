@@ -79,7 +79,7 @@ theorem retransmit_timeout_burst {B E : Type}
   let before := TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row)
   have cleared : conn.Conn.clear_limited_transmit iR iM eR eM
       (TcpLayerRetransmitTimeout.retransmitCancelled row) = ok before :=
-    TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled row)
+    conn.Conn.clear_limited_transmit_eq iR iM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled row)
   have deferred : (before.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
     TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred (TcpLayerRetransmitTimeout.retransmitCancelled row)

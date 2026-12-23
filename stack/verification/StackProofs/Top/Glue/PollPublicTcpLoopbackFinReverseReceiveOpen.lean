@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReceiveWire
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseReceiveRow
@@ -72,13 +73,7 @@ structure LoopbackReverseFinTimers (before after : LoopbackTcpRow) : Prop where
 
 private theorem receive_empty_unsent (row : LoopbackTcpRow) (empty : row.send_buffer.len = 0#usize) :
     conn.Conn.unsent bRef bMut eRef eMut row = ok 0#u64 := by
-  have zero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
-    UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; rfl)
-  rw [conn.Conn.unsent_eq, empty, zero]
-  simp only [TcpEffect.sub0_eq, Std.bind_ok, lift]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  simp [Library.u64_saturating_sub_val]
+  exact tcp_unsent_empty _ _ _ _ empty
 
 /-- Execute the general synchronized receive branch. The FIN with an ACK of
 current UNA does not consume already drained send data. -/

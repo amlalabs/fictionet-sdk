@@ -200,8 +200,7 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
       self4.send_cold.largest_flight_segment = (TcpEffect.enterSackCapCwnd self1 self2 ece).send_cold.largest_flight_segment ∧
       self4.recovery_exit = (TcpEffect.enterSackCapCwnd self1 self2 ece).recovery_exit := by
     rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-    simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rw [← ok_inj clearRun]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   have send4 : self4.incarnation.send = row.incarnation.send :=
     clearFacts.2.2.2.1.trans (eceFacts.2.2.2.1.trans (capFacts.2.2.2.1.trans (by rw [hself1])))
   have lfs4 : self4.incarnation.send_cold.largest_flight_segment =

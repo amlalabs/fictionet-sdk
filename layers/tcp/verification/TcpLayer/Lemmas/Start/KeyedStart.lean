@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Start.SetCookieKey
 import TcpLayer.Step.RowsInvPlus.ConnRstRowsInvPlusAfter
 import TcpLayer.Effect.Cookie.SentAt
+import TcpLayer.Effect.Tcp.SetDeviceMtu
 
 /-! # The carried relation at the start, at any cookie key
 
@@ -84,7 +85,7 @@ theorem tcp_new_inv_plus_keyed (mem : memory.Memory M Bf Rn Rw Ow)
     tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
       cookieKey deviceMtu range
   have put : s₂ = { s₁ with device_mtu := deviceMtu } := by
-    unfold Tcp.set_device_mtu at onDevice
+    rw [TcpEffect.Tcp.set_device_mtu_eq] at onDevice
     exact (Library.ok_inj onDevice).symm
   rw [put, installs_eq installed noKey noSent]
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness

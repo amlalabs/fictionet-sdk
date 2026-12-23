@@ -115,19 +115,7 @@ theorem seq_le32_spec (a b : U32) :
 theorem conn_unsent_spec (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent iR iM eR eM c = ok u ∧
       u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
-  rewrite [conn.Conn.unsent_eq]
-  obtain ⟨s1, hs1, hs1v⟩ := seq_sub0_spec c.incarnation.send.next c.incarnation.send.una
-  obtain ⟨s2, hs2, hs2v⟩ := seq_sub0_spec (UScalar.cast .U64 c.send_buffer.len) s1
-  have hcast : (UScalar.cast .U64 c.send_buffer.len).val = c.send_buffer.len.val := by
-    rw [UScalar.cast_val_eq]
-    have hlt : c.send_buffer.len.val < 2 ^ 64 := by
-      have hb : c.send_buffer.len.val < 2 ^ UScalarTy.Usize.numBits := c.send_buffer.len.hBounds
-      have hs : 2 ^ UScalarTy.Usize.numBits ≤ 2 ^ 64 := by
-        rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
-      omega
-    exact Nat.mod_eq_of_lt (by simpa [UScalarTy.numBits] using hlt)
-  refine ⟨s2, ?_, by omega⟩
-  simp only [hs1, bind_ok, lift, hs2]
+  exact ⟨_, conn.Conn.unsent_eq iR iM eR eM c, TcpEffect.unsent_val _⟩
 
 theorem segment_length_spec_sync (seg : arrive.Seg) (htext : seg.text.val ≤ 65535) :
     ∃ len : U64, arrive.segment_length seg = ok len ∧

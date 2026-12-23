@@ -375,10 +375,7 @@ theorem conn_unsent_ok {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent bR bM eR eM c = ok u := by
-  rewrite [conn.Conn.unsent_eq]
-  obtain ⟨s, hs, -⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
-  obtain ⟨u, hu, -⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send_buffer.len) s)
-  exact ⟨u, by simp only [hs, lift, hu, bind_ok]⟩
+  exact ⟨_, conn.Conn.unsent_eq bR bM eR eM c⟩
 
 theorem clear_limited_transmit_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -387,15 +384,13 @@ theorem clear_limited_transmit_spec {B E : Type}
     ∃ m sc, conn.Conn.clear_limited_transmit bR bM eR eM c =
         ok { c with incarnation.cold_mask := m, incarnation.send_cold := sc } ∧
       (m.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  rewrite [conn.Conn.clear_limited_transmit_eq]
-  simp only [lift, bind_ok]
+  refine ⟨_, _, conn.Conn.clear_limited_transmit_eq bR bM eR eM c, ?_⟩
   split
-  · refine ⟨_, _, rfl, ?_⟩
-    rw [UScalar.val_and, Nat.and_assoc]
+  · rw [UScalar.val_and, Nat.and_assoc]
     congr 1
     rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
     decide
-  · exact ⟨c.incarnation.cold_mask, c.incarnation.send_cold, rfl, rfl⟩
+  · rfl
 
 theorem conn_time_wait_due_ok {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

@@ -35,24 +35,8 @@ theorem new_host {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpLayerTopInv.TcpS
   obtain ⟨o, made, some_iff⟩ := new_answers laws counts config arenas key
   obtain ⟨s, rfl⟩ := Option.isSome_iff_exists.mp (some_iff.mpr fits)
   refine ⟨s, made, ?_⟩
-  rw [TcpEffect.Tcp.new_eq] at made
-  obtain ⟨_, -, made⟩ := Library.bind_ok_inv made
-  split at made
-  · cases Library.ok_inj made
-  obtain ⟨_, -, made⟩ := Library.bind_ok_inv made
-  obtain ⟨n, counted, made⟩ := Library.bind_ok_inv made
-  split at made
-  · cases Library.ok_inj made
-  obtain ⟨_, -, made⟩ := Library.bind_ok_inv made
-  dsimp only at made
-  split at made
-  · cases Library.ok_inj made
-  obtain ⟨_, -, made⟩ := Library.bind_ok_inv made
-  split at made
-  swap
-  · cases Library.ok_inj made
-  obtain ⟨table, reset, made⟩ := Library.bind_ok_inv made
-  obtain rfl := Option.some.inj (Library.ok_inj made)
+  obtain ⟨-, -, ⟨n, counted, -⟩, -, -, ⟨table, reset, rfl⟩⟩ :=
+    (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   obtain ⟨after, cleared⟩ := TcpLayerTopStart.reset_rows_spec laws.rows counted reset
   refine
     { count := after.trans counted.symm

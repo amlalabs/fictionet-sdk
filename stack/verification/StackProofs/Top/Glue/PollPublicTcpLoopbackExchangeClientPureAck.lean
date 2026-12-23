@@ -122,7 +122,7 @@ theorem bare_ip_loopback_client_pure_ack_with_fields
     have value := congrArg UScalar.val equal
     rw [p1.synTx.nextVal] at value
     omega
-  have plan := loopback_native_pure_ack_plan client state owed past (next.trans una.symm)
+  have plan := loopback_native_pure_ack_plan client state owed past
     empty fin fields.keepAliveOwed fields.resend fields.retryEnd
   have netEq : client.incarnation.ends.network = loopbackNet := by rw [ends]
   have checksum : TcpLayerTopInv.TxChecksumAndMtuOk client := by

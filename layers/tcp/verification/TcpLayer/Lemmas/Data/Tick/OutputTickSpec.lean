@@ -142,7 +142,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
   obtain ⟨c', hrun⟩ :=
     TcpLayerRetransmitTimeoutOk.retransmit_timeout_ok bR bM eR eM c now hrtt_cfg hrtt_b hmss
   refine ⟨c', hrun, ?_⟩
-  have cleared := TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled c)
+  have cleared := conn.Conn.clear_limited_transmit_eq bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled c)
   -- The R1 marks keep `COLD_DEFERRED` and a pending report.
   have hdef_i : ((TcpLayerRetransmitTimeout.advised
       (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))).incarnation.cold_mask.val &&&

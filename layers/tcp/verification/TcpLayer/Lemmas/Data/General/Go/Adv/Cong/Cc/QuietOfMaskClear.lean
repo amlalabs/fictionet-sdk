@@ -149,9 +149,8 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
       cleared.settings = x.settings ∧ ColdKeep x cleared ∧ cleared.ecn = x.ecn ∧
       cleared.cc = x.cc := by
     rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-    simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun] <;>
-      exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+    rw [← ok_inj clearRun]
+    exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨clearCong, clearSend, clearSettings, clearCold, clearEcn, clearCc⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
@@ -293,9 +292,8 @@ theorem advance_una_cold_ece_with_epoch {x d : conn.Conn B E} {una ack acked : U
   have clearFrame : cleared.congestion = x.congestion ∧ cleared.send = x.send ∧
       cleared.settings = x.settings ∧ ColdKeep x cleared ∧ cleared.cc.cubic = x.cc.cubic := by
     rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-    simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun] <;>
-      exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    rw [← ok_inj clearRun]
+    exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   obtain ⟨clearCong, clearSend, -, clearCold, clearEpoch⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
@@ -409,7 +407,6 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
     have timer := set_retransmit_cc run
     have cubic : after.cc.cubic = before.cc.cubic := by
       rewrite [conn.Conn.set_retransmit_eq] at run
-      obtain ⟨_, _, run⟩ := bind_ok_inv run
       rw [← ok_inj run]
     exact ⟨timer.1.trans prior.1, prior.2.1.trans (ColdKeep.of_eq timer.2.1),
       timer.2.2.1.trans prior.2.2.1, cubic.trans prior.2.2.2⟩

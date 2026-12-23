@@ -127,7 +127,6 @@ theorem handle_ece_epoch {c d : conn.Conn B E}
       have kept : paced.cc = c.cc ∧ paced.congestion = c.congestion := by
         split at pacedRun
         · rewrite [conn.Conn.set_retransmit_eq] at pacedRun
-          obtain ⟨_, _, pacedRun⟩ := bind_ok_inv pacedRun
           rw [← ok_inj pacedRun]
           exact ⟨rfl, rfl⟩
         · rw [← ok_inj pacedRun]

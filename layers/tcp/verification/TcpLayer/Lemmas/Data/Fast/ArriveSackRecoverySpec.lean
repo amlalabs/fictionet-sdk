@@ -51,12 +51,7 @@ theorem conn_unsent_spec {B E : Type}
     (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent bR bM eR eM c = ok u ∧
       u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
-  rewrite [conn.Conn.unsent_eq]
-  obtain ⟨sent, hsent, hsentv⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
-  obtain ⟨u, hu, huv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
-  simp only [hsent, lift, hu, bind_ok]
-  refine ⟨u, rfl, ?_⟩
-  rw [huv, cast_usize_u64, hsentv]
+  exact ⟨_, conn.Conn.unsent_eq bR bM eR eM c, TcpEffect.unsent_val _⟩
 
 /-! ## Scoreboard totality (`lost_edge`, `pipe`, `first_hole`) and `arrive.Conn.sack_recovery` -/
 

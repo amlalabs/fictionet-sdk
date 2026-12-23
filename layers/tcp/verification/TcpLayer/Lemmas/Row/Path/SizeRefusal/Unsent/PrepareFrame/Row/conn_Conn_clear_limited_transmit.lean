@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Read
-import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 /-! # `conn.Conn.clear_limited_transmit` keeps the path MSS
 
@@ -20,8 +20,7 @@ theorem conn_Conn_clear_limited_transmit_pf {B E : Type} (iR : core.convert.AsRe
     (pm : U64) (self : conn.Conn B E)  :
     conn.Conn.clear_limited_transmit iR iM eR eM (setPath pm self) =
       setPath pm <$> conn.Conn.clear_limited_transmit iR iM eR eM self := by
-  unfold conn.Conn.clear_limited_transmit
-  repeat frame_sim pm
+  rw [conn.Conn.clear_limited_transmit_eq, conn.Conn.clear_limited_transmit_eq, map_ok']
 
 theorem conn_Conn_clear_limited_transmit_sm {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}

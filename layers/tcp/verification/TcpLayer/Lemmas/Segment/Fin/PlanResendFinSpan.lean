@@ -249,13 +249,7 @@ theorem plan_again_fin_span (c : conn.Conn B E) (start text : U64) (pl : output.
 theorem unsent_val (c : conn.Conn B E) (u : U64) (h : conn.Conn.unsent iR iM eR eM c = ok u) :
     u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
   rewrite [conn.Conn.unsent_eq] at h
-  obtain ⟨sent, hs, h⟩ := bind_ok_inv h
-  obtain ⟨s', hs', hsv⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
-  rw [hs] at hs'; obtain rfl := ok_inj hs'
-  simp only [lift, bind_ok] at h
-  obtain ⟨u', hu', huv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
-  rw [h] at hu'; obtain rfl := ok_inj hu'
-  rw [huv, TcpLayerArrive.cast_usize_u64, hsv]
+  rw [← ok_inj h, TcpEffect.unsent_val]
 
 theorem plan_first_fin_span (c : conn.Conn B E) (pl : output.Plan)
     (finAt : ∀ at' : U64, c.incarnation.send.fin = conn.Fin.Sent at' → c.incarnation.send.una.val ≤ at'.val →

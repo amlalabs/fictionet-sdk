@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePureAck
 import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Arrive.Offered
@@ -108,14 +109,8 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     (TcpEffect.sentAckTimerChanged_eq_false row false).mpr ⟨ackTimer, rfl⟩
   have noRetrans : TcpEffect.sentNeedsRetrans row (ackBookkept row) built.plan pos = false := by
     simp [TcpEffect.sentNeedsRetrans, textZero, seqEq]
-  have unsent : conn.Conn.unsent bRef bMut eRef eMut (ackBookkept row) = ok 0#u64 := by
-    have castZero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
-      UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-    rw [conn.Conn.unsent_eq]
-    simp only [ackBookkept, drained, empty, castZero, TcpEffect.sub0_eq, Std.bind_ok, lift]
-    congr 1
-    apply UScalar.eq_of_val_eq
-    simp [Library.u64_saturating_sub_val]
+  have unsent : conn.Conn.unsent bRef bMut eRef eMut (ackBookkept row) = ok 0#u64 :=
+    tcp_unsent_empty _ _ _ _ empty
   have noPersist : TcpEffect.sentNeedsPersistArm (ackBookkept row) 0#u64 = false :=
     TcpEffect.sentNeedsPersistArm_of_done fin
   have persistEq : TcpEffect.sentPersistNoArm (ackBookkept row) 0#u64 =
@@ -213,7 +208,7 @@ theorem loopback_native_pure_ack_write_and_sent
     rw [windowEq]
     exact edge
   exact ⟨built, written, seg,
-    loopback_native_pure_ack_plan row state ackOwed past drained empty fin keepAlive resend retry,
+    loopback_native_pure_ack_plan row state ackOwed past empty fin keepAlive resend retry,
     planEq, header, windowEq, build, write,
     loopback_native_pure_ack_sent row built now planEq drained allAcked past empty fin keepAlive resend retry
       reset idle ackTimer persistTimer receiveShift builtEdge,

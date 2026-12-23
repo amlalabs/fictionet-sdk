@@ -624,7 +624,7 @@ theorem witness_plan_first :
   let pl : output.Plan :=
     { seq := 10#u64, text := 2#u64, flags := TcpEffect.planAgainBaseFlags c 10#u64 2#u64 }
   have hunsent : conn.Conn.unsent bufRef bufMut runsRef runsMut c = ok unsent := by
-    simp [conn.Conn.unsent_eq, c, exConn, TcpEffect.sub0_eq, lift,
+    simp [conn.Conn.unsent_eq, c, exConn,
       cast_lit (x := 14#usize) (z := 14#u64) (by simp), unsent]
   have hmss : output.Conn.data_mss bufRef bufMut runsRef runsMut c = ok 2#u64 := by
     simpa [c, exConn] using

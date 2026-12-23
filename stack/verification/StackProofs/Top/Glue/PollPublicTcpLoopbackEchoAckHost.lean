@@ -64,7 +64,7 @@ private theorem plan_ack_row {window : U16} (host : AppVecTcpHost) (row : Loopba
     unfold user.Conn.syn_unsent
     rw [fields.state]
     cases row.incarnation.isn <;> simp
-  have plan := loopback_native_pure_ack_plan row fields.state fields.ackOwed fields.past fields.drained
+  have plan := loopback_native_pure_ack_plan row fields.state fields.ackOwed fields.past
     fields.empty fields.fin fields.keepAlive fields.resend fields.retry
   have zero : ¬ (ackPlan row).text > 0#u64 := by change ¬ (0#u64 : U64) < 0#u64; decide
   have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max := by

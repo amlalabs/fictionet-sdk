@@ -145,10 +145,7 @@ theorem set_ack_spec {B E : Type}
         ok { c with incarnation.timers := { c.incarnation.timers with ack := at_, wake := w } } ∧
       w.val = min c.incarnation.timers.retransmit.val (min c.incarnation.timers.persist.val
         (min c.incarnation.timers.time_wait.val (min at_.val c.incarnation.timers.idle.val))) := by
-  rewrite [conn.Conn.set_ack_eq]
-  obtain ⟨w, hw, hw_v⟩ := TcpEffect.settle_exists { c.incarnation.timers with ack := at_ }
-  rw [hw, bind_ok]
-  exact ⟨w, rfl, by have h := hw_v; dsimp only at h; omega⟩
+  exact ⟨_, conn.Conn.set_ack_eq bR bM eR eM c at_, by rw [TcpEffect.wakeOf_val]; dsimp only; omega⟩
 
 theorem text_taken_delayed_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

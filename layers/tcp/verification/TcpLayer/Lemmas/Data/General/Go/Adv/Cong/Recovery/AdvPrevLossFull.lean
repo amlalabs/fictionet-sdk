@@ -336,9 +336,8 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
       ColdKeep x cleared ∧ cleared.send_cold.ep_partial = x.send_cold.ep_partial ∧
       cleared.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∧ cleared.cc = x.cc := by
     rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-    simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun] <;>
-      exact ⟨rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+    rw [← ok_inj clearRun]
+    exact ⟨rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   obtain ⟨clearCong, clearSend, clearCold, clearPartial, clearSent, clearCc⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h

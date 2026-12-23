@@ -484,7 +484,6 @@ theorem handle_ece_rearm_held {iR : core.convert.AsRef B (Slice U8)}
           conn.EcnState) := by
       split at hself1
       · rewrite [conn.Conn.set_retransmit_eq] at hself1
-        obtain ⟨t, -, hself1⟩ := TcpLayerArrive.bind_ok_inv hself1
         rw [← TcpLayerArrive.ok_inj hself1]
       · rw [← TcpLayerArrive.ok_inj hself1]
     rw [hm]

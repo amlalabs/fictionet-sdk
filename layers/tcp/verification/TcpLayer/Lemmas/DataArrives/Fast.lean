@@ -260,7 +260,7 @@ theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow}
           | exact fun h => absurd (newerRun.symm.trans h) (by decide)
     split
     · exact ⟨_, rfl, data true⟩
-    · simp only [conn.Conn.unsent_eq, TcpEffect.sub0_eq, lift, bind_ok]
+    · simp only [conn.Conn.unsent_eq, bind_ok]
       generalize hr : T.incarnation.resend = rs
       generalize hk : T.incarnation.keep_alive_owed = kk
       cases rs <;> cases kk <;> simp only [uncurry_apply_pair, bind_ok] <;> split

@@ -99,8 +99,7 @@ theorem ep_round_ack_rk (x d : conn.Conn B E) (ack : U64)
 theorem clear_limited_rk (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) : RK x d := by
   rewrite [conn.Conn.clear_limited_transmit_eq] at h
-  simp only [lift, bind_ok] at h
-  split at h <;> (rw [← ok_inj h]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl })
+  (rw [← ok_inj h]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl })
 
 theorem sack_recovery_rxt (x d : conn.Conn B E)
     (h : arrive.Conn.sack_recovery iR iM eR eM x = ok d) :

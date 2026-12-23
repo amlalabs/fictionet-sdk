@@ -196,10 +196,9 @@ theorem text_taken_total_spec (c : conn.Conn B E) :
     · by_cases hfar : c.timers.ack = seq.FAR
       · set at_ := TcpEffect.armAt c.now c.ack_delay_ms
         have harm : seq.arm c.now c.ack_delay_ms = ok at_ := TcpEffect.arm_eq _ _
-        obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.timers with ack := at_ }
-        refine ⟨c.ack_owed, { c.timers with ack := at_, wake := w },
-          ?_, rfl, rfl, rfl, rfl, Or.inl hwv, id⟩
-        simp only [hge, ↓reduceIte, hfar, harm, bind_ok, conn.Conn.set_ack_eq, hw]
+        refine ⟨c.ack_owed, { c.timers with ack := at_, wake := TcpEffect.wakeOf { c.timers with ack := at_ } },
+          ?_, rfl, rfl, rfl, rfl, Or.inl (TcpEffect.wakeOf_val _), id⟩
+        simp only [hge, ↓reduceIte, hfar, harm, bind_ok, conn.Conn.set_ack_eq]
       · exact ⟨c.ack_owed, c.timers, by simp only [hge, hfar, ↓reduceIte], rfl, rfl, rfl, rfl, Or.inr rfl, id⟩
 
 private theorem reached_loop_total (rows : Slice assemble.Run) (len : Usize) (lo hi : Nat)

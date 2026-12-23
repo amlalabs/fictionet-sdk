@@ -210,7 +210,7 @@ theorem listenAfter_of_r2 {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
     rw [TcpLayerReturnsToListen.returns_to_listen_eq]
     exact congrArg Result.ok ((TcpLayerReturnsToListen.returnsToListen_iff _).mpr ⟨passive, noFin⟩)
   exact ⟨(TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM row now returned).mpr
-      (.listen (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled row))
+      (.listen (conn.Conn.clear_limited_transmit_eq bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled row))
         elapsedRead reached state back returnedRead),
     incOk_listenAfter cfgOf secret net matched state passive networkRead timestamps valid localAddress⟩
 

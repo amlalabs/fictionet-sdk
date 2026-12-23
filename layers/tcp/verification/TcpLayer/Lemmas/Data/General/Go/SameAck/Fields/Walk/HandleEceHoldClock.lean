@@ -324,8 +324,7 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
       obtain ⟨cleared, clearRun, hs1⟩ := bind_ok_inv hs1
       have clearKeep : EcnKeep self2 cleared ∧ cleared.send.max = self2.send.max := by
         rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-        simp only [lift, bind_ok] at clearRun
-        split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+        rw [← ok_inj clearRun]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
       obtain ⟨s4, hs4, hs1⟩ := bind_ok_inv hs1
       have hB4 : EcnKeep cleared s4 ∧ s4.send.max = cleared.send.max := by
         split at hs4
@@ -491,8 +490,7 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece ended newSack : Bool}
       cases ece <;> simpa [TcpEffect.enterSackCapCwnd, EcnKeep] using k1
     have k3 : EcnKeep x self4 ∧ self4.state = x.state := by
       rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-      simp only [lift, bind_ok] at clearRun
-      split at clearRun <;> rw [← ok_inj clearRun] <;> exact k2
+      rw [← ok_inj clearRun]; exact k2
     obtain ⟨_, bshape⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_total_spec
       iR iM eR eM _ _ x.incarnation.send.una x.incarnation.send.max
     rw [bshape] at budgetRun

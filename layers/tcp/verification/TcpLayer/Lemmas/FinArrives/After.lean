@@ -111,7 +111,6 @@ theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
       finRun taken
   obtain ⟨u, unsent⟩ : ∃ u, conn.Conn.unsent bR bM eR eM (finTaken w next mask timers) = ok u := by
     rw [conn.Conn.unsent_eq]
-    simp only [TcpEffect.sub0_eq, bind_ok, lift]
     exact ⟨_, rfl⟩
   have owed : TcpEffect.moreOwed (finTaken w next mask timers) u = true := by
     unfold TcpEffect.moreOwed

@@ -101,10 +101,7 @@ theorem set_retransmit_total {B E : Type}
       tm.persist = c.incarnation.timers.persist ∧ tm.idle = c.incarnation.timers.idle ∧
       tm.wake.val = min at_.val
         (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val))) := by
-  rewrite [conn.Conn.set_retransmit_eq]
-  obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.incarnation.timers with retransmit := at_ }
-  refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w }, by simp only [hw, bind_ok],
-    rfl, rfl, rfl, rfl, rfl, hwv⟩
+  exact ⟨_, conn.Conn.set_retransmit_eq iR iM eR eM c at_, rfl, rfl, rfl, rfl, rfl, TcpEffect.wakeOf_val _⟩
 
 theorem remove_shift_total (len count : Usize) (hcount : 0 < count.val) :
     ∀ fuel (rows : Slice assemble.Run) (k : Usize),

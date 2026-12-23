@@ -37,7 +37,7 @@ private theorem set_retransmit_resend {row after : conn.Conn B E} {at_ : U64}
     (run : conn.Conn.set_retransmit iR iM eR eM row at_ = ok after) :
     after.incarnation.resend = row.incarnation.resend := by
   rw [conn.Conn.set_retransmit_eq] at run
-  obtain ⟨_, _, result⟩ := Library.bind_ok_inv run
+  have result := run
   rw [← Library.ok_inj result]
 
 private theorem edge_hot {row entered : conn.Conn B E} {issNext ack : U64} {buf : ring.Ring B}

@@ -36,7 +36,7 @@ private theorem sample_keeps_ring {row sampled : conn.Conn B E} {ack : U64} {sta
 private theorem timer_keeps_ring {row after : conn.Conn B E} {at_ : U64}
     (run : conn.Conn.set_retransmit iR iM eR eM row at_ = ok after) : after.send_buffer = row.send_buffer := by
   rw [conn.Conn.set_retransmit_eq] at run
-  obtain ⟨_, _, result⟩ := Library.bind_ok_inv run
+  have result := run
   rw [← Library.ok_inj result]
 
 private theorem edge_gives_ring {row entered : conn.Conn B E} {issNext ack : U64} {buf : ring.Ring B}

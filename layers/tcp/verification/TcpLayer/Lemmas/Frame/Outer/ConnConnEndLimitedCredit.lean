@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.EndLimitedCredit
 import TcpLayer.Lemmas.Frame.Outer.Run
 
 /-! # `conn.Conn.end_limited_credit` keeps the row's bound address and listener port
@@ -22,7 +23,7 @@ theorem conn_Conn_end_limited_credit_out
     (self : conn.Conn B E)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
     Out b l m (conn.Conn.end_limited_credit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
-  unfold conn.Conn.end_limited_credit
-  outer_run []
+  rw [conn.Conn.end_limited_credit_eq]
+  exact .of_ok h
 
 end TcpLayerOuter

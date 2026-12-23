@@ -247,8 +247,7 @@ theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece ended newSack : Bool)
       cases ece <;> simpa [TcpEffect.enterSackCapCwnd, ackReceiveStorage] using capStorage
     have clearStorage : ackReceiveStorage full self4 = ackReceiveStorage full x := by
       rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-      simp only [lift, bind_ok] at clearRun
-      split at clearRun <;> rw [← ok_inj clearRun] <;> exact limitStorage
+      rw [← ok_inj clearRun]; exact limitStorage
     exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refreshRun).trans
       ((init_recovery_budget_ack_storage iR iM eR eM full _ _ _ _ _ budgetRun).trans clearStorage)
 end ackcheck

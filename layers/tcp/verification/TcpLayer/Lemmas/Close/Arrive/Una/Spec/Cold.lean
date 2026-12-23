@@ -171,9 +171,9 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   let cleared := { c with incarnation.cold_mask := mask, incarnation.send_cold := cold }
   have clearedRun : conn.Conn.clear_limited_transmit iR iM eR eM c = ok cleared := by
     rewrite [conn.Conn.clear_limited_transmit_eq]
-    simp only [lift, bind_ok]
-    split <;> rename_i h <;>
-      simp only [cleared, mask, cold, limited, h, Bool.false_eq_true, ↓reduceIte]
+    by_cases h : ((c.incarnation.cold_mask &&& conn.COLD_LIMITED) != 0#u8) = true <;>
+      simp only [TcpLayerTopTimersTickRto.clearLimitedTransmit, cleared, mask, cold, limited, h,
+        Bool.false_eq_true, ↓reduceIte]
   have coldFrame :
       cold.urgent = c.incarnation.send_cold.urgent ∧
       cold.urgent_active = c.incarnation.send_cold.urgent_active ∧

@@ -106,7 +106,6 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 theorem set_retransmit_kc (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) : Kc d = Kc x := by
   rewrite [conn.Conn.set_retransmit_eq] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
 
 theorem sample_kc (x d : conn.Conn B E) (echo : U32) (r : U64)
@@ -164,8 +163,7 @@ theorem recovery_ack_kc (x d : conn.Conn B E) (acked ack : U64)
 theorem clear_limited_kc (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) : Kc d = Kc x := by
   rewrite [conn.Conn.clear_limited_transmit_eq] at h
-  simp only [lift, bind_ok] at h
-  split at h <;> rw [← ok_inj h]
+  rw [← ok_inj h]
 
 theorem advance_una_cold_kc (x d : conn.Conn B E) (una ack acked : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -573,7 +571,6 @@ theorem text_taken_kc (c c' : conn.Conn B E) (h : arrive.Conn.text_taken iR iM e
     · split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         rewrite [conn.Conn.set_ack_eq] at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
         rw [← ok_inj h]
       · rw [← ok_inj h]
 

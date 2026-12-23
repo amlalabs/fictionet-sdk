@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 import all FictionetLayerTcp.Groups.conn_Conn_set_ack
+public import TcpLayer.Effect.Conn.TimersSettle
 
 /-! # `Conn::set_ack`, the one place proofs read it
 
@@ -26,10 +27,11 @@ theorem conn.Conn.set_ack_eq
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) («at» : Std.U64) :
-  conn.Conn.set_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self «at» = (do
-  let t ← conn.Timers.settle { self.incarnation.timers with ack := «at» }
-  ok { self with incarnation := { self.incarnation with timers := t } }) := by
-  unfold conn.Conn.set_ack; rfl
+  conn.Conn.set_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self «at» =
+    ok { self with incarnation.timers :=
+      { self.incarnation.timers with
+        ack := «at», wake := TcpEffect.wakeOf { self.incarnation.timers with ack := «at» } } } := by
+  unfold conn.Conn.set_ack; rw [TcpEffect.settle_eq, bind_ok]
 
 end fictionet_layer_tcp
 

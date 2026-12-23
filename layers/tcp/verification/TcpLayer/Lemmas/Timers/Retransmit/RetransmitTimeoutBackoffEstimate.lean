@@ -101,7 +101,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
   have r2 : TcpLayerRetransmitTimeout.r2Due (clearLimitedTransmit (retransmitCancelled row)) el = true :=
     (r2Due_clear (retransmitCancelled row) now el helv).mpr h2
   rw [← hadv]
-  have clear := clearLimitedTransmit_run bR bM eR eM (retransmitCancelled row)
+  have clear := conn.Conn.clear_limited_transmit_eq bR bM eR eM (retransmitCancelled row)
   have back : arrive.Conn.returns_to_listen bR bM eR eM
       (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row))) =
         ok (TcpLayerReturnsToListen.returnsToListen row) :=

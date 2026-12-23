@@ -49,7 +49,7 @@ private theorem timer_preserves_hot_fields {row after : conn.Conn B E} {at_ : U6
     after.incarnation.cold_mask = row.incarnation.cold_mask ∧
       after.incarnation.congestion = row.incarnation.congestion := by
   rw [conn.Conn.set_retransmit_eq] at run
-  obtain ⟨_, _, result⟩ := Library.bind_ok_inv run
+  have result := run
   rw [← Library.ok_inj result]
   exact ⟨rfl, rfl⟩
 

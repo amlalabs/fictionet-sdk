@@ -56,8 +56,7 @@ theorem refresh_keeps {x d : conn.Conn B E}
 theorem clear_keeps {x d : conn.Conn B E}
     (run : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) : RowKeeps d x := by
   rewrite [conn.Conn.clear_limited_transmit_eq] at run
-  simp only [lift, bind_ok] at run
-  split at run <;> (rw [← ok_inj run]; exact ⟨rfl, id⟩)
+  (rw [← ok_inj run]; exact ⟨rfl, id⟩)
 
 theorem acked_keeps {x d : conn.Conn B E}
     (run : arrive.Conn.recovery_acked iR iM eR eM x = ok d) : RowKeeps d x := by
@@ -235,7 +234,7 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
     have kept := (congestion_keeps iR iM eR eM cong).trans (edgeKept edge)
     cases timer with
     | disarm _ set =>
-      rw [conn.Conn.set_retransmit_eq, TcpEffect.settle_eq, bind_ok] at set
+      rw [conn.Conn.set_retransmit_eq] at set
       obtain rfl := ok_inj set
       have full : ack = x.incarnation.send.max := by
         apply UScalar.eq_of_val_eq
@@ -246,7 +245,7 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
         omega
       exact ⟨kept, fun _ => rfl, fun _ => ⟨by rw [ite_eq_left full], rfl⟩⟩
     | hold_rearm _ hold _ _ set =>
-      rw [conn.Conn.set_retransmit_eq, TcpEffect.settle_eq, bind_ok] at set
+      rw [conn.Conn.set_retransmit_eq] at set
       obtain rfl := ok_inj set
       refine ⟨kept, fun _ => rfl, fun off => ?_⟩
       rw [← ecn] at off
@@ -261,7 +260,7 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
     obtain rfl := ok_inj rto
     cases timer with
     | rearm _ set =>
-      rw [conn.Conn.set_retransmit_eq, TcpEffect.settle_eq, bind_ok] at set
+      rw [conn.Conn.set_retransmit_eq] at set
       obtain rfl := ok_inj set
       cases idle <;>
       · have less : ack ≠ x.incarnation.send.max := fun full => by

@@ -96,12 +96,11 @@ theorem fit_edge (keep : Keep iR iM eR eM P) {x d : conn.Conn B E} {una ack : U6
 theorem fit_clear {x d : conn.Conn B E} (h : Fit P x)
     (run : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) : Fit P d := by
   rewrite [conn.Conn.clear_limited_transmit_eq] at run
-  simp only [lift, bind_ok] at run
-  split at run <;> (rw [← ok_inj run]; exact h.of rfl rfl rfl)
+  (rw [← ok_inj run]; exact h.of rfl rfl rfl)
 
 theorem fit_set {x d : conn.Conn B E} {t : U64} (h : Fit P x)
     (run : conn.Conn.set_retransmit iR iM eR eM x t = ok d) : Fit P d := by
-  rw [conn.Conn.set_retransmit_eq, TcpEffect.settle_eq, bind_ok] at run
+  rw [conn.Conn.set_retransmit_eq] at run
   obtain rfl := ok_inj run
   exact h.of rfl rfl rfl
 

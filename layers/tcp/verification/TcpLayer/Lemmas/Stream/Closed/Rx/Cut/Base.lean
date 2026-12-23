@@ -146,7 +146,6 @@ theorem handle_ece_cut_cong {c c' : conn.Conn B E}
           cases timer with
           | rearm _ set_ok =>
             rewrite [conn.Conn.set_retransmit_eq] at set_ok
-            obtain ⟨_, _, set_ok⟩ := bind_ok_inv set_ok
             rw [← ok_inj set_ok]; rfl
           | keep _ => rfl
         have hcg := TcpLayerTopDataGeneralGoSameAckFields.refresh_cold_mask_congestion refresh_ok

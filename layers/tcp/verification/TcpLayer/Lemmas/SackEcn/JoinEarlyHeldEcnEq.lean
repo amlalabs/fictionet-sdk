@@ -241,12 +241,8 @@ theorem set_retransmit_spec
     ∃ t, c' = { c with incarnation := { c.incarnation with timers := t } } ∧
       t.retransmit = at_ ∧ t.wake.val ≤ at_.val := by
   rewrite [conn.Conn.set_retransmit_eq] at h
-  obtain ⟨t, ht, h⟩ := bind_ok_inv h
-  have hc' := ok_inj h
-  obtain ⟨frame, wake⟩ := TcpEffect.settle_wake _ t ht
-  refine ⟨t, hc'.symm, ?_, ?_⟩
-  · rw [frame]
-  · rw [wake]; dsimp only; omega
+  refine ⟨_, (ok_inj h).symm, rfl, ?_⟩
+  rw [TcpEffect.wakeOf_val]; dsimp only; omega
 
 theorem rto_ms_congr_rtt
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -600,7 +596,6 @@ theorem text_taken_ecn_eq
     · split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         rewrite [conn.Conn.set_ack_eq] at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, rfl⟩
       · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 

@@ -112,7 +112,6 @@ private theorem set_retransmit_quiet {B E : Type} (iR : core.convert.AsRef B (Sl
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM c t = ok c') : Quiet c c' := by
   rewrite [conn.Conn.set_retransmit_eq] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
   exact ⟨rfl, fun s => s⟩
 

@@ -42,7 +42,7 @@ private theorem advance_timer_keeps_iw_sent {row after : LoopbackTcpRow} {at_ : 
     (run : conn.Conn.set_retransmit bRef bMut eRef eMut row at_ = ok after) :
     after.incarnation.send_cold.iw_sent = row.incarnation.send_cold.iw_sent := by
   rw [conn.Conn.set_retransmit_eq] at run
-  obtain ⟨_, _, result⟩ := Library.bind_ok_inv run
+  have result := run
   rw [← Library.ok_inj result]
 
 private theorem advance_congestion_preserves_iw_sent {row entered after : LoopbackTcpRow}

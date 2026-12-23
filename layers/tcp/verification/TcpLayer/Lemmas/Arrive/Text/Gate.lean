@@ -213,7 +213,6 @@ theorem text_taken_bit (c c' : conn.Conn B E)
     · split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         rewrite [conn.Conn.set_ack_eq] at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, id⟩
       · rw [← ok_inj h]; exact ⟨rfl, id⟩
 

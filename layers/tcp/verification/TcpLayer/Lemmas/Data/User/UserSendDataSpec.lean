@@ -85,16 +85,7 @@ theorem set_ack_spec {B E : Type}
         min c.incarnation.timers.retransmit.val
           (min at_.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val))) := by
   rewrite [conn.Conn.set_ack_eq]
-  obtain ⟨t', ht'⟩ : ∃ t', conn.Timers.settle { c.incarnation.timers with ack := at_ } = ok t' :=
-    ⟨_, TcpEffect.settle_eq _⟩
-  obtain ⟨ht'eq, ht'w⟩ := TcpEffect.settle_wake _ _ ht'
-  rw [ht', bind_ok]
-  refine ⟨{ c with incarnation.timers := t' }, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ht'w⟩
-  · rw [ht'eq]
-  · rw [ht'eq]
-  · rw [ht'eq]
-  · rw [ht'eq]
-  · rw [ht'eq]
+  exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, TcpEffect.wakeOf_val _⟩
 
 /-! ## `conn.Conn.refresh_cold_mask`, `receive_window`, `room`, `update_step` -/
 

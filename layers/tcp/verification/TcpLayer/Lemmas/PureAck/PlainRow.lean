@@ -165,7 +165,7 @@ private theorem timer_kept {x y : conn.Conn B E} {at_ : U64}
     (run : conn.Conn.set_retransmit iR iM eR eM x at_ = ok y) :
     Kept x y ∧ y.flight = x.flight ∧ y.cold_mask = x.cold_mask := by
   rw [conn.Conn.set_retransmit_eq] at run
-  obtain ⟨_, _, result⟩ := Library.bind_ok_inv run
+  have result := run
   rw [← Library.ok_inj result]
   exact ⟨(by kept_rfl), rfl, rfl⟩
 

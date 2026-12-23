@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckTake
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Timers.OfferRow.PlanOpenUnaLeOrQuiet
@@ -22,7 +23,6 @@ theorem loopback_native_pure_ack_plan
     (state : row.incarnation.state = .Established)
     (ackOwed : row.incarnation.ack_owed = true)
     (past : row.incarnation.send.next ≠ row.incarnation.send.iss)
-    (drained : row.incarnation.send.next = row.incarnation.send.una)
     (empty : row.send_buffer.len = 0#usize)
     (fin : row.incarnation.send.fin = .None)
     (keepAlive : row.incarnation.keep_alive_owed = .No)
@@ -32,14 +32,8 @@ theorem loopback_native_pure_ack_plan
   have ack : output.Conn.plan_ack bRef bMut eRef eMut row = ok (some (TcpEffect.ackPlan row)) :=
     (TcpEffect.plan_ack_effect bRef bMut eRef eMut row _).mpr
       (.owed ackOwed (by simp [state, TcpEffect.BeforeSync]))
-  have castZero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
-    UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; change 0 % _ = 0; simp)
   have unsent : conn.Conn.unsent bRef bMut eRef eMut row = ok 0#u64 := by
-    rw [conn.Conn.unsent_eq, drained, empty, castZero]
-    simp only [TcpEffect.sub0_eq, Std.bind_ok, lift]
-    congr 1
-    apply UScalar.eq_of_val_eq
-    simp [Library.u64_saturating_sub_val]
+    exact tcp_unsent_empty _ _ _ _ empty
   have new : output.Conn.plan_new bRef bMut eRef eMut row = ok (.Segment (TcpEffect.ackPlan row)) :=
     (TcpEffect.plan_new_effect bRef bMut eRef eMut row _).mpr (.ack_only unsent fin keepAlive ack rfl)
   have opened : output.Conn.plan_open bRef bMut eRef eMut row = ok (.Segment (TcpEffect.ackPlan row)) :=

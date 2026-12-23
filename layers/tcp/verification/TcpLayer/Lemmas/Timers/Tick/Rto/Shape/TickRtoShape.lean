@@ -687,10 +687,8 @@ theorem tick_rto_shape_with_estimate
     rw [← idleMask]
     exact maskIw
   have iwSent : (TcpLayerTopTimersTickRto.clearLimitedTransmit rowI).send_cold.iw_sent =
-      row.send_cold.iw_sent := by
-    unfold TcpLayerTopTimersTickRto.clearLimitedTransmit
-    dsimp only
-    rw [coldSame]
+      row.send_cold.iw_sent :=
+    congrArg (fun cold => cold.iw_sent) coldSame
   have before := idle_preserves_backoff_parts hk hle hlt
   have after : RtoBackoffEffects row rowI row1 now := by
     dsimp only at afterRto

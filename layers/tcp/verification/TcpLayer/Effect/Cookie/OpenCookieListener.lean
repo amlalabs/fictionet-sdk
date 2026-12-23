@@ -274,7 +274,7 @@ theorem open_cookie_listener_to_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
                   cases Library.ok_inj readI2
                   obtain ⟨seatedRow, seatIss, h⟩ := Library.bind_ok_inv h
                   obtain ⟨sent, synAckEnd, h⟩ := Library.bind_ok_inv h
-                  simp only [rto_ms_eq, bind_ok, lift, conn.Conn.set_retransmit_eq, settle_eq] at h
+                  simp only [rto_ms_eq, bind_ok, lift, conn.Conn.set_retransmit_eq] at h
                   cases Library.ok_inj h
                   exact .seated key bits slot state readEnds cookie route readIgn slotMut acceptSyn room
                     seatIss synAckEnd
@@ -386,7 +386,7 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     refine Library.bind_eq_ok.mpr ⟨_, rfl, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, seatIss, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, synAckEnd, ?_⟩
-    simp only [rto_ms_eq, bind_ok, lift, conn.Conn.set_retransmit_eq, settle_eq]
+    simp only [rto_ms_eq, bind_ok, lift, conn.Conn.set_retransmit_eq]
     rfl
 
 /-- `confirm_cookie`, stated once: a run leaves `s'` exactly when

@@ -75,9 +75,9 @@ def synR1Reports {B E : Type} (c : conn.Conn B E) : conn.Reports :=
 /-- The row after the R1 bookkeeping of `retransmit_timeout`, which first cancels
 an active path retry (`retransmitCancelled`). -/
 def synR1Row {B E : Type} (c : conn.Conn B E) : conn.Conn B E :=
-  { limitedCleared c with
-    incarnation.cold_mask := if synR1New c then (limitedCleared c).incarnation.cold_mask ||| conn.COLD_RX
-      else (limitedCleared c).incarnation.cold_mask,
+  { TcpLayerTopTimersTickRto.clearLimitedTransmit c with
+    incarnation.cold_mask := if synR1New c then (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.cold_mask ||| conn.COLD_RX
+      else (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.cold_mask,
     incarnation.retrans := { c.incarnation.retrans with
       retransmissions := synCount c,
       r1_advised := if synR1Fire c then true else c.incarnation.retrans.r1_advised,
@@ -212,13 +212,8 @@ theorem r2Due_syn {B E : Type} (c : conn.Conn B E)
 /-- On a SYN row the row every outcome of `retransmit_timeout` goes on with is
 `synR1Row`. -/
 theorem advised_syn {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (huna : c.incarnation.send.una = c.incarnation.send.iss) :
     TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = synR1Row c := by
-  have hL : limitedCleared c = TcpLayerTopTimersTickRto.clearLimitedTransmit c :=
-    Library.ok_inj ((clear_limited_spec bR bM eR eM c).symm.trans
-      (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM c))
   have hr1 := r1Reached_syn c huna
   have hmask : TcpLayerRetransmitTimeout.coldMask (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) =
       if synR1New c then
@@ -245,7 +240,7 @@ theorem advised_syn {B E : Type}
     dsimp only [TcpLayerTopTimersTickRto.clearLimitedTransmit]
     cases synR1Fire c <;> cases c.incarnation.retrans.r1_advised <;> cases c.settings.reports <;> rfl
   unfold TcpLayerRetransmitTimeout.advised synR1Row
-  rw [hmask, counted_syn c huna, hadvised, howed, hreports, hL]
+  rw [hmask, counted_syn c huna, hadvised, howed, hreports]
 
 /-! ## `output.Conn.retransmit_timeout` on `SynSent` / `SynReceived` -/
 
@@ -384,8 +379,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     rw [hrow1] at h
     exact h
   have hadv : TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = R1x :=
-    (advised_syn bR bM eR eM c huna').trans hrow1
-  have hcl := TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled c)
+    (advised_syn c huna').trans hrow1
+  have hcl := conn.Conn.clear_limited_transmit_eq bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled c)
   have hElapsed : ∀ {el : U64},
       seq.sub0 now (TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) = ok el →
         el.val = now.val - c.incarnation.retrans.retry_since.val := by
@@ -869,12 +864,16 @@ theorem synR1Row_congr {B E : Type} (c d : conn.Conn B E)
   have hnew : synR1New d = synR1New c := by simp only [synR1New, hfire, hrt]
   have hon : synR1On d = synR1On c := by simp only [synR1On, hnew, hset]
   have hreps : synR1Reports d = synR1Reports c := by simp only [synR1Reports, hon, hrep]
-  have hlc : (limitedCleared d).incarnation.cold_mask = (limitedCleared c).incarnation.cold_mask := by
+  have hlc : (TcpLayerTopTimersTickRto.clearLimitedTransmit d).incarnation.cold_mask = (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.cold_mask := by
     by_cases h : ((c.incarnation.cold_mask &&& conn.COLD_LIMITED) != 0#u8) = true
-    · simp only [limitedCleared, hcm, h, ↓reduceIte]
-    · simp only [limitedCleared, hcm, h, ↓reduceIte, Bool.false_eq_true]
+    · simp only [TcpLayerTopTimersTickRto.clearLimitedTransmit, hcm, h, ↓reduceIte]
+    · simp only [TcpLayerTopTimersTickRto.clearLimitedTransmit, hcm, h, ↓reduceIte, Bool.false_eq_true]
   refine ⟨?_, ?_, hreps, hfire, hon, hcount⟩
-  · simp only [synR1Row, hnew, hlc]
+  · change (if synR1New d then (TcpLayerTopTimersTickRto.clearLimitedTransmit d).incarnation.cold_mask ||| conn.COLD_RX
+        else (TcpLayerTopTimersTickRto.clearLimitedTransmit d).incarnation.cold_mask) =
+      if synR1New c then (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.cold_mask ||| conn.COLD_RX
+        else (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.cold_mask
+    rw [hnew, hlc]
   · simp only [synR1Row, hrt, hcount, hfire]
 
 end TcpLayerTopHandshakeTickSpecs

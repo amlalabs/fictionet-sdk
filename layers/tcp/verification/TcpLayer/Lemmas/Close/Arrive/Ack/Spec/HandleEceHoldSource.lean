@@ -109,12 +109,11 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
             c.incarnation.timers.retransmit.val ≤ tm.retransmit.val) := by
         by_cases hrt : (((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
             (at_ > c.incarnation.timers.retransmit)) = true
-        · obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.incarnation.timers with retransmit := at_ }
+        · have hwv := TcpEffect.wakeOf_val { c.incarnation.timers with retransmit := at_ }
+          set w := TcpEffect.wakeOf { c.incarnation.timers with retransmit := at_ }
           have hset : conn.Conn.set_retransmit iR iM eR eM c_ecn at_ =
-              ok { c_ecn with incarnation.timers := { c.incarnation.timers with retransmit := at_, wake := w } } := by
-            rewrite [conn.Conn.set_retransmit_eq]
-            dsimp only [c_ecn, TcpEffect.handleEceHold]
-            simp only [hw, bind_ok]
+              ok { c_ecn with incarnation.timers := { c.incarnation.timers with retransmit := at_, wake := w } } :=
+            conn.Conn.set_retransmit_eq iR iM eR eM _ _
           have hcond : (c.incarnation.timers.retransmit = seq.FAR ∧ c.incarnation.ecn.timer_hold = false) ∨
               c.incarnation.timers.retransmit < at_ := by
             rcases (Bool.or_eq_true _ _).mp hrt with hb | hl

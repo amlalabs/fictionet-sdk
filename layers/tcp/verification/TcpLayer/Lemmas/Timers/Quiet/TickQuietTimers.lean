@@ -820,12 +820,10 @@ theorem tick_quiet_timers {B E : Type}
               have ordered2 := hsend2.2.2 ⟨by change row.incarnation.state ≠ _; rw [htw]; nofun,
                 by change row.incarnation.state ≠ _; rw [htw]; nofun⟩
               rewrite [conn.Conn.unsent_eq] at hi2
-              obtain ⟨_, _, hi2⟩ := bind_ok_inv hi2
-              simp only [lift, bind_ok] at hi2
-              have hv := sub0_val hi2
-              rw [hbuf2, hbz] at hv
-              have h0 : (UScalar.cast UScalarTy.U64 0#usize).val = 0 := by simp [UScalar.cast_val_eq]
-              rw [h0] at hv
+              have hv := TcpEffect.unsent_val (TcpEffect.tickAcked self2 b3)
+              rw [ok_inj hi2] at hv
+              change i2.val = self2.send_buffer.len.val - _ at hv
+              rw [hbuf2, hbz, show (0#usize : Usize).val = 0 from rfl] at hv
               have none : TcpEffect.waitsWith self2 i2 = false :=
                 TcpEffect.waitsWith_eq_false.mpr ⟨UScalar.eq_of_val_eq (by show i2.val = 0; omega),
                   TcpLayerTopTimersWaits.finUnsent_acked (hsend2.1.trans finSent)

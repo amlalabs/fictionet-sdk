@@ -23,24 +23,6 @@ namespace TcpLayerTopTimersTickRto
 
 variable {B E : Type}
 
-/-- The Limited Transmit state reset at the start of a retransmission timeout. -/
-abbrev clearLimitedTransmit {B E : Type} (row : conn.Conn B E) : conn.Conn B E :=
-  let limited := (row.incarnation.cold_mask &&& conn.COLD_LIMITED) != 0#u8
-  { row with
-    incarnation.cold_mask := if limited then row.incarnation.cold_mask &&& ~~~ conn.COLD_LIMITED else row.incarnation.cold_mask
-    incarnation.send_cold := { row.send_cold with
-      limited_sent := if limited then 0#u64 else row.send_cold.limited_sent
-      limited_credit := if limited then 0#u8 else row.send_cold.limited_credit } }
-
-theorem clearLimitedTransmit_run {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) :
-    conn.Conn.clear_limited_transmit bR bM eR eM row = ok (clearLimitedTransmit row) := by
-  rewrite [conn.Conn.clear_limited_transmit_eq]; unfold clearLimitedTransmit
-  simp only [lift, bind_ok]
-  split <;> simp_all
-
 theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
     ((clearLimitedTransmit row).incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
@@ -86,7 +68,7 @@ theorem retransmitCleared_run (row : conn.Conn B E)
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) :
     conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) =
       ok (retransmitCleared row) :=
-  clearLimitedTransmit_run iR iM eR eM (retransmitCancelled row)
+  conn.Conn.clear_limited_transmit_eq iR iM eR eM (retransmitCancelled row)
 
 theorem retransmitCleared_deferred (row : conn.Conn B E) :
     ((retransmitCleared row).cold_mask.val &&& conn.COLD_DEFERRED.val) =

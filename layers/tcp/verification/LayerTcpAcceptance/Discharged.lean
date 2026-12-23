@@ -180,14 +180,9 @@ theorem borrowRow_resets :
 /-- `Tcp::new` accepts the borrowed storage, its limits and its arenas. -/
 theorem borrow_starts :
     ∃ s, Tcp.new borrowMem borrowConfig borrowArenas borrowKey = ok (some s) := by
-  rw [TcpEffect.Tcp.new_eq, TcpEffect.max_half_eq, bind_ok, TcpEffect.layout_eq, bind_ok]
-  have hmax : 4096 ≤ TcpEffect.maxHalf.val := by rw [TcpEffect.maxHalf_val]; scalar_tac
-  have big : ((borrowConfig.receive_bytes > TcpEffect.maxHalf) ||
-      (borrowConfig.send_bytes > TcpEffect.maxHalf)) = false := by
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
-    exact ⟨fun h => by have : TcpEffect.maxHalf.val < 4096 := h; omega,
-      fun h => by have : TcpEffect.maxHalf.val < 4096 := h; omega⟩
-  simp only [big, Bool.false_eq_true, ↓reduceIte]
+  have small (n : Usize) (le : n.val ≤ 4096) : n ≤ TcpEffect.maxHalf := by
+    change n.val ≤ TcpEffect.maxHalf.val
+    rw [TcpEffect.maxHalf_val]; scalar_tac
   have rowsOne : Slice.len borrowArenas.rows = 1#usize := by
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val]
@@ -203,21 +198,11 @@ theorem borrow_starts :
     rw [read, show (core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice
       (conn.Conn (Slice U8) (Slice assemble.Run)))).as_ref borrowArenas.rows =
         ok borrowArenas.rows from rfl, bind_tc_ok, rowsOne]
-  rw [count, bind_ok]
-  have enough : ¬ ((1#usize : Usize) < (TcpEffect.layoutOf borrowConfig).rows) := by decide
-  simp only [enough, ↓reduceIte]
   have owedLen : Slice.len owed4 = 4#usize := by
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val]
     rw [Slice.length, owed4, Slice.from_val, List.length_replicate]
     rfl
-  rw [show borrowMem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref borrowArenas.owed =
-    ok owed4 from rfl, bind_ok, owedLen]
-  have owedOk : (((4#usize < (TcpEffect.layoutOf borrowConfig).owed) || (4#usize = 0#usize)) ||
-      (4#usize > TcpEffect.maxHalf)) = false := by
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
-    exact ⟨⟨by decide, by decide⟩, fun h => by have : TcpEffect.maxHalf.val < 4 := h; omega⟩
-  simp only [owedOk, Bool.false_eq_true, ↓reduceIte]
   have row0 : borrowMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
       borrowArenas.rows 0#usize = ok (some borrowRow) := by
     have read : borrowMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
@@ -242,7 +227,6 @@ theorem borrow_starts :
       omega)
     subst i
     exact .fitting (read := row0) (fits := borrowRow_fits)
-  rw [fits]
   obtain ⟨o, back, -, rowMut⟩ := borrow_rows_lawful.1 borrowArenas.rows 0#usize
   have same : o = some borrowRow := by
     obtain ⟨o', back', read', rowMut'⟩ := borrow_rows_lawful.1 borrowArenas.rows 0#usize
@@ -260,8 +244,14 @@ theorem borrow_starts :
     TcpEffect.reset_rows_effect.mpr (.reset (count_read := count)
       (fold := .step (below := by decide) (st := .present (read := rowMut) (reset := reset))
         (inc := one_add) (rest := .done (past := by decide))))
-  simp only [↓reduceIte, bind_ok, resets]
-  exact ⟨_, rfl⟩
+  exact ⟨_, (TcpEffect.Tcp.new_some _ _ _ _ _).mpr
+    { receive_le := small _ (by decide)
+      send_le := small _ (by decide)
+      rows_enough := ⟨1#usize, count, by decide⟩
+      owed_enough := ⟨owed4, rfl, by rw [owedLen]; decide, by rw [owedLen]; decide,
+        by rw [owedLen]; exact small _ (by decide)⟩
+      buffers := fits
+      rows := ⟨_, resets, rfl⟩ }⟩
 
 /-- The host `Tcp::new` answers on the borrowed storage. -/
 noncomputable def borrowHost :
@@ -295,30 +285,13 @@ theorem owed_lawful : Machines.Storage.SliceLawful asRefOwed asMutOwed :=
 /-- `Tcp::new` on no connection answers `topHost`. -/
 theorem top_new :
     Tcp.new topMem topConfig topArenas (Std.Array.repeat 32#usize 0#u8) = ok (some topHost) := by
-  rw [TcpEffect.Tcp.new_eq, TcpEffect.max_half_eq, bind_ok, TcpEffect.layout_eq, bind_ok]
-  have big : ((topConfig.receive_bytes > TcpEffect.maxHalf) ||
-      (topConfig.send_bytes > TcpEffect.maxHalf)) = false := by
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
-    exact ⟨fun h => by have : TcpEffect.maxHalf.val < 0 := h; omega,
-      fun h => by have : TcpEffect.maxHalf.val < 0 := h; omega⟩
-  simp only [big, Bool.false_eq_true, ↓reduceIte]
-  rw [show topMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count topArenas.rows =
-    ok 0#usize from rfl, bind_ok]
-  have enough : ¬ ((0#usize : Usize) < (TcpEffect.layoutOf topConfig).rows) := by decide
-  simp only [enough, ↓reduceIte]
+  have small (n : Usize) (le : n.val ≤ 1) : n ≤ TcpEffect.maxHalf := by
+    change n.val ≤ TcpEffect.maxHalf.val
+    rw [TcpEffect.maxHalf_val]; scalar_tac
   have owedLen : Slice.len (sl1 owedRst) = 1#usize := by
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, Slice.length, sl1_val]
     rfl
-  rw [show topMem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref topArenas.owed =
-    ok (sl1 owedRst) from rfl, bind_ok, owedLen]
-  have owedOk : (((1#usize < (TcpEffect.layoutOf topConfig).owed) || (1#usize = 0#usize)) ||
-      (1#usize > TcpEffect.maxHalf)) = false := by
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
-    exact ⟨⟨by decide, by decide⟩, fun h => by
-      have : TcpEffect.maxHalf.val < 1 := h
-      rw [TcpEffect.maxHalf_val] at this; scalar_tac⟩
-  simp only [owedOk, Bool.false_eq_true, ↓reduceIte]
   have fits : memory.buffers_fit topMem.coreconvertAsRefSelf_BufferSliceU8Inst
       topMem.coreconvertAsMutSelf_BufferSliceU8Inst topMem.coreconvertAsRefSelf_RunsSliceRunInst
       topMem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -333,8 +306,13 @@ theorem top_new :
       topMem.coreconvertAsMutSelf_RunsSliceRunInst
       topMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst topArenas.rows = ok () :=
     TcpEffect.reset_rows_effect.mpr (.reset (count_read := rfl) (fold := .done (past := by decide)))
-  rw [fits]
-  simp only [↓reduceIte, bind_ok, resets]
-  rfl
+  exact (TcpEffect.Tcp.new_some _ _ _ _ _).mpr
+    { receive_le := small _ (by decide)
+      send_le := small _ (by decide)
+      rows_enough := ⟨0#usize, rfl, by decide⟩
+      owed_enough := ⟨sl1 owedRst, rfl, by rw [owedLen]; decide, by rw [owedLen]; decide,
+        by rw [owedLen]; exact small _ (by decide)⟩
+      buffers := fits
+      rows := ⟨(), resets, rfl⟩ }
 
 end TcpLayerAcceptance

@@ -170,8 +170,7 @@ theorem duplicate_ece_le {c d : conn.Conn B E} {window : U16} {newSack : Bool}
       · obtain ⟨self4, h4, h3⟩ := bind_ok_inv h3
         have c4 : self4.congestion = self2.congestion := by
           rewrite [conn.Conn.clear_limited_transmit_eq] at h4
-          simp only [lift, bind_ok] at h4
-          split at h4 <;> rw [← ok_inj h4]
+          rw [← ok_inj h4]
         obtain ⟨self5, h5, h3⟩ := bind_ok_inv h3
         have c5 : self5.congestion = self4.congestion := by
           split at h5

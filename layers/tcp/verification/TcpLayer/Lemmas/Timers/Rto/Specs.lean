@@ -72,15 +72,7 @@ theorem conn_unsent_spec {B E : Type}
     (row : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent bR bM eR eM row = ok u ∧
       u.val = row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) := by
-  rewrite [conn.Conn.unsent_eq]
-  obtain ⟨sent, hsent, hsentv⟩ := seq_sub0_spec row.incarnation.send.next row.incarnation.send.una
-  rw [hsent, bind_ok]
-  simp only [lift, bind_ok]
-  obtain ⟨u, hu, huv⟩ := seq_sub0_spec (UScalar.cast .U64 row.send_buffer.len) sent
-  refine ⟨u, hu, ?_⟩
-  have hcast : (UScalar.cast .U64 row.send_buffer.len).val = row.send_buffer.len.val :=
-    TcpLayerScoreboard.cast_usize_u64 row.send_buffer.len
-  omega
+  exact ⟨_, conn.Conn.unsent_eq bR bM eR eM row, TcpEffect.unsent_val _⟩
 
 theorem listen_again_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

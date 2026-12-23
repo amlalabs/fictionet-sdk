@@ -55,7 +55,7 @@ Pure Aeneas `*_spec` lemmas (named projections only, zero `TcpTopRel` dependence
 * `retransmit_timeout_syn_spec`
 * `tick_syn_spec`
 
-`retransmit_timeout` first clears the Limited Transmit mark (`limitedCleared`),
+`retransmit_timeout` first clears the Limited Transmit mark (`TcpLayerTopTimersTickRto.clearLimitedTransmit`),
 then counts the timeout (`synCount`): R1 is reached at `R1_RETRANSMISSIONS`
 retransmissions (`synR1Fire`, the row `synR1Row`), and R2 closes only at a
 later timeout, once the count is past R1 and the R2 time has elapsed
@@ -96,13 +96,7 @@ theorem unsent_exists {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent bR bM eR eM c = ok u := by
-  rewrite [conn.Conn.unsent_eq]
-  obtain ⟨sent, hs, -⟩ := sub0_spec c.incarnation.send.next c.incarnation.send.una
-  obtain ⟨u, hu, -⟩ := sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent
-  rw [hs, bind_ok]
-  unfold lift
-  rw [bind_ok, hu]
-  exact ⟨u, rfl⟩
+  exact ⟨_, conn.Conn.unsent_eq bR bM eR eM c⟩
 
 
 private theorem hand_val (a b : U8) : (a.val &&& b.val) = (a.bv &&& b.bv).toNat := by
@@ -149,15 +143,6 @@ theorem or_rx_set (cm : U8) :
 
 /-! ## The rows `retransmit_timeout` builds on a SYN row -/
 
-/-- The row `conn.Conn.clear_limited_transmit` leaves: the Limited Transmit
-mark cleared, with its two counters, when the mark is set. -/
-def limitedCleared {B E : Type} (c : conn.Conn B E) : conn.Conn B E :=
-  if (c.incarnation.cold_mask &&& conn.COLD_LIMITED) != 0#u8 then
-    { c with
-      incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~conn.COLD_LIMITED,
-      incarnation.send_cold := { c.incarnation.send_cold with limited_sent := 0#u64, limited_credit := 0#u8 } }
-  else c
-
 /-- The retransmission count after a timeout of a SYN row (no zero-window
 probe there): one more when the SYN has a start time. -/
 def synCount {B E : Type} (c : conn.Conn B E) : U8 :=
@@ -181,31 +166,21 @@ def SynR2Due {B E : Type} (c : conn.Conn B E) (now : U64) : Prop :=
   c.incarnation.retrans.r2_syn_ms.val < seq.FAR.val ∧
   c.incarnation.retrans.r2_syn_ms.val ≤ now.val - c.incarnation.retrans.retry_since.val
 
-theorem clear_limited_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    conn.Conn.clear_limited_transmit bR bM eR eM c = ok (limitedCleared c) := by
-  rewrite [conn.Conn.clear_limited_transmit_eq]; unfold limitedCleared
-  simp only [lift, bind_ok]
-  split <;> rename_i h <;> simp only [h, ↓reduceIte, Bool.false_eq_true]
-
 theorem limitedCleared_facts {B E : Type} (c : conn.Conn B E) :
     ∃ (m : U8) (ls : U64) (lc : U8),
-      limitedCleared c = { c with
+      TcpLayerTopTimersTickRto.clearLimitedTransmit c = { c with
         incarnation.cold_mask := m,
         incarnation.send_cold := { c.incarnation.send_cold with limited_sent := ls, limited_credit := lc } } ∧
       (m.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (m.val &&& conn.COLD_TX.val) = (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ∧
       (m.val &&& conn.COLD_RX.val) = (c.incarnation.cold_mask.val &&& conn.COLD_RX.val) := by
-  unfold limitedCleared
+  refine ⟨_, _, _, rfl, ?_⟩
   split
-  · refine ⟨_, _, _, rfl, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_⟩
     · exact and_not_limited _ _ (by simp only [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]; decide)
     · exact and_not_limited _ _ (by simp only [conn.COLD_LIMITED_eq, conn.COLD_TX_eq]; decide)
     · exact and_not_limited _ _ (by simp only [conn.COLD_LIMITED_eq, conn.COLD_RX_eq]; decide)
-  · exact ⟨c.incarnation.cold_mask, c.incarnation.send_cold.limited_sent,
-      c.incarnation.send_cold.limited_credit, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl⟩
 
 /-! ## `alive.Conn.idle_due` on `SynSent` / `SynReceived` -/
 

@@ -477,7 +477,6 @@ private theorem opened_cases {b : conn.Conn Bf Rn} {clock : U64} (ready : ReadyF
 private theorem unsent_run (row : conn.Conn Bf Rn) :
     ∃ unsent, conn.Conn.unsent bR bM eR eM row = ok unsent := by
   rw [conn.Conn.unsent_eq]
-  simp only [TcpEffect.sub0_eq, bind_ok, lift]
   exact ⟨_, rfl⟩
 
 private theorem mask_of_state {z : conn.Conn Bf Rn} (mask : ColdMaskSound z)

@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.conn_Conn_set_ack
+import TcpLayer.Effect.Conn.SetAck
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Seq.Arm
 import TcpLayer.Effect.Seq.Constants
@@ -19,8 +19,7 @@ arm the delayed-ACK timer:
 - Otherwise, leaves `ack_owed` and `timers` unchanged.
 
 `text_taken_eq` is the effect lemma and the only proof that unfolds
-`arrive.Conn.text_taken`, `arrive.Conn.text_taken_delayed`, or
-`conn.Conn.set_ack`. -/
+`arrive.Conn.text_taken` or `arrive.Conn.text_taken_delayed`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -76,20 +75,8 @@ private theorem far_sub_one_eq : seq.FAR - 1#u64 = ok 18446744073709551614#u64 :
   rw [Library.sub_iff, seq.FAR_val]
   rfl
 
-private theorem set_ack_eq (self : conn.Conn B E) («at» : U64) :
-    conn.Conn.set_ack iR iM eR eM self «at» =
-      ok { self with
-        incarnation :=
-          { self.incarnation with
-            timers :=
-              let t := { self.incarnation.timers with ack := «at» }
-              { t with wake := wakeOf t } } } := by
-  unfold conn.Conn.set_ack
-  rw [settle_eq, bind_ok]
-
 /-- The effect lemma of `Conn::text_taken`, the only proof that unfolds
-`arrive.Conn.text_taken`, `arrive.Conn.text_taken_delayed`, or
-`conn.Conn.set_ack`. -/
+`arrive.Conn.text_taken` or `arrive.Conn.text_taken_delayed`. -/
 theorem text_taken_eq (self : conn.Conn B E) :
     arrive.Conn.text_taken iR iM eR eM self = ok (textTaken self) := by
   unfold arrive.Conn.text_taken textTaken textTakenUnacked textTakenArm
@@ -108,7 +95,7 @@ theorem text_taken_eq (self : conn.Conn B E) :
       try rfl
     · simp only [hnow, ↓reduceIte]
       by_cases hack : self.incarnation.timers.ack = seq.FAR
-      · simp only [hack, ↓reduceIte, arm_eq, bind_ok, set_ack_eq, textTakenTimers]
+      · simp only [hack, ↓reduceIte, arm_eq, bind_ok, conn.Conn.set_ack_eq, textTakenTimers]
         try rfl
       · simp only [hack, ↓reduceIte]
         try rfl

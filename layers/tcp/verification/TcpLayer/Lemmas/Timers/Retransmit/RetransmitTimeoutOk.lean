@@ -93,7 +93,7 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
     fun r run => ⟨r, (retransmit_timeout_effect iR iM eR eM row now r).mpr run⟩
   let c := TcpLayerTopTimersTickRto.clearLimitedTransmit (retransmitCancelled row)
   have clear : conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) = ok c :=
-    TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM (retransmitCancelled row)
+    conn.Conn.clear_limited_transmit_eq iR iM eR eM (retransmitCancelled row)
   obtain ⟨el, elapsed, -⟩ := TcpLayerTier1.sub0_eq now (since c)
   have back := TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM (advised c)
   cases r2 : r2Due c el with

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import TcpLayer.Lemmas.Data.General.Predicted.Rxw.Keeps
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckOpen
 import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
@@ -316,14 +317,9 @@ theorem loopback_final_ack_server_quiet_with_timer_frame
     rw [pre.srvNextVal] at value
     omega
   have empty : advanced.send_buffer.len = 0#usize := UScalar.eq_of_val_eq len
-  have castZero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
-    UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
   have zeroUnsent : unsent = 0#u64 := by
-    rw [conn.Conn.unsent_eq, TcpEffect.sub0_eq, Std.bind_ok, empty, castZero, lift,
-      Std.bind_ok, TcpEffect.sub0_eq] at unsentCall
-    apply UScalar.eq_of_val_eq
-    rw [← Result.ok_injective unsentCall, Library.u64_saturating_sub_val]
-    exact Nat.zero_sub _
+    rw [tcp_unsent_empty _ _ _ _ empty] at unsentCall
+    exact (Result.ok_injective unsentCall).symm
   have more : TcpEffect.moreOwed advanced unsent = false := by
     unfold TcpEffect.moreOwed TcpEffect.finPending TcpEffect.resendOwed TcpEffect.keepAliveOwed
     rw [readback.ackOwed, openAck, fields.ackOwed, readback.keepAliveOwed, openKeep,

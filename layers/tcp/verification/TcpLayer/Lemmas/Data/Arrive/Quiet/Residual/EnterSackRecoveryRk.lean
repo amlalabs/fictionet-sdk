@@ -318,7 +318,6 @@ theorem handle_ece_rk {B E : Type}
       have h1 : RetKeep x x1 := by
         split at hx1
         · rewrite [conn.Conn.set_retransmit_eq] at hx1
-          obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
           rw [← ok_inj hx1]; exact RetKeep.refl _
         · rw [← ok_inj hx1]; exact RetKeep.refl _
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -335,8 +334,7 @@ theorem clear_limited_transmit_rk {B E : Type}
     {x d : conn.Conn B E}
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) : RetKeep x d := by
   rewrite [conn.Conn.clear_limited_transmit_eq] at h
-  simp only [lift, bind_ok] at h
-  split at h <;> (rw [← ok_inj h]; exact RetKeep.refl _)
+  (rw [← ok_inj h]; exact RetKeep.refl _)
 
 open TcpLayerArrive (bind_ok_inv ok_inj) in
 theorem init_recovery_budget_rk {B E : Type}

@@ -87,8 +87,8 @@ theorem retransmit_timeout_abort_wit :
     ∃ c', output.Conn.retransmit_timeout asRef asMut asRefRuns asMutRuns r1r2AbortRow 6000#u64 = ok c' := by
   have hcl : conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns r1r2AbortRow =
       ok r1r2AbortRow := by
-    (rewrite [conn.Conn.clear_limited_transmit_eq]; rewrite [conn.COLD_LIMITED_eq])
-    simp [r1r2AbortRow, row, lift]
+    rw [conn.Conn.clear_limited_transmit_eq]
+    simp [TcpLayerTopTimersTickRto.clearLimitedTransmit, r1r2AbortRow, row, conn.COLD_LIMITED_eq]
   have hsince : TcpLayerRetransmitTimeout.since r1r2AbortRow = 0#u64 := by
     unfold TcpLayerRetransmitTimeout.since
     split <;> rfl

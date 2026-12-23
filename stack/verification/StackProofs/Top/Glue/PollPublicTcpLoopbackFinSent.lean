@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinWire
 import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Output.AfterFinSent
@@ -48,13 +49,7 @@ private theorem fin_record_native (f : flight.Flight (alloc.vec.Vec assemble.Run
 
 private theorem empty_unsent (row : LoopbackTcpRow) (empty : row.send_buffer.len = 0#usize) :
     conn.Conn.unsent bRef bMut eRef eMut row = ok 0#u64 := by
-  have zero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
-    UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; rfl)
-  rw [conn.Conn.unsent_eq, empty, zero]
-  simp only [TcpEffect.sub0_eq, Std.bind_ok, lift]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  simp [Library.u64_saturating_sub_val]
+  exact tcp_unsent_empty _ _ _ _ empty
 
 private theorem fin_offer_unchanged (row : LoopbackTcpRow) (window : U16)
     (shiftZero : row.incarnation.agreed.receive_shift = 0#u8)

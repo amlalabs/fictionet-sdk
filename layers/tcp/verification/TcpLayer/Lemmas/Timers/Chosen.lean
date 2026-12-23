@@ -130,13 +130,11 @@ theorem arm_deferred_first_spec
     obtain ⟨rto, hrto, -⟩ := TcpEffect.rto_ms_exists iR iM eR eM (TcpEffect.armDeferredMarked row now)
     let dl := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
       else core.num.U64.saturating_add now rto
-    obtain ⟨w, hsettle, -⟩ := TcpEffect.settle_exists { row.incarnation.timers with retransmit := dl }
+    let w := TcpEffect.wakeOf { row.incarnation.timers with retransmit := dl }
     have hset : conn.Conn.set_retransmit iR iM eR eM (TcpEffect.armDeferredMarked row now) dl =
         ok { TcpEffect.armDeferredMarked row now with
-          incarnation.timers := { row.incarnation.timers with retransmit := dl, wake := w } } := by
-      rewrite [conn.Conn.set_retransmit_eq]
-      change (Aeneas.Std.bind (conn.Timers.settle { row.incarnation.timers with retransmit := dl }) _) = _
-      rw [hsettle, bind_ok]
+          incarnation.timers := { row.incarnation.timers with retransmit := dl, wake := w } } :=
+      conn.Conn.set_retransmit_eq iR iM eR eM _ _
     have hrun := TcpEffect.arm_deferred_first_of_run iR iM eR eM
       (.armed (helig.symm.trans he) hrto hset)
     rw [hrun]
@@ -167,7 +165,7 @@ theorem arm_deferred_first_storage_frame
   split at run
   · obtain ⟨_, _, arm⟩ := bind_ok_inv run
     rewrite [conn.Conn.set_retransmit_eq] at arm
-    obtain ⟨_, _, done⟩ := bind_ok_inv arm
+    have done := arm
     cases ok_inj done
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · cases ok_inj run
@@ -206,7 +204,7 @@ theorem arm_deferred_first_count_readback
   rw [arm_deferred_first_spec, ite_eq_left ready] at run
   obtain ⟨_, _, setTimer⟩ := bind_ok_inv run
   rewrite [conn.Conn.set_retransmit_eq] at setTimer
-  obtain ⟨_, _, finish⟩ := bind_ok_inv setTimer
+  have finish := setTimer
   cases ok_inj finish
   exact ⟨position, same, rfl, rfl, rfl, rfl⟩
 
@@ -265,7 +263,8 @@ theorem arm_deferred_first_fields {B E : Type}
     obtain ⟨rto, call, val⟩ := TcpEffect.rto_ms_exists bR bM eR eM arming
     let deadline := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
       else core.num.U64.saturating_add now rto
-    obtain ⟨wake, settle, wakeEq⟩ := TcpEffect.settle_exists { row.incarnation.timers with retransmit := deadline }
+    let wake := TcpEffect.wakeOf { row.incarnation.timers with retransmit := deadline }
+    have wakeEq := TcpEffect.wakeOf_val { row.incarnation.timers with retransmit := deadline }
     have deadlineEq : deadline.val = (if row.incarnation.ecn.timer_hold then
         row.incarnation.timers.retransmit.val else min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val) := by
       unfold deadline
@@ -276,10 +275,8 @@ theorem arm_deferred_first_fields {B E : Type}
         omega
       · simp only [held, ↓reduceIte]
     have done : conn.Conn.set_retransmit bR bM eR eM arming deadline =
-        ok { arming with incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } := by
-      rewrite [conn.Conn.set_retransmit_eq]
-      change (Aeneas.Std.bind (conn.Timers.settle { row.incarnation.timers with retransmit := deadline }) _) = _
-      rw [settle, bind_ok]
+        ok { arming with incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } :=
+      conn.Conn.set_retransmit_eq bR bM eR eM _ _
     refine ⟨_, ?_, Or.inr ⟨noFlight, noTimer, deadline, wake, rfl, deadlineEq, wakeEq⟩⟩
     change (Aeneas.Std.bind (conn.Conn.rto_ms bR bM eR eM arming) _) = _
     rw [call, bind_ok]

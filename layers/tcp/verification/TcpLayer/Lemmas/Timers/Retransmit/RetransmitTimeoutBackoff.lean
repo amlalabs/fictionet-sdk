@@ -166,7 +166,7 @@ theorem retransmit_timeout_backoff {B E : Type}
     TcpLayerRetransmitTimeoutOk.retransmit_timeout_ok bR bM eR eM row now hvalid hbounded hmss
   refine ⟨row', hrun, ?_⟩
   rw [← hadv]
-  have cleared := clearLimitedTransmit_run bR bM eR eM (retransmitCancelled row)
+  have cleared := conn.Conn.clear_limited_transmit_eq bR bM eR eM (retransmitCancelled row)
   have notR2 : ∀ {el : U64},
       seq.sub0 now (TcpLayerRetransmitTimeout.since (clearLimitedTransmit (retransmitCancelled row))) = ok el →
         TcpLayerRetransmitTimeout.r2Due (clearLimitedTransmit (retransmitCancelled row)) el = true → False := by

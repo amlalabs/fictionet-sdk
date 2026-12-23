@@ -177,14 +177,7 @@ theorem mask_meets_one (m a b : U8) (h : (m &&& (a ||| b)) ≠ 0#u8) (ha : (m &&
 /-- `Conn::unsent`. -/
 theorem unsent_spec (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent iR iM eR eM c = ok u ∧ u.val = unsentNat c := by
-  rewrite [conn.Conn.unsent_eq]; unfold unsentNat
-  obtain ⟨sent, hsent, hsentv⟩ :=
-    TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec c.send.next c.send.una)
-  obtain ⟨u, hu, huv⟩ := TcpLayerAcceptable.ok_of_spec
-    (TcpLayerAcceptable.sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
-  simp only [hsent, lift, hu, bind_ok]
-  refine ⟨u, rfl, ?_⟩
-  rw [huv, TcpLayerArrive.cast_usize_u64, hsentv]
+  exact ⟨_, conn.Conn.unsent_eq iR iM eR eM c, TcpEffect.unsent_val _⟩
 
 /-- The end of `Conn::close` once the state's work is done: `COLD_IW`
 cleared when no text is unsent. -/

@@ -179,16 +179,7 @@ export TcpEffect (episodeRepairing ep_repairing_spec ep_holds_new_spec episodeRe
 theorem unsent_val (c : conn.Conn B E) (u : U64)
     (h : conn.Conn.unsent iR iM eR eM c = ok u) : u.val = unsentLength c := by
   rw [conn.Conn.unsent_eq] at h
-  obtain ⟨sent, hsent, h⟩ := bind_ok_inv h
-  obtain ⟨i, hi, hu⟩ := bind_ok_inv h
-  obtain ⟨s', hs', hsv⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
-  rw [hsent] at hs'; obtain rfl := ok_inj hs'
-  obtain rfl := ok_inj hi
-  obtain ⟨u', hu', huv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
-  rw [hu] at hu'; obtain rfl := ok_inj hu'
-  have hic := cast_usize_u64 c.send_buffer.len
-  unfold unsentLength
-  omega
+  rw [← ok_inj h, TcpEffect.unsent_val]; rfl
 
 theorem data_mss_cold_le (c : conn.Conn B E) (dm : U64)
     (h : output.Conn.data_mss_cold iR iM eR eM c = ok dm) : dm.val ≤ c.incarnation.agreed.send_mss.val := by
