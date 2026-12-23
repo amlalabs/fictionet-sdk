@@ -1,3 +1,5 @@
+import StackProofs.Effect.SocketSetMut
+import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
@@ -31,34 +33,13 @@ private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev metaRead := (vecUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst
 private abbrev payloadRead := (vecUdpMemory .Off).coreconvertAsRefSelf_PayloadSliceU8Inst
 
-private theorem bind_run {s s' : AppVecSockets} {h : sockets.UdpHandle} {port : U16}
-    {answer : core.result.Result Unit sockets.udp.BindError} (ran : ownedUdpBind s h port = ok (answer, s')) :
-    ∃ next, sockets.udp_calls.UdpSockets.bind OwnedLoopbackNet.udp s.udp h { address := none, port } = ok (answer, next) ∧
-      s' = { s with udp := next } := by
-  unfold ownedUdpBind sockets.SocketSet.udp_mut at ran
-  rw [Std.bind_ok] at ran
-  obtain ⟨⟨_, next⟩, run, done⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj done
-  exact ⟨next, run, rfl⟩
-
-private theorem send_run {s s' : AppVecSockets} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : ownedUdpSend s st h data to_ = ok (answer, s')) :
-    ∃ next, sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp s.udp st h data to_ = ok (answer, next) ∧
-      s' = { s with udp := next } := by
-  unfold ownedUdpSend sockets.SocketSet.udp_mut at ran
-  rw [Std.bind_ok] at ran
-  obtain ⟨⟨_, next⟩, run, done⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj done
-  exact ⟨next, run, rfl⟩
-
 private theorem recv_run {s s' : AppVecSockets} {h : sockets.UdpHandle} {out filled : Slice U8}
     {answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError}
     (ran : ownedUdpRecv s h out = ok (answer, s', filled)) :
     ∃ next, sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp s.udp h out = ok (answer, next, filled) ∧
       s' = { s with udp := next } := by
-  unfold ownedUdpRecv sockets.SocketSet.udp_mut at ran
-  rw [Std.bind_ok] at ran
+  unfold ownedUdpRecv at ran
+  rw [StackEffect.socket_set_udp_mut_eq, Std.bind_ok] at ran
   obtain ⟨⟨_, next, _⟩, run, done⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj done
   exact ⟨next, run, rfl⟩
@@ -70,11 +51,6 @@ private theorem recv_same {s : AppVecSockets} {h : sockets.UdpHandle} {out fille
   obtain ⟨next, run, same_⟩ := recv_run ran
   obtain rfl : next = s.udp := (congrArg sockets.SocketSet.udp same_).symm
   exact run
-
-/-- The limit a stack has, set again. -/
-private theorem limit_kept {R MB : Usize} (s : Stack R MB) : Stack.set_receive_limit s s.link.receive_limit = ok s := by
-  unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit
-  rw [Std.bind_ok]
 
 /-- The public calls of one exchange, in order, each with its native run. The sockets of `handleA` and
 `handleB` are the two the set gave out. `pkt` is the frame on the loopback between the two polls. -/
@@ -345,15 +321,15 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   obtain ⟨_, tcp, udp, makeTcp, makeUdp, made, _⟩ := start.before_sync
   obtain ⟨mintedA, mintedB⟩ := pair_minted start pair
   have clock₂ : next.now = stamp := by rw [nextFrame]; exact now
-  obtain ⟨u₃, ranA, rfl⟩ := bind_run bindA
-  obtain ⟨u₄, ranB, rfl⟩ := bind_run bindB
-  obtain ⟨u₅, ranSend, rfl⟩ := send_run (send _ _ s.stack hSrc)
+  obtain ⟨u₃, ranA, rfl⟩ := ownedUdpBind_run bindA
+  obtain ⟨u₄, ranB, rfl⟩ := ownedUdpBind_run bindB
+  obtain ⟨u₅, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ s.stack hSrc)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   exact ⟨fresh, ss,
     { address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := stamp, fresh
       receiveLimit := fresh.stack.link.receive_limit, id, tcpCfg := _, tcpArenas := _, tcpKey, cookieKey := none
       tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _, udp, udpEntries := _
-      caps := _, ifaceNew := make, limited := limit_kept _, iface := rfl, tcpNew := makeTcp, installed := rfl
+      caps := _, ifaceNew := make, limited := StackEffect.set_receive_limit_kept _, iface := rfl, tcpNew := makeTcp, installed := rfl
       udpNew := makeUdp, socketsNew := made },
     { iface1 := s, iface2 := next, iface3 := next, added₁ := s₁, added₂ := s₂, emitted := final, delivered := readied
       bound₁ := u₃, bound₂ := u₄, queued := u₅, taken := u₈, handleA := a, handleB := b, mintedA, mintedB, pkt := frame

@@ -64,6 +64,13 @@ theorem linkConfigRuns_clock_eq_latest {c₀ : _root_.Link.Calls.Config}
         simp [Machines.Rfc.latest, linkConfigRfc, Machines.Rfc.ofSteps]
       rw [hlat, ← ih]; omega
 
+/-- The last event of the log is at Link's clock. -/
+theorem linkConfigRuns_latest {c₀ c : _root_.Link.Calls.Config} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {s : ArrayLink} (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
+    (inv : StateInv c s cs.state) : (linkConfigRfc c₀).latest l = s.now.val := by
+  rw [← linkConfigRuns_clock_eq_latest runs]
+  exact inv.clock_eq
+
 theorem linkConfigRuns_nsKind {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {cs : LinkConfigState}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs) :

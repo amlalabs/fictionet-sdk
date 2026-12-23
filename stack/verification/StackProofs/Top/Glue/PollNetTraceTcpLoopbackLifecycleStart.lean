@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycle
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleMtu
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenThree
@@ -62,11 +63,6 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
     ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1.cx)
   whole : connected = { added₂ with tcp := connecting }
 
-private theorem same_limit (s : Stack 7172#usize 6000#usize) :
-    Stack.set_receive_limit s s.link.receive_limit = ok s := by
-  unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit
-  rw [Std.bind_ok]
-
 /-- The runs of a fixture, which has the MTU in TCP from the start, give the public ones. -/
 private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {id : U32} {tcpKey udpKey : Std.Array U8 32#usize} {serverPort clientPort : U16} {server client : sockets.TcpHandle}
@@ -107,7 +103,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
       cookieKey := none, tcpFresh := tcp0, tcpHost := tcp0, tcpEntries := entries
       udpCfg := loopbackUdpConfig, udpHost := loopbackUdpHostCfg udpKey, udpArenas := loopbackUdpArenas
       udp := udp0, udpEntries := loopbackUdpEntriesTwo, caps := loopbackSocketCapacities
-      ifaceNew, limited := same_limit iface0.stack, iface := rfl, tcpNew, installed := rfl, udpNew, socketsNew := made }
+      ifaceNew, limited := StackEffect.set_receive_limit_kept iface0.stack, iface := rfl, tcpNew, installed := rfl, udpNew, socketsNew := made }
     started := ⟨rfl, rfl, rfl, rfl, rfl, rfl, sized.1, sized.2.1, sized.2.2⟩
     setIpAddrs
     addServer := add_tcp_at_mtu addServer _

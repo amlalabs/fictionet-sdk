@@ -1,0 +1,225 @@
+//! `poll_at` is in time and not early, checked through public calls alone: the native run
+//! beside `NetAccept.WakesAreInTime`. Two pairs of hosts live the same life over links
+//! that lose the same frames. One pair is polled every millisecond, the other only when a frame
+//! came, the program called, or `poll_at` says so. Both must send the same frames at the
+//! same times.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, VecDeque};
+use std::rc::Rc;
+
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
+
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, n: u64) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        x.wrapping_mul(0x2545_f491_4f6c_dd1d) % n
+    }
+}
+
+type Queue = Rc<RefCell<VecDeque<Vec<u8>>>>;
+
+struct Link {
+    rx: Queue,
+    tx: Queue,
+    frame: Vec<u8>,
+}
+
+impl Device for Link {
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.borrow_mut().pop_front()?;
+        Some(&self.frame)
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        self.tx
+            .borrow_mut()
+            .push_back(core::mem::take(&mut self.frame));
+    }
+    fn capabilities(&self) -> DeviceCapabilities {
+        DeviceCapabilities {
+            medium: Medium::Ethernet,
+            max_transmission_unit: 1514,
+            ..DeviceCapabilities::default()
+        }
+    }
+}
+
+const fn ip(last: u8) -> IpAddress {
+    IpAddress::v4(10, 0, 0, last)
+}
+
+struct Host {
+    link: Link,
+    net: OwnedNet,
+    listener: Option<TcpListener>,
+    streams: Vec<TcpStream>,
+    udp: UdpSocket,
+}
+
+fn host(last: u8) -> Host {
+    let mut link = Link {
+        rx: Queue::default(),
+        tx: Queue::default(),
+        frame: Vec::new(),
+    };
+    let mut net = Net::builder(super::net_config_of(
+        HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
+        u64::from(last),
+        last,
+    ))
+    .limits(Limits::new().tcp(4, 2048, 2048).udp(1, 4, 4096))
+    .build(&mut link, Instant::from_millis(0))
+    .unwrap();
+    net.set_ip_addrs(&[IpCidr::new(ip(last), 24).unwrap()])
+        .unwrap();
+    let listener = (last == 2).then(|| net.listen(80).unwrap());
+    let udp = net.bind_udp(53).unwrap();
+    Host {
+        link,
+        net,
+        listener,
+        streams: Vec::new(),
+        udp,
+    }
+}
+
+type Arms = BTreeMap<&'static str, u64>;
+
+/// One life of a pair: every frame sent, with when and by whom.
+fn life(seed: u64, sleeps: bool, arms: &mut Arms) -> Vec<(i64, usize, Vec<u8>)> {
+    let mut program = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+    let mut loss = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x55);
+    let mut hosts = [host(1), host(2)];
+    let mut log = Vec::new();
+    let mut hit = |arm| *arms.entry(arm).or_default() += 1;
+    for ms in 0..20_000i64 {
+        let now = Instant::from_millis(ms);
+        let mut called = [ms == 0; 2];
+        if ms < 8000 && program.below(40) == 0 {
+            let who = program.below(2) as usize;
+            let what = program.below(6);
+            let len = program.below(1800) as usize;
+            let h = &mut hosts[who];
+            called[who] = true;
+            match what {
+                0 if who == 0 && h.streams.len() < 3 => {
+                    let to = IpEndpoint::new(ip(2), 80);
+                    if let Ok(s) = h.net.connect(to, 1024 + ms as u16) {
+                        h.streams.push(s);
+                    }
+                }
+                1 | 2 => {
+                    if let Some(s) = h.streams.first() {
+                        let _ = h.net.tcp_mut(s).send(&vec![7; len]);
+                    }
+                }
+                3 => {
+                    if let Some(s) = h.streams.pop() {
+                        let _ = h.net.close(s);
+                    }
+                }
+                4 => {
+                    let to = IpEndpoint::new(ip(2 - who as u8), 53);
+                    let _ = h
+                        .net
+                        .udp_mut(&h.udp)
+                        .send_to(&vec![1; len / 2], UdpMetadata::from(to));
+                }
+                // To an address where nothing answers.
+                _ => {
+                    let to = IpEndpoint::new(ip(77), 53);
+                    let _ = h
+                        .net
+                        .udp_mut(&h.udp)
+                        .send_to(&[1; 9], UdpMetadata::from(to));
+                }
+            }
+        }
+        for who in 0..2 {
+            let h = &mut hosts[who];
+            let due = h.net.poll_at(now);
+            let came = !h.link.rx.borrow().is_empty();
+            if sleeps && !called[who] && !came && !due.is_some_and(|at| at <= now) {
+                continue;
+            }
+            let woken = !called[who] && !came;
+            h.net.poll(now, &mut h.link);
+            if let Some(listener) = &mut h.listener {
+                while let Ok(Some(s)) = h.net.accept(listener) {
+                    h.streams.push(s);
+                }
+            }
+            for s in &h.streams {
+                let mut out = [0; 4096];
+                let _ = h.net.tcp_mut(s).recv(&mut out);
+            }
+            let sent: Vec<_> = h.link.tx.borrow_mut().drain(..).collect();
+            if sleeps {
+                hit(match (woken, sent.is_empty()) {
+                    (true, true) => "woken, sent nothing",
+                    (true, false) => "woken, sent",
+                    _ => "polled for a frame or a call",
+                });
+                // Reading may have opened a window, so ask again after one more poll.
+                h.net.poll(now, &mut h.link);
+                let more: Vec<_> = h.link.tx.borrow_mut().drain(..).collect();
+                assert_ne!(
+                    h.net.poll_at(now),
+                    Some(now),
+                    "seed {seed} at {ms} ms host {who}: a poll left it at once again"
+                );
+                for frame in sent.into_iter().chain(more) {
+                    log.push((ms, who, frame));
+                }
+            } else {
+                h.net.poll(now, &mut h.link);
+                log.extend(sent.into_iter().map(|frame| (ms, who, frame)));
+                let more: Vec<_> = h.link.tx.borrow_mut().drain(..).collect();
+                log.extend(more.into_iter().map(|frame| (ms, who, frame)));
+            }
+        }
+        // The link: one millisecond of delay, and the same losses for both lives.
+        let from = log.partition_point(|(at, ..)| *at < ms);
+        for (_, who, frame) in &log[from..] {
+            if loss.below(6) == 0 {
+                hit("frame lost");
+            } else {
+                hosts[1 - who].link.rx.borrow_mut().push_back(frame.clone());
+            }
+        }
+    }
+    log
+}
+
+#[test]
+fn wake_polled_only_when_told_sends_the_same_at_the_same_times() {
+    let mut arms = Arms::new();
+    let mut frames = 0;
+    for seed in 1..=30 {
+        let every = life(seed, false, &mut arms);
+        let told = life(seed, true, &mut arms);
+        frames += told.len();
+        for (a, b) in every.iter().zip(&told) {
+            assert_eq!((a.0, a.1, a.2.len()), (b.0, b.1, b.2.len()), "seed {seed}");
+            assert_eq!(a.2, b.2, "seed {seed}");
+        }
+        assert_eq!(every.len(), told.len(), "seed {seed}");
+    }
+    println!("{frames} frames, {arms:?}");
+    assert_eq!(arms.len(), 4);
+}

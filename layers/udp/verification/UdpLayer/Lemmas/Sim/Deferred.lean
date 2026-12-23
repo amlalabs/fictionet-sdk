@@ -7,7 +7,8 @@ import UdpLayer.Inv.Sim.Frame
 `clear_deferred_spec` states `Udp::clear_deferred`; `select_sender_spec` is the
 sender selection `pull` and `prepare` share: it clears the deferrals when
 `now` is not `deferred_at` and selects the next ready row, keeping `Sim`;
-`wake_deferred_loop_spec` states the loop of `wake_deferred`. -/
+`wake_deferred_loop_spec` states the loop of `wake_deferred`, and
+`wake_deferred_ready` that it answers `0` while a send waits that is not deferred. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
 open Machines Machines.Calls
@@ -660,5 +661,47 @@ theorem wake_deferred_spec {s : Udp X M P R AD} {n : Usize}
     fun marked => out.deferred fun i sock _ inside read => marked i sock inside read⟩
   unfold Udp.wake_deferred
   rw [count, bind_ok, out.loop]
+
+/-- The loop answers `0` when a place from `at'` on holds a send and is not deferred. -/
+theorem wake_deferred_loop_ready {t : R} {count i : Usize} {sock : Socket M P}
+    (reads : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) (inside : i.val < count.val)
+    (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock)) (holds : sock.tx.len ≠ 0#usize)
+    (free : sock.deferred = false) :
+    ∀ (k : Nat) (at' : Usize) (anyDef : Bool), i.val - at'.val = k → at'.val ≤ i.val →
+      Udp.wake_deferred_loop mem t count anyDef at' = ok 0#u64 := by
+  have some_ : sock.tx.len > 0#usize := by
+    have : sock.tx.len.val ≠ 0 := fun e => holds (UScalar.eq_of_val_eq e)
+    scalar_tac
+  intro k
+  induction k with
+  | zero =>
+    intro at' anyDef hk le
+    obtain rfl : at' = i := UScalar.eq_of_val_eq (by omega)
+    have lt : at' < count := inside
+    rw [Udp.wake_deferred_loop]
+    simp only [lt, ↓reduceIte, read, bind_ok, some_, free, Bool.false_eq_true]
+  | succ k ih =>
+    intro at' anyDef hk le
+    have lt : at' < count := by scalar_tac
+    obtain ⟨at1, step, value⟩ := usize_succ at' count lt
+    have rest := fun anyDef => ih at1 anyDef (by omega) (by omega)
+    obtain ⟨o, here⟩ := reads at'
+    rw [Udp.wake_deferred_loop]
+    cases o with
+    | none => simp only [lt, ↓reduceIte, here, bind_ok, step, rest]
+    | some other =>
+      by_cases waits : other.tx.len > 0#usize
+      · cases marked : other.deferred <;>
+          simp only [lt, ↓reduceIte, here, bind_ok, waits, marked, Bool.false_eq_true, step, rest]
+      · simp only [lt, ↓reduceIte, here, bind_ok, waits, step, rest]
+
+/-- `wake_deferred` answers `0` when a queue holds a send and is not deferred. -/
+theorem wake_deferred_ready {s : Udp X M P R AD} {n i : Usize} {sock : Socket M P}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (reads : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o) (inside : i.val < n.val)
+    (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock)) (holds : sock.tx.len ≠ 0#usize)
+    (free : sock.deferred = false) : Udp.wake_deferred mem s = ok 0#u64 := by
+  unfold Udp.wake_deferred
+  rw [count, bind_ok, wake_deferred_loop_ready mem reads inside read holds free _ 0#usize false rfl (by simp)]
 
 end UdpLayerSim

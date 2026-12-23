@@ -1,11 +1,12 @@
 import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Top.BusyRow
 
 /-! # Wake
 
 `wake_sim`: `Layer.wake` always returns in a `Sim` state: `U64.MAX` exactly
 when no sends are queued, and `U64.MAX - 1` when every non-empty send queue
-is deferred. -/
+is deferred.`wake_ready`: `0` when a send waits that is not deferred. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
 open Machines Machines.Calls
@@ -16,16 +17,6 @@ set_option linter.unusedSimpArgs false
 namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
-
-/-- Row `i`, one of the first `n` of the rows `t`, holds `sock`, whose send
-queue is not empty. -/
-structure BusyRow (t : R) (n i : Usize) (sock : Socket M P) : Prop where
-  /-- The row is one of the first `n`. -/
-  lt : i.val < n.val
-  /-- It holds `sock`. -/
-  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock)
-  /-- Its send queue is not empty. -/
-  nonempty : sock.tx.len ≠ 0#usize
 
 /-- What a wake at `w` short of `U64.MAX` with every non-empty send queue
 deferred says of `s`: `w` is `U64.MAX - 1`, a deferral is set, and some row's
@@ -139,5 +130,20 @@ theorem wake_sim
         by_contra hne0
         exact hno ⟨i, sock, { lt := hi, row := hsi, nonempty := hne0 }⟩)
     exact { at_deferral := hwval, deferred := hdef, busy := hex }
+
+/-- A send that waits and that the layer below has not deferred: the wake is `0`, at once. -/
+theorem wake_ready (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s : Udp X M P R AD} {n : Usize}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) {i : Usize} {sock : Socket M P}
+    (busy : BusyRow mem s.rows n i sock) (free : s.deferred_at = core.num.U64.MAX ∨ sock.deferred = false) :
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
+  have reads : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
+    obtain ⟨o, _, at_⟩ := hRows.law.agree s.rows i; exact ⟨o, at_.row⟩
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+  by_cases none_ : s.deferred_at = core.num.U64.MAX
+  · obtain ⟨r, run, found⟩ := next_sender_spec mem s n count reads
+    cases r with
+    | none => exact absurd (found i sock busy.lt busy.row) busy.nonempty
+    | some _ => simp [none_, run]
+  · simp [none_, wake_deferred_ready mem count reads busy.lt busy.row busy.nonempty (free.resolve_left none_)]
 
 end UdpLayerSim

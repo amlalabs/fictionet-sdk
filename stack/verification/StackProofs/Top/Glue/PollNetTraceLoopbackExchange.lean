@@ -1,3 +1,5 @@
+import StackProofs.Effect.SocketSetMut
+import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
@@ -28,8 +30,8 @@ private theorem bind_run {s s' : AppBorrowSockets} {h : sockets.UdpHandle} {port
     {answer : core.result.Result Unit sockets.udp.BindError} (ran : borrowedUdpBind s h port = ok (answer, s')) :
     ∃ next, sockets.udp_calls.UdpSockets.bind LoopbackNet.udp s.udp h { address := none, port } = ok (answer, next) ∧
       s' = { s with udp := next } := by
-  unfold borrowedUdpBind sockets.SocketSet.udp_mut at ran
-  rw [Std.bind_ok] at ran
+  unfold borrowedUdpBind at ran
+  rw [StackEffect.socket_set_udp_mut_eq, Std.bind_ok] at ran
   obtain ⟨⟨_, next⟩, run, done⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj done
   exact ⟨next, run, rfl⟩
@@ -39,8 +41,8 @@ private theorem send_run {s s' : AppBorrowSockets} {h : sockets.UdpHandle} {data
     (ran : borrowedUdpSend s st h data to_ = ok (answer, s')) :
     ∃ next, sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp s.udp st h data to_ = ok (answer, next) ∧
       s' = { s with udp := next } := by
-  unfold borrowedUdpSend sockets.SocketSet.udp_mut at ran
-  rw [Std.bind_ok] at ran
+  unfold borrowedUdpSend at ran
+  rw [StackEffect.socket_set_udp_mut_eq, Std.bind_ok] at ran
   obtain ⟨⟨_, next⟩, run, done⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj done
   exact ⟨next, run, rfl⟩
@@ -50,8 +52,8 @@ private theorem recv_run {s s' : AppBorrowSockets} {h : sockets.UdpHandle} {out 
     (ran : borrowedUdpRecv s h out = ok (answer, s', filled)) :
     ∃ next, sockets.udp_calls.UdpSockets.recv_slice LoopbackNet.udp s.udp h out = ok (answer, next, filled) ∧
       s' = { s with udp := next } := by
-  unfold borrowedUdpRecv sockets.SocketSet.udp_mut at ran
-  rw [Std.bind_ok] at ran
+  unfold borrowedUdpRecv at ran
+  rw [StackEffect.socket_set_udp_mut_eq, Std.bind_ok] at ran
   obtain ⟨⟨_, next, _⟩, run, done⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj done
   exact ⟨next, run, rfl⟩
@@ -63,11 +65,6 @@ private theorem recv_same {s : AppBorrowSockets} {h : sockets.UdpHandle} {out fi
   obtain ⟨next, run, same_⟩ := recv_run ran
   obtain rfl : next = s.udp := (congrArg sockets.SocketSet.udp same_).symm
   exact run
-
-/-- The limit a stack has, set again. -/
-private theorem limit_kept {R MB : Usize} (s : Stack R MB) : Stack.set_receive_limit s s.link.receive_limit = ok s := by
-  unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit
-  rw [Std.bind_ok]
 
 /-- The public calls of one exchange, in order, each with its native run. The sockets of `handleA` and
 `handleB` are the two the set gave out. `pkt` is the frame on the loopback between the two polls. -/
@@ -190,7 +187,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
       receiveLimit := iface0.stack.link.receive_limit, id, tcpCfg := concreteTcpCfg, tcpArenas := concreteTcpArenas
       tcpKey, cookieKey := none, tcpFresh := tcpHost, tcpHost, tcpEntries := Slice.new _, udpCfg := concreteUdpCfg
       udpHost := coldBorrowedUdpHost udpKey, udpArenas := coldBorrowedUdpArenas, udp := udpState
-      udpEntries := concreteUdpEntries, caps := concreteCapacities, ifaceNew := made, limited := limit_kept _, iface := rfl
+      udpEntries := concreteUdpEntries, caps := concreteCapacities, ifaceNew := made, limited := StackEffect.set_receive_limit_kept _, iface := rfl
       tcpNew := start.tcpNew, installed := rfl, udpNew := start.udpNew, socketsNew := start.sockNew },
     { iface1, iface2, iface3, added₁ := s₁, added₂ := s₂, emitted := s₆, delivered := s₇, bound₁ := u₃, bound₂ := u₄
       queued := u₅, taken := u₈, handleA := hA, handleB := hB, mintedA, mintedB, pkt, filled := buf, count

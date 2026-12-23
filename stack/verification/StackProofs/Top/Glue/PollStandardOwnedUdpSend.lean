@@ -161,6 +161,18 @@ def ownedUdpSend (ss : AppVecSockets) {RS MS : Std.Usize} (st : fictionet_stack.
   let (answer, next) ← sockets.udp_calls.UdpSockets.send_slice (vecUdpSocketsMemory .Off) udp st h data dest
   ok (answer, put next)
 
+/-- The send of the UDP table that `ownedUdpSend` ran, and the set with that table. -/
+theorem ownedUdpSend_run {s s' : AppVecSockets} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
+    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : ownedUdpSend s st h data to_ = ok (answer, s')) :
+    ∃ next, sockets.udp_calls.UdpSockets.send_slice udpMemory s.udp st h data to_ = ok (answer, next) ∧
+      s' = { s with udp := next } := by
+  unfold ownedUdpSend at ran
+  rw [StackEffect.socket_set_udp_mut_eq, Std.bind_ok] at ran
+  obtain ⟨⟨_, next⟩, run, done⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj done
+  exact ⟨next, run, rfl⟩
+
 private theorem send_owned (ss : AppVecSockets) (h : sockets.UdpHandle) (data : Slice U8)
     (dest : sockets.udp.UdpTo) (next : OwnedUdp)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}

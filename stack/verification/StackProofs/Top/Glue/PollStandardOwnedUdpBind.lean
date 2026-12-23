@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketSetMut
 import StackProofs.Top.Glue.PollStandardOwnedUdpPair
 import UdpLayer.Effect.Group4
 import UdpLayer.Effect.Group6
@@ -138,6 +139,17 @@ def ownedUdpBind (ss : AppVecSockets) (h : sockets.UdpHandle) (port : U16) :
   let (udp, put) ← sockets.SocketSet.udp_mut vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss
   let (answer, next) ← sockets.udp_calls.UdpSockets.bind (vecUdpSocketsMemory .Off) udp h ⟨none, port⟩
   ok (answer, put next)
+
+/-- The bind of the UDP table that `ownedUdpBind` ran, and the set with that table. -/
+theorem ownedUdpBind_run {s s' : AppVecSockets} {h : sockets.UdpHandle} {port : U16}
+    {answer : core.result.Result Unit sockets.udp.BindError} (ran : ownedUdpBind s h port = ok (answer, s')) :
+    ∃ next, sockets.udp_calls.UdpSockets.bind udpMemory s.udp h { address := none, port } = ok (answer, next) ∧
+      s' = { s with udp := next } := by
+  unfold ownedUdpBind at ran
+  rw [StackEffect.socket_set_udp_mut_eq, Std.bind_ok] at ran
+  obtain ⟨⟨_, next⟩, run, done⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj done
+  exact ⟨next, run, rfl⟩
 
 private theorem bind_owned (ss : AppVecSockets) (h : sockets.UdpHandle) (port : U16)
     (next : OwnedUdp)
