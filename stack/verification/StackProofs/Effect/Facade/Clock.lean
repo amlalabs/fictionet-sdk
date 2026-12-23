@@ -146,6 +146,62 @@ theorem clamp_micros_spec (prev_micros : I64) (last_now_ms : U64) (raw_micros : 
           fun _ => (by dsimp only; scalar_tac),
           fun hmax _ => ⟨by scalar_tac, hmax, back hmax⟩⟩
 
+/-- The clamp gives the later of the two times when the earlier clock is in step with the
+millisecond clock. -/
+theorem clamp_micros_later {prev raw : I64} {last : U64} {clamped : facade.ClampedTime}
+    (most : last ≤ facade.MAX_INSTANT_MS)
+    (timeRead : fictionet_core.clock.micros_to_ms prev = ok last)
+    (run : facade.clamp_micros prev last raw = ok clamped) :
+    clamped.micros.val = max prev.val raw.val := by
+  obtain ⟨rawMs, rawRun, rawVal, -⟩ := micros_to_ms_spec raw
+  obtain ⟨prevMs, prevRun, prevVal, -⟩ := micros_to_ms_spec prev
+  obtain rfl : prevMs = last := Eq.mp ok.injEq (prevRun.symm.trans timeRead)
+  obtain ⟨floor, floorRun, floorVal⟩ := ms_to_micros_spec prevMs
+  have mostVal : prevMs.val ≤ 9223372036854775 := by
+    have : prevMs.val ≤ facade.MAX_INSTANT_MS.val := most
+    rwa [max_instant_ms_val] at this
+  unfold instantMicros at floorVal
+  rw [max_instant_micros_val, Int.min_def] at floorVal
+  unfold microsToMsVal at rawVal prevVal
+  unfold facade.clamp_micros at run
+  rw [rawRun, Std.bind_ok] at run
+  rw [Int.max_def]
+  by_cases later : rawMs > prevMs
+  · rw [ite_eq_left later] at run
+    obtain rfl := Eq.mp ok.injEq run
+    have : prevMs.val < rawMs.val := later
+    dsimp only
+    split at rawVal <;> split at prevVal <;> split <;> omega
+  · rw [ite_eq_right later] at run
+    have notLater : ¬ prevMs.val < rawMs.val := later
+    by_cases same : rawMs = prevMs
+    · rw [ite_eq_left same] at run
+      by_cases back : raw < prev
+      · rw [ite_eq_left back] at run
+        obtain rfl := Eq.mp ok.injEq run
+        have : raw.val < prev.val := back
+        dsimp only
+        split <;> omega
+      · rw [ite_eq_right back] at run
+        obtain rfl := Eq.mp ok.injEq run
+        have : ¬ raw.val < prev.val := back
+        dsimp only
+        split <;> omega
+    · rw [ite_eq_right same, floorRun, Std.bind_ok] at run
+      have earlier : rawMs.val < prevMs.val := by
+        have : rawMs.val ≠ prevMs.val := fun h => same (UScalar.eq_of_val_eq h)
+        omega
+      by_cases below : floor < prev
+      · rw [ite_eq_left below] at run
+        obtain rfl := Eq.mp ok.injEq run
+        dsimp only
+        split at rawVal <;> split at prevVal <;> split <;> omega
+      · rw [ite_eq_right below] at run
+        obtain rfl := Eq.mp ok.injEq run
+        have : ¬ floor.val < prev.val := below
+        dsimp only
+        split at rawVal <;> split at prevVal <;> split at floorVal <;> split <;> omega
+
 /-- The time `poll_at` and `poll_delay` count from: the caller's, or the stack's clock when the
 caller's is negative or in an earlier millisecond. -/
 theorem effective_micros_spec (last_now_ms : U64) (raw : I64) :
