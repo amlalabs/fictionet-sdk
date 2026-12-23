@@ -794,13 +794,17 @@ def RecordGivenUp (log : List (Tagged Message)) : Prop :=
   ∃ before x after, log = before ++ x :: after ∧
     (∃ e, x.ev = .entry e ∧ Entry.discards e = true) ∧ ∀ y ∈ after, y.ev.isOpen = false
 
+/-- An OPEN in the log `pre` returned the name `nm` to the application. -/
+def NameGiven (pre : List (CallsEv Message)) (nm : Nat) : Prop :=
+  ∃ x ∈ subLog nm (toHostLog pre), x.ev.isOpen = true
+
 /-- After the log `pre` the host may answer a RECEIVE on `nm` as a name it
 does not hold: the name has no record, or its application gave the record up
-(`RecordGivenUp`), or its row was opened again. -/
+(`RecordGivenUp`), or a later OPEN returned a name of the same row. -/
 def NameGivenUp (pre : List (CallsEv Message)) (nm : Nat) : Prop :=
   nm ∈ names (toHostLog pre) →
     RecordGivenUp (subLog nm (toHostLog pre)) ∨
-      ∃ nm' ∈ names (toHostLog pre), nameRow nm' = nameRow nm ∧ nm < nm'
+      ∃ nm', NameGiven pre nm' ∧ nameRow nm' = nameRow nm ∧ nm < nm'
 
 /-- A RECEIVE the host refuses without asking a record (`hostRefused`) is on
 a name given up, and is told that the connection does not exist. On every
