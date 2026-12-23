@@ -389,7 +389,10 @@ structure SettingsAsked (s : Settings) (g : Program) (r : Records) (step : Step)
   noAddresses : ∀ asked, step.call = .addresses asked false →
     4 < (askedOf asked true).length ∨ 4 < (askedOf asked false).length ∨
       (s.mtu.val < 1280 ∧ askedOf asked true ≠ []) ∨ ∃ c ∈ asked, NotForHosts asked c
-  noRoutes : ∀ asked, step.call = .routes asked false → 8 < asked.length
+  /-- IP holds eight routes. A router that is a group is none: no packet can follow such a route, since nobody answers ARP
+  for a group. RFC 1122 3.3.1.2 is silent; Linux refuses it (`fib_check_nh`, "Nexthop has invalid gateway"). -/
+  noRoutes : ∀ asked, step.call = .routes asked false → 8 < asked.length ∨
+    ∃ route ∈ asked, isV6 route.via_router = false ∧ valueOf route.via_router / 2 ^ 28 = 14
   /-- Link's station changes by the call alone. -/
   station : ∀ new, .station new ∈ more.linkLog → ∃ asked, step.call = .hardware (some asked) true ∧
     new.hw = asked.val.map _root_.Link.ofWire ∧ new.mac = _root_.Link.Calls.linkMacOrDefault asked
