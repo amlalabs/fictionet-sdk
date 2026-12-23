@@ -29,7 +29,7 @@ def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : Publ
     (RefusedList before.ifaceState cidrs ∧ steps = []) ∨
     ∃ addrs v4 n4 v6 n6 routing, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
       fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
-      (0 < n6.val → 1280 ≤ before.ifaceState.stack.link.device_mtu.val) ∧
+      (n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ before.ifaceState.stack.link.device_mtu.val)) ∧
       fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs = ok routing ∧
       steps = own (.configure v4 n4 v6 n6 routing answer)
   | .setAnyIp on .. => steps = own (.setAnyIp on)
@@ -50,11 +50,11 @@ theorem PublicCall.IpSteps.one {p : PublicProfile} {before after : p.State} {cal
   | pollIngressSingle => exact PollIngressSingleSteps.one x y
   | pollMaintenance => exact PollMaintenanceSteps.one x y
   | setIpAddrs =>
-    rcases x with ⟨refused, rfl⟩ | ⟨_, _, _, _, _, _, listed, split, carried, routed, rfl⟩ <;>
-      rcases y with ⟨refused', rfl⟩ | ⟨_, _, _, _, _, _, listed', split', carried', routed', rfl⟩
+    rcases x with ⟨refused, rfl⟩ | ⟨_, _, _, _, _, _, listed, split, fits, routed, rfl⟩ <;>
+      rcases y with ⟨refused', rfl⟩ | ⟨_, _, _, _, _, _, listed', split', fits', routed', rfl⟩
     · rfl
-    · exact (refused.not_taken listed' split' carried').elim
-    · exact (refused'.not_taken listed split carried).elim
+    · exact (refused.not_taken listed' split' fits').elim
+    · exact (refused'.not_taken listed split fits).elim
     · cases Library.ok_inj (listed.symm.trans listed')
       cases Library.ok_inj (split.symm.trans split')
       cases Library.ok_inj (routed.symm.trans routed')

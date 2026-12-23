@@ -153,7 +153,7 @@ theorem bare_ip_loopback_set_ip_addrs {R MB : Usize} {s mid : iface.InterfaceOf 
   have shape : iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize bareIpLoopbackAddressing.v6 0#usize
       fictionet_layer_ip.given.Routing.NONE = bareIpLoopbackAddressing := by
     unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
-  exact ⟨a, set_ip_addrs_of_configure of split (by intro h; simp at h) routing (shape.symm ▸ configured)⟩
+  exact ⟨a, set_ip_addrs_of_configure of split ⟨by decide, by decide, by intro h; simp at h⟩ routing (shape.symm ▸ configured)⟩
 
 /-- `InterfaceOf.new` gives no routes. -/
 theorem iface_new_given_routes {R MB : Usize} {D : Type} {driver : device.Device D}

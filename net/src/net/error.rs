@@ -85,8 +85,9 @@ pub enum Error {
     /// multicast.
     HardwareAddress,
     /// An address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
-    /// sections 2.5 and 2.7), or an IPv6 address on a link whose IP MTU is
-    /// under 1280 octets (RFC 8200 section 5).
+    /// sections 2.5 and 2.7), an IPv6 address on a link whose IP MTU is
+    /// under 1280 octets (RFC 8200 section 5), or more than four addresses
+    /// of one family.
     Address,
     /// The route table is full.
     RouteTableFull,
@@ -125,7 +126,9 @@ impl core::fmt::Display for Error {
             Self::ArenasRefused => "the stack refused the memory given, or allocation failed",
             Self::Device => "the stack refused the device",
             Self::HardwareAddress => "hardware address refused",
-            Self::Address => "an address a host may not hold, or IPv6 on a link under 1280 octets",
+            Self::Address => {
+                "an address a host may not hold, IPv6 on a link under 1280 octets, or more than four addresses of one family"
+            }
             Self::RouteTableFull => "the route table is full",
             Self::PrefixTooLong => "a prefix longer than its addresses",
             Self::NoUdpPorts => "no UDP port source for the UDP sockets",

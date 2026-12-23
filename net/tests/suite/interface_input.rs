@@ -102,15 +102,30 @@ fn an_address_a_host_may_not_hold_is_refused_and_the_old_ones_kept() {
 #[test]
 fn more_addresses_or_routes_than_the_interface_holds_are_refused_and_the_old_ones_kept() {
     let (mut a, _) = links();
-    let mut net = net_at(&mut a, 1, 1, net_limits(0, 0));
+    let mut net = net_at(&mut a, 1, 1, net_limits(0, IFACE_MAX_ADDR_COUNT));
     let before = net.ip_addrs().to_vec();
-    let many: Vec<IpCidr> = (0..=IFACE_MAX_ADDR_COUNT as u8)
-        .map(|n| IpCidr::new(IpAddress::v4(10, 0, 0, 1 + n), 24).unwrap())
-        .collect();
-    assert_eq!(net.set_ip_addrs(&many), Err(Error::Address));
-    assert_eq!(&net.ip_addrs()[..], &before[..]);
-    assert_eq!(net.set_ip_addrs(&many[1..]), Ok(()));
-    assert_eq!(&net.ip_addrs()[..], &many[1..]);
+    // IP and the link have places for half of the list in each family.
+    let room = IFACE_MAX_ADDR_COUNT / 2;
+    let four = |n: usize| IpCidr::new(IpAddress::v4(10, 0, n as u8, 1), 24).unwrap();
+    let six =
+        |n: usize| IpCidr::new(IpAddress::v6(0xfd00, 0, 0, n as u16, 0, 0, 0, 1), 64).unwrap();
+    for many in [
+        (0..=IFACE_MAX_ADDR_COUNT).map(four).collect::<Vec<_>>(),
+        (0..=room).map(four).collect(),
+        (0..=room).map(six).collect(),
+        (0..=room).map(four).chain([six(0)]).collect(),
+    ] {
+        assert_eq!(net.set_ip_addrs(&many), Err(Error::Address), "{many:?}");
+        assert_eq!(&net.ip_addrs()[..], &before[..]);
+    }
+    let full: Vec<IpCidr> = (0..room).map(four).chain((0..room).map(six)).collect();
+    assert_eq!(net.set_ip_addrs(&full), Ok(()));
+    assert_eq!(&net.ip_addrs()[..], &full[..]);
+    // Each address of an accepted list is the host's.
+    net.poll(Instant::ZERO, &mut a);
+    for own in full {
+        assert!(net.bind_udp((own.address(), 5000)).is_ok(), "{own}");
+    }
 
     let route = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
     assert_eq!(net.set_routes(&[route]), Ok(()));

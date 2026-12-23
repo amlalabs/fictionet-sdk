@@ -537,9 +537,9 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// # Errors
     ///
-    /// `Address`, with the addresses as they were, for more than
-    /// [`IFACE_MAX_ADDR_COUNT`](crate::iface::IFACE_MAX_ADDR_COUNT), or an
-    /// address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
+    /// `Address`, with the addresses as they were, for more than half of
+    /// [`IFACE_MAX_ADDR_COUNT`](crate::iface::IFACE_MAX_ADDR_COUNT) in one
+    /// family, or an address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
     /// sections 2.5 and 2.7): an IPv4 address in 0/8, 127/8 or 224/4 and
     /// above, or a directed broadcast of the list; an IPv6 multicast, `::`
     /// or `::1` address; or any IPv6 address on a link whose IP MTU is under

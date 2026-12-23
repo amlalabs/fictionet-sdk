@@ -222,3 +222,16 @@
 - **Why** Keep `set_ip_addrs` atomic so a refused call never partially replaces
   the interface's address list.
 - **Goes away** No.
+
+## An interface holds at most four addresses of each family
+
+- **Does** `set_ip_addrs` refuses any address list with more than four IPv4
+  addresses or more than four IPv6 addresses (`ADDRESSES = 4`), leaving the
+  previously held addresses unchanged.
+- **RFC 1122 section 3.3.4.2 and RFC 4291 section 2.1** Permit multiple IPv4
+  and IPv6 addresses on an interface without fixing a per-family cap.
+- **Kind** Adds a limit.
+- **Why** IP and the link store fixed-capacity tables of four addresses per
+  family (`ADDRESSES = 4`); refusing excess entries at `set_ip_addrs` avoids
+  silently dropping addresses beyond table capacity.
+- **Goes away** No.

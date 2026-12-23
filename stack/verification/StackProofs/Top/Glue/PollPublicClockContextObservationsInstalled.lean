@@ -7,8 +7,7 @@ import StackProofs.Top.Glue.PollNativeConfigureInstalls4
 The reads of an interface answer the requested addressing. `set_addressing`
 changes only that. A refused `configure` changes nothing. An accepted one makes
 the reads answer the new list, gives IP every requested IPv6 address, and gives
-IP the first requested IPv4 addresses it has room for: at most four, although
-eight can be requested. -/
+IP the first requested IPv4 addresses it has room for: at most four. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip IpLayerHost
@@ -65,17 +64,7 @@ theorem public_set_addressing_reads {before after : iface.InterfaceOf R MB} {a :
   obtain ⟨_, addressing, mtu, changed, stack, now, _⟩ := iface_set_addressing_exact ran
   exact ⟨addressing, mtu, now, stack, changed⟩
 
-/-- The requested list and what IP holds can differ: with five networks requested,
-the source chosen for a host on the fifth is an address past the four IP has room for. -/
-theorem source_choice_past_room :
-    let net (i : U32) : Cidr4 := ⟨i, 24#u8⟩
-    let asked := [net 0x0a000101#u32, net 0x0a000201#u32, net 0x0a000301#u32, net 0x0a000401#u32, net 0x0a000501#u32]
-    sourceChoice4 asked 0x0a000509#u32 = some 0x0a000501#u32 ∧
-      0x0a000501#u32 ∉ (asked.take 4).map (·.address) := by
-  decide
-
 #print axioms stack_configure_installs4
 #print axioms public_configure_accepted
-#print axioms source_choice_past_room
 
 end StackGlue.Poll

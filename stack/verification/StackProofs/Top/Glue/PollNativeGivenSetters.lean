@@ -16,25 +16,39 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- The lists `set_ip_addrs` refuses with nothing changed: one past the cap, and one with an IPv6
-address on a link whose MTU is under 1280, which carries no IPv6 (RFC 8200 section 5). -/
+/-- The lists `set_ip_addrs` refuses with nothing changed: one past the cap, one with more than four
+addresses of a family, all that IP and the link hold, and one with an IPv6 address on a link whose MTU
+is under 1280, which carries no IPv6 (RFC 8200 section 5). -/
 def RefusedList (s : iface.InterfaceOf R MB) (cidrs : Slice fictionet_layer_ip.given.GivenCidr) : Prop :=
   fictionet_layer_ip.given.GivenAddrs.of cidrs = ok none ∨
   ∃ addrs v4 n4 v6 n6, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
     fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
-    0 < n6.val ∧ s.stack.link.device_mtu.val < 1280
+    (4 < n4.val ∨ 4 < n6.val ∨ (0 < n6.val ∧ s.stack.link.device_mtu.val < 1280))
 
-/-- A list whose IPv6 addresses, if any, are for a link of MTU 1280 or more is not refused. -/
+/-- A list with at most four addresses of a family, its IPv6 addresses, if any, for a link of MTU
+1280 or more, is not refused. -/
 theorem RefusedList.not_taken {s : iface.InterfaceOf R MB} {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
     (refused : RefusedList s cidrs) {addrs v4 n4 v6 n6}
     (listed : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs))
     (split : fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
-    (carried : 0 < n6.val → 1280 ≤ s.stack.link.device_mtu.val) : False := by
-  rcases refused with none | ⟨_, _, _, _, _, listed', split', six, small⟩
+    (fits : n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ s.stack.link.device_mtu.val)) : False := by
+  rcases refused with none | ⟨_, _, _, _, _, listed', split', past⟩
   · cases Library.ok_inj (none.symm.trans listed)
   · cases Library.ok_inj (listed'.symm.trans listed)
     cases Library.ok_inj (split'.symm.trans split)
-    exact absurd (carried six) (by omega)
+    omega
+
+private theorem set_ip_addrs_refusal_iff (s : iface.InterfaceOf R MB) (n4 n6 : Usize) :
+    ((decide (n4 > fictionet_layer_ip.ADDRESSES) || decide (n6 > fictionet_layer_ip.ADDRESSES)) ||
+      (decide (n6 > 0#usize) && decide (s.stack.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU))) = true ↔
+      (4 < n4.val ∨ 4 < n6.val ∨ (0 < n6.val ∧ s.stack.link.device_mtu.val < 1280)) := by
+  have least : fictionet_layer_link.nd.MIN_LINK_MTU.val = 1280 := by
+    simp [fictionet_layer_link.nd.MIN_LINK_MTU]
+  have places : fictionet_layer_ip.ADDRESSES.val = 4 := by simp [fictionet_layer_ip.ADDRESSES]
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, or_assoc]
+  change (fictionet_layer_ip.ADDRESSES.val < n4.val ∨ fictionet_layer_ip.ADDRESSES.val < n6.val ∨
+    (0 < n6.val ∧ s.stack.link.device_mtu.val < fictionet_layer_link.nd.MIN_LINK_MTU.val)) ↔ _
+  rw [least, places]
 
 /-- `set_ip_addrs` answers `false` with the interface as it was when the list is refused
 (`RefusedList`). Otherwise it splits the list and routes the routes kept over it, then answers what
@@ -44,7 +58,7 @@ theorem set_ip_addrs_made {s next : iface.InterfaceOf R MB} {cidrs : Slice ficti
     (RefusedList s cidrs ∧ answer = false ∧ next = s) ∨
     ∃ addrs v4 n4 v6 n6 routing mid, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
       fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
-      (0 < n6.val → 1280 ≤ s.stack.link.device_mtu.val) ∧
+      (n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ s.stack.link.device_mtu.val)) ∧
       fictionet_layer_ip.given.GivenRoutes.routing s.cx.given_routes addrs = ok routing ∧
       iface.InterfaceOf.configure s { v4, n4, v6, n6, routing } = ok (answer, mid) ∧
       next = if answer then { mid with cx := { mid.cx with given_addrs := addrs } } else mid := by
@@ -57,26 +71,18 @@ theorem set_ip_addrs_made {s next : iface.InterfaceOf R MB} {cidrs : Slice ficti
   | some addrs =>
     obtain ⟨⟨v4, n4, v6, n6⟩, split, ran⟩ := Library.bind_ok_inv ran
     simp only [LinkEffect.ipv6_disabled_eq, Std.bind_ok, uncurry_apply_pair] at ran
-    have least : fictionet_layer_link.nd.MIN_LINK_MTU.val = 1280 := by
-      simp [fictionet_layer_link.nd.MIN_LINK_MTU]
+    have refusal := set_ip_addrs_refusal_iff s n4 n6
     split at ran
-    next off =>
-      rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at off
-      obtain ⟨six, small⟩ := off
-      change 0 < n6.val at six
-      change s.stack.link.device_mtu.val < _ at small
+    next past =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-      exact .inl ⟨.inr ⟨addrs, v4, n4, v6, n6, listed, split, six, least ▸ small⟩, rfl, rfl⟩
-    next on =>
-      have carried : 0 < n6.val → 1280 ≤ s.stack.link.device_mtu.val := by
-        intro six
-        rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, not_and] at on
-        have large := on six
-        change ¬ s.stack.link.device_mtu.val < _ at large
+      exact .inl ⟨.inr ⟨addrs, v4, n4, v6, n6, listed, split, refusal.mp past⟩, rfl, rfl⟩
+    next fit =>
+      have fits : n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ s.stack.link.device_mtu.val) := by
+        rw [refusal] at fit
         omega
       obtain ⟨routing, routed, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨⟨accepted, mid⟩, configured, ran⟩ := Library.bind_ok_inv ran
-      refine .inr ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, carried, routed, ?_⟩
+      refine .inr ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, fits, routed, ?_⟩
       cases accepted <;>
         (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact ⟨configured, rfl⟩)
 
@@ -87,45 +93,38 @@ theorem set_ip_addrs_of_none {s : iface.InterfaceOf R MB} {cidrs : Slice fiction
   unfold iface.InterfaceOf.set_ip_addrs
   rw [none, Std.bind_ok]
 
-private theorem set_ip_addrs_refusal_iff (s : iface.InterfaceOf R MB) (n6 : Usize) :
-    (decide (n6 > 0#usize) && decide (s.stack.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU)) = true ↔
-      (0 < n6.val ∧ s.stack.link.device_mtu.val < 1280) := by
-  have least : fictionet_layer_link.nd.MIN_LINK_MTU.val = 1280 := by
-    simp [fictionet_layer_link.nd.MIN_LINK_MTU]
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
-  change (0 < n6.val ∧ s.stack.link.device_mtu.val < fictionet_layer_link.nd.MIN_LINK_MTU.val) ↔ _
-  rw [least]
-
-/-- `set_ip_addrs` answers `false` with the interface as it was when the list carries an IPv6
-address on a link whose MTU is under 1280. -/
+/-- `set_ip_addrs` answers `false` with the interface as it was when a split list exceeds four
+addresses of a family or carries an IPv6 address on a link whose MTU is under 1280. -/
 theorem set_ip_addrs_of_refused {s : iface.InterfaceOf R MB} {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
     {addrs v4 n4 v6 n6}
     (listed : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs))
     (split : fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
-    (six : 0 < n6.val) (small : s.stack.link.device_mtu.val < 1280) :
+    (past : 4 < n4.val ∨ 4 < n6.val ∨ (0 < n6.val ∧ s.stack.link.device_mtu.val < 1280)) :
     iface.InterfaceOf.set_ip_addrs s cidrs = ok (false, s) := by
   unfold iface.InterfaceOf.set_ip_addrs
   rw [listed, Std.bind_ok]
-  have flag := (set_ip_addrs_refusal_iff s n6).mpr ⟨six, small⟩
+  have flag := (set_ip_addrs_refusal_iff s n4 n6).mpr past
   simp only [split, LinkEffect.ipv6_disabled_eq, Std.bind_ok, uncurry_apply_pair, flag, ↓reduceIte]
 
-/-- When a list's IPv6 addresses, if any, are for a link of MTU 1280 or more, `set_ip_addrs` runs
-`configure` on the split addressing and keeps the list beside the interface when accepted. -/
+/-- When a list fits within four addresses per family and any IPv6 addresses are for a link of MTU
+1280 or more, `set_ip_addrs` runs `configure` on the split addressing and keeps the list beside
+the interface when accepted. -/
 theorem set_ip_addrs_of_configure {s mid : iface.InterfaceOf R MB} {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
     {addrs v4 n4 v6 n6 routing} {answer : Bool}
     (listed : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs))
     (split : fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
-    (carried : 0 < n6.val → 1280 ≤ s.stack.link.device_mtu.val)
+    (fits : n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ s.stack.link.device_mtu.val))
     (routed : fictionet_layer_ip.given.GivenRoutes.routing s.cx.given_routes addrs = ok routing)
     (configured : iface.InterfaceOf.configure s { v4, n4, v6, n6, routing } = ok (answer, mid)) :
     iface.InterfaceOf.set_ip_addrs s cidrs =
       ok (answer, if answer then { mid with cx := { mid.cx with given_addrs := addrs } } else mid) := by
   unfold iface.InterfaceOf.set_ip_addrs
   rw [listed, Std.bind_ok]
-  have flag : (decide (n6 > 0#usize) && decide (s.stack.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU)) = false := by
+  have flag : ((decide (n4 > fictionet_layer_ip.ADDRESSES) || decide (n6 > fictionet_layer_ip.ADDRESSES)) ||
+      (decide (n6 > 0#usize) && decide (s.stack.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU))) = false := by
     rw [Bool.eq_false_iff]
     intro h
-    have := (set_ip_addrs_refusal_iff s n6).mp h
+    have := (set_ip_addrs_refusal_iff s n4 n6).mp h
     omega
   simp only [split, LinkEffect.ipv6_disabled_eq, Std.bind_ok, uncurry_apply_pair, flag, Bool.false_eq_true, ↓reduceIte,
     routed, configured]

@@ -20,12 +20,12 @@ theorem PublicCall.setIpAddrs_steps {p : PublicProfile} {before : p.State} {mode
     (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next ran : PublicCall p before
     (before.withIface next)).Steps model := by
   rcases set_ip_addrs_made ran with
-    ⟨refused, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, carried, routed, configured, rfl⟩
+    ⟨refused, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, fits, routed, configured, rfl⟩
   · exact .quiet rfl reached (Or.inl ⟨refused, rfl⟩)
   · cases answer
     all_goals
       obtain ⟨target, seen, valid, there⟩ := reached.configure_steps configured (.setIpAddrs cidrs _ _ ran) rfl
-        (Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, carried, routed, rfl⟩)
+        (Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, rfl⟩)
     · exact ⟨target, seen, valid, there⟩
     · exact ⟨target, seen, valid, there.sameStack (next := { mid with cx := { mid.cx with given_addrs := addrs } })
         rfl rfl rfl⟩

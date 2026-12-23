@@ -206,10 +206,9 @@ theorem PublicReached.setIpAddrs_returns (reached : PublicReached p before m)
   | none => exact ⟨_, _, set_ip_addrs_of_none listed⟩
   | some addrs =>
     obtain ⟨v4, n4, v6, n6, split, -⟩ := IpGiven.given_addrs_split_spec addrs
-    by_cases off : 0 < n6.val ∧ before.ifaceState.stack.link.device_mtu.val < 1280
-    · exact ⟨_, _, set_ip_addrs_of_refused listed split off.1 off.2⟩
-    · have carried : 0 < n6.val → 1280 ≤ before.ifaceState.stack.link.device_mtu.val := by
-        intro six
+    by_cases off : 4 < n4.val ∨ 4 < n6.val ∨ (0 < n6.val ∧ before.ifaceState.stack.link.device_mtu.val < 1280)
+    · exact ⟨_, _, set_ip_addrs_of_refused listed split off⟩
+    · have fits : n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ before.ifaceState.stack.link.device_mtu.val) := by
         omega
       obtain ⟨routing, routed⟩ : ∃ routing, fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs =
           ok routing := ⟨_, IpGiven.given_routes_routing_spec _ _⟩
@@ -220,7 +219,7 @@ theorem PublicReached.setIpAddrs_returns (reached : PublicReached p before m)
         rw [run, Std.bind_ok, uncurry_apply_pair]
         cases accepted <;> exact ⟨_, _, rfl⟩
       obtain ⟨b, mid, configured⟩ := configured
-      exact ⟨b, _, set_ip_addrs_of_configure listed split carried routed configured⟩
+      exact ⟨b, _, set_ip_addrs_of_configure listed split fits routed configured⟩
 
 #print axioms PublicReached.setIpAddrs_returns
 #print axioms PublicReached.routes_due_returns

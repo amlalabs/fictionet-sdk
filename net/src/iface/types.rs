@@ -19,7 +19,7 @@ use fictionet_layer_link::Sources;
 use crate::time::Instant;
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
-/// The most addresses an interface holds, as smoltcp's default.
+/// The most addresses an interface holds, half of them of each family.
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 
 /// An interface's settings, from [`Config`](crate::Config).
