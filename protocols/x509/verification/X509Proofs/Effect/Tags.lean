@@ -1,4 +1,5 @@
 import Library
+import Asn1Proofs.Effect.Base
 import FictionetProtoX509.Groups.x509_is_time
 import FictionetProtoX509.Groups.x509_Frame_select_ordered_context
 import FictionetProtoX509.Groups.x509_accepts
@@ -20,19 +21,19 @@ theorem val_ne_of_ne (n : U32) (m : Nat) (hm : m < 2 ^ 32) (h : n ≠ ⟨BitVec.
 
 theorem class_discriminant_universal :
     (asn1.Class.read_discriminant .Universal).val.toNat = 0 := by
-  simp [asn1.Class.read_discriminant]
+  rw [Asn1Proofs.Effect.class_disc_val]; rfl
 
 theorem class_discriminant_application :
     (asn1.Class.read_discriminant .Application).val.toNat = 1 := by
-  simp [asn1.Class.read_discriminant]
+  rw [Asn1Proofs.Effect.class_disc_val]; rfl
 
 theorem class_discriminant_context :
     (asn1.Class.read_discriminant .ContextSpecific).val.toNat = 2 := by
-  simp [asn1.Class.read_discriminant]
+  rw [Asn1Proofs.Effect.class_disc_val]; rfl
 
 theorem class_discriminant_private :
     (asn1.Class.read_discriminant .Private).val.toNat = 3 := by
-  simp [asn1.Class.read_discriminant]
+  rw [Asn1Proofs.Effect.class_disc_val]; rfl
 
 theorem is_time_effect (t : asn1.Tag) :
     x509.is_time t = ok true ↔
@@ -52,44 +53,37 @@ theorem is_time_effect (t : asn1.Tag) :
 theorem accepts_certificate_effect (t : asn1.Tag) :
     x509.accepts .Certificate t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_tbs_certificate_effect (t : asn1.Tag) :
     x509.accepts .TbsCertificate t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_algorithm_identifier_effect (t : asn1.Tag) :
     x509.accepts .AlgorithmIdentifier t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_name_effect (t : asn1.Tag) :
     x509.accepts .Name t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_validity_effect (t : asn1.Tag) :
     x509.accepts .Validity t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_public_key_info_effect (t : asn1.Tag) :
     x509.accepts .PublicKeyInfo t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_extension_effect (t : asn1.Tag) :
     x509.accepts .Extension t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_time_effect (t : asn1.Tag) :
     x509.accepts .Time t false = x509.is_time t := by
@@ -103,7 +97,7 @@ theorem accepts_general_name_effect (t : asn1.Tag) :
   obtain ⟨c, k, n⟩ := t
   simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte]
   cases c <;>
-    simp [asn1.Class.Insts.CoreCmpPartialEqClass.eq, asn1.Class.read_discriminant]
+    simp [Asn1Proofs.Effect.class_eq_effect]
   by_cases hle : n ≤ 8#u32
   · have hv : n.val ≤ 8 := by scalar_tac
     simp only [↓reduceIte, hv, true_and]
@@ -124,140 +118,117 @@ theorem accepts_general_name_effect (t : asn1.Tag) :
 theorem accepts_rdn_effect (t : asn1.Tag) :
     x509.accepts .Rdn t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 17#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SET,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_set_effect, bind_ok]
 
 theorem accepts_attribute_effect (t : asn1.Tag) :
     x509.accepts .Attribute t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_oid_effect (t : asn1.Tag) :
     x509.accepts .Oid t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal false 6#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.OID,
-    asn1.Tag.universal, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_oid_effect, bind_ok]
 
 theorem accepts_integer_effect (t : asn1.Tag) :
     x509.accepts .Integer t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal false 2#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.INTEGER,
-    asn1.Tag.universal, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_integer_effect, bind_ok]
 
 theorem accepts_boolean_effect (t : asn1.Tag) :
     x509.accepts .Boolean t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal false 1#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.BOOLEAN,
-    asn1.Tag.universal, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_boolean_effect, bind_ok]
 
 theorem accepts_octets_effect (t : asn1.Tag) :
     x509.accepts .Octets t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal false 4#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.OCTET_STRING,
-    asn1.Tag.universal, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_octet_string_effect, bind_ok]
 
 theorem accepts_bits_effect (t : asn1.Tag) :
     x509.accepts .Bits t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal false 3#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.BIT_STRING,
-    asn1.Tag.universal, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_bit_string_effect, bind_ok]
 
 theorem accepts_authority_key_identifier_effect (t : asn1.Tag) :
     x509.accepts .AuthorityKeyIdentifier t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_subject_key_identifier_effect (t : asn1.Tag) :
     x509.accepts .SubjectKeyIdentifier t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal false 4#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.OCTET_STRING,
-    asn1.Tag.universal, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_octet_string_effect, bind_ok]
 
 theorem accepts_key_usage_effect (t : asn1.Tag) :
     x509.accepts .KeyUsage t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal false 3#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.BIT_STRING,
-    asn1.Tag.universal, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_bit_string_effect, bind_ok]
 
 theorem accepts_subject_alt_name_effect (t : asn1.Tag) :
     x509.accepts .SubjectAltName t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_issuer_alt_name_effect (t : asn1.Tag) :
     x509.accepts .IssuerAltName t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_basic_constraints_effect (t : asn1.Tag) :
     x509.accepts .BasicConstraints t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_extended_key_usage_effect (t : asn1.Tag) :
     x509.accepts .ExtendedKeyUsage t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_crl_distribution_points_effect (t : asn1.Tag) :
     x509.accepts .CrlDistributionPoints t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_authority_info_access_effect (t : asn1.Tag) :
     x509.accepts .AuthorityInfoAccess t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_distribution_point_effect (t : asn1.Tag) :
     x509.accepts .DistributionPoint t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_access_description_effect (t : asn1.Tag) :
     x509.accepts .AccessDescription t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_crl_effect (t : asn1.Tag) :
     x509.accepts .Crl t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_tbs_cert_list_effect (t : asn1.Tag) :
     x509.accepts .TbsCertList t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_revoked_certificate_effect (t : asn1.Tag) :
     x509.accepts .RevokedCertificate t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal true 16#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_sequence_effect, bind_ok]
 
 theorem accepts_crl_number_effect (t : asn1.Tag) :
     x509.accepts .CrlNumber t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal false 2#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.INTEGER,
-    asn1.Tag.universal, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_integer_effect, bind_ok]
 
 theorem accepts_crl_reason_effect (t : asn1.Tag) :
     x509.accepts .CrlReason t false =
       asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal false 10#u32) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.ENUMERATED,
-    asn1.Tag.universal, bind_ok]
+  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, Asn1Proofs.Effect.tag_enumerated_effect, bind_ok]
 
 /-- Which of the three ordered context-specific slots a tag matches. -/
 inductive ContextChoice (f0 f1 f2 : Bool) (t : asn1.Tag) : Prop where
@@ -293,8 +264,7 @@ private theorem select_ordered_context_raw (f : x509.Frame) (t : asn1.Tag) (hn :
   simp only [hn]
   rcases hk with ⟨hk, rfl, rfl, rfl⟩ | ⟨hk, rfl, rfl, rfl⟩ <;> simp only [hk] <;> cases c <;>
     simp [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
-      asn1.Class.Insts.CoreCmpPartialEqClass.eq,
-      asn1.Class.read_discriminant]
+      Asn1Proofs.Effect.class_eq_effect]
   all_goals split
   all_goals (try (cases k <;> simp [CodecMeaning.uscalar_mk_val] <;> done))
   all_goals

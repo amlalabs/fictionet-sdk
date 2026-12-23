@@ -75,6 +75,56 @@ theorem tag_universal_effect (n : U32) :
     asn1.Tag.universal n = ok (asn1.Tag.mk .Universal false n) := by
   rfl
 
+theorem tag_context_effect (n : U32) :
+    asn1.Tag.context n = ok (asn1.Tag.mk .ContextSpecific false n) := by
+  simp [asn1.Tag.context, asn1.Tag.universal]
+
+theorem tag_as_constructed_effect (t : asn1.Tag) :
+    asn1.Tag.as_constructed t = ok { t with constructed := true } := by
+  simp [asn1.Tag.as_constructed]
+
+theorem tag_boolean_effect :
+    asn1.Tag.BOOLEAN = ok (asn1.Tag.mk .Universal false 1#u32) := by
+  simp [asn1.Tag.BOOLEAN, asn1.Tag.universal]
+
+theorem tag_integer_effect :
+    asn1.Tag.INTEGER = ok (asn1.Tag.mk .Universal false 2#u32) := by
+  simp [asn1.Tag.INTEGER, asn1.Tag.universal]
+
+theorem tag_bit_string_effect :
+    asn1.Tag.BIT_STRING = ok (asn1.Tag.mk .Universal false 3#u32) := by
+  simp [asn1.Tag.BIT_STRING, asn1.Tag.universal]
+
+theorem tag_octet_string_effect :
+    asn1.Tag.OCTET_STRING = ok (asn1.Tag.mk .Universal false 4#u32) := by
+  simp [asn1.Tag.OCTET_STRING, asn1.Tag.universal]
+
+theorem tag_null_effect :
+    asn1.Tag.NULL = ok (asn1.Tag.mk .Universal false 5#u32) := by
+  simp [asn1.Tag.NULL, asn1.Tag.universal]
+
+theorem tag_oid_effect :
+    asn1.Tag.OID = ok (asn1.Tag.mk .Universal false 6#u32) := by
+  simp [asn1.Tag.OID, asn1.Tag.universal]
+
+theorem tag_enumerated_effect :
+    asn1.Tag.ENUMERATED = ok (asn1.Tag.mk .Universal false 10#u32) := by
+  simp [asn1.Tag.ENUMERATED, asn1.Tag.universal]
+
+theorem tag_sequence_effect :
+    asn1.Tag.SEQUENCE = ok (asn1.Tag.mk .Universal true 16#u32) := by
+  simp [asn1.Tag.SEQUENCE, asn1.Tag.universal, asn1.Tag.as_constructed]
+
+theorem tag_set_effect :
+    asn1.Tag.SET = ok (asn1.Tag.mk .Universal true 17#u32) := by
+  simp [asn1.Tag.SET, asn1.Tag.universal, asn1.Tag.as_constructed]
+
+theorem tag_string_false_of_u17 (t : asn1.Tag) (hc : t.class = .Universal)
+    (hn : t.number = 17#u32) :
+    asn1.Tag.string t = ok false := by
+  simp only [asn1.Tag.string, hc, class_eq_effect, decide_true, ↓reduceIte, bind_ok, hn]
+  rfl
+
 theorem max_length_octets_u8 : UScalar.cast .U8 asn1.MAX_LENGTH_OCTETS = 126#u8 := by
   unfold asn1.MAX_LENGTH_OCTETS
   apply UScalar.eq_of_val_eq

@@ -160,35 +160,33 @@ abbrev univ (n : U32) (constructed : Bool := false) : fictionet_proto_asn1.asn1.
 abbrev ctx (n : U32) (constructed : Bool) : fictionet_proto_asn1.asn1.Tag :=
   fictionet_proto_asn1.asn1.Tag.mk .ContextSpecific constructed n
 
-theorem tag_octets_effect : fictionet_proto_asn1.asn1.Tag.OCTET_STRING = ok (univ 4#u32) := by
-  unfold fictionet_proto_asn1.asn1.Tag.OCTET_STRING; rfl
+theorem tag_octets_effect : fictionet_proto_asn1.asn1.Tag.OCTET_STRING = ok (univ 4#u32) :=
+  Asn1Proofs.Effect.tag_octet_string_effect
 
-theorem tag_sequence_effect : fictionet_proto_asn1.asn1.Tag.SEQUENCE = ok (univ 16#u32 true) := by
-  unfold fictionet_proto_asn1.asn1.Tag.SEQUENCE
-  simp [fictionet_proto_asn1.asn1.Tag.universal, fictionet_proto_asn1.asn1.Tag.as_constructed]
+theorem tag_sequence_effect : fictionet_proto_asn1.asn1.Tag.SEQUENCE = ok (univ 16#u32 true) :=
+  Asn1Proofs.Effect.tag_sequence_effect
 
-theorem tag_set_effect : fictionet_proto_asn1.asn1.Tag.SET = ok (univ 17#u32 true) := by
-  unfold fictionet_proto_asn1.asn1.Tag.SET
-  simp [fictionet_proto_asn1.asn1.Tag.universal, fictionet_proto_asn1.asn1.Tag.as_constructed]
+theorem tag_set_effect : fictionet_proto_asn1.asn1.Tag.SET = ok (univ 17#u32 true) :=
+  Asn1Proofs.Effect.tag_set_effect
 
-theorem tag_integer_effect : fictionet_proto_asn1.asn1.Tag.INTEGER = ok (univ 2#u32) := by
-  unfold fictionet_proto_asn1.asn1.Tag.INTEGER; rfl
+theorem tag_integer_effect : fictionet_proto_asn1.asn1.Tag.INTEGER = ok (univ 2#u32) :=
+  Asn1Proofs.Effect.tag_integer_effect
 
-theorem tag_oid_effect : fictionet_proto_asn1.asn1.Tag.OID = ok (univ 6#u32) := by
-  unfold fictionet_proto_asn1.asn1.Tag.OID; rfl
+theorem tag_oid_effect : fictionet_proto_asn1.asn1.Tag.OID = ok (univ 6#u32) :=
+  Asn1Proofs.Effect.tag_oid_effect
 
-theorem tag_null_effect : fictionet_proto_asn1.asn1.Tag.NULL = ok (univ 5#u32) := by
-  unfold fictionet_proto_asn1.asn1.Tag.NULL; rfl
+theorem tag_null_effect : fictionet_proto_asn1.asn1.Tag.NULL = ok (univ 5#u32) :=
+  Asn1Proofs.Effect.tag_null_effect
 
-theorem tag_bits_effect : fictionet_proto_asn1.asn1.Tag.BIT_STRING = ok (univ 3#u32) := by
-  unfold fictionet_proto_asn1.asn1.Tag.BIT_STRING; rfl
+theorem tag_bits_effect : fictionet_proto_asn1.asn1.Tag.BIT_STRING = ok (univ 3#u32) :=
+  Asn1Proofs.Effect.tag_bit_string_effect
 
-theorem tag_context_effect (n : U32) : fictionet_proto_asn1.asn1.Tag.context n = ok (ctx n false) := by
-  simp [fictionet_proto_asn1.asn1.Tag.context, fictionet_proto_asn1.asn1.Tag.universal]
+theorem tag_context_effect (n : U32) : fictionet_proto_asn1.asn1.Tag.context n = ok (ctx n false) :=
+  Asn1Proofs.Effect.tag_context_effect n
 
 theorem tag_constructed_effect (t : fictionet_proto_asn1.asn1.Tag) :
-    fictionet_proto_asn1.asn1.Tag.as_constructed t = ok { t with constructed := true } := by
-  simp [fictionet_proto_asn1.asn1.Tag.as_constructed]
+    fictionet_proto_asn1.asn1.Tag.as_constructed t = ok { t with constructed := true } :=
+  Asn1Proofs.Effect.tag_as_constructed_effect t
 
 /-- The tag each kind of value has, as `Kind::tag` gives it. -/
 def kindTag : keys.Kind → Option fictionet_proto_asn1.asn1.Tag

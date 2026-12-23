@@ -1,4 +1,6 @@
 import KeysProofs.Effect.Frame
+import Asn1Proofs.Effect.Header
+import Asn1Proofs.Effect.Prim
 
 open Aeneas Aeneas.Std Result fictionet_proto_keys
 
@@ -22,21 +24,16 @@ structure GetNewOutcome (root : keys.Kind) where
   depthEq : g.depth = 0#usize
 
 theorem get_new_effect (root : keys.Kind) : Nonempty (GetNewOutcome root) := by
-  have hder : ∃ p, fictionet_proto_asn1.asn1.Header.parser .Der = ok p := by
-    have h4 : UScalar.cast .U8 fictionet_proto_asn1.asn1.MAX_LENGTH_OCTETS = 126#u8 := by
-      unfold fictionet_proto_asn1.asn1.MAX_LENGTH_OCTETS
-      apply UScalar.eq_of_val_eq
-      rw [UScalar.cast_val_mod_pow_of_inBounds_eq] <;> simp
-    simp only [fictionet_proto_asn1.asn1.Header.parser, fictionet_proto_asn1.asn1.Tag.universal,
-      bind_ok, lift, fictionet_codec.ber.Base128.new, fictionet_codec.ber.Length.new, h4]
-    exact ⟨_, rfl⟩
-  obtain ⟨p, hp⟩ := hder
+  have hp := Asn1Proofs.Effect.parser_der_effect
+  obtain ⟨hc⟩ := Asn1Proofs.Effect.check_new_effect (fictionet_proto_asn1.asn1.Tag.mk .Universal false 5#u32)
   refine ⟨{
     g := _
     call := by
       simp only [keys.Get.new, fictionet_proto_asn1.asn1.Value.new, hp,
         fictionet_proto_asn1.asn1.Open.EMPTY, tag_null_effect,
-        fictionet_proto_asn1.asn1.Check.new, frame_new_effect, bind_ok, keys.RsaPublic.new]
+        hc.call, bind_ok, keys.RsaPublic.new]
+      rw [frame_new_effect]
+      simp only [bind_ok]
       rfl
     rootEq := rfl
     framesEq := rfl
@@ -61,11 +58,13 @@ theorem event_root_effect (g : keys.Get) (h : Hdr) (sp : Span) (last : Bool)
   have h1 : Usize.checked_add 0#usize 1#usize = some 1#usize := cadd1 _ _ (by simp)
   have hl : (0#usize).val < g.frames.val.length := by rw [frames_len]; simp
   cases last <;>
-  simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
-    hd, csub0, kind_tag_effect, ht, core.option.Option.is_some_and, event_closure_effect,
-    frame_new_effect, kind_eq_effect, hk, lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut,
-    Slice.getElem?_Usize_eq,
-    h1, core.option.Option.ok_or, Library.result_branch_ok, frames_back]
+  · simp only [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
+      hd, csub0, kind_tag_effect, ht, core.option.Option.is_some_and, event_closure_effect,
+      kind_eq_effect, hk, lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut,
+      Slice.getElem?_Usize_eq, h1, core.option.Option.ok_or, Library.result_branch_ok,
+      bind_ok, decide_false, Bool.false_eq_true, ↓reduceIte]
+    rw [frame_new_effect]
+    simp [frames_back]
 
 theorem event_child_effect (g : keys.Get) (h : Hdr) (sp : Span) (p d d1 : Usize)
     (hd : g.depth = d) (hp : d.val = p.val + 1) (hd1 : d1.val = d.val + 1) (hlt : d.val < 33)
@@ -80,10 +79,11 @@ theorem event_child_effect (g : keys.Get) (h : Hdr) (sp : Span) (p d d1 : Usize)
   have hpl : p.val < 33 := by omega
   have hl2 : d.val < (g.frames.val.set p.val parent').length := by simp; omega
   simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
-    hd, csub1 d p hp, hpar, hadv, Library.result_branch_ok, frame_new_effect, kind_eq_effect, hk,
-    lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut,
-    Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl2, frames_back, cadd1 d d1 hd1,
-    core.option.Option.ok_or]
+    hd, csub1 d p hp, hpar, hadv, Library.result_branch_ok, kind_eq_effect, hk, lift,
+    Std.Array.to_slice_mut, core.slice.Slice.get_mut, Slice.getElem?_Usize_eq, frames_back]
+  rw [frame_new_effect]
+  simp [cadd1 d d1 hd1, core.option.Option.ok_or, Library.result_branch_ok,
+    List.getElem?_eq_getElem hl2]
 
 theorem event_child_err_effect (g : keys.Get) (h : Hdr) (sp : Span) (p d : Usize)
     (hd : g.depth = d) (hp : d.val = p.val + 1) (hlt : d.val < 33)
@@ -115,10 +115,11 @@ theorem event_public_effect (g : keys.Get) (h : Hdr) (sp : Span) (p d d1 : Usize
     simp [keys.Get.parent_algorithm, csub1 d p hp, lift, core.slice.Slice.get,
       Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl3]
   simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
-    hd, csub1 d p hp, hpar, hadv, Library.result_branch_ok, frame_new_effect, kind_eq_effect,
-    lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut,
-    Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl2, frames_back, cadd1 d d1 hd1,
-    core.option.Option.ok_or, halg]
+    hd, csub1 d p hp, hpar, hadv, Library.result_branch_ok, kind_eq_effect, lift,
+    Std.Array.to_slice_mut, core.slice.Slice.get_mut, Slice.getElem?_Usize_eq, frames_back]
+  rw [frame_new_effect]
+  simp [cadd1 d d1 hd1, core.option.Option.ok_or, Library.result_branch_ok,
+    List.getElem?_eq_getElem hl2, halg]
 
 theorem event_contents_effect (g : keys.Get) (sp : Span) (b : U8) (p d : Usize)
     (hd : g.depth = d) (hp : d.val = p.val + 1) (hlt : d.val < 33)

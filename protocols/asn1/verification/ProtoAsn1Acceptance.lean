@@ -31,9 +31,8 @@ def setFrame : asn1.Open :=
       0#usize, 0#u32, 0#usize⟩,
     true, some ⟨.Universal, false, 1#u32⟩, 0#u8⟩
 
-theorem set17_string : asn1.Tag.string set17 = ok false := by
-  simp [asn1.Tag.string, set17, asn1.Class.Insts.CoreCmpPartialEqClass.eq]
-  match_lit
+theorem set17_string : asn1.Tag.string set17 = ok false :=
+  Asn1Proofs.Effect.tag_string_false_of_u17 set17 rfl rfl
 
 /-- The start state of `Header::parser(Der)`. -/
 def start : asn1.GetHeader :=
@@ -123,8 +122,10 @@ def start : asn1.GetHeader :=
     have hv : ∃ v, Asn1Spec.PrimDecodes .boolean ([255#u8].map fun b => UInt8.ofNat b.val) v :=
       ⟨.boolean true, Or.inr ⟨rfl, rfl⟩⟩
     rw [hiff.2 hv] at hr
-    simp [asn1.Check.new, asn1.Check.finish, Asn1Prim.class_ne_universal,
-      asn1.boolean_finish] at hr
+    obtain ⟨hc⟩ := Asn1Proofs.Effect.check_new_effect ⟨.Universal, false, 1#u32⟩
+    simp [hc.call, hc.resultEq, hc.tagEq, hc.countEq] at hr
+    rw [Asn1Proofs.Effect.finish_boolean_effect _ rfl rfl,
+      Asn1Proofs.Effect.boolean_finish_effect] at hr
     change ok (core.result.Result.Err asn1.Error.Boolean) = ok (core.result.Result.Ok ()) at hr
     simp at hr)
   (pin := 14767361333536019187)
@@ -142,10 +143,11 @@ def start : asn1.GetHeader :=
       ⟨_, ⟨0, 1, 1, 0, 0, 0⟩, ⟨by decide, by decide, by unfold Asn1Spec.ValidDate; decide,
         by decide, by decide, by decide⟩, rfl⟩
     rw [hiff.2 hv] at hr
-    simp [asn1.Check.new] at hr
+    obtain ⟨hc⟩ := Asn1Proofs.Effect.check_new_effect ⟨.Universal, false, 23#u32⟩
+    simp [hc.call, hc.resultEq, hc.tagEq, hc.timePhaseEq, hc.timeDigitsEq, hc.timeValueEq] at hr
     rw [Asn1Prim.finish_number _ rfl] at hr
     change asn1.Check.time_finish _ .Der = _ at hr
-    rw [Asn1Time.time_finish_eq _ true rfl (by decide) (by decide) (Or.inl rfl)] at hr
+    rw [Asn1Time.time_finish_eq _ true rfl (by dsimp; decide) (by dsimp; decide) (Or.inl rfl)] at hr
     simp [Asn1Time.full] at hr)
   (pin := 13951311676848197688)
 
@@ -162,7 +164,8 @@ def start : asn1.GetHeader :=
       rintro ⟨_, st, hst, _⟩
       simp [Asn1Utf8.urun, Asn1Utf8.ustep, Asn1Utf8.u0] at hst
     have hr' : r ≠ .Ok () := fun h => hnot (hiff.1 h)
-    simp [asn1.Check.new] at hr
+    obtain ⟨hc⟩ := Asn1Proofs.Effect.check_new_effect ⟨.Universal, false, 12#u32⟩
+    simp [hc.call, hc.resultEq, hc.tagEq, hc.continuedEq, hc.digitsEq] at hr
     rw [Asn1Prim.finish_number _ rfl] at hr
     change asn1.text_finish _ = _ at hr
     rw [Asn1Utf8.text_finish_eq] at hr
