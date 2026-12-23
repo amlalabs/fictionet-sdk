@@ -184,6 +184,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         rs_len := h (.nd .rsLen)
         rs_last := h (.nd .rsLast)
         rs_solicit_at := h (.nd .rsSolicitAt)
+        rs_asked := h (.nd .rsAsked)
         due_bound := h (.nd .dueBoundFld)
         random := h (.nd .random)
         nonces := h (.nd .nonces) }

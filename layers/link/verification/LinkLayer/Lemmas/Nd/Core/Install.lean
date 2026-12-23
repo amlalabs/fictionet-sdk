@@ -939,6 +939,22 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
             have hsa : s1.nd.solicit_at = s.nd.solicit_at := by rw [hs1_nd_eq]
             rw [hs2_en.1, hea, hs2_en.2.2.2.1, hrd]
             exact ⟨rfl, (inv.rs_solicit_at (by rw [← hsa, ← hs2_en.2.2.1]; exact hne)).2⟩
+        case rsAsked =>
+          rw [hs'_nd]; dsimp only [q']; intro _ h0 hmax
+          have hen_s1 : s1.nd.enabled = s.nd.enabled := by rw [hs1_nd_eq]
+          cases he : s1.nd.enabled with
+          | No =>
+            rw [he] at hs2_en
+            have h1 := hs2_sol_act he
+            have := u64_max_nat
+            rw [hmax, u64_max_val] at h1
+            unfold activeAt at h1; omega
+          | Yes =>
+            rw [he] at hs2_en
+            have hsa : s1.nd.solicit_at = s.nd.solicit_at := by rw [hs1_nd_eq]
+            have hsol : s1.nd.solicitations = s.nd.solicitations := by rw [hs1_nd_eq]
+            exact inv.rs_asked (hen_s1.symm.trans he) (by rw [← hsol, ← hs2_en.2.1]; exact h0)
+              (by rw [← hsa, ← hs2_en.2.2.1]; exact hmax)
         case dueBoundFld =>
           unfold dueBound; rw [hs'_nd, hs'_keep3.due]; dsimp only
           have hdb1 := hs1_due_b

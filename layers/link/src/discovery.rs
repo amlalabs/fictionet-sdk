@@ -1050,12 +1050,6 @@ impl<M: Memory> Link<M> {
             }
             r += 1;
         }
-        if (self.nd.solicit_at <= now)
-            & (self.nd.solicitations == 0)
-            & crate::elapsed(now, self.nd.enabled_at, MAX_RTR_SOLICITATION_DELAY_MS + 1)
-        {
-            self.nd.solicit_at = u64::MAX;
-        }
         self.due = self.next_due();
     }
 
@@ -1177,7 +1171,6 @@ impl<M: Memory> Link<M> {
         }
         if self.nd.solicitations == 0 {
             crate::elapsed(now, self.nd.enabled_at, self.nd.rs_delay)
-                & !crate::elapsed(now, self.nd.enabled_at, MAX_RTR_SOLICITATION_DELAY_MS + 1)
         } else {
             crate::when_elapsed(self.nd.last_rs, now, RTR_SOLICITATION_INTERVAL_MS)
         }

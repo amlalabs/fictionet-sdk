@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Wake
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Lemmas.Arp.Request
@@ -44,15 +45,10 @@ theorem timers_preserves_cache_of_quiet_nonactive {c : _root_.Link.Calls.Config}
   have hlp1 := hs2_eq_s0 ▸ lp1.run
   obtain ⟨n3, lp2⟩ := timers_loop2_pure 2 s0 s0.now 0#usize (by decide) rfl
     inv0.owed_up_start_lt inv0.owed_up_len_le (inv0.upward_notices_le.trans (by decide)) inv0.router_next.2
-  have htim_u := htim
-  unfold discovery.Link.timers at htim_u
-  rw [hl0, Std.bind_ok] at htim_u
-  simp only [uncurry_apply_pair, ← hs0_now, hlp1, Std.bind_ok, lp2.run, timerLinkFields] at htim_u
-  obtain ⟨_, -, htim_u⟩ := result_bind_eq_ok htim_u
-  obtain ⟨_, -, htim_u⟩ := result_bind_eq_ok htim_u
-  obtain ⟨sol3, -, htim_u⟩ := result_bind_eq_ok htim_u
-  obtain ⟨d', -, htim_u⟩ := result_bind_eq_ok htim_u
-  rw [ok.injEq] at htim_u; subst htim_u
+  obtain ⟨_, due_run, -, -⟩ := LinkLayerNdCore.next_due_spec n3
+    (by rw [lp2.own_len_eq]; exact inv0.own_len_le)
+  rw [LinkEffect.timers_of_steps Mem hl0 (hs0_now ▸ hlp1) (hs0_now ▸ lp2.run) due_run, ok.injEq] at htim
+  subst htim
   exact ⟨lp2.cache_eq.trans hs0_cache, lp2.reachable_ms_eq.trans hs0_rch, lp2.retrans_ms_eq.trans hs0_ret, lp2.now_eq.trans hs0_now, hs0_up.trans lp2.len_ge⟩
 
 theorem reachable_quiet_wake_and_prepare {c : _root_.Link.Calls.Config}

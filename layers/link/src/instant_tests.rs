@@ -572,10 +572,13 @@ pub(crate) fn plan_facts(l: &Link<Arrays>, calm: bool, arp: bool) -> Vec<&'stati
                 bad.push("router");
             }
         }
-        let retire = l.nd.solicit_at <= l.now
-            && l.nd.solicitations == 0
-            && u128::from(l.nd.enabled_at) + 1001 <= now;
-        if retire && l.nd.solicit_at != u64::MAX {
+        // RFC 4861 section 6.3.7: the first solicitation waits the drawn
+        // delay.
+        let early = l.nd.solicitations == 0
+            && l.nd.solicit_at != u64::MAX
+            && u128::from(l.nd.solicit_at)
+                < u128::from(l.nd.enabled_at) + u128::from(l.nd.rs_delay);
+        if early {
             bad.push("solicit");
         }
         if l.next_due() != l.due {

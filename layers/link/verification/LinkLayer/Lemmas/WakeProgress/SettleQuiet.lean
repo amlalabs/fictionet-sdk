@@ -35,9 +35,7 @@ theorem settle_quiet {c : _root_.Link.Calls.Config} {s1 : ArrayLink}
           ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
             s2.now.val < n.since.val + s2.nd.retrans_ms.val) ∧
           (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s2.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-        (∀ r ∈ s2.nd.routers.val, r.address ≠ 0#u128 → s2.now.val < r.since.val + r.lifetime_ms.val) ∧
-        (s2.nd.solicit_at ≠ core.num.U64.MAX → s2.nd.solicitations = 0#u8 →
-          s2.nd.solicit_at.val ≤ s2.now.val → s2.now.val < s2.nd.enabled_at.val + 1001)) ∧
+        (∀ r ∈ s2.nd.routers.val, r.address ≠ 0#u128 → s2.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s2 q2 ∧ CooldownFuture s2 ∧
     ∃ s3 q3,
       LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
@@ -54,9 +52,7 @@ theorem settle_quiet {c : _root_.Link.Calls.Config} {s1 : ArrayLink}
           (n.want_ns ≠ .Nothing →
             (∃ asrc, nd.Nd.assigned_source Mem s3.nd = ok asrc ∧ asrc ≠ 0#u128) ∨
             s3.now.val < whenReady n.ns_spaced_from s3.nd.retrans_ms.val)) ∧
-        (∀ r ∈ s3.nd.routers.val, r.address ≠ 0#u128 → s3.now.val < r.since.val + r.lifetime_ms.val) ∧
-        (s3.nd.solicit_at ≠ core.num.U64.MAX → s3.nd.solicitations = 0#u8 →
-          s3.nd.solicit_at.val ≤ s3.now.val → s3.now.val < s3.nd.enabled_at.val + 1001)) ∧
+        (∀ r ∈ s3.nd.routers.val, r.address ≠ 0#u128 → s3.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s3 q3 ∧ CooldownFuture s3 := by
   have hs2_ex : ∃ s2 q2,
       LinkEffect.PrepareTimers Mem s1 s2 ∧
@@ -73,17 +69,15 @@ theorem settle_quiet {c : _root_.Link.Calls.Config} {s1 : ArrayLink}
           ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
             s2.now.val < n.since.val + s2.nd.retrans_ms.val) ∧
           (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s2.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-        (∀ r ∈ s2.nd.routers.val, r.address ≠ 0#u128 → s2.now.val < r.since.val + r.lifetime_ms.val) ∧
-        (s2.nd.solicit_at ≠ core.num.U64.MAX → s2.nd.solicitations = 0#u8 →
-          s2.nd.solicit_at.val ≤ s2.now.val → s2.now.val < s2.nd.enabled_at.val + 1001)) ∧
+        (∀ r ∈ s2.nd.routers.val, r.address ≠ 0#u128 → s2.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s2 q2 ∧ CooldownFuture s2 := by
     by_cases hge : s1.due ≤ s1.now
     · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 hge
       have htm := timers_post.run
       have hinv2 := timers_post.inv
-      obtain ⟨hnow2, -, -, -, -, hup2, -, -, hsol2, qo2, qc2, qr2, qrs2, -, -, hc2, -⟩ := timers_rank_post inv1 hge htm
+      obtain ⟨hnow2, -, -, -, -, hup2, -, -, hsol2, qo2, qc2, qr2, -, -, hc2, -⟩ := timers_rank_post inv1 hge htm
       exact ⟨s2, q2, .due hge htm, hnow2, hup2, hsol2 hsol1,
-        fun hlt => by have : s1.due.val ≤ s1.now.val := hge; omega, fun _ => ⟨qo2, fun n hn hnz empty => qc2 n hn hnz (Or.inl empty), qr2, qrs2⟩, hinv2, hc2⟩
+        fun hlt => by have : s1.due.val ≤ s1.now.val := hge; omega, fun _ => ⟨qo2, fun n hn hnz empty => qc2 n hn hnz (Or.inl empty), qr2⟩, hinv2, hc2⟩
     · exact ⟨s1, q1, .early hge, rfl, le_refl _, hsol1, fun _ => rfl,
         fun hle => by exfalso; exact hge hle, inv1,
         cooldownFuture_of_due_future inv1 (Nat.lt_of_not_ge hge)⟩
@@ -103,9 +97,7 @@ theorem settle_quiet {c : _root_.Link.Calls.Config} {s1 : ArrayLink}
           (n.want_ns ≠ .Nothing →
             (∃ asrc, nd.Nd.assigned_source Mem s3.nd = ok asrc ∧ asrc ≠ 0#u128) ∨
             s3.now.val < whenReady n.ns_spaced_from s3.nd.retrans_ms.val)) ∧
-        (∀ r ∈ s3.nd.routers.val, r.address ≠ 0#u128 → s3.now.val < r.since.val + r.lifetime_ms.val) ∧
-        (s3.nd.solicit_at ≠ core.num.U64.MAX → s3.nd.solicitations = 0#u8 →
-          s3.nd.solicit_at.val ≤ s3.now.val → s3.now.val < s3.nd.enabled_at.val + 1001)) ∧
+        (∀ r ∈ s3.nd.routers.val, r.address ≠ 0#u128 → s3.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s3 q3 ∧ CooldownFuture s3 := by
     by_cases hpos : s2.owed_len > 0#usize
     · obtain ⟨s3, _, q3, prune_owed_post⟩ := prune_owed_spec inv2
@@ -114,11 +106,11 @@ theorem settle_quiet {c : _root_.Link.Calls.Config} {s1 : ArrayLink}
       obtain ⟨hnow3, -, -, -, -, hup3, -, hsol3, -, hlt3, hge3, hc3, -⟩ := prune_owed_rank_post inv2 hpr
       refine ⟨s3, q3, .owed hpos (by rw [← hs2_now]; exact hpr), hnow3.trans hs2_now, hup3, hsol3 hsol2, ?_, inv3, hc3⟩
       by_cases hd2 : s2.due.val ≤ s2.now.val
-      · obtain ⟨qo, qc, qr, qrs⟩ := hge3 hd2
-        exact ⟨qo, fun n hn hnz empty live => let ⟨c1, c2, c3, c4⟩ := qc n hn hnz (Or.inl empty) live; ⟨c1, c2, c3, fun hw => Or.inl (c4 hw)⟩, qr, qrs⟩
+      · obtain ⟨qo, qc, qr⟩ := hge3 hd2
+        exact ⟨qo, fun n hn hnz empty live => let ⟨c1, c2, c3, c4⟩ := qc n hn hnz (Or.inl empty) live; ⟨c1, c2, c3, fun hw => Or.inl (c4 hw)⟩, qr⟩
       · have hlt2 : s2.now.val < s2.due.val := by omega
-        obtain ⟨ho3, hol3, hrtr3, hret3, hrch3, hsa3, hsols3, hea3, -, -, hcm3, hnsm3⟩ := hlt3 hlt2
-        refine ⟨?_, ?_, ?_, ?_⟩
+        obtain ⟨ho3, hol3, hrtr3, hret3, hrch3, -, -, -, -, -, hcm3, hnsm3⟩ := hlt3 hlt2
+        refine ⟨?_, ?_, ?_⟩
         · intro i hi o ho hst
           rw [hol3] at hi; rw [ho3] at ho; rw [hnow3, hret3]
           have i_dad := inv2.own_dad_inv i hi o ho hst
@@ -162,18 +154,14 @@ theorem settle_quiet {c : _root_.Link.Calls.Config} {s1 : ArrayLink}
           have hdb := inv2.due_bound.2.2.2 r hr hnz
           have hmin : r.until.val ≤ r.since.val + r.lifetime_ms.val := hrf ▸ Nat.min_le_left _ _
           omega
-        · intro _ _ hle
-          rw [hsa3, hnow3] at hle
-          have hdb := inv2.due_bound.1
-          omega
     · refine ⟨s2, q2, .empty hpos, hs2_now, le_refl _, hsol2, ?_, inv2, hc2⟩
       by_cases hd1 : s1.due.val ≤ s1.now.val
-      · obtain ⟨qo, qc, qr, qrs⟩ := hs2_quiet hd1
-        exact ⟨qo, fun n hn hnz empty live => let ⟨c1, c2, c3, c4⟩ := qc n hn hnz empty live; ⟨c1, c2, c3, fun hw => Or.inl (c4 hw)⟩, qr, qrs⟩
+      · obtain ⟨qo, qc, qr⟩ := hs2_quiet hd1
+        exact ⟨qo, fun n hn hnz empty live => let ⟨c1, c2, c3, c4⟩ := qc n hn hnz empty live; ⟨c1, c2, c3, fun hw => Or.inl (c4 hw)⟩, qr⟩
       · have hs2_s1 : s2 = s1 := hs2_lt (by omega)
         subst s2
         have hlt1 : s1.now.val < s1.due.val := by omega
-        refine ⟨?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_⟩
         · intro i hi o ho hst
           have i_dad := inv2.own_dad_inv i hi o ho hst
           have hsle := i_dad.sent_le
@@ -209,8 +197,6 @@ theorem settle_quiet {c : _root_.Link.Calls.Config} {s1 : ArrayLink}
           have hdb := inv2.due_bound.2.2.2 r hr hnz
           have hmin : r.until.val ≤ r.since.val + r.lifetime_ms.val := hrf ▸ Nat.min_le_left _ _
           omega
-        · intro _ _ hle
-          have hdb := inv2.due_bound.1; omega
   obtain ⟨s3, q3, hs3_exec, hs3_now, hs3_up, hsol3, hs3_quiet, inv3, hc3⟩ := hs3_ex
   exact ⟨s2, q2, hs2_exec, hs2_now, hs2_up, hsol2, hs2_lt, hs2_quiet, inv2, hc2,
     s3, q3, hs3_exec, hs3_now, hs3_up, hsol3, hs3_quiet, inv3, hc3⟩

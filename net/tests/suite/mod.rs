@@ -26,6 +26,7 @@ mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;
 mod interface_input;
+mod late_first_solicitation;
 mod link_mss;
 mod malformed_packets;
 mod memory;

@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Progress.FirstSolicit
 import LinkLayer.Effect.Unblocked
 import LinkLayer.Top.AtLimit
 import LinkLayer.Inv.State.Memory
@@ -64,7 +65,9 @@ theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
       (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     refine ⟨none, s1, [.tick now1.val], bare_prepare_none inv now, ⟨q1, hrun1, by rw [List.append_nil] at hkept1; exact hkept1, inv1⟩,
       fun e he => by rw [hclk_eq]; simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
-      (fun _ hc => by cases hc), fun _ => ⟨bare_onTime hrun1 inv1 _ _, fun hpull => ⟨fun _ _ _ h => h, ?_⟩⟩⟩
+      (fun _ hc => by cases hc), fun _ => ⟨bare_onTime hrun1 inv1 _ _, fun hpull => ⟨fun _ _ _ ⟨_, runs', owed⟩ => (by
+        obtain ⟨-, ⟨_, on, -⟩, -⟩ := (LinkLayerProgress.runs_agree runs' hrun1).solicitationOwed owed
+        rw [inv1.nd_enabled_none] at on; cases on), ?_⟩⟩⟩
     intro w hw hw_max _
     rw [bare_wake_eq inv1, ok.injEq] at hw
     have hup0 : s1.owed_up_len = 0#usize := by

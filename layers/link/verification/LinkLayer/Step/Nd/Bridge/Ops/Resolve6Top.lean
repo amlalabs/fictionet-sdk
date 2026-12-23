@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Lemmas.Nd.Bridge.Results
 import LinkLayer.Step.Nd.Bridge.Ops.Resolve6Loop0
 import LinkLayer.Step.Nd.Bridge.Ops.Resolve6Quiet
@@ -232,10 +233,6 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   (fun j _ _ nb hnb => by rw [hs0_now]; rw [hs0_cache] at hnb; exact habs_or_failed_s nb (List.mem_of_getElem? hnb))
                   s2 hl1
                 -- Match `s1` with `s2` on `own`, `own_len`, `cache`!
-                have htim_u := htim
-                unfold discovery.Link.timers at htim_u
-                rw [hl0, Std.bind_ok] at htim_u
-                simp only [uncurry_apply_pair, ← hs0_now, hl1, Std.bind_ok] at htim_u
                 have cache := timers_loop1_quiescent_pure_post.cache_pure
                 have notice_limit : s2.upward_notices.val ≤ 32 := by
                   rw [timers_loop1_quiescent_pure_post.notices_eq, hs0_eq]
@@ -245,12 +242,10 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 have hn3_own := loop2.own_eq
                 have hn3_ownl := loop2.own_len_eq
                 have hn3_cache := loop2.cache_eq
-                simp only [loop2.run, Std.bind_ok, timerLinkFields, uncurry_apply_pair] at htim_u
-                obtain ⟨_, -, htim_u⟩ := result_bind_eq_ok htim_u
-                obtain ⟨_, -, htim_u⟩ := result_bind_eq_ok htim_u
-                obtain ⟨_, -, htim_u⟩ := result_bind_eq_ok htim_u
-                obtain ⟨_, -, htim_u⟩ := result_bind_eq_ok htim_u
-                rw [ok.injEq] at htim_u
+                obtain ⟨_, due_run, -, -⟩ := LinkLayerNdCore.next_due_spec n3
+                  (by rw [loop2.own_len_eq]; exact cache.own_len_le)
+                have htim_u := htim
+                rw [LinkEffect.timers_of_steps Mem hl0 (hs0_now ▸ hl1) (hs0_now ▸ loop2.run) due_run, ok.injEq] at htim_u
                 subst htim_u
                 refine ⟨_, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, timers_quiescent_full_post.serial_eq, inv1,
                   by change ∃ o ∈ n3.nd.own.val.take n3.nd.own_len.val, o.state = .Assigned; rw [hn3_own, hn3_ownl, hs2_own, hs2_ownl]; exact hass_s0,
