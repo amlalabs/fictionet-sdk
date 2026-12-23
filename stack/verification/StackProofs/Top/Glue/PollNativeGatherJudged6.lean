@@ -25,8 +25,8 @@ variable {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {
 /-- A fragment dropped for its own sake is one the host may be silent about, on a link where IPv6 runs or
 when a packet of 1500 octets has no room for it. -/
 theorem GatherReason6.silent {q : Whole.State} {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {p : List UInt8} {mc : Bool} {address : Option U128} {ev : Whole.Ev} (mtu : c.mtu = c₀.mtu)
-    (covered : Covered6 c₀ ev p) (quiet : silent6 ev = true)
+    {p : List UInt8} {mc : Bool} {address : Option U128} (mtu : c.mtu = c₀.mtu)
+    (covered : Covered6 c₀ (.recv6 p mc .none) p)
     (reason : GatherReason6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) r4 r6 q (.recv6 p mc .none)) :
     Silent6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) q q.aged p := by
   obtain ⟨⟨position, field, walk, queueable, why⟩, wide, narrow⟩ := reason
@@ -38,7 +38,7 @@ theorem GatherReason6.silent {q : Whole.State} {r4 : List routes.Route4} {r6 : L
     · have room := wide runs
       exact .inr (.inr (.inl ⟨long, by unfold room6 at room; omega⟩))
     · have small : c.mtu.val < 1280 := Nat.lt_of_not_le runs
-      rcases (covered.silent quiet).room (mtu ▸ small) (narrow small) position field
+      rcases covered.room mc rfl (mtu ▸ small) (narrow small) position field
         ((walked_hostOf c₀ c e4 e6 g4 g6 { v6 := address } p).symm.trans walk) with empty | far | past
       · exact .inl empty
       · exact .inr (.inl far)
@@ -61,7 +61,7 @@ theorem GatherReason6.judged {ev : Whole.Ev} {t : U64} {address sg6 : Option U12
     cases out with
     | none =>
       have mtu : c.mtu = c₀.mtu := (UScalar.eq_of_val_eq (congrArg HostConfig.mtu4 host)).symm
-      exact (judgedStep_silent host (fun covered => reason.silent mtu covered rfl) step).2 known past
+      exact (judgedStep_silent host (reason.silent mtu (known _ p event rfl)) step).2 known past
     | _ => exact reason.elim
   | dropFull6 => exact dropFull6_accounted past step reason
   | frag6 => exact frag6_accounted past step why
@@ -72,19 +72,12 @@ theorem GatherReason6.judged {ev : Whole.Ev} {t : U64} {address sg6 : Option U12
     · exact completeReasmIcmp6_echo_accounted past step why echo clean
     · exact (completeReasmIcmp6_not_echo_accounted past step echo).2
   | completeReasm6 k full group out =>
-    have covered := known _ full event rfl
     cases out with
     | none =>
       refine completeReasm6_silent_accounted past ?_ step
       rw [host]
-      by_cases within : ipv6OptionLimitAt Ipv6Walk.C 8 full = none
-      swap
-      · exact .inr (.inr (.inr (.inl (overPadded6_of_native_limit within))))
-      rcases reason with dropped | ⟨_, _, ipsec⟩ | ⟨_, ipsec⟩ | ⟨_, _, again⟩
-      · exact dropped
-      · exact absurd ipsec ((covered.silent rfl).read within _ _)
-      · exact absurd ipsec ((covered.silent rfl).whole within _)
-      · exact absurd ((walked_hostOf c₀ c e4 e6 g4 g6 _ full).symm.trans again) (covered.whole _ _ rfl _ _)
+      exact reason.resolve_right fun ⟨_, _, again⟩ =>
+        (known _ full event rfl).whole _ _ rfl _ _ ((walked_hostOf c₀ c e4 e6 g4 g6 _ full).symm.trans again)
     | transport => exact completeReasm6_handed_up_accounted past step
     | error =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, up, _⟩ := arrivalEv6_own_step step (by simp [Whole.Ev.Reconfig])

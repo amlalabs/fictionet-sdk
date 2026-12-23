@@ -1098,6 +1098,55 @@ fn the_walk_names_the_next_header_field() {
     );
 }
 
+/// RFC 8200 section 4: a node that does not recognize a Next Header value "should discard
+/// the packet and send an ICMP Parameter Problem message to the source of the packet, with
+/// an ICMP Code value of 1". This host has no `IPsec`, so 50 and 51 are such values, whatever
+/// octets follow.
+#[test]
+fn an_esp_or_ah_header_earns_a_parameter_problem_however_it_reads() {
+    let cases: [(u8, &[u8], &str); 8] = [
+        (50, &[0, 0, 1, 0, 0, 0, 0, 1, 9, 9, 9, 9, 9, 9, 9, 9], "ESP"),
+        (
+            50,
+            &[0, 0, 0, 0, 0, 0, 0, 1, 9, 9, 9, 9, 9, 9, 9, 9],
+            "ESP, SPI 0",
+        ),
+        (50, &[0, 0, 1], "ESP cut short"),
+        (51, &[59, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0], "AH"),
+        (
+            51,
+            &[59, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+            "AH, SPI 0",
+        ),
+        (
+            51,
+            &[59, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+            "AH of 12 octets",
+        ),
+        (
+            51,
+            &[59, 174, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+            "AH past the end",
+        ),
+        (51, &[59, 2, 0], "AH cut short"),
+    ];
+    for (next, body, name) in cases {
+        // After the IPv6 header, and after a Fragment header of a whole packet.
+        let plain = (v6(next, YOU6, ME6, body), 6u32);
+        let atomic = (frag6(7, 0, false, next, body), 40);
+        for (packet, field) in [plain, atomic] {
+            let mut l = ip();
+            if let Arrival::Up(up) = l.arrive(0, v6in(&packet)) {
+                l.refused(0, PairRefusal::Neither(up));
+            }
+            let out = drain(&mut l, 0);
+            assert_eq!(out.len(), 1, "{name}, its number at {field}: one message");
+            assert_eq!((out[0][40], out[0][41]), (4, 1), "{name}");
+            assert_eq!(&out[0][44..48], &field.to_be_bytes(), "{name}: the pointer");
+        }
+    }
+}
+
 #[test]
 fn an_echo_from_the_unspecified_address_is_not_answered() {
     // RFC 4443 4.2: the reply goes to the request's source, and the

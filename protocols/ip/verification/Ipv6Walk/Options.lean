@@ -270,8 +270,18 @@ def spec6 : ipv6.Error → Option Ipv6Error
   | .FragmentMisaligned => some .fragmentMisaligned
   | .FragmentTooLong q => some (.fragmentTooLong q.val)
   | .FirstFragmentIncomplete => some .firstFragmentIncomplete
-  | .IpsecMalformed q => some (.ipsecMalformed q.val)
+  | .IpsecMalformed q _ => some (.ipsecMalformed q.val)
   | .JumboMalformed q => some (.jumboMalformed q.val)
+
+/-- Options never stop a walk as a malformed AH or ESP. -/
+theorem walkOptions_stop_ne_ipsec (cfg : Ipv6Config) (isHbh : Bool) (hdrPos basePl pos : Nat) (b : Bytes) (at_ : Nat) :
+    (walkOptions cfg isHbh hdrPos basePl pos b).stop ≠ some (.ipsecMalformed at_) := by
+  fun_induction walkOptions cfg isHbh hdrPos basePl pos b <;> first | (simp_all; done) | grind
+
+/-- Options leave no malformed AH or ESP among the errors a node may pass over. -/
+theorem walkOptions_soft_ne_ipsec (cfg : Ipv6Config) (isHbh : Bool) (hdrPos basePl pos : Nat) (b : Bytes) (at_ : Nat) :
+    Ipv6Error.ipsecMalformed at_ ∉ (walkOptions cfg isHbh hdrPos basePl pos b).soft := by
+  fun_induction walkOptions cfg isHbh hdrPos basePl pos b <;> simp_all <;> grind
 
 namespace Ipv6WalkInternal
 
@@ -577,7 +587,7 @@ theorem options_loop_spec (p : Slice U8) (tE base : Usize) (hbh : Bool) (hs : Na
             | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
             | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
             | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-            | IpsecMalformed _ | JumboMalformed _ =>
+            | IpsecMalformed _ _ | JumboMalformed _ =>
               simp only [spec6] at hr
               rw [hr]
               simp only [WP.spec_ok, OptRel, spec6]

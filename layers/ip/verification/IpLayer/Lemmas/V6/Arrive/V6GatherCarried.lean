@@ -92,7 +92,7 @@ theorem v6_gather_carried_spec
     have reads : GatherReads p h at_f f startU i1 data := ⟨hfrag_op, hstart_op, hi1_op, hdata_op⟩
     by_cases why : data.length = 0 ∨ 128 < at_f.val ∨ s.reasm.data_max.val < startU.val + data.length
     · have hstep_drop : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (cast != .Unicast) .none) q :=
-        recv6_silent (fun pr pos hacc => (hnot_acc pr pos hacc).elim) fun position fragment => by
+        recv6_silent hnot_acc fun position fragment => by
           obtain ⟨_, walk⟩ := fragment.2.2.1
           obtain rfl : at_f.val = position := by rw [hwf_frag] at walk; injection walk
           exact fragDrop6_of_read h40_atf hinv.dataRoom.2 hstart_eq.symm

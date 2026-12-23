@@ -61,7 +61,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
       Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
   swap
   · obtain ⟨run, step, dropped⟩ := native_v6_dropped prelude.inv (callNow now) p mc (.inl accepted)
-    exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude run step fun _ => .inl dropped
+    exact (atSt.arrive_v6_quiet_tail htail now p mc admitted prelude run step (.inl dropped)).arrives
   let address := (takenFor6 s1.host (wire p.val)).v6
   have moved (some_ : address.isSome = true) : s1.host.now = callNow now := UScalar.eq_of_val_eq
     ((prelude.routed (takenFor6_routes some_)).trans nowT.symm)

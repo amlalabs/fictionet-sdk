@@ -605,14 +605,15 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
     have henc_all : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk (wire out6.val) := by
       intro cfg6
       obtain ⟨_, _, _, _, pk', henc', _⟩ := hhdr_gen cfg6
-      have hwalk_eq : ipv6Walk cfg6 (wire out6.val) = ipv6Walk Ipv6Walk.C (wire out6.val) := by
+      have hwalk_eq : ipv6Walk cfg6.withIpsec (wire out6.val) = ipv6Walk Ipv6Walk.C.withIpsec (wire out6.val) := by
         unfold ipv6Walk
         have hnot0 : v6NextHeader (wire out6.val) ≠ nhHopByHop := by rw [hnh58_f]; decide
         simp only [hnot0, false_and, and_false, ↓reduceIte]
         conv_lhs => rw [walkChain.eq_def]
         conv_rhs => rw [walkChain.eq_def]
         simp [hnh58_f, nhIcmpv6, nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
-      have hmeq : ipv6Meaning cfg6 (wire out6.val) = ipv6Meaning Ipv6Walk.C (wire out6.val) := by
+      have hmeq : ipv6Meaning cfg6.withIpsec (wire out6.val) =
+          ipv6Meaning Ipv6Walk.C.withIpsec (wire out6.val) := by
         unfold ipv6Meaning; rw [hwalk_eq]
       have hpk_eq : pk' = pk := Option.some.inj (henc'.2.2.1.symm.trans (hmeq.trans henc_c.2.2.1))
       subst hpk_eq; exact henc'
@@ -797,7 +798,7 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
       simp [nhFragment, nhHopByHop, nhRouting, nhDestination, nhAuth]
     have henc_all : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk out := by
       intro cfg6
-      refine ⟨?_, by rw [hout_len, hppl_o], hmean_all cfg6, fun _ => hchf, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨?_, by rw [hout_len, hppl_o], hmean_all cfg6.withIpsec, fun _ => hchf, ?_, ?_, ?_, ?_, ?_⟩
       · intro err herr
         cases err with
         | truncated => unfold Ipv6HasError at herr; rw [hout_len, hppl_o] at herr; omega
@@ -809,9 +810,10 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
             rw [hpl_o, hnh_o, hb41, hout_len] at hearly
             simp only [Nat.mul_zero, Nat.add_zero, nhHopByHop,
               show 40 + L ≥ 48 by omega, and_self, ↓reduceIte, hslice42] at hearly
-            rw [show ([194, 4] : Bytes) ++ natBytes 4 L = 194 :: 4 :: natBytes 4 L from rfl, hwo_all cfg6] at hearly
+            rw [show ([194, 4] : Bytes) ++ natBytes 4 L = 194 :: 4 :: natBytes 4 L from rfl,
+              hwo_all cfg6.withIpsec] at hearly
             cases hearly
-          · rw [hwalk_all cfg6] at hwe; rcases hwe with h | ⟨_, h, _⟩ <;> simp at h
+          · rw [hwalk_all cfg6.withIpsec] at hwe; rcases hwe with h | ⟨_, h, _⟩ <;> simp at h
       · intro off ht; simp [pk] at ht; exact absurd ht.1 (by decide)
       · intro e he; simp [pk] at he; subst he; simp
       · intro off ht; simp [pk] at ht

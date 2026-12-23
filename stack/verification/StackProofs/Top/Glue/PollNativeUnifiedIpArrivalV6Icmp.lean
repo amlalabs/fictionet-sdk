@@ -70,7 +70,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
       Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
   swap
   · obtain ⟨run, step, dropped⟩ := native_v6_dropped prelude.inv (callNow now) p mc (.inl acceptedHere)
-    exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude run step fun _ => .inl dropped
+    exact (atSt.arrive_v6_quiet_tail htail now p mc admitted prelude run step (.inl dropped)).arrives
   obtain ⟨a, next, native, outcome⟩ := native_v6_arrive_icmp prelude.inv (callNow now) admit1 p mc header
     offset decode tail bound acceptedHere
   have actual : (ipTakes R MB).arrive s now b = ok (a, { s1 with host := next }) :=

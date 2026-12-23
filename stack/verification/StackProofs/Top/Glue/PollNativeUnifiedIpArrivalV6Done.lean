@@ -39,6 +39,19 @@ def IpNativeUnifiedV6DoneOn
       Rel s' (l ++ es) (h ++ [.below (.Packet packet)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
+theorem IpNativeUnifiedV6DoneOn.arrives
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix}
+    {Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {now : U64} {p : Slice U8} {mc : Bool}
+    (done : IpNativeUnifiedV6DoneOn (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+      Rel s l h now p mc) :
+    IpNativeUnifiedArrivesOn c₀ e4₀ g4 g6 six₀ Rel s l h now (.Packet (.Ipv6 p mc)) := by
+  obtain ⟨s', es, actual, _, _, reached, timed, onTime⟩ := done
+  exact ⟨.Done, s', actual, trivial, Or.inl ⟨es, fun _ => reached, timed, onTime,
+    (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
+
 /-- Exact native Done receipt, including the reached capacity-aware
 cursor and the actual interval of the emitted IPv6 history. -/
 abbrev IpNativeUnifiedV6Done
@@ -57,6 +70,25 @@ abbrev IpNativeUnifiedV6DoneQuiet
     (now : U64) (p : Slice U8) (mc : Bool) : Prop :=
   IpNativeUnifiedV6DoneOn (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
     (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀) s l h now p mc
+
+/-- The ring of ICMP messages IP owes is full and none of them leaves it: the arrival makes no message, leaves
+the ring as it was, and records the packet as offered. The stack prepares or frees a message first.
+**Ours**: no RFC asks a host to wait with an ICMP message. -/
+def IpNativeUnifiedV6WaitsOn
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix}
+    (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
+    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (now : U64) (p : Slice U8) (mc : Bool) : Prop :=
+    let m := ipTakes R MB
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let b : fictionet_interface_packets.ToIp (Slice U8) := .Packet (.Ipv6 p mc)
+    ∃ s' es, m.arrive s now b = ok (.Done, s') ∧
+      s.host.icmp.count ≤ s.host.icmp.len ∧ s'.host.icmp = s.host.icmp ∧
+      (OwesPrepare m s now ∨ HeldBack m s now) ∧
+      r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
+      Rel s' (l ++ es) (h ++ [.offered b]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
 /-- Record an exact receive whose body returns Done or Aeneas Up without
 further native or model mutation beyond the actual conditional route clock.
@@ -243,9 +275,8 @@ theorem IpNativeUnifiedAt.arrive_v6_done_quiet
       v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (.Done, s1) ∧
       Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
         (.recv6 (wire p.val) mc .none) q1 ∧
-      (Covered6 c₀ (.recv6 (wire p.val) mc .none) (wire p.val) →
-        IpLayerAcceptance.Runs.Silent6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) q1 q1.aged
-          (wire p.val))) :
+      IpLayerAcceptance.Runs.Silent6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) q1 q1.aged
+        (wire p.val)) :
     IpNativeUnifiedV6DoneQuiet (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
       (ctor := ctor) l₀ s l h now p mc := by
   unfold IpNativeUnifiedV6DoneQuiet IpNativeUnifiedV6DoneOn
@@ -267,27 +298,18 @@ theorem IpNativeUnifiedAt.arrive_v6_terminal_quiet
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (terminal : (∃ at_, header.tail = .NoNext at_) ∨
-      (∃ pr at_, header.tail = .Ipsec pr at_) ∨
       (∃ pr at_, header.tail = .Upper pr at_ ∧ U32.max < header.end.val)) :
     IpNativeUnifiedV6DoneQuiet (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
       (ctor := ctor) l₀ s l h now p mc :=
   atSt.arrive_v6_done_quiet htail now p mc monotone
     (fun {s1 _} inv => by
-      have dropped (kind) := native_v6_dropped inv (callNow now) p mc kind
+      have dropped (kind) := (native_v6_dropped inv (callNow now) p mc kind).imp_right fun rest => rest.imp_right .inl
       by_cases accepted :
           Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
-      · obtain ⟨run, step⟩ := native_v6_arrive_no_delivery inv (callNow now) p mc header decode accepted terminal
-        refine ⟨run, step, fun covered => ?_⟩
-        rcases terminal with none_ | ⟨pr, at_, tail⟩ | large
-        · exact .inl (dropped (.inr (.inl ⟨header, decode, .inl none_⟩))).2.2
-        · obtain ⟨_, _, _, _, _, _, walk⟩ := native_v6_decode_ok_readback p header decode
-          rw [tail] at walk
-          exact absurd walk ((covered.silent rfl).read (native_v6_decode_ok_option_limit p header decode) _ _)
-        · exact .inl (dropped (.inr (.inl ⟨header, decode, .inr large⟩))).2.2
-      · obtain ⟨run, step, silent⟩ := dropped (.inl accepted)
-        exact ⟨run, step, fun _ => .inl silent⟩)
+      · exact dropped (.inr (.inl ⟨header, decode, terminal⟩))
+      · exact dropped (.inl accepted))
 
-/-- The actual no-next-header, IPsec and oversized upper terminals
+/-- The actual no-next-header and oversized upper terminals
 return Done at native capacity, whether the host accepts them or not. -/
 theorem IpNativeUnifiedAt.arrive_v6_terminal
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
@@ -298,7 +320,6 @@ theorem IpNativeUnifiedAt.arrive_v6_terminal
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (terminal : (∃ at_, header.tail = .NoNext at_) ∨
-      (∃ pr at_, header.tail = .Ipsec pr at_) ∨
       (∃ pr at_, header.tail = .Upper pr at_ ∧ U32.max < header.end.val)) :
     IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
       (ctor := ctor) s l h now p mc :=

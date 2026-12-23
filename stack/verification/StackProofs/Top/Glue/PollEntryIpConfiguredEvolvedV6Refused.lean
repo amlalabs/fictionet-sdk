@@ -123,16 +123,15 @@ theorem v6_refused_taking
     exact ⟨h', none, none, q, {
       refused_ok := hrf, route_ok := (fun _ h => by cases h), takes := hstep, inv := hinv', core := hcore',
       reasm_eq := rfl, aged_eq := rfl, silent := fun _ => hquiet, routed := (fun _ none => by cases none) }⟩
-  have decodes {pr pos : Nat} (acc : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) pr pos)
-      (esp : pr ≠ 50) (ah : pr ≠ 51) :=
-    accepted6_decodes p ((accepted6_withTaken6 (c' := c) acc.2.1 rfl).2 acc) esp ah
+  have decodes {pr pos : Nat} (acc : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) pr pos) :=
+    accepted6_decodes p ((accepted6_withTaken6 (c' := c) acc.2.1 rfl).2 acc)
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   cases dec with
   | Err _ =>
     exact hnone_ok s.host (by unfold v6.refused; exact v6_step_bind hdec_ok rfl)
       (hostSameCore_refl s.host) rfl rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
-      (fun _ _ acc esp ah _ => by
-        obtain ⟨_, _, _, run, -, -⟩ := decodes acc esp ah
+      (fun _ _ acc _ => by
+        obtain ⟨_, _, _, run, -, -⟩ := decodes acc
         cases Library.ok_inj (hdec_ok.symm.trans run))
   | Ok h =>
     obtain ⟨m, hmean, hmtail, hend_eq, _, _, hlim⟩ := hdec_spec
@@ -141,16 +140,16 @@ theorem v6_refused_taking
     | Ipsec _ _ | NoNext _ | Fragment _ =>
       exact hnone_ok s.host (by unfold v6.refused; exact v6_step_bind hdec_ok (by dsimp only; rw [htl]))
         (hostSameCore_refl s.host) rfl rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
-        (fun _ _ acc esp ah _ => by
-          obtain ⟨_, _, _, run, tail, -⟩ := decodes acc esp ah
+        (fun _ _ acc _ => by
+          obtain ⟨_, _, _, run, tail, -⟩ := decodes acc
           cases Library.ok_inj (hdec_ok.symm.trans run)
           cases htl.symm.trans tail)
     | Upper pr at_ =>
       by_cases h58 : pr = v6.ICMP6
       · exact hnone_ok s.host (by unfold v6.refused; exact v6_step_bind hdec_ok (by dsimp only; rw [htl]; dsimp only; rw [v6_if_t h58]))
           (hostSameCore_refl s.host) rfl rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
-          (fun _ _ acc esp ah other => by
-            obtain ⟨_, _, _, run, tail, same⟩ := decodes acc esp ah
+          (fun _ _ acc other => by
+            obtain ⟨_, _, _, run, tail, same⟩ := decodes acc
             cases Library.ok_inj (hdec_ok.symm.trans run)
             cases htl.symm.trans tail
             exact absurd (same.symm.trans (by rw [h58]; unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl)) other)
@@ -358,7 +357,7 @@ theorem v6_refused_taking
           | Port =>
             dsimp only [err_msg] at hx_eq
             have hmean_p : ipv6Meaning (protocolConfig6 (hostOf c' e4 e6 g4 g6)) (wire p.val) = some m := by
-              rw [ipv6Meaning_hostOf c' e4 e6 g4 g6 (wire p.val)]; exact hmean
+              rw [ipv6Meaning_hostOf c' e4 e6 g4 g6 (wire p.val), hcw_ok]; exact hmean
             have hresp : Icmp6ErrorResponse (protocolConfig6 (hostOf c' e4 e6 g4 g6))
                 (errorAddresses6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken) (hostOf c' e4 e6 g4 g6))
                 ⟨wire p.val, IpLayerV4.castOf cast != .unicast, (hostOf c' e4 e6 g4 g6).anycast6 (source6 (wire p.val)), false⟩

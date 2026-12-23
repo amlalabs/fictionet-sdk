@@ -27,15 +27,15 @@ def FragmentError : Ipv6Error → Prop
 def PassedOver (e : Ipv6Error) : Prop := (∃ k, e = .padNonzero k) ∨ ∃ k, e = .optionFormat k
 
 /-- The IPv6 walk `cw` of a packet and the RFC walk `wk` of it agree on every
-outcome: the same upper layer, IPsec as an upper layer, no next header, a
-Fragment header, and on an error only IPsec can be the RFC walk's upper layer.
-At a Fragment header the errors are `FragmentError`s, and at No Next Header those the walk passes over. -/
+outcome: the same upper layer, IPsec as an unrecognized Next Header value, no
+next header, a Fragment header, and on an error no upper layer. At a Fragment
+header the errors are `FragmentError`s, and at No Next Header those the walk passes over. -/
 structure WalkAgrees (cw : ChainWalk) (wk : Walk) : Prop where
   upper : (∀ pr at_, cw.result = .ok (.upper pr at_) → wk = .upper pr at_)
-  ipsec : (∀ pr at_, cw.result = .ok (.ipsec pr at_) → (pr = 50 ∨ pr = 51) ∧ wk = .upper pr at_)
+  ipsec : (∀ pr at_, cw.result = .ok (.ipsec pr at_) → ∃ field, wk = .problem 1 field false)
   no_next : (∀ at_, cw.result = .ok (.noNext at_) → wk = .noNext)
   fragment : (∀ at_, cw.result = .ok (.fragmentData at_) → ∃ pos' fld', wk = .fragment pos' fld')
-  error : (∀ errs, cw.result = .error errs → ∀ pr at_, wk = .upper pr at_ → pr = 50 ∨ pr = 51)
+  error : (∀ errs, cw.result = .error errs → ∀ pr at_, wk ≠ .upper pr at_)
   fragment_error : ∀ pos' fld', wk = .fragment pos' fld' →
     ∀ e, (e ∈ cw.soft ∨ ∃ es, cw.result = .error es ∧ e ∈ es) → FragmentError e
   no_next_error : wk = .noNext → ∀ e, (e ∈ cw.soft ∨ ∃ es, cw.result = .error es ∧ e ∈ es) → PassedOver e
@@ -363,64 +363,62 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
               unfold nhHopByHop nhDestination nhRouting; omega
             have hnc44 : nh ≠ nhFragment := h44
             rw [v6_if_f hncext, v6_if_f hnc44, v6_if_f hext]
+            rw [v6_if_f (show ¬ ((nh = nhAuth ∨ nh = 50) ∧ ¬ Ipv6Walk.C.recognizesUpper nh = true) from
+              fun h => h.2 rfl)]
             by_cases h51 : nh = 51
             · have hc51 : nh = nhAuth := h51
-              have hup51 : nh = 50 ∨ nh = 51 ∨ nh = 58 ∨ (hostOf c e4 e6 g4 g6).upper6 nh = true := Or.inr (Or.inl h51)
-              rw [v6_if_t hc51, v6_if_t hup51]
+              have hup51 : ¬ (nh = 58 ∨ (hostOf c e4 e6 g4 g6).upper6 nh = true) := by
+                simp [hostOf, RfcFormIpReading.ipHostOf, h51]
+              rw [v6_if_t hc51, v6_if_f hup51]
               by_cases hah : (ahMeaning true (Ipv6Walk.seg p pos (limit6 p))).isSome = true
               · rw [v6_if_t hah]
                 refine
                   { upper := fun _ _ h => (by cases h)
-                    ipsec := fun pr at_ h => ?_
+                    ipsec := fun _ _ _ => ⟨nhPos, rfl⟩
                     no_next := fun _ h => (by cases h)
                     fragment := fun _ h => (by cases h)
                     error := fun _ h => (by cases h)
                     fragment_error := fun _ _ h => (by cases h)
                     no_next_error := fun h => (by cases h) }
-                injection h with h1; injection h1 with h2 h3; subst h2; subst h3
-                exact ⟨Or.inr h51, rfl⟩
               · rw [v6_if_f hah]
                 refine
                   { upper := fun _ _ h => (by cases h)
                     ipsec := fun _ _ h => (by cases h)
                     no_next := fun _ h => (by cases h)
                     fragment := fun _ h => (by cases h)
-                    error := fun _ _ pr at_ h => ?_
+                    error := fun _ _ _ _ h => (by cases h)
                     fragment_error := fun _ _ h => (by cases h)
                     no_next_error := fun h => (by cases h) }
-                injection h with h1 _; subst h1; exact Or.inr h51
             · have hnc51 : nh ≠ nhAuth := h51
               rw [v6_if_f hnc51]
               by_cases h50 : nh = 50
-              · have hup50 : nh = 50 ∨ nh = 51 ∨ nh = 58 ∨ (hostOf c e4 e6 g4 g6).upper6 nh = true := Or.inl h50
-                rw [v6_if_t h50, v6_if_t hup50]
+              · have hup50 : ¬ (nh = 58 ∨ (hostOf c e4 e6 g4 g6).upper6 nh = true) := by
+                  simp [hostOf, RfcFormIpReading.ipHostOf, h50]
+                rw [v6_if_t h50, v6_if_f hup50]
                 by_cases hesp : (espMeaning (Ipv6Walk.seg p pos (limit6 p))).isSome = true
                 · rw [v6_if_t hesp]
                   refine
                     { upper := fun _ _ h => (by cases h)
-                      ipsec := fun pr at_ h => ?_
+                      ipsec := fun _ _ _ => ⟨nhPos, rfl⟩
                       no_next := fun _ h => (by cases h)
                       fragment := fun _ h => (by cases h)
                       error := fun _ h => (by cases h)
                       fragment_error := fun _ _ h => (by cases h)
                       no_next_error := fun h => (by cases h) }
-                  injection h with h1; injection h1 with h2 h3; subst h2; subst h3
-                  exact ⟨Or.inl h50, rfl⟩
                 · rw [v6_if_f hesp]
                   refine
                     { upper := fun _ _ h => (by cases h)
                       ipsec := fun _ _ h => (by cases h)
                       no_next := fun _ h => (by cases h)
                       fragment := fun _ h => (by cases h)
-                      error := fun _ _ pr at_ h => ?_
+                      error := fun _ _ _ _ h => (by cases h)
                       fragment_error := fun _ _ h => (by cases h)
                       no_next_error := fun h => (by cases h) }
-                  injection h with h1 _; subst h1; exact Or.inl h50
               · rw [v6_if_f h50]
-                have hup_t : (nh = 50 ∨ nh = 51 ∨ nh = 58 ∨ (hostOf c e4 e6 g4 g6).upper6 nh = true) := by
+                have hup_t : (nh = 58 ∨ (hostOf c e4 e6 g4 g6).upper6 nh = true) := by
                   by_cases h58 : nh = 58
-                  · exact Or.inr (Or.inr (Or.inl h58))
-                  · right; right; right; simp [hostOf, RfcFormIpReading.ipHostOf, h58, h50, h51]
+                  · exact Or.inl h58
+                  · right; simp [hostOf, RfcFormIpReading.ipHostOf, h58, h50, h51]
                 have hrec_c : (nh = nhIcmpv6 ∨ Ipv6Walk.C.recognizesUpper nh = true) := Or.inr rfl
                 rw [v6_if_t hrec_c, v6_if_t hup_t]
                 refine

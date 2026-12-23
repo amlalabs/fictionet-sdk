@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollNativeSweptGather6
 /-! # IPv6 arrivals that leave the host as it is, with `any_ip` on or off
 
 A packet the wider host does not accept is dropped. Of the packets it accepts, those with no next
-header, with an IPsec header, or with more octets than the native datagram counts go no further.
+header, or with more octets than the native datagram counts, go no further.
 Each is one step of the wider host, with nothing handed up. -/
 
 open Aeneas Aeneas.Std Result
@@ -31,6 +31,13 @@ theorem addressed6_hostTaking6_of_held {p full : Bytes}
     Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host p) full :=
   (addressed6_taking fun d named => takes6_unicast (by
     obtain ⟨rfl, takes, _⟩ := IpAdmissionView.taken_v6 named; exact takes)).2 (.inl held)
+
+/-- A decoded AH or ESP goes no further than `v6.deliver`. -/
+theorem v6_deliver_ipsec {host : StackDifftest.StackHost R MB} {now : U64} {header : fictionet_proto_ip.ipv6.Packet}
+    {link : fictionet_interface_packets.LinkCast} {p : Slice U8} {protocol : U8} {at_ : Usize}
+    (tail : header.tail = .Ipsec protocol at_) :
+    v6.deliver (ipMem R MB) host now header link false p = ok (.Done, host) := by
+  unfold v6.deliver; rw [tail]
 
 /-- A packet the wider host does not accept is dropped, and neither it nor the configured host takes
 a step but the receipt. -/
@@ -76,14 +83,14 @@ theorem native_v6_arrive_not_accepted (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4
         | false => rfl
         | true => exact absurd (meaning.2 ⟨rfl, rfl⟩) foreign
 
-/-- A packet the wider host accepts that has no next header, an IPsec header, or too many octets is
-dropped, as one receipt of that host. -/
+/-- A packet the wider host accepts that has no next header or too many octets is dropped, as one
+receipt of that host. -/
 theorem native_v6_arrive_no_delivery (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (p : Slice U8) (mc : Bool) (header : fictionet_proto_ip.ipv6.Packet)
     (decode : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))
     (accepted : Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val))
-    (terminal : (∃ at_, header.tail = .NoNext at_) ∨ (∃ pr at_, header.tail = .Ipsec pr at_) ∨
+    (terminal : (∃ at_, header.tail = .NoNext at_) ∨
       (∃ pr at_, header.tail = .Upper pr at_ ∧ U32.max < header.end.val)) :
     v6.arrive (ipMem R MB) s now (if mc then .Multicast else .Unicast) p = ok (.Done, s) ∧
       Whole.Step (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q
@@ -95,18 +102,19 @@ theorem native_v6_arrive_no_delivery (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 
   obtain ⟨good, ours, sourceRun, destinationRun, meaning⟩ :=
     v6_ends_hostTaking6 inv wf.1 source destination
   obtain ⟨rfl, rfl⟩ := meaning.1 accepted
-  have arrive (whole : ∀ at_, header.tail ≠ .Fragment at_)
+  have arrive (whole : ∀ at_, header.tail ≠ .Fragment at_) (known : ∀ pr at_, header.tail ≠ .Ipsec pr at_)
       (deliver : v6.deliver (ipMem R MB) s.host now header (if mc then .Multicast else .Unicast)
         false p = ok (.Done, s.host)) :
       v6.arrive (ipMem R MB) s now (if mc then .Multicast else .Unicast) p = ok (.Done, s) := by
-    rw [v6_arrive_delivers decode sourceRun destinationRun]
+    rw [v6_arrive_delivers decode sourceRun destinationRun known]
     cases tail : header.tail with
     | Fragment at_ => exact absurd tail (whole at_)
-    | Upper _ _ | Ipsec _ _ | NoNext _ => exact quietBind deliver rfl
-  rcases terminal with ⟨at_, tail⟩ | ⟨pr, at_, tail⟩ | ⟨pr, at_, tail, size⟩
+    | Upper _ _ | NoNext _ => exact quietBind deliver rfl
+    | Ipsec pr at_ => exact absurd tail (known pr at_)
+  rcases terminal with ⟨at_, tail⟩ | ⟨pr, at_, tail, size⟩
   · rw [tail] at walk
     have noNext := view.no_next at_.val walk
-    refine ⟨arrive (by intro offset; simp [tail]) (by unfold v6.deliver; rw [tail]),
+    refine ⟨arrive (by simp [tail]) (by simp [tail]) (by unfold v6.deliver; rw [tail]),
       recv6_silent (fun protocol pos taken => ?_) fun _ input => by
         obtain ⟨_, other⟩ := input.2.2.1
         rw [hostTaking6, walkFrom_taking] at other
@@ -115,18 +123,6 @@ theorem native_v6_arrive_no_delivery (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 
     rw [show walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val))
       (v6NextHeader (wire p.val)) 40 6 true = .noNext from noNext] at impossible
     cases impossible
-  · rw [tail] at walk
-    obtain ⟨known, viewIpsec⟩ := view.ipsec pr.val at_.val walk
-    refine ⟨arrive (by intro offset; simp [tail]) (by unfold v6.deliver; rw [tail]),
-      recv6_silent (fun protocol pos taken => ?_) fun _ input => by
-        obtain ⟨_, other⟩ := input.2.2.1
-        rw [hostTaking6, walkFrom_taking] at other
-        exact nomatch other.symm.trans viewIpsec⟩
-    have equal := (accepted6_taking.1 taken).2.2
-    rw [show walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val))
-      (v6NextHeader (wire p.val)) 40 6 true = .upper pr.val at_.val from viewIpsec] at equal
-    injection equal with same _
-    rw [← same]; exact known
   · have maxVal : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = U32.max := by
       rw [U32.cast_Usize_val_eq]; simp [U32.max, U32.numBits]; rfl
     have oversized : header.end > UScalar.cast .Usize core.num.U32.MAX := by
@@ -135,7 +131,7 @@ theorem native_v6_arrive_no_delivery (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 
     have sizeLimit : 2 ^ 32 ≤ limit6 (wire p.val) := by
       have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
       rw [← limit]; omega
-    exact ⟨arrive (by intro offset; simp [tail]) (by
+    exact ⟨arrive (by simp [tail]) (by simp [tail]) (by
       unfold v6.deliver
       rw [tail]
       simp only [lift, bind_ok, oversized, ↓reduceIte]), .inr ⟨rfl, rfl, sizeLimit⟩, rfl⟩

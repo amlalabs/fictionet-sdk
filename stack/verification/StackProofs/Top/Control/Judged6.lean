@@ -11,8 +11,7 @@ event judges is `Covered6`. A record grows by such steps and stays a `ControlRun
 
 `Covered6` names the packets the lemmas do not cover:
 
-* One with an AH or ESP header that ends in silence, when its options break no limit.
-* On a link with an MTU below 1280, a fragment to a group that ends in silence, whatever the reason, with
+* On a link with an MTU below 1280, a fragment to a group that is dropped in silence, whatever the reason, with
   data that a packet of 1500 octets has room for and its Fragment header in the first 128 octets.
 * A packet that a reassembly makes and that ends in silence, whose own headers lead to a Fragment header with
   an offset or more fragments to come. One with an atomic Fragment header is covered. -/
@@ -34,24 +33,12 @@ def judged6 : Whole.Ev → Option (List UInt8)
   | .completeReasm6 _ full .. | .completeReasmIcmp6 _ _ full .. | .completeReasmReject6 _ _ full .. => some full
   | _ => none
 
-/-- The event leaves the packet it judges in silence. -/
-def silent6 : Whole.Ev → Bool
-  | .recv6 _ _ .none | .completeReasm6 _ _ _ .none => true
-  | _ => false
-
-/-- The IPv6 packet `p` has no AH or ESP header that ends the reading of its headers, or its options break a limit, and it
-is no fragment that a slot of a small link may have no room for. -/
-structure SilentCovered6 (c₀ : Config) (p : List UInt8) : Prop where
-  read : ipv6OptionLimitAt Ipv6Walk.C 8 p = none → ∀ protocol position, (ipv6Walk Ipv6Walk.C p).result ≠ .ok (.ipsec protocol position)
-  whole : ipv6OptionLimitAt Ipv6Walk.C 8 p = none → ∀ position, ¬ Ipv6HasError Ipv6Walk.C p (.ipsecMalformed position)
-  room : c₀.mtu.val < 1280 → multicast6 (destination6 p) = true → ∀ position field,
-    walked (hostOf c₀ [] [] [] []) p = .fragment position field →
-      (piece6 p (limit6 p) position).bytes = [] ∨ 128 < position ∨
-        1500 < 40 + (piece6 p (limit6 p) position).finish
-
 /-- The lemmas for the events of an IPv6 packet cover the packet `ev` judges. -/
 structure Covered6 (c₀ : Config) (ev : Whole.Ev) (p : List UInt8) : Prop where
-  silent : silent6 ev = true → SilentCovered6 c₀ p
+  room : ∀ group, ev = .recv6 p group .none → c₀.mtu.val < 1280 → multicast6 (destination6 p) = true →
+    ∀ position field, walked (hostOf c₀ [] [] [] []) p = .fragment position field →
+      (piece6 p (limit6 p) position).bytes = [] ∨ 128 < position ∨
+        1500 < 40 + (piece6 p (limit6 p) position).finish
   whole : ∀ k group, ev = .completeReasm6 k p group .none → ∀ position field,
     walked (hostOf c₀ [] [] [] []) p ≠ .fragment position field
 

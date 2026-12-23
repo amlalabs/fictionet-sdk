@@ -67,32 +67,31 @@ def v6.reassembled
       let r1 ← reasm.Reassembly.hold memoryMemoryInst r «at»
       _root_.Counted.C.pure (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
     else
-      let r1 ←
+      let decoded ←
         fictionet_proto_ip.Counted.ipv6.decode
           fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
           s
+      let o1 ← v6.problem_of decoded
       let h ←
-        match r1 with
-        | core.result.Result.Ok h1 =>
-          match h1.tail with
-          | fictionet_proto_ip.ipv6.Tail.Upper i1 icmp_at =>
-            match i1 with
-            | 58#uscalar =>
-              v6.echo_whole memoryMemoryInst ip.host now h1 icmp_at s
-            | _ => _root_.Counted.C.pure ip.host
-          | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => _root_.Counted.C.pure ip.host
-          | fictionet_proto_ip.ipv6.Tail.NoNext _ => _root_.Counted.C.pure ip.host
-          | fictionet_proto_ip.ipv6.Tail.Fragment _ => _root_.Counted.C.pure ip.host
-        | core.result.Result.Err refusal =>
-          counted_do
-          let o1 ← v6.problem_of refusal
-          match o1 with
-          | none => _root_.Counted.C.pure ip.host
-          | some problem =>
-            v6.parameter memoryMemoryInst ip.host now slot.cast s problem
-      let r2 ← reasm.Reassembly.free memoryMemoryInst r «at»
+        match o1 with
+        | none =>
+          match decoded with
+          | core.result.Result.Ok h1 =>
+            match h1.tail with
+            | fictionet_proto_ip.ipv6.Tail.Upper i1 icmp_at =>
+              match i1 with
+              | 58#uscalar =>
+                v6.echo_whole memoryMemoryInst ip.host now h1 icmp_at s
+              | _ => _root_.Counted.C.pure ip.host
+            | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => _root_.Counted.C.pure ip.host
+            | fictionet_proto_ip.ipv6.Tail.NoNext _ => _root_.Counted.C.pure ip.host
+            | fictionet_proto_ip.ipv6.Tail.Fragment _ => _root_.Counted.C.pure ip.host
+          | core.result.Result.Err _ => _root_.Counted.C.pure ip.host
+        | some problem =>
+          v6.parameter memoryMemoryInst ip.host now slot.cast s problem
+      let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
       _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
-        { ip with host := h, reasm := r2 })
+        { ip with host := h, reasm := r1 })
   else
     let r := unit_mut_back unit1
     let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
@@ -121,8 +120,8 @@ theorem v6.reassembled.up
   have := @fictionet_layer_ip.Counted.v6.held.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.hold.up
   have := @fictionet_proto_ip.Counted.ipv6.decode.up
-  have := @fictionet_layer_ip.Counted.v6.echo_whole.up
   have := @fictionet_layer_ip.Counted.v6.problem_of.up
+  have := @fictionet_layer_ip.Counted.v6.echo_whole.up
   have := @fictionet_layer_ip.Counted.v6.parameter.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.up
   unfold fictionet_layer_ip.v6.reassembled v6.reassembled
@@ -151,8 +150,8 @@ theorem v6.reassembled.down
   have := @fictionet_layer_ip.Counted.v6.held.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.hold.down
   have := @fictionet_proto_ip.Counted.ipv6.decode.down
-  have := @fictionet_layer_ip.Counted.v6.echo_whole.down
   have := @fictionet_layer_ip.Counted.v6.problem_of.down
+  have := @fictionet_layer_ip.Counted.v6.echo_whole.down
   have := @fictionet_layer_ip.Counted.v6.parameter.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.down
   unfold fictionet_layer_ip.v6.reassembled v6.reassembled

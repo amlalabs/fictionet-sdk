@@ -81,7 +81,7 @@ theorem IpNativeUnifiedAt.arrive_v6_transport_read_quiet
               recv6_handed_up_accounted past step short⟩⟩
         · obtain ⟨actual, step, dropped⟩ := native_v6_dropped inv (callNow now) p mc (.inl accepted)
           exact ⟨none, .none, .inl rfl, actual, step, .nil,
-            fun host _ => judgedStep_silent host fun _ => .inl dropped⟩)
+            fun host _ => judgedStep_silent host (.inl dropped)⟩)
   exact ⟨u, s', es, q', read, moved, arrived, six, limits, reached, hq, timed, onTime⟩
 
 /-- Quiet-tail whole IPv6 transport arrival and upper refusals. -/

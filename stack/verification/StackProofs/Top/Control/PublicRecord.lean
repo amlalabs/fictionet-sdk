@@ -8,8 +8,6 @@ event of IP's record is explained, its message goes by its own path, and what is
 it, when the events that judge an IPv6 packet are covered (`CoveredEvent`). These are not covered, and one of
 them in the record leaves the whole record without the conclusion:
 
-* Silence about a packet with an AH or ESP header that ends the reading of its headers, or with an error in it, when
-  the options of the packet break no limit (RFC 8504 5.3).
 * On a link with an MTU below 1280, silence about a fragment to a group, whatever the reason, when it has data
   that a packet of 1500 octets has room for and its Fragment header begins in the first 128 octets. On a link
   with an MTU of 1280 or more no fragment is left out for its room.

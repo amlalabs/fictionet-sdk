@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.V6.Base.UpperNotIpsec
-import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
+import IpLayer.Lemmas.V6.Silence
 import IpLayer.Top.WrongHeader6
 
 /-! # Silence about an IPv6 packet with an error
@@ -16,64 +16,45 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-/-- An error the rules let the host be silent about (`may`) ends the processing of its packet, or the packet is cut short,
-of another version, or has a malformed AH or ESP header. -/
-theorem quiet_error6 {cfg : HostConfig} {p : List UInt8} {refusal : fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
-    (named : Ipv6Walk.spec6 refusal = some e) (wrong : Ipv6HasError (protocolConfig6 cfg) p e)
-    (may : e = .truncated ∨ e = .badVersion ∨ (∃ at_, e = .ipsecMalformed at_) ∨ ∀ group, e.AllowedReport group .silent) :
-    e = .truncated ∨ e = .badVersion ∨ (∃ at_, e = .ipsecMalformed at_) ∨
-      (Stops6 cfg p e ∧ ∀ group, e.AllowedReport group .silent) := by
-  rcases named6_ends named wrong with cut | version | ipsec | stops
-  · exact .inl cut
-  · exact .inr (.inl version)
-  · exact .inr (.inr (.inl ipsec))
-  · exact may.imp_right (.imp_right (.imp_right fun allowed => ⟨stops, allowed⟩))
+variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
 
-/-- A packet the native decoder refuses, for an error the rules let the host be silent about if it names one, is one to
-drop, one whose error needs no message, or one with a malformed AH or ESP header. -/
-theorem unreported6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {taken : TakenAddress} {loopback : Bool} {p : Slice U8} {refusal : fictionet_proto_ip.ipv6.Error}
+/-- A packet the native decoder refuses, or reads as far as an AH or ESP, and the host has no message for is one to drop, or
+an error that needs no message ends its processing. -/
+theorem quiet_error6 {loopback : Bool} {p : Slice U8}
+    {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error}
     (decode : fictionet_proto_ip.ipv6.decode
-      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Err refusal))
-    (may : ∀ err, Ipv6Walk.spec6 refusal = some err → err = .truncated ∨ err = .badVersion ∨
-      (∃ at_, err = .ipsecMalformed at_) ∨ ∀ group, err.AllowedReport group .silent) :
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok decoded)
+    (ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_)
+    (silent : v6.problem_of decoded = ok none) :
     Dropped6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) loopback (wire p.val) ∨
-      NeedsNoMessage6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) ∨
-      ∃ at_, Ipv6HasError Ipv6Walk.C (wire p.val) (.ipsecMalformed at_) := by
-  cases named : Ipv6Walk.spec6 refusal with
+      ∃ e, hostError6 decoded = some e ∧ Stops6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) e ∧
+        ∀ group, e.AllowedReport group .silent := by
+  cases named : hostError6 decoded with
   | none => exact .inl (.inr (.inr (.inr (.inl (overPadded6_of_decode decode named)))))
   | some e =>
-    have wrong := (decode6_error decode named).1
-    have here : Ipv6HasError (protocolConfig6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) (wire p.val) e :=
-      (ipv6HasError_hostOf c e4 e6 g4 g6 _ _).mpr wrong
-    rcases quiet_error6 named here (may e named) with rfl | rfl | ⟨at_, rfl⟩ | ⟨stops, allowed⟩
-    · exact .inl (.inl here)
-    · exact .inl (.inr (.inl here))
-    · exact .inr (.inr ⟨at_, wrong⟩)
-    · exact .inr (.inl ⟨e, stops, allowed _⟩)
+    have wrong : Ipv6HasError (protocolConfig6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) (wire p.val) e :=
+      (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) decode ipsec named).1
+    rcases named6_ends named wrong with rfl | rfl | stops
+    · exact .inl (.inl wrong)
+    · exact .inl (.inr (.inl wrong))
+    · exact .inr ⟨e, rfl, stops, ((named_error_silent ipsec silent named).resolve_left stops.2.2.1).resolve_left stops.2.2.2.1⟩
 
 /-- A packet the native decoder reads to an upper layer has no error that ends its processing. -/
-theorem not_stops6_of_upper {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {taken : TakenAddress} {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {pr : U8} {at_ : Usize}
+theorem not_stops6_of_upper {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {pr : U8} {at_ : Usize}
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header)) (tail : header.tail = .Upper pr at_) (e : Ipv6Error) :
     ¬ Stops6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) e := by
   rintro ⟨wrong, acts, whole, version, -⟩
-  obtain ⟨-, -, found⟩ := wrong6_met ((ipv6HasError_hostOf c e4 e6 g4 g6 (wire p.val) e).mp wrong) whole version
   have shown := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
-  rw [decode, WP.spec_ok] at shown
-  obtain ⟨result, -, -, -, -, -, -, early, -⟩ := shown
+  rw [decode, WP.spec_ok, ← wire_eq] at shown
+  have result := shown.1
   rw [tail] at result
-  rcases found with first | ⟨-, soft | ⟨es, stop, -⟩⟩
-  · rw [show v6EarlyHbhError Ipv6Walk.C (wire p.val) = none from early] at first; cases first
-  · rcases soft_of_upper _ _ _ result e soft with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rcases acts with no | no <;> cases no
-  · rw [show (ipv6Walk Ipv6Walk.C (wire p.val)).result = _ from result] at stop; cases stop
-
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
-  {p : List UInt8}
+  rcases (ipv6HasError_hostOf c e4 e6 g4 g6 (wire p.val) e).mp wrong with ⟨here, -⟩ | ⟨-, -, -, _, field, -⟩
+  · exact refused_not_upper here acts whole version _ _ result
+  · simp [ipsecField, result, Ipv6Walk.tailSpec] at field
 
 /-- A packet the native decoder reads to an upper layer, and no ICMPv6, is one for a transport. -/
-theorem upper6_for_transport {protocol position : Nat}
+theorem upper6_for_transport {p : List UInt8} {protocol position : Nat}
     (walk : (ipv6Walk Ipv6Walk.C p).result = .ok (.upper protocol position))
     (accepted : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p protocol position) (other : protocol ≠ 58) :
     ∃ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p pr pos ∧ pr ≠ 58 ∧ pr ≠ 50 ∧ pr ≠ 51 ∧
@@ -83,7 +64,6 @@ theorem upper6_for_transport {protocol position : Nat}
     by simp [hostConfigTaking, hostOf, RfcFormIpReading.ipHostOf, other, esp, ah]⟩
 
 #print axioms quiet_error6
-#print axioms unreported6
 #print axioms not_stops6_of_upper
 #print axioms upper6_for_transport
 

@@ -36,7 +36,7 @@ theorem native_v6_parameter_arrival_routed_taking
     (pointer : err.report = .parameterProblem problem.code.val problem.pointer.val)
     (group : problem.group = true ↔ ∃ pos, err = .optionUnrecognized pos 2) :
     ∃ s', nativeV6ParameterArrival s now link p problem = ok (.Done, s') ∧
-      ((s' = s ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      ((s' = s ∧ s.host.icmp.count ≤ s.host.icmp.len ∧ LeftOwed (ipMem R MB) s.host now) ∨
       ∃ (drops : List StackBoundary.Frame) (qs : Whole.State) (owe : Option StackBoundary.Frame) (sg6 : Option U128),
         qs = { q with owed := qs.owed } ∧
         Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -119,7 +119,7 @@ theorem native_v6_parameter_arrival_routed_taking
         have lenCount : ring.count.val ≤ ring.len.val := stillFull
         rw [count] at lenCount
         exact nonzero.trans_le lenCount
-      refine ⟨s, ?_, Or.inl ⟨rfl, left pos⟩⟩
+      refine ⟨s, ?_, Or.inl ⟨rfl, full, left pos⟩⟩
       unfold nativeV6ParameterArrival
       simp only [full, ↓reduceIte, settle, bind_ok, clockSame, ringSame]
     · have clockLe : clock.val ≤ callTime now := by
@@ -153,7 +153,7 @@ theorem native_v6_parameter_arrival_routed_redirect
     (pointer : err.report = .parameterProblem problem.code.val problem.pointer.val)
     (group : problem.group = true ↔ ∃ pos, err = .optionUnrecognized pos 2) :
     ∃ s', nativeV6ParameterArrival s now link p problem = ok (.Done, s') ∧
-      ((s' = s ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      ((s' = s ∧ s.host.icmp.count ≤ s.host.icmp.len ∧ LeftOwed (ipMem R MB) s.host now) ∨
       ∃ (drops : List StackBoundary.Frame) (qs : Whole.State) (owe : Option StackBoundary.Frame) (sg6 : Option U128),
         qs = { q with owed := qs.owed } ∧
         Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)

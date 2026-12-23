@@ -40,6 +40,8 @@ structure UnifiedV6ArrivalPrelude
     v6.arrive (ipMem R MB) s1 (callNow now) (if mc then .Multicast else .Unicast) p = ok (a, next) →
     (ipTakes R MB).arrive s now (.Packet (.Ipv6 p mc)) = ok (a, next)
   leftOwed : LeftOwed (ipMem R MB) s1.host (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now)
+  /-- The clock's step leaves the messages IP owes. -/
+  ring : s1.host.icmp = s.host.icmp
   /-- With IPv6 routes the arrival has moved the clock to the call's. -/
   routed : s1.host.routes6_len ≠ 0#usize → s1.host.now.val = callTime now
 
@@ -119,6 +121,12 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
       rwa [setRun]
     · have nativeSet : Host.set_now mem s.host (callNow now) = ok s1.host := by simpa [empty] using setRun
       exact native_leftOwed_of_set_now nativeSet limit left
+  have ring : s1.host.icmp = s.host.icmp := by
+    change (if s.host.routes6_len != 0#usize then Host.set_now mem s.host (callNow now)
+      else ok s.host) = ok s1.host at setRun
+    split_ifs at setRun
+    · exact (native_set_now_preserves_icmp_redir setRun).1
+    · exact (congrArg (fun host => host.icmp) (Result.ok_injective setRun)).symm
   have routed (some_ : s1.host.routes6_len ≠ 0#usize) : s1.host.now.val = t := by
     rw [v6_arrival_clock_of_routes atSt.inv.toRoutedInv now (Or.inr admittedNow) setRun some_, callNow_val]
     rfl
@@ -127,7 +135,7 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
     · exact Or.inl pre
     · exact Or.inr ⟨k4, k6, pre⟩
   exact ⟨s1, q1, pre, ⟨inv1, reasm1, routes1, redirect1, preRuns, shape,
-    preAt, preClock.1, preClock.2.1, preClock.2.2, outer, waiting, routed⟩⟩
+    preAt, preClock.1, preClock.2.1, preClock.2.2, outer, waiting, ring, routed⟩⟩
 
 /-- Append the on-time local routed history of a packet to the unified history. -/
 theorem IpNativeUnifiedAt.arrive_routed_onTime

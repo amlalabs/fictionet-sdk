@@ -225,34 +225,12 @@ theorem clock_controlled (now : Nat) :
   obtain ⟨st', step⟩ := step
   exact ⟨st', step, controlled_plain step fun ev same => by cases same; rfl⟩
 
-private theorem optioned_errors {e : Ipv6Error} (wrong : Ipv6HasError Ipv6Walk.C optioned e) :
-    e = .truncated ∨ e = .badVersion ∨ e = .optionUnrecognized 42 2 := by
-  by_cases whole : e = .truncated
-  · exact .inl whole
-  by_cases right : e = .badVersion
-  · exact .inr (.inl right)
-  refine .inr (.inr ?_)
-  rcases (wrong6_met wrong whole right).2.2 with early | ⟨-, soft | ⟨es, stop, member⟩⟩
-  · rw [show v6EarlyHbhError Ipv6Walk.C optioned = none by decide +kernel] at early
-    cases early
-  · rw [show (ipv6Walk Ipv6Walk.C optioned).soft = [] by decide +kernel] at soft
-    cases soft
-  · rw [show (ipv6Walk Ipv6Walk.C optioned).result = .error [.optionUnrecognized 42 2] by decide +kernel] at stop
-    cases stop
-    exact List.mem_singleton.1 member
-
 /-- The packet with an option to refuse is covered. -/
 theorem optioned_covered : CoveredEvent settings (.evolved (.normal (.recv6 optioned false .none))) := by
   intro ev p known judges
   cases known
   cases judges
-  refine ⟨fun _ => ⟨?_, ?_, ?_⟩, fun _ _ same => by cases same⟩
-  · intro _ protocol position
-    rw [show (ipv6Walk Ipv6Walk.C optioned).result = .error [.optionUnrecognized 42 2] by decide +kernel]
-    exact nofun
-  · intro _ position wrong
-    rcases optioned_errors wrong with same | same | same <;> cases same
-  · exact fun small => absurd small (by decide)
+  exact ⟨fun _ _ small => absurd small (by decide), fun _ _ same => by cases same⟩
 
 /-- **The host may not leave it in silence**: no record with that event alone is one in which every covered
 event is explained. -/

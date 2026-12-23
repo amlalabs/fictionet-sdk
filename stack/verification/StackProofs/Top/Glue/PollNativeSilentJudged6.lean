@@ -13,12 +13,10 @@ namespace StackGlue.Poll
 
 theorem judgedStep_silent {c₀ : Config} {st st' : IpEvolvedState} {cfg : HostConfig} {p : List UInt8} {mc : Bool}
     {t : U64} {address sg6 : Option U128} (host : st.hostConfig c₀ = cfg)
-    (silent : Covered6 c₀ (.recv6 p mc .none) p →
-      IpLayerAcceptance.Runs.Silent6 (hostConfigTaking cfg { v6 := address }) st.q st.q.aged p)
+    (silent : IpLayerAcceptance.Runs.Silent6 (hostConfigTaking cfg { v6 := address }) st.q st.q.aged p)
     (step : IpNativeRoutedStep c₀ st (arrivalEv6 (.recv6 p mc .none) t address sg6) st') :
     JudgedStep c₀ st (arrivalEv6 (.recv6 p mc .none) t address sg6) st' :=
-  ⟨step, fun known past => silent6_accounted past
-    (by rw [host]; exact silent (known _ p (arrivalEv6_reading ..).1 rfl)) step⟩
+  ⟨step, fun _ past => silent6_accounted past (by rw [host]; exact silent) step⟩
 
 #print axioms judgedStep_silent
 

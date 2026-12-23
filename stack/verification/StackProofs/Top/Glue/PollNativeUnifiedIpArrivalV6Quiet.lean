@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Prelude
-import StackProofs.Top.Glue.PollNativeSilentJudged6
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Done
 
 /-! An IPv6 packet that leaves IP as it is, on the unified routed relation: the clock step of the
 arrival, then one receipt of the host that accepts packets at that clock. -/
@@ -28,10 +28,9 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
     (quiet : v6.arrive (ipMem R MB) s1 (callNow now) (if mc then .Multicast else .Unicast) p = ok (.Done, s1))
     (step : Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
       (.recv6 (wire p.val) mc .none) q1)
-    (silent : Covered6 c₀ (.recv6 (wire p.val) mc .none) (wire p.val) →
-      IpLayerAcceptance.Runs.Silent6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) q1 q1.aged
-        (wire p.val)) :
-    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
+    (silent : IpLayerAcceptance.Runs.Silent6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) q1 q1.aged
+      (wire p.val)) :
+    IpNativeUnifiedV6DoneQuiet (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀) (ctor := ctor) l₀ s l h now p mc := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := callTime now
   let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
@@ -97,8 +96,9 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
       (by rw [List.flatMap_append, List.flatMap_singleton, evDown]
           rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
       nowEq prelude.aged (by rw [clock]; exact timed) (about := .inr judged)
-  exact ⟨.Done, _, prelude.arrive p mc quiet, trivial, Or.inl ⟨pre ++ [ev],
-    fun _ => ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩,
-    atTime, onTime, (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
+  obtain ⟨-, -, -, -, -, -, -, -, limits, -⟩ := IpLayerTop.arrive_settings StackDriven.ipMem_laws (prelude.arrive p mc quiet)
+  exact ⟨_, pre ++ [ev], prelude.arrive p mc quiet,
+    (IpLayerTop.arrive_packet StackDriven.ipMem_laws (prelude.arrive p mc quiet)).2, limits,
+    ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩, atTime, onTime⟩
 
 end StackGlue.Poll

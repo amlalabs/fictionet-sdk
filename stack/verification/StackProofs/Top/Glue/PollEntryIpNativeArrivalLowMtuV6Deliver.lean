@@ -100,12 +100,12 @@ theorem v6_deliver_native_of_lt_576
   cases htl : h.tail with
   | Ipsec pr at_ =>
     rw [htl] at hcw_ok
-    obtain ⟨hpr_ipsec, hwf_u⟩ := hto_wf.ipsec pr.val at_.val hcw_ok
-    have hacc_eq : ∀ pr' pos', Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr' pos' → pr' = pr.val := by
-      intro pr' pos' ha; have := ha.2.2; rw [hwf_u] at this; injection this with h1 _; exact h1.symm
-    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) q := by
-      refine recv6_silent (fun pr' pos' ha => hacc_eq pr' pos' ha ▸ hpr_ipsec) fun _ ⟨_, _, ⟨_, other⟩, _⟩ => ?_
-      cases other.symm.trans hwf_u
+    obtain ⟨_, hwf_u⟩ := hto_wf.ipsec pr.val at_.val hcw_ok
+    have hna : ∀ pr' pos', ¬ Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr' pos' := by
+      intro pr' pos' ha; have := ha.2.2; rw [hwf_u] at this; cases this
+    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) q :=
+      recv6_silent hna fun _ ⟨_, _, ⟨_, other⟩, _⟩ => by
+        cases other.symm.trans hwf_u
     exact ⟨.Done, s.host, {
       deliver_ok := by unfold v6.deliver; rw [htl], not_held := trivial
       outcome := Or.inr ⟨s, q, [], nativeSettlePre_nil hinv, (fun h => absurd rfl h),
@@ -117,7 +117,7 @@ theorem v6_deliver_native_of_lt_576
     have hna : ∀ pr' pos', ¬ Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr' pos' := by
       intro pr' pos' ha; have := ha.2.2; rw [hwf_nn] at this; cases this
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) q :=
-      recv6_silent (fun pr' pos' ha => (hna pr' pos' ha).elim) fun _ ⟨_, _, ⟨_, other⟩, _⟩ => by
+      recv6_silent hna fun _ ⟨_, _, ⟨_, other⟩, _⟩ => by
         cases other.symm.trans hwf_nn
     exact ⟨.Done, s.host, {
       deliver_ok := by unfold v6.deliver; rw [htl], not_held := trivial

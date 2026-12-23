@@ -35,7 +35,7 @@ theorem native_v6_arrive_gathers (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s
   obtain ⟨good, ours, sourceRun, destinationRun, meaning⟩ :=
     v6_ends_hostTaking6 inv wf.1 source destination
   obtain ⟨rfl, rfl⟩ := meaning.1 accepted
-  rw [v6_arrive_delivers decode sourceRun destinationRun, tail]
+  rw [v6_arrive_delivers decode sourceRun destinationRun (by simp [tail]), tail]
 
 #print axioms native_v6_arrive_gathers
 

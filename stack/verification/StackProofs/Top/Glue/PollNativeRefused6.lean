@@ -45,29 +45,30 @@ theorem Refused6.not_dropped {cfg : HostConfig} {loopback : Bool} {p : List UInt
   · exact large.2 e stops
 
 variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
-  {p : Slice U8} {refusal : fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
+  {p : Slice U8} {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
 
-/-- The native decoder refuses a packet for this host for an error that ends its processing. -/
+/-- The native decoder refuses a packet for this host, or reads it as far as an AH or ESP, and the error ends its processing. -/
 theorem refused6_of_stops (decode : fictionet_proto_ip.ipv6.decode
-      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Err refusal))
-    (named : Ipv6Walk.spec6 refusal = some e) (stops : Stops6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) e)
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok decoded)
+    (ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_)
+    (named : hostError6 decoded = some e) (stops : Stops6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) e)
     (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val))
     (kept : ¬ OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val)) :
     Refused6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) e := by
-  obtain ⟨wrong, within⟩ := decode6_error decode named
   refine ⟨stops, addressed, ?_, kept⟩
-  have walk := walk_not_noNext_of_decode_err c e4 e6 g4 g6 (wire p.val) named wrong within stops.2.2.1 stops.2.2.2.1
-  rwa [walked, walkFrom_taking]
+  rw [walked, walkFrom_taking]
+  exact (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) decode ipsec named).2.2 stops.2.2.1 stops.2.2.2.1
 
-/-- The native decoder refuses a packet for this host, and the host has a message for the error. -/
+/-- The same when the host has a message for the error. -/
 theorem refused6_of_decode {code pointer : Nat} (decode : fictionet_proto_ip.ipv6.decode
-      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Err refusal))
-    (named : Ipv6Walk.spec6 refusal = some e) (report : e.report = .parameterProblem code pointer)
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok decoded)
+    (ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_)
+    (named : hostError6 decoded = some e) (report : e.report = .parameterProblem code pointer)
     (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val))
     (kept : ¬ OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val)) :
     Refused6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) e :=
-  refused6_of_stops decode named
-    (stops6_of_decode named ((ipv6HasError_hostOf c e4 e6 g4 g6 _ _).mpr (decode6_error decode named).1) report) addressed kept
+  refused6_of_stops decode ipsec named
+    (stops6_of_decode named (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) decode ipsec named).1 report) addressed kept
 
 #print axioms Refused6.not_dropped
 #print axioms refused6_of_stops

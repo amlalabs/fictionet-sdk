@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollNativeExpireKey
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Top.Fragment.FullTable
+import IpLayer.Top.Fragment.Refused
 import Ipv6Write
 
 /-! An IPv6 fragment of a datagram with no reassembly, when other reassemblies are due. -/
@@ -66,7 +67,8 @@ theorem NoFragment6.of_refusal {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} 
     NoFragment6 (hostOf c e4 e6 g4 g6) p := by
   cases refusal with
   | OptionLimit q => exact .inr (.inr (.inr (by rw [raw]; simp)))
-  | _ => exact .inl ⟨_, (ipv6HasError_hostOf c e4 e6 g4 g6 p _).mpr raw⟩
+  | IpsecMalformed _ _ => exact .inr (.inr (.inl (no_fragment_of_malformed c e4 e6 g4 g6 raw)))
+  | _ => exact .inl ⟨_, (ipv6HasError_hostOf c e4 e6 g4 g6 p _).mpr (.inl ⟨raw, nofun⟩)⟩
 
 /-- The same, of the data and the first octet that `v6.gather` reads. -/
 theorem droppedFirst6_iff_read {cfg : HostConfig} {q : Whole.State} {room : Usize} {p : Bytes} {position : Nat}

@@ -39,32 +39,45 @@ pub struct Problem {
     pub group: bool,
 }
 
-/// The Parameter Problem a packet the IPv6 codec refused with `refusal`
-/// earns (`rfc/ip`'s `Ipv6Error.report` and `AllowedReport`), or `None`
-/// for one discarded with no message: no packet there, an extension header
-/// or an option past its header (whose report is a SHOULD), an option of
-/// action 01, or a malformed AH or ESP.
-const fn problem_of(refusal: Refusal) -> Option<Problem> {
-    let (code, pointer, group) = match refusal {
-        Refusal::OptionUnrecognized(at, action) => {
+/// The Parameter Problem a packet the IPv6 codec read as `decoded` earns
+/// (`rfc/ip`'s `Ipv6Error.report` and `AllowedReport`), or `None` for one
+/// with no message: a packet with nothing wrong, no packet there, an
+/// extension header or an option past its header (whose report is a SHOULD),
+/// or an option of action 01. This node has no `IPsec`, so 50 and 51 are Next
+/// Header values it does not recognize (RFC 8200 section 4): an
+/// Authentication Header or ESP earns the same whole or malformed.
+const fn problem_of(decoded: &Result<V6, Refusal>) -> Option<Problem> {
+    let (code, pointer, group) = match *decoded {
+        Err(Refusal::OptionUnrecognized(at, action)) => {
             if action < 2 {
                 return None;
             }
             (2, at, action == 2)
         }
-        Refusal::HopByHopMisplaced(at) => (1, at, false),
-        Refusal::RoutingUnrecognized(at)
-        | Refusal::FragmentCut(at)
-        | Refusal::FragmentTooLong(at)
-        | Refusal::JumboMalformed(at) => (0, at, false),
-        Refusal::FragmentMisaligned => (0, 4, false),
-        Refusal::FirstFragmentIncomplete => (3, 0, false),
-        Refusal::Truncated
-        | Refusal::BadVersion
-        | Refusal::ExtOverrun(_)
-        | Refusal::OptionOverrun(_)
-        | Refusal::OptionLimit(_)
-        | Refusal::IpsecMalformed(_) => return None,
+        Ok(V6 {
+            tail: Tail::Ipsec { .. },
+            field: at,
+            ..
+        })
+        | Err(Refusal::HopByHopMisplaced(at) | Refusal::IpsecMalformed { field: at, .. }) => {
+            (1, at, false)
+        }
+        Err(
+            Refusal::RoutingUnrecognized(at)
+            | Refusal::FragmentCut(at)
+            | Refusal::FragmentTooLong(at)
+            | Refusal::JumboMalformed(at),
+        ) => (0, at, false),
+        Err(Refusal::FragmentMisaligned) => (0, 4, false),
+        Err(Refusal::FirstFragmentIncomplete) => (3, 0, false),
+        Ok(_)
+        | Err(
+            Refusal::Truncated
+            | Refusal::BadVersion
+            | Refusal::ExtOverrun(_)
+            | Refusal::OptionOverrun(_)
+            | Refusal::OptionLimit(_),
+        ) => return None,
     };
     if pointer > u32::MAX as usize {
         return None;
@@ -206,21 +219,19 @@ pub fn arrive<'a, M: Memory>(
     if !ip.host.for_us6(destination) {
         return Arrival::Done;
     }
-    let h = match decoded {
-        Ok(h) => h,
-        Err(refusal) => {
-            if let Some(problem) = problem_of(refusal) {
-                if ip.host.icmp.len >= ip.host.icmp.count {
-                    ip.host.settle_owed(now);
-                    if ip.host.icmp.len >= ip.host.icmp.count {
-                        return Arrival::Done;
-                    }
-                }
-                let now = ip.host.tick(now);
-                parameter(&mut ip.host, now, link, p, problem);
+    if let Some(problem) = problem_of(&decoded) {
+        if ip.host.icmp.len >= ip.host.icmp.count {
+            ip.host.settle_owed(now);
+            if ip.host.icmp.len >= ip.host.icmp.count {
+                return Arrival::Done;
             }
-            return Arrival::Done;
         }
+        let now = ip.host.tick(now);
+        parameter(&mut ip.host, now, link, p, problem);
+        return Arrival::Done;
+    }
+    let Ok(h) = decoded else {
+        return Arrival::Done;
     };
     if let Tail::Fragment { at } = h.tail {
         return gather(ip, now, link, p, &h, at);
@@ -657,24 +668,18 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
         ip.reasm.hold(at);
         return Arrival::Held;
     }
-    // Not for a transport: an option problem is answered, an Echo Request
-    // answered as `deliver` answers one that came whole, anything else
-    // dropped.
-    match ipv6::decode::<ipv6::Receiver>(ip.reasm.unit(at)) {
-        Ok(h) => {
-            if let Tail::Upper {
-                protocol: ICMP6,
-                at: icmp_at,
-            } = h.tail
-            {
-                echo_whole(&mut ip.host, now, &h, icmp_at, ip.reasm.unit(at));
-            }
-        }
-        Err(refusal) => {
-            if let Some(problem) = problem_of(refusal) {
-                parameter(&mut ip.host, now, slot.cast, ip.reasm.unit(at), problem);
-            }
-        }
+    // Not for a transport: a problem is answered, an Echo Request answered
+    // as `deliver` answers one that came whole, anything else dropped.
+    let decoded = ipv6::decode::<ipv6::Receiver>(ip.reasm.unit(at));
+    if let Some(problem) = problem_of(&decoded) {
+        parameter(&mut ip.host, now, slot.cast, ip.reasm.unit(at), problem);
+    } else if let Ok(h) = decoded
+        && let Tail::Upper {
+            protocol: ICMP6,
+            at: icmp_at,
+        } = h.tail
+    {
+        echo_whole(&mut ip.host, now, &h, icmp_at, ip.reasm.unit(at));
     }
     ip.reasm.free(at);
     Arrival::Done

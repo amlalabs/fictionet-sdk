@@ -1,11 +1,14 @@
 import Ipv6Walk
 import IpLayer.Lemmas.V6.Base.WalkChainEqWalkAux
+import IpLayer.Lemmas.V6.Field.DecodeFieldUnrecognized
+import IpLayer.Lemmas.V6.ProblemReport
+import IpLayer.Top.Form.HostError6
 import IpLayer.Top.Form.Taken
 import IpLayer.Top.OverPadded
 
-/-! # What an IPv6 packet the native decoder refuses has wrong
+/-! # What an IPv6 packet has wrong that the native decoder refuses, or reads as far as an AH or ESP
 
-It has the error the decoder names and broke no limit on options before it, or it broke one. With an error
+It has the error `hostError6` names and broke no limit on options before it, or it broke one. With an error
 other than its length or its version, its headers do not lead to No Next Header. -/
 
 open Aeneas Aeneas.Std Result
@@ -35,7 +38,7 @@ private theorem walk_first_stopped {cfg : HostConfig} {p : Bytes} {limit fuel : 
     all_goals cases ends
 
 /-- The headers of a packet with such an error do not lead to No Next Header. -/
-theorem walk_not_noNext_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+private theorem walk_not_noNext_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
     (g6 : List U128) (b : Bytes) {refusal : fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
     (named : Ipv6Walk.spec6 refusal = some e) (wrong : Ipv6HasError Ipv6Walk.C b e)
     (within : ipv6OptionLimitAt Ipv6Walk.C 8 b = none) (long : e ≠ .truncated)
@@ -75,78 +78,95 @@ theorem walk_not_noNext_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List 
       rcases (walkChain_to_walkFrom c e4 e6 g4 g6 b whole missing fixed six within).no_next_error ends _ walked with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
         cases refusal <;> simp [Ipv6Walk.spec6] at named
 
-/-- An error the decoder names ends the processing of its packet, or the packet is cut short, of another version,
-or has a malformed AH or ESP header. -/
-theorem named6_ends {cfg : HostConfig} {p : List UInt8} {refusal : fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
-    (named : Ipv6Walk.spec6 refusal = some e) (wrong : Ipv6HasError (protocolConfig6 cfg) p e) :
-    e = .truncated ∨ e = .badVersion ∨ (∃ at_, e = .ipsecMalformed at_) ∨ Stops6 cfg p e := by
-  cases refusal with
-  | OptionLimit => simp [Ipv6Walk.spec6] at named
-  | Truncated => exact .inl (Option.some.inj named).symm
-  | BadVersion => exact .inr (.inl (Option.some.inj named).symm)
-  | IpsecMalformed at_ => exact .inr (.inr (.inl ⟨at_.val, (Option.some.inj named).symm⟩))
-  | _ =>
+/-- The error `hostError6` names ends the processing of its packet, or the packet is cut short or of another version. -/
+theorem named6_ends {cfg : HostConfig} {p : List UInt8}
+    {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
+    (named : hostError6 decoded = some e) (wrong : Ipv6HasError (protocolConfig6 cfg) p e) :
+    e = .truncated ∨ e = .badVersion ∨ Stops6 cfg p e := by
+  cases decoded with
+  | Ok header =>
     obtain rfl := Option.some.inj named
-    exact .inr (.inr (.inr ⟨wrong, by first | exact .inl rfl | exact .inr rfl, nofun, nofun, nofun⟩))
+    exact .inr (.inr ⟨wrong, .inl rfl, nofun, nofun, nofun⟩)
+  | Err refusal =>
+    cases refusal with
+    | OptionLimit => simp [hostError6, Ipv6Walk.spec6] at named
+    | Truncated => exact .inl (Option.some.inj named).symm
+    | BadVersion => exact .inr (.inl (Option.some.inj named).symm)
+    | _ =>
+      obtain rfl := Option.some.inj named
+      exact .inr (.inr ⟨wrong, by first | exact .inl rfl | exact .inr rfl, nofun, nofun, nofun⟩)
 
-/-- An error the decoder names, with a message to report it, ends the processing of its packet. -/
-theorem stops6_of_decode {cfg : HostConfig} {p : List UInt8} {refusal : fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
-    {code pointer : Nat} (named : Ipv6Walk.spec6 refusal = some e) (wrong : Ipv6HasError (protocolConfig6 cfg) p e)
+/-- It ends the processing of its packet when there is a message to report it. -/
+theorem stops6_of_decode {cfg : HostConfig} {p : List UInt8}
+    {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
+    {code pointer : Nat} (named : hostError6 decoded = some e) (wrong : Ipv6HasError (protocolConfig6 cfg) p e)
     (report : e.report = .parameterProblem code pointer) : Stops6 cfg p e := by
-  rcases named6_ends named wrong with rfl | rfl | ⟨_, rfl⟩ | stops
-  · cases report
+  rcases named6_ends named wrong with rfl | rfl | stops
   · cases report
   · cases report
   · exact stops
 
 variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
-  {p : Slice U8} {refusal : fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
+  {p : Slice U8} {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
 
-/-- A packet the native decoder refuses for an error has it, and breaks no limit on its options before it. -/
+/-- A packet the native decoder refuses for an error, or reads as far as an AH or ESP, has the error `hostError6` names,
+breaks no limit on its options before it, and has something in it. -/
 theorem decode6_error (decode : fictionet_proto_ip.ipv6.decode
-      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Err refusal))
-    (named : Ipv6Walk.spec6 refusal = some e) :
-    Ipv6HasError Ipv6Walk.C (wire p.val) e ∧ ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = none := by
-  have shown := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
-  rw [decode, WP.spec_ok] at shown
-  cases refusal with
-  | OptionLimit => simp [Ipv6Walk.spec6] at named
-  | _ =>
-    have same := Option.some.inj named
-    subst same
-    exact shown
-
-/-- A packet whose options break a limit of the native decoder is one to drop in silence. -/
-theorem overPadded6_of_native_limit {b : List UInt8} (limit : ipv6OptionLimitAt Ipv6Walk.C 8 b ≠ none) :
-    OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) b := by
-  obtain ⟨_, broken⟩ := Option.ne_none_iff_exists'.mp limit
-  exact overPadded6_of_limit ((ipv6OptionLimitAt_hostOf c e4 e6 g4 g6 8 _).trans broken)
-
-/-- The same, of a packet the native decoder refuses for a limit. -/
-theorem overPadded6_of_decode (decode : fictionet_proto_ip.ipv6.decode
-      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Err refusal))
-    (limit : Ipv6Walk.spec6 refusal = none) : OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) := by
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok decoded)
+    (ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_)
+    (named : hostError6 decoded = some e) :
+    Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e ∧
+      ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = none ∧
+      (e ≠ .truncated → e ≠ .badVersion →
+        walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) (byteAt (wire p.val) 6) 40 6 true ≠ .noNext) := by
   have shown := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
   rw [decode, WP.spec_ok, ← wire_eq] at shown
-  cases refusal with
-  | OptionLimit => exact overPadded6_of_native_limit (by rw [shown]; simp)
-  | _ => simp [Ipv6Walk.spec6] at limit
+  cases decoded with
+  | Err refusal =>
+    have here := host_error_of_refusal c e4 e6 g4 g6 p decode e named
+    have something {e : Ipv6Error} (is : Ipv6Walk.spec6 refusal = some e) :=
+      walk_not_noNext_of_decode_err c e4 e6 g4 g6 (wire p.val) is
+    cases refusal with
+    | OptionLimit => simp [hostError6, Ipv6Walk.spec6] at named
+    | IpsecMalformed => exact ⟨here, shown.2, fun _ _ => something rfl shown.1 shown.2 nofun nofun⟩
+    | _ =>
+      obtain rfl := Option.some.inj named
+      exact ⟨here, shown.2, something rfl shown.1 shown.2⟩
+  | Ok header =>
+    obtain ⟨protocol, at_, tail⟩ := ipsec header rfl
+    obtain rfl := Option.some.inj named
+    obtain ⟨ends, long, whole, version, -, -, -, -, within⟩ := shown
+    rw [tail] at ends
+    obtain ⟨_, walk⟩ := (walkChain_to_walkFrom c e4 e6 g4 g6 _ whole (decode_walk_ok p header decode).no_missing_jumbo
+      long version within).ipsec _ _ ends
+    exact ⟨(ipv6HasError_hostOf c e4 e6 g4 g6 _ _).mpr
+      (.inr ⟨long, version, whole, _, decode_ipsec_field p decode tail, rfl⟩), within, fun _ _ none_ => nomatch walk.symm.trans none_⟩
 
-/-- A packet that the rules count as over the limits on options and the decoder refuses for an error has an unknown option
-that needs no message. -/
-theorem unknownOption6 (decode : fictionet_proto_ip.ipv6.decode
-      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Err refusal))
-    (named : Ipv6Walk.spec6 refusal = some e) (stops : Stops6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) e)
+/-- A packet the native decoder refuses for a limit on its options is one to drop in silence. -/
+theorem overPadded6_of_decode (decode : fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok decoded)
+    (limit : hostError6 decoded = none) : OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) := by
+  have shown := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
+  rw [decode, WP.spec_ok, ← wire_eq] at shown
+  cases decoded with
+  | Ok => cases limit
+  | Err refusal =>
+    cases refusal with
+    | OptionLimit => exact overPadded6_of_limit ((ipv6OptionLimitAt_hostOf c e4 e6 g4 g6 8 _).trans shown)
+    | _ => simp [hostError6, Ipv6Walk.spec6] at limit
+
+/-- A packet that the rules count as over the limits on options, and the decoder does not, has an unknown option that needs
+no message when an error of it ends its processing. -/
+theorem unknownOption6 (within : ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = none)
+    (stops : Stops6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) e)
     (over : OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val)) :
     ∃ at_ action, e = .optionUnrecognized at_ action ∧
       (action = 1 ∨ action = 3 ∧ multicast6 (destination6 (wire p.val)) = true) :=
-  OverPadded6.error over ((ipv6OptionLimitAt_hostOf c e4 e6 g4 g6 8 _).trans (decode6_error decode named).2) stops
+  OverPadded6.error over ((ipv6OptionLimitAt_hostOf c e4 e6 g4 g6 8 _).trans within) stops
 
-#print axioms walk_not_noNext_of_decode_err
 #print axioms named6_ends
 #print axioms stops6_of_decode
 #print axioms decode6_error
-#print axioms overPadded6_of_native_limit
 #print axioms overPadded6_of_decode
 #print axioms unknownOption6
 

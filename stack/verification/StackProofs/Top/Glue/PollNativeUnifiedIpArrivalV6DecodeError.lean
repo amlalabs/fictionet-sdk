@@ -1,11 +1,12 @@
 import StackProofs.Top.Glue.PollNativeRoutedStepSettings
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Done
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Prelude
 import StackProofs.Top.Glue.PollControlRejectedV6
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Quiet
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
 import StackProofs.Top.Glue.PollNativeSilentJudged6
 
-/-! Native IPv6 decoder failure on the capacity-aware unified relation. -/
+/-! Native IPv6 decoder failure, or a decoded AH or ESP, on the capacity-aware unified relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerFrontFitting
@@ -20,7 +21,10 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Quiet-tail native IPv6 decoder failure on the capacity-aware unified relation. -/
+/-- A native IPv6 decoder failure, or a decoded AH or ESP, runs its actual endpoint and problem checks,
+settles the native owed ring when needed, and is done. It waits only when the ring is full and stays as it was:
+**ours**, no RFC asks for it. `admitted`: a call with a time before the host's clock is not stated here, a host without IPv6
+routes included. The events it adds are quiet. -/
 theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop} {l₀ : List IpNativeRoutedEv}
@@ -31,10 +35,13 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (admitted : s.host.now.val ≤ callTime now)
-    (refusal : fictionet_proto_ip.ipv6.Error)
+    (decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
-      ok (.Err refusal)) :
-    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
+      ok decoded)
+    (wrong : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_) :
+    IpNativeUnifiedV6DoneQuiet (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀) (ctor := ctor) l₀ s l h now p mc ∨
+    IpNativeUnifiedV6WaitsOn (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+      (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀) s l h now p mc := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := callTime now
   let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
@@ -64,8 +71,10 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
   have taking d (same : named = some d) :=
     takenFor6_taking prelude.inv anyIp atSt.routes6Eq same
   have admit1 : s1.host.now.val ≤ callTime (callNow now) := by rw [callClock]; exact prelude.admitted
-  obtain ⟨s', run, outcome⟩ := native_v6_wrong_header_controlled (c₀ := c₀) prelude.inv (callNow now) admit1 p mc refusal decode
+  obtain ⟨s', run, outcome⟩ := native_v6_wrong_header_controlled (c₀ := c₀) prelude.inv (callNow now) admit1 p mc decoded decode wrong
   have actual := prelude.arrive p mc run
+  have six := (IpLayerTop.arrive_packet StackDriven.ipMem_laws actual).2
+  obtain ⟨-, -, -, -, -, -, -, -, limits, -⟩ := IpLayerTop.arrive_settings StackDriven.ipMem_laws actual
   have cfgAfter {q2 : Whole.State} (q2Eq : q2 = { q1 with owed := q2.owed }) :
       ({ st with q := q2 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     (IpEvolvedState.hostConfig_of_now (by rw [q2Eq]) (by rw [q2Eq]) (by rw [q2Eq]) (by rw [q2Eq])).trans (configAt prelude.inv)
@@ -86,7 +95,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
         ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [])
       (evTime : ∀ time, r.time ev = some time → time = t)
       (evSix : ev.PreservesSix) (judged : JudgedStep c₀ { st with q := q2 } ev { st with q := q3 }) :
-      IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
+      IpNativeUnifiedV6DoneQuiet (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀) (ctor := ctor) l₀ s l h now p mc := by
     let st2 := { st with q := q2 }
     let st3 := { st with q := q3 }
     let dropEvents : List IpNativeRoutedEv := (drops.map (Whole.Ev.outTooBig t)).map (fun e => .evolved (.normal e))
@@ -195,12 +204,11 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
         (redirect.trans prelude.redirect) pathEq reasmEq
         observations.1 observations.2.1 observations.2.2.1 observations.2.2.2 nowEq
         (by rw [agedEq, ended]) (by rw [clock]; exact timed) (about := .inr whole)
-    exact ⟨.Done, _, actual, trivial, Or.inl ⟨es,
-      fun _ => ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩,
-      atTime, onTime, (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
-  rcases outcome with ⟨same, step, silent⟩ | ⟨same, addressed, ⟨err, _, decoded⟩, left⟩ |
-    ⟨drops, q2, q2Eq, dropsRun, quiet, inv', ended, redirect, silent⟩ | ⟨drops, q2, owe, sg6, err, _, q2Eq, dropsRun, selected, reject, inv', ended, redirect, judges⟩
-  · exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude (same ▸ run) step silent
+    exact ⟨_, es, actual, six, limits,
+      ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩, atTime, onTime⟩
+  rcases outcome with ⟨same, step, silent⟩ | ⟨same, addressed, wrongHeader, full, left⟩ |
+    ⟨drops, q2, q2Eq, dropsRun, quiet, inv', ended, redirect, silent⟩ | ⟨drops, q2, owe, sg6, err, q2Eq, dropsRun, selected, reject, inv', ended, redirect, judges⟩
+  · exact .inl <| atSt.arrive_v6_quiet_tail htail now p mc admitted prelude (same ▸ run) step silent
   · rw [same] at actual
     have leftOriginal := prelude.leftOwed left
     obtain ⟨related, atTime, onTime⟩ :=
@@ -218,23 +226,22 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
       simpa [b, packet, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
         (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨
             (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 st.groups4 st.groups6)) (wire p.val) e) from
-          Or.inr ⟨err, decoded⟩)
-    exact ⟨.Done, _, actual, trivial, Or.inr ⟨rfl, atSt.waiting_of_leftOwed now admitted leftOriginal,
-      pre, control,
-      ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩,
-      atTime, onTime⟩⟩
+          Or.inr wrongHeader)
+    exact .inr ⟨_, pre, actual, by rwa [prelude.ring] at full, prelude.ring,
+      atSt.waiting_of_leftOwed now admitted leftOriginal, control,
+      ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩, atTime, onTime⟩
   · rw [callClock] at dropsRun inv' ended
     have reads := arrivalEv6_reads (c₀ := c₀) (.recv6 (wire p.val) mc .none) s1.host.now named none
-    refine finish q2Eq dropsRun inv' ended redirect rfl rfl rfl ⟨reads.1.trans rfl, reads.2.1.trans rfl, reads.2.2.1.trans rfl,
+    refine .inl <| finish q2Eq dropsRun inv' ended redirect rfl rfl rfl ⟨reads.1.trans rfl, reads.2.1.trans rfl, reads.2.2.1.trans rfl,
       reads.2.2.2.1.trans rfl⟩ (fun time some_ => by cases reads.2.2.2.2.symm.trans some_)
       (arrivalEv6_preservesSix (by simp [Whole.Ev.Reconfig]) _ _ _)
-      (judgedStep_silent (cfgAfter q2Eq) (fun _ => silent) (arrivalEv6_step (cfgAfter q2Eq) (by simp [Whole.Ev.Reconfig])
+      (judgedStep_silent (cfgAfter q2Eq) silent (arrivalEv6_step (cfgAfter q2Eq) (by simp [Whole.Ev.Reconfig])
         (.inl (by rw [q2Eq]; exact prelude.aged.symm)) (fun no => absurd rfl no) (takingAt q2Eq) (fun _ none => by cases none) quiet))
   · rw [callClock] at dropsRun selected reject inv' ended judges
     have sameTime : ipEvolvedTime c₀ (.normal (.reject6 t (wire p.val) mc err owe)) = some (callNow now).val :=
       congrArg some (callNow_val now).symm
     have reads := arrivalEv6_reads (c₀ := c₀) (.reject6 t (wire p.val) mc err owe) (callNow now) named sg6
-    refine finish q2Eq dropsRun inv' ended redirect rfl rfl rfl ⟨reads.1.trans rfl, reads.2.1.trans rfl, reads.2.2.1.trans rfl,
+    refine .inl <| finish q2Eq dropsRun inv' ended redirect rfl rfl rfl ⟨reads.1.trans rfl, reads.2.1.trans rfl, reads.2.2.1.trans rfl,
       reads.2.2.2.1.trans rfl⟩ (fun time some_ => (Option.some.inj (reads.2.2.2.2.symm.trans some_)).symm)
       (arrivalEv6_preservesSix (by simp [Whole.Ev.Reconfig]) _ _ _)
       (judges (callNow_val now) (cfgAfter q2Eq) atSt.routes4Eq atSt.routes6Eq rfl (atSt.clean6.of_same_routes prelude.routes)
@@ -249,8 +256,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
     · rw [show (castOf (if mc then .Multicast else .Unicast) != .unicast) = mc from castRead] at reject
       exact reject
 
-/-- Native IPv6 decoder failure runs its actual endpoint and problem checks,
-settles the native owed ring when needed, and records its output or deferral. -/
+/-- The same, of the state alone. -/
 theorem IpNativeUnifiedAt.arrive_v6_decode_error
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -260,11 +266,17 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
     (now : U64) (p : Slice U8) (mc : Bool)
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (admitted : s.host.now.val ≤ callTime now)
-    (refusal : fictionet_proto_ip.ipv6.Error)
+    (decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
-      ok (.Err refusal)) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
-  (atSt.arrive_v6_decode_error_quiet (l₀ := l) now p mc (.refl) admitted refusal decode).imp (·.1)
+      ok decoded)
+    (wrong : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_) :
+    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀) (ctor := ctor) s l h now p mc ∨
+    IpNativeUnifiedV6WaitsOn (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+      (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) s l h now p mc :=
+  (atSt.arrive_v6_decode_error_quiet (l₀ := l) now p mc (.refl) admitted decoded decode wrong).imp
+    (fun ⟨s', es, run, six, limits, reached, timed, onTime⟩ => ⟨s', es, run, six, limits, reached.1, timed, onTime⟩)
+    (fun ⟨s', es, run, full, ring, waiting, control, reached, timed, onTime⟩ =>
+      ⟨s', es, run, full, ring, waiting, control, reached.1, timed, onTime⟩)
 
 #print axioms IpNativeUnifiedAt.arrive_v6_decode_error_quiet
 #print axioms IpNativeUnifiedAt.arrive_v6_decode_error

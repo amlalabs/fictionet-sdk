@@ -10,7 +10,7 @@ A packet for no address of the host, one with no next header, one of 2^32 octets
 and one of another version leave IP as it is. The event is the receipt of the packet, with nothing handed
 up, and its silence has its reason.
 
-Not said here: a packet whose headers end at ESP or AH; one with an error the host is silent about. -/
+Not said here: one with another error the host is silent about. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -58,13 +58,14 @@ theorem native_v6_dropped (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (no
     · refine .inr (.inr (.inr (.inr (.inr ⟨?_, not_stops6_of_upper decode tail⟩))))
       have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
       rw [← limit]; omega
-  · have known {e : Ipv6Error} := (ipv6HasError_hostOf c e4 e6 g4 g6 (wire p.val) e).mpr
-    rcases native_v6_arrive_wrong inv now p mc refusal decode with
+  · have known {e : Ipv6Error} (named : hostError6 (.Err refusal) = some e) :=
+      (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) decode nofun named).1
+    rcases native_v6_arrive_wrong inv now p mc _ decode nofun with
       ⟨run, step, _⟩ | ⟨_, _, named, _, _, _, _, _, report, _⟩
     · refine ⟨run, step, ?_⟩
       rcases which with rfl | rfl
-      · exact .inl (known (decode6_error decode rfl).1)
-      · exact .inr (.inl (known (decode6_error decode rfl).1))
+      · exact .inl (known rfl)
+      · exact .inr (.inl (known rfl))
     · rcases which with rfl | rfl <;>
         (have same := Option.some.inj named; subst same; cases report)
 

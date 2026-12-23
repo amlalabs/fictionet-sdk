@@ -240,16 +240,8 @@ theorem told6_completed_quiet_error (now most : Nat) (hop : Prop) (k : Key) :
 
 /-- Silence is a wrong record of it: the packet has none of the reasons to say nothing. -/
 theorem silentEnd6_quiet_error_refused : ¬ SilentEnd6 host idle.loopback discarded := by
-  have ends : (ipv6Walk Ipv6Walk.C discarded).result = .error [.optionUnrecognized 42 1] := by decide +kernel
-  rintro (dropped | ⟨_, _, ipsec⟩ | ⟨_, ipsec⟩ | ⟨_, _, again⟩)
+  rintro (dropped | ⟨_, _, again⟩)
   · exact (told6_completed_quiet_error 0 0 True (.v6 [] [] 0)).1 dropped
-  · cases ipsec.symm.trans ends
-  · rcases (wrong6_met ipsec nofun nofun).2.2 with early | ⟨-, soft | ⟨es, stop, member⟩⟩
-    · cases early.symm.trans (show v6EarlyHbhError Ipv6Walk.C discarded = none by decide +kernel)
-    · rw [show (ipv6Walk Ipv6Walk.C discarded).soft = [] by decide +kernel] at soft
-      cases soft
-    · cases stop.symm.trans ends
-      cases List.mem_singleton.mp member
   · have none_ : (match walked host discarded with | .fragment .. => true | _ => false) = false := by decide +kernel
     rw [again] at none_; cases none_
 
@@ -283,27 +275,7 @@ theorem told6_option_first_refused (now most : Nat) (hop : Prop) (owe : Option S
     ¬ Told6 host idle now hop most (.reject6 now optionFirst true (.optionUnrecognized 42 3) owe) :=
   fun told => told.1 (.inr (.inr (.inr (.inl limits_differ.1))))
 
-/-- Silence about a packet whose options break a limit is covered, whatever header stands behind them. -/
-theorem over_limit_covered (c₀ : Config) {p : List UInt8} (limit : ipv6OptionLimitAt Ipv6Walk.C 8 p ≠ none) :
-    SilentCovered6 c₀ p :=
-  ⟨fun within => absurd within limit, fun within => absurd within limit, fun _ _ _ _ walk => by
-    have over := overPadded6_of_native_limit (c := c₀) (e4 := []) (e6 := []) (g4 := []) (g6 := []) (taken := {}) limit
-    rw [hostConfigTaking_none] at over
-    rcases OverPadded6.not_read over with ⟨_, _, _, other⟩ | other <;> cases walk.symm.trans other⟩
-
-/-- So is one with an ESP header behind 14 octets of padding. -/
-theorem over_limit_esp_covered (c₀ : Config) :
-    SilentCovered6 c₀ (packet 60 here ([50, 1] ++ List.replicate 14 0 ++ [0, 0, 0, 1, 0, 0, 0, 1])) :=
-  over_limit_covered c₀ (by decide +kernel)
-
-/-- Silence about the ESP header alone is not covered. -/
-theorem esp_not_covered (c₀ : Config) : ¬ SilentCovered6 c₀ (packet 50 here [0, 0, 0, 1, 0, 0, 0, 1]) :=
-  fun covered => covered.read (by decide +kernel) 50 40 (by decide +kernel)
-
 #print axioms silent6_over_limit
-#print axioms over_limit_covered
-#print axioms over_limit_esp_covered
-#print axioms esp_not_covered
 #print axioms within_limit6
 #print axioms limits_differ
 #print axioms silent6_option_first

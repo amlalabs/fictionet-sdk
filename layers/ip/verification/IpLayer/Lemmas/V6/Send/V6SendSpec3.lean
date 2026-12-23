@@ -435,14 +435,15 @@ theorem v6_send_spec_3
       have henc_all_cfg : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk f.bytes := by
         intro cfg6
         obtain ⟨_, _, _, _, pk', henc', _⟩ := hhdr_gen cfg6
-        have hwalk_eq : ipv6Walk cfg6 f.bytes = ipv6Walk Ipv6Walk.C f.bytes := by
+        have hwalk_eq : ipv6Walk cfg6.withIpsec f.bytes = ipv6Walk Ipv6Walk.C.withIpsec f.bytes := by
           unfold ipv6Walk
           have hnot0 : v6NextHeader f.bytes ≠ nhHopByHop := by rw [hnh58_f]; decide
           simp only [hnot0, false_and, and_false, ↓reduceIte]
           conv_lhs => rw [walkChain.eq_def]
           conv_rhs => rw [walkChain.eq_def]
           simp [hnh58_f, nhIcmpv6, nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
-        have hmeq : ipv6Meaning cfg6 f.bytes = ipv6Meaning Ipv6Walk.C f.bytes := by unfold ipv6Meaning; rw [hwalk_eq]
+        have hmeq : ipv6Meaning cfg6.withIpsec f.bytes =
+            ipv6Meaning Ipv6Walk.C.withIpsec f.bytes := by unfold ipv6Meaning; rw [hwalk_eq]
         have hpk_eq : pk' = pk := Option.some.inj (henc'.2.2.1.symm.trans (hmeq.trans henc_c.2.2.1))
         subst hpk_eq; exact henc'
       refine ⟨{ host with icmp := icmp' }, some f,
