@@ -1143,14 +1143,23 @@ fn report<M: Memory>(
     if (h.protocol == ICMP) && is_icmp_error(&d[h.header_len..]) {
         return;
     }
-    if !host.limit4.take(now) {
-        return;
-    }
     let quoted = if d.len() < h.header_len + 8 {
         d.len()
     } else {
         h.header_len + 8
     };
+    // An error that cannot leave (no room in the MTU, no first hop, no place
+    // among the owed messages) takes no token, as in `v6::report`: the rate is
+    // of the errors sent (RFC 1812 section 4.3.2.8, which is for routers).
+    if (HEADER + 8 + quoted > host.config.mtu)
+        || host.next_hop4_for(h.destination, h.source, 0).is_none()
+        || (host.icmp.len >= host.icmp.count)
+    {
+        return;
+    }
+    if !host.limit4.take(now) {
+        return;
+    }
     send(host, (h.destination, h.source), error, &d[..quoted]);
 }
 

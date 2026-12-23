@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v4_report
 import all FictionetLayerIp.Groups.v4_report
+public import FictionetLayerIpCounted.Host_next_hop4_for
 public import FictionetLayerIpCounted.icmp_Limit_take
 public import FictionetLayerIpCounted.v4_Cast4
 public import FictionetLayerIpCounted.v4_Host_addressed4_loop
@@ -57,37 +58,67 @@ def v4.report
         if b1
         then _root_.Counted.C.pure host
         else
-          let (b2, l) ← icmp.Limit.take host.limit4 now
-          if b2
-          then
-            let i := Slice.len d
-            let i1 ← _root_.Counted.lift (h.header_len + 8#usize)
-            let quoted ← if i < i1
-                           then _root_.Counted.C.pure (Slice.len d)
-                           else _root_.Counted.C.pure i1
-            let s1 ←
-              _root_.Counted.lift (core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-                { «end» := quoted })
-            v4.send memoryMemoryInst { host with limit4 := l } (h.destination,
-              h.source) error s1
-          else _root_.Counted.C.pure { host with limit4 := l }
-      else
-        let (b1, l) ← icmp.Limit.take host.limit4 now
-        if b1
-        then
           let i := Slice.len d
           let i1 ← _root_.Counted.lift (h.header_len + 8#usize)
           let quoted ← if i < i1
                          then _root_.Counted.C.pure (Slice.len d)
                          else _root_.Counted.C.pure i1
-          let s ←
-            _root_.Counted.lift (core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-              { «end» := quoted })
-          v4.send memoryMemoryInst { host with limit4 := l } (h.destination,
-            h.source) error s
-        else _root_.Counted.C.pure { host with limit4 := l }
+          let i2 ← _root_.Counted.lift (v4.HEADER + 8#usize)
+          let i3 ← _root_.Counted.lift (i2 + quoted)
+          if i3 > host.config.mtu
+          then _root_.Counted.C.pure host
+          else
+            let o ←
+              Host.next_hop4_for memoryMemoryInst host h.destination 
+                h.source 0#u8
+            let b2 := core.option.Option.is_none o
+            if b2
+            then _root_.Counted.C.pure host
+            else
+              if host.icmp.len >= host.icmp.count
+              then _root_.Counted.C.pure host
+              else
+                let (b3, l) ← icmp.Limit.take host.limit4 now
+                if b3
+                then
+                  let s1 ←
+                    _root_.Counted.lift (core.slice.index.Slice.index
+                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                      { «end» := quoted })
+                  v4.send memoryMemoryInst { host with limit4 := l }
+                    (h.destination, h.source) error s1
+                else _root_.Counted.C.pure { host with limit4 := l }
+      else
+        let i := Slice.len d
+        let i1 ← _root_.Counted.lift (h.header_len + 8#usize)
+        let quoted ← if i < i1
+                       then _root_.Counted.C.pure (Slice.len d)
+                       else _root_.Counted.C.pure i1
+        let i2 ← _root_.Counted.lift (v4.HEADER + 8#usize)
+        let i3 ← _root_.Counted.lift (i2 + quoted)
+        if i3 > host.config.mtu
+        then _root_.Counted.C.pure host
+        else
+          let o ←
+            Host.next_hop4_for memoryMemoryInst host h.destination h.source
+              0#u8
+          let b1 := core.option.Option.is_none o
+          if b1
+          then _root_.Counted.C.pure host
+          else
+            if host.icmp.len >= host.icmp.count
+            then _root_.Counted.C.pure host
+            else
+              let (b2, l) ← icmp.Limit.take host.limit4 now
+              if b2
+              then
+                let s ←
+                  _root_.Counted.lift (core.slice.index.Slice.index
+                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                    { «end» := quoted })
+                v4.send memoryMemoryInst { host with limit4 := l }
+                  (h.destination, h.source) error s
+              else _root_.Counted.C.pure { host with limit4 := l }
   else _root_.Counted.C.pure host
 
 theorem v4.report.up
@@ -109,6 +140,7 @@ theorem v4.report.up
   have := @fictionet_layer_ip.Counted.v4.Host.addressed4.up
   have := @fictionet_layer_ip.Counted.v4.may_report4.up
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.up
+  have := @fictionet_layer_ip.Counted.Host.next_hop4_for.up
   have := @fictionet_layer_ip.Counted.icmp.Limit.take.up
   have := @fictionet_layer_ip.Counted.v4.send.up
   unfold fictionet_layer_ip.v4.report v4.report
@@ -133,6 +165,7 @@ theorem v4.report.down
   have := @fictionet_layer_ip.Counted.v4.Host.addressed4.down
   have := @fictionet_layer_ip.Counted.v4.may_report4.down
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.down
+  have := @fictionet_layer_ip.Counted.Host.next_hop4_for.down
   have := @fictionet_layer_ip.Counted.icmp.Limit.take.down
   have := @fictionet_layer_ip.Counted.v4.send.down
   unfold fictionet_layer_ip.v4.report v4.report

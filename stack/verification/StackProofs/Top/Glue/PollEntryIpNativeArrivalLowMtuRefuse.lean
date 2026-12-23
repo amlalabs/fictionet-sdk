@@ -9,9 +9,7 @@ directly on `IpNativeEvolvedRel`:
 - `v6_own6_false_of_v6_len_zero`, `v6_report_eq_host_of_v6_len_zero`,
   `v6_refused_eq_host_of_v6_len_zero`, and `ipNativeEvolvedRel_refused_v6_of_lt_1280`
   prove complete exact native IPv6 refusal over `68..1279` across arbitrary
-  live static routes `r4`/`r6`;
-- `v4_report_no_frame_of_oversize_quote` binds sub-96 oversize-quote IPv4 error
-  drops in `v4.report` directly to `Whole.HandBack4 ... []`. -/
+  live static routes `r4`/`r6`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -106,7 +104,7 @@ theorem hostOf_with_mtu_addressed6 (c : Config) (m : Usize) (e4 : List Cidr4) (e
       Addressed6 (hostOf c e4 e6 g4 g6) p := by
   rfl
 
-/-! ## Section 2: Exact low-MTU `v6.report` / `v6.refused` and sub-96 `v4.report` -/
+/-! ## Section 2: Exact low-MTU `v6.report` / `v6.refused` -/
 
 /-- Whenever `host.v6_len = 0#usize`, `v6.Host.own6` returns `ok false`. -/
 theorem v6_own6_false_of_v6_len_zero
@@ -424,96 +422,6 @@ theorem ipNativeEvolvedRel_refused_v6_of_lt_1280
       h40 hv6b hacc0 rfl
       (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
 
-/-- Sub-96 IPv4 oversize-quote silent drop in `v4.report`: whenever the outer
-header plus ICMPv4 quote `28 + min d.length (h.header_len.val + 8)` exceeds
-`host.config.mtu.val`, every successful `v4.report` return leaves the ICMP
-queue and all non-`limit4` host fields completely unchanged (matching
-`Whole.HandBack4 ... []`). -/
-theorem v4_report_no_frame_of_oversize_quote
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (cast : fictionet_interface_packets.LinkCast)
-    (h : fictionet_proto_ip.ipv4.Header) (d : Slice U8)
-    (err : fictionet_proto_ip.icmp.Message)
-    (hHeadLe60 : h.header_len.val ≤ 60)
-    (hOver : host.config.mtu.val < 28 + min d.length (h.header_len.val + 8))
-    (hRun : v4.report mem host now cast h d err = ok h') :
-    (h' = host ∨ ∃ l, h' = { host with limit4 := l }) ∧
-    h'.icmp = host.icmp ∧ h'.now = host.now ∧
-    ∀ cfg st p link why, Whole.HandBack4 cfg st p link why [] := by
-  have hdropBranch : ∀ (l : icmp.Limit) (b2 : Bool),
-      (if b2 then do
-        let i := Slice.len d
-        let i1 ← h.header_len + 8#usize
-        let quoted ← if i < i1 then ok (Slice.len d) else ok i1
-        let s1 ← core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice U8) d { «end» := quoted }
-        v4.send mem { host with limit4 := l } (h.destination, h.source) err s1
-      else ok { host with limit4 := l }) = ok h' →
-      h' = { host with limit4 := l } := by
-    intro l b2 hb
-    cases b2 with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hb; exact hb.symm
-    | true =>
-      simp only [↓reduceIte] at hb
-      obtain ⟨i1, hi1, hb⟩ := Library.bind_ok_inv hb
-      obtain ⟨i1', hi1', hi1v⟩ := ok_of_spec (Usize.add_spec (x := h.header_len) (y := 8#usize) (by scalar_tac))
-      have hi1Eq : i1 = i1' := Result.ok_injective (hi1.symm.trans hi1')
-      have hi1Val : i1.val = h.header_len.val + 8 := by rw [hi1Eq]; simpa [show (8#usize : Usize).val = 8 from rfl] using hi1v
-      obtain ⟨quoted, hq, hb⟩ := Library.bind_ok_inv hb
-      have hqVal : quoted.val = min d.length (h.header_len.val + 8) := by
-        by_cases hlt : Slice.len d < i1
-        · simp only [hlt, ↓reduceIte, ok.injEq] at hq; subst hq
-          have hlt' : d.length < i1.val := by simpa [Slice.len, Slice.length] using hlt
-          change d.length = min d.length (h.header_len.val + 8); omega
-        · simp only [hlt, ↓reduceIte, ok.injEq] at hq; subst hq
-          have hlt' : ¬ d.length < i1.val := by simpa [Slice.len, Slice.length] using hlt
-          omega
-      obtain ⟨s1, hs1, hb⟩ := Library.bind_ok_inv hb
-      have hs1Len : s1.length = quoted.val := by
-        obtain ⟨s1', hs1', -, hs1l⟩ := ok_of_spec
-          (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := quoted } d (by dsimp only; omega))
-        have hs1Eq : s1 = s1' := Result.ok_injective (hs1.symm.trans hs1')
-        subst hs1Eq; simpa [Slice.length] using hs1l
-      have hFit : 28 + s1.length ≤ Usize.max := by
-        have : 96 ≤ Usize.max := by scalar_tac
-        omega
-      have hOverS : ({ host with limit4 := l } : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6).config.mtu.val <
-          28 + s1.length := by show host.config.mtu.val < 28 + s1.length; omega
-      rw [v4_send_drops_oversize_quote mem { host with limit4 := l } (h.destination, h.source) err s1 hFit hOverS,
-        ok.injEq] at hb
-      exact hb.symm
-  have hres : h' = host ∨ ∃ l, h' = { host with limit4 := l } := by
-    unfold v4.report at hRun
-    obtain ⟨ac, _, hRun⟩ := Library.bind_ok_inv hRun
-    obtain ⟨b, _, hRun⟩ := Library.bind_ok_inv hRun
-    cases b with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hRun; exact Or.inl hRun.symm
-    | true =>
-      simp only [↓reduceIte] at hRun
-      by_cases hfo : (h.fragment_offset != 0#u16) = true
-      · simp only [hfo, ↓reduceIte, ok.injEq] at hRun; exact Or.inl hRun.symm
-      · simp only [hfo, Bool.false_eq_true, ↓reduceIte] at hRun
-        by_cases hic : h.protocol = v4.ICMP
-        · simp only [hic, ↓reduceIte] at hRun
-          obtain ⟨s, _, hRun⟩ := Library.bind_ok_inv hRun
-          obtain ⟨b1, _, hRun⟩ := Library.bind_ok_inv hRun
-          cases b1 with
-          | true => simp only [↓reduceIte, ok.injEq] at hRun; exact Or.inl hRun.symm
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hRun
-            obtain ⟨⟨b2, l⟩, _, hRun⟩ := Library.bind_ok_inv hRun
-            exact Or.inr ⟨l, hdropBranch l b2 hRun⟩
-        · simp only [hic, ↓reduceIte] at hRun
-          obtain ⟨⟨b1, l⟩, _, hRun⟩ := Library.bind_ok_inv hRun
-          exact Or.inr ⟨l, hdropBranch l b1 hRun⟩
-  refine ⟨hres, ?_, ?_, fun _ _ _ _ _ => Or.inl rfl⟩
-  · rcases hres with rfl | ⟨l, rfl⟩ <;> rfl
-  · rcases hres with rfl | ⟨l, rfl⟩ <;> rfl
-
 end NativeArrivalLowMtuRefuse
 
 #print axioms NativeConfigOk.e6_nil_of_lt_1280
@@ -526,6 +434,5 @@ end NativeArrivalLowMtuRefuse
 #print axioms v6_report_eq_host_of_v6_len_zero
 #print axioms v6_refused_eq_host_of_v6_len_zero
 #print axioms ipNativeEvolvedRel_refused_v6_of_lt_1280
-#print axioms v4_report_no_frame_of_oversize_quote
 
 end StackGlue.Poll

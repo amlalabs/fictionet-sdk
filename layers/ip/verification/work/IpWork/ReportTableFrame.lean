@@ -1,5 +1,5 @@
 import IpWork.HostTableFrame
-import FictionetLayerIpCounted.v4_report
+import IpWork.ReportRan
 import FictionetLayerIpCounted.v6_multicast
 import FictionetLayerIpCounted.v4_broadcast_of
 import FictionetLayerIpCounted.reasm_Reassembly_slot
@@ -43,14 +43,10 @@ theorem v4.report_table_sizes
     out.v4_len = host.v4_len ∧ out.v6_len = host.v6_len ∧
       out.routes4_len = host.routes4_len ∧ out.routes6_len = host.routes6_len ∧
       out.groups4_len = host.groups4_len ∧ out.groups6_len = host.groups6_len := by
-  unfold v4.report at hRun
-  run_walk hRun
-  all_goals
-    first
-    | have hf := v4.send_table_sizes _ _ _ _ _ _ _ hRun
-      exact hf
-    | rw [(Counted.run_pure_value_ok hRun).1]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  rcases v4.report_ran _ _ _ _ _ _ _ _ _ hRun with ⟨_, rfl⟩ | ⟨_, _, _, _, sent⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · have kept := v4.send_table_sizes _ _ _ _ _ _ _ sent
+    exact kept
 
 theorem v6.report_table_sizes
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

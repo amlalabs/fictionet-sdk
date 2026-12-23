@@ -607,6 +607,72 @@ fn a_refusal_is_answered_with_destination_unreachable() {
     );
 }
 
+/// The layer of `layer`, with room for four ICMP messages owed.
+fn layer_owing_four() -> Ip<Heap> {
+    let limits = Limits {
+        messages: 4,
+        ..Limits::new(1500, 1504)
+    };
+    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
+        address: ME,
+        prefix: 24,
+    }));
+    l
+}
+
+/// A UDP datagram from `source` comes in and its port has no user; whether an ICMP message is
+/// ready to leave.
+fn no_such_port(l: &mut Ip<Heap>, source: u32) -> bool {
+    let p = v4(17, source, ME, &[9; 12]);
+    let Up::Upward(Upward::Transport { d, .. }) = handed(arrive4(l, &p)) else {
+        panic!("the datagram goes up");
+    };
+    l.refused(0, PairRefusal::Refused(PortUnreachable { datagram: d }));
+    l.prepare(0).is_some()
+}
+
+/// The limit is on the rate of the errors sent (RFC 1812 section 4.3.2.8, which is for routers):
+/// one with no first hop is not sent, so it does not count.
+#[test]
+fn an_error_with_no_first_hop_does_not_use_up_the_rate() {
+    let off_the_link = 0xc633_6409;
+    assert!(
+        no_such_port(&mut layer_owing_four(), YOU),
+        "alone, the error goes"
+    );
+    let mut l = layer_owing_four();
+    for _ in 0..10 {
+        assert!(
+            !no_such_port(&mut l, off_the_link),
+            "no first hop, so no error"
+        );
+    }
+    assert!(
+        no_such_port(&mut l, YOU),
+        "no error has left yet, so this one may"
+    );
+}
+
+/// Ten more errors than there is room for: only the ones owed count.
+#[test]
+fn an_error_with_no_room_does_not_use_up_the_rate() {
+    let mut l = layer_owing_four();
+    for _ in 0..4 + 10 {
+        let _ = no_such_port(&mut l, YOU);
+    }
+    let mut owed = 0;
+    while let Some(message) = l.prepare(0) {
+        l.emit(0, &mut vec![0; message.len]);
+        owed += 1;
+    }
+    assert_eq!(owed, 4, "four places for owed messages");
+    assert!(
+        no_such_port(&mut l, YOU),
+        "four errors have left, so a fifth may"
+    );
+}
+
 #[test]
 fn revalidating_owed_ipv6_updates_the_hop_without_changing_octets() {
     let mut l = ip();

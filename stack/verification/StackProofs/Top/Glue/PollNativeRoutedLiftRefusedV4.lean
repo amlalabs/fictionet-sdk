@@ -132,30 +132,61 @@ theorem native_v4_refused_routed
       { hinv with pmax := hinv.pmax.frame rfl rfl rfl
                   routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
                   limit4 := htok4' }
-    have hrep_lim : v4.report (StackEffect.Tx.ipMem R MB) s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) =
+    have hhl60 : h.header_len.val ≤ 60 := by
+      rw [hhl]; unfold v4HeaderLen; have : v4Ihl (wire p.val) < 16 := by unfold v4Ihl; omega
+      omega
+    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (show h.header_len + 8#usize ⦃ y => y.val = h.header_len.val + 8 ⦄ by
+      step as ⟨y, hy⟩; exact hy)
+    let qlen : Usize := if Slice.len dslice < i1 then Slice.len dslice else i1
+    have hqlen_eq : (if Slice.len dslice < i1 then ok (Slice.len dslice) else ok i1) = ok qlen := by
+      dsimp only [qlen]; split_ifs <;> rfl
+    have hqlen_val : qlen.val = min dslice.length (h.header_len.val + 8) := by
+      dsimp only [qlen]; split_ifs with hlt
+      · have h1 : dslice.length < i1.val := hlt; rw [hi1v] at h1; show dslice.length = _; omega
+      · have h1 : ¬ dslice.length < i1.val := hlt; rw [hi1v] at h1 ⊢; omega
+    obtain ⟨hop, hhop⟩ : ∃ hop, Host.next_hop4_for (StackEffect.Tx.ipMem R MB) s.host h.destination h.source 0#u8 =
+        ok hop := (next_hop4_for_at_total (ipMem R MB) s.host s4 s.host.routes4.to_slice hs4 hs4le rfl
+      h.destination h.source 0#u8 s.host.now).elim fun _ found => ⟨_, next_hop4_for_of_at found⟩
+    obtain ⟨room, hroom, hroom_val⟩ := ok_of_spec (show v4.HEADER + 8#usize ⦃ n => n.val = 28 ⦄ by
+      rw [show v4.HEADER = 20#usize by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl]
+      step as ⟨n, hn⟩; exact hn)
+    obtain ⟨size, hsize, _⟩ := ok_of_spec (Usize.add_spec (x := room) (y := qlen) (by
+      have : (96 : Nat) ≤ Usize.max := by clear * -; scalar_tac
+      omega))
+    have hrep_lim : v4.report (StackEffect.Tx.ipMem R MB) s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) = ok s.host ∨
+        v4.report (StackEffect.Tx.ipMem R MB) s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) =
         if allowed then do
           let i1 ← h.header_len + 8#usize
           let quoted ← if Slice.len dslice < i1 then ok (Slice.len dslice) else ok i1
           let s1 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) dslice { «end» := quoted }
           v4.send (StackEffect.Tx.ipMem R MB) host1 (h.destination, h.source) (.V4DestinationUnreachable codeU .Unused) s1
         else ok host1 := by
-      unfold v4.report; rw [hac, bind_ok, hmay_eval, bind_ok, hmay_t]
-      simp only [bind_ok, ↓reduceIte, hfo_nz, hicmp_n, hp1, hlim4_ok]; rfl
+      generalize run : v4.report (StackEffect.Tx.ipMem R MB) s.host now cast h dslice
+        (.V4DestinationUnreachable codeU .Unused) = result
+      unfold v4.report at run
+      rw [hac, bind_ok, hmay_eval, bind_ok, hmay_t, ite_eq_left rfl, ite_eq_right hfo_nz,
+        ite_eq_right (by rw [hicmp_n]; exact hp1)] at run
+      dsimp only at run
+      rw [hi1, bind_ok, hqlen_eq, bind_ok, hroom, bind_ok, hsize, bind_ok] at run
+      by_cases big : size > s.host.config.mtu
+      · rw [ite_eq_left big] at run
+        exact Or.inl run.symm
+      rw [ite_eq_right big, hhop, bind_ok] at run
+      cases hop with
+      | none => exact Or.inl run.symm
+      | some _ =>
+        simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at run
+        by_cases full : s.host.icmp.len >= s.host.icmp.count
+        · rw [ite_eq_left full] at run
+          exact Or.inl run.symm
+        · rw [ite_eq_right full, hlim4_ok, bind_ok] at run
+          rw [hi1, bind_ok, hqlen_eq, bind_ok]
+          exact Or.inr run.symm
+    rcases hrep_lim with silent | hrep_lim
+    · exact hnone s.host (href_step.trans silent) hinv rfl rfl
     cases allowed with
     | false => exact hnone host1 (by rw [href_step, hrep_lim]; rfl) hinv1 rfl rfl
     | true =>
-      have hhl60 : h.header_len.val ≤ 60 := by
-        rw [hhl]; unfold v4HeaderLen; have : v4Ihl (wire p.val) < 16 := by unfold v4Ihl; omega
-        omega
-      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (show h.header_len + 8#usize ⦃ y => y.val = h.header_len.val + 8 ⦄ by
-        step as ⟨y, hy⟩; exact hy)
-      let qlen : Usize := if Slice.len dslice < i1 then Slice.len dslice else i1
-      have hqlen_eq : (if Slice.len dslice < i1 then ok (Slice.len dslice) else ok i1) = ok qlen := by
-        dsimp only [qlen]; split_ifs <;> rfl
-      have hqlen_val : qlen.val = min dslice.length (h.header_len.val + 8) := by
-        dsimp only [qlen]; split_ifs with hlt
-        · have h1 : dslice.length < i1.val := hlt; rw [hi1v] at h1; show dslice.length = _; omega
-        · have h1 : ¬ dslice.length < i1.val := hlt; rw [hi1v] at h1 ⊢; omega
       obtain ⟨s1, hs1, hs1_eq, hs1_len⟩ := ok_of_spec (show
           core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) dslice { «end» := qlen } ⦃ sl =>
             sl.val = dslice.val.slice 0 qlen.val ∧ sl.length = qlen.val ⦄ by

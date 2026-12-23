@@ -93,6 +93,7 @@ import IpWork.ExpiryTableFrame
 import IpWork.QueueSizeFrame
 import IpWork.HostQueueSizeFrame
 import IpWork.ReportQueueFrame
+import IpWork.ReportRan
 import IpWork.ExpiryQueueFrame
 import IpWork.ExpiryInvariantLoop
 import IpWork.ExpiryActual

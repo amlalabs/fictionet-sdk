@@ -1,7 +1,7 @@
+import IpLayer.Lemmas.V4.Report
 import IpLayer.Top.Join.HostParts
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Effect.Host.AnyIp
-import FictionetLayerIp.Groups.v4_report
 import FictionetLayerIp.Groups.v4_taken
 import FictionetLayerIp.Groups.v6_refused
 import Library
@@ -104,8 +104,9 @@ theorem v4_report_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (d : Slice U8) (error : fictionet_proto_ip.icmp.Message) :
     v4.report mem (withPaths h q) now cast hd d error =
       Std.bind (v4.report mem h now cast hd d error) (fun r => ok (withPaths r q)) := by
-  unfold v4.report
-  frame_steps [addressed4_paths, ← v4_send_paths]
+  exact IpLayerV4.v4_report_commutes (fun r => withPaths r q) now cast hd d error rfl rfl rfl
+    (fun _ => rfl) (addressed4_paths mem h q) (fun _ _ _ => rfl)
+    (fun _ _ _ => v4_send_paths _ _ _ _ _ _)
 
 theorem v4_refused_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : P4 × Bool × P6 × Bool) (now : U64)

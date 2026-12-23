@@ -6,7 +6,9 @@ public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit_take
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.Host_next_hop4_for
 public import FictionetLayerIp.Groups.v4_is_icmp_error
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
@@ -70,37 +72,67 @@ def v4.report
         if b1
         then ok host
         else
-          let (b2, l) ← icmp.Limit.take host.limit4 now
-          if b2
-          then
-            let i := Slice.len d
-            let i1 ← h.header_len + 8#usize
-            let quoted ← if i < i1
-                           then ok (Slice.len d)
-                           else ok i1
-            let s1 ←
-              core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-                { «end» := quoted }
-            v4.send memoryMemoryInst { host with limit4 := l } (h.destination,
-              h.source) error s1
-          else ok { host with limit4 := l }
-      else
-        let (b1, l) ← icmp.Limit.take host.limit4 now
-        if b1
-        then
           let i := Slice.len d
           let i1 ← h.header_len + 8#usize
           let quoted ← if i < i1
                          then ok (Slice.len d)
                          else ok i1
-          let s ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-              { «end» := quoted }
-          v4.send memoryMemoryInst { host with limit4 := l } (h.destination,
-            h.source) error s
-        else ok { host with limit4 := l }
+          let i2 ← v4.HEADER + 8#usize
+          let i3 ← i2 + quoted
+          if i3 > host.config.mtu
+          then ok host
+          else
+            let o ←
+              Host.next_hop4_for memoryMemoryInst host h.destination 
+                h.source 0#u8
+            let b2 := core.option.Option.is_none o
+            if b2
+            then ok host
+            else
+              if host.icmp.len >= host.icmp.count
+              then ok host
+              else
+                let (b3, l) ← icmp.Limit.take host.limit4 now
+                if b3
+                then
+                  let s1 ←
+                    core.slice.index.Slice.index
+                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                      { «end» := quoted }
+                  v4.send memoryMemoryInst { host with limit4 := l }
+                    (h.destination, h.source) error s1
+                else ok { host with limit4 := l }
+      else
+        let i := Slice.len d
+        let i1 ← h.header_len + 8#usize
+        let quoted ← if i < i1
+                       then ok (Slice.len d)
+                       else ok i1
+        let i2 ← v4.HEADER + 8#usize
+        let i3 ← i2 + quoted
+        if i3 > host.config.mtu
+        then ok host
+        else
+          let o ←
+            Host.next_hop4_for memoryMemoryInst host h.destination h.source
+              0#u8
+          let b1 := core.option.Option.is_none o
+          if b1
+          then ok host
+          else
+            if host.icmp.len >= host.icmp.count
+            then ok host
+            else
+              let (b2, l) ← icmp.Limit.take host.limit4 now
+              if b2
+              then
+                let s ←
+                  core.slice.index.Slice.index
+                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                    { «end» := quoted }
+                v4.send memoryMemoryInst { host with limit4 := l }
+                  (h.destination, h.source) error s
+              else ok { host with limit4 := l }
   else ok host
 
 end fictionet_layer_ip

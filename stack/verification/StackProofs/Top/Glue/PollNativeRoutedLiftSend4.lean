@@ -156,11 +156,8 @@ theorem native_v4_icmp_send_hop
   · have hle_mtu : 28 + data.length ≤ c.mtu.val := by rw [hinv.mtuEq] at hgt_mtu; scalar_tac
     have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSizeMtu
     have hnh : Host.next_hop4_for (ipMem R MB) s.host from_ to_ 0#u8 =
-        ok (hop.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
-      unfold Host.next_hop4_for; rw [hnh_at, bind_ok]
-      cases hop with
-      | none => rfl
-      | some nh => simp only [Option.map_some, (addrOf_v4 nh).1, bind_ok]
+        ok (hop.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) :=
+      next_hop4_for_of_at hnh_at
     cases hhop : hop with
     | none =>
       refine ⟨s.host, [], {

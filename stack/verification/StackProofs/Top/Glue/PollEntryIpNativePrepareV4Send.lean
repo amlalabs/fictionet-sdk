@@ -23,6 +23,16 @@ private theorem step_bind4 {α β : Type} {x : Result α} {a : α} {f : α → R
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
   rw [hx, bind_ok, hf]
 
+/-- `Host.next_hop4_for` gives the address of the router `Host.next_hop4_for_at` finds at the host's time. -/
+theorem next_hop4_for_of_at {s : StackDriven.IpState R MB} {from_ to_ : U32} {tos : U8} {hop : Option U32}
+    (run : Host.next_hop4_for_at (ipMem R MB) s.host from_ to_ tos s.host.now = ok hop) :
+    Host.next_hop4_for (ipMem R MB) s.host from_ to_ tos =
+      ok (hop.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
+  unfold Host.next_hop4_for; rw [run, bind_ok]
+  cases hop with
+  | none => rfl
+  | some nh => simp only [Option.map_some, (addrOf_v4 nh).1, bind_ok]
+
 /-- Live static-route specification of `v4.source_for_error4` on `IpNativeEvolvedInv`
 across all `68..65535` MTUs, certifying that if the chosen source still has no
 native next hop then every local IPv4 address has `ConfiguredHop4 ... none`. -/
@@ -40,11 +50,8 @@ theorem native_v4_source_for_error4_spec
   obtain ⟨hopOpt, _, hnh_at⟩ := hinv.next_hop4_lookup dst src 0#u8 s.host.now
     (own_source4_of_held hinv.addr4 hloc_d)
   have hnh : Host.next_hop4_for (ipMem R MB) s.host dst src 0#u8 =
-      ok (hopOpt.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
-    unfold Host.next_hop4_for; rw [hnh_at, bind_ok]
-    cases hopOpt with
-    | none => rfl
-    | some nh => simp only [Option.map_some, (addrOf_v4 nh).1, bind_ok]
+      ok (hopOpt.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) :=
+    next_hop4_for_of_at hnh_at
   cases hopOpt with
   | some nh =>
     refine ⟨dst, by unfold v4.source_for_error4; exact step_bind4 hnh rfl, hloc_d, fun hnone => ?_⟩
@@ -91,11 +98,8 @@ theorem native_v4_source_for_error4_spec
           obtain ⟨hop1, hConf1, hnh1_at⟩ := hinv.next_hop4_lookup c1.address src 0#u8 s.host.now
             (own_source4_of_held hinv.addr4 ⟨c1, hc1_mem, rfl⟩)
           have hnh1 : Host.next_hop4_for (ipMem R MB) s.host c1.address src 0#u8 =
-              ok (hop1.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
-            unfold Host.next_hop4_for; rw [hnh1_at, bind_ok]
-            cases hop1 with
-            | none => rfl
-            | some nh => simp only [Option.map_some, (addrOf_v4 nh).1, bind_ok]
+              ok (hop1.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) :=
+            next_hop4_for_of_at hnh1_at
           cases hop1 with
           | some nh =>
             refine ⟨c1.address, ?_, ⟨c1, hc1_mem, rfl⟩, fun hnone => ?_⟩
@@ -248,11 +252,8 @@ theorem native_v4_icmp_send_spec
     have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSizeMtu
     obtain ⟨hopOpt, hConf, hnh_at⟩ := hinv.next_hop4_lookup from_ to_ 0#u8 s.host.now own
     have hnh : Host.next_hop4_for (ipMem R MB) s.host from_ to_ 0#u8 =
-        ok (hopOpt.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
-      unfold Host.next_hop4_for; rw [hnh_at, bind_ok]
-      cases hopOpt with
-      | none => rfl
-      | some nh => simp only [Option.map_some, (addrOf_v4 nh).1, bind_ok]
+        ok (hopOpt.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) :=
+      next_hop4_for_of_at hnh_at
     cases hopOpt with
     | none =>
       refine ⟨s.host, [], {

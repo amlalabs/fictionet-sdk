@@ -70,7 +70,7 @@ syntax "frame_steps" (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
 
 /-- `frame_steps` where a call to a subprogram, on its own on the left and
 followed on the right, is closed by the subprogram's lemma `e`. -/
-syntax "frame_steps" " closing " term : tactic
+syntax "frame_steps" &" closing " term : tactic
 
 macro_rules
   | `(tactic| frame_steps) =>

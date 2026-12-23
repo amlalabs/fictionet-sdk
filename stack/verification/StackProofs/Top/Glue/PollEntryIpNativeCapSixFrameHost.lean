@@ -441,7 +441,7 @@ theorem v4_report_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     v4.report mem (withSixLimHost h x lim) now cast hdr p err =
       Std.bind (v4.report mem h now cast hdr p err) (fun r => ok (withSixLimHost r x lim)) := by
   unfold v4.report
-  frame_steps [v4_host_addressed4_sixLim, v4_source_for_error4_sixLim, ← v4_send_sixLim]
+  frame_steps [v4_host_addressed4_sixLim, host_next_hop4_for_sixLim, ← v4_send_sixLim]
 
 theorem host_sends_from4_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (address : U32)

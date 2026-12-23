@@ -1,5 +1,5 @@
 import IpWork.HostQueueLengthFrame
-import FictionetLayerIpCounted.v4_report
+import IpWork.ReportRan
 import FictionetLayerIpCounted.v6_multicast
 import FictionetLayerIpCounted.v4_broadcast_of
 import FictionetLayerIpCounted.reasm_Reassembly_slot
@@ -41,15 +41,10 @@ theorem v4.report_queue_len_le
   (error : fictionet_proto_ip.icmp.Message) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
     (hRun : (v4.report memoryMemoryInst host now cast h d error).run = ok (out, cost)) :
     out.icmp.len.val ≤ host.icmp.len.val + 1 := by
-  unfold v4.report at hRun
-  run_walk hRun
-  all_goals
-    first
-    | have hf := v4.send_queue_len_le _ _ _ _ _ _ _ hRun
-      exact hf
-    | rw [(Counted.run_pure_value_ok hRun).1]
-      try dsimp only
-      omega
+  rcases v4.report_ran _ _ _ _ _ _ _ _ _ hRun with ⟨_, rfl⟩ | ⟨_, _, _, _, sent⟩
+  · exact Nat.le_succ _
+  · have kept := v4.send_queue_len_le _ _ _ _ _ _ _ sent
+    exact kept
 
 theorem v6.report_queue_len_le
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
