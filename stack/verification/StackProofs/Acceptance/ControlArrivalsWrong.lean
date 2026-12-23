@@ -68,7 +68,8 @@ theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position
   · obtain ⟨a, b, c⟩ := sound.long
     rcases h with h | ⟨_, _, h⟩ <;> omega
   · exact h.2 sound.long.2.1
-  · exact h ⟨sound.destination.2.1, here before ran, sound.source.1, sound.source.2, sound.destination.2.2⟩
+  · exact h ⟨sound.destination.2.1, here before ran, sound.source.1, sound.source.2, sound.destination.2.2,
+    fun local_ => by rw [sound.destination.1] at local_; cases local_⟩
   · rw [sound.destination.1] at h; cases h.2
   · unfold OverPadded6 at h; rw [same.overPadded, sound.padded] at h; cases h
   · rw [same.walked, ipsec] at h; cases h

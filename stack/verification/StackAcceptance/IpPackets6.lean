@@ -123,7 +123,8 @@ theorem Clean6.errors (e : Ipv6Error) : ¬ Ipv6HasError (protocolConfig6 cfg) p 
 
 omit same in
 theorem Clean6.addressed (here : ToHost cfg p) : Addressed6 cfg p :=
-  ⟨clean.destination.2.1, here, clean.source.1, clean.source.2, clean.destination.2.2⟩
+  ⟨clean.destination.2.1, here, clean.source.1, clean.source.2, clean.destination.2.2,
+    fun local_ => by rw [clean.destination.1] at local_; cases local_⟩
 
 theorem Clean6.dropped {loopback : Bool} (here : ToHost cfg p) : ¬ Dropped6 cfg loopback p := by
   rintro (h | h | (h | h) | h | h | h)
