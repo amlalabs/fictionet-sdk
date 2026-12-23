@@ -1,8 +1,13 @@
 import LinkLayer.Effect.Decide
 import LinkLayer.Effect.Discovery.ArpKeptCore
+import LinkLayer.Effect.Discovery.DropOwedNa
+import LinkLayer.Effect.Ipv6Disabled
 import LinkLayer.Effect.Nd.OwnCapacity
+import LinkLayer.Effect.OweUp
+import LinkLayer.Effect.Schedule
 import LinkLayer.Lemmas.Nd.Core.DropOwed
 import LinkLayer.Lemmas.Nd.Core.WithDest
+import LinkLayer.Step.Nd.Core
 
 /-! # The link's own IPv6 addresses: an install and a withdrawal
 
@@ -491,3 +496,174 @@ theorem request_step_kept {s s' : ArrayLink} {now : U64} {req : fictionet_interf
     exact post.ready
 
 end LinkLayerArp
+
+/-! ## An install of an address the link does not hold
+
+What a run that returned did to the rows. It asks only that the count fits the table and that no address is
+held twice, so it holds on a link that is not ready too. -/
+
+namespace LinkEffect
+
+section Rows
+
+variable {M A N O N6 R6 D6 Ow OU : Type} {mem : memory.Memory M A N O N6 R6 D6 Ow OU}
+  {s s₁ s' : Link M A N O N6 R6 D6 Ow OU}
+
+/-- A step that leaves the link's IPv6 addresses and its device MTU as they are. -/
+structure RowsKept (s s' : Link M A N O N6 R6 D6 Ow OU) : Prop where
+  own : s'.nd.own = s.nd.own
+  own_len : s'.nd.own_len = s.nd.own_len
+  device_mtu : s'.device_mtu = s.device_mtu
+
+theorem RowsKept.trans (first : RowsKept s s₁) (second : RowsKept s₁ s') : RowsKept s s' :=
+  ⟨second.own.trans first.own, second.own_len.trans first.own_len, second.device_mtu.trans first.device_mtu⟩
+
+theorem RowsKept.of_keeps {changed : List LinkRecord.Part} (keeps : LinkRecord.Keeps changed s s')
+    (own : .ndOwn ∉ changed := by decide) (own_len : .ndOwnLen ∉ changed := by decide)
+    (device_mtu : .deviceMtu ∉ changed := by decide) : RowsKept s s' :=
+  ⟨keeps .ndOwn own, keeps .ndOwnLen own_len, keeps .deviceMtu device_mtu⟩
+
+end Rows
+
+/-- The link's IPv6 address rows after an install of `address`, which it did not hold: the address comes last when
+IPv6 is on, it is one an interface can have, and a row is free; otherwise the rows are as they were. -/
+theorem install_missing_rows {s s' : ArrayLink} {now : U64} {address : U128} {anycast : Bool}
+    (small : s.nd.own_len.val ≤ 4) (distinct : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).Nodup)
+    (missing : ∀ row ∈ s.nd.own.val.take s.nd.own_len.val, row.address ≠ address)
+    (run : discovery.Link.request Mem s now (.Install address anycast none none) = ok s') :
+    s'.device_mtu = s.device_mtu ∧
+      (((1280 ≤ s.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff) ∧ s.nd.own_len.val < 4 ∧
+          s'.nd.own_len.val = s.nd.own_len.val + 1 ∧
+          ∃ row, row.address = address ∧
+            s'.nd.own.val.take s'.nd.own_len.val = s.nd.own.val.take s.nd.own_len.val ++ [row]) ∨
+        (¬ ((1280 ≤ s.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff) ∧ s.nd.own_len.val < 4) ∧
+          s'.nd.own_len.val = s.nd.own_len.val ∧
+          s'.nd.own.val.take s'.nd.own_len.val = s.nd.own.val.take s.nd.own_len.val)) := by
+  have least : nd.MIN_LINK_MTU.val = 1280 := by simp [nd.MIN_LINK_MTU]
+  unfold discovery.Link.request at run
+  simp only [core.option.Option.is_some, Option.isSome, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at run
+  unfold discovery.Link.install at run
+  rw [ipv6_disabled_eq, Std.bind_ok, (is_multicast_spec address).1, Std.bind_ok] at run
+  split at run
+  · rename_i refused
+    cases Library.ok_inj run
+    refine ⟨rfl, .inr ⟨?_, rfl, rfl⟩⟩
+    rintro ⟨⟨mtu, above, unicast⟩, -⟩
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at refused
+    rcases refused with ((low | zero) | one) | multicast
+    · have low : s.device_mtu.val < nd.MIN_LINK_MTU.val := low
+      omega
+    · rw [zero] at above; exact absurd above (by decide)
+    · rw [one] at above; exact absurd above (by decide)
+    · exact unicast multicast
+  rename_i allowed
+  have usable : 1280 ≤ s.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff := by
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at allowed
+    obtain ⟨⟨⟨mtu, zero⟩, one⟩, unicast⟩ := allowed
+    have mtu : ¬ s.device_mtu.val < nd.MIN_LINK_MTU.val := mtu
+    have zero : address.val ≠ 0 := fun e => zero (UScalar.eq_of_val_eq e)
+    have one : address.val ≠ 1 := fun e => one (UScalar.eq_of_val_eq e)
+    exact ⟨by omega, by omega, unicast⟩
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨keepNa, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨s1, drop, run⟩ := Library.bind_ok_inv run
+  have kept1 : RowsKept s s1 := by
+    cases keepNa with
+    | true =>
+      simp only [↓reduceIte] at drop
+      cases Library.ok_inj drop
+      exact ⟨rfl, rfl, rfl⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at drop
+      exact .of_keeps (drop_owed_na_keeps_parts Mem drop)
+  -- the address is not held, so nothing is withdrawn
+  obtain ⟨s2, withdraw, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, gone⟩ := withdraw_own_pure s1 address (by rw [kept1.own_len]; exact small)
+    (by rw [kept1.own, kept1.own_len]; exact distinct)
+  cases Library.ok_inj (withdraw.symm.trans gone.run)
+  have rows2 : s2.nd.own.val.take s2.nd.own_len.val = s.nd.own.val.take s.nd.own_len.val := by
+    rw [gone.take_eq, kept1.own, kept1.own_len, List.filter_eq_self]
+    exact fun row held => bne_iff_ne.mpr (missing row held)
+  have mtu2 : s2.device_mtu = s.device_mtu := by rw [gone.frame]; exact kept1.device_mtu
+  have size2 : s2.nd.own.val.length = 4 := s2.nd.own.property
+  have size : s.nd.own.val.length = 4 := s.nd.own.property
+  have len2 : s2.nd.own_len.val = s.nd.own_len.val := by
+    have fits : s2.nd.own_len.val ≤ 4 := by
+      have count := gone.own_len
+      rw [kept1.own_len] at count
+      split at count <;> omega
+    have same := congrArg List.length rows2
+    rw [List.length_take, List.length_take, size2, size] at same
+    omega
+  obtain ⟨cap, capacity, run⟩ := Library.bind_ok_inv run
+  have four : cap.val = 4 := by
+    rw [own_capacity_eq] at capacity
+    rw [← Library.ok_inj capacity]
+    rfl
+  by_cases full : s2.nd.own_len = cap
+  · simp only [full, ↓reduceIte, ok.injEq] at run
+    subst run
+    refine ⟨mtu2, .inr ⟨fun both => ?_, len2, rows2⟩⟩
+    have : s2.nd.own_len.val = cap.val := congrArg _ full
+    omega
+  simp only [full, ↓reduceIte] at run
+  have room : s.nd.own_len.val < 4 := by
+    have : s2.nd.own_len.val ≠ cap.val := fun same => full (UScalar.eq_of_val_eq same)
+    omega
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨s3, start, run⟩ := Library.bind_ok_inv run
+  have kept3 : RowsKept s2 s3 := by
+    split at start
+    · obtain ⟨_, _, start⟩ := Library.bind_ok_inv start
+      obtain ⟨⟨_, _⟩, draw, start⟩ := Library.bind_ok_inv start
+      obtain ⟨own, own_len⟩ := Nd.draw_own draw
+      obtain ⟨_, _, start⟩ := Library.bind_ok_inv start
+      obtain ⟨_, _, start⟩ := Library.bind_ok_inv start
+      obtain ⟨_, _, start⟩ := Library.bind_ok_inv start
+      have timed := RowsKept.of_keeps (schedule_keeps_parts Mem start)
+      exact ⟨timed.own.trans own, timed.own_len.trans own_len, timed.device_mtu⟩
+    · cases Library.ok_inj start
+      exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨⟨own, s4⟩, make, run⟩ := Library.bind_ok_inv run
+  obtain ⟨named, own4, len4, mtu4⟩ := new_own_rows_kept make
+  have kept := kept3.trans ⟨own4, len4, mtu4⟩
+  obtain ⟨⟨state, assigned⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨places, back⟩, mutable, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, rowBack⟩, row, run⟩ := Library.bind_ok_inv run
+  obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  have last : s'.nd.own = back (rowBack { own with state := state }) ∧ s'.nd.own_len = count ∧
+      s'.device_mtu = s4.device_mtu := by
+    cases assigned with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at run
+      subst run
+      exact ⟨rfl, rfl, rfl⟩
+    | true =>
+      simp only [↓reduceIte] at run
+      obtain ⟨⟨_, _⟩, owe, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run
+      have same := RowsKept.of_keeps (queue_up_keeps_parts Mem ((owe_up_run Mem).mp owe))
+      exact ⟨same.own, same.own_len, same.device_mtu⟩
+  simp only [array_as_mut_eq, ok.injEq, Prod.mk.injEq] at mutable
+  obtain ⟨rfl, rfl⟩ := mutable
+  have size4 : s4.nd.own.val.length = 4 := s4.nd.own.property
+  obtain ⟨place, placed, -, written⟩ := LinkStationSend.ok_of_spec
+    (Slice.index_mut_usize_spec s4.nd.own.to_slice s4.nd.own_len
+      (by simp [Array.val_to_slice, size4, kept.own_len]; omega))
+  have rowBackEq : rowBack = place.2 := congrArg Prod.snd (Library.ok_inj (row.symm.trans placed))
+  have value : (place.2 { own with state := state }).val =
+      s4.nd.own.val.set s4.nd.own_len.val { own with state := state } := by
+    rw [written]; simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
+  have table : s'.nd.own.val = s2.nd.own.val.set s2.nd.own_len.val { own with state := state } := by
+    rw [last.1, rowBackEq, arrayMutBack_val _ _ (by rw [value]; simp), value, kept.own, kept.own_len]
+  have longer : s'.nd.own_len.val = s2.nd.own_len.val + 1 := by
+    rw [last.2.1, Library.add_val counted, kept.own_len]
+    rfl
+  refine ⟨(last.2.2.trans kept.device_mtu).trans mtu2,
+    .inl ⟨usable, room, by omega, { own with state := state }, named, ?_⟩⟩
+  rw [table, longer, List.take_succ_eq_append_getElem (by rw [List.length_set, size2]; omega),
+    List.take_set_of_le (le_refl _), List.getElem_set_self, rows2]
+
+end LinkEffect
