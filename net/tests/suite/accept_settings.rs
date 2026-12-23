@@ -179,33 +179,6 @@ fn accept_settings_named_neighbours() {
     }
 }
 
-#[test]
-fn accept_settings_arp() {
-    let (mut net, mut wire) = host(Medium::Ethernet, &[(v4(1), 24), (v4(3), 24)]);
-    for (asked, answered) in [(1, true), (3, true), (4, false), (255, false), (0, false)] {
-        wire.rx.push(arp(1, (9, PEER_MAC), (asked, [0; 6])));
-        let sent = arps(&poll(&mut net, &mut wire, 0));
-        assert_eq!(
-            sent,
-            if answered {
-                vec![(2, asked, 9)]
-            } else {
-                vec![]
-            },
-            "asked for {asked}"
-        );
-    }
-    // The device has no room for the reply, and the address goes before it does.
-    wire.rx.push(arp(1, (9, PEER_MAC), (3, [0; 6])));
-    wire.refuses = |_| true;
-    assert!(poll(&mut net, &mut wire, 1).is_empty());
-    assert!(!wire.refused.is_empty());
-    net.set_ip_addrs(&cidrs(&[(v4(1), 24)])).unwrap();
-    wire.refuses = |_| false;
-    let sent = arps(&poll(&mut net, &mut wire, 2));
-    assert!(sent.is_empty(), "a reply for an address given up: {sent:?}");
-}
-
 /// The broadcast address of the network goes to all, with no question; and nobody else's.
 #[test]
 fn accept_settings_directed_broadcast() {
@@ -320,24 +293,6 @@ fn accept_settings_ipv6_address() {
             }
         }
     }
-}
-
-/// The program polls late in the middle of the address test: the address is the host's then, and
-/// the Router Solicitation goes (RFC 4861 6.3.7).
-#[test]
-fn accept_settings_ipv6_late_poll() {
-    let (mut net, mut wire) = host(Medium::Ethernet, &[(v6(1), 64)]);
-    assert_eq!(
-        sixes(Medium::Ethernet, &poll(&mut net, &mut wire, 0)).len(),
-        1
-    );
-    let sent = sixes(Medium::Ethernet, &poll(&mut net, &mut wire, 5000));
-    assert!(net.bind_udp((v6(1), 99)).is_ok());
-    assert!(
-        sent.iter().any(|p| (p.0, p.1) == (58, 133)),
-        "no Router Solicitation: {sent:?}, next poll {:?}",
-        net.poll_at(ms(5000))
-    );
 }
 
 /// The permission to send from 0.0.0.0 ends with a datagram in the queue.

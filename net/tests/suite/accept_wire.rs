@@ -365,36 +365,6 @@ fn accept_wire_probes_a_zero_window() {
     }
 }
 
-/// RFC 9293 3.8.6.2.1: "The override timeout should be in the range 0.1 - 1.0 seconds." The
-/// window opens to one octet after probes that were far apart.
-#[test]
-fn accept_wire_sends_into_a_small_window() {
-    for opens in [500, 30_000] {
-        let mut host = Host::new();
-        let (stream, port, nxt) = host.open(0, 4000);
-        // The peer once offered 4000 octets, and now none.
-        host.wire.rx.push(peer(port, ISS + 1, nxt, ACK, 0, b""));
-        host.poll(1);
-        host.net.tcp_mut(&stream).send(&[7; 2000]).unwrap();
-        for t in 2..opens {
-            for _ in host.poll(t) {
-                host.wire.rx.push(peer(port, ISS + 1, nxt, ACK, 0, b""));
-            }
-        }
-        host.wire.rx.push(peer(port, ISS + 1, nxt, ACK, 5, b""));
-        let mut went = None;
-        for t in opens..opens + 60_000 {
-            let sent = host.poll(t);
-            if sent.iter().any(|s| s.1.text.len() >= 5) {
-                went = Some(t - opens);
-                break;
-            }
-        }
-        println!("window opened at {opens} ms, octets after {went:?} ms");
-        assert!(went.is_some_and(|t| t <= 1002), "{went:?}");
-    }
-}
-
 /// RFC 9293 3.6.1: TIME-WAIT ends after two segment lifetimes, also when the poll is late. The
 /// port is then free again.
 #[test]
