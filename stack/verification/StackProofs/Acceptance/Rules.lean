@@ -7,10 +7,11 @@ import StackProofs.Acceptance.Datagrams
 `Settings` is what a network was made with, `Records` the history of each layer, and
 `linkRules`, `ipRules`, `tcpRules` and `udpRules` judge the history by `rfc/`.
 
-`Offsets` are the four functions the RFCs leave to a host: the keyed part of an initial
+`Offsets` are what the RFCs leave to a host: the keyed part of an initial
 sequence number (RFC 6528 3) and of a timestamp clock (RFC 7323 7.1), the tag of a SYN cookie
-(RFC 4987 3.6), and the draw of an ephemeral port (RFC 6056 3.3.1). Each is a function of the
-secret and of the connection's addresses and ports. The statement asks that there are such
+(RFC 4987 3.6), and the draw of an ephemeral port (RFC 6056 3.3.1), each a function of the
+secret and of the connection's addresses and ports; and which value counts when a SYN has an
+option more than once. The statement asks that there are such
 functions, the same in every run; it does not say which. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

@@ -5,9 +5,9 @@ import StackProofs.Acceptance.Reads
 
 /-! # The whole stack, from the calls a program makes
 
-`ProgramMeetsRfc` is the statement the whole-stack proof must reach. There are four functions of
-the secret, the addresses and the ports (`Offsets`), the same in every run, such that for every
-network the constructors make and every finite sequence of public calls on it, with whatever
+`ProgramMeetsRfc` is the statement the whole-stack proof must reach. There are functions of
+the secret, the addresses and the ports, and one way to read an option that a SYN has twice (`Offsets`),
+the same in every run, such that for every network the constructors make and every finite sequence of public calls on it, with whatever
 arguments and on whatever device, there are records of link, IP, UDP and TCP that start empty and
 for which, after every call:
 
