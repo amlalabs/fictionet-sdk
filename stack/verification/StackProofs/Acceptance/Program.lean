@@ -93,6 +93,8 @@ structure Program where
   /-- Every frame that went out and every one that came, each with the clock of its call. -/
   sent : List (Int × List U8) := []
   got : List (Int × List U8) := []
+  /-- For every frame that came, the longest one the program took then and the addresses of the interface. -/
+  under : List (Usize × iface.Addressing) := []
   /-- How many frames had gone out when it last set the hardware address. -/
   moved : Nat := 0
   /-- The end of the connection of a handle. -/
@@ -329,9 +331,10 @@ def ResetCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
 /-- The frames since the dial, on bare IPv4, are the answer to its SYN and the first octets of the
 stream, and the last came in this call. The octets are what follows the 40 of the two headers. -/
 def OctetsCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
-  s.medium = .Ip ∧ HoldsNow step.addressing d.source ∧ step.read ≠ [] ∧
+  s.medium = .Ip ∧ step.read ≠ [] ∧
   ∃ at_ seq window theirs answer data, SynOf s.medium g d at_ seq window ∧ (g.got.drop d.got).map Prod.snd ++ step.read = [answer, data] ∧
-    answer.length ≤ min g.limit.val s.mtu.val ∧ data.length ≤ min g.limit.val s.mtu.val ∧
+    (∀ x ∈ [answer, data].zip (g.under.drop d.got ++ step.read.map fun _ => (g.limit, step.addressing)),
+      x.1.length ≤ min x.2.1.val s.mtu.val ∧ TakesFrom x.2.2 d) ∧
     AnswersSyn d.toFlow seq theirs answer ∧ FirstOctets d.toFlow seq theirs window data
 
 /-- The one frame since the dial came in this call, and it is the peer's answer to the SYN over IPv4: a
@@ -363,6 +366,7 @@ def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r mo
     | _ => false
   { g with
     sent := g.sent ++ step.wrote.map (step.now, ·), got := g.got ++ step.read.map (step.now, ·)
+    under := g.under ++ step.read.map fun _ => (g.limit, step.addressing)
     over := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step d then some .reset else g.over h
     shown := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step d then (step.read.getLast?.getD []).drop 40
       else g.shown h
