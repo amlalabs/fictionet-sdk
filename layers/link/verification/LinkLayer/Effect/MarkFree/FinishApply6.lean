@@ -1,7 +1,7 @@
 import LinkLayer.Effect.MarkFree.Base
 import LinkLayer.Effect.MarkFree.Schedule
 import LinkLayer.Effect.MarkFree.NsReadyAt
-import LinkLayer.Effect.MarkFree.ResolveOwedNa
+import LinkLayer.Effect.Discovery.ResolveOwedNa
 
 /-! # `discovery.Link.finish_apply6` reads no deferral mark
 

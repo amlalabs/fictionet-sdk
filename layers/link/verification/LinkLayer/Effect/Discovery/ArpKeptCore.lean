@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.ResolveOwedNa
 import LinkLayer.Effect.Discovery.DropOwedNa
 import LinkLayer.Effect.Discovery.DropOwedNaTo
 import LinkLayer.Effect.Discovery.PassRouter
@@ -161,54 +162,8 @@ theorem resolve_owed_na_arp_unchanged {s s' : ArrayLink} {now : U64}
     {destination : U128} {en : nd.Entry}
     (h : discovery.Link.resolve_owed_na Mem s now destination en = ok s') :
     ArpCacheUnchanged s s' := by
-  have hloop : ∀ (link : Std.Array U8 6#usize) (size : Usize) (st : ArrayLink) (k : Usize)
-      (res : LinkLayerNdCore.LinkStateFields),
-      discovery.Link.resolve_owed_na_loop Mem st now destination link size k = ok res →
-      tuple22Arp res = arpTriple st := by
-    intro link size
-    delta discovery.Link.resolve_owed_na_loop
-    unfold discovery.Link.resolve_owed_na_loop.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple22Arp res = arpTriple st)
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple22Arp res = arpTriple st))
-      ?_
-    intro f ih st k res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨item, -, hres⟩ := bind_ok_elim hres
-      cases item with
-      | Arp _ =>
-        dsimp only at hres
-        obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-        exact ih st k1 res hres
-      | Nd out =>
-        dsimp only at hres
-        split at hres
-        · obtain ⟨_, _, -, hres⟩ := bind_pair_ok_elim hres
-          split at hres
-          · obtain ⟨_, st1, hpop, hres⟩ := bind_pair_ok_elim hres
-            exact (ih st1 k res hres).trans (triple_of_arpUnchanged (pop_owed_arp_unchanged hpop))
-          · obtain ⟨_, _, -, hres⟩ := bind_pair_ok_elim hres
-            obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-            obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-            have hr := ih _ k1 res hres
-            exact hr
-        · obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-          exact ih st k1 res hres
-    · rw [ok.injEq] at hres; rw [← hres]; rfl
-  unfold discovery.Link.resolve_owed_na at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨sl, -, h⟩ := bind_ok_elim h
-    obtain ⟨res, hlp, h⟩ := bind_ok_elim h
-    have ht := hloop en.link (Slice.len sl) s 0#usize res hlp
-    rw [← ok.injEq.mp h]
-    exact arpUnchanged_of_triple ht
+  have kept := LinkEffect.resolve_owed_na_keeps_parts Mem h
+  exact ⟨kept.neighbours, kept.neighbours_used, kept.neighbour_hint⟩
 
 theorem finish_apply6_arp_unchanged {s s' : ArrayLink} {now : U64}
     {at_ : Usize} {place : nd.Neighbour6}

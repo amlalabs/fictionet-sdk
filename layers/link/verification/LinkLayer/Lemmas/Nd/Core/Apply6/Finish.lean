@@ -493,8 +493,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             exact absurd hna (hother_ne j hj8 hja _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8)))⟩
       · intro hnu hinc
         have hrc_inc : place1.entry.reach = .Incomplete := by rw [hpl1_entry]; exact hinc en rfl
-        have hres_id : discovery.Link.resolve_owed_na Mem s5 s5.now address place1.entry = ok s5 := by
-          unfold discovery.Link.resolve_owed_na; simp [hrc_inc, Std.bind_ok]
+        have hres_id : discovery.Link.resolve_owed_na Mem s5 s5.now address place1.entry = ok s5 :=
+          LinkEffect.resolve_owed_na_skip Mem _ (.inl hrc_inc)
         rw [hres_id, ok.injEq] at hs'_res; subst hs'_res
         obtain ⟨ho1, ho2, ho3⟩ := hs2_no_unr.1 hnu
         exact ⟨owedAfterWrite.trans ho1, owedStartAfterWrite.trans ho2, owedLenAfterWrite.trans ho3⟩

@@ -307,8 +307,7 @@ theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {address : U128
           obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
           obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
           rw [schedule_spec, ok.injEq] at hs2; subst hs2; rfl
-      unfold discovery.Link.resolve_owed_na at hf
-      simp only [he_inc, Std.bind_ok, Bool.true_or, ↓reduceIte, ok.injEq] at hf; subst hf; exact hs2_ol
+      rw [LinkEffect.resolve_owed_na_skip Mem _ (.inl he_inc), ok.injEq] at hf; subst hf; exact hs2_ol
     exact ⟨hf_now.trans hs4_now, hf_ret.trans hs4_ret, hf_ol.trans hs4_ol,
       Or.inr ⟨at1.val, hat8, p', hp'_get, hp'_addr ▸ hp_a ▸ hnz, hp'_f.trans hp_f, hp'_en ▸ hp_e ▸ hinc⟩⟩
   by_cases hpl8 : pl = 8#usize

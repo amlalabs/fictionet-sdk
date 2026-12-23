@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.ResolveOwedNa
 import LinkLayer.Effect.Discovery.DropOwedNa
 import LinkLayer.Effect.Discovery.DropOwedNaTo
 import LinkLayer.Effect.Discovery.PassRouter
@@ -288,54 +289,8 @@ theorem drop_owed_na_now_rs {s s' : ArrayLink} {addr : U128}
 private theorem resolve_owed_na_now_rs {s s' : ArrayLink} {now : U64} {dst : U128} {en : nd.Entry}
     (h : discovery.Link.resolve_owed_na Mem s now dst en = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  have hloop : ∀ (link : Std.Array U8 6#usize) (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
-      discovery.Link.resolve_owed_na_loop Mem st now dst link size k = ok res →
-      tuple17NowRs res = (st.now, rsFields st.nd) := by
-    intro link size
-    delta discovery.Link.resolve_owed_na_loop
-    unfold discovery.Link.resolve_owed_na_loop.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple17NowRs res = (st.now, rsFields st.nd)))
-      ?_
-    intro f ih st k res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨item, -, hres⟩ := bind_ok_elim hres
-      cases item with
-      | Arp _ =>
-        obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-        exact ih st k1 res hres
-      | Nd _ =>
-        dsimp only at hres
-        split at hres
-        · obtain ⟨_, _, -, hres⟩ := bind_pair_ok_elim hres
-          split at hres
-          · obtain ⟨_, st1, hpop, hres⟩ := bind_pair_ok_elim hres
-            have hp := pop_owed_now_rs hpop
-            exact (ih st1 k res hres).trans (Prod.ext hp.1 hp.2)
-          · obtain ⟨_, _, -, hres⟩ := bind_pair_ok_elim hres
-            obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-            obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-            have hr := ih _ k1 res hres
-            exact hr
-        · obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-          exact ih st k1 res hres
-    · rw [ok.injEq] at hres; rw [← hres]; rfl
-  unfold discovery.Link.resolve_owed_na at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-  · obtain ⟨sl, -, h⟩ := bind_ok_elim h
-    obtain ⟨res, hlp, h⟩ := bind_ok_elim h
-    have hn := hloop en.link (Slice.len sl) s 0#usize res hlp
-    rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, _, now_v, _, _⟩
-    rw [← ok.injEq.mp h]
-    exact Prod.mk.inj hn
+  have kept := LinkEffect.resolve_owed_na_keeps_parts Mem h
+  exact ⟨kept.now, congrArg rsFields kept.nd⟩
 
 private theorem finish_apply6_now_rs {s s' : ArrayLink} {now : U64} {at' : Usize} {pl : nd.Neighbour6}
     (h : discovery.Link.finish_apply6 Mem s now at' pl = ok s') :
