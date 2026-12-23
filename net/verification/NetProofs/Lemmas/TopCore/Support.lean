@@ -15,6 +15,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
 import IpLayer.Top.Pads
+import IpLayer.Top.PathMtuExpiry
 import IpLayer.Top.Rfc.Reasm6Delivers
 import UdpLayer.Top.CallForm
 import TcpLayer.Top.CallForm.OwedEncodes
@@ -111,7 +112,7 @@ theorem ip_build_of_ip_new_and_configured {R MB : Usize} (mtu : Usize)
         exact Nat.le_refl _)
       (by
         show fictionet_layer_ip.PATH_MTU_EXPIRY_MIN6_MS.val ≤ fictionet_layer_ip.PATH_MTU_EXPIRY_MS.val
-        unfold fictionet_layer_ip.PATH_MTU_EXPIRY_MIN6_MS fictionet_layer_ip.PATH_MTU_EXPIRY_MS
+        rw [IpLayerTop.path_mtu_expiry_min6_ms_val, IpLayerTop.path_mtu_expiry_ms_val]
         decide)
       (by
         show (IpEffect.buildMinMtu (emptySlice fictionet_layer_ip.Cidr6)).val ≤ mtu.val

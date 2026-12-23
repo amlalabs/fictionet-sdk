@@ -4,6 +4,8 @@ import FictionetLayerIp.Groups.CONFIGURED6
 import FictionetLayerIp.Groups.LENGTH_MAX
 import FictionetLayerIp.Groups.LINK_MTU_MIN
 import FictionetLayerIp.Groups.MIN_PMTU4
+import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MIN6_MS
+import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
 import FictionetLayerIp.Groups.SOLICITED_NODE_PREFIX
 import FictionetLayerIp.Groups.UDP
 import FictionetLayerIp.Groups.icmp_BURST
@@ -57,6 +59,11 @@ theorem LENGTH_MAX_eq : LENGTH_MAX = 65535#usize := by unfold LENGTH_MAX; rfl
 theorem LINK_MTU_MIN_eq : LINK_MTU_MIN = 68#usize := by unfold LINK_MTU_MIN; rfl
 
 theorem MIN_PMTU4_eq : MIN_PMTU4 = 552#u16 := by unfold MIN_PMTU4; rfl
+
+theorem PATH_MTU_EXPIRY_MS_eq : PATH_MTU_EXPIRY_MS = 600000#u64 := by unfold PATH_MTU_EXPIRY_MS; rfl
+
+theorem PATH_MTU_EXPIRY_MIN6_MS_eq : PATH_MTU_EXPIRY_MIN6_MS = 300000#u64 := by
+  unfold PATH_MTU_EXPIRY_MIN6_MS; rfl
 
 theorem SOLICITED_NODE_PREFIX_eq : SOLICITED_NODE_PREFIX = 20203800411157048776491156898303#u128 := by
   unfold SOLICITED_NODE_PREFIX; rfl

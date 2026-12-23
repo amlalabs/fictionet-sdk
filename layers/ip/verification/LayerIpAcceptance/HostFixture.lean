@@ -1,4 +1,5 @@
 import IpLayer.Step.Build
+import IpLayer.Effect.Constants
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.New
 import IpLayer.Effect.ArenasFit
@@ -237,8 +238,11 @@ theorem hostCfg_valid : config_valid hostCfg = ok true := by
       timeoutBound := by
         show 60000 ≤ half.val
         rw [value]; simp [U64.max, U64.numBits]
-      expiry4Lo := by unfold hostCfg PATH_MTU_EXPIRY_MS; decide
-      expiry6Lo := by unfold hostCfg PATH_MTU_EXPIRY_MS PATH_MTU_EXPIRY_MIN6_MS; decide
+      expiry4Lo := Nat.le_refl _
+      expiry6Lo := by
+        unfold hostCfg
+        rw [IpEffect.PATH_MTU_EXPIRY_MS_eq, IpEffect.PATH_MTU_EXPIRY_MIN6_MS_eq]
+        decide
       linkMtuLo := by unfold hostCfg LINK_MTU_MIN; decide
       notAnyIp := rfl }⟩
 

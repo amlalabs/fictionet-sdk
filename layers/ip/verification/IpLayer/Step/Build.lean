@@ -6,6 +6,7 @@ import IpLayer.Effect.New
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.IcmpNew
 import IpLayer.Effect.Configured
+import IpLayer.Effect.Constants
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.ArenasFit
 import IpLayer.Lemmas.LayoutFits
@@ -504,11 +505,11 @@ theorem ip_build_spec
       agedLe := Nat.zero_le _
       expiry6Min := by
         have h6 : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := checks.expiry6Lo
-        have hv6 : PATH_MTU_EXPIRY_MIN6_MS.val = 300000 := by unfold PATH_MTU_EXPIRY_MIN6_MS; rfl
+        have hv6 : PATH_MTU_EXPIRY_MIN6_MS.val = 300000 := by rw [IpEffect.PATH_MTU_EXPIRY_MIN6_MS_eq]; rfl
         omega
       expiry4Min := by
         have h4 : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := checks.expiry4Lo
-        have hv4 : PATH_MTU_EXPIRY_MS.val = 600000 := by unfold PATH_MTU_EXPIRY_MS; rfl
+        have hv4 : PATH_MTU_EXPIRY_MS.val = 600000 := by rw [IpEffect.PATH_MTU_EXPIRY_MS_eq]; rfl
         omega
       slotsFrozen := rfl
       reassemblyData4 := rfl
@@ -625,8 +626,8 @@ theorem ip_build_expiry_minima
   | @built _ _ _ _ _ _ _ _ _ _ _ checks _ _ _ _ _ _ _ _ =>
     have h4 : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := checks.expiry4Lo
     have h6 : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := checks.expiry6Lo
-    have hv4 : PATH_MTU_EXPIRY_MS.val = 600000 := by unfold PATH_MTU_EXPIRY_MS; rfl
-    have hv6 : PATH_MTU_EXPIRY_MIN6_MS.val = 300000 := by unfold PATH_MTU_EXPIRY_MIN6_MS; rfl
+    have hv4 : PATH_MTU_EXPIRY_MS.val = 600000 := by rw [IpEffect.PATH_MTU_EXPIRY_MS_eq]; rfl
+    have hv6 : PATH_MTU_EXPIRY_MIN6_MS.val = 300000 := by rw [IpEffect.PATH_MTU_EXPIRY_MIN6_MS_eq]; rfl
     rw [hv4] at h4
     rw [hv6] at h6
     exact ⟨h4, h6⟩
