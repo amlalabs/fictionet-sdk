@@ -171,10 +171,12 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
   dsimp only at rel ⊢
   split at rel <;> rename_i size
   · rw [ite_eq_left size]
-    obtain ⟨_, _, next⟩ := LinkConfigRel.tick_to rel (targetClock := LinkEffect.advancedNow link.now now)
+    obtain ⟨_, _, next⟩ := LinkConfigRel.tick_to rel.1 (targetClock := LinkEffect.advancedNow link.now now)
       (by rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
-    exact ⟨_, next⟩
-  · rw [ite_eq_right size]; exact rel.clock_step now
+    exact ⟨_, next, rel.2⟩
+  · rw [ite_eq_right size]
+    obtain ⟨es, next⟩ := rel.1.clock_step now
+    exact ⟨es, next, rel.2⟩
 
 variable {p : PublicProfile}
 

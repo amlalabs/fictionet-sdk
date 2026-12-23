@@ -28,6 +28,8 @@ open Machines Machines.Calls
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress LinkLayerBareIp LinkDriven LinkEffect
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited meets_unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -193,7 +195,7 @@ theorem bareIpConfig_joinResolution_of_ip
     JoinResolution
       (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple Mem)
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
-      (fun s h => ∃ l, BareIpConfigRel c₀ s l h)
+      (fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h)
       (fun s h => ∃ l, Rel₂ s l h)
       okTime where
   takeFailed := by
@@ -204,8 +206,8 @@ theorem bareIpConfig_joinResolution_of_ip
     exact ⟨s, rfl, l, hFailed token rel⟩
   resolving := by
     rintro s h request ⟨l, rel⟩
-    obtain ⟨token, read, after⟩ := rel.resolving_v6 request
-    exact ⟨token, s, read, l, after⟩
+    obtain ⟨token, read, after⟩ := rel.1.resolving_v6 request
+    exact ⟨token, s, read, l, after, rel.2⟩
   waiting := by
     intro _ _ _ s next _ _ _ _ _ token _ _ deferred ⟨l, rel⟩ _ _ _
     exact ⟨s, next, rfl, deferred, l, hWaiting token rel⟩
@@ -222,7 +224,7 @@ theorem bareIpConfig_link_ip_resolution
     JoinResolution
       (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple Mem)
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
-      (fun s h => ∃ l, BareIpConfigRel c₀ s l h)
+      (fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h)
       (fun s h => ∃ l, IpLayerTop.IpRelHosts mem hosts ipConfig addresses4 groups4 groups6 initial s l h)
       okTime :=
   bareIpConfig_joinResolution_of_ip mem c₀ _ okTime
@@ -276,7 +278,7 @@ theorem bareIpConfig_parametricJoinedBundle
     {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
     {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
     {initial : Joined R MB TM UM B G C O U P Rows Addr}
-    (start₁ : BareIpConfigRel c₀ initial.lower.lower [] [])
+    (start₁ : Unlimited (BareIpConfigRel c₀) initial.lower.lower [] [])
     (m₂ : MeetsRfc (StackDriven.Prepare.ipTakes R MB) (StackIpLessons.ipApi (StackEffect.Tx.ipMem R MB))
       r₂ rd₂ b₂ (fun _ _ => True) (pairBack bk₂) Rel₂ sz₂ _root_.Link.Calls.linkSized al₂ none)
     (m₃ : MeetsRfc (StackHeadlineJoin.tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst) a₃ r₃ rd₃ b₃
@@ -284,7 +286,7 @@ theorem bareIpConfig_parametricJoinedBundle
     (m₄ : MeetsRfc (StackHeadlineJoin.udpTakes udp.fictionet_layer_udpmemoryMemoryInst) a₄ r₄ rd₄ b₄
       bk₂ (fun _ _ => True) Rel₄ (fun _ _ => True) sz₂ al₄ ev₄)
     (hand : HandsOff (ChainInv StackDriven.Prepare.linkTakes (StackDriven.Prepare.ipTakes R MB)
-      (fun s h => ∃ l, BareIpConfigRel c₀ s l h) (fun s h => ∃ l, Rel₂ s l h))
+      (fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h) (fun s h => ∃ l, Rel₂ s l h))
       (fun x => evidenceOk ev₃ x ∧ evidenceOk ev₄ x))
     (p₂ : PadsNothing (StackDriven.Prepare.ipTakes R MB) (fun t => ∃ l h, Rel₂ t l h))
     (p₃ : PadsNothing (StackHeadlineJoin.tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst)
@@ -300,21 +302,21 @@ theorem bareIpConfig_parametricJoinedBundle
         udp.fictionet_layer_udpmemoryMemoryInst)
       (Unlessoned StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer
         (ChainInv StackDriven.Prepare.linkTakes (StackDriven.Prepare.ipTakes R MB)
-          (fun s h => ∃ l, BareIpConfigRel c₀ s l h) (fun s h => ∃ l, Rel₂ s l h)))
+          (fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h) (fun s h => ∃ l, Rel₂ s l h)))
       (PairInv StackHeadlineJoin.ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
       (pairBack bk₂) (pairBackUp (fun _ _ => True) (fun _ _ => True))
       (fun _ => True) (fun _ => True))
     (insideRetry : (StackHeadlineJoin.link_ip_lessons (StackEffect.Tx.ipMem R MB)
       (backM := fun _ _ => True) (backU := pairBack bk₂) (okT := fun _ => True)
-      (I₁ := fun s h => ∃ l, BareIpConfigRel c₀ s l h) (I₂ := fun s h => ∃ l, Rel₂ s l h)).Operations)
+      (I₁ := fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h) (I₂ := fun s h => ∃ l, Rel₂ s l h)).Operations)
     (retries : join.Operations)
     (resi : JoinResolution StackDriven.Prepare.linkTakes (StackDriven.Prepare.ipTakes R MB)
-      (fun s h => ∃ l, BareIpConfigRel c₀ s l h) (fun s h => ∃ l, Rel₂ s l h) (fun _ => True))
+      (fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h) (fun s h => ∃ l, Rel₂ s l h) (fun _ => True))
     (res : JoinResolution (StackDriven.Prepare.networkTakes R MB)
       (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst)
       (ChainInv StackDriven.Prepare.linkTakes (StackDriven.Prepare.ipTakes R MB)
-        (fun s h => ∃ l, BareIpConfigRel c₀ s l h) (fun s h => ∃ l, Rel₂ s l h))
+        (fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h) (fun s h => ∃ l, Rel₂ s l h))
       (PairInv StackHeadlineJoin.ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
       (fun _ => True))
     (start₂ : Rel₂ initial.lower.upper [] [])
@@ -322,11 +324,11 @@ theorem bareIpConfig_parametricJoinedBundle
     (start₄ : Rel₄ initial.upper.second [] []) :
     ParametricJoinedBundle R MB tcp udp a₃ a₄
       (linkConfigRfc c₀) _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
-      (fun _ _ => True) (BareIpConfigRel c₀) _root_.Link.Calls.linkSized
+      (fun _ _ => True) (Unlimited (BareIpConfigRel c₀)) _root_.Link.Calls.linkSized
       (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
       r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ none
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial where
-  m₁ := bareIpConfig_meets_rfc c₀
+  m₁ := meets_unlimited (bareIpConfig_meets_rfc c₀)
   m₂ := m₂
   m₃ := m₃
   m₄ := m₄

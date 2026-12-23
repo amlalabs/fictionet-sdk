@@ -28,6 +28,8 @@ open StackHeadlineJoin StackIpTold StackIpLessons StackTcpQuiet
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes networkTakes transportsTakes networkTold transportsLearns)
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 open LinkLayerForm
@@ -535,16 +537,18 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 /-- Concrete `LinkBoundaryWitness` for `LinkConfigRel c₀`. -/
 theorem linkBoundaryWitness_config (c₀ : _root_.Link.Calls.Config) :
-    LinkBoundaryWitness (LinkConfigRel c₀) where
-  resolving rq rel := linkConfigRel_resolving_v6 rel rq
+    LinkBoundaryWitness (Unlimited (LinkConfigRel c₀)) where
+  resolving rq rel :=
+    let ⟨token, ran, after⟩ := linkConfigRel_resolving_v6 rel.1 rq
+    ⟨token, ran, after, rel.2⟩
 
 /-- Concrete `LinkBoundaryWitness` for static Link relations (`TopRel`,
 `DisabledV6EthRel`, or `BareIpRel`). -/
 theorem linkBoundaryWitness_static
     {Rel₁ : StackDriven.LinkState → List _root_.Link.Calls.Ev → List PollLinkEv → Prop}
-    (shape : (∃ c, Rel₁ = LinkLayerTop.TopRel c) ∨
-      (∃ c, Rel₁ = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
-      (∃ c, Rel₁ = LinkLayerBareIp.BareIpRel c)) :
+    (shape : (∃ c, Rel₁ = Unlimited (LinkLayerTop.TopRel c)) ∨
+      (∃ c, Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
+      (∃ c, Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel c))) :
     LinkBoundaryWitness Rel₁ where
   resolving rq rel := LinkLayerTop.link_rel_resolving shape rel rq
 
@@ -654,7 +658,7 @@ theorem configured_eth_v6_boundary_laws_of_static_ip_udp
       (IpLayerTop.IpRelHosts (ipMem R MB) hosts ipConfig addresses4 groups4 groups6 initial)
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none) :
     ConfiguredBoundaryLaws R MB tcp udp RfcFormIpReading.ipBack TcpProtoSpec.HostCalls.tcpBack
-      (LinkConfigRel c₀)
+      (Unlimited (LinkConfigRel c₀))
       (IpLayerTop.IpRelHosts (ipMem R MB) hosts ipConfig addresses4 groups4 groups6 initial)
       (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
         laws tcpCfg tcpKey cookieKey deviceMtu)

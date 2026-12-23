@@ -269,7 +269,7 @@ theorem public_full_range_deferred_route_sequence_core
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEvolvedRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEvolvedRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
@@ -384,7 +384,7 @@ theorem public_full_range_deferred_route_then_poll_core
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEvolvedRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEvolvedRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)

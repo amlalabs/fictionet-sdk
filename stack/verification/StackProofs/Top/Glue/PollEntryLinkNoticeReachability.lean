@@ -355,14 +355,17 @@ theorem configuredLinkRelForMedium_hands_six_notice_mtu
   intro s h x hRel mem
   cases medium with
   | Ip =>
-    exact bareIpNoticeOk_imp_mtuOk (bareIpConfigRel_hands_notice_classification hMtu s h x hRel mem)
+    obtain ⟨l, rel⟩ := hRel
+    exact bareIpNoticeOk_imp_mtuOk (bareIpConfigRel_hands_notice_classification hMtu s h x ⟨l, rel.1⟩ mem)
   | Ethernet =>
     by_cases h1280 : 1280 ≤ deviceMtu.val
     · cases x with
       | Parameters _ | Address _ => exact h1280
       | Packet _ | Unreachable _ => trivial
     · have hDis : ∃ l, DisabledV6EthConfigRel c₀ s l h := by
-        simpa [configuredLinkRelForMedium, h1280] using hRel
+        obtain ⟨l, rel⟩ := hRel
+        simp only [configuredLinkRelForMedium, h1280, ↓reduceIte] at rel
+        exact ⟨l, rel.1⟩
       exact disabledV6NoticeOk_imp_mtuOk (disabledV6EthConfigRel_hands_no_six_notices s h x hDis mem)
 
 

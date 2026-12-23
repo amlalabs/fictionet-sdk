@@ -3,6 +3,7 @@ import IpLayer.Effect.Ip.Unblocked
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import LinkLayer.Top.Form.DisabledV6.Clock
+import LinkLayer.Top.LimitKept
 import StackProofs.Top.Glue.PollPublicLearnNeighbourModel
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitArp
 
@@ -78,23 +79,26 @@ theorem stack_learn_neighbour4_stage {cfg : _root_.Link.Calls.Config} {mtu : U32
     (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     ∃ later events, later.val ≤ before.last_now.val ∧ LearnShown medium before after address mac events ∧
       (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage after.link later (l ++ events) h := by
+  have limit : after.link.receive_limit = before.link.receive_limit :=
+    let ⟨_, _, _, learned, _, _, same⟩ := StackEffect.learn_neighbour4_ran ran
+    same ▸ LinkLayerTop.learn_keeps_receive_limit learned
   cases medium with
   | Ip =>
-    obtain ⟨clock, _, rel⟩ := stack_learn_neighbour4_bareIp stage.1 ran
-    exact ⟨target, [], early, rfl, by rw [List.append_nil]; exact rel, clock.trans stage.2⟩
+    obtain ⟨clock, _, rel⟩ := stack_learn_neighbour4_bareIp stage.1.1 ran
+    exact ⟨target, [], early, rfl, ⟨by rw [List.append_nil]; exact rel, clock.trans stage.1.2⟩, limit.trans stage.2⟩
   | Ethernet =>
     obtain ⟨_, learned⟩ := stack_learn_neighbour4_call ran
     by_cases six : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet six] at stage ⊢
-      obtain ⟨ticks, _, now_⟩ := stage.1.later early
+      obtain ⟨ticks, _, now_⟩ := stage.1.1.later early
       obtain ⟨events, shown, rel⟩ := stack_learn_neighbour4_linkClockRel now_ ran
-      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, by rw [← List.append_assoc]; exact rel,
-        stage.2.taught learned⟩
+      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, ⟨by rw [← List.append_assoc]; exact rel,
+        stage.1.2.taught learned⟩, limit.trans stage.2⟩
     · rw [configuredLinkStage_disabledV6 six] at stage ⊢
-      obtain ⟨ticks, _, now_⟩ := stage.1.later early cap
+      obtain ⟨ticks, _, now_⟩ := stage.1.1.later early cap
       obtain ⟨events, shown, rel⟩ := stack_learn_neighbour4_disabledV6ClockRel now_ ran
-      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, by rw [← List.append_assoc]; exact rel,
-        stage.2.taught learned⟩
+      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, ⟨by rw [← List.append_assoc]; exact rel,
+        stage.1.2.taught learned⟩, limit.trans stage.2⟩
 
 #print axioms stack_learn_neighbour4_unlimited
 #print axioms stack_learn_neighbour4_frame

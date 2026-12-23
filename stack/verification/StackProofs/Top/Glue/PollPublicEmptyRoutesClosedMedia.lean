@@ -23,6 +23,8 @@ open Machines Machines.Calls Machines.Storage
 open FictionetSpec.Ip.Host StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 open LinkLayerForm
@@ -72,7 +74,7 @@ theorem closed_eth_v6_poll_sequence_native_tx
       ok (.Ok ss))
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel
+      (fun cfg => Unlimited (LinkConfigRel cfg))
       (PublicGrantPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ calls out ∧
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out) :=
   (closed_ge_576_poll_sequence_native_tx tcpLaws udpLaws entries udpAddresses
@@ -106,7 +108,7 @@ theorem closed_eth_v6_poll_first_native_tx
       ok (.Ok ss))
     (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev' ss = ok (answer, out.toTuple)) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel
+      (fun cfg => Unlimited (LinkConfigRel cfg))
       (PublicGrantPollStepObservation driver tcp udp ⟨s, dev', ss⟩ out timestamp answer ∧
         GrantPollStepTrace driver tcp udp ⟨s, dev', ss⟩ out timestamp) :=
   (closed_ge_576_poll_first_native_tx tcpLaws udpLaws entries udpAddresses
@@ -142,7 +144,7 @@ theorem closed_eth_v6_interleaved_then_poll_native_tx
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel
+      (fun cfg => Unlimited (LinkConfigRel cfg))
       (PublicGrantPollStepObservation driver tcp udp mid out timestamp answer ∧
         GrantPollStepTrace driver tcp udp mid out timestamp) :=
   (closed_ge_576_interleaved_then_poll_native_tx tcpLaws udpLaws entries udpAddresses
@@ -179,7 +181,7 @@ theorem closed_eth_v6_poll_sequence_exact_tx
       ok (.Ok ss))
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel
+      (fun cfg => Unlimited (LinkConfigRel cfg))
       (PublicPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ calls out ∧
         PollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out) :=
   (closed_ge_576_poll_sequence_exact_tx tcpLaws udpLaws entries udpAddresses exactTx
@@ -216,7 +218,7 @@ theorem closed_eth_disabled_v6_ge_576_poll_sequence_native_tx
       ok (.Ok ss))
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      DisabledV6EthConfigRel
+      (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
       (PublicGrantPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ calls out ∧
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out) :=
   (closed_ge_576_poll_sequence_native_tx tcpLaws udpLaws entries udpAddresses
@@ -254,7 +256,7 @@ theorem closed_eth_disabled_v6_full_range_poll_sequence_native_tx
       cfg.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB cfg [] [] [] initialSix ctor)
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      DisabledV6EthConfigRel
+      (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
       (PublicGrantPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ calls out ∧
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out) :=
   (closed_full_range_poll_sequence_native_tx tcpLaws udpLaws entries udpAddresses
@@ -290,7 +292,7 @@ theorem closed_bare_ip_ge_576_poll_sequence_native_tx
       ok (.Ok ss))
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      BareIpConfigRel
+      (fun cfg => Unlimited (BareIpConfigRel cfg))
       (PublicGrantPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ calls out ∧
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out) :=
   (closed_ge_576_poll_sequence_native_tx tcpLaws udpLaws entries udpAddresses
@@ -328,7 +330,7 @@ theorem closed_bare_ip_full_range_poll_sequence_native_tx
       cfg.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB cfg [] [] [] initialSix ctor)
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      BareIpConfigRel
+      (fun cfg => Unlimited (BareIpConfigRel cfg))
       (PublicGrantPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ calls out ∧
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out) :=
   (closed_full_range_poll_sequence_native_tx tcpLaws udpLaws entries udpAddresses

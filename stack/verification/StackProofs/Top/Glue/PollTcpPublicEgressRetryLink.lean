@@ -64,6 +64,13 @@ theorem linkStagedWant_of_disabledV6Clock (c₀ : _root_.Link.Calls.Config) :
     LinkStagedWant (linkStagedClockLaws_of_disabledV6Clock R MB c₀) := fun hop stage reached =>
   ethernet_want_at_target hop (disabledV6EthConfigRel_readback stage.1.at_target).1 stage.1.clock_le reached
 
+/-- The receive limit is no part of `want`. -/
+private theorem LinkStagedWant.unlimited {Rel : StackDriven.LinkState → List E → List PollLinkEv → Prop}
+    {laws : LinkStagedClockLaws R MB Rel} (wants : LinkStagedWant laws)
+    (target : ∀ link t, (laws.atTarget link t).receive_limit = link.receive_limit) :
+    LinkStagedWant (laws.unlimited target) :=
+  fun hop stage reached => wants hop stage.1 reached
+
 /-- Every Link relation the constructor selects. -/
 theorem configuredLinkStagedWant (cfg : _root_.Link.Calls.Config) (deviceMtu : U32)
     (medium : fictionet_layer_link.Medium) :
@@ -74,9 +81,11 @@ theorem configuredLinkStagedWant (cfg : _root_.Link.Calls.Config) (deviceMtu : U
     unfold configuredLinkStagedClockLaws
     by_cases ipv6 : 1280 ≤ deviceMtu.val
     · simp only [ipv6, ↓reduceDIte]
-      exact LinkStagedWant.cast (linkStagedWant_of_ethernetClock cfg) (ite_eq_left ipv6).symm
+      exact LinkStagedWant.cast (LinkStagedWant.unlimited (linkStagedWant_of_ethernetClock cfg) fun _ _ => rfl)
+        (ite_eq_left ipv6).symm
     · simp only [ipv6, ↓reduceDIte]
-      exact LinkStagedWant.cast (linkStagedWant_of_disabledV6Clock cfg) (ite_eq_right ipv6).symm
+      exact LinkStagedWant.cast (LinkStagedWant.unlimited (linkStagedWant_of_disabledV6Clock cfg) fun _ _ => rfl)
+        (ite_eq_right ipv6).symm
 
 #print axioms linkStagedWant_of_disabledV6Clock
 #print axioms linkStagedWant_of_ethernetClock

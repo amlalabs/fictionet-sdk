@@ -1,7 +1,9 @@
 import LinkLayer.Top.Form.Ethernet.Calls
+import LinkLayer.Top.AtLimit
 import LinkLayer.Top.Form.Ethernet.Header
 import LinkLayer.Top.Form.Ethernet.Prepare
 import TcpProtoSpec.Decide
+import LinkLayer.Top.ReceiveLimit
 
 /-! # Ethernet with IPv6 meets the link's form
 
@@ -13,6 +15,8 @@ open fictionet_core fictionet_layer_link
 open Machines Machines.Calls
 open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge LinkDriven LinkEffect
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
+
+open LinkReceiveLimit (AtLimit Unlimited meets_at_limit meets_unlimited)
 
 set_option autoImplicit false
 
@@ -220,21 +224,17 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
     · omega
     · omega
 
-/-- Full `Machines.Calls.MeetsRfc` theorem for `LinkConfigRel c₀` over `linkConfigRfc c₀`
-(IPv6-capable Ethernet links). -/
-theorem linkConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) :
+/-- `linkConfigRel_meets_rfc`, but for what it says of an arrival. -/
+theorem linkConfigRel_meets_rfc_but_arrive (c₀ : _root_.Link.Calls.Config) :
     Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (LinkConfigRel c₀)
-      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu)) := by
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
+      (arrivalEvidence := some fun _ => False) := by
   rw [← linkReading_eq_core]
   exact
     { kept := fun ⟨_, body⟩ => body.kept
-      arrive := fun now b hrel => by
-        obtain ⟨a, s', ha, hh, hdisj⟩ := linkConfigRel_arrive_spec now b hrel
-        rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | ⟨done, owes, -, rest⟩
-        · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact ⟨a, s', ha, hh, Or.inr ⟨done, owes, rest⟩⟩
+      arrive := fun _ _ _ none_ => none_.elim
       call := fun now call hadm hrel => linkConfigRel_call_spec now call hadm hrel
       pull := fun now hrel => linkConfigRel_pull_spec now hrel
       header := fun rq hrel => linkConfigRel_header_spec LinkLayerNdBridge.topDeps rq hrel
@@ -244,13 +244,27 @@ theorem linkConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) :
       wake := fun hrel => linkConfigRel_wake_spec hrel
       progress := linkConfigRel_progress_spec c₀ }
 
+/-- Ethernet with IPv6 meets the rules, whatever its receive limit. -/
+theorem linkConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize) :
+    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+      _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
+      (fun _ _ => True) (fun _ _ => True) (AtLimit limit (LinkConfigRel c₀))
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
+      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
+  have others := linkConfigRel_meets_rfc_but_arrive c₀
+  rw [← linkReading_eq_core] at others ⊢
+  refine meets_at_limit others (fun now b rel fits => ?_) limit
+  obtain ⟨a, s', ran, hands, ⟨es, after, rest⟩ | ⟨done, owes, -, left⟩⟩ := linkConfigRel_arrive_spec now b rel fits
+  · exact ⟨a, s', ran, hands, .inl ⟨es, fun _ => after, rest⟩⟩
+  · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left⟩⟩
+
 /-- Bundle-typed `MeetsRfc` adapter matching `ParametricJoinedBundle.m₁`
 (`linkApi`, `linkMaxFrameFor deviceMtu`, `linkSizedDownFor deviceMtu`). -/
 theorem linkConfigRel_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
     (deviceMtu : U32) (hmtu : c₀.station.deviceMtu = deviceMtu.val) :
     Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
-      (fun _ _ => True) (fun _ _ => True) (LinkConfigRel c₀)
+      (fun _ _ => True) (fun _ _ => True) (Unlimited (LinkConfigRel c₀))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
   have hbound : max 60 (14 + c₀.station.deviceMtu) = _root_.Link.Calls.linkMaxFrameFor deviceMtu := by
     simp [_root_.Link.Calls.linkMaxFrameFor, hmtu]
@@ -259,7 +273,7 @@ theorem linkConfigRel_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
         n ≤ max 60 (14 + c₀.station.deviceMtu)) := by
     funext _ n; simp [_root_.Link.Calls.linkSizedDownFor, _root_.Link.Calls.linkMaxFrameFor, hmtu]
   rw [← hbound, hdown]
-  exact linkConfigRel_meets_rfc c₀
+  exact meets_unlimited (linkConfigRel_meets_rfc c₀)
 
 /-- Constructor start theorem for `LinkConfigRel` under the explicit IPv6-capable
 Ethernet medium scope (`medium = .Ethernet ∧ 1280 ≤ deviceMtu.val`). -/
@@ -288,10 +302,10 @@ theorem linkConfigRel_start_of_new
         Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
       deviceMtu
     c₀.station.deviceMtu = deviceMtu.val ∧
-    LinkConfigRel c₀ s₀ [] [] ∧
+    Unlimited (LinkConfigRel c₀) s₀ [] [] ∧
     Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
-      (fun _ _ => True) (fun _ _ => True) (LinkConfigRel c₀)
+      (fun _ _ => True) (fun _ _ => True) (Unlimited (LinkConfigRel c₀))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
   subst hEth
   have hrouters_eq : max 2
@@ -336,7 +350,8 @@ theorem linkConfigRel_start_of_new
   have hmtu_eq : (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
       s₀.upward_notices.val deviceMtu.val).station.deviceMtu = deviceMtu.val := rfl
   rw [← hcfg_eq]
-  exact ⟨hmtu_eq, by simpa using LinkConfigRel.of_topRel htop₀,
+  exact ⟨hmtu_eq, ⟨by simpa using LinkConfigRel.of_topRel htop₀,
+      LinkLayerTop.new_receive_limit start⟩,
     linkConfigRel_meets_rfc_for_bundle deviceMtu hmtu_eq⟩
 
 /-- `Link.resolving_v6` preserves `LinkConfigRel c₀` and appends the optional resolution token. -/

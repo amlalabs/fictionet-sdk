@@ -30,6 +30,8 @@ with no `TopDeps` hypothesis: `link_meets_rfc`.
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
@@ -333,7 +335,7 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
     exact ⟨s', es, q', hpr, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h13, h14, h15,
       LinkLayerWakeProgress.prune_owed_rank_le inv hpr, hpost⟩
   resolve6_spec := fun inv addr => resolve6_top_spec inv addr
-  arrive_dispatch_spec := fun inv now below => arrive_dispatch_top_spec inv now below
+  arrive_dispatch_spec := fun inv now below fits => arrive_dispatch_top_spec inv now below fits
 
 /-- The link layer meets its RFC specification (`Link.Calls.rfc`) from
 `Link.new`, for every medium (`Medium.Ethernet` and `Medium.Ip`) and every
@@ -368,7 +370,7 @@ theorem link_meets_rfc
   LinkLayerTop.link_meets_rfc_of_deps config arenas medium address sources deviceMtu s₀ start (fun _ => topDeps _)
 
 /-- `link_meets_rfc`, naming the relation the constructor established: a
-`TopRel`, a `DisabledV6EthRel` or a `BareIpRel` (`LinkLayerTop.link_rel_of_deps`).
+`TopRel`, a `DisabledV6EthRel` or a `BareIpRel` (`LinkLayerTop.link_rel_of_deps`), with no receive limit.
 A join that reads Link's resolution (`LinkLayerTop.link_rel_resolving`) needs
 that shape. -/
 theorem link_meets_rfc_shaped
@@ -398,8 +400,8 @@ theorem link_meets_rfc_shaped
         (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel
         _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) ∧
-      ((∃ c, Rel = LinkLayerTop.TopRel c) ∨ (∃ c, Rel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
-        (∃ c, Rel = LinkLayerBareIp.BareIpRel c)) :=
+      ((∃ c, Rel = Unlimited (LinkLayerTop.TopRel c)) ∨ (∃ c, Rel = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
+        (∃ c, Rel = Unlimited (LinkLayerBareIp.BareIpRel c))) :=
   LinkLayerTop.link_rel_of_deps config arenas medium address sources deviceMtu s₀ start (fun _ => topDeps _)
 
 /-- Bounded finite progress through the exhausted DAD nonce path: when the

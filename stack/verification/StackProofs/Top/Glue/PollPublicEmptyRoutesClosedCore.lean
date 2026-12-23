@@ -30,6 +30,8 @@ open TcpLayerTopJoin (tcpHostApiWithSettleOn)
 open IpLayerTop
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -141,7 +143,7 @@ theorem AdmittedClosedEmptySixFitOutcome.of_eth_v6
     (h : AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium) obs) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel obs :=
+      (fun cfg => Unlimited (LinkConfigRel cfg)) obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_eth_v6 hEth h1280
 
 theorem AdmittedClosedEmptySixFitOutcome.of_eth_disabled_v6
@@ -153,7 +155,7 @@ theorem AdmittedClosedEmptySixFitOutcome.of_eth_disabled_v6
     (h : AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium) obs) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      DisabledV6EthConfigRel obs :=
+      (fun cfg => Unlimited (DisabledV6EthConfigRel cfg)) obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_eth_disabled_v6 hEth hLt
 
 theorem AdmittedClosedEmptySixFitOutcome.of_bare_ip
@@ -165,7 +167,7 @@ theorem AdmittedClosedEmptySixFitOutcome.of_bare_ip
     (h : AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium) obs) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      BareIpConfigRel obs :=
+      (fun cfg => Unlimited (BareIpConfigRel cfg)) obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_bare_ip hIp
 
 theorem closed_core_poll_sequence_native_tx
@@ -256,7 +258,7 @@ theorem closed_core_poll_sequence_native_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
@@ -357,7 +359,7 @@ theorem closed_core_poll_sequence_exact_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
@@ -457,7 +459,7 @@ theorem closed_core_interleaved_then_poll_native_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
@@ -559,7 +561,7 @@ theorem closed_core_interleaved_then_poll_exact_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)

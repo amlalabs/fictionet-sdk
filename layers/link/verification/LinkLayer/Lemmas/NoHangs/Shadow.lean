@@ -29,8 +29,9 @@ theorem disabled_meets (c : _root_.Link.Calls.Config) :
     MeetsRfc linkTakes linkApi (_root_.Link.Calls.rfc c)
       _root_.Link.Calls.linkReading (max 60 (14 + c.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (DisabledV6EthRel c)
-      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu)) :=
-  disabled_v6_eth_meets_rfc c (LinkLayerNdBridge.topDeps (shadowCfg c))
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu))
+      (arrivalEvidence := some fun _ => False) :=
+  disabled_v6_eth_meets_rfc_but_arrive c (LinkLayerNdBridge.topDeps (shadowCfg c))
 
 theorem disabled_inv {c : _root_.Link.Calls.Config} {s : ArrayLink} (p : DisabledLinks c s) :
     ∃ q, DisabledV6EthInv c s q := by

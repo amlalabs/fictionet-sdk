@@ -166,13 +166,13 @@ theorem PublicReached.link_requests_run (reached : PublicReached p before m) :
   rw [linkClock_stage] at stage
   generalize m.base.linkCfg = cfg, m.base.mtu = mtu, m.base.medium = medium at stage
   cases medium with
-  | Ip => exact ⟨_, (linkRequestsRun_bareIp cfg _).any_receive_limit, _, _, stage.1⟩
+  | Ip => exact ⟨_, (linkRequestsRun_bareIp cfg _).any_receive_limit, _, _, stage.1.1⟩
   | Ethernet =>
     by_cases ipv6 : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet ipv6] at stage
-      exact ⟨_, (linkRequestsRun_ethernet cfg _).any_receive_limit, _, _, _, early, stage⟩
+      exact ⟨_, (linkRequestsRun_ethernet cfg _).any_receive_limit, _, _, _, early, stage.1⟩
     · rw [configuredLinkStage_disabledV6 ipv6] at stage
-      exact ⟨_, (linkRequestsRun_noIpv6 cfg _).any_receive_limit, _, _, _, stage⟩
+      exact ⟨_, (linkRequestsRun_noIpv6 cfg _).any_receive_limit, _, _, _, stage.1⟩
 
 theorem PublicReached.stack_configure_returns (reached : PublicReached p before m) (v4 : Std.Array Cidr4 8#usize)
     (n4 : Usize) (v6 : Std.Array Cidr6 8#usize) (n6 : Usize) (routing : fictionet_layer_ip.given.Routing) :

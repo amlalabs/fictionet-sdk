@@ -7,6 +7,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack
 open scoped TcpLayerTop
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace NetTopCore
@@ -74,8 +76,8 @@ abbrev LinkMeetsRfcProducer : Prop :=
         (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel
         _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) ∧
-      ((∃ c, Rel = LinkLayerTop.TopRel c) ∨ (∃ c, Rel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
-        (∃ c, Rel = LinkLayerBareIp.BareIpRel c))
+      ((∃ c, Rel = Unlimited (LinkLayerTop.TopRel c)) ∨ (∃ c, Rel = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
+        (∃ c, Rel = Unlimited (LinkLayerBareIp.BareIpRel c)))
 
 abbrev netIpTakes (R MB : Usize) :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused

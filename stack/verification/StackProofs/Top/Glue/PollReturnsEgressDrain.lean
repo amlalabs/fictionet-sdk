@@ -37,25 +37,25 @@ private theorem link_retrans_pos {cfg : _root_.Link.Calls.Config} {mtu : U32} {m
     0 < s.nd.retrans_ms.val := by
   unfold configuredLinkRelForMedium at rel
   cases medium with
-  | Ip => obtain ⟨_, body⟩ := rel; exact body.inv.s_retrans_pos
+  | Ip => obtain ⟨⟨_, body⟩, -⟩ := rel; exact body.inv.s_retrans_pos
   | Ethernet =>
     dsimp only at rel
     split at rel
-    · obtain ⟨_, body⟩ := rel; exact body.inv.retrans_bounds.1
-    · obtain ⟨_, body⟩ := rel; exact body.inv.shadow.retrans_bounds.1
+    · obtain ⟨⟨_, body⟩, -⟩ := rel; exact body.inv.retrans_bounds.1
+    · obtain ⟨⟨_, body⟩, -⟩ := rel; exact body.inv.shadow.retrans_bounds.1
 
 private theorem stage_retrans_pos {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32}
     {medium : fictionet_layer_link.Medium} {s : StackDriven.LinkState} {t : U64} {l h}
     (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage s t l h) : 0 < s.nd.retrans_ms.val := by
   cases medium with
-  | Ip => exact link_retrans_pos (mtu := mtu) (medium := .Ip) stage.1
+  | Ip => exact link_retrans_pos (mtu := mtu) (medium := .Ip) ⟨stage.1.1, stage.2⟩
   | Ethernet =>
     by_cases wide : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet wide] at stage
-      obtain ⟨⟨_, body⟩, _⟩ := stage
+      obtain ⟨⟨⟨_, body⟩, _⟩, -⟩ := stage
       exact body.at_target.inv.retrans_bounds.1
     · rw [configuredLinkStage_disabledV6 wide] at stage
-      obtain ⟨_, body⟩ := stage.1.at_target
+      obtain ⟨_, body⟩ := stage.1.1.at_target
       exact body.inv.shadow.retrans_bounds.1
 
 private theorem stage_cast {E : Type} {R MB : Usize} {Rel Rel' : StackDriven.LinkState → List E → List PollLinkEv → Prop}

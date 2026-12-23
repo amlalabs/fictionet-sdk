@@ -23,6 +23,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_core
 open Machines Machines.Calls
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace NetTopCore
@@ -47,9 +49,9 @@ theorem net_link_resolution {B U W D : Type}
       fictionet_interface_frames.Device fictionet_interface_frames.Device
       fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer
       fictionet_interface_datagrams.SendRefusal) → Prop}
-    (shape : (∃ c, Rel = LinkLayerTop.TopRel c) ∨
-      (∃ c, Rel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
-      (∃ c, Rel = LinkLayerBareIp.BareIpRel c))
+    (shape : (∃ c, Rel = Unlimited (LinkLayerTop.TopRel c)) ∨
+      (∃ c, Rel = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
+      (∃ c, Rel = Unlimited (LinkLayerBareIp.BareIpRel c)))
     {r : Rfc _root_.Link.Calls.Ev B U W D} (g : List _root_.Link.Calls.Ev) (T : U64)
     {L U' Ab Ab' Ur Ur' Rq Rq' Q₁ A₁ Q₂ A₂ KL KU Lesson : Type}
     {lo : layer.Takes L (fictionet_interface_packets.ToIp (Slice U8)) Ab

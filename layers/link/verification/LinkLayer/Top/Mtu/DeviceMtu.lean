@@ -94,9 +94,9 @@ theorem link_meets_rfc_device_mtu
   refine ⟨Rel, h₀, hm, ?_⟩
   have key : ∃ k : Nat, ∀ s l h, Rel s l h → s.device_mtu.val = k := by
     rcases hform with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
-    · exact ⟨c.deviceMtu, fun _ _ _ ⟨_, body⟩ => body.inv.device_mtu_eq.symm⟩
-    · exact ⟨c.deviceMtu, fun _ _ _ ⟨_, _, _, inv⟩ => inv.device_mtu_eq.symm⟩
-    · exact ⟨c.deviceMtu, fun _ _ _ ⟨_, _, _, inv⟩ => inv.device_mtu_eq.1.symm⟩
+    · exact ⟨c.deviceMtu, fun _ _ _ ⟨⟨_, body⟩, _⟩ => body.inv.device_mtu_eq.symm⟩
+    · exact ⟨c.deviceMtu, fun _ _ _ ⟨⟨_, _, _, inv⟩, _⟩ => inv.device_mtu_eq.symm⟩
+    · exact ⟨c.deviceMtu, fun _ _ _ ⟨⟨_, _, _, inv⟩, _⟩ => inv.device_mtu_eq.1.symm⟩
   obtain ⟨k, hk⟩ := key
   intro s l h rel
   apply UScalar.eq_of_val_eq

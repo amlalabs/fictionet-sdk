@@ -184,12 +184,12 @@ end Chosen
 private theorem bare_link_facts {p : PublicProfile} (b : PublicBase p) : BareLinkFacts b.link b.medium where
   silent ip _ _ _ _ _ _ live run := by
     rw [b.linkRel, ip] at live
-    obtain ⟨_, body⟩ := live
+    obtain ⟨⟨_, body⟩, -⟩ := live
     cases (Library.ok_pair_inj ((LinkLayerBareIp.bare_prepare_none body.inv _).symm.trans run)).1
   plain ip link _ _ rq hd next live run := by
     rw [b.linkRel, ip] at live
-    have bareMedium : link.medium = .Ip := BareIpConfigRel.medium_eq live
-    obtain ⟨_, body⟩ := live
+    have bareMedium : link.medium = .Ip := BareIpConfigRel.medium_eq live.1
+    obtain ⟨⟨_, body⟩, -⟩ := live
     have read := LinkEffect.header_answer_of_ok StackEffect.Tx.linkMem link next rq (.Now hd) run
     have wide : link.device_mtu.val = b.mtu.val := by rw [← b.linkMtu]; exact body.inv.device_mtu_eq.1.symm
     cases (LinkEffect.header_effect StackEffect.Tx.linkMem link rq (.Now hd)).mp read with

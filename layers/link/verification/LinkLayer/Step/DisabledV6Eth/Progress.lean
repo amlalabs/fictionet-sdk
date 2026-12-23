@@ -1,4 +1,5 @@
 import LinkLayer.Step.DisabledV6Eth.Prepare
+import LinkLayer.Top.AtLimit
 import LinkLayer.Effect.Constants
 
 
@@ -7,6 +8,8 @@ import LinkLayer.Effect.Constants
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerTop
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
+
+open LinkReceiveLimit (AtLimit meets_at_limit)
 
 set_option autoImplicit false
 
@@ -159,16 +162,16 @@ theorem disabled_progress {c : _root_.Link.Calls.Config} (deps : TopDeps (shadow
 
 /-! ## Section 7: `disabled_v6_eth_meets_rfc` and `new_ok_disabled_v6_eth_rel` -/
 
-theorem disabled_v6_eth_meets_rfc (c : _root_.Link.Calls.Config)
+/-- `disabled_v6_eth_meets_rfc`, but for what it says of an arrival. -/
+theorem disabled_v6_eth_meets_rfc_but_arrive (c : _root_.Link.Calls.Config)
     (deps : TopDeps (shadowCfg c)) :
     Machines.Calls.MeetsRfc linkTakes linkApi (_root_.Link.Calls.rfc c)
       _root_.Link.Calls.linkReading (max 60 (14 + c.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (DisabledV6EthRel c)
-      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu)) where
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu))
+      (arrivalEvidence := some fun _ => False) where
   kept := fun ⟨_, _, hkept, _⟩ => hkept
-  arrive := fun now b hrel => by
-    obtain ⟨a, s', h1, h2, h3⟩ := disabled_arrive now b hrel
-    exact ⟨a, s', h1, h2, h3⟩
+  arrive := fun _ _ _ none_ => none_.elim
   call := fun now call _ hrel => disabled_call now call hrel
   pull := fun now hrel => disabled_pull now hrel
   header := fun rq hrel => disabled_header rq hrel
@@ -182,6 +185,15 @@ theorem disabled_v6_eth_meets_rfc (c : _root_.Link.Calls.Config)
     obtain ⟨w, hw, -⟩ := LinkEffect.wake_effect Mem s
     exact ⟨w, hw, fun _ t hnot => absurd (disabled_recoverable_any hrun inv t) hnot⟩
   progress := disabled_progress deps
+
+/-- Ethernet without IPv6 meets the rules, whatever its receive limit. -/
+theorem disabled_v6_eth_meets_rfc (c : _root_.Link.Calls.Config) (deps : TopDeps (shadowCfg c)) (limit : Usize) :
+    Machines.Calls.MeetsRfc linkTakes linkApi (_root_.Link.Calls.rfc c)
+      _root_.Link.Calls.linkReading (max 60 (14 + c.station.deviceMtu))
+      (fun _ _ => True) (fun _ _ => True) (AtLimit limit (DisabledV6EthRel c))
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu))
+      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := 
+  meets_at_limit (disabled_v6_eth_meets_rfc_but_arrive c deps) disabled_arrive limit
 
 /-- `Link.new` on `Medium.Ethernet` with `deviceMtu < 1280` establishes `DisabledV6EthRel`. -/
 theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArenas)

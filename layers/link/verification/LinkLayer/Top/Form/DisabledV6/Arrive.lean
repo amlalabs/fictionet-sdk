@@ -14,7 +14,8 @@ namespace LinkLayerForm
 /-- `MeetsRfc.arrive` for `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} (now : U64)
-    (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : DisabledV6EthConfigRel c₀ s l h) :
+    (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : DisabledV6EthConfigRel c₀ s l h)
+    (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ a s', linkTakes.arrive s now below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, (a ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a)) ∧
@@ -43,9 +44,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hclk_eq := disabledV6EthConfig_clock_eq_max body.runs inv now
-  have hlim : ¬ Slice.len below.bytes > s.receive_limit := by
-    have hrl : s.receive_limit = core.num.Usize.MAX := inv.shadow.receive_limit_eq
-    rw [hrl]; exact LinkEffect.slice_len_not_gt_max below.bytes
+  have hlim : ¬ Slice.len below.bytes > s.receive_limit := Nat.not_lt.mpr fits
   have hm_eth : s.medium = .Ethernet := inv.shadow.medium
   have hs_eth : { s with medium := .Ethernet } = s := by cases s; simp only at hm_eth; subst hm_eth; rfl
   let raw := below.bytes.val.map _root_.Link.ofWire

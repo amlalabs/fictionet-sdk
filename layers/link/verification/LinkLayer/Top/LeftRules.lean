@@ -26,25 +26,25 @@ variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigE
 
 /-- Ethernet with IPv6. -/
 theorem LinkConfigRel.arrive_left (rel : LinkConfigRel c₀ s l h) (now : U64)
-    (below : fictionet_interface_frames.Wire (Slice U8)) :
+    (below : fictionet_interface_frames.Wire (Slice U8)) (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ a s' es, linkTakes.arrive s now below = ok (a, s') ∧
       (LinkConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∨
         (a = .Done ∧ LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           ¬ (linkConfigRfc c₀).Finished (l ++ es))) := by
   obtain ⟨a, s', ran, _, ⟨es, after, _⟩ | ⟨done, _, waits, _, es, after, _⟩⟩ :=
-    linkConfigRel_arrive_spec now below rel
+    linkConfigRel_arrive_spec now below rel fits
   · exact ⟨a, s', es, ran, .inl after⟩
   · exact ⟨a, s', es, ran, .inr ⟨done, after, after.not_finished waits⟩⟩
 
 /-- Ethernet without IPv6. -/
 theorem DisabledV6EthConfigRel.arrive_left (rel : DisabledV6EthConfigRel c₀ s l h) (now : U64)
-    (below : fictionet_interface_frames.Wire (Slice U8)) :
+    (below : fictionet_interface_frames.Wire (Slice U8)) (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ a s' es, linkTakes.arrive s now below = ok (a, s') ∧
       ((a ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a)) ∨
         (a = .Done ∧ DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           ¬ (linkConfigRfc c₀).Finished (l ++ es))) := by
   obtain ⟨a, s', ran, _, ⟨es, after, _⟩ | ⟨done, _, waits, _, es, after, _⟩⟩ :=
-    disabledV6EthConfigRel_arrive now below rel
+    disabledV6EthConfigRel_arrive now below rel fits
   · exact ⟨a, s', es, ran, .inl after⟩
   · exact ⟨a, s', es, ran, .inr ⟨done, after, after.not_finished waits⟩⟩
 
@@ -52,7 +52,7 @@ theorem DisabledV6EthConfigRel.arrive_left (rel : DisabledV6EthConfigRel c₀ s 
 theorem BareIpConfigRel.nothing_held_back (rel : BareIpConfigRel c₀ s l h) (now : U64) :
     ¬ Machines.Calls.HeldBack linkTakes s now := by
   rintro ⟨s₁, ran, owes⟩
-  obtain ⟨s₂, ran', after⟩ := (bareIpConfig_meets_rfc c₀).unblocked rel
+  obtain ⟨s₂, ran', after⟩ := (bareIpConfig_meets_rfc_but_arrive c₀).unblocked rel
   cases Library.ok_inj (ran.symm.trans ran')
   exact after.nothing_to_prepare now owes
 

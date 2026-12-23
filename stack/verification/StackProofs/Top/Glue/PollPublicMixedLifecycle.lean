@@ -23,6 +23,8 @@ open Machines Machines.Calls Machines.Storage
 open FictionetSpec.Ip.Host StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 open LinkLayerForm
@@ -90,7 +92,7 @@ theorem standard_owned_constructed_mixed_lifecycle_closed_eth_v6
           mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple) →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           vecTcpStorageLaws TcpLayerTopStart.defaultConfig tcpKey none dev dev s ss out
-          LinkConfigRel
+          (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory .Off) sk.udp)
           (PublicGrantPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             mid out timestamp answer ∧
@@ -137,7 +139,7 @@ theorem standard_owned_constructed_mixed_lifecycle_closed_bare_ip
           mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple) →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           vecTcpStorageLaws TcpLayerTopStart.defaultConfig tcpKey none dev dev s ss out
-          BareIpConfigRel
+          (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory .Off) sk.udp)
           (PublicGrantPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             mid out timestamp answer ∧
@@ -186,7 +188,7 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
       AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
         (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
         (PublicGrantPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
           mid out timestamp answer ∧
@@ -194,7 +196,7 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
             mid out timestamp) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -202,7 +204,7 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
               mid out timestamp)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -210,7 +212,7 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
               mid out timestamp))) ∧
     (s.stack.link.medium = .Ethernet → s.cx.device_ip_mtu.val < 1280 →
       AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
         (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
         (PublicGrantPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
           mid out timestamp answer ∧
@@ -218,7 +220,7 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
             mid out timestamp) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -226,7 +228,7 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
               mid out timestamp)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -234,7 +236,7 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
               mid out timestamp))) ∧
     (s.stack.link.medium = .Ip →
       AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
         (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
         (PublicGrantPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
           mid out timestamp answer ∧
@@ -242,7 +244,7 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
             mid out timestamp) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -250,7 +252,7 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
               mid out timestamp)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -307,7 +309,7 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
       AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
         (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
         (PublicGrantPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
           mid out timestamp answer ∧
@@ -315,7 +317,7 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
             mid out timestamp) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -323,7 +325,7 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
               mid out timestamp)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -331,7 +333,7 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
               mid out timestamp))) ∧
     (s.stack.link.medium = .Ethernet → s.cx.device_ip_mtu.val < 1280 →
       AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
         (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
         (PublicGrantPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
           mid out timestamp answer ∧
@@ -339,7 +341,7 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
             mid out timestamp) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -347,7 +349,7 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
               mid out timestamp)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -355,7 +357,7 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
               mid out timestamp))) ∧
     (s.stack.link.medium = .Ip →
       AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
         (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
         (PublicGrantPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
           mid out timestamp answer ∧
@@ -363,7 +365,7 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
             mid out timestamp) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             mid out timestamp answer ∧
@@ -371,7 +373,7 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
               mid out timestamp)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             mid out timestamp answer ∧

@@ -28,15 +28,15 @@ theorem configuredLinkRelForMedium_media
     link.medium = medium ∧ (link.medium = .Ethernet → LinkLayerArp.LinkCoherent link) := by
   cases medium with
   | Ip =>
-    have bare : BareIpConfigRel cfg link log history := related
+    have bare : BareIpConfigRel cfg link log history := related.1
     exact ⟨bare.medium_eq, fun ethernet => by rw [bare.medium_eq] at ethernet; cases ethernet⟩
   | Ethernet =>
     by_cases ipv6 : 1280 ≤ deviceMtu.val
     · rw [configuredLinkRelForMedium, ite_eq_left ipv6] at related
-      obtain ⟨mediumEq, coherent⟩ := linkConfigRel_linkCoherent related
+      obtain ⟨mediumEq, coherent⟩ := linkConfigRel_linkCoherent related.1
       exact ⟨mediumEq, fun _ => coherent⟩
     · rw [configuredLinkRelForMedium, ite_eq_right ipv6] at related
-      obtain ⟨_, body⟩ := related
+      obtain ⟨⟨_, body⟩, -⟩ := related
       exact ⟨body.inv.shadow.medium, fun _ =>
         LinkLayerArp.LinkCoherent.of_unchanged
           (LinkLayerArp.LinkCoherent.of_stateInv body.inv.shadow) ⟨rfl, rfl, rfl⟩⟩

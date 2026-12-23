@@ -176,7 +176,8 @@ theorem combinedClockRoutesRel_tentative_install_recovers_on_first_pull
 theorem combinedClockRoutesRel_arrive_recovers
     (rel : CombinedClockRoutesRel c₀ hosts ctor link targetClock ip g₁ h₁ g₂ h₂)
     (hreach : targetClock.val ≤ (Machines.callNow pollNow).val)
-    (below : fictionet_interface_frames.Wire (Slice U8)) :
+    (below : fictionet_interface_frames.Wire (Slice U8))
+    (fits : below.bytes.length ≤ link.receive_limit.val) :
     ∃ (a : _) (link' : _) (es : List _root_.Link.Calls.Ev),
       StackDriven.Prepare.linkTakes.arrive link pollNow below = ok (a, link') ∧
       (a = .Done ∨ ∃ x, a = .Up x) ∧
@@ -187,7 +188,7 @@ theorem combinedClockRoutesRel_arrive_recovers
             Machines.Calls.HeldBack StackDriven.Prepare.linkTakes link pollNow) ∧
           CombinedRoutesRel c₀ hosts ctor link' ip (g₁ ++ es.map LinkConfigEv.normal)
             (h₁ ++ [.offered below]) g₂ h₂)) := by
-  obtain ⟨a, link', es, harr, hcases, hbr⟩ := rel.linkRel.arrive_recovers hreach below
+  obtain ⟨a, link', es, harr, hcases, hbr⟩ := rel.linkRel.arrive_recovers hreach below fits
   refine ⟨a, link', es, harr, hcases, ?_⟩
   rcases hbr with hnorm | ⟨ha, hdrop, hrel'⟩
   · exact Or.inl ⟨hnorm, rel.ipRel⟩
@@ -324,7 +325,8 @@ theorem stack_configure_future_clock_and_recover_witness
             CombinedRoutesRel c₀ hosts ctor linkP final.lower.upper
               (g₁ ++ es₁ ++ esP) (h₁ ++ Machines.Calls.pulled p) (g₂ ++ es₂) h₂ ∧
             (∀ x, p = .Up x → pullsLeft pollNow linkP < pullsLeft pollNow final.lower.lower)))) ∧
-      (∀ below, ∃ a linkA, ∃ (esA : List _root_.Link.Calls.Ev),
+      (∀ below : fictionet_interface_frames.Wire (Slice U8),
+        below.bytes.length ≤ final.lower.lower.receive_limit.val → ∃ a linkA, ∃ (esA : List _root_.Link.Calls.Ev),
         StackDriven.Prepare.linkTakes.arrive final.lower.lower pollNow below = ok (a, linkA) ∧
         (a = .Done ∨ ∃ x, a = .Up x) ∧
         (CombinedRoutesRel c₀ hosts ctor linkA final.lower.upper
@@ -359,7 +361,7 @@ theorem stack_configure_future_clock_and_recover_witness
   obtain ⟨linkAdv, esAdv, hadv, hAdvNow, hRecAdv⟩ := combinedClockRoutesRel_recover_by_advance hComb hReachPoll
   have hAdvNow' : linkAdv.now = pollNow := hAdvNow.trans hCallPoll
   have hPull := combinedClockRoutesRel_pull_step hComb hReachPoll
-  have hArr := fun below => combinedClockRoutesRel_arrive_recovers hComb hReachPoll below
+  have hArr := fun below fits => combinedClockRoutesRel_arrive_recovers hComb hReachPoll below fits
   have hTakeV6 := hComb.ipRel.take_failed_v6_step
   have hIpPull := hComb.ipRel.pull_step pollNow
   exact ⟨final, es₁, es₂, hReach, hRelRows, hUpper, hMed, hNowEq, hLastEq, hComb, hEff,

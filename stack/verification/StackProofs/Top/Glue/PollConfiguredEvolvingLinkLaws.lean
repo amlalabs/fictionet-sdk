@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
+import StackProofs.Top.Glue.PollLinkClockLawsUnlimited
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
 import StackProofs.Top.Glue.PollEntryDisabledV6LinkClock
 
@@ -27,20 +27,21 @@ def configuredLinkStagedClockLaws (R MB : Usize) (cfg : _root_.Link.Calls.Config
     (deviceMtu : U32) (medium : fictionet_layer_link.Medium) :
     LinkStagedClockLaws R MB (configuredLinkRelForMedium cfg deviceMtu medium) :=
   match medium with
-  | .Ip => linkStagedClockLaws_of_direct R MB fun related _ returned => by
+  | .Ip => (linkStagedClockLaws_of_direct R MB fun related _ returned => by
       obtain ⟨events, kept, _⟩ := stack_configure_link_preserves_bareIpConfigRel returned related
-      exact ⟨events, kept⟩
+      exact ⟨events, kept⟩).unlimited fun _ _ => rfl
   | .Ethernet =>
     if ipv6 : 1280 ≤ deviceMtu.val then
-      (linkStagedClockLaws_of_ethernetClock R MB cfg).cast (ite_eq_left ipv6).symm
+      ((linkStagedClockLaws_of_ethernetClock R MB cfg).unlimited fun _ _ => rfl).cast (ite_eq_left ipv6).symm
     else
-      (linkStagedClockLaws_of_disabledV6Clock R MB cfg).cast (ite_eq_right ipv6).symm
+      ((linkStagedClockLaws_of_disabledV6Clock R MB cfg).unlimited fun _ _ => rfl).cast (ite_eq_right ipv6).symm
 
 /-- What the laws keep between calls, on Ethernet with IPv6. -/
 theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
     (ipv6 : 1280 ≤ deviceMtu.val) :
     (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage =
-      fun link clock l h => LinkClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link := by
+      fun link clock l h => (LinkClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link) ∧
+        link.receive_limit = core.num.Usize.MAX := by
   unfold configuredLinkStagedClockLaws
   simp only [ipv6, ↓reduceDIte]
   exact LinkStagedClockLaws.cast_stage _ _
@@ -49,7 +50,8 @@ theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Con
 theorem configuredLinkStage_disabledV6 {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
     (off : ¬ 1280 ≤ deviceMtu.val) :
     (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage =
-      fun link clock l h => DisabledV6EthClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link := by
+      fun link clock l h => (DisabledV6EthClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link) ∧
+        link.receive_limit = core.num.Usize.MAX := by
   unfold configuredLinkStagedClockLaws
   simp only [off, ↓reduceDIte]
   exact LinkStagedClockLaws.cast_stage _ _

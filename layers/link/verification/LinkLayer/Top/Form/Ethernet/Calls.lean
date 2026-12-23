@@ -203,7 +203,8 @@ theorem linkConfigRel_want_spec {c₀ : _root_.Link.Calls.Config}
 theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (below : fictionet_interface_frames.Wire (Slice U8))
-    (hrel : LinkConfigRel c₀ s l h) :
+    (hrel : LinkConfigRel c₀ s l h)
+    (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ a s', linkTakes.arrive s now below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∧
@@ -227,7 +228,7 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
             ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now))) := by
   obtain ⟨cs, body⟩ := hrel
   let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
-  obtain ⟨a, s', es, q', post⟩ := deps.arrive_dispatch_spec body.inv now below
+  obtain ⟨a, s', es, q', post⟩ := deps.arrive_dispatch_spec body.inv now below fits
   have hsol' : SolicitAtInv s' := arrive_preserves_solicitAtInv post.run body.inv.medium body.solicit_at
   have hcap' : ResolutionCapacity s' :=
     LinkLayerResCap.arrive_preserves_resolution_capacity body.inv body.cap_fresh.1 post.run

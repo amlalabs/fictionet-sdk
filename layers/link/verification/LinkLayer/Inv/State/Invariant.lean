@@ -109,7 +109,6 @@ theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Cal
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
   medium : s.medium = .Ethernet
-  receive_limit_eq : s.receive_limit = core.num.Usize.MAX
   device_mtu_eq : c.deviceMtu = s.device_mtu.val
   station_device_mtu_eq : c.station.deviceMtu = s.device_mtu.val
   device_mtu_bounds : 1280 ≤ s.device_mtu.val ∧ s.device_mtu.val ≤ 65535

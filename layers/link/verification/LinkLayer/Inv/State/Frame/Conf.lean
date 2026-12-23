@@ -21,7 +21,7 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive ConfFld where
-  | medium | receiveLimitEq | deviceMtuEq | stationDeviceMtuEq | deviceMtuBounds
+  | medium | deviceMtuEq | stationDeviceMtuEq | deviceMtuBounds
   | configuredMtuBound | stationHrd | stationHw | stationMac | stationActive | stationPromisc
   | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | enhancedDadC
   | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxRoutersEq | maxOwedUpEq | upwardNoticesLe
@@ -32,7 +32,6 @@ inductive ConfFld where
 /-- The `Part`s of the native record that each field reads. -/
 def ConfFld.reads : ConfFld → List Part
   | .medium => [.medium]
-  | .receiveLimitEq => [.receiveLimit]
   | .deviceMtuEq => [.deviceMtu]
   | .stationDeviceMtuEq => [.deviceMtu]
   | .deviceMtuBounds => [.deviceMtu]
@@ -65,7 +64,6 @@ def ConfFld.reads : ConfFld → List Part
 /-- The `SpecPart`s of the RFC state that each field reads. -/
 def ConfFld.specReads : ConfFld → List SpecPart
   | .medium => []
-  | .receiveLimitEq => []
   | .deviceMtuEq => []
   | .stationDeviceMtuEq => []
   | .deviceMtuBounds => []
@@ -103,7 +101,6 @@ def ConfFld.Touched (f : ConfFld) (changed : List Part) (specChanged : List Spec
 def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (_q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .medium => s.medium = .Ethernet
-  | .receiveLimitEq => s.receive_limit = core.num.Usize.MAX
   | .deviceMtuEq => c.deviceMtu = s.device_mtu.val
   | .stationDeviceMtuEq => c.station.deviceMtu = s.device_mtu.val
   | .deviceMtuBounds => 1280 ≤ s.device_mtu.val ∧ s.device_mtu.val ≤ 65535
@@ -140,7 +137,6 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   intro f
   cases f with
   | medium => exact h.medium
-  | receiveLimitEq => exact h.receive_limit_eq
   | deviceMtuEq => exact h.device_mtu_eq
   | stationDeviceMtuEq => exact h.station_device_mtu_eq
   | deviceMtuBounds => exact h.device_mtu_bounds
@@ -178,11 +174,6 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
   cases f with
   | medium =>
     have e0 : s'.medium = s.medium := ha .medium (by decide)
-    simp only [ConfFld.holds] at h ⊢
-    simp only [e0]
-    exact h
-  | receiveLimitEq =>
-    have e0 : s'.receive_limit = s.receive_limit := ha .receiveLimit (by decide)
     simp only [ConfFld.holds] at h ⊢
     simp only [e0]
     exact h

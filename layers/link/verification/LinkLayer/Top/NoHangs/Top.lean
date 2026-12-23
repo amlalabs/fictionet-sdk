@@ -35,7 +35,7 @@ theorem top_ground {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-- **The Ethernet link with IPv6 does not hang**, given `RankWake`. -/
 theorem top_no_hangs (c : _root_.Link.Calls.Config) (rankWake : RankWake) :
     NoHangs linkTakes (fun s => ∃ l h, LinkLayerTop.TopRel c s l h) silentTicks := by
-  have hm := LinkLayerTop.link_meets_rfc_inner c (LinkLayerNdBridge.topDeps c)
+  have hm := LinkLayerTop.link_meets_rfc_inner_but_arrive c (LinkLayerNdBridge.topDeps c)
   have noDueRest : ∀ {now : U64} {s s' : ArrayLink} {w : U64}, now.val < U64.max / 2 →
       (∃ l h, LinkLayerTop.TopRel c s l h) → Rest linkTakes now s s' →
       linkTakes.LayerInst.wake s' = ok w → w.val ≤ now.val → False := by

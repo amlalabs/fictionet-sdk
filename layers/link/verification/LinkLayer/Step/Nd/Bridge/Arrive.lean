@@ -45,7 +45,8 @@ namespace LinkLayerNdBridge
 /-- Bridge for `LinkLayerTop.TopDeps.arrive_dispatch_spec` with exact refused-control readback. -/
 theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (now : U64) (below : fictionet_interface_frames.Wire (Slice U8)) :
+    (now : U64) (below : fictionet_interface_frames.Wire (Slice U8))
+    (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ a s' es q', ArriveDispatchTopSpecPost c s q now below a s' es q' := by
   let b : _root_.Link.Bytes := below.bytes.val.map _root_.Link.ofWire
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
@@ -70,9 +71,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
   -- Unfold arrive through medium check and advance
   obtain ⟨lng, hlong, -⟩ := LinkEffect.longest_frame_ok Mem s1 inv.device_mtu_bounds.2
   have hlng := LinkEffect.longest_frame_envelope Mem s1 hlong
-  have hlim : ¬ Slice.len below.bytes > s.receive_limit := by
-    rw [inv.receive_limit_eq]
-    exact LinkEffect.slice_len_not_gt_max below.bytes
+  have hlim : ¬ Slice.len below.bytes > s.receive_limit := Nat.not_lt.mpr fits
   have hadv : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
     rw [hs_eth, advance_spec, callNow_callNow]
   obtain ⟨dec_out, hdisp, hreceives, hbounds⟩ :=

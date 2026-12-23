@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryLinkConfiguredClockOps
 import StackProofs.Top.Glue.PollEntryCombinedClockRoutesReplay
 import StackProofs.Top.Glue.PollAddressedTransportReplay
 import StackProofs.Top.Glue.PollEgressNetworkHistory
+import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 
 /-! # Mixed Link-clock outer chain invariant, routes replay, and configured prefix bridge
 
@@ -31,6 +32,8 @@ open StackHeadlineJoin (ipUpRouted)
 open StackIpTold StackIpLessons
 open StackDriven.Prepare (chainPrepare ifacePrepare networkTakes transportsTakes)
 open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdBridge LinkDriven LinkEffect
+
+open LinkReceiveLimit (Unlimited)
 
 set_option autoImplicit false
 
@@ -66,7 +69,7 @@ variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "EthBundle" =>
   ParametricJoinedBundle R MB tcp udp a₃ a₄
-    (linkConfigRfc c₀) _root_.Link.Calls.linkReading b₁ bk₁ (LinkConfigRel c₀) sz₁ sz₁d
+    (linkConfigRfc c₀) _root_.Link.Calls.linkReading b₁ bk₁ (Unlimited (LinkConfigRel c₀)) sz₁ sz₁d
     r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial
 
@@ -76,14 +79,14 @@ def joinedWithLinkClock (s : Layers) (targetClock : U64) : Layers :=
 
 /-- Four-layer outer chain invariant while the Ethernet Link clock lags at
 `s.lower.lower.now ≤ targetClock`: identical to `OuterChainInv bundle s` except
-Link carries `LinkClockRel c₀ · targetClock` instead of `LinkConfigRel c₀`. -/
+Link carries `LinkClockRel c₀ · targetClock` instead of `LinkConfigRel c₀`. It has no receive limit. -/
 def OuterChainInvAtLinkClock (bundle : EthBundle) (targetClock : U64) (s : Layers) : Prop :=
   let _ := bundle
   ∃ H, ChainInv (networkTakes R MB)
     (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
       (ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
-        (fun link h => ∃ l, LinkClockRel c₀ link targetClock l h)
+        (fun link h => ∃ l, Unlimited (fun link => LinkClockRel c₀ link targetClock) link l h)
         (fun ip h => ∃ l, Rel₂ ip l h)))
     (PairInv ipUpRouted (fun t h => ∃ l, Rel₃ t l h) (fun u h => ∃ l, Rel₄ u l h))
     s H
@@ -96,9 +99,9 @@ theorem OuterChainInvAtLinkClock.at_target_outerChainInv {bundle : EthBundle} {t
     s.lower.lower.now.val ≤ targetClock.val ∧
     OuterChainInv bundle (joinedWithLinkClock s targetClock) ∧
     LayerStatesLive bundle (joinedWithLinkClock s targetClock) := by
-  obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, cs, body⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
+  obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, ⟨cs, body⟩, free⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
   have hOuter : OuterChainInv bundle (joinedWithLinkClock s targetClock) :=
-    ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, cs, body.at_target⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩
+    ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, ⟨cs, body.at_target⟩, free⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩
   exact ⟨body.clock_le, hOuter, layerStatesLive_of_outerChainInv hOuter⟩
 
 /-- Extract Link clock bound, Ethernet medium, and exact FIFO pending Link reports
@@ -109,7 +112,7 @@ theorem OuterChainInvAtLinkClock.link_facts {bundle : EthBundle} {targetClock : 
     s.lower.lower.medium = .Ethernet ∧
     ∃ g₁ h₁ cs, LinkClockRelBody c₀ s.lower.lower targetClock g₁ h₁ cs ∧
       cs.state.nd.owedUp = (linkPendingReports s.lower.lower).map readOwedUp := by
-  obtain ⟨_, _, _, ⟨_, ⟨h₁, _, ⟨g₁, cs, body⟩, _, _, _⟩, rfl⟩, _, _⟩ := inv
+  obtain ⟨_, _, _, ⟨_, ⟨h₁, _, ⟨g₁, ⟨cs, body⟩, _⟩, _, _, _⟩, rfl⟩, _, _⟩ := inv
   exact ⟨body.clock_le, body.at_target.inv.medium, g₁, h₁, cs, body,
     LinkClockRel.pending_reports_eq body⟩
 
@@ -140,15 +143,16 @@ theorem outerChainInv_clock_stack_configure {bundle : EthBundle}
   obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, hL⟩, ⟨g₂, hI⟩, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
   rw [hLinkEq] at hL
   rw [hIpEq] at hI
-  obtain ⟨es₁, hChron⟩ := stack_configure_link_chronology hcfg hMono hL
+  obtain ⟨es₁, hChron⟩ := stack_configure_link_chronology hcfg hMono hL.1
+  have free := (stack_configure_unbounded hcfg).2.trans hL.2
   obtain ⟨_, _, _, hNowEq, hLastNowEq, _, _, hClkRel, hZeroLag, hPending⟩ := hChron
   obtain ⟨es₂, hI'⟩ := ipConfigure hI
   have hPostClk : OuterChainInvAtLinkClock bundle targetClock post :=
-    ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es₁, hClkRel⟩, ⟨g₂ ++ es₂, hI'⟩, hLk1, hF1⟩, hEq⟩,
+    ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es₁, hClkRel, free⟩, ⟨g₂ ++ es₂, hI'⟩, hLk1, hF1⟩, hEq⟩,
       hUp, hRest⟩
   refine ⟨hPostClk, hNowEq, hLastNowEq, fun hzl => ?_, ?_⟩
   · have hOut : OuterChainInv bundle post :=
-      ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es₁, hZeroLag hzl⟩, ⟨g₂ ++ es₂, hI'⟩, hLk1, hF1⟩, hEq⟩,
+      ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es₁, hZeroLag hzl, free⟩, ⟨g₂ ++ es₂, hI'⟩, hLk1, hF1⟩, hEq⟩,
         hUp, hRest⟩
     exact ⟨hOut, layerStatesLive_of_outerChainInv hOut⟩
   · obtain ⟨cs', body', hrep⟩ := hPending
@@ -168,7 +172,7 @@ theorem LowerCall.keeps_network_history_at_link_target
     (call : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
       udp.fictionet_layer_udpmemoryMemoryInst before went frame after) :
     ∃ history, ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
-      (fun state h => ∃ log, LinkConfigRel c₀ state log h)
+      (fun state h => ∃ log, Unlimited (LinkConfigRel c₀) state log h)
       (fun state h => ∃ log, Rel₂ state log h) after.joined.lower history := by
   obtain ⟨clock, outer, _⟩ := staged.at_target_outerChainInv
   obtain ⟨_, _, _, ⟨_, lowerLive, _⟩, _, _⟩ := outer
@@ -288,7 +292,7 @@ theorem lower_step_replay_at_link_target
       RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
       ∃ history, ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
-        (fun state h => ∃ log, LinkConfigRel c₀ state log h)
+        (fun state h => ∃ log, Unlimited (LinkConfigRel c₀) state log h)
         (fun state h => ∃ log, Rel₂ state log h) next.joined.lower history := by
   obtain ⟨control, joined, frame, call, rows, _⟩ :=
     lower_step_replay_at_link_target_with_outer staged reached related ready sizeBound exactDevice step
@@ -322,16 +326,16 @@ theorem outerChainInv_clock_prepare_lower_entry_recovers {bundle : EthBundle}
         LayerStatesLive bundle { s with lower := { s.lower with lower := link1 } }) := by
   obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, hL⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
   rw [hLinkEq] at hL
-  rcases linkClockRel_prepare_lower_entry_recovers hL hreach hDue with
-    ⟨hnd, o, self1, es, hpl, hnow1, hip1, hln1, hL', -⟩ |
-    ⟨hnd, link1, es, hadv, hprepNone, hnow1, hL', -⟩
+  rcases linkClockRel_prepare_lower_entry_recovers hL.1 hreach hDue with
+    ⟨hnd, o, self1, es, hpl, hnow1, hip1, hln1, hL', kept, -⟩ |
+    ⟨hnd, link1, es, hadv, hprepNone, hnow1, hL', kept, -⟩
   · left
     have hOuter : OuterChainInv bundle { s with lower := { s.lower with lower := self1.link } } :=
-      ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es, hL'⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩
+      ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es, hL', kept.trans hL.2⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩
     exact ⟨hnd, o, self1, hpl, hnow1, hip1, hln1, hOuter, layerStatesLive_of_outerChainInv hOuter⟩
   · right
     have hOuter : OuterChainInv bundle { s with lower := { s.lower with lower := link1 } } :=
-      ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es.map LinkConfigEv.normal, hL'⟩, hI, hLk1, hF1⟩, hEq⟩,
+      ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es.map LinkConfigEv.normal, hL', kept.trans hL.2⟩, hI, hLk1, hF1⟩, hEq⟩,
         hUp, hRest⟩
     exact ⟨hnd, link1, hadv, hprepNone, hnow1, hOuter, layerStatesLive_of_outerChainInv hOuter⟩
 

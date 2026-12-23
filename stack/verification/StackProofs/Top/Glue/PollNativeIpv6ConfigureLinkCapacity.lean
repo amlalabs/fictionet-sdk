@@ -32,7 +32,7 @@ theorem native_1500_configure_five_static_ipv6
   obtain ⟨_, _, _, advance⟩ :=
     bareIpConfigBundlePack_of_new memory.Config.DEFAULT arenas mac sources _ link linkNew
   obtain ⟨_, silent⟩ := advance now
-  obtain ⟨_, live⟩ := silent.rel
+  obtain ⟨⟨_, live⟩, -⟩ := silent.rel
   have reached := linkEq.symm ▸ live.inv
   obtain ⟨written, _, install, inv, owned, fullStutter⟩ :=
     bareIp_five_static_ipv6_install reached before.last_now (by rw [fresh.linkMtu]; decide) fresh.noLink6

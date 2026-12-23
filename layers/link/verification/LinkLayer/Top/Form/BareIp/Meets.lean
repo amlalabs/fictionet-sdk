@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.Resolving
+import LinkLayer.Top.AtLimit
 import LinkLayer.Top.Form.BareIp.Rel
 import TcpProtoSpec.Decide
 
@@ -9,6 +10,8 @@ import TcpProtoSpec.Decide
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress LinkLayerBareIp LinkDriven
+
+open LinkReceiveLimit (AtLimit meets_at_limit)
 
 set_option autoImplicit false
 
@@ -61,7 +64,8 @@ abbrev BareConfigArriveGoal (c₀ : _root_.Link.Calls.Config)
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now)))
 
 theorem bareIpConfig_arrive {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
-    (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : BareIpConfigRel c₀ s l h) :
+    (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : BareIpConfigRel c₀ s l h)
+    (fits : below.bytes.length ≤ s.receive_limit.val) :
     BareConfigArriveGoal c₀ s l h now below := by
   obtain ⟨cs, body⟩ := hrel
   have inv := body.inv
@@ -69,8 +73,7 @@ theorem bareIpConfig_arrive {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64
       (do let a ← arrive_ip below.bytes (decide (s.device_mtu < nd.MIN_LINK_MTU)); ok (a, s)) := by
     change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     have hm := inv.medium
-    have hlim : ¬ Slice.len below.bytes > s.receive_limit := by
-      rw [inv.receive_limit_eq]; exact LinkEffect.slice_len_not_gt_max below.bytes
+    have hlim : ¬ Slice.len below.bytes > s.receive_limit := Nat.not_lt.mpr fits
     have hs_ip : { s with medium := .Ip } = s := by cases s; simp only at hm; subst hm; rfl
     rw [LinkEffect.arrive_ip_eq Mem s now (callNow now) below (LinkLayerState.call_time_eq now) hm hlim, hs_ip]
   let raw := below.bytes.val.map _root_.Link.ofWire
@@ -590,18 +593,15 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
       fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
       bareConfig_onTime body'.runs body'.inv _ _⟩
 
-/-- Full ordinary Link laws (`MeetsRfc`) for `BareIpConfigRel c₀` over `linkConfigRfc c₀`. -/
-theorem bareIpConfig_meets_rfc (c₀ : _root_.Link.Calls.Config) :
+/-- `bareIpConfig_meets_rfc`, but for what it says of an arrival. -/
+theorem bareIpConfig_meets_rfc_but_arrive (c₀ : _root_.Link.Calls.Config) :
     Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (BareIpConfigRel c₀)
-      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu)) where
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
+      (arrivalEvidence := some fun _ => False) where
   kept := fun ⟨_, body⟩ => body.kept
-  arrive := fun now b hrel => by
-    obtain ⟨a, s', ha, hh, hdisj⟩ := bareIpConfig_arrive now b hrel
-    rcases hdisj with h1 | h2
-    · exact ⟨a, s', ha, hh, Or.inl h1⟩
-    · exact ⟨a, s', ha, hh, Or.inr ⟨h2.1, Or.inl h2.2.1, h2.2.2⟩⟩
+  arrive := fun _ _ _ none_ => none_.elim
   call := fun now q _ hrel => bareIpConfig_call now q hrel
   pull := fun now hrel => bareIpConfig_pull now hrel
   header := fun rq hrel => bareIpConfig_header rq hrel
@@ -693,5 +693,17 @@ theorem BareIpConfigRel.resolving_v6 {c₀ : _root_.Link.Calls.Config}
     · simpa [tookAbove_append, tookAbove] using prior.above
     · simpa using prior.up
     · simpa using prior.down
+
+/-- Bare IP meets the rules, whatever its receive limit. -/
+theorem bareIpConfig_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize) :
+    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+      _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
+      (fun _ _ => True) (fun _ _ => True) (AtLimit limit (BareIpConfigRel c₀))
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
+      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
+  refine meets_at_limit (bareIpConfig_meets_rfc_but_arrive c₀) (fun now b rel fits => ?_) limit
+  obtain ⟨a, s', ran, hands, taken | ⟨done, owes, left⟩⟩ := bareIpConfig_arrive now b rel fits
+  · exact ⟨a, s', ran, hands, .inl taken⟩
+  · exact ⟨a, s', ran, hands, .inr ⟨done, .inl owes, left⟩⟩
 
 end LinkLayerForm

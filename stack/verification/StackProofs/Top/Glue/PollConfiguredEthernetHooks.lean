@@ -6,6 +6,8 @@ open Aeneas Aeneas.Std Result fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -117,7 +119,7 @@ theorem configured_ethernet_active_network_hooks_of_live_prefix
     {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       (linkConfigRfc linkCfg) _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
-      bk₁ (LinkConfigRel linkCfg) sz₁ sz₁d
+      bk₁ (Unlimited (LinkConfigRel linkCfg)) sz₁ sz₁d
       ipRfc rd₂ RfcFormIpReading.ipMaxPacketLen bk₂ ipRel
       (fun request n => n = request.payload.val) al₂ ev₂
       r₃ rd₃ TcpProtoSpec.maxIpPayload
@@ -140,7 +142,7 @@ theorem configured_ethernet_active_network_hooks_of_live_prefix
   refine configured_ethernet_active_network_hooks_of_outerChainInv
     ?_ tcpRows udpRows exactTx state.related (extract state.prior).outerInv run
   intro link log history relation
-  obtain ⟨_, body⟩ := relation
+  obtain ⟨⟨_, body⟩, -⟩ := relation
   exact ⟨body.inv.medium, linkCoherent_of_linkConfigRel ⟨_, body⟩⟩
 
 /-- Assemble the native IPv6-capable Ethernet receipts from the component
@@ -159,7 +161,7 @@ def configured_ethernet_poll_step_receipts
       (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       (linkConfigRfc linkCfg) _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
-      bk₁ (LinkConfigRel linkCfg) sz₁ sz₁d
+      bk₁ (Unlimited (LinkConfigRel linkCfg)) sz₁ sz₁d
       ipRfc rd₂ RfcFormIpReading.ipMaxPacketLen bk₂ ipRel
       (fun request n => n = request.payload.val) al₂ ev₂
       r₃ rd₃ TcpProtoSpec.maxIpPayload
@@ -176,7 +178,7 @@ def configured_ethernet_poll_step_receipts
     (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial) :
     PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (ConfiguredPollLive udp deviceMtu allowTcp
-        (NetworkReadyHistory (LinkConfigRel linkCfg) ipRel
+        (NetworkReadyHistory (Unlimited (LinkConfigRel linkCfg)) ipRel
           (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))) :=
   PollStepReceiptsOf.of_bounded_configured_scheduled_network tcpRows udpRows entries extract
     (fun state run => configured_ethernet_active_network_hooks_of_live_prefix

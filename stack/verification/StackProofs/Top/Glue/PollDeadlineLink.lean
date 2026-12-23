@@ -116,7 +116,7 @@ theorem PublicReached.linkConfigRel_zero (reached : PublicReached p state m)
   rw [m.base.linkRel, ← reached.lower.medium, ethernet] at rel
   rw [reached.lower.deviceMtu] at six
   simp only [configuredLinkRelForMedium, six, ↓reduceIte] at rel
-  exact ⟨rel, low⟩
+  exact ⟨rel.1, low⟩
 
 /-- An address under test at time 0 is a deadline of Link's log. -/
 theorem PublicReached.link_deadline (reached : PublicReached p state m)

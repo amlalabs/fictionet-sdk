@@ -235,14 +235,14 @@ theorem linkMedium_of_linkRelShape
       Rel₁' link log history → link.medium = if isIp then .Ip else .Ethernet := by
   intro link log history live
   rcases shape with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
-  · obtain ⟨_, body₀⟩ := start₁
-    obtain ⟨_, body⟩ := live
+  · obtain ⟨⟨_, body₀⟩, -⟩ := start₁
+    obtain ⟨⟨_, body⟩, -⟩ := live
     exact body.inv.medium.trans (body₀.inv.medium.symm.trans initMedium)
-  · obtain ⟨_, -, -, inv₀⟩ := start₁
-    obtain ⟨_, -, -, inv⟩ := live
+  · obtain ⟨⟨_, -, -, inv₀⟩, -⟩ := start₁
+    obtain ⟨⟨_, -, -, inv⟩, -⟩ := live
     exact inv.shadow.medium.trans (inv₀.shadow.medium.symm.trans initMedium)
-  · obtain ⟨_, -, -, inv₀⟩ := start₁
-    obtain ⟨_, -, -, inv⟩ := live
+  · obtain ⟨⟨_, -, -, inv₀⟩, -⟩ := start₁
+    obtain ⟨⟨_, -, -, inv⟩, -⟩ := live
     exact inv.medium.trans (inv₀.medium.symm.trans initMedium)
 
 /-- Extract `NetworkChainHistory` directly from `LayerStatesLive`'s outer chain

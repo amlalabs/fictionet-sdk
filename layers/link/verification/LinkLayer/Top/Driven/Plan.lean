@@ -56,7 +56,7 @@ theorem top_prepare_rel {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (rel : TopRel c s l h) (run : linkLayer.prepare s now = ok (o, s')) :
     ∃ l' h', TopRel c s' l' h' := by
   obtain ⟨o', t, es, e, rel', -⟩ :=
-    (link_meets_rfc_inner c (LinkLayerNdBridge.topDeps c)).prepare now rel
+    (link_meets_rfc_inner_but_arrive c (LinkLayerNdBridge.topDeps c)).prepare now rel
   have e' : linkLayer.prepare s now = ok (o', t) := e
   rw [run] at e'
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj e'
@@ -68,7 +68,7 @@ theorem top_pull_rel {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (rel : TopRel c s l h) (run : linkTakes.pull s now = ok (p, s')) :
     ∃ l' h', TopRel c s' l' h' := by
   obtain ⟨p', t, es, e, rel', -⟩ :=
-    (link_meets_rfc_inner c (LinkLayerNdBridge.topDeps c)).pull now rel
+    (link_meets_rfc_inner_but_arrive c (LinkLayerNdBridge.topDeps c)).pull now rel
   rw [run] at e
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj e
   exact ⟨_, _, rel'⟩
@@ -132,7 +132,7 @@ theorem disabled_prepare_rel {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (rel : DisabledV6EthRel c s l h) (run : linkLayer.prepare s now = ok (o, s')) :
     ∃ l' h', DisabledV6EthRel c s' l' h' := by
   obtain ⟨o', t, es, e, rel', -⟩ :=
-    (disabled_v6_eth_meets_rfc c (LinkLayerNdBridge.topDeps (shadowCfg c))).prepare now rel
+    (disabled_v6_eth_meets_rfc_but_arrive c (LinkLayerNdBridge.topDeps (shadowCfg c))).prepare now rel
   have e' : linkLayer.prepare s now = ok (o', t) := e
   rw [run] at e'
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj e'
@@ -144,7 +144,7 @@ theorem disabled_pull_rel {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (rel : DisabledV6EthRel c s l h) (run : linkTakes.pull s now = ok (p, s')) :
     ∃ l' h', DisabledV6EthRel c s' l' h' := by
   obtain ⟨p', t, es, e, rel', -⟩ :=
-    (disabled_v6_eth_meets_rfc c (LinkLayerNdBridge.topDeps (shadowCfg c))).pull now rel
+    (disabled_v6_eth_meets_rfc_but_arrive c (LinkLayerNdBridge.topDeps (shadowCfg c))).pull now rel
   rw [run] at e
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj e
   exact ⟨_, _, rel'⟩
@@ -154,7 +154,7 @@ theorem shadowLinks_prepare {x : ArrayLink} {now : U64}
     (g : ShadowLinks x) (run : linkLayer.prepare x now = ok (o, x')) : ShadowLinks x' := by
   obtain ⟨c, s, l, h', rel, rfl⟩ := g
   obtain ⟨o', t, es, e, rel', -⟩ :=
-    (disabled_v6_eth_meets_rfc c (LinkLayerNdBridge.topDeps (shadowCfg c))).prepare now rel
+    (disabled_v6_eth_meets_rfc_but_arrive c (LinkLayerNdBridge.topDeps (shadowCfg c))).prepare now rel
   obtain ⟨q, -, -, inv⟩ := rel
   have sh := (prepare_shadow_comm inv now o' t e).1
   rw [run] at sh
@@ -166,7 +166,7 @@ theorem shadowLinks_pull {x : ArrayLink} {now : U64}
     (g : ShadowLinks x) (run : linkTakes.pull x now = ok (p, x')) : ShadowLinks x' := by
   obtain ⟨c, s, l, h', rel, rfl⟩ := g
   obtain ⟨p', t, es, e, rel', -⟩ :=
-    (disabled_v6_eth_meets_rfc c (LinkLayerNdBridge.topDeps (shadowCfg c))).pull now rel
+    (disabled_v6_eth_meets_rfc_but_arrive c (LinkLayerNdBridge.topDeps (shadowCfg c))).pull now rel
   obtain ⟨q, -, -, inv⟩ := rel
   have sh := (pull_shadow_comm inv now p' t e).1
   rw [run] at sh
@@ -192,7 +192,7 @@ theorem prepare_of_shadow {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (sh : linkLayer.prepare (shadowLink s) now = ok (o, shadowLink s)) :
     linkLayer.prepare s now = ok (o, s) := by
   obtain ⟨o', t, es, e, rel', -⟩ :=
-    (disabled_v6_eth_meets_rfc c (LinkLayerNdBridge.topDeps (shadowCfg c))).prepare now rel
+    (disabled_v6_eth_meets_rfc_but_arrive c (LinkLayerNdBridge.topDeps (shadowCfg c))).prepare now rel
   obtain ⟨q, -, -, inv⟩ := rel
   obtain ⟨comm, dev, nd, -⟩ := prepare_shadow_comm inv now o' t e
   rw [sh] at comm

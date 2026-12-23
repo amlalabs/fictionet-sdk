@@ -227,7 +227,6 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               keep_ms_eq := rfl
               unreachable_eq := rfl
               unreachable_pos := hhold_pos
-              receive_limit_eq := rfl
               device_mtu_eq := rfl
               station_device_mtu_eq := rfl
               device_mtu_bounds := ⟨h1280, hmtu_le⟩

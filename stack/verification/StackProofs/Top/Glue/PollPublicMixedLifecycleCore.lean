@@ -163,7 +163,7 @@ theorem closed_full_range_mixed_lifecycle_then_poll_native_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
@@ -285,7 +285,7 @@ theorem closed_full_range_mixed_lifecycle_then_poll_exact_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)

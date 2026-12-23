@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Unblocked
+import LinkLayer.Top.AtLimit
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
@@ -15,6 +16,8 @@ This file: `bare_ip_meets_rfc`, `new_ok_bare_ip_rel`. -/
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress
 
+open LinkReceiveLimit (AtLimit meets_at_limit)
+
 set_option autoImplicit false
 
 namespace LinkLayerBareIp
@@ -24,17 +27,15 @@ private theorem bare_addrs_mut (a : Std.Array U32 4#usize) :
 
 /-! ## Section 6: Full Form 2 `MeetsRfc` theorem for `Medium.Ip` -/
 
-theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
+/-- `bare_ip_meets_rfc`, but for what it says of an arrival. -/
+theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
     Machines.Calls.MeetsRfc linkTakes linkApi (_root_.Link.Calls.rfc c)
       _root_.Link.Calls.linkReading (max 60 (14 + c.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (BareIpRel c)
-      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu)) where
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu))
+      (arrivalEvidence := some fun _ => False) where
   kept := fun ⟨_, _, hkept, _⟩ => hkept
-  arrive := fun now b hrel => by
-    obtain ⟨a, s', ha, hh, hdisj⟩ := bare_arrive now b hrel
-    rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
-    · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-    · exact ⟨a, s', ha, hh, Or.inr ⟨h2.1, Or.inl h2.2.1, h2.2.2⟩⟩
+  arrive := fun _ _ _ none_ => none_.elim
   call := fun now q _ hrel => bare_call now q hrel
   pull := fun now hrel => bare_pull now hrel
   header := fun rq hrel => bare_header rq hrel
@@ -107,6 +108,18 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
     · intro s l h now hd s' _ _ ⟨q, _, _, inv⟩ hprep
       rw [bare_prepare_none inv now, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
 
+/-- Bare IP meets the rules, whatever its receive limit. -/
+theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) (limit : Usize) :
+    Machines.Calls.MeetsRfc linkTakes linkApi (_root_.Link.Calls.rfc c)
+      _root_.Link.Calls.linkReading (max 60 (14 + c.station.deviceMtu))
+      (fun _ _ => True) (fun _ _ => True) (AtLimit limit (BareIpRel c))
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu))
+      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
+  refine meets_at_limit (bare_ip_meets_rfc_but_arrive c) (fun now b rel fits => ?_) limit
+  obtain ⟨a, s', ran, hands, ⟨es, after, rest⟩ | ⟨done, owes, left⟩⟩ := bare_arrive now b rel fits
+  · exact ⟨a, s', ran, hands, .inl ⟨es, fun _ => after, rest⟩⟩
+  · exact ⟨a, s', ran, hands, .inr ⟨done, .inl owes, left⟩⟩
+
 /-- `Link.new` with `Medium.Ip` establishes `BareIpRel` at the initial state. -/
 theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
     (address : Std.Array U8 6#usize) (sources : Sources)
@@ -115,7 +128,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
     BareIpRel (_root_.Link.Calls.linkLayerConfig address sources.nd true
       fictionet_layer_link.nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
       nd.REACHABLE_TIME_MS routerPlaces deviceMtu) s₀ [] [] := by
-  obtain ⟨hmed, hrlim, hdmtu, hdmtu_le, ha4l, host, hol, houst, houl, huple, hnow, hdue, harpd, hkm,
+  obtain ⟨hmed, -, hdmtu, hdmtu_le, ha4l, host, hol, houst, houl, huple, hnow, hdue, harpd, hkm,
     hownl, hmtu, hhop, hret, hen, hsol_at, hsols, hnb, hcache, hrtr, hrnext⟩ :=
     new_ok_bare_ip config arenas address sources deviceMtu s₀ hnew
   refine ⟨_root_.Link.Calls.State.initial _, .nil rfl,
@@ -131,7 +144,6 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       upward_notices_le := huple
       supportsLifetimes_eq := rfl
       medium := hmed
-      receive_limit_eq := hrlim
       device_mtu_eq := ⟨by simp [_root_.Link.Calls.linkLayerConfig, hdmtu],
         by simp [_root_.Link.Calls.linkLayerConfig, hdmtu]⟩
       device_mtu_le := by rw [hdmtu]; exact hdmtu_le

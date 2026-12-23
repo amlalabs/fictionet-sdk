@@ -54,17 +54,17 @@ theorem configuredLink_pull_lowers {cfg : _root_.Link.Calls.Config} {mtu : U32} 
   unfold linkNoticesLeft
   cases medium with
   | Ip =>
-    obtain ⟨_, body⟩ := rel
+    obtain ⟨⟨_, body⟩, -⟩ := rel
     exact bare_pull_lowers body.inv run
   | Ethernet =>
     dsimp only at rel ⊢
     split at rel
     · rename_i wide
-      obtain ⟨_, body⟩ := rel
+      obtain ⟨⟨_, body⟩, -⟩ := rel
       simp only [wide, ↓reduceIte]
       exact LinkDriven.pullsLeft_lowers body.inv body.cap_fresh.1 run
     · rename_i narrow
-      obtain ⟨_, body⟩ := rel
+      obtain ⟨⟨_, body⟩, -⟩ := rel
       simp only [narrow, ↓reduceIte]
       exact LinkDriven.pullsLeft_lowers body.inv.shadow body.inv.cap
         (LinkLayerDisabledV6Eth.pull_shadow_comm body.inv now _ _ run).1

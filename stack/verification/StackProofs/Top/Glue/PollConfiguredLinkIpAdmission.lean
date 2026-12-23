@@ -34,7 +34,7 @@ theorem configuredLink_ip_admission_at_device_mtu
   · intro link ip l₁ h₁ l₂ h₂ bare linkLive ipLive
     have mediumIp : medium = .Ip := (configuredLinkRelForMedium_media linkLive).1.symm.trans bare
     rw [mediumIp] at linkLive
-    obtain ⟨_, device, nd⟩ := BareIpConfigRel.configured_link_mtus linkMtu linkLive
+    obtain ⟨_, device, nd⟩ := BareIpConfigRel.configured_link_mtus linkMtu linkLive.1
     rw [device, nd, ipMtu ipLive]
     exact ⟨rfl, rfl⟩
   · intro link log history ethernet live

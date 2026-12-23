@@ -24,21 +24,21 @@ theorem configuredLinkStage_behind
     (linkConfigRfc cfg).latest l = t.val ∧
       configuredLinkRelForMedium cfg mtu medium { link with now := t } l h := by
   cases medium with
-  | Ip => exact absurd staged.2 behind
+  | Ip => exact absurd staged.1.2 behind
   | Ethernet =>
     by_cases six : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet six] at staged
-      obtain ⟨⟨cs, body⟩, -⟩ := staged
+      obtain ⟨⟨⟨cs, body⟩, -⟩, unlimited⟩ := staged
       refine ⟨?_, ?_⟩
       · exact linkConfigRuns_latest body.at_target.runs body.at_target.inv
       · simp only [configuredLinkRelForMedium, six, ↓reduceIte]
-        exact ⟨cs, body.at_target⟩
+        exact ⟨⟨cs, body.at_target⟩, unlimited⟩
     · rw [configuredLinkStage_disabledV6 six] at staged
       refine ⟨?_, ?_⟩
-      · obtain ⟨_, _, _, _, _, _, _, _, latest, _⟩ := disabledV6EthConfigRel_readback staged.1.at_target
+      · obtain ⟨_, _, _, _, _, _, _, _, latest, _⟩ := disabledV6EthConfigRel_readback staged.1.1.at_target
         exact latest.symm
       · simp only [configuredLinkRelForMedium, six, ↓reduceIte]
-        exact staged.1.at_target
+        exact ⟨staged.1.1.at_target, staged.2⟩
 
 /-- Link's wake as it stands, while Link is behind the clock `t` of its log. `meets` is what a
 link at its log gives (`MeetsRfc.wake`). -/

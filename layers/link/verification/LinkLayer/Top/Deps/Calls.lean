@@ -276,7 +276,7 @@ theorem link_pull_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
 /-- `MeetsRfc.arrive` for `ArrayLink`. -/
 theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     {s l h} (now : U64) (below : fictionet_interface_frames.Wire (Slice U8))
-    (hrel : TopRel c s l h) :
+    (hrel : TopRel c s l h) (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ a s', linkTakes.arrive s now below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, TopRel c s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∧
@@ -299,7 +299,7 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now))) := by
   obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := hrel
   obtain ⟨a, s', es, q', arrive_dispatch_post⟩ :=
-    deps.arrive_dispatch_spec inv now below
+    deps.arrive_dispatch_spec inv now below fits
   have harr := arrive_dispatch_post.run
   have ha_cases := arrive_dispatch_post.cases
   have hrun_es := arrive_dispatch_post.runs

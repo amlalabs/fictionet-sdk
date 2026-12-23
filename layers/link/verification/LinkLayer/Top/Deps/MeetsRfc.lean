@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Prepare
+import LinkLayer.Top.AtLimit
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -24,6 +25,7 @@ import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wake
 import LinkLayer.Top.Deps.Wrap
 import LinkLayer.Effect.Constants
+import LinkLayer.Top.ReceiveLimit
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -33,6 +35,8 @@ This file: `link_progress_spec`, `link_meets_rfc_inner`, `link_rel_of_deps`,
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
+
+open LinkReceiveLimit (AtLimit Unlimited meets_at_limit meets_unlimited)
 
 set_option autoImplicit false
 
@@ -330,20 +334,17 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     · omega
     · omega
 
-/-- Full `Machines.Calls.MeetsRfc` theorem for `ArrayLink` on `Medium.Ethernet`, parameterized by `TopDeps c`. -/
-theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
+/-- `link_meets_rfc_inner`, but for what it says of an arrival. -/
+theorem link_meets_rfc_inner_but_arrive (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
     Machines.Calls.MeetsRfc linkTakes linkApi (_root_.Link.Calls.rfc c)
       _root_.Link.Calls.linkReading (max 60 (14 + c.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (TopRel c)
-      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu)) := by
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu))
+      (arrivalEvidence := some fun _ => False) := by
   rw [← linkReading_eq_core]
   exact
     { kept := fun ⟨_, body⟩ => body.kept
-      arrive := fun now b hrel => by
-        obtain ⟨a, s', ha, hh, hdisj⟩ := link_arrive_spec deps now b hrel
-        rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
-        · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact ⟨a, s', ha, hh, Or.inr h2⟩
+      arrive := fun _ _ _ none_ => none_.elim
       call := fun now call hadm hrel => link_call_spec deps now call hadm hrel
       pull := fun now hrel => link_pull_spec deps now hrel
       header := fun rq hrel => link_header_spec deps rq hrel
@@ -354,11 +355,26 @@ theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
       wake := fun hrel => link_wake_spec hrel
       progress := link_progress_spec deps }
 
+/-- Ethernet with IPv6 meets the rules, whatever its receive limit. -/
+theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) (limit : Usize) :
+    Machines.Calls.MeetsRfc linkTakes linkApi (_root_.Link.Calls.rfc c)
+      _root_.Link.Calls.linkReading (max 60 (14 + c.station.deviceMtu))
+      (fun _ _ => True) (fun _ _ => True) (AtLimit limit (TopRel c))
+      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu))
+      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
+  have others := link_meets_rfc_inner_but_arrive c deps
+  rw [← linkReading_eq_core] at others ⊢
+  refine meets_at_limit others (fun now b rel fits => ?_) limit
+  obtain ⟨a, s', ran, hands, ⟨es, after, rest⟩ | left⟩ := link_arrive_spec deps now b rel fits
+  · exact ⟨a, s', ran, hands, .inl ⟨es, fun _ => after, rest⟩⟩
+  · exact ⟨a, s', ran, hands, .inr left⟩
+
 /-! ## Section 5: `#rfc_acceptance`- and `#stack_shape`-clean top-level theorem -/
 
 /-- The relation `link_meets_rfc_of_deps` gives, with its form: `TopRel`
 (Ethernet, MTU at least 1280), `DisabledV6EthRel` (Ethernet, MTU below 1280)
-or `BareIpRel` (the IP medium). -/
+or `BareIpRel` (the IP medium), of a link with no receive limit, as `Link.new`
+leaves it. -/
 theorem link_rel_of_deps
     (config : fictionet_layer_link.memory.Config)
     (arenas : arrayArenas!)
@@ -387,14 +403,15 @@ theorem link_rel_of_deps
         (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel
         _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) ∧
-      ((∃ c, Rel = TopRel c) ∨ (∃ c, Rel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
-        (∃ c, Rel = LinkLayerBareIp.BareIpRel c)) := by
+      ((∃ c, Rel = Unlimited (TopRel c)) ∨ (∃ c, Rel = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
+        (∃ c, Rel = Unlimited (LinkLayerBareIp.BareIpRel c))) := by
   cases medium with
   | Ip =>
     rw [linkTakes_macro_eq, linkApi_macro_eq]
-    exact ⟨LinkLayerBareIp.BareIpRel _,
-      LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu s₀ _ start,
-      LinkLayerBareIp.bare_ip_meets_rfc _, Or.inr (Or.inr ⟨_, rfl⟩)⟩
+    exact ⟨Unlimited (LinkLayerBareIp.BareIpRel _),
+      ⟨LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu s₀ _ start,
+        LinkLayerTop.new_receive_limit start⟩,
+      meets_unlimited (LinkLayerBareIp.bare_ip_meets_rfc _), Or.inr (Or.inr ⟨_, rfl⟩)⟩
   | Ethernet =>
     have hrouters_eq : max 2
         (_root_.Link.Calls.linkRouterPlaces
@@ -427,16 +444,20 @@ theorem link_rel_of_deps
           q₀.arp.clock < ea.2 + (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val).station.timeout := by
         intro ea hea; rw [hq0_eq] at hea; simp [_root_.Link.Calls.State.initial] at hea
       rw [← hcfg_eq, linkTakes_macro_eq, linkApi_macro_eq]
-      exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val),
-        ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
+      exact ⟨Unlimited (TopRel (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
+          s₀.upward_notices.val deviceMtu.val)),
+        ⟨⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
           ⟨new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start, hfresh₀⟩,
           quiet_of_no_deferral (by rw [hq0_eq]; rfl), nsLate_of_no_deferral (by rw [hq0_eq]; rfl),
           quietNext_of_no_deferral (by rw [hq0_eq]; rfl)⟩,
-        link_meets_rfc_inner _ (hdeps _), Or.inl ⟨_, rfl⟩⟩
+          LinkLayerTop.new_receive_limit start⟩,
+        meets_unlimited (link_meets_rfc_inner _ (hdeps _)), Or.inl ⟨_, rfl⟩⟩
     · rw [linkTakes_macro_eq, linkApi_macro_eq]
-      exact ⟨LinkLayerDisabledV6Eth.DisabledV6EthRel _,
-        LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _ hrouters_eq deviceMtu s₀ start (by omega),
-        LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc _ (hdeps _), Or.inr (Or.inl ⟨_, rfl⟩)⟩
+      exact ⟨Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel _),
+        ⟨LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _ hrouters_eq deviceMtu s₀
+            start (by omega),
+          LinkLayerTop.new_receive_limit start⟩,
+        meets_unlimited (LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc _ (hdeps _)), Or.inr (Or.inl ⟨_, rfl⟩)⟩
 
 /-- Top-level `#stack_shape`-clean refinement theorem for `Link.new`, covering both
 `Medium.Ethernet` and `Medium.Ip` pass-through. -/

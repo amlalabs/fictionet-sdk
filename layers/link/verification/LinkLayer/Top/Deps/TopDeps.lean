@@ -295,6 +295,7 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
   arrive_dispatch_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
     StateInv c s q →
     ∀ (now : U64) (below : fictionet_interface_frames.Wire (Slice U8)),
+    below.bytes.length ≤ s.receive_limit.val →
     ∃ a s' es q', LinkLayerNdBridge.ArriveDispatchTopSpecPost c s q now below a s' es q'
 
 /-! ## Section 4: Proofs of all 8 `MeetsRfc` fields from `TopDeps` -/

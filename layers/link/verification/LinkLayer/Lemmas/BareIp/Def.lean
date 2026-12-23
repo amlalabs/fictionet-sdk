@@ -40,7 +40,6 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   upward_notices_le : s.upward_notices.val ≤ 16
   supportsLifetimes_eq : c.supportsLifetimes = false
   medium : s.medium = .Ip
-  receive_limit_eq : s.receive_limit = core.num.Usize.MAX
   device_mtu_eq : c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
   device_mtu_le : s.device_mtu.val ≤ 65535
   clock_eq : q.arp.clock = s.now.val

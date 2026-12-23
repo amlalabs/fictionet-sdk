@@ -49,10 +49,10 @@ theorem meets_shipped : Meets shipped := by
   | Ethernet =>
     by_cases large : 1280 ≤ mtu.val
     · obtain ⟨same, start, _⟩ := linkConfigRel_start_of_new config arenas .Ethernet address sources mtu s₀ rfl large made
-      exact of_kind made (ethernet_kind same) start
+      exact of_kind made (ethernet_kind same) start.1
     · obtain ⟨same, start, _⟩ :=
         disabledV6EthConfigRel_start_of_new config arenas .Ethernet address sources mtu s₀ rfl (by omega) made
-      exact of_kind made (small_mtu_kind same (by omega)) start
+      exact of_kind made (small_mtu_kind same (by omega)) start.1
   | Ip =>
     exact of_kind made (bare_kind (c₀ := configOf config arenas .Ip address sources mtu) rfl)
       (new_ok_bareIpConfigRel config arenas address sources mtu s₀ _ made)

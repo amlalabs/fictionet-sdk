@@ -28,6 +28,8 @@ open TcpLayerTopJoin (tcpHostApiWithSettleOn)
 open IpLayerTop
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -202,7 +204,7 @@ theorem AdmittedRouteLifecycleOutcome.of_eth_v6
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
       endSocketPred obs) :
     AdmittedRouteLifecycleOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel endSocketPred obs :=
+      (fun cfg => Unlimited (LinkConfigRel cfg)) endSocketPred obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_eth_v6 hEth h1280
 
 theorem AdmittedRouteLifecycleOutcome.of_eth_disabled_v6
@@ -216,7 +218,7 @@ theorem AdmittedRouteLifecycleOutcome.of_eth_disabled_v6
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
       endSocketPred obs) :
     AdmittedRouteLifecycleOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      DisabledV6EthConfigRel endSocketPred obs :=
+      (fun cfg => Unlimited (DisabledV6EthConfigRel cfg)) endSocketPred obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_eth_disabled_v6 hEth hLt
 
 theorem AdmittedRouteLifecycleOutcome.of_bare_ip
@@ -230,7 +232,7 @@ theorem AdmittedRouteLifecycleOutcome.of_bare_ip
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
       endSocketPred obs) :
     AdmittedRouteLifecycleOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      BareIpConfigRel endSocketPred obs :=
+      (fun cfg => Unlimited (BareIpConfigRel cfg)) endSocketPred obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_bare_ip hIp
 
 private theorem ipNativeEvolvedRel_at_live_routes
@@ -345,7 +347,7 @@ theorem public_full_range_route_lifecycle_sequence_native_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEvolvedRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEvolvedRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
@@ -451,7 +453,7 @@ theorem public_full_range_route_lifecycle_then_poll_native_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEvolvedRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEvolvedRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)

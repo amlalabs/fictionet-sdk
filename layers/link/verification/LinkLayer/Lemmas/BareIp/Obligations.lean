@@ -29,7 +29,8 @@ namespace LinkLayerBareIp
 /-! ## Section 4: `MeetsRfc` obligations for bare IP -/
 
 theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
-    (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : BareIpRel c s l h) :
+    (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : BareIpRel c s l h)
+    (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ a s', linkTakes.arrive s now below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, BareIpRel c s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∧
@@ -55,8 +56,7 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       (do let a ← arrive_ip below.bytes (decide (s.device_mtu < nd.MIN_LINK_MTU)); ok (a, s)) := by
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     have hm := inv.medium
-    have hlim : ¬ Slice.len below.bytes > s.receive_limit := by
-      rw [inv.receive_limit_eq]; exact LinkEffect.slice_len_not_gt_max below.bytes
+    have hlim : ¬ Slice.len below.bytes > s.receive_limit := Nat.not_lt.mpr fits
     have hs_ip : { s with medium := .Ip } = s := by cases s; simp only at hm; subst hm; rfl
     rw [LinkEffect.arrive_ip_eq Mem s now (callNow now) below (LinkLayerState.call_time_eq now) hm hlim, hs_ip]
   let raw := below.bytes.val.map _root_.Link.ofWire

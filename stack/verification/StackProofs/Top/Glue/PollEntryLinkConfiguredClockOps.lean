@@ -3,6 +3,7 @@ import StackProofs.Effect.Tx.PrepareLowerIdle
 import StackProofs.Effect.Stack.SyncLinkDue
 import LinkLayer.Top.Form.Ethernet.Calls
 import LinkLayer.Top.Form.Ethernet.Prepare
+import LinkLayer.Top.LimitKept
 import StackProofs.Top.Glue.PollRelation
 
 /-! # Native Link `.request6` chronology and fused Link-crossing recovery receipts
@@ -240,7 +241,7 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h)
     (hreach : targetClock.val ≤ (Machines.callNow pollNow).val)
-    (below : fictionet_interface_frames.Wire (Slice U8)) :
+    (below : fictionet_interface_frames.Wire (Slice U8)) (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ a s', linkTakes.arrive s pollNow below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∧
@@ -267,7 +268,7 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
   have hmed : s.medium = .Ethernet := body.at_target.inv.medium
   have harrEq := link_arrive_eq_at_target hmed body.clock_le hreach below
   obtain ⟨a, s', harr, hhands, hdisj⟩ :=
-    linkConfigRel_arrive_spec pollNow below ⟨cs, body.at_target⟩
+    linkConfigRel_arrive_spec pollNow below ⟨cs, body.at_target⟩ fits
   refine ⟨a, s', harrEq.trans harr, hhands, ?_⟩
   rcases hdisj with hnorm | ⟨rfl, howes, -, hctrl, hrest⟩
   · exact Or.inl hnorm
@@ -421,7 +422,8 @@ theorem linkClockRel_prepare_link_recovers {R MB : Usize}
       self1.ip = self.ip ∧ self1.last_now = self.last_now ∧ self1.turn = self.turn ∧
       self1.link_due.val = min self1.link.due.val self1.link.arp_due.val ∧
       LinkConfigRel c₀ self1.link (l ++ es) h ∧
-      (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l self.last_now) es := by
+      (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l self.last_now) es ∧
+      self1.link.receive_limit = self.link.receive_limit := by
   obtain ⟨o0, link1, es, hprep, hnow1, hrel1, hat, -, -⟩ :=
     linkClockRel_prepare_recovers_meets rel hreach
   have hprep' :
@@ -441,20 +443,22 @@ theorem linkClockRel_prepare_link_recovers {R MB : Usize}
   have hFields : self1.link = link1 ∧ self1.ip = self.ip ∧
       self1.last_now = self.last_now ∧ self1.turn = self.turn := by
     dsimp only [self1]; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  have hLimit : self1.link.receive_limit = self.link.receive_limit :=
+    (congrArg (·.receive_limit) hFields.1).trans (prepare_keeps_receive_limit hprep)
   cases o0 with
   | none =>
     refine ⟨none, self1, es, ?_, hFields.1 ▸ hnow1, hFields.2.1, hFields.2.2.1, hFields.2.2.2,
-      hDueEq, hFields.1 ▸ hrel1, hat⟩
+      hDueEq, hFields.1 ▸ hrel1, hat, hLimit⟩
     unfold tx.Stack.prepare_link
     rw [hprep', Std.bind_ok, uncurry_apply_pair, hsync, Std.bind_ok]
   | some hd =>
     by_cases hlt : hd.len < hd.least
     · refine ⟨some { len := hd.len, frame_len := hd.least }, self1, es, ?_,
-        hFields.1 ▸ hnow1, hFields.2.1, hFields.2.2.1, hFields.2.2.2, hDueEq, hFields.1 ▸ hrel1, hat⟩
+        hFields.1 ▸ hnow1, hFields.2.1, hFields.2.2.1, hFields.2.2.2, hDueEq, hFields.1 ▸ hrel1, hat, hLimit⟩
       unfold tx.Stack.prepare_link
       rw [hprep', Std.bind_ok, uncurry_apply_pair, hsync, Std.bind_ok]; simp only [hlt, ↓reduceIte]
     · refine ⟨some { len := hd.len, frame_len := hd.len }, self1, es, ?_,
-        hFields.1 ▸ hnow1, hFields.2.1, hFields.2.2.1, hFields.2.2.2, hDueEq, hFields.1 ▸ hrel1, hat⟩
+        hFields.1 ▸ hnow1, hFields.2.1, hFields.2.2.1, hFields.2.2.2, hDueEq, hFields.1 ▸ hrel1, hat, hLimit⟩
       unfold tx.Stack.prepare_link
       rw [hprep', Std.bind_ok, uncurry_apply_pair, hsync, Std.bind_ok]; simp only [hlt, ↓reduceIte]
 
@@ -478,6 +482,7 @@ theorem linkClockRel_prepare_lower_entry_recovers {R MB : Usize}
         self1.link.now = Machines.callNow self.last_now ∧
         self1.ip = self.ip ∧ self1.last_now = self.last_now ∧
         LinkConfigRel c₀ self1.link (l ++ es) h ∧
+        self1.link.receive_limit = self.link.receive_limit ∧
         tx.Stack.prepare_lower self =
           match o with
           | none => do
@@ -494,6 +499,7 @@ theorem linkClockRel_prepare_lower_entry_recovers {R MB : Usize}
         linkLayer.prepare self.link self.last_now = ok (none, link1) ∧
         link1.now = Machines.callNow self.last_now ∧
         LinkConfigRel c₀ link1 (l ++ es.map LinkConfigEv.normal) h ∧
+        link1.receive_limit = self.link.receive_limit ∧
         tx.Stack.prepare_lower self = do
           let b1 ← tx.Stack.needs_ip_drain { self with link := link1 }
           if b1 then tx.Stack.prepare_lower_ip { self with link := link1 }
@@ -506,9 +512,9 @@ theorem linkClockRel_prepare_lower_entry_recovers {R MB : Usize}
     left
     have hnd : tx.Stack.needs_link_drain self = ok true := by
       unfold tx.Stack.needs_link_drain; rw [hneed]
-    obtain ⟨o, self1, es, hpl, hnow1, hip1, hln1, -, -, hrel1, -⟩ :=
+    obtain ⟨o, self1, es, hpl, hnow1, hip1, hln1, -, -, hrel1, -, hLimit⟩ :=
       linkClockRel_prepare_link_recovers rel hreach
-    refine ⟨hnd, o, self1, es, hpl, hnow1, hip1, hln1, hrel1, ?_⟩
+    refine ⟨hnd, o, self1, es, hpl, hnow1, hip1, hln1, hrel1, hLimit, ?_⟩
     unfold tx.Stack.prepare_lower
     rw [hnd, Std.bind_ok]; simp only [↓reduceIte]
     unfold tx.Stack.prepare_lower_link
@@ -528,7 +534,7 @@ theorem linkClockRel_prepare_lower_entry_recovers {R MB : Usize}
       have h2 := LinkEffect.advance_eq StackEffect.Tx.linkMem self.link self.last_now
       rw [hadv, ok.injEq] at h2
       simpa [← h2] using h1
-    refine ⟨hnd, link1, es, hadv, hprepNone, hnow1, hrel1, ?_⟩
+    refine ⟨hnd, link1, es, hadv, hprepNone, hnow1, hrel1, advance_keeps_receive_limit hadv, ?_⟩
     unfold tx.Stack.prepare_lower
     rw [hnd, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
     have hadv' :

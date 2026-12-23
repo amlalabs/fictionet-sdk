@@ -1,6 +1,7 @@
 import LayerLinkAcceptance.InUse
 import LinkLayer.Effect.Told
 import LinkLayer.Inv.State.NewTick.Step
+import LinkLayer.Top.AtLimit
 import LinkLayer.Top.Called
 
 /-! # What the proof takes of each kind of link
@@ -23,7 +24,7 @@ structure Kind (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
     (Base : ArrayLink → List LinkConfigEv → LinkCrossed → Prop)
     (Behind : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop) : Prop where
   meets : Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀) _root_.Link.Calls.linkReading
-    (_root_.Link.Calls.linkMaxFrameFor mtu) (fun _ _ => True) (fun _ _ => True) Base
+    (_root_.Link.Calls.linkMaxFrameFor mtu) (fun _ _ => True) (fun _ _ => True) (LinkReceiveLimit.Unlimited Base)
     _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor mtu)
   medium_eq : ∀ {s l h}, Base s l h → s.medium = medium
   /-- A state the rules allow agrees with the link on what the stack reads. -/

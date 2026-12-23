@@ -18,6 +18,8 @@ open StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -91,7 +93,7 @@ theorem ipNativeAdmittedOperations_of_empty_routes
 theorem configuredLinkRelForMedium_eth_v6
     {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {medium : fictionet_layer_link.Medium}
     (hEth : medium = .Ethernet) (h1280 : 1280 ≤ deviceMtu.val) :
-    configuredLinkRelForMedium cfg deviceMtu medium = LinkConfigRel cfg := by
+    configuredLinkRelForMedium cfg deviceMtu medium = Unlimited (LinkConfigRel cfg) := by
   subst hEth
   simp only [configuredLinkRelForMedium, h1280, ↓reduceIte]
 
@@ -99,7 +101,7 @@ theorem configuredLinkRelForMedium_eth_v6
 theorem configuredLinkRelForMedium_eth_disabled_v6
     {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {medium : fictionet_layer_link.Medium}
     (hEth : medium = .Ethernet) (hLt : deviceMtu.val < 1280) :
-    configuredLinkRelForMedium cfg deviceMtu medium = DisabledV6EthConfigRel cfg := by
+    configuredLinkRelForMedium cfg deviceMtu medium = Unlimited (DisabledV6EthConfigRel cfg) := by
   subst hEth
   have hNot : ¬ 1280 ≤ deviceMtu.val := by omega
   simp only [configuredLinkRelForMedium, hNot, ↓reduceIte]
@@ -108,7 +110,7 @@ theorem configuredLinkRelForMedium_eth_disabled_v6
 theorem configuredLinkRelForMedium_bare_ip
     {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {medium : fictionet_layer_link.Medium}
     (hIp : medium = .Ip) :
-    configuredLinkRelForMedium cfg deviceMtu medium = BareIpConfigRel cfg := by
+    configuredLinkRelForMedium cfg deviceMtu medium = Unlimited (BareIpConfigRel cfg) := by
   subst hIp
   rfl
 

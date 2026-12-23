@@ -17,6 +17,8 @@ open StackHeadlineJoin StackEffect.StorageSliceVec
 open StackEffect.Tx (linkMem)
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -60,7 +62,7 @@ theorem configured_eth_v6_static_seed_of_new
       (ipPack : IpBundlePack R MB s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev)
       (udpPack : UdpBundlePack Udp ss.udp.udp UdpLayerTop.UdpPullEvent),
       linkPack.r₁ = linkConfigRfc c₀ ∧
-      linkPack.Rel₁ = LinkConfigRel c₀ ∧
+      linkPack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
       ConfiguredInitSeed R MB tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack := by
   obtain ⟨_, _, _, _, ipPack, -, -, -⟩ := staticIpBundlePack_of_new ifaceNew (by omega)
@@ -101,7 +103,7 @@ theorem configured_eth_disabled_v6_static_seed_of_new
       (ipPack : IpBundlePack R MB s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev)
       (udpPack : UdpBundlePack Udp ss.udp.udp UdpLayerTop.UdpPullEvent),
       linkPack.r₁ = _root_.Link.Calls.rfc c₀ ∧
-      linkPack.Rel₁ = LinkLayerDisabledV6Eth.DisabledV6EthRel c₀ ∧
+      linkPack.Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀) ∧
       ConfiguredInitSeed R MB tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack := by
   have fIface := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
@@ -163,7 +165,7 @@ theorem configured_bare_ip_static_seed_of_new
       (ipPack : IpBundlePack R MB s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev)
       (udpPack : UdpBundlePack Udp ss.udp.udp UdpLayerTop.UdpPullEvent),
       linkPack.r₁ = _root_.Link.Calls.rfc c₀ ∧
-      linkPack.Rel₁ = LinkLayerBareIp.BareIpRel c₀ ∧
+      linkPack.Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel c₀) ∧
       ConfiguredInitSeed R MB tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack := by
   have fIface := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
@@ -373,7 +375,7 @@ theorem configured_eth_v6_init_seed_of_new_borrowed (boot : fictionet_layer_udp.
     ∃ (c₀ : _root_.Link.Calls.Config) (link0 : StackDriven.LinkState)
       (linkPack : LinkBundlePack link0 s.cx.device_ip_mtu LinkConfigEv),
       linkPack.r₁ = linkConfigRfc c₀ ∧
-      linkPack.Rel₁ = LinkConfigRel c₀ ∧
+      linkPack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
       ConfiguredInitSeed R MB borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
         borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack' :=
@@ -404,7 +406,7 @@ theorem configured_eth_v6_init_seed_of_new_vec (boot : fictionet_layer_udp.Boots
     ∃ (c₀ : _root_.Link.Calls.Config) (link0 : StackDriven.LinkState)
       (linkPack : LinkBundlePack link0 s.cx.device_ip_mtu LinkConfigEv),
       linkPack.r₁ = linkConfigRfc c₀ ∧
-      linkPack.Rel₁ = LinkConfigRel c₀ ∧
+      linkPack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
       ConfiguredInitSeed R MB vecTcpSocketsMemory (vecUdpSocketsMemory boot)
         vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack' :=
@@ -437,7 +439,7 @@ theorem configured_eth_v6_static_seed_of_new_borrowed (boot : fictionet_layer_ud
       (ipPack : IpBundlePack R MB s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev)
       (udpPack : UdpBundlePack (borrowUdpMemory boot) ss.udp.udp UdpLayerTop.UdpPullEvent),
       linkPack.r₁ = linkConfigRfc c₀ ∧
-      linkPack.Rel₁ = LinkConfigRel c₀ ∧
+      linkPack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
       ConfiguredInitSeed R MB borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
         borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack :=
@@ -470,7 +472,7 @@ theorem configured_eth_v6_static_seed_of_new_vec (boot : fictionet_layer_udp.Boo
       (ipPack : IpBundlePack R MB s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev)
       (udpPack : UdpBundlePack (vecUdpMemory boot) ss.udp.udp UdpLayerTop.UdpPullEvent),
       linkPack.r₁ = linkConfigRfc c₀ ∧
-      linkPack.Rel₁ = LinkConfigRel c₀ ∧
+      linkPack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
       ConfiguredInitSeed R MB vecTcpSocketsMemory (vecUdpSocketsMemory boot)
         vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack :=

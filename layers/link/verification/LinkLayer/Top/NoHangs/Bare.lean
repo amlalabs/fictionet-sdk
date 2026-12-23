@@ -43,7 +43,7 @@ theorem bare_rest_never {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {h} {now w : U64}
     (rel : BareIpRel c s l h) (rest : Rest linkTakes now s s')
     (ew : linkTakes.LayerInst.wake s' = ok w) : w.val = U64.max := by
-  obtain ⟨l', h', rel'⟩ := keepsRest_of_meetsRfc (bare_ip_meets_rfc c) ⟨l, h, rel⟩ rest
+  obtain ⟨l', h', rel'⟩ := keepsRest_of_meetsRfc (bare_ip_meets_rfc_but_arrive c) ⟨l, h, rel⟩ rest
   obtain ⟨q', -, -, inv'⟩ := rel'
   obtain ⟨s₁, e, pl⟩ := rest
   obtain ⟨q, -, -, inv⟩ := rel
@@ -67,7 +67,7 @@ pulls that hand up pop the owed-up ring, and a poll that finds nothing
 leaves no wake. -/
 theorem bare_no_hangs (c : _root_.Link.Calls.Config) :
     NoHangs linkTakes (fun s => ∃ l h, BareIpRel c s l h) 0 := by
-  have hm := bare_ip_meets_rfc c
+  have hm := bare_ip_meets_rfc_but_arrive c
   refine { keepsStep := fun p st => keepsStep_of_meetsRfc hm p st,
            keepsRest := fun p re => keepsRest_of_meetsRfc hm p re,
            silent := ?_, ends := ?_, wakes := ?_ }

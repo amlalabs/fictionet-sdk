@@ -37,6 +37,8 @@ open StackHeadlineJoin (ipUpRouted)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -295,7 +297,7 @@ theorem configured_ethernet_native_hooks_of_outerChainInv
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       (linkConfigRfc linkCfg) _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
-      bk₁ (LinkConfigRel linkCfg) sz₁ sz₁d
+      bk₁ (Unlimited (LinkConfigRel linkCfg)) sz₁ sz₁d
       r₂ rd₂ RfcFormIpReading.ipMaxPacketLen bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
       (TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg deviceMtu tcpKey cookieKey)
       TcpLayerTopJoin.tcpReadingWithSettle TcpProtoSpec.maxIpPayload
@@ -308,8 +310,8 @@ theorem configured_ethernet_native_hooks_of_outerChainInv
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
     TcpActiveNetworkHooks driver input.now tcp udp input.isIp bundle (BoundedReady R MB) ∧
     UdpActiveNetworkHooks driver input.now bundle input.isIp (BoundedReady R MB) := by
-  have ethernet : ∀ {link log history}, LinkConfigRel linkCfg link log history → link.medium = .Ethernet := by
-    rintro _ _ _ ⟨_, body⟩; exact body.inv.medium
+  have ethernet : ∀ {link log history}, Unlimited (LinkConfigRel linkCfg) link log history → link.medium = .Ethernet := by
+    rintro _ _ _ ⟨⟨_, body⟩, -⟩; exact body.inv.medium
   obtain ⟨_, _, _, _, _, _, _, _, _, linkLive, _⟩ := (layerStatesLive_of_outerChainInv outer).unpacked
   have startMedium : start.ifaceState.stack.link.medium = .Ethernet := by
     rw [← show joined.lower.lower.medium = start.ifaceState.stack.link.medium from
@@ -318,7 +320,7 @@ theorem configured_ethernet_native_hooks_of_outerChainInv
   have inputEthernet : input.isIp = false := by
     rw [(pollBeforeEgress_medium_and_isIp run).2.1, startMedium]; rfl
   have noBare : input.isIp = true → False := fun bare => Bool.false_ne_true (inputEthernet.symm.trans bare)
-  have medium : ∀ {link log history}, LinkConfigRel linkCfg link log history →
+  have medium : ∀ {link log history}, Unlimited (LinkConfigRel linkCfg) link log history →
       link.medium = if input.isIp then .Ip else .Ethernet := by
     intro link log history rel; rw [inputEthernet]; exact ethernet rel
   exact
@@ -326,7 +328,7 @@ theorem configured_ethernet_native_hooks_of_outerChainInv
        tcpRowsRel := fun rows rel => openResolutionRelWithSettle_of_rowsAgree rows rel
        linkMedium := medium
        ipPayloadFits := fun bare => (noBare bare).elim
-       coherent := fun _ => linkCoherent_of_linkConfigRel
+       coherent := fun _ live => linkCoherent_of_linkConfigRel live.1
        bareIpFits := fun bare => (noBare bare).elim
        bareLinkClock := fun bare => (noBare bare).elim
        toLowerReady := fun ready => ready.1
@@ -336,7 +338,7 @@ theorem configured_ethernet_native_hooks_of_outerChainInv
      { tcpRows, udpRows, exactTx
        linkMedium := medium
        ipPayloadFits := fun bare => (noBare bare).elim
-       coherent := fun _ => linkCoherent_of_linkConfigRel
+       coherent := fun _ live => linkCoherent_of_linkConfigRel live.1
        bareIpFits := fun bare => (noBare bare).elim
        bareLinkClock := fun bare => (noBare bare).elim
        toLowerReady := fun ready => ready.1

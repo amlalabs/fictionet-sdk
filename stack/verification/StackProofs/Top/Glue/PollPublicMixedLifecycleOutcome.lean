@@ -30,6 +30,8 @@ open UdpLayerTop UdpLayerSim
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -188,7 +190,7 @@ theorem AdmittedClosedMixedOutcome.of_eth_v6
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
       endSocketPred obs) :
     AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel endSocketPred obs :=
+      (fun cfg => Unlimited (LinkConfigRel cfg)) endSocketPred obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_eth_v6 hEth h1280
 
 theorem AdmittedClosedMixedOutcome.of_eth_disabled_v6
@@ -202,7 +204,7 @@ theorem AdmittedClosedMixedOutcome.of_eth_disabled_v6
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
       endSocketPred obs) :
     AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      DisabledV6EthConfigRel endSocketPred obs :=
+      (fun cfg => Unlimited (DisabledV6EthConfigRel cfg)) endSocketPred obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_eth_disabled_v6 hEth hLt
 
 theorem AdmittedClosedMixedOutcome.of_bare_ip
@@ -216,7 +218,7 @@ theorem AdmittedClosedMixedOutcome.of_bare_ip
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
       endSocketPred obs) :
     AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      BareIpConfigRel endSocketPred obs :=
+      (fun cfg => Unlimited (BareIpConfigRel cfg)) endSocketPred obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_bare_ip hIp
 
 /-- Native execution receipt ruling out `InterfaceOf.sync_sockets_slow` both

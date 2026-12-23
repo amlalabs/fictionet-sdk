@@ -9,6 +9,8 @@ import UdpLayer.Top.Join.Resolution
 open Aeneas Aeneas.Std Result
 open Machines Machines.Calls
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackHeadlineJoin
@@ -19,9 +21,9 @@ theorem link_ip_resolution
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {linkRel : _}
-    (linkShape : (∃ c, linkRel = LinkLayerTop.TopRel c) ∨
-      (∃ c, linkRel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
-      (∃ c, linkRel = LinkLayerBareIp.BareIpRel c))
+    (linkShape : (∃ c, linkRel = Unlimited (LinkLayerTop.TopRel c)) ∨
+      (∃ c, linkRel = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
+      (∃ c, linkRel = Unlimited (LinkLayerBareIp.BareIpRel c)))
     (hosts : FictionetSpec.Ip.Host.Whole.Hosts)
     (ipConfig : fictionet_layer_ip.Config) (addresses4 : List fictionet_layer_ip.Cidr4)
     (groups4 : List U32) (groups6 : List U128) (initial : FictionetSpec.Ip.Host.Whole.State → Prop)

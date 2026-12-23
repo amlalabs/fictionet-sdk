@@ -20,6 +20,8 @@ open Machines Machines.Calls Machines.Storage
 open FictionetSpec.Ip.Host StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 open LinkLayerForm
@@ -159,7 +161,7 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
       AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
         (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
         (PublicRoutedMixedSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             ⟨s, dev', ss⟩ out ∧
@@ -167,7 +169,7 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
             mid (.poll timestamp answer) out) ∧
       (LoopbackStorageSpec driver →
         AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -175,7 +177,7 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
               mid (.poll timestamp answer) out)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -183,7 +185,7 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
               mid (.poll timestamp answer) out))) ∧
     (s.stack.link.medium = .Ethernet → s.cx.device_ip_mtu.val < 1280 →
       AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
         (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
         (PublicRoutedMixedSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             ⟨s, dev', ss⟩ out ∧
@@ -191,7 +193,7 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
             mid (.poll timestamp answer) out) ∧
       (LoopbackStorageSpec driver →
         AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -199,7 +201,7 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
               mid (.poll timestamp answer) out)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -207,7 +209,7 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
               mid (.poll timestamp answer) out))) ∧
     (s.stack.link.medium = .Ip →
       AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
         (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
         (PublicRoutedMixedSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             ⟨s, dev', ss⟩ out ∧
@@ -215,7 +217,7 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
             mid (.poll timestamp answer) out) ∧
       (LoopbackStorageSpec driver →
         AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -223,7 +225,7 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
               mid (.poll timestamp answer) out)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (borrowUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -375,7 +377,7 @@ theorem concrete_full_range_routed_mixed_vec_matrix
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
       AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
         (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
         (PublicRoutedMixedSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             ⟨s, dev', ss⟩ out ∧
@@ -383,7 +385,7 @@ theorem concrete_full_range_routed_mixed_vec_matrix
             mid (.poll timestamp answer) out) ∧
       (LoopbackStorageSpec driver →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -391,7 +393,7 @@ theorem concrete_full_range_routed_mixed_vec_matrix
               mid (.poll timestamp answer) out)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -399,7 +401,7 @@ theorem concrete_full_range_routed_mixed_vec_matrix
               mid (.poll timestamp answer) out))) ∧
     (s.stack.link.medium = .Ethernet → s.cx.device_ip_mtu.val < 1280 →
       AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
         (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
         (PublicRoutedMixedSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             ⟨s, dev', ss⟩ out ∧
@@ -407,7 +409,7 @@ theorem concrete_full_range_routed_mixed_vec_matrix
             mid (.poll timestamp answer) out) ∧
       (LoopbackStorageSpec driver →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -415,7 +417,7 @@ theorem concrete_full_range_routed_mixed_vec_matrix
               mid (.poll timestamp answer) out)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -423,7 +425,7 @@ theorem concrete_full_range_routed_mixed_vec_matrix
               mid (.poll timestamp answer) out))) ∧
     (s.stack.link.medium = .Ip →
       AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
         (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
         (PublicRoutedMixedSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             ⟨s, dev', ss⟩ out ∧
@@ -431,7 +433,7 @@ theorem concrete_full_range_routed_mixed_vec_matrix
             mid (.poll timestamp answer) out) ∧
       (LoopbackStorageSpec driver →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -439,7 +441,7 @@ theorem concrete_full_range_routed_mixed_vec_matrix
               mid (.poll timestamp answer) out)) ∧
       (∀ {slotMtu}, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory boot) sk.udp)
           (PublicRoutedMixedSequenceObservationsExactTx driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               ⟨s, dev', ss⟩ out ∧
@@ -494,7 +496,7 @@ theorem standard_owned_constructed_routed_mixed_eth_v6
           mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple) →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           vecTcpStorageLaws TcpLayerTopStart.defaultConfig tcpKey none dev dev s ss out
-          LinkConfigRel
+          (fun cfg => Unlimited (LinkConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory .Off) sk.udp)
           (PublicRoutedMixedSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
               ⟨s, dev, ss⟩ out ∧
@@ -542,7 +544,7 @@ theorem standard_owned_constructed_routed_mixed_bare_ip
           mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple) →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           vecTcpStorageLaws TcpLayerTopStart.defaultConfig tcpKey none dev dev s ss out
-          BareIpConfigRel
+          (fun cfg => Unlimited (BareIpConfigRel cfg))
           (fun sk => UdpSocketTableInv (vecUdpSocketsMemory .Off) sk.udp)
           (PublicRoutedMixedSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
               ⟨s, dev, ss⟩ out ∧

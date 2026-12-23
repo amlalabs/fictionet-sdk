@@ -35,7 +35,7 @@ private theorem bare_advance {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {
 theorem bare_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀.station.deviceMtu = mtu.val) :
     Kind .Ip mtu c₀ (BareIpConfigRel c₀) (fun s t l h => s.now.val ≤ t.val ∧ BareIpConfigRel c₀ s l h) where
   meets := by
-    have meets := bareIpConfig_meets_rfc c₀
+    have meets := LinkReceiveLimit.meets_unlimited (bareIpConfig_meets_rfc c₀)
     rw [same] at meets
     exact meets
   medium_eq rel := rel.medium_eq

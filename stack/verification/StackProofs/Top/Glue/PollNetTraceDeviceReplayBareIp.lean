@@ -151,7 +151,7 @@ private theorem bare_of_reached {state : p.State} {m : PublicModel p} (at_ : Pub
     · exact ⟨_, still.link⟩
   obtain ⟨link, rel⟩ := rel
   rw [m.base.linkRel, medium] at rel
-  obtain ⟨_, body⟩ := rel
+  obtain ⟨⟨_, body⟩, -⟩ := rel
   exact body.inv.bareIp_true
 
 /-- At a reached state on bare IP: the frames of Link's history are the units of IP's. -/

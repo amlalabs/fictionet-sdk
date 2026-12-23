@@ -5,6 +5,7 @@ import LinkLayer.Step.Driven.Advance.BareIp
 import LinkLayer.Step.Driven.Advance.DisabledV6
 import LinkLayer.Top.Form.Ethernet.Clock
 import LinkLayer.Top.Form.Ethernet.Meets
+import LinkLayer.Top.ReceiveLimit
 
 /-! # Concrete per-medium Link, IP, and UDP pack builders
 
@@ -27,6 +28,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackHeadlineJoin StackEffect.StorageSliceVec
 open StackEffect.Tx (linkMem ipMem)
+
+open LinkReceiveLimit (Unlimited meets_unlimited)
 
 set_option autoImplicit false
 
@@ -54,8 +57,8 @@ theorem linkConfigBundlePack_of_new
       deviceMtu
     ∃ (pack : LinkBundlePack link0 deviceMtu LinkConfigEv),
       pack.r₁ = linkConfigRfc c₀ ∧
-      pack.Rel₁ = LinkConfigRel c₀ ∧
-      ∀ initMs : U64, ∃ es, LinkSilentAdvance (linkConfigRfc c₀) (LinkConfigRel c₀) link0 initMs es := by
+      pack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
+      ∀ initMs : U64, ∃ es, LinkSilentAdvance (linkConfigRfc c₀) (Unlimited (LinkConfigRel c₀)) link0 initMs es := by
   intro c₀
   obtain ⟨_, hstart, hmeets⟩ :=
     linkConfigRel_start_of_new config arenas medium address sources deviceMtu link0 hEth h1280 hNew
@@ -65,16 +68,18 @@ theorem linkConfigBundlePack_of_new
     | .created (fields := f) .. => exact f.nowEq
   refine ⟨
     { r₁ := linkConfigRfc c₀
-      Rel₁ := LinkConfigRel c₀
+      Rel₁ := Unlimited (LinkConfigRel c₀)
       start₁ := hstart
       m₁ := hmeets
-      resolving := fun rq hrel => linkConfigRel_resolving_v6 hrel rq
+      resolving := fun rq hrel =>
+        let ⟨token, ran, after⟩ := linkConfigRel_resolving_v6 hrel.1 rq
+        ⟨token, ran, after, hrel.2⟩
       handsV6 := fun hlt => (Nat.not_lt_of_ge h1280 hlt).elim },
     rfl, rfl, ?_⟩
   intro initMs
   have hle : link0.now.val ≤ (LinkEffect.advancedNow link0.now initMs).val := by
     rw [hnow0]; exact Nat.zero_le _
-  obtain ⟨es_tick, -, hrel⟩ := LinkConfigRel.tick_to hstart hle
+  obtain ⟨es_tick, -, hrel⟩ := LinkConfigRel.tick_to hstart.1 hle
   have hrel' : LinkConfigRel c₀ (LinkEffect.advancedLink link0 initMs)
       (es_tick.map LinkConfigEv.normal) [] := by
     simpa [LinkEffect.advancedLink] using hrel
@@ -83,7 +88,7 @@ theorem linkConfigBundlePack_of_new
   have hlat : (linkConfigRfc c₀).latest (es_tick.map LinkConfigEv.normal) =
       (LinkEffect.advancedLink link0 initMs).now.val := by
     rw [← linkConfigRuns_clock_eq_latest body.runs, body.inv.clock_eq]
-  exact ⟨es_tick.map LinkConfigEv.normal, ⟨cs, body⟩, hb, ha, hu, hd, hlat⟩
+  exact ⟨es_tick.map LinkConfigEv.normal, ⟨⟨cs, body⟩, hstart.2⟩, hb, ha, hu, hd, hlat⟩
 
 /-- Static IPv6-disabled Ethernet Link pack (`DisabledV6EthRel c₀`) and its
 arbitrary-clock silent `Link.advance` receipt directly from `Link.new`. -/
@@ -105,9 +110,9 @@ theorem disabledV6LinkBundlePack_of_new
       deviceMtu
     ∃ (pack : LinkBundlePack link0 deviceMtu _root_.Link.Calls.Ev),
       pack.r₁ = _root_.Link.Calls.rfc c₀ ∧
-      pack.Rel₁ = LinkLayerDisabledV6Eth.DisabledV6EthRel c₀ ∧
+      pack.Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀) ∧
       ∀ initMs : U64, ∃ es, LinkSilentAdvance (_root_.Link.Calls.rfc c₀)
-        (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀) link0 initMs es := by
+        (Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀)) link0 initMs es := by
   subst hEth
   intro c₀
   have hrouters : max 2
@@ -117,7 +122,8 @@ theorem disabledV6LinkBundlePack_of_new
     simp [Std.Array.val_to_slice, arenas.routers6.property]
   have hstart := LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources
     _ hrouters deviceMtu link0 hNew hlt
-  have hmeetsRaw := LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc c₀ (LinkLayerNdBridge.topDeps _)
+  have hlimit := LinkLayerTop.new_receive_limit hNew
+  have hmeetsRaw := meets_unlimited (LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc c₀ (LinkLayerNdBridge.topDeps _))
   have hbound : max 60 (14 + c₀.station.deviceMtu) = _root_.Link.Calls.linkMaxFrameFor deviceMtu := rfl
   have hdown : _root_.Link.Calls.linkSizedDownFor deviceMtu =
       (fun (_ : fictionet_interface_frames.Device) (n : Nat) =>
@@ -125,26 +131,26 @@ theorem disabledV6LinkBundlePack_of_new
   have hmeets : MeetsRfc linkTakes StackHeadlineJoin.linkApi (_root_.Link.Calls.rfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
-      (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀)
+      (Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
     rw [← hbound, hdown]
     exact hmeetsRaw
   refine ⟨
     { r₁ := _root_.Link.Calls.rfc c₀
-      Rel₁ := LinkLayerDisabledV6Eth.DisabledV6EthRel c₀
-      start₁ := hstart
+      Rel₁ := Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀)
+      start₁ := ⟨hstart, hlimit⟩
       m₁ := hmeets
       resolving := fun rq hrel =>
         LinkLayerTop.link_rel_resolving (Or.inr (Or.inl ⟨c₀, rfl⟩)) hrel rq
       handsV6 := fun _ =>
-        StackTcpHandOff.link_hands_v6_ok (Rel := LinkLayerDisabledV6Eth.DisabledV6EthRel c₀)
+        StackTcpHandOff.link_hands_v6_ok (Rel := Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀))
           _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => hmeets.kept r) },
     rfl, rfl, ?_⟩
   intro initMs
   obtain ⟨es, hrel, -, -⟩ := LinkDriven.advance_keeps_disabled_v6 initMs hstart
-  have hrel' : LinkLayerDisabledV6Eth.DisabledV6EthRel c₀
-      (LinkEffect.advancedLink link0 initMs) es [] := by
-    simpa using hrel
+  have hrel' : Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀)
+      (LinkEffect.advancedLink link0 initMs) es [] :=
+    ⟨by simpa using hrel, hlimit⟩
   obtain ⟨hb, ha, hu, hd⟩ := silent_chronology_of_kept_nil (hmeets.kept hrel')
   have hlat := (link_now_eq_latest_of_linkRelShape (Or.inr (Or.inl rfl)) hrel').symm
   exact ⟨es, hrel', hb, ha, hu, hd, hlat⟩
@@ -169,15 +175,16 @@ theorem bareIpLinkBundlePack_of_new
       deviceMtu
     ∃ (pack : LinkBundlePack link0 deviceMtu _root_.Link.Calls.Ev),
       pack.r₁ = _root_.Link.Calls.rfc c₀ ∧
-      pack.Rel₁ = LinkLayerBareIp.BareIpRel c₀ ∧
+      pack.Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel c₀) ∧
       ∀ initMs : U64, ∃ es, LinkSilentAdvance (_root_.Link.Calls.rfc c₀)
-        (LinkLayerBareIp.BareIpRel c₀) link0 initMs es := by
+        (Unlimited (LinkLayerBareIp.BareIpRel c₀)) link0 initMs es := by
   subst hIp
   intro c₀
   have hstart := LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu link0
     (_root_.Link.Calls.linkRouterPlaces
       linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) hNew
-  have hmeetsRaw := LinkLayerBareIp.bare_ip_meets_rfc c₀
+  have hlimit := LinkLayerTop.new_receive_limit hNew
+  have hmeetsRaw := meets_unlimited (LinkLayerBareIp.bare_ip_meets_rfc c₀)
   have hbound : max 60 (14 + c₀.station.deviceMtu) = _root_.Link.Calls.linkMaxFrameFor deviceMtu := rfl
   have hdown : _root_.Link.Calls.linkSizedDownFor deviceMtu =
       (fun (_ : fictionet_interface_frames.Device) (n : Nat) =>
@@ -185,25 +192,25 @@ theorem bareIpLinkBundlePack_of_new
   have hmeets : MeetsRfc linkTakes StackHeadlineJoin.linkApi (_root_.Link.Calls.rfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
-      (LinkLayerBareIp.BareIpRel c₀)
+      (Unlimited (LinkLayerBareIp.BareIpRel c₀))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
     rw [← hbound, hdown]
     exact hmeetsRaw
   refine ⟨
     { r₁ := _root_.Link.Calls.rfc c₀
-      Rel₁ := LinkLayerBareIp.BareIpRel c₀
-      start₁ := hstart
+      Rel₁ := Unlimited (LinkLayerBareIp.BareIpRel c₀)
+      start₁ := ⟨hstart, hlimit⟩
       m₁ := hmeets
       resolving := fun rq hrel =>
         LinkLayerTop.link_rel_resolving (Or.inr (Or.inr ⟨c₀, rfl⟩)) hrel rq
       handsV6 := fun _ =>
-        StackTcpHandOff.link_hands_v6_ok (Rel := LinkLayerBareIp.BareIpRel c₀)
+        StackTcpHandOff.link_hands_v6_ok (Rel := Unlimited (LinkLayerBareIp.BareIpRel c₀))
           _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => hmeets.kept r) },
     rfl, rfl, ?_⟩
   intro initMs
   obtain ⟨es, hrel, -, -⟩ := LinkDriven.advance_keeps_bare initMs hstart
-  have hrel' : LinkLayerBareIp.BareIpRel c₀ (LinkEffect.advancedLink link0 initMs) es [] := by
-    simpa using hrel
+  have hrel' : Unlimited (LinkLayerBareIp.BareIpRel c₀) (LinkEffect.advancedLink link0 initMs) es [] :=
+    ⟨by simpa using hrel, hlimit⟩
   obtain ⟨hb, ha, hu, hd⟩ := silent_chronology_of_kept_nil (hmeets.kept hrel')
   have hlat := (link_now_eq_latest_of_linkRelShape (Or.inr (Or.inr rfl)) hrel').symm
   exact ⟨es, hrel', hb, ha, hu, hd, hlat⟩

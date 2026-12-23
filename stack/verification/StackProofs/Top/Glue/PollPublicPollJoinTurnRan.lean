@@ -144,7 +144,7 @@ theorem PublicPollAt.turn_wrote {went : iface.Went} (medium : isIp = isIpMediumB
       exact at_.lower.ready.linkClock
     · have baseBare := (configuredLinkRelForMedium_media configured).1.symm.trans isBare
       rw [baseBare] at configured
-      obtain ⟨_, device, nd⟩ := BareIpConfigRel.configured_link_mtus linkMtu configured
+      obtain ⟨_, device, nd⟩ := BareIpConfigRel.configured_link_mtus linkMtu configured.1
       have ipDevice : before.ifaceState.stack.ip.host.config.mtu.val = m.base.mtu.val := by
         rw [ipMtu.device, m.base.ipMtu]
       exact ⟨by rw [device]; exact ipDevice.symm, by rw [nd]; exact ipDevice.symm⟩

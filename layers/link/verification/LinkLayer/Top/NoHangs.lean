@@ -70,6 +70,24 @@ theorem rankRest_holds : RankRest := fun g early ew le re => rank_rest g early e
 theorem silentLe_holds : SilentLe silentTicks :=
   fun ground early keep later g run => silent_le ground early keep later g run
 
+/-- A layer that hangs in no state of `P` hangs in no state of a relation inside `P` that meets the rules. -/
+theorem no_hangs_of_meets {S Bl Ab Rf Ur Rq Rd N K E B U W D Q A : Type}
+    {m : fictionet_core.layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Machines.Calls.Api S Q A} {r : Machines.Rfc E B U W D}
+    {rd bound back backUp Rel sized sizedDown allow arrives} {P : S → Prop} {ticks : Nat}
+    (hm : Machines.Calls.MeetsRfc m api r rd bound back backUp Rel sized sizedDown allow arrives)
+    (inside : ∀ s, (∃ l h, Rel s l h) → P s) (never : NoHangs m P ticks) :
+    NoHangs m (fun s => ∃ l h, Rel s l h) ticks where
+  keepsStep := keepsStep_of_meetsRfc hm
+  keepsRest := keepsRest_of_meetsRfc hm
+  silent early p := never.silent early (inside _ p)
+  ends :=
+    let ⟨work, step, rest⟩ := never.ends
+    ⟨work, fun early p => step early (inside _ p), fun early p => rest early (inside _ p)⟩
+  wakes :=
+    let ⟨rank, step, rest, quiet⟩ := never.wakes
+    ⟨rank, fun early p => step early (inside _ p), fun early p => rest early (inside _ p),
+      fun early p => quiet early (inside _ p)⟩
+
 /-- **The link layer does not hang**, given `RankWake`: from `Link.new`, it
 meets its RFC specification under a relation on whose states it does not
 hang. -/
@@ -105,10 +123,11 @@ theorem link_no_hangs_of (rankWake : RankWake)
     sources deviceMtu s₀ start (fun _ => LinkLayerNdBridge.topDeps _)
   refine ⟨Rel, h₀, hm, ?_⟩
   rcases form with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
-  · exact top_no_hangs c rankWake
-  · exact disabled_no_hangs c silentTicks restLater_holds rankStep_holds rankRest_holds rankWake
-      silentLe_holds
-  · exact NoHangs.mono (bare_no_hangs c) (Nat.zero_le _)
+  · exact no_hangs_of_meets hm (fun _ ⟨l, h, rel⟩ => ⟨l, h, rel.1⟩) (top_no_hangs c rankWake)
+  · exact no_hangs_of_meets hm (fun _ ⟨l, h, rel⟩ => ⟨l, h, rel.1⟩) (disabled_no_hangs c silentTicks
+      restLater_holds rankStep_holds rankRest_holds rankWake silentLe_holds)
+  · exact no_hangs_of_meets hm (fun _ ⟨l, h, rel⟩ => ⟨l, h, rel.1⟩)
+      (NoHangs.mono (bare_no_hangs c) (Nat.zero_le _))
 
 /-- **The link layer does not hang**: from `Link.new`, for every medium and
 configuration, it meets its RFC specification under a relation on whose

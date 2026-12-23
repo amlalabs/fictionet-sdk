@@ -23,6 +23,8 @@ open Machines Machines.Calls Machines.Storage
 open FictionetSpec.Ip.Host StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 open LinkLayerForm
@@ -69,7 +71,7 @@ theorem public_full_range_eth_v6_sequence_native_tx
       ok (.Ok ss))
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel
+      (fun cfg => Unlimited (LinkConfigRel cfg))
       (PublicGrantPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ calls out ∧
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out) :=
   (public_full_range_empty_routes_poll_sequence_native_tx tcpLaws udpLaws entries udpAddresses
@@ -104,7 +106,7 @@ theorem public_full_range_eth_disabled_v6_sequence_native_tx
       ok (.Ok ss))
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      DisabledV6EthConfigRel
+      (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
       (PublicGrantPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ calls out ∧
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out) :=
   (public_full_range_empty_routes_poll_sequence_native_tx tcpLaws udpLaws entries udpAddresses
@@ -139,7 +141,7 @@ theorem public_full_range_bare_ip_sequence_native_tx
       ok (.Ok ss))
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      BareIpConfigRel
+      (fun cfg => Unlimited (BareIpConfigRel cfg))
       (PublicGrantPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ calls out ∧
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out) :=
   (public_full_range_empty_routes_poll_sequence_native_tx tcpLaws udpLaws entries udpAddresses
@@ -311,21 +313,21 @@ theorem concrete_full_range_borrowed_matrix
     -- 1. IPv6-capable Ethernet (1280..65535)
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
       AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
         (PublicGrantPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
           ⟨s, dev', ss⟩ calls out ∧
           GrantPollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (PublicPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
               ⟨s, dev', ss⟩ calls out)) ∧
       (∀ slotMtu, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (PublicPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
@@ -333,21 +335,21 @@ theorem concrete_full_range_borrowed_matrix
     -- 2. IPv6-disabled Ethernet (68..1279)
     (s.stack.link.medium = .Ethernet → s.cx.device_ip_mtu.val < 1280 →
       AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
         (PublicGrantPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
           ⟨s, dev', ss⟩ calls out ∧
           GrantPollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (PublicPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
               ⟨s, dev', ss⟩ calls out)) ∧
       (∀ slotMtu, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (PublicPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
@@ -355,21 +357,21 @@ theorem concrete_full_range_borrowed_matrix
     -- 3. Bare IP (68..65535)
     (s.stack.link.medium = .Ip →
       AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
         (PublicGrantPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
           ⟨s, dev', ss⟩ calls out ∧
           GrantPollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (PublicPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
               ⟨s, dev', ss⟩ calls out)) ∧
       (∀ slotMtu, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (PublicPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
@@ -414,21 +416,21 @@ theorem concrete_full_range_vec_matrix
     -- 1. IPv6-capable Ethernet (1280..65535)
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
       AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
         (PublicGrantPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           ⟨s, dev', ss⟩ calls out ∧
           GrantPollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (PublicPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
               ⟨s, dev', ss⟩ calls out)) ∧
       (∀ slotMtu, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (PublicPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -436,21 +438,21 @@ theorem concrete_full_range_vec_matrix
     -- 2. IPv6-disabled Ethernet (68..1279)
     (s.stack.link.medium = .Ethernet → s.cx.device_ip_mtu.val < 1280 →
       AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
         (PublicGrantPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           ⟨s, dev', ss⟩ calls out ∧
           GrantPollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (PublicPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
               ⟨s, dev', ss⟩ calls out)) ∧
       (∀ slotMtu, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
           (PublicPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -458,21 +460,21 @@ theorem concrete_full_range_vec_matrix
     -- 3. Bare IP (68..65535)
     (s.stack.link.medium = .Ip →
       AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
         (PublicGrantPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           ⟨s, dev', ss⟩ calls out ∧
           GrantPollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out) ∧
       (LoopbackStorageSpec driver →
         AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (PublicPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
               ⟨s, dev', ss⟩ calls out)) ∧
       (∀ slotMtu, FixedLoopbackStorageSpec driver slotMtu →
         AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (PublicPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             ⟨s, dev', ss⟩ calls out ∧
             PollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -518,7 +520,7 @@ theorem standard_ethernet_full_range_constructed_application
           (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss) →
         PollSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) ⟨s, dev, ss⟩ calls out →
         AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev s ss out LinkConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (PublicGrantPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             ⟨s, dev, ss⟩ calls out ∧
             GrantPollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
@@ -534,7 +536,7 @@ theorem standard_ethernet_full_range_constructed_application
           (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss) →
         PollSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot) ⟨s, dev, ss⟩ calls out →
         AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev s ss out LinkConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev s ss out (fun cfg => Unlimited (LinkConfigRel cfg))
           (PublicGrantPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             ⟨s, dev, ss⟩ calls out ∧
             GrantPollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
@@ -572,7 +574,7 @@ theorem standard_bare_ip_full_range_constructed_application
           (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss) →
         PollSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) ⟨s, dev, ss⟩ calls out →
         AdmittedClosedEmptySixFitOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev s ss out BareIpConfigRel
+          borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (PublicGrantPollSequenceObservations driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
             ⟨s, dev, ss⟩ calls out ∧
             GrantPollSequenceTraces driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
@@ -588,7 +590,7 @@ theorem standard_bare_ip_full_range_constructed_application
           (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss) →
         PollSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot) ⟨s, dev, ss⟩ calls out →
         AdmittedClosedEmptySixFitOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev s ss out BareIpConfigRel
+          vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev s ss out (fun cfg => Unlimited (BareIpConfigRel cfg))
           (PublicGrantPollSequenceObservations driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
             ⟨s, dev, ss⟩ calls out ∧
             GrantPollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)

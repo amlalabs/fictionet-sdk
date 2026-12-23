@@ -20,6 +20,8 @@ open Machines Machines.Calls
 open StackEffect.Tx (linkMem ipMem)
 open StackDriven.Prepare (linkTakes ipTakes ipLayer networkTakes)
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 open Machines.Storage (RowsAgree)
@@ -80,9 +82,9 @@ def LinkRelShape
         fictionet_interface_packets.LinkCall
         fictionet_interface_packets.LinkAnswer
         fictionet_interface_datagrams.SendRefusal) → Prop) : Prop :=
-  (∃ c, Rel₁ = LinkLayerTop.TopRel c) ∨
-  (∃ c, Rel₁ = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
-  (∃ c, Rel₁ = LinkLayerBareIp.BareIpRel c)
+  (∃ c, Rel₁ = Unlimited (LinkLayerTop.TopRel c)) ∨
+  (∃ c, Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
+  (∃ c, Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel c))
 
 /-- On any Ethernet link (`s.medium = .Ethernet`), every `LinkRelShape` relation
 implies `LinkLayerArp.LinkCoherent s` (covering both IPv6-capable Ethernet and
@@ -92,12 +94,12 @@ theorem linkCoherent_of_linkRelShape
     (shape : LinkRelShape Rel₁) (live : Rel₁ s l h) (eth : s.medium = .Ethernet) :
     LinkLayerArp.LinkCoherent s := by
   rcases shape with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
-  · obtain ⟨q, body⟩ := live
+  · obtain ⟨⟨q, body⟩, -⟩ := live
     exact LinkLayerArp.LinkCoherent.of_stateInv body.inv
-  · obtain ⟨q, -, -, inv⟩ := live
+  · obtain ⟨⟨q, -, -, inv⟩, -⟩ := live
     exact LinkLayerArp.LinkCoherent.of_unchanged
       (LinkLayerArp.LinkCoherent.of_stateInv inv.shadow) ⟨rfl, rfl, rfl⟩
-  · obtain ⟨q, -, -, inv⟩ := live
+  · obtain ⟨⟨q, -, -, inv⟩, -⟩ := live
     rw [inv.medium] at eth
     cases eth
 
@@ -109,15 +111,15 @@ theorem bareIp_mtu_of_linkRelShape
     (bare : s.medium = .Ip) :
     s.device_mtu = s₀.device_mtu ∧ s.nd.link_mtu = s₀.device_mtu := by
   rcases shape with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
-  · obtain ⟨q, body⟩ := live
+  · obtain ⟨⟨q, body⟩, -⟩ := live
     rw [body.inv.medium] at bare
     cases bare
-  · obtain ⟨q, -, -, inv⟩ := live
+  · obtain ⟨⟨q, -, -, inv⟩, -⟩ := live
     have hEth : s.medium = .Ethernet := inv.shadow.medium
     rw [hEth] at bare
     cases bare
-  · obtain ⟨q₀, -, -, inv₀⟩ := start
-    obtain ⟨q, -, -, inv⟩ := live
+  · obtain ⟨⟨q₀, -, -, inv₀⟩, -⟩ := start
+    obtain ⟨⟨q, -, -, inv⟩, -⟩ := live
     have hVal : s.device_mtu.val = s₀.device_mtu.val := by
       rw [← inv.device_mtu_eq.1, inv₀.device_mtu_eq.1]
     have hEq : s.device_mtu = s₀.device_mtu := UScalar.eq_of_val_eq hVal
@@ -128,20 +130,20 @@ with `(_root_.Link.Calls.rfc c).latest l` for its RFC config `c`. -/
 theorem link_now_eq_latest_of_linkRelShape
     {Rel₁} {cLink : _root_.Link.Calls.Config}
     {s : LinkLayerState.ArrayLink} {l h}
-    (hCfg : (Rel₁ = LinkLayerTop.TopRel cLink) ∨
-      (Rel₁ = LinkLayerDisabledV6Eth.DisabledV6EthRel cLink) ∨
-      (Rel₁ = LinkLayerBareIp.BareIpRel cLink))
+    (hCfg : (Rel₁ = Unlimited (LinkLayerTop.TopRel cLink)) ∨
+      (Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel cLink)) ∨
+      (Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel cLink)))
     (live : Rel₁ s l h) :
     s.now.val = (_root_.Link.Calls.rfc cLink).latest l := by
   rcases hCfg with rfl | rfl | rfl
-  · obtain ⟨q, body⟩ := live
+  · obtain ⟨⟨q, body⟩, -⟩ := live
     rw [← body.inv.clock_eq]
     exact LinkLayerTop.runs_clock_eq_latest body.runs
-  · obtain ⟨q, runs, -, inv⟩ := live
+  · obtain ⟨⟨q, runs, -, inv⟩, -⟩ := live
     have hClk : q.arp.clock = s.now.val := inv.shadow.clock_eq
     rw [← hClk]
     exact LinkLayerTop.runs_clock_eq_latest runs
-  · obtain ⟨q, runs, -, inv⟩ := live
+  · obtain ⟨⟨q, runs, -, inv⟩, -⟩ := live
     rw [← inv.clock_eq]
     exact LinkLayerTop.runs_clock_eq_latest runs
 
@@ -197,12 +199,12 @@ theorem ip_fits_link_of_rfc_rels
   intro hBare
   have hStartBare : s₀.medium = .Ip := by
     rcases shape with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
-    · obtain ⟨_, body⟩ := live₁
+    · obtain ⟨⟨_, body⟩, -⟩ := live₁
       rw [body.inv.medium] at hBare; cases hBare
-    · obtain ⟨_, -, -, inv⟩ := live₁
+    · obtain ⟨⟨_, -, -, inv⟩, -⟩ := live₁
       have hEth : s₁.medium = .Ethernet := inv.shadow.medium
       rw [hEth] at hBare; cases hBare
-    · obtain ⟨_, -, -, inv₀⟩ := start₁
+    · obtain ⟨⟨_, -, -, inv₀⟩, -⟩ := start₁
       exact inv₀.medium
   obtain ⟨hDmtu, hLmtu⟩ := bareIp_mtu_of_linkRelShape shape start₁ live₁ hBare
   obtain ⟨_, _, _, -, -, hIpMtu, -⟩ := ipInv_of_ipRelHosts live₂
@@ -288,9 +290,9 @@ theorem link_prepare_keeps_clock_le
     {bound : Nat} {back backUp sized sizedDown}
     (hm₁ : MeetsRfc linkTakes StackHeadlineJoin.linkApi (_root_.Link.Calls.rfc cLink)
       _root_.Link.Calls.linkReading bound back backUp Rel₁ sized sizedDown)
-    (hCfg : (Rel₁ = LinkLayerTop.TopRel cLink) ∨
-      (Rel₁ = LinkLayerDisabledV6Eth.DisabledV6EthRel cLink) ∨
-      (Rel₁ = LinkLayerBareIp.BareIpRel cLink))
+    (hCfg : (Rel₁ = Unlimited (LinkLayerTop.TopRel cLink)) ∨
+      (Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel cLink)) ∨
+      (Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel cLink)))
     {s s' : LinkLayerState.ArrayLink} {l h} {o : Option (layer.Header fictionet_interface_frames.Device)}
     {tick : U64}
     (live : Rel₁ s l h)

@@ -7,6 +7,8 @@ import LinkLayer.Top.Deps.MeetsRfc
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerNdCore
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace LinkEffect
@@ -81,8 +83,8 @@ theorem TopRel.resolving_v6 {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-- The resolution read preserves whichever relation the link constructor
 established, including bare IP and Ethernet below the IPv6 minimum MTU. -/
 theorem link_rel_resolving {Rel : _}
-    (shape : (∃ c, Rel = TopRel c) ∨ (∃ c, Rel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
-      (∃ c, Rel = LinkLayerBareIp.BareIpRel c))
+    (shape : (∃ c, Rel = Unlimited (TopRel c)) ∨ (∃ c, Rel = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
+      (∃ c, Rel = Unlimited (LinkLayerBareIp.BareIpRel c)))
     {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : _}
     (rel : Rel s l h) (request : fictionet_interface_packets.Frame U32) :
     ∃ token,
@@ -90,21 +92,22 @@ theorem link_rel_resolving {Rel : _}
         ok (token, s) ∧
       Rel s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   rcases shape with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
-  · exact rel.resolving_v6 request
+  · obtain ⟨token, run, after⟩ := rel.1.resolving_v6 request
+    exact ⟨token, run, after, rel.2⟩
   · obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request
     refine ⟨token, run, ?_⟩
     cases token with
     | none => simpa using rel
     | some t =>
-      obtain ⟨q, runs, kept, inv⟩ := rel
-      exact ⟨q, runs, kept_resolving kept t, inv⟩
+      obtain ⟨⟨q, runs, kept, inv⟩, unlimited⟩ := rel
+      exact ⟨⟨q, runs, kept_resolving kept t, inv⟩, unlimited⟩
   · obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request
     refine ⟨token, run, ?_⟩
     cases token with
     | none => simpa using rel
     | some t =>
-      obtain ⟨q, runs, kept, inv⟩ := rel
-      exact ⟨q, runs, kept_resolving kept t, inv⟩
+      obtain ⟨⟨q, runs, kept, inv⟩, unlimited⟩ := rel
+      exact ⟨⟨q, runs, kept_resolving kept t, inv⟩, unlimited⟩
 
 #print axioms link_rel_resolving
 #print axioms TopRel.resolving_v6

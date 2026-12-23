@@ -350,7 +350,8 @@ theorem LinkClockRel.arrive_recovers {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h)
     (hreach : targetClock.val ≤ (Machines.callNow pollNow).val)
-    (below : fictionet_interface_frames.Wire (Slice U8)) :
+    (below : fictionet_interface_frames.Wire (Slice U8))
+    (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ (a : _) (s' : _) (es : List _root_.Link.Calls.Ev),
       linkTakes.arrive s pollNow below = ok (a, s') ∧
       (a = .Done ∨ ∃ x, a = .Up x) ∧
@@ -376,7 +377,7 @@ theorem LinkClockRel.arrive_recovers {c₀ : _root_.Link.Calls.Config}
     have hmed_t : ({ { s with now := targetClock } with medium := .Ethernet } : ArrayLink) =
         { { s with medium := .Ethernet } with now := targetClock } := rfl
     rw [hmed_t, hadvEq]
-  obtain ⟨a, s', es, q', post⟩ := arrive_dispatch_top_spec body.at_target.inv pollNow below
+  obtain ⟨a, s', es, q', post⟩ := arrive_dispatch_top_spec body.at_target.inv pollNow below fits
   have hrun_s : linkTakes.arrive s pollNow below = ok (a, s') := by
     rw [harrEq]; exact post.run
   have hsol' : SolicitAtInv s' := arrive_preserves_solicitAtInv post.run body.at_target.inv.medium body.at_target.solicit_at

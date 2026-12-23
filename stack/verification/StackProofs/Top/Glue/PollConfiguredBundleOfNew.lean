@@ -27,6 +27,8 @@ open StackEffect.Tx (linkMem ipMem)
 open StackDriven.Prepare (ipTakes networkTakes transportsTakes)
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -449,7 +451,7 @@ theorem configured_eth_v6_init_seed_of_new
     ∃ (c₀ : _root_.Link.Calls.Config) (link0 : StackDriven.LinkState)
       (linkPack : LinkBundlePack link0 s.cx.device_ip_mtu LinkConfigEv),
       linkPack.r₁ = linkConfigRfc c₀ ∧
-      linkPack.Rel₁ = LinkConfigRel c₀ ∧
+      linkPack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
       ConfiguredInitSeed R MB tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack' := by
   have fIface := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew

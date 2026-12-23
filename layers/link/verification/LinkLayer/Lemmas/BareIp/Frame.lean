@@ -26,7 +26,7 @@ namespace LinkBareIpFrame
 /-- One field of `BareIpInv`. -/
 inductive BareFld where
   | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | upwardNoticesLe | supportsLifetimesEq
-  | medium | receiveLimitEq | deviceMtuEq | deviceMtuLe | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
+  | medium | deviceMtuEq | deviceMtuLe | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
   | addrs4Eq | nbIdle | arpDueMax | deferredNever | keepMsPos | ndCacheNone | ndRoutersNone
   | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Disabled
   | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | ownLenLe | ownNodup
@@ -45,7 +45,6 @@ def BareFld.reads : BareFld → List Part
   | .upwardNoticesLe => [.upwardNotices]
   | .supportsLifetimesEq => []
   | .medium => [.medium]
-  | .receiveLimitEq => [.receiveLimit]
   | .deviceMtuEq => [.deviceMtu]
   | .deviceMtuLe => [.deviceMtu]
   | .clockEq => [.now]
@@ -101,7 +100,6 @@ def BareFld.specReads : BareFld → List SpecPart
   | .upwardNoticesLe => []
   | .supportsLifetimesEq => []
   | .medium => []
-  | .receiveLimitEq => []
   | .deviceMtuEq => []
   | .deviceMtuLe => []
   | .clockEq => [.arpClock]
@@ -162,7 +160,6 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .upwardNoticesLe => s.upward_notices.val ≤ 16
   | .supportsLifetimesEq => c.supportsLifetimes = false
   | .medium => s.medium = .Ip
-  | .receiveLimitEq => s.receive_limit = core.num.Usize.MAX
   | .deviceMtuEq => c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
   | .deviceMtuLe => s.device_mtu.val ≤ 65535
   | .clockEq => q.arp.clock = s.now.val
@@ -224,7 +221,6 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | upwardNoticesLe => exact h.upward_notices_le
   | supportsLifetimesEq => exact h.supportsLifetimes_eq
   | medium => exact h.medium
-  | receiveLimitEq => exact h.receive_limit_eq
   | deviceMtuEq => exact h.device_mtu_eq
   | deviceMtuLe => exact h.device_mtu_le
   | clockEq => exact h.clock_eq
@@ -303,11 +299,6 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
   | medium =>
     have e0 : s'.medium = s.medium := ha .medium (by decide)
-    simp only [BareFld.holds] at h ⊢
-    simp only [e0]
-    exact h
-  | receiveLimitEq =>
-    have e0 : s'.receive_limit = s.receive_limit := ha .receiveLimit (by decide)
     simp only [BareFld.holds] at h ⊢
     simp only [e0]
     exact h
@@ -561,7 +552,6 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         upward_notices_le := h .upwardNoticesLe
         supportsLifetimes_eq := h .supportsLifetimesEq
         medium := h .medium
-        receive_limit_eq := h .receiveLimitEq
         device_mtu_eq := h .deviceMtuEq
         device_mtu_le := h .deviceMtuLe
         clock_eq := h .clockEq

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollConfiguredBundleMediaPacks
 import StackProofs.Top.Glue.PollEntryBareIpConfiguredLink
 import LinkLayer.Top.Form.DisabledV6.Meets
 import StackProofs.Top.Glue.PollEntryDisabledV6ConfiguredReplay
+import LinkLayer.Top.ReceiveLimit
 
 /-! Constructor and silent initialization receipts for the evolving Link media. -/
 
@@ -9,6 +10,8 @@ open Aeneas Aeneas.Std Result fictionet_stack
 open Machines Machines.Calls
 open StackHeadlineJoin StackEffect.StorageSliceVec
 open StackEffect.Tx (linkMem)
+
+open LinkReceiveLimit (Unlimited meets_unlimited)
 
 set_option autoImplicit false
 
@@ -33,33 +36,36 @@ theorem bareIpConfigBundlePack_of_new
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       routerPlaces deviceMtu
     ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
-      pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = BareIpConfigRel cfg ∧
-      ∀ now : U64, ∃ events, LinkSilentAdvance (linkConfigRfc cfg) (BareIpConfigRel cfg) link now events := by
+      pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (BareIpConfigRel cfg) ∧
+      ∀ now : U64, ∃ events, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpConfigRel cfg)) link now events := by
   intro routerPlaces cfg
-  have start : BareIpConfigRel cfg link [] [] :=
-    new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed
+  have start : Unlimited (BareIpConfigRel cfg) link [] [] :=
+    ⟨new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed,
+      LinkLayerTop.new_receive_limit constructed⟩
   have meets : MeetsRfc StackDriven.Prepare.linkTakes linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
-      (fun _ _ => True) RfcFormIpReading.ipBack (BareIpConfigRel cfg)
+      (fun _ _ => True) RfcFormIpReading.ipBack (Unlimited (BareIpConfigRel cfg))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
-    bareIpConfig_meets_rfc cfg
+    meets_unlimited (bareIpConfig_meets_rfc cfg)
   obtain ⟨_, _, _, advance⟩ := bareIpLinkBundlePack_of_new config arenas .Ip address sources
     deviceMtu link rfl constructed
   refine ⟨{ r₁ := linkConfigRfc cfg
-            Rel₁ := BareIpConfigRel cfg
+            Rel₁ := Unlimited (BareIpConfigRel cfg)
             start₁ := start
             m₁ := meets
-            resolving := fun request live => live.resolving_v6 request
-            handsV6 := fun _ => bareIpConfig_hands_v6_ok rfl },
+            resolving := fun request live =>
+              let ⟨token, ran, after⟩ := live.1.resolving_v6 request
+              ⟨token, ran, after, live.2⟩
+            handsV6 := fun _ s h x ⟨l, rel⟩ => bareIpConfig_hands_v6_ok rfl s h x ⟨l, rel.1⟩ },
     rfl, rfl, ?_⟩
   intro now
   obtain ⟨events, silent⟩ := advance now
-  have used : (LinkEffect.advancedLink link now).neighbours_used.val ≤ 8 := start.neighbours_used_le
-  have recovered : BareIpConfigRel cfg (LinkEffect.advancedLink link now)
+  have used : (LinkEffect.advancedLink link now).neighbours_used.val ≤ 8 := start.1.neighbours_used_le
+  have recovered : Unlimited (BareIpConfigRel cfg) (LinkEffect.advancedLink link now)
       (events.map LinkConfigEv.normal) [] :=
-    BareIpConfigRel.of_bareIpRel silent.rel used
+    ⟨BareIpConfigRel.of_bareIpRel silent.rel.1 used, silent.rel.2⟩
   obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
-  exact ⟨_, recovered, below, above, up, down, recovered.now_eq_latest.symm⟩
+  exact ⟨_, recovered, below, above, up, down, recovered.1.now_eq_latest.symm⟩
 
 /-- The IPv6-disabled Ethernet bundle uses its evolving Link relation from
 construction and through the initial silent native clock advance. -/
@@ -78,38 +84,41 @@ theorem disabledV6EthConfigBundlePack_of_new
       (_root_.Link.Calls.linkRouterPlaces
         linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) deviceMtu
     ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
-      pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = DisabledV6EthConfigRel cfg ∧
+      pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (DisabledV6EthConfigRel cfg) ∧
       ∀ now : U64, ∃ events,
-        LinkSilentAdvance (linkConfigRfc cfg) (DisabledV6EthConfigRel cfg) link now events := by
+        LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (DisabledV6EthConfigRel cfg)) link now events := by
   intro cfg
   obtain ⟨_, start, meets⟩ := disabledV6EthConfigRel_start_of_new config arenas .Ethernet
     address sources deviceMtu link rfl mtu constructed
   obtain ⟨_, _, _, advance⟩ := disabledV6LinkBundlePack_of_new config arenas .Ethernet address sources
     deviceMtu link rfl mtu constructed
   refine ⟨{ r₁ := linkConfigRfc cfg
-            Rel₁ := DisabledV6EthConfigRel cfg
+            Rel₁ := Unlimited (DisabledV6EthConfigRel cfg)
             start₁ := start
             m₁ := meets
-            resolving := fun request live => disabledV6EthConfigRel_resolving_v6 live request
-            handsV6 := fun _ => disabledV6EthConfigRel_hands_v6_ok deviceMtu },
+            resolving := fun request live =>
+              let ⟨token, ran, after⟩ := disabledV6EthConfigRel_resolving_v6 live.1 request
+              ⟨token, ran, after, live.2⟩
+            handsV6 := fun _ s h x ⟨l, rel⟩ => disabledV6EthConfigRel_hands_v6_ok deviceMtu s h x ⟨l, rel.1⟩ },
     rfl, rfl, ?_⟩
   intro now
   obtain ⟨events, silent⟩ := advance now
-  have recovered : DisabledV6EthConfigRel cfg (LinkEffect.advancedLink link now)
+  have recovered : Unlimited (DisabledV6EthConfigRel cfg) (LinkEffect.advancedLink link now)
       (events.map LinkConfigEv.normal) [] :=
-    DisabledV6EthConfigRel.of_disabledV6EthRel silent.rel
+    ⟨DisabledV6EthConfigRel.of_disabledV6EthRel silent.rel.1, silent.rel.2⟩
   obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
-  obtain ⟨_, invariant⟩ := recovered
+  obtain ⟨⟨_, invariant⟩, unlimited⟩ := recovered
   have latest := (linkConfigRuns_clock_eq_latest invariant.runs).symm.trans invariant.inv.shadow.clock_eq
-  exact ⟨_, ⟨_, invariant⟩, below, above, up, down, latest⟩
+  exact ⟨_, ⟨⟨_, invariant⟩, unlimited⟩, below, above, up, down, latest⟩
 
-/-- Choose the evolving Link relation for the native interface medium and MTU. -/
+/-- Choose the evolving Link relation for the native interface medium and MTU, of a link with no receive limit. -/
 def configuredLinkRelForMedium
     (cfg : _root_.Link.Calls.Config) (deviceMtu : U32) (medium : fictionet_layer_link.Medium) :
     StackDriven.LinkState → List LinkConfigEv → List PollLinkEv → Prop :=
   match medium with
-  | .Ip => BareIpConfigRel cfg
-  | .Ethernet => if 1280 ≤ deviceMtu.val then LinkConfigRel cfg else DisabledV6EthConfigRel cfg
+  | .Ip => Unlimited (BareIpConfigRel cfg)
+  | .Ethernet =>
+    if 1280 ≤ deviceMtu.val then Unlimited (LinkConfigRel cfg) else Unlimited (DisabledV6EthConfigRel cfg)
 
 /-- Link's configuration `cfg` is the one `InterfaceOf::new` makes it with: the medium and the station it picks for the
 device's answer and the hardware address, the secrets given, Link's default settings, and the device's IP MTU. -/

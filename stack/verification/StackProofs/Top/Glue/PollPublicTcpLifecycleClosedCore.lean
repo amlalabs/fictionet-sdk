@@ -29,6 +29,8 @@ open UdpLayerTop UdpLayerSim
 open TcpLayerTopJoin (tcpHostApiWithSettleOn)
 open IpLayerTop
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 open LinkLayerForm
@@ -146,7 +148,7 @@ theorem closed_full_range_tcp_lifecycle_then_poll_native_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
@@ -254,7 +256,7 @@ theorem closed_full_range_tcp_lifecycle_then_poll_exact_tx
         have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
           linkRel ▸ linkLive
         rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
@@ -301,7 +303,7 @@ theorem closed_full_range_tcp_lifecycle_eth_v6_native_tx
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel
+      (fun cfg => Unlimited (LinkConfigRel cfg))
       (PublicGrantPollStepObservation driver tcp udp mid out timestamp answer ∧
         GrantPollStepTrace driver tcp udp mid out timestamp) :=
   (closed_full_range_tcp_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj
@@ -342,7 +344,7 @@ theorem closed_full_range_tcp_lifecycle_eth_disabled_v6_native_tx
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      DisabledV6EthConfigRel
+      (fun cfg => Unlimited (DisabledV6EthConfigRel cfg))
       (PublicGrantPollStepObservation driver tcp udp mid out timestamp answer ∧
         GrantPollStepTrace driver tcp udp mid out timestamp) :=
   (closed_full_range_tcp_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj
@@ -383,7 +385,7 @@ theorem closed_full_range_tcp_lifecycle_bare_ip_native_tx
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      BareIpConfigRel
+      (fun cfg => Unlimited (BareIpConfigRel cfg))
       (PublicGrantPollStepObservation driver tcp udp mid out timestamp answer ∧
         GrantPollStepTrace driver tcp udp mid out timestamp) :=
   (closed_full_range_tcp_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj

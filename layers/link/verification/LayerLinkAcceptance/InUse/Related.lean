@@ -33,8 +33,11 @@ theorem Kind.meets_limited (kind : Kind medium mtu c₀ Base Behind) (limit : Us
     Machines.Calls.MeetsRfc linkTakes noCalls (linkConfigRfc c₀) _root_.Link.Calls.linkReading
       (_root_.Link.Calls.linkMaxFrameFor mtu) (fun _ _ => True) (fun _ _ => True)
       (related Base mtu room limit) _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor mtu)
-      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) :=
-  (kind.meets.seen (seen_without_limit limit) (api' := noCalls) fun _ _ no => no).restrict (settled_keeps _)
+      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
+  have limited := kind.meets.seen (seen_without_limit limit) (api' := noCalls) fun _ _ no => no
+  have free : ∀ s, (unboundedReceive s).receive_limit = core.num.Usize.MAX := fun _ => rfl
+  simp only [Unlimited, AtLimit, free, and_true] at limited
+  exact limited.restrict (settled_keeps _)
 
 /-- The link told the time, from any clock its caller can be at. -/
 theorem Kind.tell (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : ArrayLink} {t now : U64}

@@ -20,6 +20,8 @@ open TcpLayerTopJoin (tcpHostApiWithSettleOn TcpSettleCall TcpSettleAnswer)
 open IpLayerTop
 open LinkLayerForm
 
+open LinkReceiveLimit (Unlimited)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -139,7 +141,7 @@ theorem AdmittedEmptyRoutesCapOutcome.of_eth_v6
     (h : AdmittedEmptyRoutesCapOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium) obs) :
     AdmittedEmptyRoutesCapOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      LinkConfigRel obs :=
+      (fun cfg => Unlimited (LinkConfigRel cfg)) obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_eth_v6 hEth h1280
 
 theorem AdmittedEmptyRoutesCapOutcome.of_eth_disabled_v6
@@ -151,7 +153,7 @@ theorem AdmittedEmptyRoutesCapOutcome.of_eth_disabled_v6
     (h : AdmittedEmptyRoutesCapOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium) obs) :
     AdmittedEmptyRoutesCapOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      DisabledV6EthConfigRel obs :=
+      (fun cfg => Unlimited (DisabledV6EthConfigRel cfg)) obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_eth_disabled_v6 hEth hLt
 
 theorem AdmittedEmptyRoutesCapOutcome.of_bare_ip
@@ -163,7 +165,7 @@ theorem AdmittedEmptyRoutesCapOutcome.of_bare_ip
     (h : AdmittedEmptyRoutesCapOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium) obs) :
     AdmittedEmptyRoutesCapOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      BareIpConfigRel obs :=
+      (fun cfg => Unlimited (BareIpConfigRel cfg)) obs :=
   h.map_linkRel fun _ => configuredLinkRelForMedium_bare_ip hIp
 
 private theorem cap_seed_setup
@@ -280,7 +282,7 @@ private theorem cap_seed_setup
   have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
     linkRel ▸ linkLive
   rw [nativeBare] at related
-  obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
+  obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
   have cfgMtu := (IpNativeEmptyRoutesCapRel.egressMtu ipStart).device.symm.trans initMtu.device
   have same := (IpNativeEmptyRoutesCapRel.egressMtu ipLive).device.trans cfgMtu
   rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩
