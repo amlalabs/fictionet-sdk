@@ -825,6 +825,27 @@ Kinds:
   (`layers/tcp/tests/suite/timers_liveness.rs`).
 - **Goes away:** no.
 
+## Several segments go again at once after a smaller path
+
+- **Does:** after a Datagram Too Big or Packet Too Big lowers the segment
+  size, the octets on the way in segments now too large go again without a
+  timer, and several segments may go before an ACK arrives: up to the smaller
+  of the peer's window and the congestion window. Each octet goes again once
+  (`PathMtuRetryCut`).
+- **RFC 1191 6.4:** such a retransmission "should not change the congestion
+  window. It should, however, trigger the slow-start mechanism (i.e., only one
+  segment should be retransmitted until acknowledgements begin to arrive
+  again)."
+- **Kind:** Departs (from a "should").
+- **Why:** follows Linux `tcp_simple_retransmit`, which marks the segments
+  that are too large as lost and sends them again up to its congestion window
+  (by its source, not run). In
+  `a_smaller_path_sends_again_what_was_too_large`
+  (`layers/tcp/tests/suite/paws_and_retry.rs`) the path falls to 576 before
+  any data is acknowledged: 4 segments go at once, which is the initial window
+  at the new segment size, and 2 when the peer's window is 600 octets.
+- **Goes away:** no.
+
 ## Challenge ACKs share the per-connection 500 ms pace
 
 - **Does:** under `LocalConfig.invalidAckPaceMs` (500 ms), RFC 5961 challenge
