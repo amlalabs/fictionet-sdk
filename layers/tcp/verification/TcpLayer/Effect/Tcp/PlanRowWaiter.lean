@@ -112,8 +112,9 @@ theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize}
     (run : plan_row iR iM eR eM row key built now = ok (result, out, next)) :
     Keeps out row := by
   rw [plan_row_eq] at run
+  obtain ⟨clock, readClock, run⟩ := Library.bind_ok_inv run
   obtain ⟨want, _, seatRun⟩ := Library.bind_ok_inv run
-  clear run
+  clear run readClock
   obtain ⟨seated, seat, planRun⟩ := Library.bind_ok_inv seatRun
   clear seatRun
   have seatedWaiter : Keeps seated row := by
@@ -121,7 +122,9 @@ theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize}
     · simp only [Bool.false_eq_true, ↓reduceIte] at seat
       obtain rfl := Library.ok_inj seat
       keeps_row
-    · exact seat_syn_iss_waiter seat
+    · simp only [↓reduceIte] at seat
+      have kept := seat_syn_iss_waiter seat
+      exact kept.trans (by keeps_row)
   obtain ⟨choice, _, run⟩ := Library.bind_ok_inv planRun
   clear planRun
   cases choice with

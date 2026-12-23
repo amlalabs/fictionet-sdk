@@ -29,6 +29,7 @@ structure LoopbackFinWaitTwoQuietFields (row : LoopbackTcpRow) : Prop where
   warm : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8
   reset : row.reset = .None
   wake : 0#u64 < row.incarnation.timers.wake
+  now : row.now = 0#u64
 
 /-- The native planner does not resend an acknowledged FIN at the following
 send sequence number. -/
@@ -93,7 +94,7 @@ theorem loopback_native_fin_wait_two_skip (host : AppVecTcpHost) (server client 
   have plan := loopback_native_fin_wait_two_plan_none client fields
   have planned : plan_row bRef bMut eRef eMut client host.key host.built 0#u64 =
       ok (0#u8, quiet, host.built) := by
-    rw [TcpEffect.plan_row_eq, ready, Std.bind_ok]
+    rw [TcpEffect.plan_row_eq, loopback_clock_kept fields.now, Std.bind_ok, ready, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, plan, quiet]
   have positive : ¬ client.incarnation.timers.wake ≤ 0#u64 := not_le_of_gt fields.wake
   have notAgain : (0#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide

@@ -69,6 +69,7 @@ theorem offer_tail_held_timers_spec
     (initial row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool)
     (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
+    (atTime : initial.now = effNow s now)
     (syn : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
@@ -129,7 +130,7 @@ theorem offer_tail_held_timers_spec
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now)
       previousFloor retransmitFloor rtoPositive
   refine ⟨persist, wake, holding, settled, floor, armed,
-    offer_tail_held_spec mem s at_ now initial row back seats owes noReset syn selected planned holding,
+    offer_tail_held_spec mem s at_ now initial row back seats owes noReset atTime syn selected planned holding,
     timestamp, ?_, ?_⟩
   · intro finite
     by_cases una : row.send.next = row.send.una

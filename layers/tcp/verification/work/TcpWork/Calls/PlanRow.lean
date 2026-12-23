@@ -57,10 +57,19 @@ theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
     (key : Array Std.U8 32#usize) (built : output.Built) (now : Std.U64) {R E' F S : Nat}
     (hrow : RowWork R E' F S row) :
     Bounded (plan_row i1 i2 i3 i4 row key built now) (planRowWorkOf R E' F S) := by
+  -- The row's clock moves first; every number the plan reads stays.
+  unfold plan_row
+  have front : (if now > row.now then _root_.Counted.C.pure now else _root_.Counted.C.pure row.now) =
+      _root_.Counted.C.pure (if now > row.now then now else row.now) := by split <;> rfl
+  simp only [front, _root_.Counted.c_pure_bind_value]
+  generalize (if now > row.now then now else row.now) = clock
+  have moved : RowWork R E' F S { row with now := clock } := hrow
+  clear front hrow
+  generalize { row with now := clock } = row at moved ⊢
   -- The plan reads a row that shrinks from `row`; the steps before a build
   -- keep it shrinking (their `keeps` lemmas, read by the walk's saturation).
   have hplan : ∀ r, Shrinks row r → Bounded (output.Conn.plan i1 i2 i3 i4 r) (planWorkOf R F S) :=
-    fun r hs => output.Conn.plan.rowWork i1 i2 i3 i4 r (hrow.shrink hs)
+    fun r hs => output.Conn.plan.rowWork i1 i2 i3 i4 r (moved.shrink hs)
   have hseat : ∀ (b : Bool) (r : conn.Conn B E) (c : Nat),
       (if b = true then seat_syn_iss i1 i2 i3 i4 row key now
         else _root_.Counted.C.pure row).run = ok (r, c) → Shrinks row r := by
@@ -79,7 +88,6 @@ theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
       (output.Conn.hold i1 i2 i3 i4 s n).run = ok (out, c) → Shrinks s out :=
     fun _ _ _ _ h => output.Conn.hold.keeps h
   unfold planRowWorkOf
-  unfold plan_row
   generalize output.Conn.plan i1 i2 i3 i4 = planF at hplan ⊢
   bound_walk
   bound_prep

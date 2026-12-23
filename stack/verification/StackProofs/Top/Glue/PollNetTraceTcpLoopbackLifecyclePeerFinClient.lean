@@ -189,6 +189,7 @@ theorem RowBetween.quiet_input {offered : U16} (step : window = offered.val + 1)
   idleTimer := frame.idleTimer.trans r.idleTimer
   wake := wake
   idle := by rw [frame.row]; exact r.idle
+  now := by rw [frame.row]; exact r.now
 
 /-- After the ACK the client is settled again, in FIN-WAIT-2, with the window the ACK gave it. -/
 theorem RowBetween.fin_wait_two {offered : U16} (ack : LoopbackFinWaitTwoAckReadback sent after offered)

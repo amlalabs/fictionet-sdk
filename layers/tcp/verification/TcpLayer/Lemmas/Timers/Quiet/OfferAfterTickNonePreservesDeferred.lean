@@ -76,13 +76,13 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
     (run : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (PLAN_AGAIN, after, result)) :
-    ∃ selected,
-      ((selected = row ∧ user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    ∃ clock selected, (if now > row.now then ok now else ok row.now) = ok clock ∧
+      ((selected = { row with now := clock } ∧ user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false) ∨ ∃ start sendCold,
         (row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) ∧
         selected = { row with
-          incarnation.send := { row.incarnation.send with
+          now := clock, incarnation.send := { row.incarnation.send with
             iss := start, una := start, next := start, max := start, wl2 := start },
           incarnation.congestion := { row.incarnation.congestion with recover := start },
           incarnation.isn := .Seated, incarnation.send_cold := sendCold,
@@ -101,15 +101,16 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
   have zero : (0#u8 : U8) ≠ PLAN_AGAIN := by rewrite [PLAN_AGAIN_eq]; decide
   have one : (1#u8 : U8) ≠ PLAN_AGAIN := by rewrite [PLAN_AGAIN_eq]; decide
   simp only [TcpEffect.plan_row_eq] at run
+  obtain ⟨clock, readClock, run⟩ := bind_ok_inv run
   obtain ⟨seat, unsent, run⟩ := bind_ok_inv run
   obtain ⟨selected, selection, run⟩ := bind_ok_inv run
-  have selectedFrame : (selected = row ∧ user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have selectedFrame : (selected = { row with now := clock } ∧ user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false) ∨
       ∃ start sendCold,
       (row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) ∧
       selected = { row with
-        incarnation.send := { row.incarnation.send with
+        now := clock, incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := .Seated, incarnation.send_cold := sendCold,
@@ -117,6 +118,7 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
     cases seat with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at selection
+      rw [TcpEffect.syn_unsent_eq] at unsent ⊢
       exact Or.inl ⟨(ok_inj selection).symm, unsent⟩
     | true =>
       simp only [↓reduceIte] at selection
@@ -125,7 +127,7 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
         classical
         exact (of_decide_eq_true (ok_inj unsent)).2.1
       obtain ⟨_, start, seated, seatedRun, _, _, _, _, _, seatedEq⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ row key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ { row with now := clock } key now
       obtain rfl := ok_inj (seatedRun.symm.trans selection)
       exact Or.inr ⟨start, _, state, seatedEq⟩
   obtain ⟨plan, planned, run⟩ := bind_ok_inv run
@@ -156,7 +158,7 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
         case' pos =>
           rw [ite_eq_left retry] at run
           have same := (Prod.mk.inj (Prod.mk.inj (ok_inj run)).2).1
-          exact ⟨selected, selectedFrame, by rwa [retry, same] at restart,
+          exact ⟨clock, selected, readClock, selectedFrame, by rwa [retry, same] at restart,
             plan, idle, rto, planned, hasText, idleRun, rtoRun, idleDue⟩
     all_goals
       split at run
@@ -167,7 +169,6 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
           cases allow with
           | true =>
             simp only [↓reduceIte] at run
-            obtain ⟨_, _, run⟩ := bind_ok_inv run
             obtain ⟨out, _, run⟩ := bind_ok_inv run
             cases out with
             | none => exact (zero (Prod.mk.inj (ok_inj run)).1).elim
@@ -180,18 +181,15 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
             cases ack with
             | none => exact (zero (Prod.mk.inj (ok_inj run)).1).elim
             | some _ =>
-              obtain ⟨_, _, run⟩ := bind_ok_inv run
               obtain ⟨out, _, run⟩ := bind_ok_inv run
               cases out with
               | none => exact (zero (Prod.mk.inj (ok_inj run)).1).elim
               | some _ => exact (one (Prod.mk.inj (ok_inj run)).1).elim
-        · obtain ⟨_, _, run⟩ := bind_ok_inv run
-          obtain ⟨out, _, run⟩ := bind_ok_inv run
+        · obtain ⟨out, _, run⟩ := bind_ok_inv run
           cases out with
           | none => exact (zero (Prod.mk.inj (ok_inj run)).1).elim
           | some _ => exact (one (Prod.mk.inj (ok_inj run)).1).elim
-      · obtain ⟨_, _, run⟩ := bind_ok_inv run
-        obtain ⟨out, _, run⟩ := bind_ok_inv run
+      · obtain ⟨out, _, run⟩ := bind_ok_inv run
         cases out with
         | none => exact (zero (Prod.mk.inj (ok_inj run)).1).elim
         | some _ => exact (one (Prod.mk.inj (ok_inj run)).1).elim
@@ -207,7 +205,7 @@ theorem plan_row_retry_facts (eff now : U64) (row after : conn.Conn Bf Rn)
       after.incarnation.congestion.cwnd.val = limit.val ∧
       after.incarnation.congestion.cwnd.val < row.incarnation.congestion.cwnd.val ∧
       (TickedQuiet mem eff row → TickedQuiet mem eff after) := by
-  obtain ⟨selected, seated, retry, _⟩ := plan_row_retry_source mem row after key built result now run
+  obtain ⟨clock, selected, -, seated, retry, _⟩ := plan_row_retry_source mem row after key built result now run
   obtain ⟨cwnd, cc, limit, frame, window, cap, reduced⟩ := idle_retry_frame mem selected after now retry
   rcases seated with ⟨rfl, -⟩ | ⟨start, sendCold, synState, rfl⟩
   · rw [frame]
@@ -235,15 +233,17 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (res, row3, built')) :
     PlanRowRetains mem row3 row res := by
   simp only [TcpEffect.plan_row_eq] at hplan
+  obtain ⟨clock, readClock, hplan⟩ := bind_ok_inv hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row_p, hrow_p, hplan⟩ := bind_ok_inv hplan
   have hcmp : PlanRowRetains mem row_p row res := by
     split at hrow_p
     · obtain ⟨_, _, seated, seatedRun, _, _, _, _, _, seatedEq⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ row key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ { row with now := clock } key now
       obtain rfl := ok_inj (seatedRun.symm.trans hrow_p)
       rw [seatedEq]
       refine ⟨rfl, rfl, fun _ unsent => ?_, rfl⟩
+      rw [TcpEffect.syn_unsent_eq] at hbsyn unsent
       cases ok_inj (hbsyn.symm.trans unsent)
       contradiction
     · obtain rfl := ok_inj hrow_p
@@ -259,6 +259,7 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
       have unchanged : planned = row_p := rfl
       rw [← unchanged] at hplan
       have hcmpPlanned : PlanRowRetains mem planned row res := hcmp
+      clear_value planned
     case' pos =>
       rw [ite_eq_left hasText] at hplan
       obtain ⟨idle, _, hplan⟩ := bind_ok_inv hplan
@@ -270,6 +271,7 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
         have unchanged : planned = row_p := rfl
         rw [← unchanged] at hplan
         have hcmpPlanned : PlanRowRetains mem planned row res := hcmp
+        clear_value planned
       case' pos =>
         rw [ite_eq_left idleDue] at hplan
         obtain ⟨⟨again, planned⟩, restart, hplan⟩ := bind_ok_inv hplan
@@ -313,7 +315,6 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
           cases allow with
           | true =>
             simp only [↓reduceIte] at hplan
-            obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
             obtain ⟨o, _, hplan⟩ := bind_ok_inv hplan
             cases o with
             | none => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact checked
@@ -327,7 +328,6 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
             | none =>
               obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact checked
             | some ack =>
-              obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
               obtain ⟨out, _, hplan⟩ := bind_ok_inv hplan
               cases out with
               | none =>
@@ -336,13 +336,11 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
                 simp only [lift, bind_ok] at hplan
                 obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)
                 exact checked
-        · obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
-          obtain ⟨o, _, hplan⟩ := bind_ok_inv hplan
+        · obtain ⟨o, _, hplan⟩ := bind_ok_inv hplan
           cases o with
           | none => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmpPlanned
           | some _ => simp only [lift, bind_ok] at hplan; obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmpPlanned
-      · obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
-        obtain ⟨o, _, hplan⟩ := bind_ok_inv hplan
+      · obtain ⟨o, _, hplan⟩ := bind_ok_inv hplan
         cases o with
         | none => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmpPlanned
         | some _ => simp only [lift, bind_ok] at hplan; obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmpPlanned

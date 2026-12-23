@@ -156,12 +156,10 @@ private theorem plan_fin_row (host : AppVecTcpHost) (row : LoopbackTcpRow) {wind
     rw [fields.drainedMax]
     exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [fields.now]; exact lt_irrefl _
-  rw [plan_row_eq, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
+  rw [plan_row_eq, ite_eq_right sameTime, Std.bind_ok, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
     plan, Std.bind_ok]
   dsimp only
-  rw [ite_eq_right zero, ite_eq_right fresh, ite_eq_right sameTime, Std.bind_ok]
-  have eta : ({ row with now := row.now } : LoopbackTcpRow) = row := rfl
-  rw [eta, build, Std.bind_ok]
+  rw [ite_eq_right zero, ite_eq_right fresh, build, Std.bind_ok]
 
 /-- The selected reached row offers the exact FIN even when it has a finite
 wake scheduled after the current zero instant. -/

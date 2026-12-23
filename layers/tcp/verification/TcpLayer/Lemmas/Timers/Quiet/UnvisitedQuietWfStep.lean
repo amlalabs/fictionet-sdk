@@ -366,11 +366,13 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
       (row3.incarnation.timers.ack ≠ seq.FAR → eff.val < row3.incarnation.timers.ack.val) := by
   obtain ⟨hack1, hwake1, hrto1, hmss1, _, hweq1⟩ := hq
   simp only [TcpEffect.plan_row_eq] at hplan
+  obtain ⟨clock, readClock, hplan⟩ := bind_ok_inv hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row_p, hrow_p, hplan⟩ := bind_ok_inv hplan
-  have hrp_f : row_p.incarnation.state = row1.incarnation.state ∧ row_p.now = row1.now ∧ row_p.incarnation.timers = row1.incarnation.timers ∧
+  have hrp_f : row_p.incarnation.state = row1.incarnation.state ∧ row_p.now = clock ∧ row_p.incarnation.timers = row1.incarnation.timers ∧
       row_p.incarnation.agreed = row1.incarnation.agreed ∧ row_p.incarnation.rtt = row1.incarnation.rtt ∧ row_p.reset = row1.reset ∧
-      (row1.incarnation.state ≠ .SynSent → row1.incarnation.state ≠ .SynReceived → row_p = row1) := by
+      (row1.incarnation.state ≠ .SynSent → row1.incarnation.state ≠ .SynReceived →
+        row_p = { row1 with now := clock }) := by
     cases bsyn with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hrow_p
@@ -393,18 +395,18 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
   cases p with
   | Segment pl =>
     dsimp only at hplan
-    have hbuild_absurd : ∀ (c_b : conn.Conn Bf Rn) (i_now_p : U64),
+    have hbuild_absurd : ∀ (c_b : conn.Conn Bf Rn),
         (c_b.incarnation.cold_mask &&& conn.COLD_TX) = (row_p.incarnation.cold_mask &&& conn.COLD_TX) ∧
           c_b.early.len = row_p.early.len ∧ c_b.incarnation.agreed = row_p.incarnation.agreed →
         (do
           let o ← output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst { c_b with now := i_now_p } pl
+            mem.coreconvertAsMutSelf_RunsSliceRunInst c_b pl
           match o with
-          | none => ok (0#u8, { c_b with now := i_now_p }, built)
-          | some b1 => ok (1#u8, { c_b with now := i_now_p }, b1)) = ok (res, row3, built') →
+          | none => ok (0#u8, c_b, built)
+          | some b1 => ok (1#u8, c_b, b1)) = ok (res, row3, built') →
         False := by
-      intro c_b i_now_p hframe hdo
+      intro c_b hframe hdo
       obtain ⟨o_b, ho_b, hdo⟩ := bind_ok_inv hdo
       cases o_b with
       | some _ =>
@@ -412,17 +414,17 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
         exact (by decide : (1#u8) ≠ 0#u8) hbit0
       | none =>
         by_cases h0 : pl.text.val = 0
-        · exact build_some_of_text_le _ _ _ _ { c_b with now := i_now_p } pl (by omega) ho_b
+        · exact build_some_of_text_le _ _ _ _ c_b pl (by omega) ho_b
         have hpos : 0 < pl.text.val := by omega
         obtain ⟨hmask, hearly, hagreed⟩ := hframe
-        have fits := textFits_frame _ _ _ _ row_p { c_b with now := i_now_p } pl hmask hearly hagreed
+        have fits := textFits_frame _ _ _ _ row_p c_b pl hmask hearly hagreed
           (TcpLayerTopEmitPlanText.plan_text_fits _ _ _ _ row_p pl hp)
         have hft : HasFourTuple row1.incarnation.state := by
           rw [← hrp_f.1]
           exact TcpLayerTopEmitPlanText.plan_text_has_four_tuple _ _ _ _ row_p pl hp hpos
         have room := hmss1 hft
         rw [← hrp_f.2.2.2.1, ← hagreed] at room
-        exact build_some_of_fits _ _ _ _ { c_b with now := i_now_p } pl room fits
+        exact build_some_of_fits _ _ _ _ c_b pl room fits
           (TcpLayerTopEmitPlanText.plan_text_no_syn _ _ _ _ row_p pl hp) ho_b
     by_cases hasText : pl.text > 0#u64
     case' neg =>
@@ -481,8 +483,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
           cases allow with
           | true =>
             simp only [↓reduceIte] at hplan
-            obtain ⟨i_now_p, _, hplan⟩ := bind_ok_inv hplan
-            exact False.elim (hbuild_absurd row2 i_now_p (by rw [(hcr_t rfl).1]; exact plannedFrame) hplan)
+            exact False.elim (hbuild_absurd row2 (by rw [(hcr_t rfl).1]; exact plannedFrame) hplan)
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hplan
             have hr2_timers : row2.incarnation.timers = row_p.incarnation.timers := by
@@ -494,13 +495,12 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
               cases ack with
               | none => rfl
               | some ack =>
-                obtain ⟨i_ack, _, hfinal⟩ := bind_ok_inv hfinal
                 obtain ⟨out, hout, hfinal⟩ := bind_ok_inv hfinal
                 cases out with
                 | none =>
                   have htext := plan_ack_text_zero _ _ _ _ _ ack hack
                   exact False.elim (build_some_of_text_le _ _ _ _
-                    { row2 with now := i_ack, incarnation.timers := t_p } ack
+                    { row2 with incarnation.timers := t_p } ack
                     (by rw [htext]; exact Nat.zero_le _) hout)
                 | some built =>
                   simp only [lift, bind_ok] at hfinal
@@ -547,10 +547,8 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
               · rw [hr3_eq] at hne ⊢; dsimp only at hne ⊢
                 rw [hr2_timers, hrp_f.2.2.1] at hne ⊢
                 exact hack1 hne
-        · obtain ⟨i_now_p, _, hplan⟩ := bind_ok_inv hplan
-          exact False.elim (hbuild_absurd planned i_now_p plannedFrame hplan)
-      · obtain ⟨i_now_p, _, hplan⟩ := bind_ok_inv hplan
-        exact False.elim (hbuild_absurd planned i_now_p plannedFrame hplan)
+        · exact False.elim (hbuild_absurd planned plannedFrame hplan)
+      · exact False.elim (hbuild_absurd planned plannedFrame hplan)
   | Held =>
     obtain ⟨row_h, hhold, hplan⟩ := bind_ok_inv hplan
     obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)
@@ -586,14 +584,14 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
       · rw [hrp_f.2.2.1, hweq1]; omega
       · exfalso
         obtain ⟨_, _, hopen_st, u, hu, waits⟩ := hpers
-        have hrp_eq : row_p = row1 := hrp_f.2.2.2.2.2.2
+        have hrp_eq : row_p = { row1 with now := clock } := hrp_f.2.2.2.2.2.2
           (by rcases hopen_st with h | h | h | h | h | h <;> rw [h] <;> intro hc <;> cases hc)
           (by rcases hopen_st with h | h | h | h | h | h <;> rw [h] <;> intro hc <;> cases hc)
         rw [hrp_eq] at hp
         exact TcpLayerTopTimersPlan.plan_ne_nothing_of_waits
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row1 u hopen_st hu waits hp
+          { row1 with now := clock } u hopen_st hu waits hp
     refine ⟨rfl,
       fun hlt => by dsimp only; exact hwake_not_pers hlt,
       fun hne => by dsimp only at hne ⊢; rw [hrp_f.2.2.1] at hne ⊢; exact hack1 hne⟩

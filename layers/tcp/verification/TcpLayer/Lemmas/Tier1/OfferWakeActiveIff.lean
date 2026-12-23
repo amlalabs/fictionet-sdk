@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff.ConflictsAndChallenge
+import TcpLayer.Effect.User.SynUnsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -395,7 +396,11 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
       (TcpProtoSpec.sndState a old).nxt = UInt32.ofNat row.reopen.prev_max.val →
       TcpProtoSpec.ReopenIsnOk a old (UInt32.ofNat row'.incarnation.send.iss.val)) := by
   simp only [TcpEffect.plan_row_eq] at h_plan
-  rw [h_unsent, bind_ok] at h_plan
+  obtain ⟨clock, readClock, h_plan⟩ := bind_ok_inv h_plan
+  have unsentThen : user.Conn.syn_unsent iR iM eR eM { row with now := clock } = ok true := by
+    rw [TcpEffect.syn_unsent_eq] at h_unsent ⊢
+    exact h_unsent
+  rw [unsentThen, bind_ok] at h_plan
   obtain ⟨row1, hrow1_blk, h_plan⟩ := bind_ok_inv h_plan
   simp only [↓reduceIte] at hrow1_blk
   simp only [TcpEffect.seat_syn_iss_eq] at hrow1_blk
@@ -492,8 +497,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
             simp only [uncurry_apply_pair] at h_plan
             have h2_iss := retransmission_allowed_preserves_iss iR iM eR eM _ row2 _ now allow hchk
             split at h_plan
-            · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
-              obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
+            · obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
               cases o with
               | none =>
                 have hpr := Prod.mk.inj (ok_inj h_plan)
@@ -512,7 +516,6 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
                 have hpr2 := Prod.mk.inj hpr.2
                 rw [← hpr2.1]; exact h2_iss
               | some ack =>
-                obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
                 obtain ⟨o, -, h_plan⟩ := bind_ok_inv h_plan
                 cases o with
                 | none =>
@@ -523,8 +526,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
                   have hpr := Prod.mk.inj (ok_inj h_plan)
                   have hpr2 := Prod.mk.inj hpr.2
                   rw [← hpr2.1]; exact h2_iss
-          · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
-            obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
+          · obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
             cases o with
             | none =>
               have hpr := Prod.mk.inj (ok_inj h_plan)
@@ -534,8 +536,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
               have hpr := Prod.mk.inj (ok_inj h_plan)
               have hpr2 := Prod.mk.inj hpr.2
               rw [← hpr2.1]
-        · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
-          obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
+        · obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
           cases o with
           | none =>
             have hpr := Prod.mk.inj (ok_inj h_plan)

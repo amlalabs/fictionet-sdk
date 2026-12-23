@@ -220,7 +220,8 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
       timeWait := frame.timeWait.trans echo.receiverTimeWait
       idleTimer := frame.idleTimer.trans echo.receiverIdleTimer
       wake := first.sentWake
-      idle := by rw [frame.row]; exact fields.idle }
+      idle := by rw [frame.row]; exact fields.idle
+      now := by rw [frame.row]; exact fields.now }
     empty := by rw [frame.row]; exact fields.empty
     owned := by rw [frame.row]; exact echo.receiverOwned
     reportsPending := by rw [frame.row]; exact echo.receiverNoReports

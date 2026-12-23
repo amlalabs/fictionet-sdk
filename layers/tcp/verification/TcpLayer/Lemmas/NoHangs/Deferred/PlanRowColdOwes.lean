@@ -50,6 +50,7 @@ theorem plan_row_cold_owes {B E : Type}
     (h : plan_row iR iM eR eM row key built now = ok (res, row', built')) :
     coldBit row' = coldBit row ∧ (row'.owes = row.owes ∨ (row'.owes = false ∧ res = 0#u8)) := by
   simp only [TcpEffect.plan_row_eq] at h
+  obtain ⟨clock, readClock, h⟩ := bind_ok_inv h
   obtain ⟨bsyn, hbsyn, h⟩ := bind_ok_inv h
   obtain ⟨row1, hrow1, h⟩ := bind_ok_inv h
   have h1 : SameColdOwes row row1 := by
@@ -122,7 +123,6 @@ theorem plan_row_cold_owes {B E : Type}
           cases allow with
           | true =>
             simp only [↓reduceIte] at h
-            obtain ⟨i2, _, h⟩ := bind_ok_inv h
             obtain ⟨o, _, h⟩ := bind_ok_inv h
             cases o with
             | none =>
@@ -145,14 +145,12 @@ theorem plan_row_cold_owes {B E : Type}
               rcases Prod.mk.inj hr with ⟨rfl, _⟩
               exact ⟨h2.1, Or.inr ⟨rfl, hres.symm⟩⟩
             | some plan =>
-              obtain ⟨at_, _, h⟩ := bind_ok_inv h
               obtain ⟨output, _, h⟩ := bind_ok_inv h
               cases output <;> simp only [lift, bind_ok] at h <;>
                 rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩ <;>
                 rcases Prod.mk.inj hr with ⟨rfl, _⟩ <;>
                 exact ⟨h2.1, Or.inl h2.2⟩
         · simp only [htxt, ↓reduceIte] at h
-          obtain ⟨i2, _, h⟩ := bind_ok_inv h
           obtain ⟨o, _, h⟩ := bind_ok_inv h
           cases o with
           | none =>
@@ -165,7 +163,6 @@ theorem plan_row_cold_owes {B E : Type}
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
             exact ⟨h1.1, Or.inl h1.2⟩
       · simp only [hret, ↓reduceIte] at h
-        obtain ⟨i, _, h⟩ := bind_ok_inv h
         obtain ⟨o, _, h⟩ := bind_ok_inv h
         cases o with
         | none =>

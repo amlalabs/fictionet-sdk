@@ -3490,6 +3490,11 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     built: &mut Built,
     now: u64,
 ) -> u8 {
+    // The plan reads the row's time: the octets of RFC 7323 section 5.4 are
+    // those of the millisecond the segment's TSval names.
+    if now > row.now {
+        row.now = now;
+    }
     if row.syn_unsent() {
         seat_syn_iss(row, key, now);
     }
@@ -3532,9 +3537,6 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         chosen_seq = ack.seq;
         chosen_text = ack.text;
         chosen_flags = ack.flags;
-    }
-    if now > row.now {
-        row.now = now;
     }
     let chosen = Plan {
         seq: chosen_seq,

@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
 import TcpLayer.Lemmas.Timers.OfferRow.SlotInvHeld
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
+import TcpLayer.Lemmas.Timers.Progress.OfferTailMoved
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.SlotUpdate
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Tick.Slot
@@ -71,8 +73,9 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Complete `offerTail` `TcpTopInvPlus` discharge across every planner branch. -/
-theorem offer_tail_records_plus
+/-- `offerTail` on a row whose clock is the offer's time keeps `TcpTopInvPlus` on every planner
+branch. -/
+theorem offer_tail_records_plus_at_time
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -86,7 +89,8 @@ theorem offer_tail_records_plus
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s0 l0 h0 →
       SlotSome mem s0 j r0 →
-      OfferRowPlusInputs r0 (effNow s0 now0)) :
+      OfferRowPlusInputs r0 (effNow s0 now0))
+    (atTime : row.now = effNow s now) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ length after events,
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
@@ -106,9 +110,9 @@ theorem offer_tail_records_plus
     have noReset : row.reset = .None := by
       by_contra hne; exact quiet (Or.inr hne)
     rcases offer_tail_single_pass_plus now rel reads rows notBefore due slot mutable owes noReset
-        (offerInputs now H_s slot) with
+        (offerInputs now H_s slot) atTime with
       ⟨_, _, _, length, after, events, _, _, _, _, hTail, hPlus, hAt, hOn⟩ |
-      ⟨plan, restarted, hSynFalse, hp, hPos, hRest, hPlanAgain, hCwndInit, hMssEq, hOwes2, hNoReset2⟩
+      ⟨plan, restarted, hSynFalse, hp, hPos, hRest, hPlanAgain, hCwndInit, hMssEq, hOwes2, hNoReset2, hNow2⟩
     · exact ⟨length, after, events, hTail, hPlus, hAt, hOn⟩
     · obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
         atClock, timely⟩ :=
@@ -148,9 +152,9 @@ theorem offer_tail_records_plus
         ⟨hRel2.kept, hRel2.clock_inv, hRel2.host_queue, ⟨csIdle, hReads2, hRows2, hNb2, hDue2⟩,
           hRel2.only_logged, hRel2.open_first⟩
       rcases offer_tail_single_pass_plus now hRel2 hReads2 hRows2 hNb2 hDue2 hSlot2 mut2 hOwes2 hNoReset2
-          (offerInputs now H_s2 hSlot2) with
+          (offerInputs now H_s2 hSlot2) (hNow2.trans (atTime.trans hEff2.symm)) with
         ⟨_, selected2, nextBuilt2, _, after2, events2, hPlan2, hF01, hF0, hF1, _, hPlusF, hAtF, hOnF⟩ |
-        ⟨_, _, _, _, _, hRest2, _, _, _, _, _⟩
+        ⟨_, _, _, _, _, hRest2, _, _, _, _, _, _⟩
       · have hS2Key : s2.key = s.key := by unfold s2 stepped; split <;> rfl
         have hS2Built : s2.built = s.built := by unfold s2 stepped; split <;> rfl
         rw [hEff2, hS2Key, hS2Built] at hPlan2
@@ -229,6 +233,121 @@ theorem offer_tail_records_plus
         have hEqRed : red2 = true := (Prod.mk.inj (ok_inj (hRun2.symm.trans hRest2))).1
         have hFalse : red2 = false := hFalseOfLe (Nat.le_of_eq hCwndInit)
         rw [hEqRed] at hFalse; cases hFalse
+
+/-- Complete `offerTail` `TcpTopInvPlus` discharge across every planner branch. -/
+theorem offer_tail_records_plus
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
+    (slot : SlotSome mem s i row)
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
+    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey deviceMtu)
+    (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+      (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s0 l0 h0 →
+      SlotSome mem s0 j r0 →
+      OfferRowPlusInputs r0 (effNow s0 now0)) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    ∃ length after events,
+      TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
+      r.At (r.clock l now) events ∧
+      OnTime r l events (r.clock l now) (r.clock l now) := by
+  intro r
+  have H_s : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h :=
+    ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows, notBefore, due⟩,
+      rel.only_logged, rel.open_first⟩
+  by_cases quiet : row.owes = false ∨ row.reset ≠ .None
+  · exact offer_tail_reset_or_quiet_plus now H_s slot mutable quiet
+  have owes : row.owes = true := by
+    cases ho : row.owes with
+    | true => rfl
+    | false => exact (quiet (Or.inl ho)).elim
+  have noReset : row.reset = .None := by
+    by_contra hne; exact quiet (Or.inr hne)
+  obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
+    atClock, timely⟩ :=
+    TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows.1 notBefore due
+  let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
+  have nextRows : RowsInvPlus mem laws config key cookieKey deviceMtu (stepped s now) cs (l ++ es) :=
+    ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
+  have nextSlot : SlotSome mem (stepped s now) i row := by
+    unfold SlotSome; rw [sameRows]; exact slot
+  have nextMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (stepped s now).rows i =
+      ok (some row, back) := by rwa [sameRows]
+  have before : row.now.val ≤ (effNow s now).val := by
+    rw [effNow_val]
+    exact (rel.clock_inv.row_now_le i row slot).trans (Nat.le_max_right _ _)
+  -- The row's clock first goes up to the offer's time.
+  let moved : conn.Conn Bf Rn := { row with now := effNow s now }
+  let t : Tcp M Bf Rn Rw Ow := { stepped s now with rows := back (some moved) }
+  have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) t i moved :=
+    TcpLayerTopTimersProgress.offer_slot_update mem (laws := laws) nextMut
+  have H_t : TcpTopInvPlus mem laws config key cookieKey deviceMtu t (l ++ es) h :=
+    rel_row_now_bump_plus nextRel nextReads nextRows nextNotBefore nextDue nextSlot update id id
+      before nextClock.symm
+  obtain ⟨csT, readsT, rowsT, nbT, dueT⟩ := H_t.witness
+  have slotT : SlotSome mem t i moved := by
+    obtain ⟨count, counted, inside, _⟩ := nextSlot
+    exact ⟨count, update.count.trans counted, inside, update.at_row⟩
+  obtain ⟨_, backT, actT, mutT⟩ := laws.rows.1 t.rows i
+  rw [update.at_row] at actT; obtain rfl := ok_inj actT
+  have sameTime : effNow t now = effNow s now :=
+    (TcpLayerStepClock.effNow_of_le t now (by
+      change callTime now ≤ (stepped s now).clock.val
+      rw [nextClock, effNow_val]; exact Nat.le_max_left _ _)).trans nextClock
+  have sameKey : t.key = s.key := by unfold t stepped; split <;> rfl
+  have sameBuilt : t.built = s.built := by unfold t stepped; split <;> rfl
+  obtain ⟨length, after, events, run, plus, atEvents, onEvents⟩ :=
+    offer_tail_records_plus_at_time now H_t.toRel readsT rowsT nbT dueT slotT mutT idleRestart
+      offerInputs sameTime.symm
+  have sameClock : r.clock (l ++ es) now = r.clock l now := by
+    rw [← TcpLayerTopTimersReset.effNow_eq_clock now H_t.toRel.clock_inv, sameTime,
+      TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv]
+  change r.At (r.clock (l ++ es) now) events at atEvents
+  change OnTime r (l ++ es) events (r.clock (l ++ es) now) (r.clock (l ++ es) now) at onEvents
+  rw [sameClock] at atEvents onEvents
+  have allAt : r.At (r.clock l now) (es ++ events) := by
+    intro e member time stamped
+    rcases List.mem_append.mp member with first | second
+    · exact atClock e first time stamped
+    · exact atEvents e second time stamped
+  have allOn : OnTime r l (es ++ events) (r.clock l now) (r.clock l now) := by
+    intro recoverable
+    have := onEvents (timely recoverable)
+    simpa only [List.append_assoc] using this
+  -- Both tails store the same row, from hosts that differ in that row alone.
+  have sameHost (selected : conn.Conn Bf Rn) (prep : Prepared) (blt : output.Built) :
+      TcpLayerTopDataGeneralDefs.TcpObsEq mem
+        { s with rows := back (some selected), prepared := prep, built := blt, clock := effNow s now }
+        { t with rows := backT (some selected), prepared := prep, built := blt, clock := effNow s now } := by
+    obtain ⟨count1, read1⟩ := laws.rows.2.1 s.rows i row back mutable selected
+    obtain ⟨count2, read2⟩ := laws.rows.2.1 t.rows i moved backT mutT selected
+    refine ⟨?_, ?_, fun j => ?_⟩
+    · unfold t stepped; split <;> rfl
+    · rw [count1, count2, update.count, sameRows]
+    · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some selected)) j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backT (some selected)) j
+      rw [read1, read2]
+      by_cases here : j = i
+      · simp [here]
+      · simp only [here, ↓reduceIte]
+        rw [update.other j here, sameRows]
+  have samePrepared : t.prepared = s.prepared := by unfold t stepped; split <;> rfl
+  obtain ⟨selected, built, ⟨tail, rfl⟩ | ⟨tail, rfl⟩⟩ :=
+    TcpLayerTopTimersProgress.offer_tail_moved mem (back := back) owes noReset before sameKey sameBuilt
+      sameTime run
+  · refine ⟨length, _, es ++ events, tail, ?_, allAt, allOn⟩
+    have same := sameHost selected s.prepared built
+    rw [← List.append_assoc]
+    exact tcpTopInvPlus_of_obsEq (b := { t with rows := backT (some selected), built := built, clock := effNow s now })
+      (by simpa only [← samePrepared] using same) plus
+  · refine ⟨length, _, es ++ events, tail, ?_, allAt, allOn⟩
+    rw [← List.append_assoc]
+    exact tcpTopInvPlus_of_obsEq (sameHost selected (.Row i) built) plus
 
 /-- Complete `Tcp.offer` `TcpTopInvPlus` discharge at `(s, l, h, now, i, row)`. -/
 theorem offer_row_records_plus

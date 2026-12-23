@@ -60,15 +60,6 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 section PlanNoRst
 
-private theorem clk_ge {a b c : U64} (h : (if a > b then ok a else ok b) = ok c) : b.val ≤ c.val := by
-  split at h
-  · rename_i hgt
-    obtain rfl := ok_inj h
-    have : b.val < a.val := hgt
-    omega
-  · obtain rfl := ok_inj h
-    exact le_refl _
-
 /-- **Unconditional `PlanFlagFacts` for `plan_row`** (`flags = 1#u8`). -/
 theorem plan_row_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -80,28 +71,25 @@ theorem plan_row_flag_facts {B E : Type}
     PlanFlagFacts after built'.plan ∧ HeldBelow eR eM after built'.plan := by
   have hne : flags ≠ 0#u8 := by rw [h1]; decide
   have hnot_pa : PLAN_AGAIN ≠ flags := by rw [h1]; rewrite [PLAN_AGAIN_eq]; decide
-  have finishBuild : ∀ (cur : conn.Conn B E) (clk : U64) (chosen : output.Plan),
+  have finishBuild : ∀ (cur : conn.Conn B E) (chosen : output.Plan),
       PlanFlagFacts cur chosen → HeldBelow eR eM cur chosen →
       (do
-        let output ← output.Conn.build bR bM eR eM { cur with now := clk } chosen
+        let output ← output.Conn.build bR bM eR eM cur chosen
         match output with
-        | none => ok (0#u8, { cur with now := clk }, built)
-        | some out => ok (1#u8, { cur with now := clk }, out)) = ok (flags, after, built') →
-      cur.now.val ≤ clk.val →
+        | none => ok (0#u8, cur, built)
+        | some out => ok (1#u8, cur, out)) = ok (flags, after, built') →
       PlanFlagFacts after built'.plan ∧ HeldBelow eR eM after built'.plan := by
-    intro cur clk chosen hf hheld hbr hclk
+    intro cur chosen hf hheld hbr
     obtain ⟨o, hb, hfin⟩ := bind_ok_inv hbr
     cases o with
     | none => exact absurd (Prod.mk.inj (ok_inj hfin)).1.symm hne
     | some out =>
       obtain ⟨_, hp_ab⟩ := Prod.mk.inj (ok_inj hfin)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_ab
-      rw [TcpLayerSegmentOut.build_facts bR bM eR eM { cur with now := clk } chosen out hb]
-      exact ⟨⟨hf.no_rst, hf.syn_at_iss, hf.tw_ack_only, hf.synSent_only, hf.fin_queued_at_next, hf.fin_sent_at_ge,
-        hf.syn_recv_syn_has_ack, hf.syn_only_at_unacked, hf.synRecv_no_text, hf.syn_flags, hf.ack_unless_syn,
-        hf.synRecv_fin_empty, hf.fin_sent_fresh, hf.synSent_next_iss, hf.psh_of_text⟩,
-        heldBelow_now_mono clk hclk hheld⟩
+      rw [TcpLayerSegmentOut.build_facts bR bM eR eM cur chosen out hb]
+      exact ⟨hf, hheld⟩
   simp only [TcpEffect.plan_row_eq] at hrun
+  obtain ⟨clock, readClock, hrun⟩ := bind_ok_inv hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨selected, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨plan, planned, hrun⟩ := bind_ok_inv hrun
@@ -176,9 +164,8 @@ theorem plan_row_flag_facts {B E : Type}
           cases allow with
           | true =>
             simp only [↓reduceIte] at hrun
-            obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
             have hsh := (allowed rfl).1
-            exact finishBuild checked clk pl
+            exact finishBuild checked pl
               ⟨hrest_f.no_rst,
                 fun hb => by rw [show checked.incarnation.send = restarted.incarnation.send from congrArg (·.incarnation.send) hsh]; exact hrest_f.syn_at_iss hb,
                 fun htw => hrest_f.tw_ack_only ((congrArg (·.incarnation.state) hsh).symm.trans htw),
@@ -203,7 +190,7 @@ theorem plan_row_flag_facts {B E : Type}
                 fun h0 at0 hs => by rw [hsh] at hs ⊢; exact hrest_f.fin_sent_fresh h0 at0 hs,
                 fun hss => by rw [hsh] at hss ⊢; exact hrest_f.synSent_next_iss hss,
                 (by rw [hsh]; exact hrest_f.psh_of_text)⟩
-                (by rw [hsh]; exact hrest_h) hrun (by exact clk_ge hclkE)
+                (by rw [hsh]; exact hrest_h) hrun
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hrun
             obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
@@ -212,8 +199,7 @@ theorem plan_row_flag_facts {B E : Type}
             cases ack with
             | none => exact absurd (Prod.mk.inj (ok_inj hrun)).1.symm hne
             | some ack =>
-              obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
-              exact finishBuild _ clk ack (plan_ack_flag_facts bR bM eR eM _ ack hAck)
+              exact finishBuild _ ack (plan_ack_flag_facts bR bM eR eM _ ack hAck)
                 (plan_ack_held_below bR bM eR eM _ ack hAck (fun hsr hmax huna hun hnm => by
                   have hden : checked = { restarted with incarnation.resend := conn.Resend.No } := (denied rfl).2
                   rw [hden] at hsr hmax huna hun hnm
@@ -223,11 +209,9 @@ theorem plan_row_flag_facts {B E : Type}
                     simpa [UScalar.lt_equiv] using hseq_lt
                   have h1 : pl.seq.val = restarted.incarnation.send.iss.val := congrArg UScalar.val hseq_iss
                   have h2 : restarted.incarnation.send.max.val = restarted.incarnation.send.iss.val := congrArg UScalar.val hmax
-                  omega)) hrun (by exact clk_ge hclkE)
-        · obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
-          exact finishBuild _ clk pl hrest_f hrest_h hrun (by exact clk_ge hclkE)
-      · obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
-        exact finishBuild _ clk pl hrest_f hrest_h hrun (by exact clk_ge hclkE)
+                  omega)) hrun
+        · exact finishBuild _ pl hrest_f hrest_h hrun
+      · exact finishBuild _ pl hrest_f hrest_h hrun
 
 /-- **Unconditional `no_rst_bit` for `plan_row`**. -/
 theorem plan_row_no_rst_bit {B E : Type}

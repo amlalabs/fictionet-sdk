@@ -231,13 +231,15 @@ theorem offer_tail_planned_nothing
     {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (owes : row.owes = true) (noReset : row.reset = conn.Reset.None)
+    (atTime : row.now = effNow s now)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
     (nothing : planOf mem row = ok output.Planned.Nothing) :
     offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back =
       ok (none, { s with rows := back (some { row with owes := false }), clock := effNow s now }) := by
-  have planned := plan_row_nothing_spec mem row s.key s.built (effNow s now) seated nothing
+  obtain ⟨_, kept, planned⟩ := plan_row_nothing_spec mem row s.key s.built (effNow s now) seated nothing
+  obtain rfl := kept atTime
   have sameRow : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
     rw [← owes, ← noReset]
   unfold offerTail
@@ -507,6 +509,7 @@ theorem offer_tail_held_spec
     (initial row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool)
     (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
+    (atTime : initial.now = effNow s now)
     (syn : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
@@ -527,7 +530,7 @@ theorem offer_tail_held_spec
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
         ok (0#u8, heldRow, s.built) := by
     simp only [TcpEffect.plan_row_eq]
-    rw [syn, bind_ok, selected, bind_ok, planned, bind_ok, holding, bind_ok]
+    rw [TcpEffect.plan_row_clock atTime, bind_ok, syn, bind_ok, selected, bind_ok, planned, bind_ok, holding, bind_ok]
   have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
     rw [← owes, ← noReset]
   unfold offerTail

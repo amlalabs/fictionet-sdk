@@ -155,15 +155,14 @@ theorem bare_ip_loopback_tcp_ack_tx
     rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostKey
   have hPlanRow : plan_row bRef bMut eRef eMut clientEstab tcpKey host0.built 0#u64 =
       ok (1#u8, clientEstab, ackBuilt) := by
-    rw [TcpEffect.plan_row_eq]
+    rw [TcpEffect.plan_row_eq, loopback_clock_kept hE.now, Std.bind_ok]
     have hUnsentF : user.Conn.syn_unsent bRef bMut eRef eMut clientEstab = ok false := by
       unfold user.Conn.syn_unsent; rw [hE.state]; cases clientEstab.incarnation.isn <;> simp
     rw [hUnsentF, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok, hPlan, Std.bind_ok]
     simp only [show ¬ ((0#u64 : U64) > 0#u64) by decide,
       show ¬ (p1.synTx.next64 < clientEstab.incarnation.send.max) by rw [hE.sendMax]; exact lt_irrefl _,
-      show ¬ ((0#u64 : U64) > clientEstab.now) by rw [hE.now]; decide, ↓reduceIte]
-    have hRowEta : ({ clientEstab with now := clientEstab.now } : LoopbackTcpRow) = clientEstab := rfl
-    rw [Std.bind_ok, hRowEta, hBuild, Std.bind_ok]
+      ↓reduceIte]
+    rw [hBuild, Std.bind_ok]
   have hRow1Ack : Tcp.offer vecTcpMemory host0 1#usize 0#u64 = ok (some 20#usize, hostPrep) := by
     rw [TcpEffect.Tcp.offer_eq]
     dsimp only [host0]

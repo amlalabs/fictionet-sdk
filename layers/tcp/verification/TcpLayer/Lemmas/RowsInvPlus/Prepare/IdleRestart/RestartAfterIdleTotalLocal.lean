@@ -103,7 +103,7 @@ theorem restart_after_idle_total_local
       (reduced = true →
         row2.incarnation.congestion.cwnd.val = initialWindow row2.incarnation.congestion.mss.val ∧
         row2.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
-        row2.owes = row.owes ∧ row2.reset = row.reset) ∧
+        row2.owes = row.owes ∧ row2.reset = row.reset ∧ row2.now = row.now) ∧
       (row.incarnation.congestion.cwnd.val ≤ initialWindow row.incarnation.congestion.mss.val →
         reduced = false) := by
   obtain ⟨idle, hidle, _⟩ := TcpLayerTopTimersPlan.sub0_exists now row.incarnation.last_send
@@ -140,7 +140,7 @@ theorem restart_after_idle_total_local
         split at hlt
         · rename_i hgt; rw [ite_eq_left hgt]; omega
         · omega
-      exact ⟨by simpa [hmss'] using hiw, hmss', rfl, rfl⟩
+      exact ⟨by simpa [hmss'] using hiw, hmss', rfl, rfl, rfl⟩
     · intro hleIw
       have hge : row.incarnation.congestion.cwnd.val ≤ c2.cwnd.val := by
         rw [hcwnd]; split <;> [exact Nat.le_min.mpr ⟨hleIw, Nat.le_refl _⟩; exact Nat.le_refl _]
@@ -182,7 +182,7 @@ theorem restart_after_idle_total_local
         split at hlt
         · rename_i hgt; rw [ite_eq_left hgt]; omega
         · omega
-      exact ⟨by simpa [hmss'] using hiw, hmss', rfl, rfl⟩
+      exact ⟨by simpa [hmss'] using hiw, hmss', rfl, rfl, rfl⟩
     · intro hleIw
       have hge : row.incarnation.congestion.cwnd.val ≤ c2.cwnd.val := by
         rw [hcwnd]; split <;> [exact Nat.le_min.mpr ⟨hleIw, Nat.le_refl _⟩; exact Nat.le_refl _]

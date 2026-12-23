@@ -143,15 +143,30 @@ private theorem plan_row_result_live {B E : Type}
       obtain rfl := ok_inj selected
       exact Nat.le_of_not_gt later
   simp only [TcpEffect.plan_row_eq] at run
+  obtain ⟨clock, readClock, run⟩ := bind_ok_inv run
   obtain ⟨b, hb, run⟩ := bind_ok_inv run
   obtain ⟨selected, hsel, run⟩ := bind_ok_inv run
-  have selectedSeated : SynSeated selected := by
-    have hbv := ok_inj ((TcpLayerTopTimersEmitRow.syn_unsent_spec bR bM eR eM row).symm.trans hb)
+  have selectedClock : now.val ≤ selected.now.val := by
+    have moved := chooseClock row clock readClock
     cases b with
     | true =>
       simp only [↓reduceIte] at hsel
       obtain ⟨_, _, seated, hSeatRun, _, _, _, _, _, hSeatEq⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM row key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM { row with now := clock } key now
+      obtain rfl := ok_inj (hSeatRun.symm.trans hsel)
+      rw [hSeatEq]
+      exact moved
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hsel
+      obtain rfl := ok_inj hsel
+      exact moved
+  have selectedSeated : SynSeated selected := by
+    have hbv := ok_inj ((TcpLayerTopTimersEmitRow.syn_unsent_spec bR bM eR eM { row with now := clock }).symm.trans hb)
+    cases b with
+    | true =>
+      simp only [↓reduceIte] at hsel
+      obtain ⟨_, _, seated, hSeatRun, _, _, _, _, _, hSeatEq⟩ :=
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM { row with now := clock } key now
       rw [hSeatRun] at hsel
       obtain rfl := ok_inj hsel
       intro hd
@@ -191,6 +206,7 @@ private theorem plan_row_result_live {B E : Type}
       rw [← unchanged] at run
       have restartedLive : restarted.state ≠ .Closed := selectedLive
       have restartedSeated : SynSeated restarted := selectedSeated
+      have restartedClock : now.val ≤ restarted.now.val := selectedClock
     case' pos =>
       rw [ite_eq_left hasText] at run
       obtain ⟨idle, _, run⟩ := bind_ok_inv run
@@ -203,6 +219,7 @@ private theorem plan_row_result_live {B E : Type}
         rw [← unchanged] at run
         have restartedLive : restarted.state ≠ .Closed := selectedLive
         have restartedSeated : SynSeated restarted := selectedSeated
+        have restartedClock : now.val ≤ restarted.now.val := selectedClock
       case' pos =>
         rw [ite_eq_left idleDue] at run
         obtain ⟨⟨again, restarted⟩, restartRun, run⟩ := bind_ok_inv run
@@ -213,6 +230,9 @@ private theorem plan_row_result_live {B E : Type}
         have restartedSeated : SynSeated restarted := by
           obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape bR bM eR eM restartRun
           exact selectedSeated
+        have restartedClock : now.val ≤ restarted.now.val := by
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape bR bM eR eM restartRun
+          exact selectedClock
         by_cases retry : again = true
         case' neg =>
           rw [ite_eq_right retry] at run
@@ -221,14 +241,14 @@ private theorem plan_row_result_live {B E : Type}
           obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj run)
           exact Or.inr (Or.inr rfl)
     all_goals
-      have builtFacts (current : conn.Conn B E) (clock : U64)
+      have builtFacts (current : conn.Conn B E)
           (live : current.state ≠ .Closed) (seated : SynSeated current)
-          (clockOk : now.val ≤ clock.val) (chosen : output.Plan)
+          (clockOk : now.val ≤ current.now.val) (chosen : output.Plan)
           (builtRun : (do
-            let output ← output.Conn.build bR bM eR eM { current with now := clock } chosen
+            let output ← output.Conn.build bR bM eR eM current chosen
             match output with
-            | none => ok (0#u8, { current with now := clock }, built)
-            | some out => ok (1#u8, { current with now := clock }, out)) =
+            | none => ok (0#u8, current, built)
+            | some out => ok (1#u8, current, out)) =
               ok (flags, after, built')) :
           flags = 0#u8 ∨
             (flags = 1#u8 ∧ now.val ≤ after.now.val ∧ after.state ≠ .Closed ∧ SynSeated after) ∨
@@ -259,12 +279,14 @@ private theorem plan_row_result_live {B E : Type}
             cases allow with
             | false => rw [(denied rfl).2]; exact restartedSeated
             | true => rw [(allowed rfl).1]; exact restartedSeated
+          have checkedClock : now.val ≤ checked.now.val := by
+            cases allow with
+            | false => rw [(denied rfl).2]; exact restartedClock
+            | true => rw [(allowed rfl).1]; exact restartedClock
           cases allow with
           | true =>
             simp only [↓reduceIte] at run
-            obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-            exact builtFacts checked clock checkedLive checkedSeated
-              (chooseClock checked clock time) plan finished
+            exact builtFacts checked checkedLive checkedSeated checkedClock plan run
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at run
             obtain ⟨_, _, finished⟩ := bind_ok_inv run
@@ -275,13 +297,10 @@ private theorem plan_row_result_live {B E : Type}
               obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
               exact Or.inl rfl
             | some ack =>
-              obtain ⟨clock, time, finished⟩ := bind_ok_inv finished
-              exact builtFacts { checked with incarnation.timers := timers } clock
-                checkedLive checkedSeated (chooseClock checked clock time) ack finished
-        · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-          exact builtFacts restarted clock restartedLive restartedSeated (chooseClock restarted clock time) plan finished
-      · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-        exact builtFacts restarted clock restartedLive restartedSeated (chooseClock restarted clock time) plan finished
+              exact builtFacts { checked with incarnation.timers := timers }
+                checkedLive checkedSeated checkedClock ack finished
+        · exact builtFacts restarted restartedLive restartedSeated restartedClock plan run
+      · exact builtFacts restarted restartedLive restartedSeated restartedClock plan run
 
 private theorem offerTail_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

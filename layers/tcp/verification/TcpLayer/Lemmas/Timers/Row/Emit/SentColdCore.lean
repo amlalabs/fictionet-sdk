@@ -102,17 +102,17 @@ theorem plan_row_fin_span {B E : Type}
     intro cur ack hAck
     obtain rfl := TcpEffect.plan_ack_some _ _ _ _ hAck
     exact ⟨rfl, rfl⟩
-  have finishBuild (cur : conn.Conn B E) (clk : U64) (chosen : output.Plan)
+  have finishBuild (cur : conn.Conn B E) (chosen : output.Plan)
       (hfin : TcpLayerSegmentFin.FinOk cur chosen)
       (hspan : TcpLayerSegmentFin.PlanTextSpan cur chosen)
       (hnsa : cur.incarnation.state = .SynSent →
         ¬ (((chosen.flags &&& arrive.ACK) != 0#u8) = true ∧
             (((chosen.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true))
       (hbr : (do
-        let output ← output.Conn.build bR bM eR eM { cur with now := clk } chosen
+        let output ← output.Conn.build bR bM eR eM cur chosen
         match output with
-        | none => ok (0#u8, { cur with now := clk }, built)
-        | some out => ok (1#u8, { cur with now := clk }, out)) = ok (flags, after, built')) :
+        | none => ok (0#u8, cur, built)
+        | some out => ok (1#u8, cur, out)) = ok (flags, after, built')) :
       TcpLayerSegmentFin.FinOk after built'.plan ∧
         TcpLayerSegmentFin.PlanTextSpan after built'.plan ∧
         ¬ (after.incarnation.state = .SynSent ∧
@@ -125,19 +125,19 @@ theorem plan_row_fin_span {B E : Type}
     | some out =>
       obtain ⟨_, hp_ab⟩ := Prod.mk.inj (ok_inj hfin_out)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_ab
-      have hpl := TcpLayerSegmentOut.build_facts bR bM eR eM { cur with now := clk } chosen out hb
+      have hpl := TcpLayerSegmentOut.build_facts bR bM eR eM cur chosen out hb
       rw [hpl]
       exact ⟨hfin, hspan, fun ⟨hss, ha, hs⟩ => hnsa hss ⟨ha, hs⟩⟩
-  have finishSelected (selected cur : conn.Conn B E) (clk : U64) (pl : output.Plan)
+  have finishSelected (selected cur : conn.Conn B E) (pl : output.Plan)
       (hp : output.Conn.plan bR bM eR eM selected = ok (.Segment pl))
       (hst : cur.incarnation.state = selected.incarnation.state)
       (hsend : cur.incarnation.send = selected.incarnation.send)
       (hbuf : cur.send_buffer = selected.send_buffer)
       (hbr : (do
-        let output ← output.Conn.build bR bM eR eM { cur with now := clk } pl
+        let output ← output.Conn.build bR bM eR eM cur pl
         match output with
-        | none => ok (0#u8, { cur with now := clk }, built)
-        | some out => ok (1#u8, { cur with now := clk }, out)) = ok (flags, after, built')) :
+        | none => ok (0#u8, cur, built)
+        | some out => ok (1#u8, cur, out)) = ok (flags, after, built')) :
       TcpLayerSegmentFin.FinOk after built'.plan ∧
         TcpLayerSegmentFin.PlanTextSpan after built'.plan ∧
         ¬ (after.incarnation.state = .SynSent ∧
@@ -150,22 +150,22 @@ theorem plan_row_fin_span {B E : Type}
     | some out =>
       obtain ⟨_, hp_ab⟩ := Prod.mk.inj (ok_inj hfin_out)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_ab
-      have hpl := TcpLayerSegmentOut.build_facts bR bM eR eM { cur with now := clk } pl out hb
+      have hpl := TcpLayerSegmentOut.build_facts bR bM eR eM cur pl out hb
       have huna_s : selected.incarnation.send.una.val ≤ selected.incarnation.send.next.val := by
-        change ({ cur with now := clk } : conn.Conn B E).incarnation.send.una.val ≤
-          ({ cur with now := clk } : conn.Conn B E).incarnation.send.next.val at huna_nxt
+        change cur.incarnation.send.una.val ≤
+          cur.incarnation.send.next.val at huna_nxt
         simpa [hsend] using huna_nxt
       have hfin_s : ∀ at' : U64, selected.incarnation.send.fin = conn.Fin.Sent at' →
           selected.incarnation.send.una.val ≤ at'.val →
           selected.incarnation.send.una.val + selected.send_buffer.len.val ≤ at'.val := by
         intro at' hf hu
-        have hf' : ({ cur with now := clk } : conn.Conn B E).incarnation.send.fin = conn.Fin.Sent at' := by
+        have hf' : cur.incarnation.send.fin = conn.Fin.Sent at' := by
           simpa [hsend] using hf
-        have hu' : ({ cur with now := clk } : conn.Conn B E).incarnation.send.una.val ≤ at'.val := by
+        have hu' : cur.incarnation.send.una.val ≤ at'.val := by
           simpa [hsend] using hu
         simpa [hsend, hbuf] using hfinAt at' hf' hu'
       obtain ⟨hf0, hs0⟩ := TcpLayerSegmentFin.plan_fin_span bR bM eR eM selected pl huna_s hfin_s hp
-      have hnsa : ¬ (({ cur with now := clk } : conn.Conn B E).incarnation.state = .SynSent ∧
+      have hnsa : ¬ (cur.incarnation.state = .SynSent ∧
           ((pl.flags &&& arrive.ACK) != 0#u8) = true ∧
           (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true) := by
         rintro ⟨hss, ha, hs⟩
@@ -190,6 +190,7 @@ theorem plan_row_fin_span {B E : Type}
       exact ⟨fun hb0 => by simpa [hsend, hbuf] using hf0 hb0,
         fun hp0 => by simpa [hsend, hbuf] using hs0 hp0, hnsa⟩
   simp only [TcpEffect.plan_row_eq] at hrun
+  obtain ⟨clock, readClock, hrun⟩ := bind_ok_inv hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨selected, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨plan, planned, hrun⟩ := bind_ok_inv hrun
@@ -252,12 +253,11 @@ theorem plan_row_fin_span {B E : Type}
           cases allow with
           | true =>
             simp only [↓reduceIte] at hrun
-            obtain ⟨clk, _, finished⟩ := bind_ok_inv hrun
             have hshape := (allowed rfl).1
-            exact finishSelected selected actual clk pl planned
+            exact finishSelected selected actual pl planned
               ((congrArg (fun x => x.incarnation.state) hshape).trans hrest_st)
               ((congrArg (fun x => x.incarnation.send) hshape).trans hrest_send)
-              ((congrArg conn.Conn.send_buffer hshape).trans hrest_buf) finished
+              ((congrArg conn.Conn.send_buffer hshape).trans hrest_buf) hrun
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hrun
             obtain ⟨_, _, finished⟩ := bind_ok_inv hrun
@@ -267,18 +267,15 @@ theorem plan_row_fin_span {B E : Type}
             | none =>
               exact absurd (Prod.mk.inj (ok_inj finished)).1.symm hne
             | some ack =>
-              obtain ⟨clk, _, finished⟩ := bind_ok_inv finished
               let act_t : conn.Conn B E := { actual with incarnation := { actual.incarnation with timers := timers } }
               have hfin_ack := TcpLayerSegmentFin.plan_ack_fin bR bM eR eM act_t ack hAck
               obtain ⟨htxt0, hfl_ack⟩ := hnot_synack_of_ack hAck
-              exact finishBuild act_t clk ack hfin_ack (no_text_span _ ack htxt0)
+              exact finishBuild act_t ack hfin_ack (no_text_span _ ack htxt0)
                 (fun _ ⟨_, hs⟩ => by
                   rw [hfl_ack] at hs
                   exact absurd hs (by rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide)) finished
-        · obtain ⟨clk, _, finished⟩ := bind_ok_inv hrun
-          exact finishSelected selected restarted clk pl planned hrest_st hrest_send hrest_buf finished
-      · obtain ⟨clk, _, finished⟩ := bind_ok_inv hrun
-        exact finishSelected selected restarted clk pl planned hrest_st hrest_send hrest_buf finished
+        · exact finishSelected selected restarted pl planned hrest_st hrest_send hrest_buf hrun
+      · exact finishSelected selected restarted pl planned hrest_st hrest_send hrest_buf hrun
 
 end PrepareRowOrigin
 

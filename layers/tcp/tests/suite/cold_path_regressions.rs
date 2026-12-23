@@ -7193,8 +7193,10 @@ fn timestamp_held_resend_sends_the_owed_ack_first() {
     check_timestamp_held_ack(200);
 }
 
+/// At the next millisecond the budget is new, so the retransmit itself goes, and
+/// carries the acknowledgment.
 #[test]
-fn timestamp_held_resend_survives_an_ack_at_the_next_clock() {
+fn timestamp_held_resend_carries_the_owed_ack_at_the_next_clock() {
     check_timestamp_held_ack(201);
 }
 
@@ -7293,6 +7295,28 @@ fn check_timestamp_held_ack(ack_at: u64) {
     let cwnd = a.rows[0].incarnation.congestion.cwnd;
     let retransmit = a.rows[0].incarnation.timers.retransmit;
 
+    if ack_at == 201 {
+        let (length, _) =
+            crate::common::pull(&mut a, &mut forward, 201).expect("the retransmit goes at 201");
+        assert_eq!(
+            u32::from_be_bytes(forward[4..8].try_into().unwrap()),
+            wire(una)
+        );
+        assert_eq!(
+            u32::from_be_bytes(forward[8..12].try_into().unwrap()),
+            wire(a.rows[0].incarnation.recv.next)
+        );
+        assert_eq!(length - usize::from(forward[12] >> 4) * 4, 8);
+        assert_eq!(
+            &forward[length - 8..length],
+            &flight[0].0[flight[0].0.len() - 8..]
+        );
+        assert!(!a.rows[0].incarnation.ack_owed);
+        assert_eq!(a.rows[0].incarnation.send_cold.ts_bytes, 8);
+        assert_eq!(format!("{:?}", a.rows[0].incarnation.resend), "No");
+        return;
+    }
+
     // The owed ACK has no text, SEG.SEQ = SND.MAX, and SEG.ACK = RCV.NXT.
     let (length, network) =
         crate::common::pull(&mut a, &mut forward, ack_at).expect("the owed ACK goes now");
@@ -7326,12 +7350,10 @@ fn check_timestamp_held_ack(ack_at: u64) {
     assert_eq!(a.rows[0].incarnation.timers.retransmit, retransmit);
     assert_eq!(a.rows[0].incarnation.send_cold.ts_bytes, 0x7fff_ffff);
 
-    if ack_at == 200 {
-        // Nothing else goes at 200; the retransmit waits for 201.
-        assert!(a.prepare(200).is_none());
-        assert!(!a.rows[0].owes);
-        assert_eq!(a.rows[0].incarnation.timers.persist, 201);
-    }
+    // Nothing else goes at 200; the retransmit waits for 201.
+    assert!(a.prepare(200).is_none());
+    assert!(!a.rows[0].owes);
+    assert_eq!(a.rows[0].incarnation.timers.persist, 201);
 
     // At 201 the budget is new and the first segment goes again.
     let (length, _) =

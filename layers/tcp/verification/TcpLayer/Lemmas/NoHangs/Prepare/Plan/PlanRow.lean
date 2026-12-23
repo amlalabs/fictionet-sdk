@@ -73,6 +73,7 @@ theorem plan_row_silent_le {B E : Type}
     (h : plan_row iR iM eR eM row key built now = ok (res, row', built')) :
     (∀ e m, rowSilent e m row' ≤ rowSilent e m row) ∧ SeatReady row' := by
   simp only [TcpEffect.plan_row_eq] at h
+  obtain ⟨clock, readClock, h⟩ := bind_ok_inv h
   obtain ⟨bsyn, hbsyn, h⟩ := bind_ok_inv h
   obtain ⟨row1, hrow1, h⟩ := bind_ok_inv h
   have h1 : (∀ e m, rowSilent e m row1 ≤ rowSilent e m row) ∧ SeatReady row1 := by
@@ -85,7 +86,7 @@ theorem plan_row_silent_le {B E : Type}
       simp only [↓reduceIte] at hrow1
       rw [TcpEffect.syn_unsent_eq] at hbsyn
       obtain ⟨hi, hst, hm⟩ := (TcpEffect.synUnsent_true _).mp (Result.ok_injective hbsyn)
-      obtain ⟨le, step⟩ := seat_syn_iss_silent_le iR iM eR eM row row1 key now hready hi hst hm hrow1
+      obtain ⟨le, step⟩ := seat_syn_iss_silent_le iR iM eR eM { row with now := clock } row1 key now hready hi hst hm hrow1
       exact ⟨le, SeatReady.of_seated step.seated⟩
   suffices hs : PlanStep row1 row' from
     ⟨fun e m => (hs.silent_le e m).trans (h1.1 e m), h1.2.of_planStep hs⟩
@@ -139,7 +140,6 @@ theorem plan_row_silent_le {B E : Type}
           | true =>
             rw [heq.2.trans (allowed heq.1.symm).1] at h
             simp only [↓reduceIte] at h
-            obtain ⟨i2, _, h⟩ := bind_ok_inv h
             obtain ⟨o, _, h⟩ := bind_ok_inv h
             cases o with
             | none =>
@@ -159,10 +159,10 @@ theorem plan_row_silent_le {B E : Type}
             obtain ⟨reached, _, h⟩ := bind_ok_inv h
             obtain ⟨timers, settled, h⟩ := bind_ok_inv h
             have timerFields := denied_persist_timers _ timers reached settled
-            have tail (owes : Bool) (hown : owes = planned.owes ∨ owes = false) (at_ : U64) :
+            have tail (owes : Bool) (hown : owes = planned.owes ∨ owes = false) :
                 PlanStep row1 { planned with
                   incarnation.resend := conn.Resend.No, owes := owes,
-                  now := at_, incarnation.timers := timers } := by
+                  incarnation.timers := timers } := by
               refine planned_step.trans ?_
               rcases timerFields with rfl | ⟨_, rfl⟩ <;>
                 exact ⟨hown, Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -172,16 +172,14 @@ theorem plan_row_silent_le {B E : Type}
             | none =>
               rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
               rcases Prod.mk.inj hr with ⟨rfl, _⟩
-              exact tail false (Or.inr rfl) planned.now
+              exact tail false (Or.inr rfl)
             | some plan =>
-              obtain ⟨at_, _, h⟩ := bind_ok_inv h
               obtain ⟨output, _, h⟩ := bind_ok_inv h
               cases output <;> simp only [lift, bind_ok] at h <;>
                 rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩ <;>
                 rcases Prod.mk.inj hr with ⟨rfl, _⟩ <;>
-                exact tail planned.owes (Or.inl rfl) at_
+                exact tail planned.owes (Or.inl rfl)
         · simp only [htxt, ↓reduceIte] at h
-          obtain ⟨i2, _, h⟩ := bind_ok_inv h
           obtain ⟨o, _, h⟩ := bind_ok_inv h
           cases o with
           | none =>
@@ -196,7 +194,6 @@ theorem plan_row_silent_le {B E : Type}
             exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
               rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · simp only [hret, ↓reduceIte] at h
-        obtain ⟨i, _, h⟩ := bind_ok_inv h
         obtain ⟨o, _, h⟩ := bind_ok_inv h
         cases o with
         | none =>

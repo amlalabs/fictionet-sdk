@@ -107,6 +107,7 @@ theorem plan_row_keep {B E : Type}
     (hflags : flags ≠ 0#u8) :
     TwKeep after row := by
   simp only [TcpEffect.plan_row_eq] at run
+  obtain ⟨clock, readClock, run⟩ := bind_ok_inv run
   obtain ⟨b, hb, run⟩ := bind_ok_inv run
   obtain ⟨selected, hsel, run⟩ := bind_ok_inv run
   have selectedKeep : TwKeep selected row := by
@@ -114,7 +115,7 @@ theorem plan_row_keep {B E : Type}
     | true =>
       simp only [↓reduceIte] at hsel
       obtain ⟨_, _, seated, hSeatRun, _, _, _, _, _, hSeatEq⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM row key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM { row with now := clock } key now
       rw [hSeatRun] at hsel
       obtain rfl := ok_inj hsel
       rw [hSeatEq]
@@ -167,13 +168,13 @@ theorem plan_row_keep {B E : Type}
           obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj run)
           exact restartedKeep
     all_goals
-      have builtFacts (current : conn.Conn B E) (clock : U64) (keep : TwKeep current row)
+      have builtFacts (current : conn.Conn B E) (keep : TwKeep current row)
           (chosen : output.Plan)
           (builtRun : (do
-            let output ← output.Conn.build bR bM eR eM { current with now := clock } chosen
+            let output ← output.Conn.build bR bM eR eM current chosen
             match output with
-            | none => ok (0#u8, { current with now := clock }, built)
-            | some out => ok (1#u8, { current with now := clock }, out)) =
+            | none => ok (0#u8, current, built)
+            | some out => ok (1#u8, current, out)) =
               ok (flags, after, built')) : TwKeep after row := by
         obtain ⟨output, _, finished⟩ := bind_ok_inv builtRun
         cases output with
@@ -200,8 +201,7 @@ theorem plan_row_keep {B E : Type}
           cases allow with
           | true =>
             simp only [↓reduceIte] at run
-            obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-            exact builtFacts checked clock checkedKeep plan finished
+            exact builtFacts checked checkedKeep plan run
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at run
             obtain ⟨_, _, finished⟩ := bind_ok_inv run
@@ -218,13 +218,10 @@ theorem plan_row_keep {B E : Type}
               obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
               exact (hflags rfl).elim
             | some ack =>
-              obtain ⟨clock, _, finished⟩ := bind_ok_inv finished
-              exact builtFacts { checked with incarnation.timers := timers } clock
+              exact builtFacts { checked with incarnation.timers := timers }
                 ⟨checkedKeep.1, timersKeep.trans checkedKeep.2.1, checkedKeep.2.2⟩ ack finished
-        · obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-          exact builtFacts restarted clock restartedKeep plan finished
-      · obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-        exact builtFacts restarted clock restartedKeep plan finished
+        · exact builtFacts restarted restartedKeep plan run
+      · exact builtFacts restarted restartedKeep plan run
 
 /-- What the walk reads of a row of the loop-start state at the prepare's clock
 `eff`: TIME-WAIT has its wake no later than its deadline (`timers_wake_eq`), a

@@ -56,15 +56,14 @@ theorem loopback_echo_six_bytes_plan_row_window
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [now]; exact lt_irrefl _
   have planNative : output.Conn.plan bRef bMut eRef eMut row = ok (.Segment plan) := planRun
   have buildNative : output.Conn.build bRef bMut eRef eMut row plan = ok (some built) := buildRun
-  rw [plan_row_eq, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
+  rw [plan_row_eq, ite_eq_right sameTime, Std.bind_ok, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
     planNative, Std.bind_ok]
   dsimp only
   have positive : plan.text > 0#u64 := by change (6#u64 : U64) > 0#u64; decide
   rw [ite_eq_left positive, subZero, Std.bind_ok, rto_ms_eq, Std.bind_ok,
     ite_eq_right noIdle]
-  simp only [fresh, sameTime, ↓reduceIte, Std.bind_ok]
-  have eta : ({ row with now := row.now } : LoopbackTcpRow) = row := by cases row; rfl
-  rw [eta, buildNative, Std.bind_ok]
+  simp only [fresh, ↓reduceIte]
+  rw [buildNative, Std.bind_ok]
 
 /-- The original full receive-window specialization. -/
 theorem loopback_echo_six_bytes_plan_row

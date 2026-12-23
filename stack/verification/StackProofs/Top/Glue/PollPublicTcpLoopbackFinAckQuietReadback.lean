@@ -40,6 +40,7 @@ structure LoopbackFinQuietAckInput (row : LoopbackTcpRow) (window : U16 := 8185#
   idleTimer : row.incarnation.timers.idle = seq.FAR
   wake : 0#u64 < row.incarnation.timers.wake
   idle : row.incarnation.idle = .Off
+  now : row.now = 0#u64
 
 /-- What the sender keeps over the ACK of its FIN, and what that ACK settles: nothing is in flight,
 no retransmission is armed, and the timeout is still positive. -/
@@ -378,7 +379,8 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
       noPathRetry := by rw [shape]; exact actual.retry
       warm := by rw [shape]; exact actual.warm
       reset := by rw [shape]; exact actual.reset
-      wake := by rw [shape]; exact actual.wake }
+      wake := by rw [shape]; exact actual.wake
+      now := by rw [shape]; exact actual.now.trans before.now }
     sendUna := afterUna
     sendNext := afterNext
     sendMax := by rw [shape]; exact actual.sendMax

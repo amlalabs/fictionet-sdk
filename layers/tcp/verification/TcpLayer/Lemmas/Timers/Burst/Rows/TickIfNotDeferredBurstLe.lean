@@ -129,6 +129,7 @@ theorem plan_row_burst_and_mss {B E : Type}
     rowBurstLe clk row row' ∧ rowMssBudget row' = rowMssBudget row ∧
     PlanRowFlightFrame row row' := by
   simp only [TcpEffect.plan_row_eq] at h
+  obtain ⟨clock, readClock, h⟩ := bind_ok_inv h
   obtain ⟨bsyn, hbsyn, h⟩ := bind_ok_inv h
   obtain ⟨row1, hrow1, h⟩ := bind_ok_inv h
   have h1 : rowBurstLe clk row row1 ∧ rowMssBudget row1 = rowMssBudget row ∧
@@ -137,12 +138,15 @@ theorem plan_row_burst_and_mss {B E : Type}
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hrow1
       obtain rfl := ok_inj hrow1
-      exact ⟨rowBurstLe_refl clk row, rfl, .refl row⟩
+      exact ⟨rowBurstLe_refl clk row, rfl, ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
     | true =>
       simp only [↓reduceIte] at hrow1
       rw [TcpEffect.syn_unsent_eq] at hbsyn
       obtain ⟨hi, hst, hm⟩ := (TcpEffect.synUnsent_true _).mp (Result.ok_injective hbsyn)
       have hsyn1 : synUnsentBit row = 1 := by
+        change row.incarnation.isn = _ at hi
+        change row.incarnation.state = _ ∨ row.incarnation.state = _ at hst
+        change row.incarnation.send.max = _ at hm
         unfold synUnsentBit
         rcases hst with hst | hst <;> simp [hi, hst, hm]
       simp only [TcpEffect.seat_syn_iss_eq] at hrow1
@@ -235,7 +239,6 @@ theorem plan_row_burst_and_mss {B E : Type}
           cases allow with
           | true =>
             simp only [↓reduceIte] at h
-            obtain ⟨i2, _, h⟩ := bind_ok_inv h
             obtain ⟨o, _, h⟩ := bind_ok_inv h
             cases o with
             | none =>
@@ -252,24 +255,22 @@ theorem plan_row_burst_and_mss {B E : Type}
             obtain ⟨reached, _, h⟩ := bind_ok_inv h
             obtain ⟨timers, settled, h⟩ := bind_ok_inv h
             have timerFields := denied_persist_timers row2.incarnation.timers timers reached settled
-            have tailLe (owes : Bool) (at_ : U64) : rowBurstLe clk row2
-                { row2 with owes := owes, now := at_, incarnation.timers := timers } := by
+            have tailLe (owes : Bool) : rowBurstLe clk row2
+                { row2 with owes := owes, incarnation.timers := timers } := by
               rcases timerFields with rfl | ⟨_, rfl⟩ <;> exact rowBurstLe_refl clk row2
             obtain ⟨ack, _, h⟩ := bind_ok_inv h
             cases ack with
             | none =>
               rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
               rcases Prod.mk.inj hr with ⟨rfl, _⟩
-              exact ⟨rowBurstLe_trans h2_le (tailLe false row2.now), h2_mss, h2_flight.trans ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
+              exact ⟨rowBurstLe_trans h2_le (tailLe false), h2_mss, h2_flight.trans ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
             | some plan =>
-              obtain ⟨at_, _, h⟩ := bind_ok_inv h
               obtain ⟨output, _, h⟩ := bind_ok_inv h
               cases output <;> simp only [lift, bind_ok] at h <;>
                 rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩ <;>
                 rcases Prod.mk.inj hr with ⟨rfl, _⟩ <;>
-                exact ⟨rowBurstLe_trans h2_le (tailLe row2.owes at_), h2_mss, h2_flight.trans ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
+                exact ⟨rowBurstLe_trans h2_le (tailLe row2.owes), h2_mss, h2_flight.trans ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
         · simp only [htxt, ↓reduceIte] at h
-          obtain ⟨i2, _, h⟩ := bind_ok_inv h
           obtain ⟨o, _, h⟩ := bind_ok_inv h
           cases o with
           | none =>
@@ -282,7 +283,6 @@ theorem plan_row_burst_and_mss {B E : Type}
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
             exact ⟨h1_le, h1_mss, h1_flight.trans ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
       · simp only [hret, ↓reduceIte] at h
-        obtain ⟨i, _, h⟩ := bind_ok_inv h
         obtain ⟨o, _, h⟩ := bind_ok_inv h
         cases o with
         | none =>

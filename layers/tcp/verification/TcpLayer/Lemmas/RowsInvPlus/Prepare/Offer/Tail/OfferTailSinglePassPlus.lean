@@ -105,7 +105,8 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Single-pass `plan_row` + `offerTail` classification over `RowsInvPlus` / `TcpTopInvPlus`. -/
+/-- Single-pass `plan_row` + `offerTail` classification over `RowsInvPlus` / `TcpTopInvPlus`,
+for a row whose clock is the offer's time. -/
 theorem offer_tail_single_pass_plus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -116,7 +117,7 @@ theorem offer_tail_single_pass_plus
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (owes : row.owes = true) (noReset : row.reset = .None)
-    (inputs : OfferRowPlusInputs row (effNow s now)) :
+    (inputs : OfferRowPlusInputs row (effNow s now)) (atTime : row.now = effNow s now) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     (∃ flags selected nextBuilt length after events,
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -149,7 +150,7 @@ theorem offer_tail_single_pass_plus
           ok (PLAN_AGAIN, restarted, s.built) ∧
       restarted.incarnation.congestion.cwnd.val = initialWindow restarted.incarnation.congestion.mss.val ∧
       restarted.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
-      restarted.owes = true ∧ restarted.reset = .None) := by
+      restarted.owes = true ∧ restarted.reset = .None ∧ restarted.now = row.now) := by
   intro r
   obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
     atClock, timely⟩ :=
@@ -166,12 +167,8 @@ theorem offer_tail_single_pass_plus
   have rowNowLe : row.now.val ≤ (effNow s now).val := by
     have prior := rel.clock_inv.row_now_le i row slot
     rw [effNow_val]; exact prior.trans (Nat.le_max_right _ _)
-  have clockUpd : (if effNow s now > row.now then ok (effNow s now) else ok row.now) =
-      ok (effNow s now) := by
-    split
-    · rfl
-    · rename_i hng; have : ¬ row.now.val < (effNow s now).val := hng
-      rw [show row.now = effNow s now from UScalar.eq_of_val_eq (by omega)]
+  have atStepped : row.now = effNow (stepped s now) now :=
+    atTime.trans (clockSettled.trans nextClock).symm
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs nextRel.clock_inv nextRel.host_queue
     nextRows.1 nextNotBefore nextDue nextSlot
   have synSpec := TcpLayerTopTimersEmitRow.syn_unsent_spec
@@ -179,7 +176,7 @@ theorem offer_tail_single_pass_plus
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
   by_cases hSeats : row.isn = .Due ∧ (row.state = .SynSent ∨ row.state = .SynReceived) ∧
       row.send.max = row.send.iss
-  · exact offer_tail_single_pass_plus_syn_unsent now rel reads rows notBefore due slot mutable owes noReset inputs hSeats
+  · exact offer_tail_single_pass_plus_syn_unsent now rel reads rows notBefore due slot mutable owes noReset inputs atTime hSeats
   · -- Branch 2: `syn_unsent = false`.
     have hSynFalse : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -196,7 +193,7 @@ theorem offer_tail_single_pass_plus
         rw [nextClock]; exact inputs.rto
       obtain ⟨_, rel', rows', nb', due', _, _⟩ :=
         TcpLayerTopTimersProgress.offer_tail_planned_nothing_records mem now nextRel nextReads
-          nextRows.1 nextNotBefore nextDue nextSlot nextMut clockSettled owes noReset hSynFalse hp nextRto
+          nextRows.1 nextNotBefore nextDue nextSlot nextMut clockSettled owes noReset atStepped hSynFalse hp nextRto
       have updateN : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now)
           { stepped s now with rows := back (some { row with owes := false }) }
           i { row with owes := false } := by
@@ -222,8 +219,11 @@ theorem offer_tail_single_pass_plus
       have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
-            ok (0#u8, { row with owes := false }, s.built) :=
-        TcpLayerTopTimersProgress.plan_row_nothing_spec mem row s.key s.built (effNow s now) hSynFalse hp
+            ok (0#u8, { row with owes := false }, s.built) := by
+        obtain ⟨_, kept, planned⟩ :=
+          TcpLayerTopTimersProgress.plan_row_nothing_spec mem row s.key s.built (effNow s now) hSynFalse hp
+        obtain rfl := kept atTime
+        exact planned
       have afterEq : ({ stepped s now with rows := back (some { row with owes := false }) } : Tcp M Bf Rn Rw Ow) =
           { s with rows := back (some { row with owes := false }), clock := effNow s now } := by
         unfold stepped effNow; split <;> rfl
@@ -267,7 +267,7 @@ theorem offer_tail_single_pass_plus
         omega
       obtain ⟨persist, wake, hHold, hSettled, hFloor, hArmed, _, _, hWake, hRmi⟩ :=
         TcpLayerTopTimersProgress.offer_tail_held_timers_spec mem (stepped s now) i now row row back false
-          owes noReset hSynFalse rfl hp hPrevFloor hRtFloor hRtoPos (by
+          owes noReset atStepped hSynFalse rfl hp hPrevFloor hRtFloor hRtoPos (by
             have bounds := inv.slot_wf.connected
             exact ⟨(bounds four).una_le_next, (bounds four).next_le_max⟩)
       rw [clockSettled] at hHold hFloor hArmed hWake
@@ -283,7 +283,7 @@ theorem offer_tail_single_pass_plus
         have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Held := hp
-        rw [hSynFalse, bind_ok, ite_eq_right (by decide), bind_ok, hPlanEq, bind_ok]
+        rw [TcpEffect.plan_row_clock atTime, bind_ok, hSynFalse, bind_ok, ite_eq_right (by decide), bind_ok, hPlanEq, bind_ok]
         rw [nextClock] at hHold
         exact hHold.symm ▸ by simp [nextRow, bind_ok]
       have hTail : TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, after) :=
@@ -365,7 +365,7 @@ theorem offer_tail_single_pass_plus
                 ok (PLAN_AGAIN, restarted, s.built) ∧
             restarted.incarnation.congestion.cwnd.val = initialWindow restarted.incarnation.congestion.mss.val ∧
             restarted.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
-            restarted.owes = true ∧ restarted.reset = .None) := by
+            restarted.owes = true ∧ restarted.reset = .None ∧ restarted.now = row.now) := by
         by_cases hPos : plan.text > 0#u64
         · obtain ⟨idle, hidle, _⟩ := TcpLayerTopTimersPlan.sub0_exists (effNow s now) row.incarnation.last_send
           obtain ⟨rto, hrto, _⟩ := TcpEffect.rto_ms_exists
@@ -379,24 +379,27 @@ theorem offer_tail_single_pass_plus
               obtain ⟨cc, rfl, epoch⟩ := hFalse rfl
               exact Or.inl ⟨cc, epoch, Or.inr ⟨hPos, idle, rto, hidle, hrto, Or.inr ⟨hgt, hRest⟩⟩⟩
             | true =>
-              obtain ⟨hcw, hme, how, hrs⟩ := hTrue rfl
+              obtain ⟨hcw, hme, how, hrs, hnw⟩ := hTrue rfl
               have hPlanAgain : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
                   mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
                     ok (PLAN_AGAIN, row2, s.built) := by
                 simp only [TcpEffect.plan_row_eq]
+                rw [TcpEffect.plan_row_clock atTime, bind_ok]
                 simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
                 have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
                     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
                     mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan) := hp
                 rw [hPlanEq, bind_ok]
                 simp only [hPos, ↓reduceIte, hidle, hrto, hgt, hRest, bind_ok, uncurry_apply_pair]
-              exact Or.inr ⟨row2, hPos, hRest, hPlanAgain, hcw, hme, by rwa [owes] at how, by rwa [noReset] at hrs⟩
+              exact Or.inr ⟨row2, hPos, hRest, hPlanAgain, hcw, hme, by rwa [owes] at how, by rwa [noReset] at hrs, hnw⟩
           · exact Or.inl ⟨row.incarnation.cc, fun _ => rfl, Or.inr ⟨hPos, idle, rto, hidle, hrto, Or.inl ⟨hgt, rfl⟩⟩⟩
         · exact Or.inl ⟨row.incarnation.cc, fun _ => rfl, Or.inl ⟨hPos, rfl⟩⟩
-      rcases hGuard with ⟨cc, epoch, hCont⟩ | ⟨restarted, hPos, hRest, hPlanAgain, hcw, hme, how2, hrs2⟩
+      rcases hGuard with ⟨cc, epoch, hCont⟩ | ⟨restarted, hPos, hRest, hPlanAgain, hcw, hme, how2, hrs2, hnw2⟩
       · left
         let row2 : conn.Conn Bf Rn := { row with incarnation.cc := cc }
+        have hStay : ({ row2 with now := effNow s now } : conn.Conn Bf Rn) = row2 :=
+          congrArg (fun t => ({ row2 with now := t } : conn.Conn Bf Rn)) atTime.symm
         have hBuildPlan : ∃ ob, output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst { row2 with now := effNow s now } plan = ok ob := by
@@ -524,8 +527,11 @@ theorem offer_tail_single_pass_plus
               subst checked
               apply finishNowBump
               intro ob hob
+              rw [hStay] at hob
               cases ob <;> (
+                rw [hStay]
                 simp only [TcpEffect.plan_row_eq]
+                rw [TcpEffect.plan_row_clock atTime, bind_ok]
                 simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
                 have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
                     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -535,22 +541,22 @@ theorem offer_tail_single_pass_plus
                 · have hrow2 : row2 = row := hreq.symm
                   rw [hrow2] at hEarlier hCheck hob ⊢
                   simp only [hnt, ↓reduceIte, hEarlier, lift, bind_ok, hOcc, hCheck,
-                    uncurry_apply_pair, clockUpd, hob, ite_self]
+                    uncurry_apply_pair, hob, ite_self]
                 · rcases hbr with ⟨hngt, hreq⟩ | ⟨hgt, hrest⟩
                   · have hrow2 : row2 = row := hreq.symm
                     rw [hrow2] at hEarlier hCheck hob ⊢
                     simp only [ht, ↓reduceIte, hidle, hrto, hngt, hEarlier, lift, bind_ok, hOcc, hCheck,
-                      uncurry_apply_pair, clockUpd, hob, ite_self]
+                      uncurry_apply_pair, hob, ite_self]
                   · dsimp only [row2] at hEarlier hCheck hob ⊢
                     simp only [ht, ↓reduceIte, hidle, hrto, hgt, hrest, bind_ok, uncurry_apply_pair,
-                      Bool.false_eq_true, hEarlier, lift, hOcc, hCheck, clockUpd, hob, ite_self])
+                      Bool.false_eq_true, hEarlier, lift, hOcc, hCheck, hob, ite_self])
             | false =>
               obtain ⟨wake, whenReached, whenNotReached, hDeniedPlan⟩ :=
                 TcpLayerTopTimersEmitRow.plan_row_denied_shape
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                   row row row2 checked s.key s.built (effNow s now) false plan
-                  hSynFalse rfl hp hCont hEarlier hOcc hCheck
+                  atTime hSynFalse rfl hp hCont hEarlier hOcc hCheck
               have hUnaLtMax : row2.send.una.val < row2.send.max.val := by
                 have bounds := inv.slot_wf.connected
                 obtain ⟨_, hIU, hUN, hNM, _⟩ := bounds four
@@ -610,13 +616,8 @@ theorem offer_tail_single_pass_plus
               obtain ⟨ackOpt, hAckRun, hAckSome⟩ := TcpLayerTopTimersPlan.plan_ack_total
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst current
-              have hClkEq : (if effNow s now > current.now then effNow s now else current.now) = effNow s now := by
-                have hcur : current.now = row.now := rfl
-                rw [hcur]
-                split
-                · rfl
-                · rename_i hng; have : ¬ row.now.val < (effNow s now).val := hng
-                  exact UScalar.eq_of_val_eq (by omega)
+              have hClkEq : (if effNow s now > current.now then effNow s now else current.now) = current.now := by
+                rw [show current.now = effNow s now from atTime, ite_self]
               cases ackOpt with
               | none =>
                 have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -702,7 +703,7 @@ theorem offer_tail_single_pass_plus
                   fun _ => ⟨rfl, rfl, rfl⟩, fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
                   offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
               | some ack =>
-                let nextRow : conn.Conn Bf Rn := { current with now := effNow s now }
+                let nextRow : conn.Conn Bf Rn := current
                 have hNotSyn : row.state ≠ .SynSent := by
                   intro hss
                   cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAckRun with
@@ -715,7 +716,7 @@ theorem offer_tail_single_pass_plus
                 have hRmiAck : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row inc →
                     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) nextRow inc :=
                   fun _ matched => (rmi_denied_shape_update_local (rmi_update_cc_local matched cc epoch)
-                    (if reached then seq.FAR else row2.timers.persist) wake (effNow s now) rowNowLe).2
+                    (if reached then seq.FAR else row2.timers.persist) wake row.now (Nat.le_refl _)).2
                 obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut nextRow
                 cases ob with
                 | none =>
@@ -725,7 +726,7 @@ theorem offer_tail_single_pass_plus
                         ok (0#u8, nextRow, s.built) := by
                     rw [hDeniedPlan, hAckRun, bind_ok]
                     dsimp only
-                    rw [hClkEq, hob, bind_ok]
+                    rw [hob, bind_ok]
                   let after : Tcp M Bf Rn Rw Ow :=
                     { s with rows := back (some nextRow), clock := effNow s now }
                   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
@@ -764,13 +765,13 @@ theorem offer_tail_single_pass_plus
                         show (if reached then seq.FAR else row2.timers.persist) = seq.FAR
                         split
                         · rfl
-                        · exact p0) hr0 rfl rowNowLe
+                        · exact p0) hr0 rfl (Nat.le_refl _)
                       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
                       (fun hss => (hNotSyn hss).elim)
                       (fun hss => (hNotSyn hss).elim)
                       rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
                       rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
-                      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
+                      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
                   have plus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ es) h :=
                     ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.only_logged, relP.open_first⟩
                   exact ⟨0#u8, nextRow, s.built, none, after, es, hPlanRun, Or.inl rfl,
@@ -787,7 +788,7 @@ theorem offer_tail_single_pass_plus
                         ok (1#u8, nextRow, built) := by
                     rw [hDeniedPlan, hAckRun, bind_ok]
                     dsimp only
-                    rw [hClkEq, hob, bind_ok]
+                    rw [hob, bind_ok]
                   let after : Tcp M Bf Rn Rw Ow :=
                     { s with rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
                   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
@@ -826,13 +827,13 @@ theorem offer_tail_single_pass_plus
                         show (if reached then seq.FAR else row2.timers.persist) = seq.FAR
                         split
                         · rfl
-                        · exact p0) hr0 rfl rowNowLe
+                        · exact p0) hr0 rfl (Nat.le_refl _)
                       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
                       (fun hss => (hNotSyn hss).elim)
                       (fun hss => (hNotSyn hss).elim)
                       rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
                       rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
-                      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
+                      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
                   have plus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ es) h :=
                     ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.only_logged, relP.open_first⟩
                   exact ⟨1#u8, nextRow, built, some len, after, es, hPlanRun, Or.inr rfl,
@@ -847,8 +848,11 @@ theorem offer_tail_single_pass_plus
               simpa [hTextNotPos] using hOccF
             apply finishNowBump
             intro ob hob
+            rw [hStay] at hob
             cases ob <;> (
+              rw [hStay]
               simp only [TcpEffect.plan_row_eq]
+              rw [TcpEffect.plan_row_clock atTime, bind_ok]
               simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
               have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -858,12 +862,15 @@ theorem offer_tail_single_pass_plus
               · have hrow2 : row2 = row := hreq.symm
                 rw [hrow2] at hEarlier hob ⊢
                 simp only [hnt, ↓reduceIte, hEarlier, lift, bind_ok, hFlagsZero, decide_false,
-                  Bool.false_or, Bool.false_eq_true, clockUpd, hob]
+                  Bool.false_or, Bool.false_eq_true, hob]
               · exact (hTextNotPos ht).elim)
         · apply finishNowBump
           intro ob hob
+          rw [hStay] at hob
           cases ob <;> (
+            rw [hStay]
             simp only [TcpEffect.plan_row_eq]
+            rw [TcpEffect.plan_row_clock atTime, bind_ok]
             simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
             have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
                 mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -872,15 +879,15 @@ theorem offer_tail_single_pass_plus
             rcases hCont with ⟨hnt, hreq⟩ | ⟨ht, idle, rto, hidle, hrto, hbr⟩
             · have hrow2 : row2 = row := hreq.symm
               rw [hrow2] at hEarlier hob ⊢
-              simp only [hnt, ↓reduceIte, hEarlier, clockUpd, bind_ok, hob]
+              simp only [hnt, ↓reduceIte, hEarlier, bind_ok, hob]
             · rcases hbr with ⟨hngt, hreq⟩ | ⟨hgt, hrest⟩
               · have hrow2 : row2 = row := hreq.symm
                 rw [hrow2] at hEarlier hob ⊢
-                simp only [ht, ↓reduceIte, hidle, hrto, hngt, hEarlier, clockUpd, bind_ok, hob]
+                simp only [ht, ↓reduceIte, hidle, hrto, hngt, hEarlier, bind_ok, hob]
               · dsimp only [row2] at hEarlier hob ⊢
                 simp only [ht, ↓reduceIte, hidle, hrto, hgt, hrest, bind_ok, uncurry_apply_pair,
-                  Bool.false_eq_true, hEarlier, clockUpd, hob])
-      · exact Or.inr ⟨plan, restarted, hSynFalse, hp, hPos, hRest, hPlanAgain, hcw, hme, how2, hrs2⟩
+                  Bool.false_eq_true, hEarlier, hob])
+      · exact Or.inr ⟨plan, restarted, hSynFalse, hp, hPos, hRest, hPlanAgain, hcw, hme, how2, hrs2, hnw2⟩
 
 end RowTickOfferAndPreparePlus
 

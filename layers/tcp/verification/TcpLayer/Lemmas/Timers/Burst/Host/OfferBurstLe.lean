@@ -143,8 +143,10 @@ theorem offerTail_burst_le
       rw [hr1_eq] at hplan
       obtain ⟨firstRank, firstMss, firstFlight⟩ :=
         plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row row3 s.built b5_built res hplan
-      have firstReady := plan_row_ready_or_retry _ _ _ _ lwE s.clock eff2 s.key
-        row row3 s.built b5_built res hwf1 hplan
+      have effective : eff2 = i_clk := by
+        split at hieff <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hieff) <;> rfl
+      have firstReady := plan_row_ready_or_retry _ _ _ _ lwE eff2 eff2 s.key
+        row row3 s.built b5_built res (Nat.le_refl _) (burstRowWf_mono hwf1 (by rw [effective]; exact hi_ge)) hplan
       obtain ⟨⟨finalBuilt, row4, finalCode⟩, selected, h⟩ := bind_ok_inv h
       change (if res = PLAN_AGAIN then do
         let (code, next, built) ←
@@ -169,8 +171,8 @@ theorem offerTail_burst_le
           obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj selected)
           obtain ⟨secondRank, secondMss, secondFlight⟩ :=
             plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row3 row4 b5_built retryBuilt finalCode retried
-          have secondReady := plan_row_ready_or_retry _ _ _ _ lwE s.clock eff2 s.key
-            row3 row4 b5_built retryBuilt finalCode (firstReady.1 retry) retried
+          have secondReady := plan_row_ready_or_retry _ _ _ _ lwE eff2 eff2 s.key
+            row3 row4 b5_built retryBuilt finalCode (Nat.le_refl _) (firstReady.1 retry) retried
           exact ⟨rowBurstLe_trans firstRank secondRank, secondMss.trans firstMss, firstFlight.trans secondFlight, secondReady.2⟩
         · rw [ite_eq_right retry] at selected
           obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj selected)

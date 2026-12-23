@@ -63,7 +63,7 @@ theorem LoopbackReleasedFirstAck.thirdPoll
   have quiet := ack.readback.quiet
   have owedQuiet : LoopbackFinWaitTwoQuietFields clientOwes :=
     ⟨quiet.state, quiet.sent, quiet.empty, quiet.drained, quiet.past, quiet.ack,
-      quiet.resend, quiet.keepAlive, quiet.noPathRetry, quiet.warm, quiet.reset, quiet.wake⟩
+      quiet.resend, quiet.keepAlive, quiet.noPathRetry, quiet.warm, quiet.reset, quiet.wake, quiet.now⟩
   have normalize := loopback_fin_ack_prepare_normalize receivedHost serverRow clientOwes extra rfl
     clock rfl owed deferred turn owedQuiet
   have udp : closed.udp = echo.fifth.socketsAfter.udp :=

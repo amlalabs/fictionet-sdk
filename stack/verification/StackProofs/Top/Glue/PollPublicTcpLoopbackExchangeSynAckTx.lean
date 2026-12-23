@@ -260,7 +260,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
         exact .mk hSeatedOut (by rw [hSeatedNet]; exact loopback_syn_ack_header_len serverPort clientPort srvIss32 cliAck32))
   have hPlanRow : plan_row bRef bMut eRef eMut serverSynRcvd tcpKey host0.built 0#u64 =
       ok (1#u8, serverSeated, synAckBuilt) := by
-    rw [TcpEffect.plan_row_eq]
+    rw [TcpEffect.plan_row_eq, loopback_clock_kept hR.now, Std.bind_ok]
     have hUnsent : user.Conn.syn_unsent bRef bMut eRef eMut serverSynRcvd = ok true := by
       unfold user.Conn.syn_unsent; rw [hR.state, hR.isn, hR.sendMax, hR.sendIss]; simp
     rw [hUnsent, Std.bind_ok, ite_eq_left rfl, hSeat, Std.bind_ok]
@@ -277,10 +277,8 @@ theorem bare_ip_loopback_native_syn_ack_tx
     rw [hPlan, Std.bind_ok]
     simp only [synAckPlan, show ¬ ((0#u64 : U64) > 0#u64) by decide,
       show ¬ (srvIss64 < serverSeated.incarnation.send.max) by rw [hSeatedEq]; exact lt_irrefl _,
-      show ¬ ((0#u64 : U64) > serverSeated.now) by rw [hSeatedEq, hR.now]; decide,
       ↓reduceIte]
-    have hRowEta : ({ serverSeated with now := serverSeated.now } : LoopbackTcpRow) = serverSeated := rfl
-    rw [Std.bind_ok, hRowEta, hBuild, Std.bind_ok]
+    rw [hBuild, Std.bind_ok]
   let hostPrep : AppVecTcpHost :=
     { host with
       rows := loopbackSynTable serverSeated clientRow extra

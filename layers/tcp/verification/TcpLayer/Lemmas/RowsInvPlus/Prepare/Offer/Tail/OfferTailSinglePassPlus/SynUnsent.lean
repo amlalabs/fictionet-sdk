@@ -115,7 +115,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (owes : row.owes = true) (noReset : row.reset = .None)
-    (inputs : OfferRowPlusInputs row (effNow s now))
+    (inputs : OfferRowPlusInputs row (effNow s now)) (atTime : row.now = effNow s now)
     (hSeats : row.isn = .Due ∧ (row.state = .SynSent ∨ row.state = .SynReceived) ∧ row.send.max = row.send.iss) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     (∃ flags selected nextBuilt length after events,
@@ -149,7 +149,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
           ok (PLAN_AGAIN, restarted, s.built) ∧
       restarted.incarnation.congestion.cwnd.val = initialWindow restarted.incarnation.congestion.mss.val ∧
       restarted.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
-      restarted.owes = true ∧ restarted.reset = .None) := by
+      restarted.owes = true ∧ restarted.reset = .None ∧ restarted.now = row.now) := by
   intro r
   obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
     atClock, timely⟩ :=
@@ -166,12 +166,6 @@ theorem offer_tail_single_pass_plus_syn_unsent
   have rowNowLe : row.now.val ≤ (effNow s now).val := by
     have prior := rel.clock_inv.row_now_le i row slot
     rw [effNow_val]; exact prior.trans (Nat.le_max_right _ _)
-  have clockUpd : (if effNow s now > row.now then ok (effNow s now) else ok row.now) =
-      ok (effNow s now) := by
-    split
-    · rfl
-    · rename_i hng; have : ¬ row.now.val < (effNow s now).val := hng
-      rw [show row.now = effNow s now from UScalar.eq_of_val_eq (by omega)]
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs nextRel.clock_inv nextRel.host_queue
     nextRows.1 nextNotBefore nextDue nextSlot
   have synSpec := TcpLayerTopTimersEmitRow.syn_unsent_spec
@@ -273,8 +267,12 @@ theorem offer_tail_single_pass_plus_syn_unsent
     hNxt
   have hNotLt : ¬ (synPlan.seq < seated.incarnation.send.max) := by
     rw [hSeatEq]; exact Nat.lt_irrefl _
-  have hSeatedNowEq : (if effNow s now > seated.now then ok (effNow s now) else ok seated.now) =
-      ok (effNow s now) := by rw [hSeatEq]; exact clockUpd
+  have hStay : ({ seated with now := effNow s now } : conn.Conn Bf Rn) = seated :=
+    congrArg (fun t => ({ seated with now := t } : conn.Conn Bf Rn))
+      (show effNow s now = seated.now by rw [hSeatEq]; exact atTime.symm)
+  have hob0 := hob
+  dsimp only [seatedNow] at hob0
+  rw [hStay] at hob0
   obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut seatedNow
   cases ob with
   | none =>
@@ -282,9 +280,12 @@ theorem offer_tail_single_pass_plus_syn_unsent
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
           ok (0#u8, seatedNow, s.built) := by
+      dsimp only [seatedNow]
+      rw [hStay]
       simp only [TcpEffect.plan_row_eq]
+      rw [TcpEffect.plan_row_clock atTime, bind_ok]
       simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, hPlanSeated, hNoText, hNotLt,
-        hSeatedNowEq, hob, seatedNow]
+        hob0]
     let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some seatedNow), clock := effNow s now }
     have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i seatedNow := by
       refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
@@ -344,9 +345,12 @@ theorem offer_tail_single_pass_plus_syn_unsent
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
           ok (1#u8, seatedNow, built) := by
+      dsimp only [seatedNow]
+      rw [hStay]
       simp only [TcpEffect.plan_row_eq]
+      rw [TcpEffect.plan_row_clock atTime, bind_ok]
       simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, hPlanSeated, hNoText, hNotLt,
-        hSeatedNowEq, hob, seatedNow]
+        hob0]
     let after : Tcp M Bf Rn Rw Ow :=
       { s with rows := back (some seatedNow), prepared := .Row i, built := built, clock := effNow s now }
     have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i seatedNow := by

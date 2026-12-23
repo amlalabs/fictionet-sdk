@@ -33,14 +33,14 @@ section Rows
 variable (mem : memory.Memory TM B G C O)
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- `next` differs from `row` at most in what TCP reports up and whether it owes. -/
+/-- `next` differs from `row` at most in what TCP reports up, or it owes nothing at a new time. -/
 inductive TcpRowReported (row : conn.Conn B G) : conn.Conn B G → Prop where
   | same : TcpRowReported row row
   | reported (reports : conn.Reports) (changed : Bool) (wait : U64)
       (soft : Option fictionet_interface_datagrams.IcmpMessage) :
       TcpRowReported row { row with
         reports, changed, incarnation := { row.incarnation with wait_v6 := wait, soft_error := soft } }
-  | settled : TcpRowReported row { row with owes := false }
+  | settled (now : U64) : TcpRowReported row { row with owes := false, now }
 
 private theorem plan_reads_no_report (row : conn.Conn B G) (reports : conn.Reports) (changed : Bool) (wait : U64)
     (soft : Option fictionet_interface_datagrams.IcmpMessage) :
@@ -59,7 +59,7 @@ theorem TcpRowReported.rest {deferred deferred' : Bool} {row next : conn.Conn B 
   | reported reports changed wait soft =>
     exact ⟨rest.wake, fun h => rest.mark (fewer h), fun owes =>
       ⟨(rest.owes owes).1, (plan_reads_no_report mem row reports changed wait soft).trans (rest.owes owes).2⟩⟩
-  | settled => exact ⟨rest.wake, fun h => rest.mark (fewer h), fun owes => by cases owes⟩
+  | settled now => exact ⟨rest.wake, fun h => rest.mark (fewer h), fun owes => by cases owes⟩
 
 theorem TcpRowReported.row_settled {row next : conn.Conn B G} (reported : TcpRowReported row next)
     (settled : TcpRowSettled row) : TcpRowSettled next := by

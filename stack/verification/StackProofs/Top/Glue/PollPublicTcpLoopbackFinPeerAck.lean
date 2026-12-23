@@ -119,12 +119,10 @@ private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) 
     have place : (ackPlan row).seq = row.incarnation.send.max := TcpEffect.emptySeqOf_idle allAcked
     rw [place]; exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [now]; exact lt_irrefl _
-  rw [plan_row_eq, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
+  rw [plan_row_eq, ite_eq_right sameTime, Std.bind_ok, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
     plan, Std.bind_ok]
   dsimp only
-  rw [ite_eq_right zero, ite_eq_right fresh, ite_eq_right sameTime, Std.bind_ok]
-  have eta : ({ row with now := row.now } : LoopbackTcpRow) = row := rfl
-  rw [eta, build, Std.bind_ok]
+  rw [ite_eq_right zero, ite_eq_right fresh, build, Std.bind_ok]
 
 private theorem select_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
     {window : U16} {unread : Usize} (fields : LoopbackFinAckNativeFields row window unread) (clock : host.clock = 0#u64)

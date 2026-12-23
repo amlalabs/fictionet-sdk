@@ -109,10 +109,11 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
         have pair : (if now > host.clock then ok (now, now) else ok (host.clock, host.clock) : Result (U64 × U64)) =
             ok (clock, clock) := by
           dsimp only [clock]; split <;> rfl
-        have planned := TcpLayerTopTimersProgress.plan_row_nothing_spec mem row host.key host.built clock (resting_row_seated plan order) plan
+        obtain ⟨time, -, planned⟩ := TcpLayerTopTimersProgress.plan_row_nothing_spec mem row host.key host.built
+          clock (resting_row_seated plan order) plan
         have again : ¬ (0#u8 : U8) = PLAN_AGAIN := by unfold PLAN_AGAIN; decide
-        obtain ⟨countNext, readNext⟩ := law.2.1 host.rows index row back borrowed { row with owes := false }
-        refine ⟨{ host with rows := back (some { row with owes := false }), built := host.built, clock := clock }, ?_, ?_,
+        obtain ⟨countNext, readNext⟩ := law.2.1 host.rows index row back borrowed { row with owes := false, now := time }
+        refine ⟨{ host with rows := back (some { row with owes := false, now := time }), built := host.built, clock := clock }, ?_, ?_,
           countNext.trans countRead⟩
         · rw [ite_eq_left owes, reset]
           simp only [Std.bind_ok, uncurry_apply_pair, ↓reduceIte, same, pair, planned, again]
@@ -123,7 +124,7 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
           split at readRow
           · rename_i eq; subst eq
             cases Library.ok_inj readRow
-            exact ⟨row, read, .settled⟩
+            exact ⟨row, read, .settled time⟩
           · exact ⟨next, readRow, .same⟩
       · exact ⟨_, by rw [ite_eq_right owes], kept, countBack.trans countRead⟩
     dsimp only

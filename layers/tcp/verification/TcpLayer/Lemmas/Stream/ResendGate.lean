@@ -63,14 +63,9 @@ theorem r2Blocked_of_denied {Bf Rn : Type} {row : conn.Conn Bf Rn}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (outcome.symm.trans run))
   obtain ⟨blocked, same⟩ := onDenial rfl
   obtain ⟨unanswered, started, finite, elapsed, count⟩ := blocked
-  have later : t.val ≤ row.now.val := by
-    rw [clock]
-    split
-    · exact Nat.le_refl _
-    · rename_i earlier
-      exact Nat.le_of_not_gt earlier
+  have later : t.val ≤ row.now.val := clock
   rw [same] at frame
-  rw [← frame]
+  rw [← frame] at later ⊢
   exact ⟨unanswered, started, finite, elapsed.trans (Nat.sub_le_sub_right later _), count⟩
 
 /-- An occupying plan that starts below SND.MAX and is not the exempt first SYN,ACK passed the
@@ -95,6 +90,7 @@ private theorem plan_row_resend_gate {B E : Type}
   have hres0 : res ≠ 0#u8 := by rw [hres]; decide
   have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN_eq]
   simp only [TcpEffect.plan_row_eq] at hplan
+  obtain ⟨clock, readClock, hplan⟩ := bind_ok_inv hplan
   obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row1, _, hplan⟩ := bind_ok_inv hplan
   obtain ⟨p, _, hplan⟩ := bind_ok_inv hplan
@@ -112,20 +108,18 @@ private theorem plan_row_resend_gate {B E : Type}
           ¬ TcpLayerRetransAllowed.FirstSynAckExempt r_out pl.flags →
           ¬ R2Blocked r_out now) →
         (do
-          let i_now ← if now > r_out.now then ok now else ok r_out.now
-          let o ← output.Conn.build bR bM eR eM { r_out with now := i_now } pl
+          let o ← output.Conn.build bR bM eR eM r_out pl
           match o with
-          | none => ok (0#u8, { r_out with now := i_now }, built)
-          | some out => ok (1#u8, { r_out with now := i_now }, out)) = ok (res, row3, b5) →
+          | none => ok (0#u8, r_out, built)
+          | some out => ok (1#u8, r_out, out)) = ok (res, row3, b5) →
         ResendGate row3 now b5.plan := by
       intro r_out hgate hrun
-      obtain ⟨i_now, _, hrun⟩ := bind_ok_inv hrun
       obtain ⟨o, ho, hrun⟩ := bind_ok_inv hrun
       cases o with
       | none => obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hrun); exact (hres0 rfl).elim
       | some b5 =>
         obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hrun)
-        have hbf := TcpLayerSegmentOut.build_facts bR bM eR eM { r_out with now := i_now } pl b5 ho
+        have hbf := TcpLayerSegmentOut.build_facts bR bM eR eM row3 pl b5 ho
         intro hlt hocc hx
         rw [hbf] at hlt hocc hx
         exact hgate hlt hocc hx
@@ -136,11 +130,10 @@ private theorem plan_row_resend_gate {B E : Type}
           if (pl.text > 0#u64) || (i3 != 0#u8) then do
             let (b2, row2) ← arrive.Conn.retransmission_allowed bR bM eR eM r_in pl.flags now
             if b2 then do
-              let i4 ← if now > row2.now then ok now else ok row2.now
-              let o ← output.Conn.build bR bM eR eM { row2 with now := i4 } pl
+              let o ← output.Conn.build bR bM eR eM row2 pl
               match o with
-              | none => ok (0#u8, { row2 with now := i4 }, built)
-              | some b3 => ok (1#u8, { row2 with now := i4 }, b3)
+              | none => ok (0#u8, row2, built)
+              | some b3 => ok (1#u8, row2, b3)
             else do
               let b3 ← seq.reached row2.incarnation.timers.persist now
               let t ← if b3 then conn.Timers.settle { row2.incarnation.timers with persist := seq.FAR } else ok row2.incarnation.timers
@@ -148,23 +141,20 @@ private theorem plan_row_resend_gate {B E : Type}
               match o with
               | none => ok (0#u8, { row2 with incarnation := { row2.incarnation with timers := t }, owes := false }, built)
               | some ack => do
-                let i4 ← if now > row2.now then ok now else ok row2.now
-                let o1 ← output.Conn.build bR bM eR eM { row2 with incarnation := { row2.incarnation with timers := t }, now := i4 } ack
+                let o1 ← output.Conn.build bR bM eR eM { row2 with incarnation := { row2.incarnation with timers := t } } ack
                 match o1 with
-                | none => ok (0#u8, { row2 with incarnation := { row2.incarnation with timers := t }, now := i4 }, built)
-                | some b4 => ok (1#u8, { row2 with incarnation := { row2.incarnation with timers := t }, now := i4 }, b4)
+                | none => ok (0#u8, { row2 with incarnation := { row2.incarnation with timers := t } }, built)
+                | some b4 => ok (1#u8, { row2 with incarnation := { row2.incarnation with timers := t } }, b4)
           else do
-            let i4 ← if now > r_in.now then ok now else ok r_in.now
-            let o ← output.Conn.build bR bM eR eM { r_in with now := i4 } pl
+            let o ← output.Conn.build bR bM eR eM r_in pl
             match o with
-            | none => ok (0#u8, { r_in with now := i4 }, built)
-            | some b3 => ok (1#u8, { r_in with now := i4 }, b3)
+            | none => ok (0#u8, r_in, built)
+            | some b3 => ok (1#u8, r_in, b3)
         else do
-          let i4 ← if now > r_in.now then ok now else ok r_in.now
-          let o ← output.Conn.build bR bM eR eM { r_in with now := i4 } pl
+          let o ← output.Conn.build bR bM eR eM r_in pl
           match o with
-          | none => ok (0#u8, { r_in with now := i4 }, built)
-          | some b3 => ok (1#u8, { r_in with now := i4 }, b3)) = ok (res, row3, b5) →
+          | none => ok (0#u8, r_in, built)
+          | some b3 => ok (1#u8, r_in, b3)) = ok (res, row3, b5) →
         ResendGate row3 now b5.plan := by
       intro r_in hcb0
       split at hcb0
@@ -183,8 +173,7 @@ private theorem plan_row_resend_gate {B E : Type}
             cases ack with
             | none => obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hcb4); exact (hres0 rfl).elim
             | some apl =>
-              obtain ⟨_, _, hcb5⟩ := bind_ok_inv hcb4
-              obtain ⟨o, ho, hcb6⟩ := bind_ok_inv hcb5
+              obtain ⟨o, ho, hcb6⟩ := bind_ok_inv hcb4
               cases o with
               | none => obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hcb6); exact (hres0 rfl).elim
               | some b5 =>

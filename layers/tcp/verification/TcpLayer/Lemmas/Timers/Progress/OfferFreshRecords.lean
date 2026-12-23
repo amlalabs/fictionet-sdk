@@ -268,6 +268,7 @@ theorem offer_tail_planned_nothing_records
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (clock : effNow s now = s.clock)
     (owes : row.owes = true) (noReset : row.reset = .None)
+    (atTime : row.now = effNow s now)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
@@ -295,7 +296,7 @@ theorem offer_tail_planned_nothing_records
           reads rows notBefore ⟨slot, active⟩ tw).2.2.1))
   refine ⟨?_, relation', rows', notBefore', due', ?_, ?_⟩
   · have run := offer_tail_planned_nothing mem now (s := s) (at_ := i) (back := back)
-      owes noReset seated nothing
+      owes noReset atTime seated nothing
     rw [clock] at run
     exact run
   · intro _ member
@@ -319,9 +320,9 @@ theorem offer_fresh_records
     (owes : row.owes = true) (noReset : row.reset = .None)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
-    (plan : output.Plan) (planned : planOf mem row = ok (.Segment plan))
-    (noRestart : NoIdlePlanRestart mem row (effNow s now) plan)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := effNow s now } = ok false)
+    (plan : output.Plan) (planned : planOf mem { row with now := effNow s now } = ok (.Segment plan))
+    (noRestart : NoIdlePlanRestart mem { row with now := effNow s now } (effNow s now) plan)
     (fresh : plan.seq < row.send.max →
       ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false)
     (built : output.Built) (len : Usize)
@@ -344,7 +345,8 @@ theorem offer_fresh_records
     rw [effNow_val]
     exact prior.trans (Nat.le_max_right _ _)
   have planRun :=
-    plan_row_fresh mem row s.key s.built (effNow s now) plan built clock seated planned noRestart fresh encoded
+    (TcpEffect.plan_row_moved clock).trans
+      (plan_row_fresh mem nextRow s.key s.built (effNow s now) plan built rfl seated planned noRestart fresh encoded)
   have run : Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (some len, after) :=
     offer_fresh_native mem now mutable notDue owes noReset planRun length
   obtain ⟨steppedRel, atClock, timely⟩ := TcpLayerTopTimersReset.step_clock_rel now relation

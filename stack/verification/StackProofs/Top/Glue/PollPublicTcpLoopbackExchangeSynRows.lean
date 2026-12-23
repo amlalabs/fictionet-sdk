@@ -28,6 +28,11 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
+/-- A loopback poll runs at time 0, so planning a row at time 0 keeps the row's clock. -/
+theorem loopback_clock_kept {row : U64} (start : row = 0#u64) :
+    (if (0#u64 : U64) > row then ok 0#u64 else ok row : Result U64) = ok row := by
+  rw [start, ite_self]
+
 /-- Outgoing TCP SYN header emitted by the active client over `192.0.2.1`
 (MTU 1500, 8192-byte receive buffer). -/
 def loopbackSynOutgoing (serverPort clientPort : U16) (iss32 : U32) :

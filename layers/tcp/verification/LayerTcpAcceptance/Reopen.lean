@@ -95,6 +95,7 @@ theorem plan_row_reopen_wit :
       plan_row asRef asMut asRefRuns asMutRuns reopenRow (Array.repeat 32#usize 0#u8) emptyBuilt 0#u64 =
         ok (okFlag, row', built') := by
   simp only [TcpEffect.plan_row_eq]
+  rw [TcpEffect.plan_row_clock (show reopenRow.now = 0#u64 from rfl), bind_ok]
   rw [syn_unsent_reopen_wit, bind_ok]
   simp only [↓reduceIte]
   simp only [TcpEffect.seat_syn_iss_eq]
@@ -143,7 +144,6 @@ theorem plan_row_reopen_wit :
   rw [hplan_syn _ rfl rfl, bind_ok]
   dsimp only
   rw [ite_eq_right (lt_irrefl (0#u64)), ite_eq_right (lt_irrefl _)]
-  rw [ite_eq_right (show ¬ (0#u64 > row.now) from by decide), bind_ok]
   have hbuild : ∀ (c : conn.Conn (Slice U8) (Slice assemble.Run)) (pl : output.Plan),
       c.incarnation.recv = row.incarnation.recv → c.recv_buffer = row.recv_buffer →
       c.incarnation.agreed = row.incarnation.agreed → c.incarnation.ends = row.incarnation.ends →

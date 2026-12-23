@@ -110,7 +110,7 @@ def SynSeated {Bf Rn : Type} (c : conn.Conn Bf Rn) : Prop :=
 
 /-- The occupying plan and the failed gate read that selected a standalone
 acknowledgment. Only congestion state can change between planning and the
-check. The subsequent writeback updates timers and the row clock. -/
+check. The later write updates timers. The row's clock is not before the check. -/
 def DeniedRetransmission {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -123,9 +123,9 @@ def DeniedRetransmission {B E : Type}
     plan.seq < gate.send.max ∧
     ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true ∧
     arrive.Conn.retransmission_allowed iR iM eR eM gate plan.flags at_ = ok (false, checked) ∧
-    ({ checked with incarnation.timers := prepared.incarnation.timers, now := prepared.now } :
+    ({ checked with incarnation.timers := prepared.incarnation.timers } :
       conn.Conn B E) = prepared ∧
-    prepared.now = if at_ > checked.now then at_ else checked.now
+    at_.val ≤ prepared.now.val
 
 /-- Post-`plan_row` readiness predicate for a prepared row `c` and `built`. -/
 structure PreparedRowReady {Bf Rn : Type}

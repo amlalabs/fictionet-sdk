@@ -404,3 +404,25 @@ fn data_that_only_the_other_value_of_the_peer_lets_go_is_left() {
     println!("{left:?}");
     assert!(left.contains(&700), "{left:?}");
 }
+
+/// The octets of RFC 7323 section 5.4 are counted for each millisecond, so data asked
+/// for in a full millisecond goes at the first poll of a later one.
+#[test]
+fn data_goes_in_the_millisecond_after_a_full_one() {
+    let mut run = Run::new(1, true, 8, Some(60_000));
+    while run.at_once < (1 << 31) - 1 {
+        run.send(((1 << 31) - 1 - run.at_once).min(BYTES as u64));
+        run.poll(u64::MAX);
+        run.acked(run.next, false, false, 60_000);
+    }
+    run.send(500);
+    run.later(run.now + 5);
+    run.poll(u64::MAX);
+    println!(
+        "at {}: {} octets left, wake {}",
+        run.now,
+        run.queued,
+        Layer::wake(&run.a)
+    );
+    assert_ne!(run.una, run.next, "nothing went");
+}
