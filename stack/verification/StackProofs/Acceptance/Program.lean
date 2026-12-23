@@ -194,12 +194,14 @@ def Took (o : Offsets) (a : Agreed) (tr : List Event) : Prop :=
       (a.sndShift = 0 ∧ (ourSyns tr).any (·.wsValues.isEmpty) = true))
 
 /-- The RFC's reading of TCP's record gives the connection `nm` this log now: `P` holds
-of the connection, its ends and what they agreed, and of its log. -/
+of the connection, its ends and what they agreed, and of its log. The record names the connection: of a
+name it never had, the RFC's reading says nothing. -/
 def ConnectionNow (o : Offsets) (s : Settings) (r : Records) (nm : TcpName)
     (P : Inc fictionet_interface_datagrams.IcmpMessage →
       List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop) : Prop :=
   ∃ cs c log,
     let whole := toHostLog (TcpLayerTopJoin.project r.tcpLog)
+    tcpNameId nm ∈ names whole ∧
     HostReads (tcpHost o s) s.tcpKey 0 tcpEndpointConfig whole cs (s.cookieKey.map o.cookie) ∧
     current (cs (tcpNameId nm)) (subLog (tcpNameId nm) whole).length = some (c, log) ∧
     Took o c.agreed (proj (entries log)) ∧ P c log
