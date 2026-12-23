@@ -1,6 +1,6 @@
-import StackProofs.Top.Glue.PollEntryDisabledV6ConfiguredSpec
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollEntryRoutesFactor
+import LinkLayer.Top.Form.DisabledV6.Rel
 
 /-! # `Stack.configure` on an Ethernet Link with IPv6 off
 
@@ -154,7 +154,7 @@ theorem stack_configure_link_preserves_disabledV6EthConfigRel {R MB : Usize}
   exact ⟨es₁, after, clock, hrb.1, UScalar.eq_of_val_eq (by rw [← hrb.2.2.1, hrb0.2.2.1]), hrb.2.1⟩
 
 /-- The IPv6 address rows of a Link under `DisabledV6EthConfigRel`. -/
-theorem DisabledV6EthConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+theorem _root_.LinkLayerForm.DisabledV6EthConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) :
     s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel

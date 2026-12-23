@@ -1,14 +1,7 @@
-import StackProofs.Top.Glue.PollConfigureDisabledV6Link
-import StackProofs.Top.Glue.PollEntryLinkClockNative
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
-import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedKeepsRx
+import LinkLayer.Top.Form.DisabledV6.Clock
 
-/-! # Ethernet without IPv6 while the stack's clock is ahead of the Link's
-
-A poll with nothing due leaves the Link's clock where it was, and the next direct call of the stack
-comes at the stack's clock. `DisabledV6EthClockRel` is `DisabledV6EthConfigRel` of the Link moved to that
-clock, as `LinkClockRel` is for Ethernet with IPv6. The first call that moves the Link's clock to it or
-past it gives the same answer and the same Link as from there. -/
+/-! # The stack's calls on Ethernet under MTU 1280, with the stack's clock ahead of the link's -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
@@ -19,74 +12,6 @@ open LinkLayerForm
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- The Link at its own clock, and the relation of the same Link at `targetClock`. -/
-structure DisabledV6EthClockRel (c₀ : _root_.Link.Calls.Config) (s : StackDriven.LinkState) (targetClock : U64)
-    (l : List LinkConfigEv) (h : LinkCrossed) : Prop where
-  clock_le : s.now.val ≤ targetClock.val
-  at_target : DisabledV6EthConfigRel c₀ { s with now := targetClock } l h
-
-namespace DisabledV6EthClockRel
-
-variable {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState} {t : U64} {l : List LinkConfigEv}
-  {h : LinkCrossed}
-
-theorem of_configRel (rel : DisabledV6EthConfigRel c₀ s l h) : DisabledV6EthClockRel c₀ s s.now l h :=
-  ⟨Nat.le_refl _, by cases s; exact rel⟩
-
-theorem to_configRel (rel : DisabledV6EthClockRel c₀ s t l h) (same : s.now = t) :
-    DisabledV6EthConfigRel c₀ s l h := by
-  have whole : ({ s with now := t } : StackDriven.LinkState) = s := by rw [← same]
-  exact whole ▸ rel.at_target
-
-private theorem small (rel : DisabledV6EthClockRel c₀ s t l h) :
-    s.nd.own_len.val ≤ 4 ∧ s.owed_start.val < 8 ∧ s.owed_len.val ≤ 8 := by
-  obtain ⟨_, body⟩ := rel.at_target
-  have shadow := body.inv.shadow
-  have own : s.nd.own_len = 0#usize := body.inv.nd_empty.own_len_zero
-  exact ⟨by rw [own]; exact Nat.zero_le _, shadow.owed_start_lt, shadow.owed_len_le⟩
-
-theorem address4_step (rel : DisabledV6EthClockRel c₀ s t l h)
-    (request : fictionet_interface_packets.Address4Request) :
-    ∃ next, Link.address4 StackEffect.Tx.linkMem s request = ok next ∧
-      DisabledV6EthClockRel c₀ next t (l ++ [.directAddress4 (readAddress4Request request)]) h ∧
-      next.now = s.now := by
-  obtain ⟨_, run, after⟩ := rel.at_target.address4_step request
-  obtain ⟨next, native, rfl⟩ := (link_address4_with_now s t request _).mp run
-  have clock := (link_address4_native_frame native).2.1
-  exact ⟨next, native, ⟨by rw [clock]; exact rel.clock_le, after⟩, clock⟩
-
-/-- Without `spaced` it is false (`PollEntryLinkClockUnspaced`). -/
-theorem set_ipv4_broadcasts_step (rel : DisabledV6EthClockRel c₀ s t l h)
-    (spaced : s.now.val < t.val → EmptySpaced s) (addresses : Slice U32) :
-    ∃ next event, Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s addresses = ok next ∧
-      DisabledV6EthClockRel c₀ next t (l ++ [.directSetIpv4Broadcasts event]) h ∧ next.now = s.now := by
-  obtain ⟨next, native, after⟩ := rel.at_target.set_ipv4_broadcasts_step_at (clock := s.now) rel.clock_le spaced addresses
-  have clock := (link_set_ipv4_broadcasts_keeps_parts native).2.1
-  exact ⟨next, _, native, ⟨by rw [clock]; exact rel.clock_le, after⟩, clock⟩
-
-/-- A request for an IPv6 address leaves the Link as it was, at any clock. -/
-theorem request6_run (rel : DisabledV6EthClockRel c₀ s t l h) (now : U64)
-    (request : fictionet_interface_packets.AddressRequest) :
-    discovery.Link.request StackEffect.Tx.linkMem s now request = ok s := by
-  obtain ⟨own, start, len⟩ := rel.small
-  obtain ⟨run, _⟩ := rel.at_target.request6_step now request
-  obtain ⟨next, native, same⟩ := (link_request6_with_now s t now request _ own start len).mp run
-  have clock : next.now = s.now := (StationKeeps.request_station_same native).2.2
-  have whole : next = s := by
-    have back := congrArg (fun link : StackDriven.LinkState => { link with now := s.now }) same
-    dsimp only at back
-    calc next = { next with now := s.now } := by rw [← clock]
-      _ = s := back.symm
-  rw [whole] at native
-  exact native
-
-theorem request6_step (rel : DisabledV6EthClockRel c₀ s t l h) (now : U64)
-    (request : fictionet_interface_packets.AddressRequest) :
-    DisabledV6EthClockRel c₀ s t (l ++ [.directRequest6 t.val (readAddressRequest request) [] []]) h :=
-  ⟨rel.clock_le, (rel.at_target.request6_step now request).2⟩
-
-end DisabledV6EthClockRel
 
 /-- `Stack.configure` keeps the relation at the same later clock, and the Link's own. Without `spaced` it is false
 (`PollConfigureLinkUnspaced`). -/
@@ -107,7 +32,7 @@ theorem stack_configure_link_preserves_disabledV6EthClockRel {R MB : Usize} {c�
       obtain ⟨next, native, after, kept⟩ := rel.address4_step request
       exact ⟨next, _, native, ⟨after, kept.trans clock, fun behind => (spaced behind).address4 native⟩, rfl⟩)
     (fun addresses ⟨rel, clock, spaced⟩ => by
-      obtain ⟨next, _, native, after, kept⟩ := rel.set_ipv4_broadcasts_step (by rwa [clock]) addresses
+      obtain ⟨next, native, after, kept⟩ := rel.set_ipv4_broadcasts_step (by rwa [clock]) addresses
       exact ⟨next, _, native, ⟨after, kept.trans clock, fun behind => (spaced behind).set_ipv4_broadcasts native⟩, rfl⟩)
     (fun address rel => ⟨_, _, rel.1.request6_run self.last_now (.Withdraw address),
       ⟨rel.1.request6_step self.last_now (.Withdraw address), rel.2⟩, rfl⟩)
@@ -213,9 +138,5 @@ def linkStagedClockLaws_of_disabledV6Clock (R MB : Usize) (c₀ : _root_.Link.Ca
     rw [hadvEq]
   prepare_lower_bridge := fun rel hreach =>
     stack_prepare_lower_eq_at_link_target _ rel.1.clock_le hreach
-
-#print axioms DisabledV6EthClockRel.request6_run
-#print axioms stack_configure_link_preserves_disabledV6EthClockRel
-#print axioms linkStagedClockLaws_of_disabledV6Clock
 
 end StackGlue.Poll

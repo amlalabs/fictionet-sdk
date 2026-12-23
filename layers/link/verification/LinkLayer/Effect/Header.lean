@@ -74,6 +74,24 @@ theorem send_to_header_now (s next : Link M A N O N6 R6 D6 Ow OU)
       ok (.Now ⟨len, (), least⟩, next) :=
   send_to_header mem s rq _ next prepared
 
+/-- `send_to` answers what `header` answers, with the destination in place of the lengths. -/
+theorem send_to_of_header {s next : Link M A N O N6 R6 D6 Ow OU}
+    {rq : fictionet_interface_packets.Frame U32} {answer : Sending}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq = ok (answer, next)) :
+    match answer with
+    | .Now hd => ∃ mac, Link.prepare_header mem s rq = ok (.Now ⟨hd.len, mac, hd.least⟩, next) ∧
+        Link.send_to mem s rq = ok (.Now mac, next)
+    | .Later => Link.send_to mem s rq = ok (.Later, next)
+    | .Never why => Link.send_to mem s rq = ok (.Never why, next) := by
+  have opened := run
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header at opened
+  obtain ⟨⟨ready, after⟩, prepared, _⟩ := Library.bind_ok_inv opened
+  obtain ⟨sent, headed⟩ := send_to_header mem s rq ready after prepared
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (headed.symm.trans run)
+  cases ready with
+  | Now hd => exact ⟨hd.requested, prepared, sent⟩
+  | Later | Never _ => exact sent
+
 /-- Planning a ready header records the resolved row when the decision
 carries one and leaves the state alone for an already known address. -/
 theorem header_prepared_now

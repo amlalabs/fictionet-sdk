@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 import StackProofs.Top.Glue.PollNativeConfigureRefused
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
-import StackProofs.Top.Glue.PollPublicLearnNeighbourLink
+import StackProofs.Top.Glue.PollPublicLearnNeighbourModel
 import StackProofs.Top.Glue.Maintenance
 import StackProofs.Effect.Stack.ClampedNow
 

@@ -92,7 +92,8 @@ theorem disabled_flush_arp {c : _root_.Link.Calls.Config} {s : ArrayLink}
       qf.arp.clock = q.arp.clock ∧
       (∀ ea ∈ qf.arp.table, qf.arp.clock < ea.2 + c.station.timeout) ∧
       StateInv (shadowCfg c) (shadowLink s) (shadowState qf) ∧
-      qf.nd = q.nd ∧ qf.dups = q.dups := by
+      qf.nd = q.nd ∧ qf.dups = q.dups ∧
+      OnlyTime q.arp.clock es := by
   obtain ⟨es, q_sh', post⟩ := inv_sh.flush_expired_with_nd
   have hnod_sh : ¬ (shadowState q).nd.Overdue (shadowCfg c) (shadowState q).arp.clock := by
     intro hod
@@ -136,14 +137,20 @@ theorem disabled_flush_arp {c : _root_.Link.Calls.Config} {s : ArrayLink}
         change s.nd.own.val.take s.nd.own_len.val = []
         rw [hne.own_len_zero]; rfl
       rw [htake] at ho; cases ho
-  refine ⟨es', qf, hrun_r, fun e he => ?_, post.clock_eq, post.fresh, by rw [hsh_qf]; exact post.inv, hqf_nd, hdups⟩
-  obtain ⟨e0, he0, hte0⟩ := htr e he
-  exact
-    { below_nil := List.flatMap_eq_nil_iff.mp (hbr.trans (List.flatMap_eq_nil_iff.mpr fun x hx => (post.silent x hx).below_nil)) e he
-      above_nil := List.flatMap_eq_nil_iff.mp har e he
-      up_nil := List.flatMap_eq_nil_iff.mp hur e he
-      down_nil := List.flatMap_eq_nil_iff.mp (hdr.trans (List.flatMap_eq_nil_iff.mpr fun x hx => (post.silent x hx).down_nil)) e he
-      time_eq := hte0.trans (post.silent e0 he0).time_eq }
+  refine ⟨es', qf, hrun_r, fun e he => ?_, post.clock_eq, post.fresh, by rw [hsh_qf]; exact post.inv, hqf_nd, hdups, fun e he => ?_⟩
+  · obtain ⟨e0, he0, hte0, -⟩ := htr e he
+    exact
+      { below_nil := List.flatMap_eq_nil_iff.mp (hbr.trans (List.flatMap_eq_nil_iff.mpr fun x hx => (post.silent x hx).below_nil)) e he
+        above_nil := List.flatMap_eq_nil_iff.mp har e he
+        up_nil := List.flatMap_eq_nil_iff.mp hur e he
+        down_nil := List.flatMap_eq_nil_iff.mp (hdr.trans (List.flatMap_eq_nil_iff.mpr fun x hx => (post.silent x hx).down_nil)) e he
+        time_eq := hte0.trans (post.silent e0 he0).time_eq }
+  · obtain ⟨e0, he0, hte0, same⟩ := htr e he
+    rcases same with rfl | ⟨t, rfl⟩
+    · exact .inr (post.flushes _ he0)
+    · have at_ : some t = some q.arp.clock := hte0.trans (post.silent e0 he0).time_eq
+      cases at_
+      exact .inl rfl
 
 /-- Advance `s` to `now` under `DisabledV6EthInv`, emitting `[.tick now1]` and flushing stale ARP. -/
 theorem disabled_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -161,7 +168,8 @@ theorem disabled_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
         ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now1.val)) ∧
       q1.arp.clock = now1.val ∧
       q1.nd = q.nd ∧ q1.dups = q.dups ∧
-      DisabledV6EthInv c s1 q1 := by
+      DisabledV6EthInv c s1 q1 ∧
+      OnlyTime now1.val es := by
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
@@ -183,11 +191,12 @@ theorem disabled_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
     inv.shadow.tick now1 hle
   have hne1 : NdEmpty s1 (q.at now1.val) :=
     { inv.nd_empty with }
-  obtain ⟨es_f, q1, hrun_f, hsil_f, hclk_f, hfresh_f, inv1_sh', hnd1, hdups1⟩ :=
+  obtain ⟨es_f, q1, hrun_f, hsil_f, hclk_f, hfresh_f, inv1_sh', hnd1, hdups1, only_f⟩ :=
     disabled_flush_arp inv1_sh inv.q_ipv6_disabled inv.q_missed_false inv.q_link_mtu hne1
   have hrun1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (.tick now1.val :: es_f) q1 :=
     runs_append (runs_single hstep_t) hrun_f
-  refine ⟨.tick now1.val :: es_f, q1, advance_spec s now, hnow1_val, hle, hlt_max, hrun1, ?_, ?_, hnd1, hdups1, ?_⟩
+  refine ⟨.tick now1.val :: es_f, q1, advance_spec s now, hnow1_val, hle, hlt_max, hrun1, ?_, ?_, hnd1, hdups1, ?_,
+    List.forall_mem_cons.mpr ⟨.inl rfl, only_f⟩⟩
   · intro e he
     rcases List.mem_cons.mp he with rfl | hmem
     · exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩

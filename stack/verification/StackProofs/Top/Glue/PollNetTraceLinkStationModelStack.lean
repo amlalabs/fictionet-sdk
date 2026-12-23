@@ -1,7 +1,8 @@
-import StackProofs.Top.Glue.PollNetTraceLinkStationModelSet
-import StackProofs.Top.Glue.PollEntryBareIpConfigRel
 import StackProofs.Top.Glue.PollNetTraceReceiveLimit
 import LinkLayer.Top.Hardware
+import LinkLayer.Top.Form.BareIp.Rel
+import LinkLayer.Top.Form.Setters.StationAddress
+import StackProofs.Top.Driven.Call
 
 /-! # The stack's address setter on the reached Link history
 

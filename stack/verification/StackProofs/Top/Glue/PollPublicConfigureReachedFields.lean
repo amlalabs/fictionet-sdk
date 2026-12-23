@@ -8,6 +8,8 @@ open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}

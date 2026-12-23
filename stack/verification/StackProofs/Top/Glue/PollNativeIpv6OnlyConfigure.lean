@@ -24,6 +24,8 @@ open TableProofs (ok_of_spec)
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 private theorem native_validate_ipv6_loop (addrs : Slice Cidr6)

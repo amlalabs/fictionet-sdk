@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollEntryLinkClockSpec
 import StackProofs.Top.Glue.PollConfigureLinkConfigRel
+import LinkLayer.Top.Form.Ethernet.Clock
 
 /-! # `Stack.configure` on a Link whose clock is behind the stack's
 
@@ -9,8 +9,7 @@ relation's clock where it was; an install moves it to the stack's clock. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
-open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge LinkDriven LinkEffect
-open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop FictionetSpec.Ip FictionetSpec.Ip.Host
+open LinkLayerState LinkLayerTop LinkLayerArp LinkDriven LinkEffect
 open Machines Machines.Calls Machines.Storage
 
 set_option autoImplicit false
@@ -53,15 +52,6 @@ theorem configure_loop1_preserves_linkClockRel {R MB : Usize} {c₀ : _root_.Lin
     (Rel := fun s l => LinkClockRel c₀ s targetClock l h₁ ∧ s.now = link.now) linkClockRel_address4 ⟨hrel, rfl⟩
   exact ⟨es₁, rel, clock⟩
 
-/-- Time passes with no call: `LinkClockRel` moves to a later clock. -/
-theorem LinkClockRel.later {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
-    {targetClock later : U64} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : LinkClockRel c₀ s targetClock l h) (hle : targetClock.val ≤ later.val) :
-    ∃ ticks : List _root_.Link.Calls.Ev, LinkClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h := by
-  obtain ⟨cs, body⟩ := rel
-  obtain ⟨ticks, cs', after⟩ := LinkConfigRel.tick_to ⟨cs, body.at_target⟩ hle
-  exact ⟨ticks, cs', ⟨Nat.le_trans body.clock_le hle, after⟩⟩
-
 /-- The withdrawals keep `LinkClockRel` at the same clock. -/
 theorem ConfigureWithdrawals.linkClockRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now targetClock : U64} {len6 at_ : Usize}
@@ -93,11 +83,11 @@ theorem ConfigureInstalls.linkClockRel {c₀ : _root_.Link.Calls.Config}
     rw [calls.none_added]
     exact ⟨[], by simpa using hrel, rfl, rfl, fun _ => rfl⟩
   · simp only [skipped, ↓reduceIte, false_or] at hMono ⊢
-    obtain ⟨ticks, late⟩ := hrel.later hMono
+    obtain ⟨ticks, -, late⟩ := hrel.later hMono
     obtain ⟨more, ⟨rel, clock⟩, requests⟩ := calls.replay (time := now)
       (Rel := fun s l => LinkClockRel c₀ s now l h₁ ∧ s.now = link.now)
       (fun address rel => by
-        obtain ⟨next, _, _, waits, run, same, after⟩ :=
+        obtain ⟨next, _, _, waits, run, same, -, after⟩ :=
           rel.1.request6_step (Nat.le_refl _) (.Install address false none none)
         refine ⟨next, waits.map LinkConfigEv.normal ++ [_], run,
           ⟨by simpa [List.append_assoc] using after, same.trans rel.2⟩, ?_⟩
@@ -138,7 +128,7 @@ theorem configure_loop3_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
   · simp only [nothing, ↓reduceIte]
     by_cases skipped : added = []
     · simp only [skipped, ↓reduceIte] at rel
-      obtain ⟨ticks, late⟩ := rel.later (hMono.resolve_left nothing)
+      obtain ⟨ticks, -, late⟩ := rel.later (hMono.resolve_left nothing)
       exact ⟨es₁ ++ ticks.map LinkConfigEv.normal, by simpa [List.append_assoc] using late, clock⟩
     · simp only [skipped, ↓reduceIte] at rel
       exact ⟨es₁, rel, clock⟩
@@ -232,7 +222,7 @@ theorem stack_configure_link_preserves_linkClockRel {R MB : Usize}
   · simp only [targetClock, nothing, ↓reduceIte]
     by_cases skipped : added = []
     · rw [ite_eq_left skipped] at rel
-      obtain ⟨ticks, late⟩ := rel.later (hMono.resolve_left nothing)
+      obtain ⟨ticks, -, late⟩ := rel.later (hMono.resolve_left nothing)
       exact ⟨es₁ ++ ticks.map LinkConfigEv.normal, by simpa [List.append_assoc] using late, clock, medium,
         False.elim⟩
     · rw [ite_eq_right skipped] at rel
@@ -266,19 +256,18 @@ theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
   · simp only [nextTarget, nothing, ↓reduceIte]
     by_cases skipped : added = []
     · rw [ite_eq_left skipped] at rel
-      obtain ⟨ticks, late⟩ := rel.later (hMono.resolve_left nothing)
+      obtain ⟨ticks, -, late⟩ := rel.later (hMono.resolve_left nothing)
       exact ⟨es₁ ++ ticks.map LinkConfigEv.normal, by simpa [List.append_assoc] using late, clock, medium⟩
     · rw [ite_eq_right skipped] at rel
       exact ⟨es₁, rel, clock, medium⟩
 
 /-- The IPv6 address rows of a Link under `LinkClockRel`. -/
-theorem LinkClockRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+theorem _root_.LinkLayerForm.LinkClockRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
     {targetClock : U64} {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkClockRel c₀ s targetClock l h) :
     s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel
   exact ⟨body.at_target.inv.own_len_le, body.at_target.inv.own_nodup⟩
 
-#print axioms LinkClockRel.later
 #print axioms configure_loop0_preserves_linkClockRel
 #print axioms configure_loop1_preserves_linkClockRel
 #print axioms ConfigureWithdrawals.linkClockRel

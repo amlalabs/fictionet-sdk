@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollConfigureLinkConfigRel
+import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 import StackProofs.Top.Glue.PollEntryRoutesReplay
 
 /-! # Direct Link configuration under the four-layer chain
@@ -10,7 +11,7 @@ invariant, with the combinators of `PollEntryRoutesSpec`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
 open Machines Machines.Calls
-open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge LinkDriven LinkEffect
+open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge LinkLayerForm LinkDriven LinkEffect
 
 set_option autoImplicit false
 

@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollHeadline
 import StackProofs.Top.Glue.PollEntryRoutesFactor
-import StackProofs.Top.Glue.PollEntryRoutesFixed
 import LayerJoin.ChainIdle
 
 /-! Standalone outer Link/IP route & address configuration API (`chainRoutesApi`)

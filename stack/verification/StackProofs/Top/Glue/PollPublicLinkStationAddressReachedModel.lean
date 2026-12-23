@@ -1,6 +1,7 @@
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Effect.New
 import LinkLayer.Effect.Advance
+import LinkLayer.Top.Form.Setters.WithStationAddress
 
 /-! # The station's Ethernet address as a setting that moves
 
@@ -17,8 +18,9 @@ open LinkLayerState
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+open LinkLayerForm
 
+namespace StackGlue.Poll
 /-- The source address of an Ethernet frame. -/
 def frameSource (octets : Slice U8) : List U8 := (octets.val.drop 6).take 6
 
@@ -40,10 +42,6 @@ structure StationAddressReached (changes : List StationAddressChange) (frames : 
   written : ∀ frame ∈ frames, ∃ change, changes[frame.setting]? = some change ∧
     frameSource frame.octets = change.address.val
 
-/-- The Link with the Ethernet address `address` and everything else kept. -/
-abbrev withStationAddress (link : ArrayLink) (address : Std.Array U8 6#usize) : ArrayLink :=
-  { link with address }
-
 /-- A call that keeps the address and does not turn the clock back. -/
 structure StationLater (before after : ArrayLink) : Prop where
   address : after.address = before.address
@@ -61,9 +59,7 @@ theorem stationAddressReached_start (link : ArrayLink) :
   written := fun _ none_ => by cases none_
 
 namespace StationAddressReached
-
 variable {changes : List StationAddressChange} {frames : List StationFrame} {link next : ArrayLink}
-
 /-- The setter adds one setting, made at the Link's clock. The frames written before keep theirs. -/
 theorem set (reached : StationAddressReached changes frames link) (address : Std.Array U8 6#usize) :
     StationAddressReached (changes ++ [⟨link.now, address⟩]) frames (withStationAddress link address) where
@@ -116,5 +112,4 @@ theorem allowed (reached : StationAddressReached changes frames link)
   exact each last (by simp)
 
 end StationAddressReached
-
 end StackGlue.Poll

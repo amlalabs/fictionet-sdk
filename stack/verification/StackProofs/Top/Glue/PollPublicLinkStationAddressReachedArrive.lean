@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedModel
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Arp
 import LinkLayer.Lemmas.Arp.Emit

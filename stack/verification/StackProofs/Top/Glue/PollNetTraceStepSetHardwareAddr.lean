@@ -4,6 +4,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- `setHardwareAddr` on Ethernet, given an address that is neither zero nor a group, answers yes and shows

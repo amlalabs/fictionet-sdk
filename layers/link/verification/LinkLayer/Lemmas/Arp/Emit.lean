@@ -299,7 +299,7 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     have member := List.mem_of_getElem? update.entry
     have three : row.sent.val = 3 := by rw [update.due.2.1]; simp [LinkEffect.arp_attempts_eq]
     have attempted : 0 < row.sent.val := by omega
-    obtain ⟨flush, q0, flushRun, quietFlush, _, inv0, fresh, ndFlush⟩ := inv.flush_expired_with_nd
+    obtain ⟨flush, q0, flushRun, quietFlush, _, inv0, fresh, ndFlush, -⟩ := inv.flush_expired_with_nd
     have absent : ¬ ∃ ea ∈ q0.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = bytes4 row.address := by
       rintro ⟨entry, found, _, same⟩
       have stale := (inv0.nb_arp_waiting row member update.due.1).2 attempted entry found same

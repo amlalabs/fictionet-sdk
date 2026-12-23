@@ -10,6 +10,8 @@ open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- Fields of `Ip` unchanged across every stage of `Stack.configure`

@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitStep
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressRefused
-import StackProofs.Top.Glue.PollEntryDisabledV6ConfiguredReplay
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedLink
 
 /-! # The receive limit in one native delivery
@@ -120,11 +119,11 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : Stack R MB} {u 
 
 /-! ## Link's clock step, at the relation of each medium -/
 
-theorem DisabledV6EthConfigRel.clock_step {c₀ : _root_.Link.Calls.Config} {link : ArrayLink} {log : List LinkConfigEv}
+theorem _root_.LinkLayerForm.DisabledV6EthConfigRel.clock_step {c₀ : _root_.Link.Calls.Config} {link : ArrayLink} {log : List LinkConfigEv}
     {h : List PollLinkEv} (rel : DisabledV6EthConfigRel c₀ link log h) (now : U64) :
     ∃ es, DisabledV6EthConfigRel c₀ (LinkEffect.advancedLink link now) (log ++ es) h := by
   obtain ⟨cs, body⟩ := rel
-  obtain ⟨es, q, advanced, -, -, -, ran, silent, -, -, -, inv⟩ := LinkLayerDisabledV6Eth.disabled_tick body.inv now
+  obtain ⟨es, q, advanced, -, -, -, ran, silent, -, -, -, inv, -⟩ := LinkLayerDisabledV6Eth.disabled_tick body.inv now
   rw [LinkEffect.advance_eq] at advanced
   have none_ {β : Type} (f : _root_.Link.Calls.Ev → List β) (all : ∀ e ∈ es, f e = []) : es.flatMap f = [] :=
     List.flatMap_eq_nil_iff.mpr all
@@ -172,7 +171,7 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
   dsimp only at rel ⊢
   split at rel <;> rename_i size
   · rw [ite_eq_left size]
-    obtain ⟨_, next⟩ := LinkConfigRel.tick_to rel (targetClock := LinkEffect.advancedNow link.now now)
+    obtain ⟨_, _, next⟩ := LinkConfigRel.tick_to rel (targetClock := LinkEffect.advancedNow link.now now)
       (by rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
     exact ⟨_, next⟩
   · rw [ite_eq_right size]; exact rel.clock_step now

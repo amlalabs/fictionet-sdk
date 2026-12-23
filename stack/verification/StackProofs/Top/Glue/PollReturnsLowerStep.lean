@@ -13,6 +13,8 @@ open StackDriven.Prepare (linkTakes ipTakes)
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D : Type} {driver : device.Device D} {Holds : D → Prop} {most : Nat}

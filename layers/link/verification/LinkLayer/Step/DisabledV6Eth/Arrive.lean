@@ -36,7 +36,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now))) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1⟩ :=
+  obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1, -⟩ :=
     disabled_tick inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
@@ -493,7 +493,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                         hne2.owed_no_nd inv1.nd_empty.q_owedNa_nil
                         (LinkLayerProgress.runs_keeps_deferrals post_arp.runs
                           (LinkLayerProgress.no_deferred_of_flatMap_below post_arp.below_out (by simp)))
-                    obtain ⟨es_fl, q2_fl, hrun_fl, hsil_fl, hclk_fl, hfresh_fl, inv2_sh', hnd2_fl, hdups2_fl⟩ :=
+                    obtain ⟨es_fl, q2_fl, hrun_fl, hsil_fl, hclk_fl, hfresh_fl, inv2_sh', hnd2_fl, hdups2_fl, -⟩ :=
                       disabled_flush_arp hsh_inv2 inv1.q_ipv6_disabled inv1.q_missed_false inv1.q_link_mtu hne2
                     have room : s1.owed_len ≠ 8#usize := fun eq => hfull (congrArg (·.val) eq)
                     have harp_frame_sh : Link.arp_frame Mem (shadowLink s1) sub = ok s2_sh := by
@@ -557,7 +557,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                           · rcases (hsil_t e h1a).2.2.2.2 with hnone | hsome
                             · rw [hnone] at ht'; cases ht'
                             · rw [hsome] at ht'; exact Option.some.inj ht'.symm
-                          · obtain ⟨e0, he0, hte0⟩ := ht_arp' e h2
+                          · obtain ⟨e0, he0, hte0, -⟩ := ht_arp' e h2
                             rw [hte0] at ht'
                             rcases post_arp.time_ok e0 he0 with hnone | hsome
                             · rw [hnone] at ht'; cases ht'

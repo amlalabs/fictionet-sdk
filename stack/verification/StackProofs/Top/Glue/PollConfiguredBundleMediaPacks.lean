@@ -1,9 +1,10 @@
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
-import StackProofs.Top.Glue.PollEntryLinkConfiguredMeets
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Top.Join.Retries
 import LinkLayer.Step.Driven.Advance.BareIp
 import LinkLayer.Step.Driven.Advance.DisabledV6
+import LinkLayer.Top.Form.Ethernet.Clock
+import LinkLayer.Top.Form.Ethernet.Meets
 
 /-! # Concrete per-medium Link, IP, and UDP pack builders
 
@@ -73,7 +74,7 @@ theorem linkConfigBundlePack_of_new
   intro initMs
   have hle : link0.now.val ≤ (LinkEffect.advancedNow link0.now initMs).val := by
     rw [hnow0]; exact Nat.zero_le _
-  obtain ⟨es_tick, hrel⟩ := LinkConfigRel.tick_to hstart hle
+  obtain ⟨es_tick, -, hrel⟩ := LinkConfigRel.tick_to hstart hle
   have hrel' : LinkConfigRel c₀ (LinkEffect.advancedLink link0 initMs)
       (es_tick.map LinkConfigEv.normal) [] := by
     simpa [LinkEffect.advancedLink] using hrel

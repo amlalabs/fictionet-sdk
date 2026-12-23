@@ -1,6 +1,7 @@
-import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollEntryRoutesFactor
+import LinkLayer.Top.Form.Ethernet.Rel
+import LinkLayer.Top.Form.Setters.Withdraw6
 
 /-! # `Stack.configure` on an IPv6-capable Ethernet Link
 
@@ -175,7 +176,7 @@ theorem stack_configure_link_preserves_linkConfigRel {R MB : Usize}
   exact ⟨es₁, rel, clock, medium⟩
 
 /-- The IPv6 address rows of a Link under `LinkConfigRel`. -/
-theorem LinkConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+theorem _root_.LinkLayerForm.LinkConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkConfigRel c₀ s l h) :
     s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel

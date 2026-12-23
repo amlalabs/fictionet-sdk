@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
-import StackProofs.Top.Glue.PollEntryLinkConfiguredMeets
 import StackProofs.Top.Glue.PollIpPrepareIdleRing
 import StackProofs.Lemmas.HeadlineInnerJoin
 import StackProofs.Lemmas.HeadlineJoinCore
@@ -9,6 +8,7 @@ import StackProofs.Lemmas.TcpQuiet
 import IpLayer.Top.Join.Retries
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import UdpLayer.Top.Join.ReportPullResolution
+import LinkLayer.Top.Form.Ethernet.Meets
 
 /-! # Evolved boundary lessons, retry operations, and resolutions
 
@@ -29,6 +29,8 @@ open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes networkTakes transportsTakes networkTold transportsLearns)
 
 set_option autoImplicit false
+
+open LinkLayerForm
 
 namespace StackGlue.Poll
 

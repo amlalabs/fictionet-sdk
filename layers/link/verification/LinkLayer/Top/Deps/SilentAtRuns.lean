@@ -432,12 +432,13 @@ structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
   clean : (∀ t, q.arp.clock ≤ t → CleanAt c s q t → CleanAt c s q' t)
   quiet : Quiet c s q'
+  flushes : ∀ e ∈ es, ∃ entry after, e = .station (.flush q.arp.clock entry after)
 
 /-- `StateInv.flush_expired` preserves `CleanAt` and does not modify `s`. -/
 theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (quiet : Quiet c s q) :
     ∃ es q', FlushExpiredCleanPost c s q es q' := by
-  obtain ⟨es, q', run, silent, clock, valid, fresh, sameNd⟩ := inv.flush_expired_with_nd
+  obtain ⟨es, q', run, silent, clock, valid, fresh, sameNd, flushes⟩ := inv.flush_expired_with_nd
   have keep : ∀ time, q.arp.clock ≤ time → CleanAt c s q time → CleanAt c s q' time := by
     intro time bound clean
     have notOverdue : ¬ q.nd.Overdue c q.arp.clock :=
@@ -452,6 +453,7 @@ theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
                    inv := valid,
                    fresh := fresh,
                    clean := keep,
+                   flushes := flushes,
                    quiet := Quiet.of_clean run inv quiet (le_refl _)
                      (fun e he t heq => by
                        have hb := (silent e he).below_nil

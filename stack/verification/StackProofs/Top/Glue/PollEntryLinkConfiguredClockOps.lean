@@ -1,7 +1,9 @@
-import StackProofs.Top.Glue.PollEntryLinkConfiguredMeets
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import StackProofs.Effect.Tx.PrepareLowerIdle
 import StackProofs.Effect.Stack.SyncLinkDue
+import LinkLayer.Top.Form.Ethernet.Calls
+import LinkLayer.Top.Form.Ethernet.Prepare
+import StackProofs.Top.Glue.PollRelation
 
 /-! # Native Link `.request6` chronology and fused Link-crossing recovery receipts
 
@@ -520,7 +522,7 @@ theorem linkClockRel_prepare_lower_entry_recovers {R MB : Usize}
       have h1 := body.clock_le
       have h2 := Machines.callNow_val self.last_now
       omega
-    obtain ⟨link1, es, hadv, hnow1, hrel1⟩ := LinkClockRel.recover_by_advance ⟨cs, body⟩ hreach
+    obtain ⟨link1, es, hadv, hnow1, -, hrel1⟩ := LinkClockRel.recover_by_advance ⟨cs, body⟩ hreach
     have hprepNone : linkLayer.prepare self.link self.last_now = ok (none, link1) := by
       have h1 := StackDriven.Prepare.link_prepare_when_stack_skips self hnd hDue hclkLe
       have h2 := LinkEffect.advance_eq StackEffect.Tx.linkMem self.link self.last_now

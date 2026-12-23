@@ -31,7 +31,7 @@ theorem advance_keeps_disabled_v6 {c : _root_.Link.Calls.Config} {s : ArrayLink}
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  obtain ⟨es_t, q1, -, hnow1_val, -, -, hrun_t, hsil_t, -, -, -, inv1⟩ :=
+  obtain ⟨es_t, q1, -, hnow1_val, -, -, hrun_t, hsil_t, -, -, -, inv1, -⟩ :=
     disabled_tick inv now
   have hclk_eq := disabled_clock_eq_max hrun inv now
   have hrun1 := runs_append hrun hrun_t

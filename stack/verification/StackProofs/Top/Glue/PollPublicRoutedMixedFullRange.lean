@@ -19,6 +19,7 @@ open FictionetSpec.Ip.Host StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
 open TcpLayerTopJoin (tcpHostApiWithSettleOn)
 open IpLayerTop
+open LinkLayerForm
 
 set_option autoImplicit false
 

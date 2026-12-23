@@ -13,6 +13,8 @@ open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- The place read by a successful index. -/

@@ -24,7 +24,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1⟩ :=
+  obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1, -⟩ :=
     disabled_tick inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
@@ -817,7 +817,7 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
         exact ⟨esU' ++ [ev], ⟨q1, hrun', hkept', inv1⟩,
           (fun e he t' ht' => by
             rcases List.mem_append.mp he with h1 | h2
-            · obtain ⟨e0, he0, hte0⟩ := ht_u e h1
+            · obtain ⟨e0, he0, hte0, -⟩ := ht_u e h1
               rw [hte0, (post_u.quiet e0 he0).time_eq] at ht'; cases ht'
             · simp at h2; subst h2; cases ht'),
           disabled_onTime hrun' inv1 _ _⟩

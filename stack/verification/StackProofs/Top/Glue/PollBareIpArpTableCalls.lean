@@ -1,11 +1,13 @@
 import StackProofs.Top.Glue.PollBareIpArpTableRequest
-import StackProofs.Top.Glue.PollEntryBareIpConfigRequest
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.BareIp.Call
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Deferred
 import LinkLayer.Effect.Refused
 import LinkLayer.Effect.Unblocked
+import LinkLayer.Top.Form.BareIp.Request
+import StackProofs.Effect.Tx.Memory
+import StackProofs.Top.Driven.Call
 
 /-! # On bare IP no call reads the ARP table
 
@@ -14,10 +16,12 @@ Links that differ in the ARP table alone answer each call alike, write the same 
 in the table alone afterwards. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_link
-open LinkEffect LinkLayerState LinkLayerBareIp LinkMarkFree
+open LinkEffect LinkLayerState LinkLayerTop LinkLayerBareIp LinkMarkFree
 open StackGlue.Poll.ArpTable (withTable tableSnd tableRow)
 
 set_option autoImplicit false
+
+open LinkLayerForm
 
 namespace StackGlue.Poll
 

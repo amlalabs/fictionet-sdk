@@ -1,6 +1,8 @@
 import RfcAcceptance
+import LayerLinkAcceptance.InUseShipped
 import LayerLinkAcceptance.InstallShipped
 import LayerLinkAcceptance.LearnShipped
+import LayerLinkAcceptance.Refused
 import LayerLinkAcceptance.RequestedFull
 import LayerLinkAcceptance.RequestedShipped
 import LayerLinkAcceptance.RequestedWrong

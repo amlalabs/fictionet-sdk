@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import StackProofs.Top.Glue.PollEntryCombinedRoutesReplay
+import StackProofs.Top.Glue.PollEntryLinkClockSpec
 
 /-! # Two-clock Link configuration replay and native recovery into `CombinedRoutesRel` (Lane 16b)
 
@@ -128,7 +129,7 @@ theorem combinedClockRoutesRel_recover_by_advance
       Link.advance StackEffect.Tx.linkMem link pollNow = ok link' ∧
       link'.now = Machines.callNow pollNow ∧
       CombinedRoutesRel c₀ hosts ctor link' ip (g₁ ++ es.map LinkConfigEv.normal) h₁ g₂ h₂ := by
-  obtain ⟨link', es, hadv, hnow, hrel'⟩ := rel.linkRel.recover_by_advance hreach
+  obtain ⟨link', es, hadv, hnow, -, hrel'⟩ := rel.linkRel.recover_by_advance hreach
   exact ⟨link', es, hadv, hnow, ⟨hrel', rel.ipRel⟩⟩
 
 /-- Next native `linkTakes.pull`: slow path recovers original `CombinedRoutesRel`

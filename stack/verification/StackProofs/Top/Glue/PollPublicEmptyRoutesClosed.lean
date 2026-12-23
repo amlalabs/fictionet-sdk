@@ -17,6 +17,8 @@ open UdpLayerTop UdpLayerSim
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-! ## Concrete standard-arena (`7172#usize`, `6000#usize`) compile-time application matrix

@@ -1,6 +1,6 @@
 import LinkLayer.Top.Form.Tested
 import StackProofs.Top.Glue.PollConfigureLinkConfigRel
-import StackProofs.Top.Glue.PollEntryLinkConfiguredRecover
+import LinkLayer.Top.Form.Ethernet.Recover
 import StackProofs.Top.Glue.PollNetTraceReached
 
 /-! # Link has a deadline while it tests an address

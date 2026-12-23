@@ -60,6 +60,14 @@ theorem resolving_v6_read (s : ArrayLink) (request : fictionet_interface_packets
         | Reachable | Stale | Delay | Probe =>
           exact ⟨none, by simp [failed, reach], fun _ impossible => by cases impossible⟩
 
+/-- What `resolving_v6` answers for a request to an IPv6 next hop. -/
+theorem resolving_v6_of_next (s : ArrayLink) (request : fictionet_interface_packets.Frame U32)
+    {octets : Std.Array U8 16#usize} (next : request.next_hop = .V6 octets) {token : Option U64}
+    (ran : Link.resolving6 Mem s (core.num.U128.from_be_bytes octets) = ok token) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request = ok (token, s) := by
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
+  simp only [next, lift, Std.bind_ok, ran]
+
 /-- Looking up a live incomplete row with an issued token returns that
 token. The row is identified by its cache position. -/
 theorem resolving6_at (s : ArrayLink) (address : U128) (index : Usize) (row : nd.Neighbour6)

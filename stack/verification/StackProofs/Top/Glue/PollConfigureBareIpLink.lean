@@ -1,6 +1,6 @@
-import StackProofs.Top.Glue.PollEntryBareIpConfigRel
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollEntryRoutesFactor
+import LinkLayer.Top.Form.BareIp.Rel
 
 /-! # `Stack.configure` on a bare IP Link
 
@@ -153,7 +153,7 @@ theorem stack_configure_link_preserves_bareIpConfigRel {R MB : Usize}
   exact ⟨es₁, after, clock, hMed, hDmtu, by rw [hL1, hL0, hDmtu]⟩
 
 /-- The IPv6 address rows of a Link under `BareIpConfigRel`. -/
-theorem BareIpConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+theorem _root_.LinkLayerForm.BareIpConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : BareIpConfigRel c₀ s l h) :
     s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel

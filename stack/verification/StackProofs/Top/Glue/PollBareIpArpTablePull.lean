@@ -3,9 +3,11 @@ import StackProofs.Top.Glue.PollBareIpArpTableCalls
 /-! # The notices and the broadcast list of a bare IP Link, whatever its ARP table -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_link
-open LinkEffect LinkLayerState LinkLayerBareIp
+open LinkEffect LinkLayerState LinkLayerTop LinkLayerBareIp
 
 set_option autoImplicit false
+
+open LinkLayerForm
 
 namespace StackGlue.Poll.BareTwins
 

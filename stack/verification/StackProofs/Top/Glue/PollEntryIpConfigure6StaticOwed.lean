@@ -13,6 +13,8 @@ open Machines Machines.Calls
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 local notation "WireFrame" => fictionet_interface_frames.Wire (Slice U8)

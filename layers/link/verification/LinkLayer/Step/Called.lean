@@ -60,13 +60,13 @@ theorem LinkCalled.ready {s : ArrayLink} (called : LinkCalled s) :
   | wrap_resolved _ ran ih => exact wrap_resolved_preserves K ih ran
   | learn _ ran ih =>
     exact ⟨learn_ready ih.1 ran, learn_table ih.2.1 ran, EmptySpacedAt.learn ih.2.2.1 ran,
-      by rw [learn_clock ran]; exact ih.2.2.2⟩
+      clock_of_clockParts (learn_clockParts ran) ▸ ih.2.2.2⟩
   | call _ ran ih => exact call_preserves K ih ran
   | address4 _ ran ih => exact K.step ih (address4_step_kept ran)
   | request _ ran ih => exact K.step ih (request_step_kept ran)
   | set_ipv4_broadcasts _ ran ih =>
     exact ⟨ih.1.set_ipv4_broadcasts ran, set_ipv4_broadcasts_table ih.2.1 ih.2.2.1 ran,
-      ih.2.2.1.set_ipv4_broadcasts ran, by rw [set_ipv4_broadcasts_clock ran]; exact ih.2.2.2⟩
+      ih.2.2.1.set_ipv4_broadcasts ran, clock_of_clockParts (set_ipv4_broadcasts_clockParts ran) ▸ ih.2.2.2⟩
   | set_hardware_addr _ ran ih =>
     rw [LinkHardware.set_hardware_addr_spec, ok.injEq] at ran
     split at ran
@@ -77,7 +77,8 @@ theorem LinkCalled.ready {s : ArrayLink} (called : LinkCalled s) :
   | set_receive_limit _ ran ih =>
     have keep := set_receive_limit_keeps_parts Mem ran
     refine K.step ih (.kept ?_)
-    simp only [keptParts, readyParts, keep.neighbours, keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
+    simp only [keptParts, settingParts, readyParts, keep.device_mtu, keep.broadcasts_capacity, keep.neighbours,
+      keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
       keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
 end LinkLayerTop

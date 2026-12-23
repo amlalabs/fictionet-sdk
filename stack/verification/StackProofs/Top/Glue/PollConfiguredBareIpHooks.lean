@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollEntryIpConfiguredMtu
-import StackProofs.Top.Glue.PollEntryBareIpConfigRel
+import LinkLayer.Top.Form.BareIp.Rel
 
 /-! Scheduled transport hooks for bare IP at the configured device MTU. -/
 
@@ -161,7 +161,7 @@ theorem configured_bare_ip_active_network_hooks_of_live_prefix
 
 /-- The evolving bare-IP Link configuration supplies the two concrete MTUs
 used by the local transport hooks at the constructor's device MTU. -/
-theorem BareIpConfigRel.configured_link_mtus {linkCfg : _root_.Link.Calls.Config}
+theorem _root_.LinkLayerForm.BareIpConfigRel.configured_link_mtus {linkCfg : _root_.Link.Calls.Config}
     {link : StackDriven.LinkState} {log : List LinkConfigEv} {history : List PollLinkEv}
     (mtu : linkCfg.deviceMtu = deviceMtu.val)
     (rel : BareIpConfigRel linkCfg link log history) :

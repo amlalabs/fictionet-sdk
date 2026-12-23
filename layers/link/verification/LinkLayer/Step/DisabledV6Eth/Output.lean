@@ -502,7 +502,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       fun _ hc => by cases hc⟩
     change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
     exact LinkEffect.pull_quiet Mem hfast
-  · obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1⟩ :=
+  · obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1, -⟩ :=
       disabled_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
@@ -579,7 +579,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               rw [hnd2, inv1.nd_empty.own_len_zero]; rfl
             rw [htake] at ho; cases ho
         -- Flush any newly expired ARP entries (none exist since clock didn't move, so fresh follows from `post_a.inv`)
-        obtain ⟨es_f, q2', hrun_f, hsil_f, hclk_f, hfresh_f, hsh2', hnd_f, hdups_f⟩ :=
+        obtain ⟨es_f, q2', hrun_f, hsil_f, hclk_f, hfresh_f, hsh2', hnd_f, hdups_f, -⟩ :=
           disabled_flush_arp hsh2 inv1.q_ipv6_disabled inv1.q_missed_false (by rw [hd2]; exact inv1.q_link_mtu)
             { inv1.nd_empty with
               due_max := by rw [hdue2]; exact inv1.nd_empty.due_max
@@ -610,7 +610,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         refine ⟨s2, es_a ++ es_f, q2', by rw [ite_eq_left harp]; exact hread, runs_append hrun_a hrun_f,
           fun e he => ?_, hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, inv2⟩
         rcases List.mem_append.mp he with h1 | h2
-        · obtain ⟨e0, he0, hte0⟩ := hta e h1
+        · obtain ⟨e0, he0, hte0, -⟩ := hta e h1
           exact ⟨List.flatMap_eq_nil_iff.mp (hba.trans (List.flatMap_eq_nil_iff.mpr fun x hx => (post_a.silent x hx).below_nil)) e h1,
             List.flatMap_eq_nil_iff.mp haa e h1,
             List.flatMap_eq_nil_iff.mp hua e h1,
@@ -775,7 +775,7 @@ theorem disabled_want {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1⟩ :=
+  obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1, -⟩ :=
     disabled_tick inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }

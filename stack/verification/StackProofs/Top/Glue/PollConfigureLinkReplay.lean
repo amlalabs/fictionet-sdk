@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollConfigureLinkCalls
-import StackProofs.Top.Glue.PollEntryLinkConfigNative
 import LinkLayer.Top.Called
 import LinkLayer.Top.EmptySpaced.Calls
 import LinkLayer.Top.Form.Station

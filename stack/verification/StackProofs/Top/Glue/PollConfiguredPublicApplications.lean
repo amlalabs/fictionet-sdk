@@ -11,6 +11,8 @@ open UdpLayerTop UdpLayerSim
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 section ConcreteCompileTimeApplications

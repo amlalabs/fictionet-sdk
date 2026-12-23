@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryRoutesReplay
 import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 import StackProofs.Top.Glue.PollConfigureLinkCalls
 import StackProofs.Top.Glue.PollNativeConfigureGateway
+import LinkLayer.Top.Form.Setters.Withdraw6
 
 /-! Concrete route replay before the final IPv6 configure call. -/
 
@@ -9,6 +10,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_lin
 open Machines Machines.Calls
 
 set_option autoImplicit false
+
+open LinkLayerForm
 
 namespace StackGlue.Poll
 

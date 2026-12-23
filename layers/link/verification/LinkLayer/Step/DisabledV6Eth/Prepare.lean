@@ -50,7 +50,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             (_root_.Link.Calls.rfc c).Recoverable (l ++ es) ((_root_.Link.Calls.rfc c).latest (l ++ es)) →
             (_root_.Link.Calls.rfc c).Finished (l ++ es))) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1⟩ :=
+  obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1, -⟩ :=
     disabled_tick inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
@@ -247,7 +247,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         hne2.owed_no_nd inv1.nd_empty.q_owedNa_nil
         (LinkLayerProgress.runs_keeps_deferrals post_rh.runs
           (LinkLayerProgress.no_deferred_of_below_nil fun e he => (post_rh.silent e he).below_nil))
-    obtain ⟨es_fl, q2_fl, hrun_fl, hsil_fl, hclk_fl, hfresh_fl, inv2_sh', hnd2_fl, hdups2_fl⟩ :=
+    obtain ⟨es_fl, q2_fl, hrun_fl, hsil_fl, hclk_fl, hfresh_fl, inv2_sh', hnd2_fl, hdups2_fl, -⟩ :=
       disabled_flush_arp hsh_inv2 inv1.q_ipv6_disabled inv1.q_missed_false inv1.q_link_mtu hne2
     have hcap2 : ResolutionCapacity (shadowLink s2) := by
       rw [hsh_s2]
@@ -306,7 +306,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         · rcases (hsil_t e h1a).2.2.2.2 with hnone | hsome
           · rw [hnone] at ht'; cases ht'
           · rw [hsome] at ht'; exact Option.some.inj ht'.symm
-        · obtain ⟨e0, he0, hte0⟩ := ht_rh' e h2
+        · obtain ⟨e0, he0, hte0, -⟩ := ht_rh' e h2
           rw [hte0] at ht'
           rcases (post_rh.silent e0 he0).time_eq with hnone | hsome
           · rw [hnone] at ht'; cases ht'
@@ -419,7 +419,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             hne3.owed_no_nd inv2.nd_empty.q_owedNa_nil
             (LinkLayerProgress.runs_keeps_deferrals post_wr.runs
               (LinkLayerProgress.no_deferred_of_flatMap_below post_wr.below_out (by simp)))
-        obtain ⟨es_fl3, q3_fl, hrun_fl3, hsil_fl3, hclk_fl3, hfresh_fl3, inv3_sh', hnd3_fl, hdups3_fl⟩ :=
+        obtain ⟨es_fl3, q3_fl, hrun_fl3, hsil_fl3, hclk_fl3, hfresh_fl3, inv3_sh', hnd3_fl, hdups3_fl, -⟩ :=
           disabled_flush_arp hsh_inv3 inv2.q_ipv6_disabled inv2.q_missed_false inv2.q_link_mtu hne3
         have hcap3 : ResolutionCapacity (shadowLink s3) := by
           obtain ⟨shadowEmit, _⟩ := emit_shadow_comm inv2 now out s3 out' hemit_real
@@ -450,7 +450,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           hb_wr'.trans post_wr.below_out, ha_wr', hu_wr', hd_wr'.trans post_wr.down_frame,
           ?_, hrun_fl3, ?_, inv3⟩
         · intro e he
-          obtain ⟨e0, he0, time⟩ := ht_wr' e he
+          obtain ⟨e0, he0, time, -⟩ := ht_wr' e he
           rw [time]
           exact post_wr.time_ok e0 he0
         · intro e he

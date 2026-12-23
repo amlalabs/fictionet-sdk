@@ -1,9 +1,11 @@
-import StackProofs.Top.Glue.PollEntryBareIpConfigMeets
+import LinkLayer.Top.Form.DisabledV6.Pull
 import StackProofs.Top.Glue.PollConfigureBareIpLink
 import StackProofs.Top.Glue.PollEntryRoutesReplay
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
 import LinkLayer.Top.Mtu.Ipv6Up
 import LinkLayer.Effect.Discovery.Resolving
+import LinkLayer.Top.Form.BareIp.Meets
+import StackProofs.Top.Glue.PollEntryBareIpConfigRel
 
 /-! # Bare-IP configured Link: `Stack.configure` replay, chain hooks, and `ParametricJoinedBundle`
 
@@ -145,18 +147,6 @@ end ChainHooks
 
 /-! ## Section 3: Bare-IP `ParametricJoinedBundle` feed (`hand₁`, `resi`, `ip_fits_link`) -/
 
-private theorem linkConfigRuns_off {c₀ : _root_.Link.Calls.Config}
-    (hc : c₀.deviceMtu < 1280) {l : List LinkConfigEv} {cs : LinkConfigState}
-    (run : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs) :
-    LinkMtu.Off cs.state.nd := by
-  induction run with
-  | nil h0 => subst h0; exact LinkMtu.initial_off hc
-  | @snoc _ _ _ ev _ st ih =>
-    cases ev with
-    | normal _ | directAddress4 _ | directRequest6 _ _ _ _ => exact LinkMtu.step_off st.1 ih
-    | directSetIpv4Broadcasts _ | directSetAddress _ => rw [st]; exact ih
-    | directLearn4 _ _ _ => rw [st.2]; exact ih
-
 /-- IPv6 arrival-evidence handoff (`hand₁`) for `BareIpConfigRel c₀` over `linkConfigRfc c₀`. -/
 theorem bareIpConfig_hands_v6_ok {c₀ : _root_.Link.Calls.Config} {deviceMtu : U32}
     (hMtu : c₀.deviceMtu = deviceMtu.val) :
@@ -185,28 +175,6 @@ theorem bareIpConfig_hands_v6_ok {c₀ : _root_.Link.Calls.Config} {deviceMtu : 
   | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
   | directSetAddress _ | directLearn4 _ _ _ =>
     simp [linkConfigRfc, Machines.Rfc.ofSteps] at hev_up
-
-/-- Resolution-token read preserves `BareIpConfigRel c₀`. -/
-theorem BareIpConfigRel.resolving_v6 {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : BareIpConfigRel c₀ s l h) (request : fictionet_interface_packets.Frame U32) :
-    ∃ token,
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
-        ok (token, s) ∧
-      BareIpConfigRel c₀ s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
-  obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request
-  refine ⟨token, run, ?_⟩
-  cases token with
-  | none => simpa using rel
-  | some t =>
-    obtain ⟨cs, body⟩ := rel
-    refine ⟨cs, { body with kept := ?_ }⟩
-    have prior := body.kept
-    refine ⟨prior.allowed, ?_, ?_, ?_, ?_⟩
-    · simpa [tookBelow_append, tookBelow] using prior.below
-    · simpa [tookAbove_append, tookAbove] using prior.above
-    · simpa using prior.up
-    · simpa using prior.down
 
 /-- Generic Link-IP `JoinResolution` (`resi`) pairing `BareIpConfigRel c₀` with
 any IP relation `Rel₂` supplying `failed` and `waiting` hooks. -/

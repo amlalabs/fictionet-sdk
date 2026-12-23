@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollConfiguredEvolvingBatchLaws
-import StackProofs.Top.Glue.PollNetTraceLinkStationModelSet
 import StackProofs.Top.Glue.PollNetTraceLinkStationModelReads
+import LinkLayer.Top.Form.Setters.StationAddress
 
 /-! # The station address in the Link relation the constructor picked
 

@@ -8,7 +8,7 @@ import TcpLayer.Lemmas.NoHangs.Fixed.Choose
 import TcpLayer.Effect.SendStore.Output.Sent
 import TcpLayer.Effect.SendStore.Output.RefusedAfterSent
 import TcpLayer.Effect.SendStore.Output.ArmDeferredFirst
-import TcpLayer.Lemmas.NoHangs.Restrict
+import LayerRfc.Restrict
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Effect.Tcp.HoldsRelease

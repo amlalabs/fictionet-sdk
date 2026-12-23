@@ -183,6 +183,10 @@ theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → P
     rw [← List.append_assoc]
     exact .snoc ih hstep
 
+/-- `es` moves the clock to `now` and drops ARP entries out of date by then, nothing else. -/
+def OnlyTime (now : Nat) (es : List _root_.Link.Calls.Ev) : Prop :=
+  ∀ e ∈ es, e = .tick now ∨ ∃ entry after, e = .station (.flush now entry after)
+
 /-- What `flush_expired_with_nd` gives about `es`, `q'`. -/
 structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
@@ -192,6 +196,7 @@ structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
   inv : StateInv c s q'
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
   nd_kept : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c q.arp.clock → q'.nd = q.nd)
+  flushes : ∀ e ∈ es, ∃ entry after, e = .station (.flush q.arp.clock entry after)
 
 /-- Flush all expired ARP table entries via a silent sequence of `.station (.flush ...)` events. -/
 private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -201,11 +206,11 @@ private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.C
   | zero =>
     have hemp : q.arp.table = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen)
     exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, inv := inv,
-                    fresh := by simp [hemp], nd_kept := fun _ _ => rfl }⟩
+                    fresh := by simp [hemp], nd_kept := fun _ _ => rfl, flushes := by simp }⟩
   | succ k ih =>
     by_cases hall : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
     · exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, inv := inv,
-                      fresh := hall, nd_kept := fun _ _ => rfl }⟩
+                      fresh := hall, nd_kept := fun _ _ => rfl, flushes := by simp }⟩
     · have hex : ∃ ea ∈ q.arp.table, ea.2 + c.station.timeout ≤ q.arp.clock := by
         by_contra hno
         apply hall
@@ -222,7 +227,8 @@ private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.C
       have hsil := post.silent
       have quiet := post.nd_kept
       refine ⟨.station (.flush q.arp.clock e a) :: es, q', { runs := ?_, silent := ?_,
-                                                             clock_eq := post.clock_eq, inv := post.inv, fresh := post.fresh, nd_kept := ?_ }⟩
+                                                             clock_eq := post.clock_eq, inv := post.inv, fresh := post.fresh, nd_kept := ?_,
+                                                             flushes := List.forall_mem_cons.mpr ⟨⟨e, a, rfl⟩, post.flushes⟩ }⟩
       · have h0 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) [] q :=
           .nil rfl
         have h1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)

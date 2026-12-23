@@ -1,8 +1,8 @@
 import StackProofs.Top.Glue.PollConfiguredNetworkHistory
 import StackProofs.Top.Glue.PollEntryMedium
-import StackProofs.Top.Glue.PollEntryLinkConfigSpec
 import StackProofs.Top.Glue.PollEntryIpConfigSpec
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+import LinkLayer.Top.Form.Ethernet.Rel
 
 /-! Derived static hook premises (`TcpActiveNetworkHooks`, `UdpActiveNetworkHooks`)
 and unconditional `pollBeforeEgress` medium preservation for configured poll

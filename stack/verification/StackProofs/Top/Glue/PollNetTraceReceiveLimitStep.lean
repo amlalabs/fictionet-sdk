@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitDiscovery
-import StackProofs.Top.Glue.PollEntryLinkClockSpec
 import LinkLayer.Step.Driven.Advance.DisabledV6
+import LinkLayer.Top.Form.Ethernet.Clock
+import StackProofs.Effect.Tx.Memory
+import StackProofs.Top.Driven.Call
 
 /-! The actual receive and its comparison Link reading. Oversized frames keep
 the outer device receive and affect only the native Link clock on Ethernet. -/
@@ -79,7 +81,7 @@ theorem public_oversized_ethernet_clock_relation {c : _root_.Link.Calls.Config}
   obtain ⟨done, advanced⟩ := public_oversized_ethernet_comparison medium over run
   use done
   by_cases canRecover : target.val ≤ (Machines.callNow (Machines.callNow now)).val
-  · obtain ⟨_, added, comparison, _, related⟩ := reached.recover_by_advance canRecover
+  · obtain ⟨_, added, comparison, _, _, related⟩ := reached.recover_by_advance canRecover
     exact .inr ⟨added, (Library.ok_inj (comparison.symm.trans advanced)) ▸ related⟩
   · obtain ⟨_, comparison, _, related⟩ :=
       reached.advance_below_target_keeps (Nat.lt_of_not_ge canRecover)

@@ -13,6 +13,8 @@ open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- The IPv4 addresses asked for from place `i`, in their order. -/

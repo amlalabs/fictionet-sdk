@@ -594,7 +594,8 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
       es'.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
       es'.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
       es'.flatMap (_root_.Link.Calls.rfc c).down = es.flatMap (_root_.Link.Calls.rfc (shadowCfg c)).down ∧
-      (∀ e' ∈ es', ∃ e ∈ es, (_root_.Link.Calls.rfc c).time e' = (_root_.Link.Calls.rfc (shadowCfg c)).time e) := by
+      (∀ e' ∈ es', ∃ e ∈ es, (_root_.Link.Calls.rfc c).time e' = (_root_.Link.Calls.rfc (shadowCfg c)).time e ∧
+        (e' = e ∨ ∃ t, e' = .tick t)) := by
   -- Stronger invariant along the induction: track `q_sh` directly!
   have haux : ∀ {es1 : List _root_.Link.Calls.Ev} {qm : _root_.Link.Calls.State},
       Machines.Rfc.Runs (fun x => x = shadowState q) (_root_.Link.Calls.Step (shadowCfg c)) es1 qm →
@@ -613,7 +614,8 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         es'.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
         es'.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
         es'.flatMap (_root_.Link.Calls.rfc c).down = es1.flatMap (_root_.Link.Calls.rfc (shadowCfg c)).down ∧
-        (∀ e' ∈ es', ∃ e ∈ es1, (_root_.Link.Calls.rfc c).time e' = (_root_.Link.Calls.rfc (shadowCfg c)).time e) := by
+        (∀ e' ∈ es', ∃ e ∈ es1, (_root_.Link.Calls.rfc c).time e' = (_root_.Link.Calls.rfc (shadowCfg c)).time e ∧
+          (e' = e ∨ ∃ t, e' = .tick t)) := by
     intro es1 qm hrun1
     induction hrun1 with
     | nil heq =>
@@ -687,7 +689,8 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
             es'.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
             es'.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
             es'.flatMap (_root_.Link.Calls.rfc c).down = (l' ++ [e]).flatMap (_root_.Link.Calls.rfc (shadowCfg c)).down ∧
-            (∀ e' ∈ es', ∃ e0 ∈ l' ++ [e], (_root_.Link.Calls.rfc c).time e' = (_root_.Link.Calls.rfc (shadowCfg c)).time e0) := by
+            (∀ e' ∈ es', ∃ e0 ∈ l' ++ [e], (_root_.Link.Calls.rfc c).time e' = (_root_.Link.Calls.rfc (shadowCfg c)).time e0 ∧
+              (e' = e0 ∨ ∃ t, e' = .tick t)) := by
         intro t hbe hde hte hclk harp haddr hdups hfail hou
         have hst_t : _root_.Link.Calls.Step c q_real_m (.tick t) q_real_f := by
           refine ⟨hclk, false, missedAt_false_of_not_overdue hmiss_m (hnod_real t), ?_⟩
@@ -717,7 +720,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         · obtain ⟨e0, he0, ht0⟩ := htm e' h1
           exact ⟨e0, List.mem_append_left _ he0, ht0⟩
         · simp at h2; subst h2
-          exact ⟨e, List.mem_append_right _ (List.mem_singleton_self _), by rw [hte]; rfl⟩
+          exact ⟨e, List.mem_append_right _ (List.mem_singleton_self _), by rw [hte]; rfl, .inr ⟨t, rfl⟩⟩
       cases e with
       | tick t =>
         obtain ⟨hclk, _, -, hq'⟩ := hst; subst hq'
@@ -760,7 +763,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
           intro e' he'
           rcases List.mem_append.mp he' with h1 | h2
           · obtain ⟨e0, he0, ht0⟩ := htm e' h1; exact ⟨e0, List.mem_append_left _ he0, ht0⟩
-          · simp at h2; subst h2; exact ⟨.station se, List.mem_append_right _ (by rw [hse]; exact List.mem_singleton_self _), rfl⟩
+          · simp at h2; subst h2; exact ⟨.station se, List.mem_append_right _ (by rw [hse]; exact List.mem_singleton_self _), rfl, .inl rfl⟩
       | arpResolutionFailed nh =>
         obtain ⟨hbr, h4, hnb, hnm, hnc, hex, hnt, hcap, hq'⟩ := hst
         subst hq'
@@ -774,7 +777,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         intro e' he'
         rcases List.mem_append.mp he' with h1 | h2
         · obtain ⟨e0, he0, ht0⟩ := htm e' h1; exact ⟨e0, List.mem_append_left _ he0, ht0⟩
-        · simp at h2; subst h2; exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
+        · simp at h2; subst h2; exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), rfl, .inl rfl⟩
       | dropUnresolvedNa t _ =>
         rcases hst with ⟨hclk, -, _, _, _, -, -, -, -, -, hq'⟩; subst hq'
         exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl rfl

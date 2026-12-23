@@ -10,6 +10,8 @@ open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- The addresses in the active prefix of the native Link ownership table. -/

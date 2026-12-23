@@ -1,22 +1,16 @@
-import StackProofs.Top.Driven.Call
 import StackProofs.Effect.Tx.Memory
-import FictionetStack.Groups.Stack_configure_loop0
-import Library
-import CoreProofs.Lemmas.Loop.Admissible
-import LinkLayer.Effect.Address4
-import LinkLayer.Top.Broadcasts
-import LinkLayer.Effect.Schedule
-import LinkLayer.Effect.QueueUp
-import LinkLayer.Effect.PopOwed
+import StackProofs.Top.Driven.Call
 import IpLayer.Effect.Host.Add4
+import LinkLayer.Top.Form.Setters.Keeps
 
-/-! Unconditional Link-layer and loop-level preservation lemmas across
-`Stack.configure_loop0..3`, `Link.set_ipv4_broadcasts`, and `discovery.Link.request`. -/
+/-! # What the loops of `Stack.configure` keep of the link -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 
 set_option autoImplicit false
+
+open LinkLayerForm
 
 namespace StackGlue.Poll
 
@@ -27,35 +21,6 @@ abbrev StackHost (R MB : Usize) :=
     (Array reasm.Slot 4#usize) (Array U8 R)
     (Array icmp.Message 4#usize) (Array U8 MB)
     (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
-
-/-- Fields of `Link` unchanged across every stage of `Stack.configure`. -/
-def LinkConfigStable (a b : StackDriven.LinkState) : Prop :=
-  b.medium = a.medium ∧ b.now = a.now ∧
-  b.deferred = a.deferred ∧ b.last_deferral = a.last_deferral ∧ b.prior_deferral = a.prior_deferral
-
-theorem LinkConfigStable.refl (a : StackDriven.LinkState) : LinkConfigStable a a :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
-
-theorem LinkConfigStable.trans {a b c : StackDriven.LinkState}
-    (h1 : LinkConfigStable a b) (h2 : LinkConfigStable b c) : LinkConfigStable a c :=
-  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
-    h2.2.2.2.1.trans h1.2.2.2.1, h2.2.2.2.2.trans h1.2.2.2.2⟩
-
-/-- Fields of `Link` unchanged across `discovery.Link.request` (IPv6 install/withdraw). -/
-def LinkRequest6Keeps (a b : StackDriven.LinkState) : Prop :=
-  LinkConfigStable a b ∧
-  b.addresses = a.addresses ∧ b.addresses_len = a.addresses_len ∧
-  b.ipv4_broadcasts = a.ipv4_broadcasts ∧ b.broadcasts_len = a.broadcasts_len ∧
-  b.arp_due = a.arp_due
-
-theorem LinkRequest6Keeps.refl (a : StackDriven.LinkState) : LinkRequest6Keeps a a :=
-  ⟨.refl a, rfl, rfl, rfl, rfl, rfl⟩
-
-theorem LinkRequest6Keeps.trans {a b c : StackDriven.LinkState}
-    (h1 : LinkRequest6Keeps a b) (h2 : LinkRequest6Keeps b c) : LinkRequest6Keeps a c :=
-  ⟨h1.1.trans h2.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
-    h2.2.2.2.1.trans h1.2.2.2.1, h2.2.2.2.2.1.trans h1.2.2.2.2.1,
-    h2.2.2.2.2.2.trans h1.2.2.2.2.2⟩
 
 /-- Unpack the 29-tuple returned by `Stack.configure_loop0` into a `Link`. -/
 def unpackLoop0
@@ -104,17 +69,6 @@ def unpackLoop3
       owed_up_start := i43, owed_up_len := i44, upward_notices := i45,
       now := i46, due := i47, arp_due := i48, deferred := w5,
       last_deferral := w6, prior_deferral := w7 }
-
-private theorem link_address4_stable {s s' : StackDriven.LinkState}
-    {rq : fictionet_interface_packets.Address4Request}
-    (run : Link.address4 StackEffect.Tx.linkMem s rq = ok s') :
-    LinkConfigStable s s' ∧ s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-    s'.owed = s.owed ∧ s'.owed_up = s.owed_up ∧ s'.due = s.due := by
-  have hk := LinkEffect.address4_keeps_parts StackEffect.Tx.linkMem run
-  refine ⟨⟨hk .medium (by decide), hk .now (by decide), hk .deferred (by decide),
-    hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
-    hk .ndOwn (by decide), hk .ndOwnLen (by decide),
-    hk .owed (by decide), hk .owedUp (by decide), hk .due (by decide)⟩
 
 theorem configure_loop0_keeps {link : StackDriven.LinkState} {t : _}
     (run : Stack.configure_loop0 link = ok t) :
@@ -252,176 +206,6 @@ theorem configure_loop1_keeps {R MB : Usize}
     subst h
     exact ⟨.refl link, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem set_ipv4_broadcasts_keeps {link link' : StackDriven.LinkState} {bs : Slice U32}
-    (run : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem link bs = ok link') :
-    LinkConfigStable link link' ∧
-    link'.addresses = link.addresses ∧ link'.addresses_len = link.addresses_len ∧
-    link'.nd = link.nd ∧ link'.owed = link.owed ∧ link'.owed_up = link.owed_up ∧
-    link'.due = link.due := by
-  rw [LinkLayerTop.set_ipv4_broadcasts_frame run]
-  exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-private theorem drop_owed_na_keeps {s s' : StackDriven.LinkState} {addr : U128}
-    (run : discovery.Link.drop_owed_na StackEffect.Tx.linkMem s addr = ok s') :
-    LinkRequest6Keeps s s' := by
-  unfold discovery.Link.drop_owed_na at run
-  obtain ⟨sl, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨t, hloop, run⟩ := Library.bind_ok_inv run
-  have hs' : s' = unpackLoop0 t := by
-    cases t; exact (Result.ok_injective run).symm
-  rw [hs']
-  clear hs' run
-  revert hloop
-  refine discovery.Link.drop_owed_na_loop.fixpoint_induct StackEffect.Tx.linkMem addr (Slice.len sl)
-    (motive := fun f => ∀ cur k t, f cur k = ok t → LinkRequest6Keeps cur (unpackLoop0 t))
-    (Loop.answers_admissible2 fun cur _ t => LinkRequest6Keeps cur (unpackLoop0 t))
-    ?_ s 0#usize t
-  intro rec ih cur k t h
-  dsimp only at h
-  by_cases hlt : k < cur.owed_len
-  · simp only [hlt, ↓reduceIte] at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨dropIt, _, h⟩ := Library.bind_ok_inv h
-    cases dropIt with
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨⟨_, cur1⟩, hpop, h⟩ := Library.bind_ok_inv h
-      have hk := LinkEffect.pop_owed_keeps_parts StackEffect.Tx.linkMem hpop
-      have hstep : LinkRequest6Keeps cur cur1 :=
-        ⟨⟨hk .medium (by decide), hk .now (by decide), hk .deferred (by decide),
-          hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
-          hk .addresses (by decide), hk .addressesLen (by decide),
-          hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide),
-          hk .arpDue (by decide)⟩
-      exact hstep.trans (ih cur1 k t h)
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨k1, _, h⟩ := Library.bind_ok_inv h
-      exact ih cur k1 t h
-  · simp only [hlt, ↓reduceIte, ok.injEq] at h
-    subst h
-    exact .refl cur
-
-private theorem withdraw_own_keeps {s s' : StackDriven.LinkState} {addr : U128}
-    (run : discovery.Link.withdraw_own StackEffect.Tx.linkMem s addr = ok s') :
-    LinkRequest6Keeps s s' := by
-  unfold discovery.Link.withdraw_own at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · cases Result.ok_injective run; exact .refl s
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases Result.ok_injective run
-    exact .refl s
-
-private theorem schedule_keeps_req6 {s s' : StackDriven.LinkState} {t : U64}
-    (run : Link.schedule StackEffect.Tx.linkMem s t = ok s') :
-    LinkRequest6Keeps s s' := by
-  have hk := LinkEffect.schedule_keeps_parts StackEffect.Tx.linkMem run
-  exact ⟨⟨hk .medium (by decide), hk .now (by decide), hk .deferred (by decide),
-    hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
-    hk .addresses (by decide), hk .addressesLen (by decide),
-    hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide), hk .arpDue (by decide)⟩
-
-private theorem new_own_keeps {s s' : StackDriven.LinkState} {now : U64} {addr : U128}
-    {anycast : Bool} {own : nd.Own}
-    (run : discovery.Link.new_own StackEffect.Tx.linkMem s now addr anycast = ok (own, s')) :
-    LinkRequest6Keeps s s' := by
-  unfold discovery.Link.new_own at run
-  obtain ⟨⟨m, b⟩, hm, run⟩ := Library.bind_ok_inv run
-  have hmEq : m = s.medium := by cases hmed : s.medium <;> simp_all
-  obtain ⟨b1, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨s1, hsch, run⟩ := Library.bind_ok_inv run
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    have hs1 := schedule_keeps_req6 hsch
-    simpa [LinkRequest6Keeps, LinkConfigStable, hmEq] using hs1
-  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    simp [LinkRequest6Keeps, LinkConfigStable, hmEq]
-
-theorem request6_keeps {s s' : StackDriven.LinkState} {now : U64}
-    {rq : fictionet_interface_packets.AddressRequest}
-    (run : discovery.Link.request StackEffect.Tx.linkMem s now rq = ok s') :
-    LinkRequest6Keeps s s' := by
-  unfold discovery.Link.request at run
-  cases rq with
-  | Withdraw addr =>
-    unfold discovery.Link.withdraw at run
-    obtain ⟨s1, hd, run⟩ := Library.bind_ok_inv run
-    exact (drop_owed_na_keeps hd).trans (withdraw_own_keeps run)
-  | Install addr anycast pref valid =>
-    dsimp only at run
-    split at run
-    · cases Result.ok_injective run; exact .refl s
-    · unfold discovery.Link.install at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · cases Result.ok_injective run; exact .refl s
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨keepNa, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨s1, hs1, run⟩ := Library.bind_ok_inv run
-        have h1 : LinkRequest6Keeps s s1 := by
-          cases keepNa with
-          | true =>
-            simp only [↓reduceIte, ok.injEq] at hs1; subst hs1; exact .refl s
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hs1; exact drop_owed_na_keeps hs1
-        obtain ⟨s2, hs2, run⟩ := Library.bind_ok_inv run
-        have h2 := h1.trans (withdraw_own_keeps hs2)
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        split at run
-        · cases Result.ok_injective run; exact h2
-        · obtain ⟨⟨m, eth⟩, hm, run⟩ := Library.bind_ok_inv run
-          have hmEq : m = s2.medium := by
-            cases hmed : s2.medium <;>
-              (simp only [hmed] at hm
-               exact (Library.ok_pair_inj hm).1.symm)
-          obtain ⟨⟨e, b2⟩, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨s3, hs3, run⟩ := Library.bind_ok_inv run
-          have h3 : LinkRequest6Keeps s2 s3 := by
-            split at hs3
-            · obtain ⟨_, _, hs3⟩ := Library.bind_ok_inv hs3
-              obtain ⟨⟨_, _⟩, _, hs3⟩ := Library.bind_ok_inv hs3
-              obtain ⟨_, _, hs3⟩ := Library.bind_ok_inv hs3
-              obtain ⟨_, _, hs3⟩ := Library.bind_ok_inv hs3
-              obtain ⟨_, _, hs3⟩ := Library.bind_ok_inv hs3
-              simpa [LinkRequest6Keeps, LinkConfigStable, hmEq] using schedule_keeps_req6 hs3
-            · cases Result.ok_injective hs3
-              simp [LinkRequest6Keeps, LinkConfigStable, hmEq]
-          obtain ⟨⟨own, s4⟩, hs4, run⟩ := Library.bind_ok_inv run
-          have h4 := (h2.trans h3).trans (new_own_keeps hs4)
-          obtain ⟨⟨_, assignedNow⟩, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          cases assignedNow with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at run
-            subst run; exact h4
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨⟨_, s5⟩, howe, run⟩ := Library.bind_ok_inv run
-            cases Result.ok_injective run
-            unfold Link.owe_up at howe
-            have hk := LinkEffect.queue_up_keeps_parts StackEffect.Tx.linkMem howe
-            have h5 : LinkRequest6Keeps s4 s' :=
-              ⟨⟨hk .medium (by decide), hk .now (by decide), hk .deferred (by decide),
-                hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
-                hk .addresses (by decide), hk .addressesLen (by decide),
-                hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide),
-                hk .arpDue (by decide)⟩
-            exact h4.trans h5
-
 theorem configure_loop2_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link : StackDriven.LinkState} {t : _}
     (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t) :
@@ -476,12 +260,5 @@ theorem configure_loop3_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j
     exact keeps.trans (ih link1 j1 link' h)
   · simp only [hlt, ↓reduceIte, ok.injEq] at h
     subst h; exact .refl link
-
-#print axioms configure_loop0_keeps
-#print axioms configure_loop1_keeps
-#print axioms set_ipv4_broadcasts_keeps
-#print axioms request6_keeps
-#print axioms configure_loop2_keeps
-#print axioms configure_loop3_keeps
 
 end StackGlue.Poll

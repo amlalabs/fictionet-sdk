@@ -16,6 +16,8 @@ open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- The IPv6 address rows the Link holds, in their order. -/

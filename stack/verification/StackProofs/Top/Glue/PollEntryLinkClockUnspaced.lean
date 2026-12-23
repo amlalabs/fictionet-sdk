@@ -1,9 +1,9 @@
 import LinkLayer.Top.Form.BroadcastUnspaced
-import StackProofs.Top.Glue.PollEntryDisabledV6ConfiguredLink
+import LinkLayer.Top.Form.DisabledV6.Meets
+import LinkLayer.Top.Form.Ethernet.Meets
 import StackProofs.Top.Glue.PollEntryDisabledV6LinkClock
-import StackProofs.Top.Glue.PollEntryDisabledV6LinkClockLater
 import StackProofs.Top.Glue.PollEntryLinkClockSpec
-import StackProofs.Top.Glue.PollEntryLinkConfiguredMeets
+import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollStackConstructor
 
 /-! # Without `spaced`, five statements about the setter are false
@@ -25,7 +25,7 @@ theorem meets {c₀ : _root_.Link.Calls.Config} {s₀ : ArrayLink} (rel : LinkCo
     (early : s₀.now.val ≤ 6000) (unused : s₀.neighbours_used = 0#usize)
     (noHint : s₀.neighbour_hint.«until» = 0#u64) :
     ∃ l, LinkClockRel c₀ (at5500 s₀) 6000#u64 l [] := by
-  obtain ⟨es, cs, body⟩ := rel.tick_to (targetClock := 6000#u64) early
+  obtain ⟨es, -, cs, body⟩ := rel.tick_to (targetClock := 6000#u64) early
   exact ⟨_, cs, (by decide : (5500 : Nat) ≤ 6000),
     { runs := body.runs, kept := body.kept, inv := meets_inv body.inv unused noHint, solicit_at := body.solicit_at
       cap_fresh := ⟨meets_room body.cap_fresh.1, body.cap_fresh.2⟩, quiet := body.quiet, ns_late := body.ns_late
@@ -36,7 +36,7 @@ theorem meets_noV6 {c₀ : _root_.Link.Calls.Config} {s₀ : ArrayLink} (rel : D
     (early : s₀.now.val ≤ 6000) (unused : s₀.neighbours_used = 0#usize)
     (noHint : s₀.neighbour_hint.«until» = 0#u64) :
     ∃ l, DisabledV6EthClockRel c₀ (at5500 s₀) 6000#u64 l [] := by
-  obtain ⟨es, cs, body⟩ := rel.tick_to (later := 6000#u64) early (by scalar_tac)
+  obtain ⟨es, -, cs, body⟩ := rel.tick_to (later := 6000#u64) early (by scalar_tac)
   refine ⟨_, (by decide : (5500 : Nat) ≤ 6000), cs, { runs := body.runs, kept := body.kept, inv := ?_ }⟩
   exact disabledV6EthInv_frame body.inv rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (meets_inv (s₀ := shadowLink s₀) body.inv.shadow unused noHint) (meets_room (s₀ := shadowLink s₀) body.inv.cap)
@@ -132,12 +132,13 @@ theorem set_ipv4_broadcasts_step_at_noV6_false : ¬ ∀ {c₀ : _root_.Link.Call
 /-- **`DisabledV6EthClockRel.set_ipv4_broadcasts_step` without `spaced` is false.** -/
 theorem set_ipv4_broadcasts_step_noV6_false : ¬ ∀ {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState} {t : U64}
     {l : List LinkConfigEv} {h : LinkCrossed} (_ : DisabledV6EthClockRel c₀ s t l h) (addresses : Slice U32),
-    ∃ next event, Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s addresses = ok next ∧
-      DisabledV6EthClockRel c₀ next t (l ++ [.directSetIpv4Broadcasts event]) h ∧ next.now = s.now := by
+    ∃ next, Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s addresses = ok next ∧
+      DisabledV6EthClockRel c₀ next t (l ++ [.directSetIpv4Broadcasts
+        ((addresses.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h ∧ next.now = s.now := by
   intro old
   obtain ⟨c₀, s₀, rel, fresh, _⟩ := made_noV6
   obtain ⟨l, holds⟩ := meets_noV6 rel (Fresh.early fresh) fresh.used fresh.hint
-  obtain ⟨s', _, ran, after, _⟩ := old holds list
+  obtain ⟨s', ran, after, _⟩ := old holds list
   exact breaks_noV6 (s := at5500 s₀) list_val rfl rfl rfl fresh.room ran after.at_target
 
 #print axioms set_ipv4_broadcasts_step_at_false

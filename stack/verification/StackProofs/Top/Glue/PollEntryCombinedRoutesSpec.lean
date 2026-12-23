@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryLinkConfigReplay
 import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Top.Glue.PollEntryIpConfigReplay
 import StackProofs.Top.Glue.PollEntryAddressedConfig
+import LinkLayer.Top.Form.Ethernet.Pull
 
 /-! # Combined Link and IP evolving route models on a single `Stack.configure` run (Lane 14a)
 

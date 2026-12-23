@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollConfiguredBundleMediaPacks
 import StackProofs.Top.Glue.PollEntryBareIpConfiguredLink
-import StackProofs.Top.Glue.PollEntryDisabledV6ConfiguredLink
+import LinkLayer.Top.Form.DisabledV6.Meets
+import StackProofs.Top.Glue.PollEntryDisabledV6ConfiguredReplay
 
 /-! Constructor and silent initialization receipts for the evolving Link media. -/
 

@@ -22,7 +22,7 @@ private theorem array_index_eq (a : Std.Array U8 6#usize) (i : Usize) (hi : i.va
   obtain ⟨byte, read, rfl⟩ := LinkStationSend.ok_of_spec (Array.index_usize_spec a i (by simpa [Array.length] using hi))
   simpa only [getElem!_pos a.val i.val bound] using read
 
-private theorem unicast4_here_spec (s : ArrayLink) (b : Slice U8) :
+theorem unicast4_here_spec (s : ArrayLink) (b : Slice U8) :
     Link.unicast4_here Mem s b = ok (decide
       (60 ≤ b.val.length ∧ b.val.length ≤ 1996 ∧
         b.val[12]! = 8#u8 ∧ b.val[13]! = 0#u8 ∧
@@ -283,7 +283,8 @@ local macro "dispatch_untagged" f:term "," s:term "," u:term : tactic => `(tacti
          · exact .typed $u castSpec.run (fun h => by cases h) payload
          · exact .llc $u castSpec.run (fun h => by cases h) payload)))
 
-private theorem rangeToEnd (b : Slice U8) (start : Usize) (valid : start.val ≤ b.val.length) :
+/-- The octets from `start` on. -/
+theorem rangeToEnd (b : Slice U8) (start : Usize) (valid : start.val ≤ b.val.length) :
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) b { start := start } =
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)
         b { start := start, «end» := Slice.len b } := by

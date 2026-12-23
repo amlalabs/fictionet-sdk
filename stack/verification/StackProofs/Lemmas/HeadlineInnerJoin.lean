@@ -1,3 +1,4 @@
+import LinkLayer.Top.WantRetry
 import StackProofs.Lemmas.HeadlineBridges
 import StackProofs.Lemmas.HeadlineResolution
 
@@ -62,18 +63,6 @@ theorem link_want_retry {l l' : ArrayLink} {now : U64}
     (want : linkTakes.LayerInst.want l now q = ok l')
     (wake : linkTakes.LayerInst.wake l' = ok w) :
     ∃ r, linkTakes.LayerInst.want_retry l now q = ok (r, l') := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-    arrayLinkMem l now q = ok l' at want
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-    arrayLinkMem l' = ok w at wake
-  change ∃ r, fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-    arrayLinkMem l now q = ok (r, l')
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-  rw [want, bind_ok, wake, bind_ok]
-  split
-  · split
-    · exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+  exact ⟨_, LinkLayerTop.want_retry_of_want _ want wake⟩
 
 end StackHeadlineJoin

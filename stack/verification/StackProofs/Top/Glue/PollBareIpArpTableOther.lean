@@ -1,11 +1,14 @@
-import StackProofs.Top.Glue.PollBareIpArpTableLearn
+import LinkLayer.Top.Form.BareIp.Learn
+import StackProofs.Top.Glue.PollBareIpArpTableCalls
 
 /-! # The other calls the stack makes on a bare IP Link, whatever its ARP table -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_link
-open LinkEffect LinkLayerState LinkLayerBareIp
+open LinkEffect LinkLayerState LinkLayerTop LinkLayerBareIp
 
 set_option autoImplicit false
+
+open LinkLayerForm
 
 namespace StackGlue.Poll.BareTwins
 

@@ -11,6 +11,8 @@ open StackDriven.Prepare (linkTakes)
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {E : Type}
