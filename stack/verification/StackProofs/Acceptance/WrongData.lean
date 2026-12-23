@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.WrongFrames
 import StackProofs.Acceptance.WholeStackWrong
+import StackProofs.Acceptance.NotAlone
 
 /-! # A stack that sends no data on a device that takes every whole frame
 
@@ -8,7 +9,8 @@ has room for the longest frame there is on it, always.
 
 `keepsData` sends the SYN of the connection the program dials and nothing after it: the peer's answer comes,
 a SEND says that it took the octets, and the next poll sends none of them and asks for no room. The
-statement refuses it: only a refusal in that very poll would excuse the octets that stay (`Step.noRoom`). -/
+statement refuses it: only a refusal in that very poll would excuse the octets that stay (`Step.noRoom`), or a notice
+that nobody answered for the peer's next hop, which no Link gives in the first second (`early_answered`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -193,7 +195,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨callP, clockP, nowP, readP⟩ := whole_frames_go isP
   obtain ⟨callQ, clockQ, nowQ, readQ⟩ := whole_frames_go isQ
   obtain ⟨callZ, clockZ, nowZ, readZ⟩ := whole_frames_go isZ
-  obtain ⟨g₃, _, _, _, before₃, rfl, now₄, held₄, does, _⟩ := polled (t := ⟨2000#i64⟩) (answer := said₄) replay
+  obtain ⟨g₃, _, _, _, before₃, rfl, now₄, held₄, does, joined⟩ := polled (t := ⟨2000#i64⟩) (answer := said₄) replay
     (by simp only [keepsData]; rw [callZ]; rfl)
   obtain ⟨g₂, r₂, _, told, _, before₂, _, rfl, _, shown₃, tells, _⟩ := Replay.last before₃
   obtain ⟨g₁, r₁, moreQ, tcpQ, before₁, rfl, now₂, held₂, _, _⟩ := polled (t := ⟨1000#i64⟩) (answer := said₂) before₂
@@ -279,9 +281,27 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   have went : ∀ x, x ∈ (((g₀.sent ++ (keepsData p).wrote.map (p.now, ·)) ++ (keepsData q).wrote.map (q.now, ·)) ++
       (keepsData a).wrote.map (a.now, ·)) ++ (keepsData z).wrote.map (z.now, ·) → x = (0, dialFrame) := by
     rw [wentP, wroteQ, wroteA, wroteZ]; intro x mem; simpa using mem
-  rcases here_ with ⟨_, _, data, mem, seq, _, first_⟩ | why
+  rcases here_ with ⟨_, _, data, mem, seq, _, first_⟩ | ⟨_, alone⟩ | why
   · rw [went data (List.mem_of_mem_drop mem), medium, flows] at first_
     exact (dialFrame_only _ _ []).1 first_
+  · have nowA : a.now = 1000 := by
+      have clock := shown₃.clock
+      unfold Clocked at clock
+      rw [callA] at clock
+      exact (show a.now = q.now from clock).trans now₂
+    have nowZ : z.now = 2000 := by rw [show z.now = max a.now _ from now₄, nowA]; rfl
+    rcases alone with ⟨hop, _, _, goes, -, -, unanswered⟩ | passed
+    · refine early_answered replay (by simp) ?_ goes ?_ ?_ (joined ▸ unanswered)
+      · show msOf z.now < 1000
+        rw [nowZ]
+        exact Nat.lt_of_le_of_lt (Nat.min_le_left _ _) (by decide)
+      · show decide ((RfcFormIpReading.ipAddrOf d.remote.address).length = 16) = false
+        rw [k.remote]; rfl
+      · show (RfcFormIpReading.ipAddrOf d.remote.address).length = 4
+        rw [k.remote]; rfl
+    · replace passed : d.now + 180000000 ≤ z.now := passed
+      rw [k.now, nowZ] at passed
+      exact absurd passed (by decide)
   · refine no_unsent ?_ (absurd rfl) (held₄.trans (shown₃.settings.addresses false |>.trans ?_)) k.remote k.source4 k.source why
     · rintro hop ⟨x, mem, asks⟩
       rw [went x mem, medium] at asks
