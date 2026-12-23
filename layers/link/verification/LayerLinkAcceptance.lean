@@ -2,6 +2,7 @@ import RfcAcceptance
 import LayerLinkAcceptance.InstallShipped
 import LayerLinkAcceptance.LearnShipped
 import LayerLinkAcceptance.RequestedFull
+import LayerLinkAcceptance.RequestedShipped
 import LayerLinkAcceptance.RequestedWrong
 import LayerLinkAcceptance.Start
 import LayerLinkAcceptance.TaughtEvicts
@@ -194,6 +195,14 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, LinkEffect.min_frame_eq, zero] at etherType)
   (pin := 4294392790899315010)
+
+#rfc_acceptance Link.Calls.request_meets_rfc
+  (witness := by
+    obtain ⟨s, made, -⟩ := LinkLayerAcceptance.started
+    exact ⟨s, 0#u64, .Withdraw 0#u128, .new made, trivial⟩)
+  (mutant discovery.Link.request := fun {_ _ _ _ _ _ _ _ _} _ s _ _ => ok s)
+  (refutes := LinkRequested.deaf_refuted)
+  (pin := 16551025667592933892)
 
 #rfc_acceptance LinkLayerNdBridge.link_meets_rfc
   (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, defaultSources, MTU,

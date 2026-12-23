@@ -16,8 +16,20 @@ set_option autoImplicit false
 
 namespace LinkLayerReady
 
-/-- A step that leaves the rows as they are. -/
+/-- What the link has to tell the layer above, the first one first. -/
+def toldUp (s : ArrayLink) : List OwedUp := ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32
+
+/-- What the link has to tell once `more` is to be told: with room it goes behind the others, and a full queue
+drops it. -/
+def tells (s : ArrayLink) (more : List OwedUp) : List OwedUp :=
+  if s.owed_up_len.val < s.upward_notices.val then toldUp s ++ more else toldUp s
+
+/-- The parts of the queue to the layer above. -/
+def upParts (s : ArrayLink) := (s.owed_up, s.owed_up_start, s.owed_up_len, s.upward_notices)
+
+/-- A step that leaves the rows, and what is to be told, as they are. -/
 structure RowsSame (a b : ArrayLink) : Prop where
+  up : upParts b = upParts a
   medium : b.medium = a.medium
   device_mtu : b.device_mtu = a.device_mtu
   own : b.nd.own = a.nd.own
@@ -26,6 +38,7 @@ structure RowsSame (a b : ArrayLink) : Prop where
 
 /-- `b` holds the rows of `a` but the one of `address`. -/
 structure Withdrawn (a : ArrayLink) (address : U128) (b : ArrayLink) : Prop where
+  up : upParts b = upParts a
   medium : b.medium = a.medium
   device_mtu : b.device_mtu = a.device_mtu
   rows : b.nd.own.val.take b.nd.own_len.val =
@@ -40,6 +53,21 @@ def NewRow (medium : Medium) (address : U128) (anycast : Bool) (row : nd.Own) : 
     | .Ethernet, false => row.state = .Tentative ∧ row.dad.sent.val = 0
     | _, _ => row.state = .Assigned
 
+theorem told_of {a b : ArrayLink} (up : upParts b = upParts a) : toldUp b = toldUp a := by
+  simp only [upParts, Prod.mk.injEq] at up
+  rw [toldUp, up.1, up.2.1, up.2.2.1, toldUp]
+
+theorem tells_nil (s : ArrayLink) : tells s [] = toldUp s := by
+  unfold tells
+  split
+  · exact List.append_nil _
+  · rfl
+
+theorem tells_of {a b : ArrayLink} (up : upParts b = upParts a) (more : List OwedUp) : tells b more = tells a more := by
+  have told := told_of up
+  simp only [upParts, Prod.mk.injEq] at up
+  rw [tells, told, up.2.2.1, up.2.2.2, tells]
+
 theorem LinkReady.rows_length {s : ArrayLink} (ready : LinkReady s) :
     (s.nd.own.val.take s.nd.own_len.val).length = s.nd.own_len.val := by
   have four : s.nd.own.val.length = 4 := s.nd.own.property
@@ -50,7 +78,7 @@ theorem withdraw_own_rows {s : ArrayLink} (ready : LinkReady s) (address : U128)
     discovery.Link.withdraw_own Mem s address ⦃ s' => Withdrawn s address s' ⦄ := by
   obtain ⟨s', post⟩ := withdraw_own_pure s address ready.own_len ready.own_distinct
   rw [post.run, Std.WP.spec_ok]
-  refine ⟨by rw [post.frame], by rw [post.frame], post.take_eq, ?_⟩
+  refine ⟨by rw [post.frame]; rfl, by rw [post.frame], by rw [post.frame], post.take_eq, ?_⟩
   have len : s'.nd.own_len.val ≤ 4 := by
     have := post.own_len
     have := ready.own_len
@@ -65,7 +93,8 @@ theorem drop_owed_na_rows {s : ArrayLink} (ready : LinkReady s) (address : U128)
     discovery.Link.drop_owed_na Mem s address ⦃ s' => RowsSame s s' ⦄ := by
   obtain ⟨s', run, frame, -, -, -⟩ := drop_owed_na_spec s address ready.owed_start ready.owed_len
   rw [run, Std.WP.spec_ok]
-  exact ⟨by rw [frame], by rw [frame], by rw [frame], by rw [frame], (drop_owed_na_step_kept run).ready ready⟩
+  exact ⟨by rw [frame]; rfl, by rw [frame], by rw [frame], by rw [frame], by rw [frame],
+    (drop_owed_na_step_kept run).ready ready⟩
 
 /-- **A withdrawal removes the address's row and no other.** -/
 theorem withdraw_rows {s : ArrayLink} (ready : LinkReady s) (address : U128) :
@@ -73,14 +102,15 @@ theorem withdraw_rows {s : ArrayLink} (ready : LinkReady s) (address : U128) :
   unfold discovery.Link.withdraw
   refine Std.WP.spec_bind (drop_owed_na_rows ready address) fun s1 same => ?_
   refine Std.WP.spec_mono (withdraw_own_rows same.ready address) fun s' gone => ?_
-  exact ⟨gone.medium.trans same.medium, gone.device_mtu.trans same.device_mtu, by rw [gone.rows, same.own, same.own_len], gone.ready⟩
+  exact ⟨gone.up.trans same.up, gone.medium.trans same.medium, gone.device_mtu.trans same.device_mtu,
+    by rw [gone.rows, same.own, same.own_len], gone.ready⟩
 
 /-- Setting an alarm leaves the rows as they are. -/
 theorem schedule_rows {a s : ArrayLink} (same : RowsSame a s) (at_ : U64) :
     Link.schedule Mem s at_ ⦃ s' => RowsSame a s' ⦄ := by
   have ready := fun {s'} (h : Link.schedule Mem s at_ = ok s') => (schedule_step_kept h).ready same.ready
   rw [schedule_spec, Std.WP.spec_ok]
-  exact ⟨same.medium, same.device_mtu, same.own, same.own_len, ready (schedule_spec s at_)⟩
+  exact ⟨same.up, same.medium, same.device_mtu, same.own, same.own_len, ready (schedule_spec s at_)⟩
 
 /-- The new row, and the link it goes into. -/
 theorem new_own_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address : U128) (anycast : Bool) :
@@ -96,8 +126,8 @@ theorem new_own_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
   unfold discovery.Link.new_own
   rw [tests, active, drawn]
   have quiet : RowsSame s { s with nd := { s.nd with nonces := nonces' } } :=
-    ⟨rfl, rfl, rfl, rfl, { ready with nonces := run.ok }⟩
-  have same : RowsSame s s := ⟨rfl, rfl, rfl, rfl, ready⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, { ready with nonces := run.ok }⟩
+  have same : RowsSame s s := ⟨rfl, rfl, rfl, rfl, rfl, ready⟩
   cases medium : s.medium <;> cases anycast <;>
     simp only [Std.bind_ok, uncurry_apply_pair, Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte, ← medium]
@@ -135,18 +165,27 @@ theorem enable_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (start : B
     simp only [Std.bind_ok, uncurry_apply_pair, added, lift, active]
     have same : RowsSame s { s with nd := { s.nd with
         enabled := .Yes, enabled_at := now, random := random', solicitations := 0#u8, solicit_at := at_,
-        rs_delay := delay, last_rs := .Never } } := ⟨rfl, rfl, rfl, rfl, { ready with random := draw.ok }⟩
+        rs_delay := delay, last_rs := .Never } } := ⟨rfl, rfl, rfl, rfl, rfl, { ready with random := draw.ok }⟩
     exact schedule_rows same at_
   · rw [Std.WP.spec_ok]
-    exact ⟨rfl, rfl, rfl, rfl, ready.unread⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, ready.unread⟩
 
-/-- A notice to the layer above leaves the rows as they are. -/
+/-- A notice to the layer above leaves the rows as they are, and is told after the others or dropped. -/
 theorem owe_up_rows {s : ArrayLink} (ready : LinkReady s) (item : OwedUp) :
-    Link.owe_up Mem s item ⦃ r => r.2.nd = s.nd ∧ r.2.device_mtu = s.device_mtu ∧ LinkReady r.2 ⦄ := by
+    Link.owe_up Mem s item ⦃ r => r.2.nd = s.nd ∧ r.2.device_mtu = s.device_mtu ∧ LinkReady r.2 ∧
+      toldUp r.2 = tells s [item] ⦄ := by
   obtain ⟨b, s', post⟩ := owe_up_any_spec s item ready.owed_up_start ready.owed_up_len
     (ready.upward_notices.trans (by decide))
   rw [post.run, Std.WP.spec_ok]
-  exact ⟨by rw [post.frame], by rw [post.frame], (owe_up_step_kept post.run).ready ready⟩
+  refine ⟨by rw [post.frame], by rw [post.frame], (owe_up_step_kept post.run).ready ready, ?_⟩
+  unfold tells
+  split <;> rename_i room
+  · obtain ⟨_, told⟩ := owe_up_spec s item ready.owed_up_start (ready.upward_notices.trans (by decide)) room
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj (post.run.symm.trans told.run)
+    exact told.ring
+  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj (post.run.symm.trans
+      ((LinkEffect.owe_up_effect Mem _ _ _ _).mpr (.full (Nat.le_of_not_lt room))))
+    rfl
 
 /-- A row put after the held ones. -/
 theorem append_row {s : ArrayLink} (ready : LinkReady s) (room : s.nd.own_len.val < 4) {row : nd.Own}
@@ -170,7 +209,13 @@ theorem append_row {s : ArrayLink} (ready : LinkReady s) (room : s.nd.own_len.va
   rw [List.mem_singleton.mp here]
   exact new other member
 
-/-- The rows an install of `address` leaves. -/
+/-- What IP is told of an address just taken: that it is assigned, where there is no test. -/
+def newReport (medium : Medium) (address : U128) (anycast : Bool) : List OwedUp :=
+  match medium, anycast with
+  | .Ethernet, false => []
+  | _, _ => [.Address (.Assigned address)]
+
+/-- The rows an install of `address` leaves, and what is told of it. -/
 structure Installed (a : ArrayLink) (address : U128) (anycast : Bool) (b : ArrayLink) : Prop where
   rows : (1280 ≤ a.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff) ∧
       ((a.nd.own.val.take a.nd.own_len.val).filter (fun row => row.address != address)).length < 4 ∧
@@ -179,6 +224,12 @@ structure Installed (a : ArrayLink) (address : U128) (anycast : Bool) (b : Array
     (¬ (1280 ≤ a.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff) ∨
       4 ≤ ((a.nd.own.val.take a.nd.own_len.val).filter (fun row => row.address != address)).length) ∧
       b.nd.own.val.take b.nd.own_len.val = a.nd.own.val.take a.nd.own_len.val
+  told : (1280 ≤ a.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff) ∧
+      ((a.nd.own.val.take a.nd.own_len.val).filter (fun row => row.address != address)).length < 4 ∧
+      toldUp b = tells a (newReport a.medium address anycast) ∨
+    (¬ (1280 ≤ a.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff) ∨
+      4 ≤ ((a.nd.own.val.take a.nd.own_len.val).filter (fun row => row.address != address)).length) ∧
+      toldUp b = toldUp a
   device_mtu : b.device_mtu = a.device_mtu
   ready : LinkReady b
 
@@ -193,7 +244,8 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
   split
   · rename_i refused
     rw [Std.WP.spec_ok]
-    refine ⟨.inr ⟨.inl ?_, rfl⟩, rfl, ready⟩
+    have not_ : ¬ (1280 ≤ s.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff) := ?_
+    exact ⟨.inr ⟨.inl not_, rfl⟩, .inr ⟨.inl not_, rfl⟩, rfl, ready⟩
     rintro ⟨mtu, above, unicast⟩
     simp only [Bool.or_eq_true, decide_eq_true_eq] at refused
     rcases refused with ((small | zero) | one) | multicast
@@ -225,7 +277,7 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
     · rw [Std.WP.spec_ok]; trivial
   refine Std.WP.spec_bind (Pₘ := RowsSame s) ?_ fun s1 same1 => ?_
   · split
-    · rw [Std.WP.spec_ok]; exact ⟨rfl, rfl, rfl, rfl, ready⟩
+    · rw [Std.WP.spec_ok]; exact ⟨rfl, rfl, rfl, rfl, rfl, ready⟩
     · exact drop_owed_na_rows ready address
   refine Std.WP.spec_bind (withdraw_own_rows same1.ready address) fun s2 gone => ?_
   have rows2 := gone.rows
@@ -237,7 +289,8 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
   · rename_i full
     rw [Std.WP.spec_ok]
     have full : s2.nd.own_len.val = 4 := by rw [full]; rfl
-    refine ⟨.inr ⟨.inr (by omega), ?_⟩, gone.device_mtu.trans same1.device_mtu, gone.ready⟩
+    refine ⟨.inr ⟨.inr (by omega), ?_⟩, .inr ⟨.inr (by omega), told_of (gone.up.trans same1.up)⟩,
+      gone.device_mtu.trans same1.device_mtu, gone.ready⟩
     rw [rows2]
     refine List.filter_sublist.eq_of_length_le ?_
     rw [len2, ready.rows_length, full]
@@ -254,8 +307,8 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
     fun ⟨on, off⟩ _ => ?_
   refine Std.WP.spec_bind (enable_rows gone.ready now (ethernet && off) on) fun s3 same3 => ?_
   refine Std.WP.spec_bind (new_own_rows same3.ready now address anycast) fun ⟨own, s4⟩ ⟨new, same4⟩ => ?_
-  refine Std.WP.spec_bind (Pₘ := fun r => r.1 = own.state) (by cases own.state <;> simp only [Std.WP.spec_ok])
-    fun ⟨state, assigned⟩ sameState => ?_
+  refine Std.WP.spec_bind (Pₘ := fun r => r.1 = own.state ∧ (r.2 = true ↔ own.state = .Assigned))
+    (by cases own.state <;> simp [Std.WP.spec_ok]) fun ⟨state, assigned⟩ ⟨sameState, isAssigned⟩ => ?_
   obtain rfl : state = own.state := sameState
   have own4 : s4.nd.own = s2.nd.own := same4.own.trans same3.own
   have len4 : s4.nd.own_len = s2.nd.own_len := same4.own_len.trans same3.own_len
@@ -280,21 +333,35 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
   rw [show s4.nd.own.val.take s4.nd.own_len.val = _ by rw [own4, len4, rows2]] at rows
   have medium : s3.medium = s.medium := same3.medium.trans (gone.medium.trans same1.medium)
   rw [medium] at new
+  have up : upParts s4 = upParts s := same4.up.trans (same3.up.trans (gone.up.trans same1.up))
+  have report : newReport s.medium address anycast = if assigned = true then [.Address (.Assigned address)] else [] := by
+    have state := new.2.2
+    unfold newReport
+    cases medium' : s.medium <;> cases anycast <;> simp only [medium'] at state ⊢ <;>
+      first
+        | rw [ite_eq_left (isAssigned.mpr state)]
+        | rw [ite_eq_right fun yes => by rw [isAssigned.mp yes] at state; exact nomatch state.1]
   have result : ∀ {s' : ArrayLink}, s'.nd.own = arrayMutBack s4.nd.own (back own) → s'.nd.own_len = len →
-      s'.device_mtu = s4.device_mtu → LinkReady s' → Installed s address anycast s' := by
-    intro s' own' len' mtu' ready'
-    refine ⟨.inl ⟨usable, by omega, own, new, ?_⟩, mtu'.trans (same4.device_mtu.trans (same3.device_mtu.trans
-      (gone.device_mtu.trans same1.device_mtu))), ready'⟩
+      s'.device_mtu = s4.device_mtu → LinkReady s' →
+      toldUp s' = tells s (if assigned = true then [.Address (.Assigned address)] else []) →
+      Installed s address anycast s' := by
+    intro s' own' len' mtu' ready' told
+    refine ⟨.inl ⟨usable, by omega, own, new, ?_⟩, .inl ⟨usable, by omega, by rw [report]; exact told⟩,
+      mtu'.trans (same4.device_mtu.trans (same3.device_mtu.trans (gone.device_mtu.trans same1.device_mtu))), ready'⟩
     rw [own', len']
     exact rows
   simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, write, more, lift]
-  split
-  · refine Std.WP.spec_bind (owe_up_rows done _) fun ⟨_, s5⟩ ⟨sameNd, mtu5, ready5⟩ => ?_
+  split <;> rename_i isNow
+  · refine Std.WP.spec_bind (owe_up_rows done _) fun ⟨_, s5⟩ ⟨sameNd, mtu5, ready5, told⟩ => ?_
     change s5.nd = _ at sameNd
     rw [uncurry_apply_pair, Std.WP.spec_ok]
-    exact result (by rw [sameNd]) (by rw [sameNd]) mtu5 ready5
+    refine result (by rw [sameNd]) (by rw [sameNd]) mtu5 ready5 ?_
+    rw [ite_eq_left isNow]
+    exact told.trans (tells_of up _)
   · rw [Std.WP.spec_ok]
-    exact result rfl rfl rfl done
+    refine result rfl rfl rfl done ?_
+    rw [ite_eq_right isNow, tells_nil]
+    exact told_of up
 
 /-- What a request for an address leaves of the rows. An install with a lifetime changes nothing
 (stateless autoconfiguration is outside the claim). -/
