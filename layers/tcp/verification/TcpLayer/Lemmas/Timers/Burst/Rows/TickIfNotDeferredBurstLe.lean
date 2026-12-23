@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Burst.Rows.TickBodyBurstLe
+import TcpLayer.Lemmas.Timers.Burst.Rows.TimedOutTick
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
@@ -342,43 +343,51 @@ theorem tick_burst_le {B E : Type}
   tick_body_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap
     ((TcpEffect.tick_effect iR iM eR eM row now row').mp h)
 
-/-- `tick_if_not_deferred` on a deferred row leaves it and reports nothing. -/
+/-- `tick_if_not_deferred` leaves a row it does not tick, and reports nothing. -/
 theorem tick_if_not_deferred_deferred {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool)
-    (hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (left : ¬ TcpEffect.TickRuns row now)
     (h : tick_if_not_deferred iR iM eR eM row now = ok (res, row')) :
     res = (false, false) ∧ row' = row := by
-  have hval : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED).val =
-      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
-  have hne_u8 : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED != 0#u8) = true := by
-    rw [bne_iff_ne]; intro h0; apply hdef; rw [← hval, h0]; rfl
-  simp only [TcpEffect.tick_if_not_deferred_eq] at h
-  simp only [lift, bind_ok, hne_u8, ↓reduceIte] at h
+  rw [TcpEffect.tick_if_not_deferred_eq, ite_eq_right left] at h
   obtain ⟨hres, hrow⟩ := Prod.mk.inj (ok_inj h)
   exact ⟨hres.symm, hrow.symm⟩
 
-/-- `tick_if_not_deferred` on a row that is not deferred is `output.Conn.tick` on that row,
+/-- `tick_if_not_deferred` on a row it ticks is `output.Conn.tick` on that row,
 with the ticked row's report and advice flags. -/
 theorem tick_if_not_deferred_ticked {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool)
-    (hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (runs : TcpEffect.TickRuns row now)
     (h : tick_if_not_deferred iR iM eR eM row now = ok (res, row')) :
     output.Conn.tick iR iM eR eM row now = ok row' ∧
       res = (row'.reports.pending, row'.incarnation.retrans.negative_advice_owed) := by
-  have hval : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED).val =
-      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
-  have hzero_u8 : row.incarnation.cold_mask &&& conn.COLD_DEFERRED = 0#u8 :=
-    UScalar.eq_of_val_eq (by simpa [hval] using hnodef)
-  simp only [TcpEffect.tick_if_not_deferred_eq] at h
-  simp only [lift, bind_ok, hzero_u8, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
+  rw [TcpEffect.tick_if_not_deferred_eq, ite_eq_left runs] at h
   obtain ⟨row1, htick, h⟩ := bind_ok_inv h
   obtain ⟨hres, hrow⟩ := Prod.mk.inj (ok_inj h)
   subst hrow
   exact ⟨htick, hres.symm⟩
+
+/-- A tick of a marked row at its user timeout closes it, or only moves its clock. -/
+theorem tick_if_not_deferred_timed_out {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool)
+    (marked : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (runs : TcpEffect.TickRuns row now)
+    (unanswered : row.incarnation.user_timeout_at.val < seq.FAR.val → ¬ TcpEffect.ProbeAnswered row)
+    (h : tick_if_not_deferred iR iM eR eM row now = ok (res, row')) :
+    row' = TcpEffect.tickClocked row now ∨
+      (probeAnsBit row' ≤ probeAnsBit row ∧
+        (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+        row'.incarnation.state = conn.State.Closed ∧
+        row'.incarnation.timers = conn.Timers.NONE) :=
+  have reached := runs.resolve_left marked
+  tick_timed_out iR iM eR eM now row row' reached (unanswered reached.2)
+    (tick_if_not_deferred_ticked iR iM eR eM now row row' res runs h).1
 
 theorem tick_if_not_deferred_burst_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -386,6 +395,7 @@ theorem tick_if_not_deferred_burst_le {B E : Type}
     (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool)
     (hka_le : row.incarnation.keep_alive_from.val ≤ now.val)
     (hidle : IdleDeadlineOk row)
+    (unanswered : row.incarnation.user_timeout_at.val < seq.FAR.val → ¬ TcpEffect.ProbeAnswered row)
     (hcfg : (RttProofs.config row.incarnation.rtt_config).Valid)
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
@@ -394,8 +404,26 @@ theorem tick_if_not_deferred_burst_le {B E : Type}
     rowBurstLe now row row' := by
   by_cases hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
   · exact tick_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap
-      (tick_if_not_deferred_ticked iR iM eR eM now row row' res hnodef h).1
-  · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred iR iM eR eM now row row' res hnodef h
+      (tick_if_not_deferred_ticked iR iM eR eM now row row' res (Or.inl hnodef) h).1
+  by_cases runs : TcpEffect.TickRuns row now
+  · rcases tick_if_not_deferred_timed_out iR iM eR eM now row row' res hnodef runs unanswered h with
+      rfl | ⟨probe, clear, state, timers⟩
+    · exact rowBurstLe_refl now row
+    · -- The marked row counted its reached idle timer; the closed row counts nothing.
+      have reached := runs.resolve_left hnodef
+      have before : tickingCount now row = 1 := by
+        have idle := hidle.1
+        unfold tickingCount
+        rw [ite_eq_left hnodef]
+        exact ite_eq_left ⟨by omega, by omega⟩
+      have after : tickingCount now row' = 0 := by
+        unfold tickingCount
+        rw [ite_eq_right (not_not_intro clear), state, timers, conn.Timers.NONE_eq]
+        simp only [TcpLayerTopTimersBurstSent.timerReached_far]
+      rcases Nat.lt_or_eq_of_le probe with lower | same
+      · exact Or.inl lower
+      · exact Or.inr ⟨same, Or.inl (by omega)⟩
+  · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred iR iM eR eM now row row' res runs h
     exact rowBurstLe_refl now _
 
 #print axioms retransmission_allowed_burst_le

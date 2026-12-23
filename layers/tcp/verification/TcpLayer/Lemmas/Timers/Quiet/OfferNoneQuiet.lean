@@ -66,7 +66,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- `Tcp.offer_after_tick` returning `none` on a non-deferred well-formed row leaves a row at
+/-- `Tcp.offer_after_tick` returning `none` on a well-formed row it ticks leaves a row at
 `at_` that is quiet past `eff` after its tick and owes nothing, or still owes its abort
 reset (CLOSED, the owed ring of `s0` having no free place). -/
 theorem offer_after_tick_none_quiet
@@ -75,7 +75,7 @@ theorem offer_after_tick_none_quiet
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
     (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row : conn.Conn Bf Rn)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row))
-    (hnotdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (hruns : TcpEffect.TickRuns row eff)
     (hwf : QuietRowWf lwE s0.clock row)
     (heff : s0.clock.val ≤ eff.val)
     (hnow : callTime now ≤ eff.val)
@@ -96,7 +96,7 @@ theorem offer_after_tick_none_quiet
   rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s0 at_ _ eff _ row1 back0 reported advised
     hmut0 htk] at h
   set self1 := TcpLayerTopTimersProgress.afterTick s0 back0 row1 reported advised eff
-  have hto := (TcpLayerTopTimersBurstRows.tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnotdef htk).1
+  have hto := (TcpLayerTopTimersBurstRows.tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hruns htk).1
   have hq1 : TickedQuiet mem eff row1 :=
     tick_quiet_timers _ _ _ _ lwE s0.clock eff row row1 hwf heff hto
   obtain ⟨_, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
@@ -117,8 +117,8 @@ theorem offer_after_tick_none_quiet
   · exact Or.inl how'
   · exact Or.inr ⟨hres, hcl, sl, by rw [← howd1]; exact hsl, by rw [← hown1]; exact hlen⟩
 
-/-- Core single-slot quietness theorem: when `Tcp.offer` returns `none` on a non-deferred
-well-formed row at `at_`, the updated row has `owes = false` (or still owes its abort reset,
+/-- Core single-slot quietness theorem: when `Tcp.offer` returns `none` on a
+well-formed row a due offer ticks at `at_`, the updated row has `owes = false` (or still owes its abort reset,
 CLOSED, the owed ring of `s` having no free place),
 `timers.wake > max s.clock now` (when `< FAR`), and `timers.ack ≠ FAR → timers.ack > max s.clock now`. -/
 theorem offer_none_quiet
@@ -127,7 +127,7 @@ theorem offer_none_quiet
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-    (hnotdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (hruns : TcpEffect.TickRuns row (effNow s now))
     (hwf : QuietRowWf lwE s.clock row)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (none, s1)) :
     ∃ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row') ∧
@@ -168,7 +168,7 @@ theorem offer_none_quiet
       exact offer_after_tick_none_quiet mem hRows lwE ({ s with rows := back0 (some row) } : Tcp M Bf Rn Rw Ow) s1 at_ now eff row
         (by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = _
             rw [hread0 at_]; simp)
-        hnotdef hwf (by rw [heff_v]; exact Nat.le_max_left _ _) (by rw [heff_v]; exact Nat.le_max_right _ _) h
+        hruns hwf (by rw [heff_v]; exact Nat.le_max_left _ _) (by rw [heff_v]; exact Nat.le_max_right _ _) h
     · simp only [hle, ↓reduceIte] at h
       have hw_gt : eff.val < row.incarnation.timers.wake.val := by
         have : ¬ row.incarnation.timers.wake.val ≤ eff.val := hle; omega

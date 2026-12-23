@@ -6,7 +6,7 @@ import TcpWork.Explore.RowWorkClose
 
 /-! # Work of `Tcp.offer_after_tick`
 
-The row read, ticked unless deferred (`tick_if_not_deferred`, a fixed
+The row read, ticked unless it was put off (`tick_if_not_deferred`, a fixed
 number of steps), read again, then planned at most twice (`plan_row`) or its
 owed reset moved (`Tcp.offer_reset`). A row of a table with `RowWork` keeps
 it through the tick, so each plan is within `planRowWorkOf`. -/
@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace fictionet_layer_tcp.Counted
 
 /-- `Tcp.offer_after_tick` on a table whose rows have `RowWork R E F S`. -/
-def offerAfterTickWorkOf (R E F S : Nat) : Nat := 141 + 2 * planRowWorkOf R E F S
+def offerAfterTickWorkOf (R E F S : Nat) : Nat := 142 + 2 * planRowWorkOf R E F S
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

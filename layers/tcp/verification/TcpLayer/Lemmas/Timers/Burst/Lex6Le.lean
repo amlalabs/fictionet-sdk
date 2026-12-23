@@ -357,8 +357,13 @@ def timerReached (t clk : U64) : Nat :=
 theorem timerReached_le (t clk : U64) : timerReached t clk ≤ 1 := by
   unfold timerReached; split <;> decide
 
+/-- What a tick at `clk` can still do to a row: its timers reached, and one for
+a live row. A row marked deferred is ticked only at its user timeout
+(`TcpEffect.TickRuns`), which closes it (`tick_timed_out`): it counts once,
+and only with its idle timer reached. -/
 def tickingCount {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) : Nat :=
-  if (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 then 0
+  if (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 then
+    timerReached row.incarnation.timers.idle clk
   else
     timerReached row.incarnation.timers.time_wait clk +
     (match row.incarnation.state with
@@ -374,7 +379,7 @@ theorem tickingCount_le {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) :
     tickingCount clk row ≤ 6 := by
   unfold tickingCount
   split
-  · exact Nat.zero_le 6
+  · exact (timerReached_le _ _).trans (by decide)
   · have h1 := timerReached_le row.incarnation.timers.time_wait clk
     have h2 := timerReached_le row.incarnation.timers.idle clk
     have h3 := timerReached_le row.incarnation.timers.retransmit clk

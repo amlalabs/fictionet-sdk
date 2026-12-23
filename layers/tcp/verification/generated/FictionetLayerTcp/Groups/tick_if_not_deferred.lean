@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.output_Conn_tick
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,7 +35,17 @@ def tick_if_not_deferred
   := do
   let i ← lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)
   if i != 0#u8
-  then ok ((false, false), row)
+  then
+    let b ← seq.reached row.incarnation.user_timeout_at now
+    if b
+    then
+      let row1 ←
+        output.Conn.tick coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row now
+      ok ((row1.reports.pending,
+        row1.incarnation.retrans.negative_advice_owed), row1)
+    else ok ((false, false), row)
   else
     let row1 ←
       output.Conn.tick coreconvertAsRefBSliceU8Inst

@@ -15,8 +15,8 @@ clock's ceiling (so not already deferred, `prepare_reset_fresh_at`), `deferred` 
 
 * the owed head's deferral sets `DEFERRED_OWED`: `owedLive` falls 1 → 0;
 * a row not marked before is not CLOSED (it offered a segment of its own,
-  `prepare_row_deferred_facts`) and the mark zeroes its `tickingCount`, a
-  level of `retryBurst`;
+  `prepare_row_deferred_facts`) and the mark leaves of its `tickingCount`, a
+  level of `retryBurst`, only its idle timer;
 * a row marked before owed again (`prepare_row_deferred_facts`) and owes no
   more: `coldOwes` falls by one.
 
@@ -156,18 +156,20 @@ theorem deferred_move_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow}
           rowMssBudget (deferRow armed) = rowMssBudget c ∧
           TcpLayerFlight.flightRetryWork (deferRow armed).flight = TcpLayerFlight.flightRetryWork c.flight ∧
           (deferRow armed).owes = false ∧
-          (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED := by
+          (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED ∧
+          (deferRow armed).incarnation.timers.idle = c.incarnation.timers.idle := by
         rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;>
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      obtain ⟨hp4, hr2, hs1, hmss, hwork, hdo, hdm⟩ := hsame
+          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      obtain ⟨hp4, hr2, hs1, hmss, hwork, hdo, hdm, hidle⟩ := hsame
       have hmarked : coldBit (deferRow armed) ≠ 0 := by
         unfold coldBit; rw [hdm]; exact cold_bit_or _
-      have h0 : tickingCount s₁.clock (deferRow armed) = 0 := tickingCount_marked _ hmarked
+      have h0 : tickingCount s₁.clock (deferRow armed) = timerReached c.incarnation.timers.idle s₁.clock := by
+        rw [tickingCount_marked _ hmarked, hidle]
       have h5 : L5 s' ≤ L5 s₁ := by
         rw [L5_of_at_clock (hs'at.trans hs'clk.symm)]; exact Nat.zero_le _
       have howed : s'.owed_len.val ≤ s₁.owed_len.val := by rw [hs'owed]
       by_cases hcold : coldBit c = 0
-      · -- Not marked before: its `tickingCount` falls to 0.
+      · -- Not marked before: its `tickingCount` falls to its idle timer.
         left
         have h1 := tickingCount_pos s₁.clock hcold hlive
         have hlt' : rowBurstLt s₁.clock c (deferRow armed) := Or.inr ⟨hp4, Or.inl (by omega)⟩

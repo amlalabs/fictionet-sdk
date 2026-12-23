@@ -695,31 +695,22 @@ theorem tick_if_not_deferred_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
-    (htick : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
+    (htick : TcpEffect.TickRuns row now →
       ∃ row1, output.Conn.tick bR bM eR eM row now = ok row1) :
-    ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+    (¬ TcpEffect.TickRuns row now →
       tick_if_not_deferred bR bM eR eM row now = ok ((false, false), row)) ∧
-    ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
+    (TcpEffect.TickRuns row now →
       ∃ row1, output.Conn.tick bR bM eR eM row now = ok row1 ∧
         tick_if_not_deferred bR bM eR eM row now =
           ok ((row1.reports.pending, row1.retrans.negative_advice_owed), row1)) := by
-  have hval : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED).val =
-      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
+  rw [TcpEffect.tick_if_not_deferred_eq]
   constructor
-  · intro hne
-    simp only [TcpEffect.tick_if_not_deferred_eq]
-    simp only [lift, bind_ok]
-    have hne_u8 : row.incarnation.cold_mask &&& conn.COLD_DEFERRED ≠ 0#u8 := by
-      intro h; apply hne; rw [← hval, h]; rfl
-    simp [hne_u8]
-  · intro hzero
-    obtain ⟨row1, htick_eq⟩ := htick hzero
+  · intro left
+    rw [ite_eq_right left]
+  · intro runs
+    obtain ⟨row1, htick_eq⟩ := htick runs
     refine ⟨row1, htick_eq, ?_⟩
-    simp only [TcpEffect.tick_if_not_deferred_eq]
-    simp only [lift, bind_ok]
-    have hzero_u8 : row.incarnation.cold_mask &&& conn.COLD_DEFERRED = 0#u8 :=
-      UScalar.eq_of_val_eq (by simpa [hval] using hzero)
-    simp only [hzero_u8, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, htick_eq, bind_ok]
+    rw [ite_eq_left runs, htick_eq, bind_ok]
 
 #print axioms tickEcnRelease_no_handoff
 #print axioms tickEcnRelease_deferred_step

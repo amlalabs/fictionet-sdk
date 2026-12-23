@@ -173,10 +173,10 @@ build, whose header writes each of the `E` early runs (`8 * E`); the rest of
 its fixed steps, the build's included, at most `436`. -/
 def planRowBound (R E F S : Nat) : Nat := 436 + planBound R F S + 8 * E
 
-/-- One `Tcp.offer`: the row read, ticked unless deferred (`127` steps),
-planned at most twice (a restart after idle plans again) or its owed reset
-moved (`10`). -/
-def offerBound (R E F S : Nat) : Nat := 143 + 2 * planRowBound R E F S
+/-- One `Tcp.offer`: the row read, ticked unless it was put off below and its
+user timeout is not reached (`129` steps), planned at most twice (a restart
+after idle plans again) or its owed reset moved (`10`). -/
+def offerBound (R E F S : Nat) : Nat := 144 + 2 * planRowBound R E F S
 
 /-- `Tcp.choose_len`: the clock and the deferred rows cleared (a walk over
 the `n` rows), then a walk over the `n` rows offering each at most twice (a

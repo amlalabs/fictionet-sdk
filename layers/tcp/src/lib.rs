@@ -3427,16 +3427,19 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
     }
 }
 
-/// Ticks `row` at `now` unless it is marked [`COLD_DEFERRED`], returning
-/// `(reports_pending, negative_advice_owed)`. Out of line so steady-state
-/// `offer` stays compact.
+/// Ticks `row` at `now`, returning `(reports_pending, negative_advice_owed)`.
+/// A row marked [`COLD_DEFERRED`] was ticked at this time already: only its
+/// user timeout, which the program can set since, is still looked at. Out of
+/// line so steady-state `offer` stays compact.
 #[cold]
 #[inline(never)]
 fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     now: u64,
 ) -> (bool, bool) {
-    if (row.incarnation.cold_mask & COLD_DEFERRED) != 0 {
+    if (row.incarnation.cold_mask & COLD_DEFERRED) != 0
+        && !reached(row.incarnation.user_timeout_at, now)
+    {
         return (false, false);
     }
     row.tick(now);

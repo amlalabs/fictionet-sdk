@@ -190,9 +190,10 @@ theorem reachedAt_le (t : U64) (e : Nat) : reachedAt t e ≤ 1 := by
 def coldAt {Bf Rn : Type} (marks : Bool) (row : conn.Conn Bf Rn) : Bool :=
   marks && decide ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
 
-/-- `tickingCount` at `e`, the row's mark read as `cold`. -/
+/-- `tickingCount` at `e`, the row's mark read as `cold`: a marked row is
+ticked only at its user timeout, which closes it. -/
 def tickingAt {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
-  if cold then 0
+  if cold then reachedAt row.incarnation.timers.idle e
   else
     reachedAt row.incarnation.timers.time_wait e +
     (match row.incarnation.state with
@@ -209,7 +210,7 @@ theorem tickingAt_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf 
     tickingAt e cold row ≤ 6 := by
   unfold tickingAt
   split
-  · omega
+  · exact (reachedAt_le _ _).trans (by decide)
   · have h1 := reachedAt_le row.incarnation.timers.time_wait e
     have h2 := reachedAt_le row.incarnation.timers.idle e
     have h3 := reachedAt_le row.incarnation.timers.retransmit e
@@ -225,6 +226,15 @@ theorem tickingAt_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf 
     have hlive : (match row.incarnation.state with | conn.State.Closed => 0 | _ => 1) ≤ 1 := by
       cases row.incarnation.state <;> decide
     omega
+
+/-- Reading a row's mark as holding does not raise the timers it counts. -/
+theorem tickingAt_marked_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
+    tickingAt e true row ≤ tickingAt e cold row := by
+  cases cold
+  · unfold tickingAt
+    simp only [↓reduceIte, Bool.false_eq_true]
+    omega
+  · exact le_refl _
 
 /-- The FIN still to go: queued, or sent with SND.NXT pulled back to it. -/
 def finUnsentBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=

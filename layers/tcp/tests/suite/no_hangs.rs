@@ -216,10 +216,10 @@ mod measure {
 
     /// `tickingCount clk row`, with `cold` the row's deferral mark.
     pub fn ticking(clk: u64, c: &crate::Conn<Vec<u8>, Vec<crate::Run>>, cold: bool) -> u128 {
-        if cold {
-            return 0;
-        }
         let i = &c.incarnation;
+        if cold {
+            return reached(i.timers.idle, clk);
+        }
         reached(i.timers.time_wait, clk)
             + u128::from(
                 matches!(i.state, State::TimeWait)

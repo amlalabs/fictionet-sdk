@@ -5,8 +5,7 @@ import TcpLayer.Lemmas.Timers.Quiet.OfferAfterTickNonePreservesDeferred
 
 `offer_some_quiet`: when `Tcp.offer` (`layers/tcp/src/lib.rs`) prepares the
 row it reads, a well formed row with its timers kept until then, the row it
-leaves is marked deferred (`tick_if_not_deferred` passed it over, and
-`plan_row` keeps the mark), or its retransmission timer lies past the
+leaves is marked deferred (`plan_row` keeps the mark), or its retransmission timer lies past the
 clock the offer leaves: a row whose wake was reached was ticked, and a
 ticked row has no timer reached (`tick_quiet_timers`); a row not reached
 waits for a wake no earlier than its retransmission timer; and `plan_row`
@@ -151,7 +150,7 @@ theorem offer_some_quiet
           have hv : eff.val < (TcpLayerStepClock.clockAt now).val := hgt
           have := TcpLayerStepClock.clockAt_val now; omega
         simp [this]
-      by_cases hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+      by_cases hdef : TcpEffect.TickRuns row eff
       · have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hdef htk).1
         have hq1 : TickedQuiet mem eff row1 :=
           tick_quiet_timers _ _ _ _ lwE s.clock eff row row1 hwf
@@ -161,7 +160,7 @@ theorem offer_some_quiet
         exact (hq1.2.1 heffFar).1
       · obtain ⟨_, same⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hdef htk
         left
-        rw [hcold, same]; exact hdef
+        rw [hcold, same]; exact fun clear => hdef (Or.inl clear)
     · simp only [hle, ↓reduceIte] at h
       obtain ⟨c, hc, hret, _, hclk⟩ :=
         offerTail_some_quiet mem hRows s s1 at_ (TcpLayerStepClock.clockAt now) len row back0 hmut0 h hsel

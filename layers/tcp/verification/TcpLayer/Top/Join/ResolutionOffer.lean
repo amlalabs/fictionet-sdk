@@ -129,13 +129,12 @@ private theorem RowsKept.of_offer_after_tick
     simp only [uncurry_apply_pair] at run
     have tickedMark : TcpEffect.Keeps ticked row := by
       rw [TcpEffect.tick_if_not_deferred_eq] at tick
-      simp only [lift, bind_ok] at tick
       split at tick
-      · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj tick)
-        keeps_row
       · obtain ⟨_, step, result⟩ := Library.bind_ok_inv tick
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
         exact TcpEffect.tick_waiter step
+      · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj tick)
+        keeps_row
     obtain ⟨⟨table, reports⟩, written, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     have tableEq : table = back (some ticked) := by

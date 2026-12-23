@@ -11,8 +11,8 @@ import TcpLayer.Effect.Conn.Constants
   raise what it can still do silently.
 * `rowSilent_deferRow_lt`: a row the deferral marks (`deferRow` of the row
   `arm_deferred_first` left) can do one silent move less than before, when
-  it owed or was not marked: its deferral bit falls, and the mark zeroes its
-  timers and its due timeout.
+  it owed or was not marked: its deferral bit falls, and the mark leaves
+  its idle timer alone and drops its due timeout.
 * The mask bits the deferral sets. -/
 
 open Aeneas Aeneas.Std Result
@@ -68,7 +68,7 @@ theorem rowSilent_marked_le {B E : Type} (e : Nat) (b : Bool) (row : conn.Conn B
       have h2 : (if row.owes = true ∨ true = false then 1 else 0) ≤
           (if row.owes = true ∨ false = false then 1 else 0) := by
         by_cases ho : row.owes = true <;> simp [ho]
-      have h3 : tickingAt e true row = 0 := by simp [tickingAt]
+      have h3 := tickingAt_marked_le e false row
       omega
   · exact le_refl _
 
@@ -117,6 +117,7 @@ theorem rowSilent_deferRow_lt {B E : Type} (e : Nat) (c armed : conn.Conn B E)
     (armFields : armed = c ∨
       c.incarnation.send.una = c.incarnation.send.max ∧ c.incarnation.timers.retransmit = seq.FAR ∧
       ∃ (retrans : conn.RetransLimits) (timers : conn.Timers),
+        timers.idle = c.incarnation.timers.idle ∧
         armed = { c with incarnation.retrans := retrans, incarnation.timers := timers })
     (owing : c.owes = true ∨ coldBit c = 0) :
     rowSilent e true (deferRow armed) < rowSilent e true c := by
@@ -124,19 +125,21 @@ theorem rowSilent_deferRow_lt {B E : Type} (e : Nat) (c armed : conn.Conn B E)
       resetBit (deferRow armed) = resetBit c ∧
       flightPart e true (deferRow armed) = flightPart e true c ∧
       (deferRow armed).owes = false ∧
-      (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED := by
-    rcases armFields with rfl | ⟨_, _, retrans, timers, rfl⟩ <;>
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨hp, hr, hf, howes, hmask⟩ := hsame
+      (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED ∧
+      (deferRow armed).incarnation.timers.idle = c.incarnation.timers.idle := by
+    rcases armFields with rfl | ⟨_, _, retrans, timers, idle, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, idle⟩
+  obtain ⟨hp, hr, hf, howes, hmask, hidle⟩ := hsame
   have hcold : coldAt true (deferRow armed) = true := by
     simp only [coldAt, Bool.true_and, decide_eq_true_eq]
     rw [hmask]
     exact cold_bit_or _
   have hmarked : rowSilent e true (deferRow armed) =
-      8 * probeAnsBit c + 4 * resetBit c + flightPart e true c := by
+      8 * tickingAt e true c + 8 * probeAnsBit c + 4 * resetBit c + flightPart e true c := by
     unfold rowSilent
     rw [hcold, howes, hp, hr, hf]
-    simp [tickingAt]
+    simp [tickingAt, hidle]
   rw [hmarked]
   unfold rowSilent
   have h1 : 1 ≤ (if c.owes = true ∨ coldAt true c = false then 1 else 0) := by
@@ -150,6 +153,7 @@ theorem rowSilent_deferRow_lt {B E : Type} (e : Nat) (c armed : conn.Conn B E)
     cases coldAt true c
     · exact flightPart_marked_le e c
     · exact le_refl _
+  have h3 := tickingAt_marked_le e (coldAt true c) c
   omega
 
 /-! ## `nhSilent` falls -/

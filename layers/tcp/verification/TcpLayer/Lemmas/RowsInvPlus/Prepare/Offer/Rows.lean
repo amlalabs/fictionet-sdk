@@ -256,7 +256,7 @@ theorem offer_row_records_plus
   obtain ⟨_, back, actual, mutable⟩ := laws.rows.1 s.rows i
   rw [read] at actual; obtain rfl := ok_inj actual
   by_cases hDue : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true
-  · by_cases hDef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  · by_cases hDef : TcpEffect.TickRuns row (effNow s now)
     · obtain ⟨ticked, planned, planBack, esTick, csT, hCall, hSlotT, hMutT, hTickClock,
         hRelT, hReadsT, hRowsT, hNbT, hDueT, hAtTick, hOnTick, hAtClk, hOnClk⟩ :=
         dueOffer now rel reads rows notBefore due slot mutable hDue hDef

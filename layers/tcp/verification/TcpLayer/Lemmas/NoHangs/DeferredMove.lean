@@ -12,7 +12,7 @@ segment it offered is a row's, or a reset with the time the move runs at
 (`effNow s₁ now`) below the clock's ceiling, `deferred` lowers
 `nhSilent now`: the row's deferral bit (or the owed head's, not already set:
 `prepare_reset_fresh_at`) falls with the mark set at the time the moves run
-(`deferred_at` = `effAt now`), and the mark stops its timers (`tickingAt`,
+(`deferred_at` = `effAt now`), and the mark stops its timers but the idle one (`tickingAt`,
 the due timeout's part); the other rows' marks, now read as holding, raise
 nothing. The row's bit falls because a row `prepare` offers owes
 (`prepare_row_deferred_facts`) or is not marked. At the ceiling `deferred`
@@ -82,7 +82,7 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
       exact ⟨heffv, owed_bit_or _⟩
     · rw [hmarks, hrows, heff]
       exact sumRows_le_of_le mem _ _ _ (fun r => rowSilent_marked_le _ _ r)
-  · -- A row's segment: the row's bit falls, its mark stops its timers.
+  · -- A row's segment: the row's bit falls, its mark leaves only its idle timer.
     obtain ⟨_, c, ⟨n, hcnt1, hlt, hc⟩, _, _, _, howes⟩ :=
       TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts rel.toRel hprep hp
     obtain ⟨armed, arm, armFields⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
@@ -101,10 +101,12 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
     have shape : armed = c ∨
         c.incarnation.send.una = c.incarnation.send.max ∧ c.incarnation.timers.retransmit = seq.FAR ∧
         ∃ (retrans : conn.RetransLimits) (timers : conn.Timers),
+          timers.idle = c.incarnation.timers.idle ∧
           armed = { c with incarnation.retrans := retrans, incarnation.timers := timers } := by
       rcases armFields with same | ⟨una, far, _, _, eq, _, _⟩
       · exact Or.inl same
-      · exact Or.inr ⟨una, far, _, _, eq⟩
+      · refine Or.inr ⟨una, far, _, _, ?_, eq⟩
+        rfl
     have hfall := rowSilent_deferRow_lt (effAt now s₁) c armed shape (Or.inl howes)
     have hupd := sumRows_update mem s₁.rows t' (rowSilent (effAt now s₁) true) n ridx c
       (deferRow armed) hcnt1 hcnt' hlt hc (by rw [hread]; simp)

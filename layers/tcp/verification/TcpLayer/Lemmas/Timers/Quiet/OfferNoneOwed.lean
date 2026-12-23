@@ -626,7 +626,8 @@ def PlanRowRetains (after row : conn.Conn Bf Rn) (code : U8) : Prop :=
     (code ≠ PLAN_AGAIN → user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false →
-      after.incarnation.congestion = row.incarnation.congestion)
+      after.incarnation.congestion = row.incarnation.congestion) ∧
+    after.incarnation.user_timeout_at = row.incarnation.user_timeout_at
 
 theorem walkRow_clears_deferred (r : conn.Conn Bf Rn) :
     ((TcpLayerTopTimersDeferred.walkRow true r).cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by

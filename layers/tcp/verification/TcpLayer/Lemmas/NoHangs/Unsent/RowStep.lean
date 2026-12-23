@@ -53,7 +53,7 @@ theorem tickingAt_le_of {e : Nat} {cold : Bool} {c a : conn.Conn B E} (k : Nat)
     · rw [h1, h2]; dsimp only; omega
     · rw [h1, h2]; dsimp only; omega
     · rw [h1, h2]; dsimp only; omega
-  · simp
+  · simpa only [↓reduceIte] using idle
 
 theorem reachedAt_eq_timerReached (t clk : U64) : reachedAt t clk.val = timerReached t clk := rfl
 

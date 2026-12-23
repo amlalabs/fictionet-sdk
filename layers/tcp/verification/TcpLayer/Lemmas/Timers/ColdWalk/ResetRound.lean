@@ -239,7 +239,7 @@ theorem offer_moved_reset
     rw [hmut2, bind_ok] at h; simp only [uncurry_apply_pair] at h
     obtain ⟨x', hx', hres, hst, htm, _, hcl, hoth, hcnt, hroom⟩ :=
       offerTail_moved mem hRows _ s2 at_ _ len row1 back2 hmut2 h hp
-    by_cases hnd : (r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+    by_cases hnd : TcpEffect.TickRuns r (effNow s now)
     · have hto := (TcpLayerTopTimersBurstRows.tick_if_not_deferred_ticked _ _ _ _ _ r row1 _ hnd htk).1
       have hq := tick_quiet_timers _ _ _ _ lwE s.clock (effNow s now) r row1 hwf
         (by rw [effNow_val]; exact Nat.le_max_right _ _) hto

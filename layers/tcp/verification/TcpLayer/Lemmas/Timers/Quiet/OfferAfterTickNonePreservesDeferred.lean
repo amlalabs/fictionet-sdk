@@ -243,11 +243,11 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
         TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ row key now
       obtain rfl := ok_inj (seatedRun.symm.trans hrow_p)
       rw [seatedEq]
-      refine ⟨rfl, rfl, fun _ unsent => ?_⟩
+      refine ⟨rfl, rfl, fun _ unsent => ?_, rfl⟩
       cases ok_inj (hbsyn.symm.trans unsent)
       contradiction
     · obtain rfl := ok_inj hrow_p
-      exact ⟨rfl, rfl, fun _ _ => rfl⟩
+      exact ⟨rfl, rfl, fun _ _ => rfl, rfl⟩
   obtain ⟨p, _, hplan⟩ := bind_ok_inv hplan
   cases p with
   | Segment plan =>
@@ -278,7 +278,7 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
           idle_plan_frame mem row_p planned now again restart
         have hcmpPlanned : PlanRowRetains mem planned row res := by
           rw [frame]
-          refine ⟨hcmp.1, hcmp.2.1, fun noRepeat unsent => ?_⟩
+          refine ⟨hcmp.1, hcmp.2.1, fun noRepeat unsent => ?_, hcmp.2.2.2⟩
           by_cases retry : again = true
           · rw [ite_eq_left retry] at hplan
             exact (noRepeat (Prod.mk.inj (ok_inj hplan)).1.symm).elim
@@ -288,7 +288,7 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
             have retained : cwnd = row_p.incarnation.congestion.cwnd :=
               UScalar.eq_of_val_eq (by omega)
             rw [retained]
-            exact hcmp.2.2 noRepeat unsent
+            exact hcmp.2.2.1 noRepeat unsent
         by_cases retry : again = true
         case' neg => rw [ite_eq_right retry] at hplan
         case' pos =>
@@ -356,26 +356,28 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
       exact held
   | Nothing => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmp
 
-private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
+private theorem plan_row_ticks_eq (row row3 : conn.Conn Bf Rn)
     (key : Array U8 32#usize) (built built' : output.Built) (now : U64) (res : U8)
     (hplan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (res, row3, built')) :
-    row3.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val =
-      row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val :=
-  congrArg (fun mask : U8 => mask.val &&& conn.COLD_DEFERRED.val)
-    (plan_row_readback mem row row3 key built built' now res hplan).2.1
+    ∀ time, TcpEffect.TickRuns row3 time ↔ TcpEffect.TickRuns row time := by
+  obtain ⟨-, mask, -, timeout⟩ := plan_row_readback mem row row3 key built built' now res hplan
+  intro time
+  unfold TcpEffect.TickRuns
+  rw [mask, timeout]
 
-/-- `offerTail` returning `none` keeps `COLD_DEFERRED` on the row it planned. -/
+/-- `offerTail` returning `none` leaves a row that no tick is due for at `time` with none due:
+it keeps `COLD_DEFERRED` and the user timeout of the row it planned. -/
 theorem offerTail_none_preserves_deferred
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row row' : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back0))
     (hrow' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row'))
-    (hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    {time : U64} (hdef : ¬ TcpEffect.TickRuns row time)
     (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back0 = ok (none, s1)) :
-    (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
+    ¬ TcpEffect.TickRuns row' time := by
   unfold offerTail at h
   split at h
   · obtain ⟨⟨r_rst, b1_rst⟩, hrst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -426,7 +428,7 @@ theorem offerTail_none_preserves_deferred
       obtain ⟨⟨res, row3, b5⟩, hplan, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have source : ({ row with reset := r_rst } : conn.Conn Bf Rn) = row := by rw [hrst_eq.1]
       rw [source] at hplan
-      have firstMask := plan_row_deferred_eq mem row row3 s.key s.built b5 eff res hplan
+      have firstTick := plan_row_ticks_eq mem row row3 s.key s.built b5 eff res hplan time
       obtain ⟨⟨finalBuilt, row4, flags⟩, replanned, h⟩ := bind_ok_inv h
       change (if res = PLAN_AGAIN then do
         let (code, next, built) ←
@@ -436,23 +438,22 @@ theorem offerTail_none_preserves_deferred
         ok (built, next, code)
       else ok (b5, row3, res)) = ok (finalBuilt, row4, flags) at replanned
       simp only [uncurry_apply_pair] at h
-      have finalMask : row4.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val =
-          row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val := by
+      have finalTick : TcpEffect.TickRuns row4 time ↔ TcpEffect.TickRuns row time := by
         split at replanned
         · obtain ⟨⟨_, _, _⟩, second, replanned⟩ := bind_ok_inv replanned
           simp only [uncurry_apply_pair] at replanned
           have ⟨builtEq, pairEq⟩ := Prod.mk.inj (ok_inj replanned)
           have ⟨rowEq, flagsEq⟩ := Prod.mk.inj pairEq
           rw [builtEq, rowEq, flagsEq] at second
-          exact (plan_row_deferred_eq mem row3 row4 s.key b5 finalBuilt eff flags second).trans firstMask
+          exact (plan_row_ticks_eq mem row3 row4 s.key b5 finalBuilt eff flags second time).trans firstTick
         · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj replanned)
-          exact firstMask
+          exact firstTick
       split at h
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨_, hread4⟩ := hRows.2.1 s.rows at_ row back0 hmut row4
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row4)) at_ = _ at hrow'
         rw [hread4 at_] at hrow'; simp at hrow'; subst hrow'
-        rw [finalMask]; exact hdef
+        rw [finalTick]; exact hdef
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         cases (Prod.mk.inj (ok_inj h)).1
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
@@ -460,16 +461,16 @@ theorem offerTail_none_preserves_deferred
     change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = ok (some row') at hrow'
     rw [hread1 at_] at hrow'; simp at hrow'; subst hrow'; exact hdef
 
-/-- `Tcp.offer_after_tick` on a deferred row leaves the row as it was, so its plan step is
-`offerTail` on that row and keeps `COLD_DEFERRED`. -/
+/-- `Tcp.offer_after_tick` on a row it does not tick leaves the row as it was, so its plan step is
+`offerTail` on that row, which leaves no tick due. -/
 theorem offer_after_tick_none_preserves_deferred
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row row' : conn.Conn Bf Rn)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row))
     (hrow' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row'))
-    (hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (hleft : ¬ TcpEffect.TickRuns row eff)
     (h : Tcp.offer_after_tick mem s0 at_ (TcpLayerStepClock.clockAt now) eff = ok (none, s1)) :
-    (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
+    ¬ TcpEffect.TickRuns row' eff := by
   obtain ⟨o, back, read, opened⟩ := hRows.1 s0.rows at_
   rw [hrow] at read
   obtain rfl := ok_inj read
@@ -478,10 +479,10 @@ theorem offer_after_tick_none_preserves_deferred
   rw [rowRead at_] at read'
   simp at read'
   subst o'
-  rw [TcpLayerTopTimersProgress.offer_after_tick_of_deferred_row mem opened hdef opened'] at h
+  rw [TcpLayerTopTimersProgress.offer_after_tick_of_deferred_row mem opened hleft opened'] at h
   exact offerTail_none_preserves_deferred mem hRows
     { s0 with rows := back (some row), clock := eff } s1 at_ now row row' back'
-    opened' hrow' hdef h
+    opened' hrow' hleft h
 
 end QuietHost
 end TcpLayerTopTimersQuiet

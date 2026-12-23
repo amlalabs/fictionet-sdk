@@ -237,7 +237,7 @@ def RowTw {B E : Type}
   (r.incarnation.state = .TimeWait →
     r.incarnation.timers.wake.val ≤ r.incarnation.timers.time_wait.val) ∧
   ((r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TwLive eff r) ∧
-  ((r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
+  (TcpEffect.TickRuns r eff →
     TcpLayerTier1.offerWakeActive r = true → r.incarnation.timers.wake.val ≤ eff.val →
     (∃ r1, output.Conn.tick bR bM eR eM r eff = ok r1) ∧
     ∀ r1, output.Conn.tick bR bM eR eM r eff = ok r1 → TwLive eff r1)
@@ -248,21 +248,19 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- `tick_if_not_deferred`: a deferred row comes back as it was; otherwise the row is
-ticked. -/
+/-- `tick_if_not_deferred`: the row comes back as it was, or is ticked
+(`TcpEffect.TickRuns`). -/
 private theorem tick_if_not_deferred_cases {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row1 : conn.Conn B E) (now : U64) (rep adv : Bool)
-    (hex : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
+    (hex : TcpEffect.TickRuns row now →
       ∃ r1, output.Conn.tick bR bM eR eM row now = ok r1)
     (h : tick_if_not_deferred bR bM eR eM row now = ok ((rep, adv), row1)) :
-    ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row1 = row) ∨
-    ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+    (¬ TcpEffect.TickRuns row now ∧ row1 = row) ∨
+    (TcpEffect.TickRuns row now ∧
       output.Conn.tick bR bM eR eM row now = ok row1) := by
-  have hval : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED).val =
-      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
-  by_cases hb : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  by_cases hb : TcpEffect.TickRuns row now
   · right
     obtain ⟨row1', htk⟩ := hex hb
     obtain ⟨_, h2⟩ := TcpLayerTopTimersTickRto.tick_if_not_deferred_spec bR bM eR eM row now
@@ -391,7 +389,7 @@ theorem offer_tw_live
       have hlive1 : TwLive e2 row1 := by
         rcases tick_if_not_deferred_cases _ _ _ _ r row1 e2 rep adv
             (fun hb => (htk hb hwf hlev).1) htk1 with ⟨hb, rfl⟩ | ⟨hb, ht⟩
-        · exact hdef hb
+        · exact hdef fun clear => hb (Or.inl clear)
         · exact (htk hb hwf hlev).2 _ ht
       obtain ⟨⟨t1, b⟩, ht1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have htb : t1 = back1 (some row1) := by

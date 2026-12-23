@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.tick_if_not_deferred
 import all FictionetLayerTcp.Groups.tick_if_not_deferred
 public import FictionetLayerTcpCounted.output_Conn_tick
+public import FictionetLayerTcpCounted.seq_reached
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,7 +27,17 @@ def tick_if_not_deferred
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED))
   if i != 0#u8
-  then _root_.Counted.C.pure ((false, false), row)
+  then
+    let b ← seq.reached row.incarnation.user_timeout_at now
+    if b
+    then
+      let row1 ←
+        output.Conn.tick coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row now
+      _root_.Counted.C.pure ((row1.reports.pending,
+        row1.incarnation.retrans.negative_advice_owed), row1)
+    else _root_.Counted.C.pure ((false, false), row)
   else
     let row1 ←
       output.Conn.tick coreconvertAsRefBSliceU8Inst
@@ -42,6 +53,7 @@ theorem tick_if_not_deferred.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (now : Std.U64)  :
     Up (fictionet_layer_tcp.tick_if_not_deferred coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row now) (tick_if_not_deferred coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row now) := by
+  have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.output.Conn.tick.up
   unfold fictionet_layer_tcp.tick_if_not_deferred tick_if_not_deferred
   count_walk
@@ -53,6 +65,7 @@ theorem tick_if_not_deferred.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (now : Std.U64)  :
     Down (fictionet_layer_tcp.tick_if_not_deferred coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row now) (tick_if_not_deferred coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row now) := by
+  have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.output.Conn.tick.down
   unfold fictionet_layer_tcp.tick_if_not_deferred tick_if_not_deferred
   count_walk

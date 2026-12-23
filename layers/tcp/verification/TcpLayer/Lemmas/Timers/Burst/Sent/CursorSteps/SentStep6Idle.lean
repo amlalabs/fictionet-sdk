@@ -315,7 +315,7 @@ theorem sent_final_progress {B E : Type}
     unfold tickingCount
     rw [hcm_eq]
     split
-    · exact le_refl _
+    · exact f_id
     · have htw_far_le : (match self6.incarnation.state with
           | .TimeWait => if self6.incarnation.timers.time_wait = seq.FAR ∧ self6.incarnation.tw_at_far = true ∧ now = seq.FAR then 1 else 0
           | _ => 0) ≤

@@ -419,7 +419,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (dueBefore : DueInv deviceMtu mem laws s cs l)
     (present : SlotSome mem s i r)
     (wake : r.timers.wake.val ≤ s.clock.val ∧ TcpLayerTier1.offerWakeActive r = true)
-    (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (ready : TcpEffect.TickRuns r s.clock)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
     ∃ ticked planned back,
@@ -459,7 +459,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     (present : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (wake : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true)
-    (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (ready : TcpEffect.TickRuns row (effNow s now))
     (arming : OrphanDeadlineRead (cs (slotRecordId i row)) row)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
     let eff := effNow s now
@@ -507,7 +507,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     exact ⟨count, counted, inside, selected⟩
   obtain ⟨ticked, planned, planBack, tail, slot, writer, frame, records⟩ :=
     offer_after_tick_records_plus (now := now) clockedRel clockedReads clockedRows clockedNotBefore
-      clockedDue clockedSlot (by rw [clockSame]; exact wake) ready arming deferred
+      clockedDue clockedSlot (by rw [clockSame]; exact wake) (by rw [clockSame]; exact ready) arming deferred
   obtain ⟨_, writtenBack, rowRead, rowWrite⟩ := laws.rows.1 written.rows i
   rw [sameRead i, selected] at rowRead
   cases ok_inj rowRead
@@ -540,7 +540,7 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     SlotSome mem s i row →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back) →
     (row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true) →
-    (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
+    TcpEffect.TickRuns row (effNow s now) →
     let eff := effNow s now
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []

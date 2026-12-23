@@ -549,7 +549,7 @@ theorem offer_after_tick_of_row_tick
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (wake : (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) ∨
       (eff = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (ready : TcpEffect.TickRuns row eff)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row eff = ok row1)
@@ -587,13 +587,14 @@ theorem offer_after_tick_of_row_tick
 
 #print axioms offer_after_tick_of_row_tick
 
-/-- A deferred due row reaches the planner at the effective clock with the
-same row and host flags, without a timer event or return to LISTEN. -/
+/-- A due row that is not ticked (it waits below, its user timeout still to come) reaches the
+planner at the effective clock with the same row and host flags, without a timer event or return
+to LISTEN. -/
 theorem offer_after_tick_of_deferred_row
     {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now eff : U64} {row : conn.Conn Bf Rn}
     {back planBack : Option (conn.Conn Bf Rn) → Rw}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
-    (deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (deferred : ¬ TcpEffect.TickRuns row eff)
     (next : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some row)) at_ =
       ok (some row, planBack)) :
     Tcp.offer_after_tick mem s at_ (TcpLayerStepClock.clockAt now) eff =

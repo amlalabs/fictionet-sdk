@@ -116,7 +116,7 @@ theorem offer_deferred_due_quiet
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
     (sameClock : effNow s now = s.clock)
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true)
-    (deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (deferred : ¬ TcpEffect.TickRuns row (effNow s now))
     (quiet : row.owes = false) :
     ∃ after, Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (none, after) ∧ TcpObsEq mem after s := by
   have borrow {current : Tcp M Bf Rn Rw Ow}
@@ -161,7 +161,7 @@ private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
       (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
       (effNow s now = s.clock ∧ row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
-        (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
+        ¬ TcpEffect.TickRuns row (effNow s now) ∧ row.owes = false)) :
     ∃ after, Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (none, after) ∧ TcpObsEq mem after s := by
   obtain ⟨o, back, read, write⟩ := laws.rows.1 s.rows i
   cases o with
@@ -469,7 +469,7 @@ theorem choose_rows_cold_quiet_full_spec (laws : TcpStorageLaws mem)
       (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
       (effNow s now = s.clock ∧ row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
-        (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
+        ¬ TcpEffect.TickRuns row (effNow s now) ∧ row.owes = false)) :
     ∃ after, Tcp.choose_rows_cold mem s (TcpLayerStepClock.clockAt now) = ok (none, after) ∧ TcpObsEq mem after s := by
   obtain ⟨choice, after, run, obs, noChoice⟩ :=
     choose_rows_cold_of_offer mem s (TcpLayerStepClock.clockAt now) count counted
@@ -601,7 +601,7 @@ theorem cold_scan_of_full_queue_on_quiet_rows
       (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
       (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
-        (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
+        ¬ TcpEffect.TickRuns row (effNow s now) ∧ row.owes = false)) :
     let clocked := TcpLayerStepClock.stepped s now
     ∃ after, Tcp.choose_rows_cold mem clocked (effNow s now) = ok (none, after) ∧
       TcpObsEq mem after clocked := by

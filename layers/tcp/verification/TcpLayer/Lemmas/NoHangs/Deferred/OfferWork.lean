@@ -1,7 +1,6 @@
 import TcpLayer.Lemmas.Timers.Burst.Host.OfferBurstLe
 import TcpLayer.Lemmas.NoHangs.Deferred.ColdOwesOffer
 import TcpLayer.Lemmas.NoHangs.Deferred.WorkLe
-import TcpLayer.Lemmas.NoHangs.Deferred.Ticking
 import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 
 /-! # One offer keeps `WorkLe`
@@ -9,9 +8,9 @@ import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 `offer_work_le`: an offer of a well-formed row does not raise
 `retryBurst` (`offer_burst_le`), keeps the deferral mask, and raises
 `coldOwes` only when `retryBurst` falls. Its plan step does not raise
-`coldOwes` (`offerTail_coldOwes_le`); its tick leaves a row it ticks
-unmarked, or marks it and so stops all its timers, which lowers the row's
-`tickingCount`, a level of `retryBurst` (`rowBurstLt_of_marked`). -/
+`coldOwes` (`offerTail_coldOwes_le`); its tick leaves the row it ticks
+unmarked, or answers a probe the row owed, which lowers `retryBurst`
+(`tick_body_unmarked`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -118,9 +117,9 @@ theorem offer_coldOwes (laws : TcpStorageLaws mem)
               rw [ite_eq_right hz]
               exact Nat.zero_le _
             exact htail.trans ((coldOwes_update_le mem hcnt0 hcnt1 hat hrow_s0 hr1 hoth1 hbit).trans hc_s0)
-          · -- The tick marked the row: its burst fell.
+          · -- The tick marked the row: it answered a probe, and its burst fell.
             right
-            have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnd htk).1
+            have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ (Or.inl hnd) htk).1
             have hft : HasFourTuple row.state := by
               rcases TcpLayerTier1.offerWakeActive_iff.mp hwfar with finite | ⟨state, _⟩
               · by_contra absent
@@ -132,11 +131,6 @@ theorem offer_coldOwes (laws : TcpStorageLaws mem)
               · rcases state with timeWait | finWait2
                 · rw [show row.state = .TimeWait from timeWait]; trivial
                 · rw [show row.state = .FinWait2 from finWait2]; trivial
-            have hlive : row.incarnation.state ≠ .Closed := by
-              intro hc
-              have : HasFourTuple row.incarnation.state := hft
-              rw [hc] at this
-              exact this
             obtain ⟨tickWf, _, _, _⟩ :=
               tick_preserves_ft_wf _ _ _ _ lwE s0.clock eff row row1 hwf hft heff_ge hto
             have hwf2 : BurstRowWf lwE self1.clock row1 := by rw [hclk1]; exact tickWf
@@ -147,21 +141,30 @@ theorem offer_coldOwes (laws : TcpStorageLaws mem)
               · exact retryBurst_lt_of_burst mem (burst_lt_of_clock_gt mem (by rw [hclk1]; exact hgt))
               · have hs0v : s0.clock.val = s.clock.val := rfl
                 have hce : eff = s0.clock := UScalar.eq_of_val_eq (by omega)
-                have hrb : rowBurstLe s0.clock row row1 := by
+                have hlt : rowBurstLt s0.clock row row1 := by
                   obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
-                  rw [hce] at htk
-                  exact tick_if_not_deferred_burst_le _ _ _ _ s0.clock row row1 _ hka_le hidle hcfg
-                    hbnd hmin (hwf.rto_cap hft) htk
-                have hlt := rowBurstLt_of_marked hrb (by unfold coldBit; exact hnd) hlive hmarked
+                  rw [hce] at hto
+                  exact Or.inl ((tick_body_unmarked _ _ _ _ s0.clock row row1 hnd hka_le hidle hcfg hbnd
+                    hmin (hwf.rto_cap hft) ((TcpEffect.tick_effect _ _ _ _ _ _ _).mp hto)).resolve_right
+                    fun unmarked => hmarked unmarked.1)
                 exact retryBurst_lt_of_burst mem (burst_lt_of_row_update mem (by rw [hclk1, hce])
                   (by unfold L5; rw [hdm1, hda1, hclk1, hce]) (by rw [hown1]) hcnt0 hcnt1 hat hrow_s0 hr1
                   hoth1 hlt)
             exact lt_of_le_of_lt hbTail (lt_of_lt_of_le hbTick hb_s0)
-        · -- A marked row is not ticked.
-          obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
+        · -- A marked row owes no more: it is not ticked, or its user timeout closed it.
           left
-          exact htail.trans ((coldOwes_update_le mem hcnt0 hcnt1 hat hrow_s0 hr1 hoth1 (le_refl _)).trans
-            hc_s0)
+          have hbit : coldOwesBit row1 ≤ coldOwesBit row := by
+            by_cases runs : TcpEffect.TickRuns row eff
+            · rcases tick_if_not_deferred_timed_out _ _ _ _ eff row row1 _ hnd runs
+                (fun runs => unanswered_of_timeout hwf.idle_exact.2 runs) htk with
+                rfl | ⟨_, clear, _⟩
+              · exact le_refl _
+              · unfold coldOwesBit
+                rw [ite_eq_right fun hc => hc.1 clear]
+                exact Nat.zero_le _
+            · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ runs htk
+              exact le_refl _
+          exact htail.trans ((coldOwes_update_le mem hcnt0 hcnt1 hat hrow_s0 hr1 hoth1 hbit).trans hc_s0)
       · simp only [hle, ↓reduceIte] at h
         exact Or.inl (offerTail_coldOwes_le mem hRows hcnt hat hmut0 h)
     · simp only [hwfar, ↓reduceIte] at h

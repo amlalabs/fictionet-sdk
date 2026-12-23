@@ -61,7 +61,7 @@ theorem idle_due_burst {B E : Type}
     (closed = true →
       tickingCount now row' = 0 ∧
       (timerReached row.incarnation.timers.idle now = 1 ∨ row.incarnation.state ≠ conn.State.Closed) ∧
-      True) ∧
+      (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
     (closed = false →
       probeAnsBit row' = probeAnsBit row ∧
       row'.incarnation.rtt = row.incarnation.rtt ∧ row'.incarnation.rtt_config = row.incarnation.rtt_config ∧
@@ -89,7 +89,7 @@ theorem idle_due_burst {B E : Type}
       probeAnsBit row' ≤ probeAnsBit row ∧
       tickingCount now row' = 0 ∧
       (timerReached row.incarnation.timers.idle now = 1 ∨ row.incarnation.state ≠ conn.State.Closed) ∧
-      True := by
+      (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
     intro r0 hpa hrp hdisj hka
     match (TcpEffect.keep_alive_due_effect iR iM eR eM r0 now (true, row')).mp hka with
     | .abort (queue := hq) (delete := hd) .. =>
@@ -99,12 +99,12 @@ theorem idle_due_burst {B E : Type}
       obtain rfl := ok_inj (hd.symm.trans hd0)
       unfold alive.Conn.delete_timed_out at hd
       rw [TcpEffect.flush_and_close_eq] at hd
-      obtain ⟨_, c2, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' hd
+      obtain ⟨_, c2, _, clear, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' hd
       have hpa' : row'.incarnation.probe_answered = row.incarnation.probe_answered := by rw [hcl, hpa]
       have htw' : row'.reopen.from_tw = false := by
         have : row'.reopen = rs := by rw [hcl]
         rw [this, ← hrs0, ← reopenState_NONE_lit]
-      refine ⟨?_, c2, hdisj, trivial⟩
+      refine ⟨?_, c2, hdisj, clear⟩
       unfold probeAnsBit
       rw [htw', hpa']
       cases row.reopen.from_tw <;> simp
@@ -436,7 +436,7 @@ theorem idle_due_burst {B E : Type}
          a12.trans hka1_props.2.2.2.2.1.1, a13.trans hka1_props.2.2.2.2.1.2.1,
          by rw [a14]; exact hka1_props.2.2.2.2.1.2.2, hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
   | close _ hb2 _ timedOut _ _ _ _ hclose =>
-    obtain ⟨c1, c2, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' hclose
+    obtain ⟨c1, c2, _, clear, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' hclose
     have hdisj : timerReached row.incarnation.timers.idle now = 1 ∨ row.incarnation.state ≠ conn.State.Closed := by
       rcases timedOut with hb2t | far
       · left
@@ -444,6 +444,6 @@ theorem idle_due_burst {B E : Type}
         have hut_r := (TcpLayerTier1.reached_iff row.incarnation.user_timeout_at now true hb2).1 rfl
         have hm := hidle.1; unfold timerReached; simp; omega
       · right; intro hcl; have active := far.active; simp [TcpEffect.inactive, hcl] at active
-    exact ⟨c1, (fun _ => ⟨c2, hdisj, trivial⟩), (fun hc => by cases hc)⟩
+    exact ⟨c1, (fun _ => ⟨c2, hdisj, clear⟩), (fun hc => by cases hc)⟩
 
 end TcpLayerTopTimersBurstRows

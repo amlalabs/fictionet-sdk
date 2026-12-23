@@ -431,13 +431,15 @@ theorem tcp_waiting_v6_deferred_egressWork_lt {s s₁ marked s' : Tcp M Bf Rn Rw
             rowMssBudget (deferRow armed) = rowMssBudget rowW ∧
             TcpLayerFlight.flightRetryWork (deferRow armed).flight = TcpLayerFlight.flightRetryWork rowW.flight ∧
             (deferRow armed).owes = false ∧
-            (deferRow armed).incarnation.cold_mask = rowW.incarnation.cold_mask ||| conn.COLD_DEFERRED := by
+            (deferRow armed).incarnation.cold_mask = rowW.incarnation.cold_mask ||| conn.COLD_DEFERRED ∧
+            (deferRow armed).incarnation.timers.idle = rowW.incarnation.timers.idle := by
           rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;>
-            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        obtain ⟨hp4, hr2, hs1, hmss, hwork, hdo, hdm⟩ := hsame
+            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        obtain ⟨hp4, hr2, hs1, hmss, hwork, hdo, hdm, hidle⟩ := hsame
         have hmarked : coldBit (deferRow armed) ≠ 0 := by
           unfold coldBit; rw [hdm]; exact cold_bit_or _
-        have h0 : tickingCount marked.clock (deferRow armed) = 0 := tickingCount_marked _ hmarked
+        have h0 := tickingCount_marked marked.clock hmarked
+        rw [hidle] at h0
         have h5 : L5 s' ≤ L5 marked := by
           rw [L5_of_at_clock (hs'at.trans hs'clk.symm)]; exact Nat.zero_le _
         have howed : s'.owed_len.val ≤ marked.owed_len.val := by rw [hs'owed]

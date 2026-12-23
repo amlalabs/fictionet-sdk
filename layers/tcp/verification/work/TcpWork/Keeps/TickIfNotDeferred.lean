@@ -7,7 +7,7 @@ import FictionetLayerTcpCounted.Tcp_offer_after_tick
 
 /-! # What `tick_if_not_deferred` keeps of the row
 
-It leaves a deferred row as it is and ticks any other
+It leaves a deferred row as it is until its user timeout, and ticks any other
 (`TcpEffect.tick_if_not_deferred_eq`). -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -25,13 +25,12 @@ theorem shrinks_tick_if_not_deferred {row : conn.Conn B E} {now : Std.U64}
     (h : _root_.fictionet_layer_tcp.tick_if_not_deferred i1 i2 i3 i4 row now = ok p) :
     Shrinks row p.2 := by
   rw [TcpEffect.tick_if_not_deferred_eq] at h
-  simp only [Std.lift, bind_ok] at h
   split at h
-  · obtain rfl := Library.ok_inj h
-    exact Shrinks.refl _
   · obtain ⟨_, ht, h⟩ := Library.bind_ok_inv h
     obtain rfl := Library.ok_inj h
     exact shrinks_tick ht
+  · obtain rfl := Library.ok_inj h
+    exact Shrinks.refl _
 
 theorem tick_if_not_deferred.keeps {row : conn.Conn B E} {now : Std.U64}
     {p : (Bool × Bool) × conn.Conn B E} {c : Nat}

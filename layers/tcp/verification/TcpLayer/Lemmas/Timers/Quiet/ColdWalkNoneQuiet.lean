@@ -48,8 +48,8 @@ private theorem fullRing_of_owed {s t : Tcp M Bf Rn Rw Ow} (ho : t.owed = s.owed
 
 /-- The cold walk from `s` at `at_` with `seen` rows behind it, answering `none` in `s1`:
 the ring stays full once full, the rows it already passed (outside the window of
-`count - seen` rows from `at_`) are as in `s`, and every non-deferred row in the window
-is `ColdQuiet` at the time the walk asks. -/
+`count - seen` rows from `at_`) are as in `s`, and every row in the window that a tick is due for,
+or was not deferred in `s`, is `ColdQuiet` at the time the walk asks. -/
 theorem cold_walk_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -68,7 +68,7 @@ theorem cold_walk_none_quiet
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       (∀ j row, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
-        ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∨
+        (TcpEffect.TickRuns row (effNow s now) ∨
           ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) →
             (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) →
         ColdQuiet mem s1 (effNow s now).val row) := by
@@ -118,7 +118,7 @@ theorem cold_walk_none_quiet
         (∀ j row, j.val < count.val → j ≠ at_ →
           cycDist count.val at_.val j.val < count.val - seen.val →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
-          ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∨
+          (TcpEffect.TickRuns row (effNow s now) ∨
             ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) →
               (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) →
           ColdQuiet mem s1 (effNow s now).val row) := by
@@ -149,7 +149,7 @@ theorem cold_walk_none_quiet
         have := hstep j hj hne
         rw [hout j hj (by omega), hothT j hne]
       · have := hstep j hj hne
-        have hq := hin j row hj (by omega) hr (hnd.imp id fun f r0 h0 => f r0 (by rw [← hothT j hne]; exact h0))
+        have hq := hin j row hj (by omega) hr (hnd.imp (heff ▸ ·) fun f r0 h0 => f r0 (by rw [← hothT j hne]; exact h0))
         rwa [heff] at hq
     cases o0 with
     | none =>
@@ -179,11 +179,11 @@ theorem cold_walk_none_quiet
           rw [hb, hr00] at hr2
           cases ok_inj hr2
         | some r0 =>
-          have hnd0 : (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+          have hnd0 : TcpEffect.TickRuns r0 (effNow s now) := by
             rcases hnd with hf | hi
             · by_contra hne
               exact offer_none_preserves_deferred mem hRows s s2 j now r0 row hr00 hr2 hne hoff hf
-            · exact hi r0 hr00
+            · exact Or.inl (hi r0 hr00)
           have hwf0 := huv j r0 hj (by rw [hat0]; omega) hr00
           obtain ⟨row', hrow', how', hw', ha'⟩ :=
             offer_none_quiet mem hRows lwE s s2 j now r0 hr00 hnd0 hwf0 hoff

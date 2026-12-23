@@ -21,7 +21,7 @@ before was not closed (a closed row offers no segment of its own) and its
 
 `deferred_silent_lt_of_below`: it lowers `nhSilent now`: the row's deferral
 bit (or the head's) falls with the mark set at the time the moves run, and
-the mark stops its timers (`tickingAt`, the retransmission timeout's flight).
+the mark stops its timers but the idle one (`tickingAt`, the retransmission timeout's flight).
 
 At the ceiling `deferred` drops the head reset as `unsent` does.
 `Top/NoHangs.lean` uses `deferred_eq_unsent_ceiling` to take that case to

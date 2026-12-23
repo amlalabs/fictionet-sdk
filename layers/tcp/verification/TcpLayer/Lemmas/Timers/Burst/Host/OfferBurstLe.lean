@@ -304,7 +304,7 @@ theorem offer_after_tick_burst_le
       rowMssBudget row1 ≤ rowMssBudget row ∧
       TcpLayerFlight.flightRetryWork row1.flight ≤ TcpLayerFlight.flightRetryWork row.flight ∧
       (PlanningFlightWf lwE row → PlanningFlightWf lwE row1) := by
-    by_cases hnd : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+    by_cases hnd : TcpEffect.TickRuns row eff
     · have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnd htk).1
       have hft : HasFourTuple row.state := by
         rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
@@ -322,7 +322,8 @@ theorem offer_after_tick_burst_le
       by_cases hft : HasFourTuple row.state
       · obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
         rw [hce] at htk
-        exact tick_if_not_deferred_burst_le _ _ _ _ s0.clock row row1 _ hka_le hidle hcfg hbnd hmin (hwf.rto_cap hft) htk
+        exact tick_if_not_deferred_burst_le _ _ _ _ s0.clock row row1 _ hka_le hidle
+          (fun runs => unanswered_of_timeout hwf.idle_exact.2 runs) hcfg hbnd hmin (hwf.rto_cap hft) htk
       · exfalso
         rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
         · have far : row.timers.wake = seq.FAR := by

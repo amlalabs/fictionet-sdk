@@ -9,7 +9,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 `offer_silent_le`: `Tcp.offer` at `now` on a row that is `RowPre`
 (`QuietRowWf` at the host clock, `SeatReady`) does not raise `nhSilent now`.
 A row due at the effective time is ticked first (`tick_weight`; a row marked
-deferred is not ticked), at the effective time `effAt now`, and is then
+deferred is ticked only at its user timeout, which closes it), at the effective time `effAt now`, and is then
 planned (`offerTail_silent_le`). -/
 
 open Aeneas Aeneas.Std Result
@@ -42,7 +42,7 @@ theorem rowSilent_le_weight {Bf Rn : Type} (e : Nat) (m : Bool) (row : conn.Conn
   have ht : tickingAt e (coldAt m row) row ≤ tickingAt e false row := by
     cases coldAt m row
     · exact le_refl _
-    · unfold tickingAt; simp
+    · exact tickingAt_marked_le e false row
   have hf : flightPart e (coldAt m row) row ≤ flightPart e false row := by
     rw [flightPart_eq, flightPart_eq]
     split
@@ -82,19 +82,19 @@ theorem offer_after_tick_silent_le
   /- The tick lowers the row. -/
   have tick : (∀ m, rowSilent (effAt now s0) m row1 ≤ rowSilent (effAt now s0) m row) ∧
       SeatReady row1 := by
+    have hft : HasFourTuple row.state := by
+      rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
+      · by_contra absent
+        have far : row.timers.wake = seq.FAR := by
+          cases hs : row.state <;> simp [HasFourTuple, hs] at absent
+          · exact hwf.1.burst.closed_wake hs
+          · exact hwf.1.burst.listen_wake hs
+        exact (lt_irrefl seq.FAR) (far ▸ finite)
+      · rcases state with timeWait | finWait2
+        · rw [show row.state = .TimeWait from timeWait]; trivial
+        · rw [show row.state = .FinWait2 from finWait2]; trivial
     by_cases hnd : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
-    · have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnd htk).1
-      have hft : HasFourTuple row.state := by
-        rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
-        · by_contra absent
-          have far : row.timers.wake = seq.FAR := by
-            cases hs : row.state <;> simp [HasFourTuple, hs] at absent
-            · exact hwf.1.burst.closed_wake hs
-            · exact hwf.1.burst.listen_wake hs
-          exact (lt_irrefl seq.FAR) (far ▸ finite)
-        · rcases state with timeWait | finWait2
-          · rw [show row.state = .TimeWait from timeWait]; trivial
-          · rw [show row.state = .FinWait2 from finWait2]; trivial
+    · have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ (Or.inl hnd) htk).1
       have hlive : row.incarnation.state ≠ .Closed := by
         intro hc; change row.state = .Closed at hc; rw [hc] at hft; exact hft
       obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.1.burst.ft hft
@@ -106,8 +106,28 @@ theorem offer_after_tick_silent_le
       rw [rowSilent_of_clear _ m hnd, heffAt]
       have := rowSilent_le_weight eff.val m row1
       omega
-    · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
-      exact ⟨fun _ => le_refl _, hwf.2⟩
+    · by_cases runs : TcpEffect.TickRuns row eff
+      · rcases tick_if_not_deferred_timed_out _ _ _ _ eff row row1 _ hnd runs
+          (fun runs => unanswered_of_timeout hwf.1.burst.idle_exact.2 runs) htk with
+          rfl | ⟨probe, clear, state, timers⟩
+        · exact ⟨fun _ => le_refl _, hwf.2.of_same rfl rfl rfl (Or.inr rfl)⟩
+        · refine ⟨fun m => ?_, SeatReady.of_state
+            ⟨(by rw [state]; intro h; cases h), (by rw [state]; intro h; cases h)⟩⟩
+          -- The reached idle timer is the row's, and the closed row weighs less.
+          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hidle, _, _⟩ := hwf.1.burst.ft hft
+          have reached := runs.resolve_left hnd
+          have counted : 1 ≤ tickingAt eff.val (coldAt m row) row := by
+            refine le_trans ?_ (tickingAt_marked_le eff.val _ row)
+            have idle := hidle.1
+            unfold tickingAt reachedAt
+            simp only [↓reduceIte]
+            rw [ite_eq_left ⟨by omega, by omega⟩]
+          have := resetBit_le row1
+          rw [rowSilent_of_clear _ m clear, heffAt, rowWeight_closed eff.val state timers]
+          unfold rowSilent
+          omega
+      · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ runs htk
+        exact ⟨fun _ => le_refl _, hwf.2⟩
   obtain ⟨hclk1, hown1, hdm1, hda1, _, hc1, hoth1, hat1⟩ :=
     TcpLayerTopTimersProgress.afterTick_facts mem hRows s0 at_ eff row row1 back0 reported advised hmut0
   set self1 := TcpLayerTopTimersProgress.afterTick s0 back0 row1 reported advised eff

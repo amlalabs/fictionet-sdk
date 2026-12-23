@@ -8,7 +8,8 @@ import TcpLayer.Effect.Conn.TimersNone
 deferral mark is not in force (`coldAt marks row = false`), less the
 deferral bit, which is then 1: 8 per timer reached at `e`, 8 per probe bit,
 4 for the reset bit, and `flightPart`. A row that `tick` runs on has no
-deferral mark (`tick_if_not_deferred`), so the tick proofs compare weights.
+deferral mark, or is closed at its user timeout (`tick_if_not_deferred_timed_out`),
+so the tick proofs compare weights.
 
 `rowWeight_closed`: a CLOSED row with its timers stopped weighs its probe
 and reset bits only. `rowWeight_ge_live`: a row in any other state weighs at
