@@ -86,12 +86,12 @@ inductive TcpLate (c : Inc fictionet_interface_datagrams.IcmpMessage) (log : Tcp
       TcpLate c log now
   | again (y : UInt32) (waits : earliestRtoPosition c.agreed log = some y)
       (over : ∀ k e, log[k]? = some e → startsTimer c.agreed (log.take k) y e →
-        (e.time : Rat) + rtoAtReaction tcpEndpointConfig.rto c.agreed log k + 2 ≤ now) :
+        (e.time : Rat) + wholeRto tcpEndpointConfig.rto c.agreed (log.take (reactionEnd log k)) + 2 ≤ now) :
       TcpLate c log now
   | expired (not_ : ¬ RetransmittedOnExpiry c.agreed log) (y : UInt32) (waits : earliestRtoPosition c.agreed log = some y) :
       TcpLate c log now
   | probe (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ zeroWindowRegime c.agreed (proj past) = true)
-      (over : (since : Rat) + (rtoAfter tcpEndpointConfig.rto c.agreed log).rto + 2 ≤ now)
+      (over : (since : Rat) + wholeRto tcpEndpointConfig.rto c.agreed log + 2 ≤ now)
       (spaced : spacedProbe c.agreed log + 2 ≤ now) : TcpLate c log now
   | override (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ 0 < queued c.agreed past ∧
         zeroWindowRegime c.agreed (proj past) = false)

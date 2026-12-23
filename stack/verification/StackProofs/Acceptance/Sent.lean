@@ -53,6 +53,26 @@ namespace StackAccept
 /-- The clock in whole milliseconds. -/
 def msOf (now : Int) : Nat := min (now.toNat / 1000) (U64.max - 1)
 
+/-- The retransmission timeout, in whole milliseconds, that a host has after a measurement. It rounds up: SRTT and RTTVAR
+get three more binary digits with each measurement, so no host keeps them for ever without rounding, and one that rounded
+down would send early. "There is no requirement for the clock granularity G used for computing RTT measurements and the
+different state variables" (RFC 6298 4). A microsecond is allowed for what the two gather; none while SRTT and the timeout
+are whole, since then neither was ever rounded. -/
+def measuredRto (p : RtoProfile) (srtt rttvar : Rat) : Rat :=
+  let exact := srtt + max p.granularity (4 * rttvar)
+  p.bound (if srtt.den = 1 ∧ exact.den = 1 then exact else (exact + 1 / 1000).ceil)
+
+/-- The retransmission timeout of a host that has it in whole milliseconds, after the log. It is the host's own that is
+doubled: "The host MUST set RTO <- RTO * 2" (RFC 6298 5.5). -/
+def wholeRto (p : RtoProfile) (a : Agreed) (tr : List (Entry fictionet_interface_datagrams.IcmpMessage)) : Rat :=
+  (prefixes tr).foldl (fun whole pe =>
+    let before := rtoAfter p a pe.1
+    let after := rtoAfter p a (pe.1 ++ [pe.2])
+    if before.backoffs < after.backoffs then p.cap.elim (2 * whole) (min (2 * whole))
+    else match pe.2, after.estimate with
+      | .rtt .., some (srtt, rttvar) => measuredRto p srtt rttvar
+      | _, _ => if after.rto = before.rto then whole else after.rto) p.initial
+
 /-- The segment `x` is an ECN-Echo for which TCP would halve a window that is one segment already, as `EceTimerOk` of
 `rfc/tcp` reads it: "the sending TCP MUST reset the retransmit timer on receiving the ECN-Echo packet when the congestion
 window is one" (RFC 3168 6.1.2). -/
