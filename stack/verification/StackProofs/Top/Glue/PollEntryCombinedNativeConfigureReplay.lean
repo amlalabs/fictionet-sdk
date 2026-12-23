@@ -46,18 +46,18 @@ theorem direct_ip_route_call_reaches {current : Layers}
     (chainRoutesApiOf.call_ip write)
 
 private theorem configure_loop0_reaches_direct
-    {link : StackDriven.LinkState} {t : _} {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop0 link = ok t)
+    {link : StackDriven.LinkState} {kept : Usize} {t : _} {ip : StackDriven.IpState R MB}
+    (run : Stack.configure_loop0 link kept = ok t)
     (prior : DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
     DirReach ⟨⟨unpackLoop0 t, ip, netPend⟩, upper, outerPend⟩ := by
   revert prior run
-  refine Stack.configure_loop0.fixpoint_induct
+  refine Stack.configure_loop0.fixpoint_induct kept
     (motive := fun f => ∀ link t, f link = ok t →
       DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
       DirReach ⟨⟨unpackLoop0 t, ip, netPend⟩, upper, outerPend⟩)
     (Loop.answers_admissible1 _) ?_ link t
   intro rec ih link t h hReach; dsimp only at h
-  by_cases hpos : link.addresses_len > 0#usize
+  by_cases hpos : link.addresses_len > kept
   · simp only [hpos, ↓reduceIte] at h
     obtain ⟨held, _, h⟩ := Library.bind_ok_inv h; obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
     exact ih link1 t h (direct_link_call_reaches (dc := .address4 (.Withdraw held)) hReach ha4)
@@ -178,7 +178,9 @@ theorem stack_configure_reaches_before_configure6_of
   have stageClock : stages.linkWithdrawn.now = s.stack.link.now := by
     have c0 := (configure_loop0_keeps clearRun).1.2.1
     have c1 := (configure_loop1_keeps stages.address4).1.2.1
-    have cB := (set_ipv4_broadcasts_keeps stages.setBroadcasts).1.2.1
+    have cB : stages.withBroadcasts.now = stages.linkV4.now :=
+      stages.from_broadcasts (P := fun link => link.now = stages.linkV4.now) rfl fun _ set =>
+        (set_ipv4_broadcasts_keeps set).1.2.1
     have c2 := (configure_loop2_keeps withdrawRun).1.2.1
     rw [withdrawnEq, c2, cB, c1, clearedEq, c0]
   have hInstallClock : stages.len6.val ≤ (0#usize : Usize).val ∨
@@ -202,8 +204,10 @@ theorem stack_configure_reaches_before_configure6_of
   rw [← clearedEq] at rClearLink
   have rClearIp := direct_ip_route_call_reaches (ic := mkClear) rClearLink (by rw [hClear]; rfl)
   have rAddresses := configure_loop1_reaches_direct mkAdd4 hAdd4 stages.address4 rfl rClearIp
-  have rBroadcast := direct_link_call_reaches (dc := .setIpv4Broadcasts stages.broadcastSlice)
-    rAddresses stages.setBroadcasts
+  have rBroadcast := stages.from_broadcasts
+    (P := fun link => DirReach ⟨⟨link, { s.stack.ip with host := stages.hostV4 }, control.networkPending⟩,
+      (joinedView s ss control).upper, control.transportPending⟩) rAddresses fun _ set =>
+    direct_link_call_reaches (dc := .setIpv4Broadcasts stages.broadcastSlice) rAddresses set
   have rWithdraw := configure_withdrawals_reach_direct linkCalls.withdrawals rBroadcast
   have installClock := hInstallClock.imp linkCalls.installs.none_asked id
   have rInstall := configure_installs_reach_direct linkCalls.installs installClock rWithdraw

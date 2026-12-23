@@ -1,3 +1,5 @@
+import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Top.Glue.PollInitialIface
@@ -219,14 +221,12 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host s.link broadcasts fresh.host4Empty
-      (by rw [fresh.addressLimit]; decide) fresh.linkEmpty fresh.neighbours
+      (by rw [fresh.addressLimit]; decide) (takes_loopback_empty _ fresh.linkEmpty fresh.neighbours)
   let h : StackHost R0 MB0 := { s.ip.host with v4 := hostPlaces, v4_len := 1#usize }
   let link : LinkLayerState.ArrayLink := { s.link with
     addresses := linkPlaces
     addresses_len := 1#usize
     arp_due := core.num.U64.MAX }
-  have noBroadcastChange := set_ipv4_broadcasts_noop_on_fresh link fresh.noBroadcasts fresh.neighbours
-    fresh.neighboursUsed rfl (initEmptySlice U32) rfl
   have emptyRoutes := install_routes_none_id h fresh.routes4Empty fresh.routes6Empty
     fresh.last4 fresh.last4Until fresh.last6 fresh.last6Until
   let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := h }
@@ -301,7 +301,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     rw [StackEffect.sync_link_due_eq]
     dsimp only [next]
     split <;> rfl
-  have hc0 : Stack.configure_loop0 s.link = ok
+  have hc0 : Stack.configure_loop0 s.link 0#usize = ok
       (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
        s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
        s.link.neighbours, s.link.neighbours_used, s.link.neighbour_hint, s.link.keep_ms,
@@ -341,12 +341,13 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
     refine thenOk (take_redirect4_unset s.ip s.last_now fresh.noRedirect) ?_
-    refine thenOk hc0 ?_
+    refine thenOk (StackEffect.kept_addrs4_none fresh.linkEmpty _ _) (thenOk hc0 ?_)
     rw [hostReset]
     have installedOne := installed
     rw [n4] at installedOne
     refine thenOk installedOne ?_
-    refine thenOk (empty_prefix broadcasts) (thenOk noBroadcastChange (thenOk hc2 (thenOk hc3 ?_)))
+    refine thenOk (empty_prefix broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link fresh.noBroadcasts _ rfl)
+      (thenOk (a := link) rfl (thenOk hc2 (thenOk hc3 ?_))))
     have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by
       have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
       rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 by change s.ip.host.config.gateway4 = _; rw [fresh.config]; rfl]

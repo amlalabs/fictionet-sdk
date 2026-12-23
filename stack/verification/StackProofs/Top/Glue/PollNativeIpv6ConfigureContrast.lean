@@ -25,7 +25,7 @@ local notation "emptyMac" => (Array.repeat 6#usize 0#u8)
 structure NativeContrastFreshStack (before : Stack R0 MB0) (mtu : Usize) : Prop where
   noLink4 : before.link.addresses_len = 0#usize
   noLink6 : before.link.nd.own_len = 0#usize
-  broadcasts : Link.set_ipv4_broadcasts linkMem before.link (initEmptySlice U32) = ok before.link
+  noBroadcasts : before.link.broadcasts_len = 0#usize
   linkMtu : before.link.device_mtu.val = mtu.val
   noIp4 : before.ip.host.v4_len = 0#usize
   gateway4 : before.ip.host.config.gateway4 = fictionet_layer_ip.given.Routing.NONE.gateway4
@@ -45,12 +45,8 @@ theorem native_contrast_fresh_stack (sources : fictionet_layer_link.Sources) (no
   obtain ⟨⟨arenas, link, _, linkNew, linkEq⟩, _, _, _, _, _, _, linkMtu, _, castMtu,
     ip, ip1, limits, limitsRead, limOk, ipNew, configured, ipEq, cfgEq, _⟩ :=
     stack_new_initial_parts .Ip emptyMac mtu sources now before start
-  obtain ⟨_, _, _, noLink4, emptyBcast, noNeighbours, noUsed, noLink6, _, _, noArp⟩ :=
+  obtain ⟨_, _, _, noLink4, emptyBcast, _, _, noLink6, _, _, _⟩ :=
     link_new_initial_fields arenas .Ip emptyMac sources _ link linkNew
-  have broadcasts : Link.set_ipv4_broadcasts linkMem before.link (initEmptySlice U32) = ok before.link := by
-    rw [linkEq]
-    exact set_ipv4_broadcasts_noop_on_fresh (LinkEffect.advancedLink link now)
-      emptyBcast noNeighbours noUsed noArp (initEmptySlice U32) rfl
   obtain ⟨noV4, _, _, _, _, noR4, noR6, _, _, _, _, noSix, _, _, _, zeroMtu6⟩ :=
     ip_new_initial_fields mtu ip ipNew
   obtain ⟨_, configuredProof⟩ := IpEffect.configured_to_run _ _ _ configured
@@ -89,7 +85,7 @@ theorem native_contrast_fresh_stack (sources : fictionet_layer_link.Sources) (no
         rw [limitEq, ← Result.ok_injective expectedRead]
         unfold fictionet_layer_ip.ADDRESSES
         rfl)
-  refine ⟨by rw [linkEq]; exact noLink4, by rw [linkEq]; exact noLink6, broadcasts,
+  refine ⟨by rw [linkEq]; exact noLink4, by rw [linkEq]; exact noLink6, by rw [linkEq]; exact emptyBcast,
     by rw [linkMtu, castMtu], noIp4, by simp [cfgEq, initStackIpConfig, fictionet_layer_ip.given.Routing.NONE], routes, bounds,
     by rw [ipEq, configuredProof.outEq]; exact noSix, ?_,
     by rw [cfgEq]; rfl, by rw [cfgEq]; rfl, inv.owed⟩
@@ -139,7 +135,7 @@ theorem native_low_mtu_configure_then_synthetic_assigned
     disabled (by rw [fresh.noLink6]; decide) (by decide)
   obtain ⟨retained, retain, sameLink⟩ := empty_link6_configure_withdraw cold.link fresh.noLink6 oneIpv6Table cold.last_now 1#usize
   obtain ⟨configured, committed, linkEq⟩ := native_configure_ipv6_only cold oneIpv6Table 1#usize (by decide)
-    one_ipv6_table_valid fresh.noLink4 fresh.noIp4 fresh.gateway4 fresh.broadcasts fresh.noRoutes
+    one_ipv6_table_valid fresh.noLink4 fresh.noIp4 fresh.gateway4 fresh.noBroadcasts fresh.noRoutes
     fresh.bounds fresh.owed fresh.noSix ⟨retained, retain, by rw [sameLink]; exact install⟩
   have table : configured.ip.host.six.addresses.val.take configured.ip.host.six.len.val = [oneIpv6Address] := by
     rw [committed.tableLength, committed.table]

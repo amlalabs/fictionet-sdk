@@ -239,6 +239,7 @@ structure Fresh (s₀ : ArrayLink) : Prop where
   used : s₀.neighbours_used = 0#usize
   hint : s₀.neighbour_hint.«until» = 0#u64
   room : s₀.broadcasts_capacity = 4#usize
+  silent : s₀.broadcasts_len = 0#usize
   takes : TakesCalls (at5500 s₀)
 
 theorem fresh_of_new {arenas : ArrayArenas} {medium : Medium} {address : Std.Array U8 6#usize} {sources : Sources}
@@ -252,6 +253,7 @@ theorem fresh_of_new {arenas : ArrayArenas} {medium : Medium} {address : Std.Arr
       used := fields.neighboursUsedEq
       hint := by rw [fields.neighbourHintEq, LinkEffect.empty_hint_eq]
       room := by rw [fields.broadcastsCapacityEq]; simp [memory.Config.DEFAULT, ADDRESSES]
+      silent := fields.broadcastsLenEq
       takes := ⟨ready.unread, by change s₀.addresses_len.val ≤ 4; rw [fields.addressesLenEq]; decide,
         by change 2 ≤ 8; decide⟩ }
 

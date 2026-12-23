@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureLoops
+import StackProofs.Effect.Stack.KeptAddrs4
 
 /-! # `Stack.configure` under any receive limit
 
@@ -37,9 +38,9 @@ private theorem sync_link_due_unbounded (stack : Stack R MB) :
   split <;> (rw [bind_tc_eq, Std.bind_ok]; rfl)
 
 /-- Every Link call of an accepted configuration, in order, from the Link before it to
-the returned one: each IPv4 address held is withdrawn, each one asked for is
-installed, the broadcasts are set, the IPv6 addresses left out are withdrawn, and the
-new ones are installed. -/
+the returned one: the IPv4 addresses held past those in front that stay are withdrawn,
+each one asked for is installed, the broadcasts are set where Link does not hold them,
+the IPv6 addresses left out are withdrawn, and the new ones are installed. -/
 theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) {gone added : List U128}
@@ -48,7 +49,7 @@ theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : 
       steps.map Prod.fst =
         (gone4.map fun address => .address4 (.Withdraw address)) ++
         ((asked4 v4 stages.len4 0#usize).map fun address => .address4 (.Install address)) ++
-        [.broadcasts stages.broadcastSlice] ++
+        (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
         (gone.map fun address => .request (.Withdraw address)) ++
         (added.map fun address => .request (.Install address false none none)) := by
   obtain ⟨_, clear, cleared⟩ := stages.clearV4
@@ -56,11 +57,16 @@ theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : 
   obtain ⟨steps1, course1, names1⟩ := configure_loop1_course before.last_now stages.address4
   obtain ⟨steps2, course2, names2⟩ := calls.withdrawals.course
   obtain ⟨steps3, course3, names3⟩ := calls.installs.course
-  have bc : ConfigureLinkCourse before.last_now stages.linkV4 [(.broadcasts stages.broadcastSlice, stages.withBroadcasts)]
-      stages.withBroadcasts := .call (call := .broadcasts stages.broadcastSlice) stages.setBroadcasts (.done _)
+  obtain ⟨stepsB, bc, namesB⟩ : ∃ steps, ConfigureLinkCourse before.last_now stages.linkV4 steps stages.withBroadcasts ∧
+      steps.map Prod.fst = if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice] := by
+    have set := stages.setBroadcasts
+    split at set
+    · next same => exact ⟨[], Library.ok_inj set ▸ .done _, by rw [ite_eq_left same]; rfl⟩
+    · next same =>
+      exact ⟨_, .call (call := .broadcasts stages.broadcastSlice) set (.done _), by rw [ite_eq_right same]; rfl⟩
   rw [cleared] at course1
-  refine ⟨steps0 ++ steps1 ++ [(.broadcasts stages.broadcastSlice, stages.withBroadcasts)] ++ steps2 ++ steps3, gone4, ?_,
-    by simp only [List.map_append, names0, names1, names2, names3, List.map_cons, List.map_nil]⟩
+  refine ⟨steps0 ++ steps1 ++ stepsB ++ steps2 ++ steps3, gone4, ?_,
+    by simp only [List.map_append, names0, names1, namesB, names2, names3]⟩
   rw [stages.returned_layers.1]
   exact (((course0.append course1).append bc).append course2).append course3
 
@@ -101,9 +107,11 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
   | true =>
     simp only [↓reduceIte] at run ⊢
     obtain ⟨⟨redirect, hostTaken⟩, takeRedirect, run⟩ := Library.bind_ok_inv run
+    obtain ⟨kept, keeps4, run⟩ := Library.bind_ok_inv run
     obtain ⟨cleared, clearV4, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨hostV4, linkV4, broadcasts, count⟩, address4, run⟩ := Library.bind_ok_inv run
     obtain ⟨broadcastSlice, broadcastPrefix, run⟩ := Library.bind_ok_inv run
+    obtain ⟨sameBroadcasts, asksBroadcasts, run⟩ := Library.bind_ok_inv run
     obtain ⟨withBroadcasts, setBroadcasts, run⟩ := Library.bind_ok_inv run
     obtain ⟨withdrawn, withdraw6, run⟩ := Library.bind_ok_inv run
     obtain ⟨linkInstalled, install6, run⟩ := Library.bind_ok_inv run
@@ -118,7 +126,18 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     obtain ⟨clear', limit0⟩ := loop0_row clearV4
     obtain ⟨address4', limit1⟩ := configure_loop1_unbounded address4
-    obtain ⟨set', limit2⟩ := unboundedReceive_set_ipv4_broadcasts setBroadcasts
+    have keeps4' : kept_addrs4 (unboundedReceive before.link) v4 len4 = ok kept :=
+      StackEffect.kept_addrs4_same (link := before.link) (other := unboundedReceive before.link) rfl rfl keeps4
+    have asksBroadcasts' : Link.has_ipv4_broadcasts StackEffect.Tx.linkMem (unboundedReceive linkV4) broadcastSlice =
+        ok sameBroadcasts := asksBroadcasts
+    have set' : (if sameBroadcasts then ok (unboundedReceive linkV4)
+        else Link.set_ipv4_broadcasts StackEffect.Tx.linkMem (unboundedReceive linkV4) broadcastSlice) =
+          ok (unboundedReceive withBroadcasts) := by
+      by_cases same : sameBroadcasts = true
+      · rw [ite_eq_left same] at setBroadcasts ⊢
+        cases Library.ok_inj setBroadcasts; rfl
+      · rw [ite_eq_right same] at setBroadcasts ⊢
+        exact (unboundedReceive_set_ipv4_broadcasts setBroadcasts).1
     obtain ⟨withdraw6', limit3⟩ := loop2_row withdraw6
     obtain ⟨install6', limit4⟩ := configure_loop3_unbounded install6
     have copy' := copied_unbounded { before with link := linkInstalled, ip := configuredV6 }
@@ -127,9 +146,11 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
     rw [deadline, bind_tc_eq, Std.bind_ok] at due'
     constructor
     · refine ReceiveLimit.bind_ran takeRedirect ?_
+      refine ReceiveLimit.bind_ran keeps4' ?_
       refine ReceiveLimit.bind_ran clear' ?_
       refine ReceiveLimit.bind_ran address4' ?_
       refine ReceiveLimit.bind_ran broadcastPrefix ?_
+      refine ReceiveLimit.bind_ran asksBroadcasts' ?_
       refine ReceiveLimit.bind_ran set' ?_
       refine ReceiveLimit.bind_ran withdraw6' ?_
       refine ReceiveLimit.bind_ran install6' ?_

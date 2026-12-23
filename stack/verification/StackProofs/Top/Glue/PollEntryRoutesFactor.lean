@@ -327,7 +327,7 @@ theorem stack_configure_factor {R MB : Usize}
   have linkStable : LinkConfigStable self.link out.link := by
     rw [linkEq]
     exact clearStable.trans <| (configure_loop1_keeps stages.address4).1.trans <|
-      (set_ipv4_broadcasts_keeps stages.setBroadcasts).1.trans <|
+      (stages.from_broadcasts (.refl _) fun _ set => (set_ipv4_broadcasts_keeps set).1).trans <|
       withdrawStable.trans (configure_loop3_keeps stages.install6).1
   have take := native_configure_take_redirect4_readback
     (before := self) (after := { self with ip := { self.ip with host := stages.hostTaken } }) stages.takeRedirect

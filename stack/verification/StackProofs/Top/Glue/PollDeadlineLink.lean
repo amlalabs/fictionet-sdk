@@ -71,8 +71,13 @@ theorem NativeStackConfigureStages.tests {R MB : Usize} {c₀ : _root_.Link.Call
   change LinkConfigRel c₀ (unpackConfigureClearV4 _) _ h at rel
   rw [← cleared] at rel
   obtain ⟨_, rel, clock2⟩ := configure_loop1_preserves_linkConfigRel stages.address4 rel
-  obtain ⟨_, set, rel⟩ := rel.set_ipv4_broadcasts_step stages.broadcastSlice
-  cases Library.ok_inj (stages.setBroadcasts.symm.trans set)
+  obtain ⟨⟨_, rel⟩, clock3⟩ : (∃ more, LinkConfigRel c₀ stages.withBroadcasts more h) ∧
+      stages.withBroadcasts.now = stages.linkV4.now :=
+    stages.from_broadcasts (P := fun link => (∃ more, LinkConfigRel c₀ link more h) ∧ link.now = stages.linkV4.now)
+      ⟨⟨_, rel⟩, rfl⟩ fun _ ran => by
+        obtain ⟨_, set, rel⟩ := rel.set_ipv4_broadcasts_step stages.broadcastSlice
+        cases Library.ok_inj (ran.symm.trans set)
+        exact ⟨⟨_, rel⟩, (set_ipv4_broadcasts_keeps ran).1.2.1⟩
   have rows : stages.withBroadcasts.nd.own_len = 0#usize := stages.rows_before_withdrawals.2.trans empty
   have same : stages.linkWithdrawn = stages.withBroadcasts := by
     have run := calls.withdrawals
@@ -84,7 +89,7 @@ theorem NativeStackConfigureStages.tests {R MB : Usize} {c₀ : _root_.Link.Call
   rw [single, same] at installs
   rw [stages.returned_layers.1]
   refine installs.tests rel ?_ rows first some_ away one
-  rw [clock, (set_ipv4_broadcasts_keeps stages.setBroadcasts).1.2.1, clock2, cleared]
+  rw [clock, clock3, clock2, cleared]
   exact clock1.symm
 
 section Reached

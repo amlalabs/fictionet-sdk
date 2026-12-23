@@ -1,3 +1,5 @@
+import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
@@ -130,8 +132,6 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     (by rw [cfg.outEq]; exact sixLen) (by rw [cfg.outEq]; exact sixGw)
     (by rw [cfg.outEq]; exact sixRouter) (by rw [cfg.outEq]; exact sixChanges)
   let active := LinkEffect.advancedLink link now
-  have noBroadcastChange := set_ipv4_broadcasts_noop_on_fresh active noBroadcasts noNeighbours noUsed noArp
-    (initEmptySlice U32) rfl
   let ip6 := { configuredIp with host := { configuredIp.host with six :=
       { configuredIp.host.six with changes := 1#u64 } } }
   let before : Stack R0 MB0 :=
@@ -160,7 +160,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     simp only [h] at noV4
     subst noV4
     rfl
-  have hc0 : Stack.configure_loop0 active = ok
+  have hc0 : Stack.configure_loop0 active 0#usize = ok
       (active.medium, active.receive_limit, active.device_mtu, active.address, active.addresses,
        active.addresses_len, active.ipv4_broadcasts, active.broadcasts_capacity, active.broadcasts_len,
        active.neighbours, active.neighbours_used, active.neighbour_hint, active.keep_ms,
@@ -208,10 +208,11 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
       (runThen (empty_prefix _) (runThen (empty_prefix _) (runThen empty_addresses_valid ?_))))
     simp only [↓reduceIte]
     refine runThen (take_redirect4_unset ip now (ip_new_redirect_unset ipNew)) ?_
-    refine runThen hc0 ?_
+    refine runThen (StackEffect.kept_addrs4_none (link := active) noAddrs _ _) (runThen hc0 ?_)
     rw [host]
     refine runThen hc1 ?_
-    refine runThen (empty_prefix _) (runThen noBroadcastChange (runThen hc2 (runThen hc3 ?_)))
+    refine runThen (empty_prefix _) (runThen (LinkLayerTop.has_no_ipv4_broadcasts active noBroadcasts _ rfl)
+      (runThen (a := active) rfl (runThen hc2 (runThen hc3 ?_))))
     refine runThen (install_routes_none_id ip.host noR4 noR6 last4 until4 last6 until6)
       (runThen ipCfgRun (runThen (set_gateway4_settled unsetCfg (by rw [cfg.outEq]; exact noOwed) gateway)
         (runThen (empty_prefix _) (runThen ip6Step (runThen copiedRun (runThen sync rfl))))))

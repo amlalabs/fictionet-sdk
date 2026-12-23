@@ -16,17 +16,17 @@ set_option autoImplicit false
 namespace fictionet_stack.Counted
 
 theorem Stack.configure_loop0_work
-    (link : ArrayLink) (withdrawWork : Nat)
+    (link : ArrayLink) (kept : Usize) (withdrawWork : Nat)
     (withdrawCost : ∀ (link : ArrayLink) (address : U32), Bounded
       (fictionet_layer_link.Counted.Link.address4 Mem link
         (fictionet_interface_packets.Address4Request.Withdraw address)) withdrawWork)
     (decreases : ∀ (link : ArrayLink) (address : U32) (next : ArrayLink) (c : Nat),
-      link.addresses_len.val > 0 →
-      Array.index_usize link.addresses 0#usize = ok address →
+      kept.val < link.addresses_len.val →
+      Array.index_usize link.addresses kept = ok address →
       (fictionet_layer_link.Counted.Link.address4 Mem link
         (fictionet_interface_packets.Address4Request.Withdraw address)).run = ok (next, c) →
       next.addresses_len.val < link.addresses_len.val) :
-    Bounded (Stack.configure_loop0 link)
+    Bounded (Stack.configure_loop0 link kept)
       (link.addresses_len.val * (1 + withdrawWork)) := by
   generalize hk : link.addresses_len.val = k
   induction k using Nat.strong_induction_on generalizing link with
@@ -35,7 +35,7 @@ theorem Stack.configure_loop0_work
     rw [Stack.configure_loop0]
     bound_ite
     · rename_i hpos
-      have hp : 0 < link.addresses_len.val := by scalar_tac
+      have hp : kept.val < link.addresses_len.val := hpos
       have remain : link.addresses_len.val = (link.addresses_len.val - 1) + 1 := by omega
       have costEq : link.addresses_len.val * (1 + withdrawWork) =
           1 + (withdrawWork + (link.addresses_len.val - 1) * (1 + withdrawWork)) := by

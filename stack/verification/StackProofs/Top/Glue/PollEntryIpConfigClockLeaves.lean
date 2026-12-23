@@ -276,7 +276,7 @@ theorem install_routes_keeps_now {R MB : Usize}
   exact (hloop1 h3 r6 n6 0#usize h' hi).trans h3eq
 
 theorem stack_configure_loops_keep_now {R MB : Usize} :
-    (∀ (l : ArrayLink) res, Stack.configure_loop0 l = ok res →
+    (∀ (l : ArrayLink) (kept : Usize) res, Stack.configure_loop0 l kept = ok res →
       res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
     (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
         (h : StackIpHost R MB) (l : ArrayLink)
@@ -291,7 +291,9 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
         (l : ArrayLink) (j : Usize) (l' : ArrayLink),
       Stack.configure_loop3 addrs6 now len6 l j = ok l' → l'.now = l.now) := by
   refine ⟨?_, ?_, ?_, ?_⟩
-  · apply Stack.configure_loop0.fixpoint_induct
+  · intro l kept
+    revert l
+    apply Stack.configure_loop0.fixpoint_induct kept
       (motive := fun f => ∀ l res, f l = ok res →
         res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now)
     · exact Loop.answers_admissible1 _

@@ -81,12 +81,14 @@ structure NativeStackConfigureStages (before : Stack R MB)
   valid6 : Slice Cidr6
   redirect : Option Redirect4
   hostTaken : ConfigureHost R MB
+  kept : Usize
   linkCleared : ConfigureLink
   hostV4 : ConfigureHost R MB
   linkV4 : ConfigureLink
   broadcasts : Array U32 4#usize
   broadcastCount : Usize
   broadcastSlice : Slice U32
+  sameBroadcasts : Bool
   withBroadcasts : ConfigureLink
   linkWithdrawn : ConfigureLink
   linkInstalled : ConfigureLink
@@ -103,12 +105,15 @@ structure NativeStackConfigureStages (before : Stack R MB)
     (core.slice.index.SliceIndexRangeToUsizeSlice Cidr6)) v6 { «end» := len6 } = ok valid6
   valid : Ip.addrs_valid (ipMem R MB) valid4 valid6 = ok true
   takeRedirect : Host.take_redirect4 (ipMem R MB) before.ip.host before.last_now = ok (redirect, hostTaken)
-  clearV4 : ∃ native, Stack.configure_loop0 before.link = ok native ∧ linkCleared = unpackConfigureClearV4 native
+  keeps4 : kept_addrs4 before.link v4 len4 = ok kept
+  clearV4 : ∃ native, Stack.configure_loop0 before.link kept = ok native ∧ linkCleared = unpackConfigureClearV4 native
   address4 : Stack.configure_loop1 v4 len4 { hostTaken with v4_len := 0#usize }
     linkCleared (Array.repeat 4#usize 0#u32) 0#usize 0#usize = ok (hostV4, linkV4, broadcasts, broadcastCount)
   broadcastPrefix : core.array.Array.index (core.ops.index.IndexSlice
     (core.slice.index.SliceIndexRangeToUsizeSlice U32)) broadcasts { «end» := broadcastCount } = ok broadcastSlice
-  setBroadcasts : Link.set_ipv4_broadcasts linkMem linkV4 broadcastSlice = ok withBroadcasts
+  asksBroadcasts : Link.has_ipv4_broadcasts linkMem linkV4 broadcastSlice = ok sameBroadcasts
+  setBroadcasts : (if sameBroadcasts then ok linkV4 else Link.set_ipv4_broadcasts linkMem linkV4 broadcastSlice) =
+    ok withBroadcasts
   withdraw6 : ∃ native, Stack.configure_loop2 v6 before.last_now len6 withBroadcasts 0#usize = ok native ∧
     linkWithdrawn = unpackConfigureWithdrawals native
   install6 : Stack.configure_loop3 v6 before.last_now len6 linkWithdrawn 0#usize = ok linkInstalled
@@ -138,9 +143,11 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
   | true =>
     simp only [↓reduceIte] at ran
     obtain ⟨⟨redirect, hostTaken⟩, takeRedirect, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨kept, keeps4, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨cleared, clearV4, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨hostV4, linkV4, broadcasts, broadcastCount⟩, address4, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨broadcastSlice, broadcastPrefix, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨sameBroadcasts, asksBroadcasts, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨withBroadcasts, setBroadcasts, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨withdrawn, withdraw6, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨linkInstalled, install6, ran⟩ := Library.bind_ok_inv ran
@@ -154,13 +161,25 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
     obtain ⟨actual, deadline, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
     exact ⟨{
-      len4, len6, valid4, valid6, redirect, hostTaken, linkCleared := unpackConfigureClearV4 cleared,
-      hostV4, linkV4, broadcasts, broadcastCount, broadcastSlice, withBroadcasts,
+      len4, len6, valid4, valid6, redirect, hostTaken, kept, linkCleared := unpackConfigureClearV4 cleared,
+      hostV4, linkV4, broadcasts, broadcastCount, broadcastSlice, sameBroadcasts, withBroadcasts,
       linkWithdrawn := unpackConfigureWithdrawals withdrawn, linkInstalled, routed, configured,
       gatewaySet, configuredV6, copied, length4, length6, prefix4, prefix6,
-      valid := addressValid, takeRedirect, clearV4 := ⟨cleared, clearV4, rfl⟩,
-      address4, broadcastPrefix, setBroadcasts, withdraw6 := ⟨withdrawn, withdraw6, rfl⟩,
+      valid := addressValid, takeRedirect, keeps4, clearV4 := ⟨cleared, clearV4, rfl⟩,
+      address4, broadcastPrefix, asksBroadcasts, setBroadcasts, withdraw6 := ⟨withdrawn, withdraw6, rfl⟩,
       install6, routes, configureIp, setGateway, configure6, copy, deadline }⟩
+
+/-- The Link after the broadcasts is the one before them, which held them, or the one that took them. -/
+theorem NativeStackConfigureStages.from_broadcasts {before out : Stack R MB}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) {P : ConfigureLink → Prop}
+    (same : P stages.linkV4)
+    (set : ∀ next, Link.set_ipv4_broadcasts linkMem stages.linkV4 stages.broadcastSlice = ok next → P next) :
+    P stages.withBroadcasts := by
+  have ran := stages.setBroadcasts
+  split at ran
+  · exact Library.ok_inj ran ▸ same
+  · exact set _ ran
 
 /-- A native refusal did not enter the configuration stages. -/
 theorem stack_configure_native_refused {before out : Stack R MB}
@@ -176,7 +195,7 @@ theorem stack_configure_native_refused {before out : Stack R MB}
     exact (Library.ok_pair_inj ran).2.symm
   | true =>
     simp only [↓reduceIte] at ran
-    iterate 14 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 16 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     exact False.elim (by cases (Library.ok_pair_inj ran).1)
 
 /-- A native refusal is IP's: it does not take the addresses. -/
@@ -199,7 +218,7 @@ theorem stack_configure_refused_addresses {before out : Stack R MB}
   | false => exact ⟨len4, len6, asked4, asked6, length4, length6, prefix4, prefix6, takes⟩
   | true =>
     simp only [↓reduceIte] at ran
-    iterate 14 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 16 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     exact False.elim (by cases (Library.ok_pair_inj ran).1)
 
 /-- The final cache and deadline calls retain the actual installed layers
@@ -232,6 +251,7 @@ theorem NativeStackConfigureStages.returned_layers {before out : Stack R MB}
 
 #print axioms NativeStackConfigureStages.returned_layers
 #print axioms Stack_configure_native_stages
+#print axioms NativeStackConfigureStages.from_broadcasts
 #print axioms stack_configure_native_refused
 
 end StackGlue.Poll

@@ -1,3 +1,5 @@
+import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
@@ -322,7 +324,7 @@ theorem bare_ip_loopback_configured_interface_quiet
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host link0 broadcasts hIp0Fields.2.2.2.2.2.2.2.1
-      (by rw [hIp0Fields.2.2.2.2.2.2.2.2.2.1]; decide) hLinkFields.2.2.2.1 hNb
+      (by rw [hIp0Fields.2.2.2.2.2.2.2.2.2.1]; decide) (takes_loopback_empty _ hLinkFields.2.2.2.1 hNb)
   let h : StackHost R0 MB0 := { s.ip.host with v4 := hostPlaces, v4_len := 1#usize }
   let link1 : LinkLayerState.ArrayLink :=
     { link0 with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
@@ -362,8 +364,6 @@ theorem bare_ip_loopback_configured_interface_quiet
       unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
     have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s.ip.host := by
       rw [← hIp0Fields.2.2.2.2.2.2.2.1]
-    have noBcast := set_ipv4_broadcasts_noop_on_fresh link1 hLinkFields.2.2.2.2.1 hNb
-      hLinkFields.2.2.2.2.2.1 rfl (initEmptySlice U32) rfl
     have emptyRt := install_routes_none_id h hIp0Fields.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.1
       hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.1
       hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -379,7 +379,7 @@ theorem bare_ip_loopback_configured_interface_quiet
       · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have hc0 : Stack.configure_loop0 s.link = ok
+    have hc0 : Stack.configure_loop0 s.link 0#usize = ok
         (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
          s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
          s.link.neighbours, s.link.neighbours_used, s.link.neighbour_hint, s.link.keep_ms,
@@ -412,11 +412,12 @@ theorem bare_ip_loopback_configured_interface_quiet
     refine thenOk (by rwa [n4] at hPfx) (thenOk (empty_slice_prefix _) (thenOk hVal ?_))
     simp only [↓reduceIte]
     refine thenOk (take_redirect4_unset s.ip s.last_now hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) ?_
-    refine thenOk hc0 ?_
+    refine thenOk (StackEffect.kept_addrs4_none (by rw [hLink0Eq]; exact hLinkFields.2.2.2.1) _ _) (thenOk hc0 ?_)
     rw [hostReset, show s.link = link0 from hLink0Eq]
     have inst1 := installed; rw [n4] at inst1
     refine thenOk inst1 ?_
-    refine thenOk (empty_slice_prefix broadcasts) (thenOk noBcast (thenOk hc2 (thenOk hc3 ?_)))
+    refine thenOk (empty_slice_prefix broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link1 hLinkFields.2.2.2.2.1 _ rfl)
+      (thenOk (a := link1) rfl (thenOk hc2 (thenOk hc3 ?_))))
     have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by
       have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
       rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 by change s.ip.host.config.gateway4 = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl]

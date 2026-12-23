@@ -6,6 +6,8 @@ import StackProofs.Top.Glue.PollEntryDisabledV6LinkClock
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureAddress4
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureBroadcasts
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureRequest
+import LinkLayer.Top.Address4
+import LinkLayer.Top.HasIpv4Broadcasts
 
 /-! # The Link half of `configure` returns, on each medium
 
@@ -37,46 +39,36 @@ structure LinkRequestsRun (now : U64) (Takes : StackDriven.LinkState → Prop) :
 
 variable {now : U64} {Takes : StackDriven.LinkState → Prop}
 
-/-- Withdrawing the first held IPv4 address shortens the table. -/
-private theorem withdraw_first_shortens {link next : StackDriven.LinkState} {address : U32}
-    (some_ : 0 < link.addresses_len.val) (held : Array.index_usize link.addresses 0#usize = ok address)
-    (run : fictionet_layer_link.Link.address4 linkMem link (.Withdraw address) = ok next) :
+/-- Withdrawing the address held at a place shortens the table. -/
+private theorem withdraw_at_shortens {link next : StackDriven.LinkState} {kept : Usize} {held : U32}
+    (fits : link.addresses_len.val ≤ 4) (inside : kept.val < link.addresses_len.val)
+    (read : Array.index_usize link.addresses kept = ok held)
+    (run : fictionet_layer_link.Link.address4 linkMem link (.Withdraw held) = ok next) :
     next.addresses_len.val < link.addresses_len.val := by
-  have read : Slice.index_usize link.addresses.to_slice 0#usize = ok address := by
-    obtain ⟨a, ha, av⟩ := Library.ok_of_spec (Array.index_usize_spec link.addresses 0#usize (by scalar_tac))
-    obtain ⟨b, hb, bv⟩ := Library.ok_of_spec (Slice.index_usize_spec link.addresses.to_slice 0#usize (by
-      simp [Slice.length, Array.val_to_slice, link.addresses.property]))
-    have same : a = b := by rw [av, bv]; simp only [Array.val_to_slice]
-    rw [ha] at held
-    rw [hb, ← same, Library.ok_inj held]
-  have first : fictionet_layer_link.Link.place4 linkMem link address = ok 0#usize := by
-    unfold fictionet_layer_link.Link.place4
-    rw [show linkMem.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref link.addresses = ok link.addresses.to_slice from rfl,
-      Std.bind_ok, fictionet_layer_link.Link.place4_loop, ite_eq_left (by scalar_tac), read, Std.bind_ok,
-      ite_eq_left rfl]
-  change fictionet_layer_link.Link.withdraw4 linkMem link address = ok next at run
-  unfold fictionet_layer_link.Link.withdraw4 at run
-  rw [first, Std.bind_ok, ite_eq_right (by scalar_tac)] at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨len, count, run⟩ := Library.bind_ok_inv run
-  iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain rfl := Library.ok_inj run
-  obtain ⟨len', sub, value⟩ := Library.ok_of_spec (Usize.sub_spec (x := link.addresses_len) (y := 1#usize)
-    (by scalar_tac))
-  obtain rfl := Library.ok_inj (count.symm.trans sub)
-  change len.val < link.addresses_len.val
-  scalar_tac
+  obtain ⟨done, answer⟩ := LinkAddress4.withdraw_answers link held fits
+  obtain rfl := Library.ok_inj (run.symm.trans answer.run)
+  have member : held ∈ LinkAddress4.held4 link := by
+    unfold Array.index_usize at read
+    split at read
+    · simp at read
+    · next found =>
+      cases Library.ok_inj read
+      exact List.mem_of_getElem? ((List.getElem?_take_of_lt inside).trans found)
+  have four (l : StackDriven.LinkState) : l.addresses.val.length = 4 := l.addresses.property
+  have sizes := congrArg List.length answer.held
+  rw [List.length_erase_of_mem member, List.length_take, List.length_take, four, four,
+    Nat.min_eq_left answer.len, Nat.min_eq_left fits] at sizes
+  omega
 
-theorem LinkRequestsRun.clear4 (runs : LinkRequestsRun now Takes) :
+theorem LinkRequestsRun.clear4 (runs : LinkRequestsRun now Takes) (kept : Usize) :
     ∀ (left : Nat) {link : StackDriven.LinkState}, link.addresses_len.val ≤ left →
-      Takes link → ∃ out, Stack.configure_loop0 link = ok out ∧ Takes (unpackLoop0 out) := by
+      Takes link → ∃ out, Stack.configure_loop0 link kept = ok out ∧ Takes (unpackLoop0 out) := by
   intro left
   induction left with
   | zero =>
     intro link bound takes
     rw [Stack.configure_loop0.eq_def, ite_eq_right (by
-      intro more; change (0#usize : Usize).val < link.addresses_len.val at more; simp at more; omega)]
+      intro more; change kept.val < link.addresses_len.val at more; omega)]
     exact ⟨_, rfl, takes⟩
   | succ left ih =>
     intro link bound takes
@@ -84,14 +76,26 @@ theorem LinkRequestsRun.clear4 (runs : LinkRequestsRun now Takes) :
     rw [Stack.configure_loop0.eq_def]
     split
     · rename_i more
-      have more : 0 < link.addresses_len.val := by
-        change (0#usize : Usize).val < link.addresses_len.val at more; simpa using more
-      obtain ⟨held, read, _⟩ := Library.ok_of_spec (Array.index_usize_spec link.addresses 0#usize (by scalar_tac))
+      have more : kept.val < link.addresses_len.val := more
+      obtain ⟨held, read, _⟩ := Library.ok_of_spec (Array.index_usize_spec link.addresses kept (by scalar_tac))
       obtain ⟨next, withdraws, takes⟩ := runs.address4 (.Withdraw held) takes
-      have shorter := withdraw_first_shortens more read withdraws
+      have shorter := withdraw_at_shortens fits more read withdraws
       obtain ⟨out, rest, after⟩ := ih (by omega) takes
       exact ⟨out, by simp only [read, withdraws, rest, Std.bind_ok], after⟩
     · exact ⟨_, rfl, takes⟩
+
+/-- The broadcasts of a configuration are set, or Link holds them already. -/
+theorem LinkRequestsRun.settle_broadcasts (runs : LinkRequestsRun now Takes) {link : StackDriven.LinkState}
+    (addresses : Slice U32) (takes : Takes link) : ∃ same next,
+      fictionet_layer_link.Link.has_ipv4_broadcasts linkMem link addresses = ok same ∧
+      (if same then ok link else fictionet_layer_link.Link.set_ipv4_broadcasts linkMem link addresses) = ok next ∧
+      Takes next := by
+  obtain ⟨same, asks, _⟩ := LinkLayerTop.has_ipv4_broadcasts_answers link addresses
+  cases same with
+  | true => exact ⟨true, link, asks, rfl, takes⟩
+  | false =>
+    obtain ⟨next, sets, after⟩ := runs.broadcasts addresses takes
+    exact ⟨false, next, asks, sets, after⟩
 
 private theorem contains_addr6_returns (asked : Array Cidr6 8#usize) (limit : Usize) (address : U128) :
     ∃ found, contains_addr6 asked limit address = ok found := by
@@ -271,6 +275,7 @@ theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
 #print axioms linkRequestsRun_noIpv6
 #print axioms linkRequestsRun_bareIp
 #print axioms LinkRequestsRun.clear4
+#print axioms LinkRequestsRun.settle_broadcasts
 #print axioms LinkRequestsRun.withdraw6
 #print axioms LinkRequestsRun.install6
 

@@ -278,6 +278,25 @@ theorem address4_held (s : ArrayLink) (rq : fictionet_interface_packets.Address4
         have := List.length_pos_of_mem holds
         omega
 
+/-- Withdrawing an address the table holds shortens it. -/
+theorem withdraw_held_shortens {s next : ArrayLink} {a : U32} {at_ : Usize} (inside : at_.val < s.addresses_len.val)
+    (held : Array.index_usize s.addresses at_ = ok a) (run : Link.address4 Mem s (.Withdraw a) = ok next) :
+    next.addresses_len.val < s.addresses_len.val := by
+  obtain ⟨idx, place, before⟩ := place4_of_held inside held
+  change Link.withdraw4 Mem s a = ok next at run
+  unfold Link.withdraw4 at run
+  rw [place, Std.bind_ok, ite_eq_right (by scalar_tac)] at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨len, count, run⟩ := Library.bind_ok_inv run
+  iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain rfl := Library.ok_inj run
+  obtain ⟨len', sub, value⟩ := LinkStationSend.ok_of_spec (Usize.sub_spec (x := s.addresses_len) (y := 1#usize)
+    (by scalar_tac))
+  obtain rfl := Library.ok_inj (count.symm.trans sub)
+  change len.val < s.addresses_len.val
+  scalar_tac
+
 /-- What it does to the table depends on the table alone; the new ARP timer also on the ARP table. -/
 theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Address4Request}
     (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len)

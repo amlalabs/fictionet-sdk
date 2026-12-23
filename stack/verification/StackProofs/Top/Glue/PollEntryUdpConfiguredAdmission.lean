@@ -363,7 +363,9 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
             simp only [↓reduceIte] at hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
+            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg

@@ -705,6 +705,21 @@ impl<M: Memory> Link<M> {
         self.arp_due = self.next_arp();
     }
 
+    /// Whether the attached subnets' directed broadcasts are `broadcasts`, in
+    /// the same order.
+    #[must_use]
+    pub fn has_ipv4_broadcasts(&self, broadcasts: &[u32]) -> bool {
+        let held = self.ipv4_broadcasts.as_ref();
+        let mut at = 0;
+        while (at < broadcasts.len()) & (at < self.broadcasts_len) & (at < held.len()) {
+            if held[at] != broadcasts[at] {
+                return false;
+            }
+            at += 1;
+        }
+        (at == broadcasts.len()) & (at == self.broadcasts_len)
+    }
+
     #[cold]
     #[inline(never)]
     fn broadcast4(&self, address: u32) -> bool {

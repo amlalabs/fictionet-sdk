@@ -101,11 +101,11 @@ variable {R MB : Usize}
 `link.now`, so `CombinedLinkClockGuard` establishes the exact clock premise seen
 by `Stack.configure_loop2`. -/
 theorem combined_configure_establishes_loop2_clock
-    {self : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 len6 addrs6Len : Usize}
+    {self : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 len6 addrs6Len kept : Usize}
     {t0 : _} {host1 : StackHost R MB} {link1 link2 : StackDriven.LinkState}
     {bcasts1 : Array U32 4#usize} {cnt1 : Usize} {bcastSlice : Slice U32}
     (hLen6 : address_count addrs6Len = ok len6)
-    (hLoop0 : Stack.configure_loop0 self.link = ok t0)
+    (hLoop0 : Stack.configure_loop0 self.link kept = ok t0)
     (hLoop1 : Stack.configure_loop1 addrs4 len4 { self.ip.host with v4_len := 0#usize }
       (unpackLoop0 t0) (Array.repeat 4#usize 0#u32) 0#usize 0#usize = ok (host1, link1, bcasts1, cnt1))
     (hBcast : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem link1 bcastSlice = ok link2)

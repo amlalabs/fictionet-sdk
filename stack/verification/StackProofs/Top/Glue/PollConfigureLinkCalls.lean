@@ -84,16 +84,16 @@ structure NativeStackConfigureStages.LinkCalls
   installs : ConfigureInstalls v6 before.last_now stages.len6 stages.linkWithdrawn 0#usize added
     stages.linkInstalled
 
-theorem configure_loop0_calls {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop0 link = ok t) : LinkAddress4Run link (unpackLoop0 t) := by
+theorem configure_loop0_calls {link : StackDriven.LinkState} {kept : Usize} {t : _}
+    (run : Stack.configure_loop0 link kept = ok t) : LinkAddress4Run link (unpackLoop0 t) := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct
+  refine Stack.configure_loop0.fixpoint_induct kept
     (motive := fun f => ∀ (link : StackDriven.LinkState) t, f link = ok t → LinkAddress4Run link (unpackLoop0 t))
     (Loop.answers_admissible1 fun (link : StackDriven.LinkState) t => LinkAddress4Run link (unpackLoop0 t))
     ?_ link t
   intro rec ih link t h
   dsimp only at h
-  by_cases more : link.addresses_len > 0#usize
+  by_cases more : link.addresses_len > kept
   · simp only [more, ↓reduceIte] at h
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
@@ -237,7 +237,9 @@ theorem NativeStackConfigureStages.rows_before_withdrawals
   obtain ⟨_, run, cleared⟩ := stages.clearV4
   have clear := configure_loop0_keeps run
   have install4 := configure_loop1_keeps stages.address4
-  rw [(set_ipv4_broadcasts_keeps stages.setBroadcasts).2.2.2.1]
+  refine stages.from_broadcasts (P := fun link => link.nd.own = before.link.nd.own ∧
+    link.nd.own_len = before.link.nd.own_len) ?rows fun _ set => by
+      rw [(set_ipv4_broadcasts_keeps set).2.2.2.1]; exact ?rows
   exact ⟨install4.2.1.trans (by rw [cleared]; exact clear.2.2.1),
     install4.2.2.1.trans (by rw [cleared]; exact clear.2.2.2.1)⟩
 
@@ -270,7 +272,7 @@ theorem NativeStackConfigureStages.linkStable
     withdrawn ▸ (configure_loop2_keeps withdraw).1
   rw [stages.returned_layers.1]
   exact first.trans <| (configure_loop1_keeps stages.address4).1.trans <|
-    (set_ipv4_broadcasts_keeps stages.setBroadcasts).1.trans <|
+    (stages.from_broadcasts (.refl _) fun _ set => (set_ipv4_broadcasts_keeps set).1).trans <|
     fourth.trans (configure_loop3_keeps stages.install6).1
 
 #print axioms configure_loop0_calls

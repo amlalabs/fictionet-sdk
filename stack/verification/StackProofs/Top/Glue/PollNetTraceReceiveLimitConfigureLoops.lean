@@ -22,24 +22,24 @@ def asked4 (addrs4 : Array Cidr4 8#usize) (len4 i : Usize) : List U32 :=
   ((addrs4.val.take len4.val).drop i.val).map Cidr4.address
 
 /-- `configure_loop0` as the tuple it returns. -/
-theorem loop0_row {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop0 link = ok t) :
-    Stack.configure_loop0 (unboundedReceive link) = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
+theorem loop0_row {link : StackDriven.LinkState} {kept : Usize} {t : _}
+    (run : Stack.configure_loop0 link kept = ok t) :
+    Stack.configure_loop0 (unboundedReceive link) kept = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
       (unpackLoop0 t).receive_limit = link.receive_limit := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct
+  refine Stack.configure_loop0.fixpoint_induct kept
     (motive := fun f => ∀ (link : StackDriven.LinkState) t, f link = ok t →
-      Stack.configure_loop0 (unboundedReceive link) = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
+      Stack.configure_loop0 (unboundedReceive link) kept = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
         (unpackLoop0 t).receive_limit = link.receive_limit)
     (Loop.answers_admissible1 fun (link : StackDriven.LinkState) t =>
-      Stack.configure_loop0 (unboundedReceive link) = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
+      Stack.configure_loop0 (unboundedReceive link) kept = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
         (unpackLoop0 t).receive_limit = link.receive_limit)
     ?_ link t
   intro rec ih link t h
   dsimp only at h
   rw [Stack.configure_loop0, show (unboundedReceive link).addresses_len = link.addresses_len from rfl,
     show (unboundedReceive link).addresses = link.addresses from rfl]
-  by_cases more : link.addresses_len > 0#usize
+  by_cases more : link.addresses_len > kept
   · simp only [more, ↓reduceIte] at h ⊢
     obtain ⟨_, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
@@ -110,19 +110,19 @@ theorem asked4_next {addrs4 : Array Cidr4 8#usize} {len4 i next : Usize} {cidr :
   unfold asked4
   rw [List.drop_eq_getElem_cons below, List.map_cons, same, after]
 
-theorem configure_loop0_unbounded {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop0 link = ok t) :
-    (∃ u, Stack.configure_loop0 (unboundedReceive link) = ok u ∧ unpackLoop0 u = unboundedReceive (unpackLoop0 t)) ∧
+theorem configure_loop0_unbounded {link : StackDriven.LinkState} {kept : Usize} {t : _}
+    (run : Stack.configure_loop0 link kept = ok t) :
+    (∃ u, Stack.configure_loop0 (unboundedReceive link) kept = ok u ∧ unpackLoop0 u = unboundedReceive (unpackLoop0 t)) ∧
       (unpackLoop0 t).receive_limit = link.receive_limit := by
   obtain ⟨same, kept⟩ := loop0_row run
   exact ⟨⟨_, same, rfl⟩, kept⟩
 
-theorem configure_loop0_course {link : StackDriven.LinkState} {t : _} (now : U64)
-    (run : Stack.configure_loop0 link = ok t) :
+theorem configure_loop0_course {link : StackDriven.LinkState} {kept : Usize} {t : _} (now : U64)
+    (run : Stack.configure_loop0 link kept = ok t) :
     ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
       steps.map Prod.fst = gone.map fun address => .address4 (.Withdraw address) := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct
+  refine Stack.configure_loop0.fixpoint_induct kept
     (motive := fun f => ∀ (link : StackDriven.LinkState) t, f link = ok t →
       ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
         steps.map Prod.fst = gone.map fun address => .address4 (.Withdraw address))
@@ -132,7 +132,7 @@ theorem configure_loop0_course {link : StackDriven.LinkState} {t : _} (now : U64
     ?_ link t
   intro rec ih link t h
   dsimp only at h
-  by_cases more : link.addresses_len > 0#usize
+  by_cases more : link.addresses_len > kept
   · simp only [more, ↓reduceIte] at h
     obtain ⟨held, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨next, call, h⟩ := Library.bind_ok_inv h

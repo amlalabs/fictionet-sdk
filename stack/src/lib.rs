@@ -245,6 +245,28 @@ fn ip_layer<const R: usize, const MB: usize>(mtu: usize) -> Option<Ip<IpArena<R,
     Ip::new(IpConfig::new(mtu), &limits, arenas)
 }
 
+/// How many of the IPv4 addresses `link` holds, from the first on, are those
+/// of `addrs4[..len]` in the same order. The link holds one given twice once.
+fn kept_addrs4(
+    link: &Link<LinkArrays>,
+    addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
+    len: usize,
+) -> usize {
+    let mut kept = 0;
+    let mut at = 0;
+    while (at < len) & (kept < link.addresses_len) {
+        let place = link.place4(addrs4[at].address);
+        if place > kept {
+            return kept;
+        }
+        if place == kept {
+            kept += 1;
+        }
+        at += 1;
+    }
+    kept
+}
+
 /// Returns whether `address` appears in `addrs6[..len]`.
 const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, address: u128) -> bool {
     let limit = if len < IFACE_MAX_ADDR_COUNT {
@@ -589,9 +611,13 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let host = &mut self.ip.host;
         let redirect = host.take_redirect4(now);
         host.v4_len = 0;
+        // The addresses the link holds stay as far as they are the ones
+        // given, in order. The others go, and the rest of those given
+        // follow: an ARP request names the first as its sender.
         let link = &mut self.link;
-        while link.addresses_len > 0 {
-            let held = link.addresses[0];
+        let kept = kept_addrs4(link, addrs4, len4);
+        while link.addresses_len > kept {
+            let held = link.addresses[kept];
             link.address4(fictionet_interface_packets::Address4Request::Withdraw(held));
         }
 
@@ -611,7 +637,10 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             ));
             i += 1;
         }
-        link.set_ipv4_broadcasts(&broadcasts[..broadcast_count]);
+        let broadcasts = &broadcasts[..broadcast_count];
+        if !link.has_ipv4_broadcasts(broadcasts) {
+            link.set_ipv4_broadcasts(broadcasts);
+        }
 
         // The addresses left out go first, so the new ones find their
         // places. One the link holds already keeps its state, its test not

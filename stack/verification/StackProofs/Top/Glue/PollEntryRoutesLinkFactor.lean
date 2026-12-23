@@ -70,29 +70,29 @@ def unpackLoop3
       now := i46, due := i47, arp_due := i48, deferred := w5,
       last_deferral := w6, prior_deferral := w7 }
 
-theorem configure_loop0_keeps {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop0 link = ok t) :
+theorem configure_loop0_keeps {link : StackDriven.LinkState} {kept : Usize} {t : _}
+    (run : Stack.configure_loop0 link kept = ok t) :
     LinkConfigStable link (unpackLoop0 t) ∧
-    (unpackLoop0 t).addresses_len = 0#usize ∧
+    (unpackLoop0 t).addresses_len.val ≤ kept.val ∧
     (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
     (unpackLoop0 t).owed = link.owed ∧ (unpackLoop0 t).owed_up = link.owed_up ∧
     (unpackLoop0 t).due = link.due := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct
+  refine Stack.configure_loop0.fixpoint_induct kept
     (motive := fun f => ∀ link t, f link = ok t →
-      LinkConfigStable link (unpackLoop0 t) ∧ (unpackLoop0 t).addresses_len = 0#usize ∧
+      LinkConfigStable link (unpackLoop0 t) ∧ (unpackLoop0 t).addresses_len.val ≤ kept.val ∧
       (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
       (unpackLoop0 t).owed = link.owed ∧ (unpackLoop0 t).owed_up = link.owed_up ∧
       (unpackLoop0 t).due = link.due)
     (Loop.answers_admissible1 fun link t =>
-      LinkConfigStable link (unpackLoop0 t) ∧ (unpackLoop0 t).addresses_len = 0#usize ∧
+      LinkConfigStable link (unpackLoop0 t) ∧ (unpackLoop0 t).addresses_len.val ≤ kept.val ∧
       (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
       (unpackLoop0 t).owed = link.owed ∧ (unpackLoop0 t).owed_up = link.owed_up ∧
       (unpackLoop0 t).due = link.due)
     ?_ link t
   intro rec ih link t h
   dsimp only at h
-  by_cases hpos : link.addresses_len > 0#usize
+  by_cases hpos : link.addresses_len > kept
   · simp only [hpos, ↓reduceIte] at h
     obtain ⟨held, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
@@ -102,11 +102,7 @@ theorem configure_loop0_keeps {link : StackDriven.LinkState} {t : _}
       how2.trans how1, hou2.trans hou1, hd2.trans hd1⟩
   · simp only [hpos, ↓reduceIte, ok.injEq] at h
     subst h
-    have hz : link.addresses_len = 0#usize := by
-      apply UScalar.eq_of_val_eq
-      change link.addresses_len.val = 0
-      have : ¬ (link.addresses_len.val > 0) := hpos
-      omega
+    have hz : link.addresses_len.val ≤ kept.val := Nat.le_of_not_lt hpos
     exact ⟨.refl link, hz, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem add4_keeps_stable {R MB : Usize} {host host' : StackHost R MB}

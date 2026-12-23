@@ -270,7 +270,7 @@ theorem orderWitness_stack_configure_accepts
     have hvt : valid = true := Result.ok_injective (hValid.symm.trans (orderWitness_addrs_valid_true s4 s6 hs4_eq hs6_eq))
     subst hvt
     simp only [↓reduceIte] at hcfg
-    iterate 14 obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    iterate 16 obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
     exact absurd (Library.ok_pair_inj hcfg).1 (by decide)
 
 private theorem orderWitness_liveAddrs4_eq

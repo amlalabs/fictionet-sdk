@@ -1,3 +1,5 @@
+import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Effect.Stack.KeptAddrs4
 import Library
 import Table
 import IpLayer.Effect.Build
@@ -104,106 +106,6 @@ theorem link_new_initial_fields
     exact ⟨f.mediumEq, f.deviceMtuEq, by rw [f.ndEq]; exact ndRun.linkMtuEq,
       f.addressesLenEq, f.broadcastsLenEq, hnbRep, f.neighboursUsedEq,
       by rw [f.ndEq]; exact ndRun.ownLenEq, f.nowEq, f.dueEq, f.arpDueEq⟩
-
-theorem set_ipv4_broadcasts_noop_on_fresh (link : LinkLayerState.ArrayLink)
-    (hblen : link.broadcasts_len = 0#usize)
-    (hnb : link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR)
-    (hnbu : link.neighbours_used = 0#usize)
-    (harp : link.arp_due = core.num.U64.MAX)
-    (broadcasts : Slice U32) (hempty : broadcasts.val = []) :
-    fictionet_layer_link.Link.set_ipv4_broadcasts linkMem link broadcasts = ok link := by
-  have hnoNb : fictionet_layer_link.NO_NEIGHBOUR.address = 0#u32 ∧
-      fictionet_layer_link.NO_NEIGHBOUR.kept = .Empty ∧
-      fictionet_layer_link.NO_NEIGHBOUR.want = .No := by
-    unfold fictionet_layer_link.NO_NEIGHBOUR; exact ⟨rfl, rfl, rfl⟩
-  have hlenNb : ∀ (l : LinkLayerState.ArrayLink),
-      fictionet_layer_link.Link.neighbours_len linkMem l = ok 8#usize := by
-    intro l
-    unfold fictionet_layer_link.Link.neighbours_len
-    change (do let s ← ok l.neighbours.to_slice; ok (Slice.len s)) = ok 8#usize
-    simp only [Std.bind_ok, ok.injEq]
-    exact UScalar.eq_of_val_eq (by simp [Slice.len, Std.Array.val_to_slice, l.neighbours.property])
-  have hloop0 : fictionet_layer_link.Link.set_ipv4_broadcasts_loop0
-      link.broadcasts_capacity broadcasts link.ipv4_broadcasts.to_slice 0#usize =
-      ok (link.ipv4_broadcasts.to_slice, 0#usize) := by
-    rw [fictionet_layer_link.Link.set_ipv4_broadcasts_loop0]
-    have hlen0 : Slice.len broadcasts = 0#usize :=
-      UScalar.eq_of_val_eq (by simp [Slice.len, hempty])
-    rw [hlen0]; simp
-  have hbackId : LinkLayerState.arrayMutBack link.ipv4_broadcasts link.ipv4_broadcasts.to_slice =
-      link.ipv4_broadcasts := by
-    apply Std.Array.ext
-    simp [Std.Array.val_to_slice, link.ipv4_broadcasts.property]
-  have hloop1 : fictionet_layer_link.Link.set_ipv4_broadcasts_loop1 linkMem
-      link.medium link.receive_limit link.device_mtu link.address link.addresses link.addresses_len
-      link.ipv4_broadcasts link.broadcasts_capacity 0#usize link.neighbours 0#usize
-      link.neighbour_hint link.keep_ms link.unreachable_ms link.resolution_serial link.nd
-      link.owed link.owed_start link.owed_len link.owed_up link.owed_up_start link.owed_up_len
-      link.upward_notices link.now link.due link.arp_due link.deferred link.last_deferral
-      link.prior_deferral 0#usize =
-      ok (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
-        link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity, 0#usize,
-        link.neighbours, 0#usize, link.neighbour_hint, link.keep_ms, link.unreachable_ms,
-        link.resolution_serial, link.nd, link.owed, link.owed_start, link.owed_len,
-        link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now,
-        link.due, link.arp_due, link.deferred, link.last_deferral, link.prior_deferral) := by
-    rw [fictionet_layer_link.Link.set_ipv4_broadcasts_loop1]; simp
-  have htrim : ∀ (l : LinkLayerState.ArrayLink), l.neighbours_used = 0#usize →
-      fictionet_layer_link.Link.trim_neighbours linkMem l = ok l := by
-    intro l hu0
-    unfold fictionet_layer_link.Link.trim_neighbours
-    change (do let s ← ok l.neighbours.to_slice
-               let i ← fictionet_layer_link.Link.trim_neighbours_loop l.neighbours_used s
-               ok { l with neighbours_used := i }) = ok l
-    simp only [Std.bind_ok, hu0]
-    rw [fictionet_layer_link.Link.trim_neighbours_loop]
-    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, ok.injEq]
-    cases l; simp_all
-  have hloopArp : ∀ (rem : Nat) (idx : Usize), idx.val + rem = 8 →
-      fictionet_layer_link.Link.next_arp_loop linkMem
-        link.medium link.receive_limit link.device_mtu link.address link.addresses link.addresses_len
-        link.ipv4_broadcasts link.broadcasts_capacity 0#usize link.neighbours 0#usize
-        link.neighbour_hint link.keep_ms link.unreachable_ms link.resolution_serial link.nd
-        link.owed link.owed_start link.owed_len link.owed_up link.owed_up_start link.owed_up_len
-        link.upward_notices link.now link.due link.arp_due link.deferred link.last_deferral
-        link.prior_deferral 8#usize core.num.U64.MAX idx = ok core.num.U64.MAX := by
-    intro rem
-    induction rem with
-    | zero =>
-      intro idx hsum
-      have hnot : ¬ (idx < 8#usize) := by intro hlt; have : idx.val < 8 := hlt; omega
-      rw [fictionet_layer_link.Link.next_arp_loop]; simp [hnot]
-    | succ rem ih =>
-      intro idx hsum
-      have hlt8 : idx.val < 8 := by omega
-      have hltU : idx < 8#usize := hlt8
-      obtain ⟨n1, hn1, hn1v⟩ := ok_of_spec
-        (Slice.index_usize_spec link.neighbours.to_slice idx
-          (by simp [Slice.length, Std.Array.val_to_slice, link.neighbours.property]; exact hlt8))
-      have hn1Eq : n1 = fictionet_layer_link.NO_NEIGHBOUR := by
-        have hget : link.neighbours.val[idx.val]? = some n1 := by
-          rw [List.getElem?_eq_getElem (by rw [link.neighbours.property]; exact hlt8)]
-          simpa [Std.Array.val_to_slice] using hn1v.symm
-        rw [hnb, List.getElem?_replicate] at hget
-        simp only [hlt8, ↓reduceIte, Option.some.injEq] at hget
-        exact hget.symm
-      obtain ⟨idx1, hidx1, hidx1v⟩ := ok_of_spec
-        (Usize.add_spec (x := idx) (y := 1#usize) (by scalar_tac))
-      have hrefNb : Std.Array.Insts.CoreConvertAsRefSlice.as_ref link.neighbours =
-          ok link.neighbours.to_slice := rfl
-      rw [fictionet_layer_link.Link.next_arp_loop]
-      simp only [hltU, ↓reduceIte]
-      rw [hrefNb, Std.bind_ok, hn1, Std.bind_ok, hn1Eq, hnoNb.2.1, hnoNb.2.2]
-      simp only [Std.bind_ok, Bool.and_self, Bool.false_eq_true, ↓reduceIte, hidx1]
-      exact ih idx1 (by have h1 : (1#usize : Usize).val = 1 := rfl; omega)
-  unfold fictionet_layer_link.Link.set_ipv4_broadcasts fictionet_layer_link.Link.next_arp
-  have hmut : linkMem.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut link.ipv4_broadcasts =
-      ok (link.ipv4_broadcasts.to_slice, LinkLayerState.arrayMutBack link.ipv4_broadcasts) := rfl
-  rw [hmut, Std.bind_ok]; simp only [Std.uncurry_apply_pair]
-  rw [hloop0, Std.bind_ok]; simp only [Std.uncurry_apply_pair, hbackId, hnbu]
-  rw [hloop1, Std.bind_ok]; simp only [Std.uncurry_apply_pair]
-  rw [htrim _ rfl, Std.bind_ok, hlenNb, Std.bind_ok, hloopArp 8 0#usize rfl]
-  cases link; simp_all
 
 theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB)
     (hr4 : h.routes4_len = 0#usize) (hr6 : h.routes6_len = 0#usize)
@@ -414,7 +316,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         have noRedirect := ip_new_redirect_unset hipNew
         simp only [fictionet_layer_ip.Host.take_redirect4, noRedirect, Bool.false_eq_true, ↓reduceIte,
           Std.bind_ok, Std.uncurry_apply_pair] at hconf
-        have hc0 : Stack.configure_loop0 link1 = ok
+        have hc0 : Stack.configure_loop0 link1 0#usize = ok
             (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
              link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
              link1.neighbours, link1.neighbours_used, link1.neighbour_hint, link1.keep_ms,
@@ -423,6 +325,9 @@ theorem stack_new_initial_parts {R MB : Usize}
              link1.upward_notices, link1.now, link1.due, link1.arp_due, link1.deferred,
              link1.last_deferral, link1.prior_deferral) := by
           rw [StackEffect.configure_loop0_eq]; simp [link1, LinkEffect.advancedLink, hlAlen]
+        obtain ⟨_, keepsCall, hconf⟩ := bindOk hconf
+        rw [StackEffect.kept_addrs4_none (link := link1) hlAlen] at keepsCall
+        cases Library.ok_inj keepsCall
         obtain ⟨_, hc0Call, hconf⟩ := bindOk hconf
         rw [hc0, ok.injEq] at hc0Call
         rcases hc0Call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -445,9 +350,11 @@ theorem stack_new_initial_parts {R MB : Usize}
               (by simp [Slice.length, Std.Array.val_to_slice]))
           change core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 0#usize } _ = _ at hbcastSlice
           rw [hs0, ok.injEq] at hbcastSlice; rw [← hbcastSlice]; simpa using hs0v.1
+        obtain ⟨_, asksCall, hconf⟩ := bindOk hconf
+        rw [LinkLayerTop.has_no_ipv4_broadcasts link1 hlBlen bcastSlice hbcastEmpty] at asksCall
+        cases Library.ok_inj asksCall
         obtain ⟨link2, hbcastCall, hconf⟩ := bindOk hconf
-        rw [set_ipv4_broadcasts_noop_on_fresh link1 hlBlen hlNb hlNbu hlArp bcastSlice hbcastEmpty,
-          ok.injEq] at hbcastCall
+        simp only [↓reduceIte, ok.injEq] at hbcastCall
         subst link2
         have hc2 : Stack.configure_loop2 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
             initMs 0#usize link1 0#usize = ok

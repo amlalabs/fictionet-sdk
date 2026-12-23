@@ -28,8 +28,8 @@ private theorem disabledV6EthConfigRel_address4 {c₀ : _root_.Link.Calls.Config
   exact ⟨next, _, run, ⟨after, (link_address4_native_frame run).2.1.trans rel.2⟩, rfl⟩
 
 theorem configure_loop0_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
-    {link : StackDriven.LinkState} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 link = ok t)
+    {link : StackDriven.LinkState} {kept : Usize} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop0 link kept = ok t)
     (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by

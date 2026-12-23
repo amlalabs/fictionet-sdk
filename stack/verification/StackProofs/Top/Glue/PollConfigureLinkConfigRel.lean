@@ -51,8 +51,8 @@ private theorem linkConfigRel_withdraw {c₀ : _root_.Link.Calls.Config} {h₁ :
 /-- Replay `Stack.configure_loop0` (repeated `Link.address4 (.Withdraw held)`)
 into `LinkConfigRel c₀` with zero clock premise and unchanged Link-to-IP `h₁`. -/
 theorem configure_loop0_preserves_linkConfigRel {c₀ : _root_.Link.Calls.Config}
-    {link : StackDriven.LinkState} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 link = ok t)
+    {link : StackDriven.LinkState} {kept : Usize} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop0 link kept = ok t)
     (hrel : LinkConfigRel c₀ link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by

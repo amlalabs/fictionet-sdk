@@ -149,7 +149,7 @@ theorem stack_configure_keeps_link {R MB : Usize} {before out : Stack R MB}
   have clears : LinkAddress4Run before.link stages.linkCleared := cleared ▸ configure_loop0_calls clear
   have settled : P stages.linkV4 := (configure_loop1_calls stages.address4).keeps address4 (clears.keeps address4 start)
   rw [stages.returned_layers.1]
-  exact calls.installs.keeps request (calls.withdrawals.keeps request (broadcasts settled stages.setBroadcasts))
+  exact calls.installs.keeps request (calls.withdrawals.keeps request (stages.from_broadcasts settled fun _ ran => broadcasts settled ran))
 
 end Keeps
 
@@ -187,8 +187,12 @@ theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {be
   have clears : LinkAddress4Run before.link stages.linkCleared := cleared ▸ configure_loop0_calls clear
   obtain ⟨one, rel, r1⟩ := clears.replay address4 rel
   obtain ⟨two, rel, r2⟩ := (configure_loop1_calls stages.address4).replay address4 rel
-  obtain ⟨_, three, again, rel, r3⟩ := broadcasts stages.broadcastSlice rel
-  cases Library.ok_inj (stages.setBroadcasts.symm.trans again)
+  obtain ⟨three, rel, r3⟩ := stages.from_broadcasts
+    (P := fun link => ∃ more, Rel link (events ++ one ++ two ++ more) ∧ linkRequests6 more = [])
+    ⟨[], by simpa using rel, rfl⟩ fun _ set => by
+      obtain ⟨_, more, again, rel, none⟩ := broadcasts stages.broadcastSlice rel
+      cases Library.ok_inj (set.symm.trans again)
+      exact ⟨more, rel, none⟩
   obtain ⟨four, rel, r4⟩ := calls.withdrawals.replay withdraw rel
   exact ⟨one ++ two ++ three ++ four, by simpa [List.append_assoc] using rel, by simp [r1, r2, r3, r4]⟩
 

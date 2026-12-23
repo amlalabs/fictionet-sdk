@@ -32,17 +32,17 @@ into `PollReach` under `chainRoutesApi`, touching only `joined.lower.lower`. -/
 theorem configure_loop0_reaches
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Api Layers Q A} {initial : Layers}
-    {link : StackDriven.LinkState} {t : _}
+    {link : StackDriven.LinkState} {kept : Usize} {t : _}
     {ip : StackDriven.IpState R MB}
     {netPend : layer.Pending (fictionet_interface_packets.Frame U32)}
     {upper : TransportPair TM UM B G C O U P Rows Addr}
     {outerPend : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (run : Stack.configure_loop0 link = ok t)
+    (run : Stack.configure_loop0 link kept = ok t)
     (prior : PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
     PollReach tcp udp (chainRoutesApi api) initial
       ⟨⟨unpackLoop0 t, ip, netPend⟩, upper, outerPend⟩ := by
   revert prior run
-  refine Stack.configure_loop0.fixpoint_induct
+  refine Stack.configure_loop0.fixpoint_induct kept
     (motive := fun f => ∀ link t, f link = ok t →
       PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
       PollReach tcp udp (chainRoutesApi api) initial
@@ -54,7 +54,7 @@ theorem configure_loop0_reaches
     ?_ link t
   intro rec ih link t h hReach
   dsimp only at h
-  by_cases hpos : link.addresses_len > 0#usize
+  by_cases hpos : link.addresses_len > kept
   · simp only [hpos, ↓reduceIte] at h
     obtain ⟨held, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
@@ -273,8 +273,9 @@ theorem routes_applied_reaches
   rw [← cleared] at rClearLink
   have rClearIp := ip_routes_call_reaches (ic := .clearAddrs4) rClearLink rfl
   have rAddresses := configure_loop1_reaches steps.address4 rfl rClearIp
-  have rBroadcasts := link_routes_call_reaches (lc := .setIpv4Broadcasts steps.broadcastSlice)
-    rAddresses steps.setBroadcasts
+  have rBroadcasts := steps.from_broadcasts
+    (P := fun link => PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, _, _⟩, _, _⟩) rAddresses fun _ set =>
+    link_routes_call_reaches (lc := .setIpv4Broadcasts steps.broadcastSlice) rAddresses set
   have rWithdraw := configure_loop2_reaches withdrawRun rBroadcasts
   rw [← withdrawEq] at rWithdraw
   have rInstall := configure_loop3_reaches steps.install6 rWithdraw

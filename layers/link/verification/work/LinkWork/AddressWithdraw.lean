@@ -1,4 +1,5 @@
 import LinkWork.AddressCalls
+import LinkLayer.Effect.Address4
 
 /-! # Work and length preservation for configured address withdrawal -/
 
@@ -93,44 +94,13 @@ theorem Link.withdraw4_configured_work (self : ArrayLink) (address : U32) :
     intro deadline
     exact Bounded.pure_le _ _
 
-theorem Link.withdraw_first_address_decreases (self : ArrayLink) (address : U32)
-    (next : ArrayLink) (cost : Nat) (nonempty : self.addresses_len.val > 0)
-    (held : Array.index_usize self.addresses 0#usize = ok address)
+theorem Link.withdraw_held_address_decreases (self : ArrayLink) (address : U32) (at_ : Usize)
+    (next : ArrayLink) (cost : Nat) (inside : at_.val < self.addresses_len.val)
+    (held : Array.index_usize self.addresses at_ = ok address)
     (run : (Link.address4 Mem self (.Withdraw address)).run = ok (next, cost)) :
     next.addresses_len.val < self.addresses_len.val := by
-  have sliceRead : Slice.index_usize self.addresses.to_slice 0#usize = ok address := by
-    obtain ⟨a, ha, av⟩ := Library.ok_of_spec
-      (Array.index_usize_spec self.addresses 0#usize (by scalar_tac))
-    obtain ⟨b, hb, bv⟩ := Library.ok_of_spec
-      (Slice.index_usize_spec self.addresses.to_slice 0#usize (by
-        simp [Slice.length, Array.val_to_slice, self.addresses.property]))
-    have ab : a = b := by
-      rw [av, bv]
-      simp only [Array.val_to_slice]
-    rw [ha] at held
-    rw [hb, ← ab, Library.ok_inj held]
-  have first : fictionet_layer_link.Link.place4 Mem self address = ok 0#usize := by
-    unfold fictionet_layer_link.Link.place4
-    rw [mem_addrs_ref, bind_ok]
-    rw [fictionet_layer_link.Link.place4_loop]
-    have positive : 0#usize < self.addresses_len := by scalar_tac
-    rw [ite_eq_left positive, sliceRead, bind_ok, ite_eq_left rfl]
   have down := Link.address4.down Mem self (.Withdraw address)
   unfold Counted.Down at down
-  have native := down next cost run
-  change fictionet_layer_link.Link.withdraw4 Mem self address = ok next at native
-  unfold fictionet_layer_link.Link.withdraw4 at native
-  rw [first, bind_ok] at native
-  have notEnd : 0#usize ≠ self.addresses_len := by scalar_tac
-  rw [ite_eq_right notEnd] at native
-  obtain ⟨⟨_, _⟩, _, native⟩ := Library.bind_ok_inv native
-  obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
-  obtain ⟨len, countRun, native⟩ := Library.bind_ok_inv native
-  have value := Counted.uscalar_sub_ok countRun
-  iterate 2 obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
-  have eq := Library.ok_inj native
-  subst next
-  dsimp only
-  scalar_tac
+  exact LinkEffect.withdraw_held_shortens inside held (down next cost run)
 
 end fictionet_layer_link.Counted

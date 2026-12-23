@@ -17,16 +17,16 @@ theorem configure_loop0_eq
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) :
-    Stack.configure_loop0 link = (do
-  if link.addresses_len > 0#usize
+  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize) :
+    Stack.configure_loop0 link kept = (do
+  if link.addresses_len > kept
   then
-    let held ← Array.index_usize link.addresses 0#usize
+    let held ← Array.index_usize link.addresses kept
     let link1 ←
       fictionet_layer_link.Link.address4
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         link (fictionet_interface_packets.Address4Request.Withdraw held)
-    Stack.configure_loop0 link1
+    Stack.configure_loop0 link1 kept
   else
     ok (link.medium, link.receive_limit, link.device_mtu, link.address,
       link.addresses, link.addresses_len, link.ipv4_broadcasts,
@@ -37,7 +37,7 @@ theorem configure_loop0_eq
       link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
       link.prior_deferral)
   ) := by
-  exact Stack.configure_loop0.eq_def link
+  exact Stack.configure_loop0.eq_def link kept
 
 theorem configure_loop1_eq
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)

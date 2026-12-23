@@ -522,6 +522,53 @@ theorem place4_spec (s : ArrayLink) (addr : U32) (hlen : s.addresses_len.val ≤
   simp only [array_as_ref_eq, Std.bind_ok]
   exact post.run
 
+/-- An address the table holds at `at_` is found there or before. -/
+theorem place4_of_held {s : ArrayLink} {addr : U32} {at_ : Usize} (inside : at_.val < s.addresses_len.val)
+    (held : Array.index_usize s.addresses at_ = ok addr) :
+    ∃ idx, fictionet_layer_link.Link.place4 Mem s addr = ok idx ∧ idx.val ≤ at_.val := by
+  have here : s.addresses.val[at_.val]? = some addr := by
+    unfold Array.index_usize at held
+    split at held
+    · simp at held
+    · next found => cases Library.ok_inj held; exact found
+  have four : at_.val < s.addresses.val.length := (List.getElem?_eq_some_iff.mp here).1
+  have loop : ∀ (left : Nat) (at' : Usize), at_.val - at'.val ≤ left → at'.val ≤ at_.val →
+      ∃ idx, fictionet_layer_link.Link.place4_loop s.addresses_len addr s.addresses.to_slice at' = ok idx ∧
+        idx.val ≤ at_.val := by
+    intro left
+    induction left with
+    | zero =>
+      intro at' bound before
+      obtain ⟨v, read, value⟩ := LinkStationSend.ok_of_spec
+        (Slice.index_usize_spec s.addresses.to_slice at' (by simp only [Slice.length, Array.val_to_slice]; omega))
+      have same : v = addr := by
+        have place : at'.val = at_.val := by omega
+        simp only [Array.val_to_slice, place] at value
+        rw [List.getElem?_eq_getElem four] at here
+        rw [value]; exact Option.some.inj here
+      rw [fictionet_layer_link.Link.place4_loop.eq_1, ite_eq_left (by scalar_tac), read, Std.bind_ok,
+        ite_eq_left same]
+      exact ⟨at', rfl, before⟩
+    | succ left ih =>
+      intro at' bound before
+      obtain ⟨v, read, value⟩ := LinkStationSend.ok_of_spec
+        (Slice.index_usize_spec s.addresses.to_slice at' (by simp only [Slice.length, Array.val_to_slice]; omega))
+      rw [fictionet_layer_link.Link.place4_loop.eq_1, ite_eq_left (by scalar_tac), read, Std.bind_ok]
+      by_cases same : v = addr
+      · rw [ite_eq_left same]; exact ⟨at', rfl, before⟩
+      · have earlier : at'.val < at_.val := by
+          refine Nat.lt_of_le_of_ne before fun place => same ?_
+          simp only [Array.val_to_slice, place] at value
+          rw [List.getElem?_eq_getElem four] at here
+          rw [value]; exact Option.some.inj here
+        obtain ⟨next, step, sum⟩ := LinkStationSend.ok_of_spec
+          (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
+        rw [ite_eq_right same, step, Std.bind_ok]
+        exact ih next (by scalar_tac) (by scalar_tac)
+  unfold fictionet_layer_link.Link.place4
+  simp only [array_as_ref_eq, Std.bind_ok]
+  exact loop _ 0#usize (Nat.le_refl _) (Nat.zero_le _)
+
 /-- `place4` reads the addresses and their count alone. -/
 theorem place4_same {s t : ArrayLink} (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len)
     (addr : U32) : fictionet_layer_link.Link.place4 Mem t addr = fictionet_layer_link.Link.place4 Mem s addr := by

@@ -38,8 +38,8 @@ private theorem bareIpConfigRel_request6 {c₀ : _root_.Link.Calls.Config} {h₁
   exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, by rw [rel.2]; rfl⟩
 
 theorem configure_loop0_preserves_bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
-    {link : StackDriven.LinkState} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 link = ok t)
+    {link : StackDriven.LinkState} {kept : Usize} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop0 link kept = ok t)
     (hrel : BareIpConfigRel c₀ link g₁ h₁) :
     ∃ es₁, BareIpConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by

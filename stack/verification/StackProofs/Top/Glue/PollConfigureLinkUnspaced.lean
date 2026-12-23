@@ -1,4 +1,5 @@
 import LinkLayer.Top.Address4
+import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollConfigureLinkCalls
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
@@ -71,18 +72,20 @@ theorem loop_broadcast {len count : Usize} {host taken last : StackHost R MB} {l
 /-- What the IPv4 address requests leave of the link. -/
 theorem calls_keep {link out : StackDriven.LinkState} (calls : LinkAddress4Run link out) :
     out.neighbours = link.neighbours ∧ out.neighbours_used = link.neighbours_used ∧ out.now = link.now ∧
-      out.broadcasts_capacity = link.broadcasts_capacity ∧ out.nd = link.nd := by
+      out.broadcasts_capacity = link.broadcasts_capacity ∧ out.nd = link.nd ∧
+      out.broadcasts_len = link.broadcasts_len := by
   induction calls with
-  | done _ => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | done _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | call run _ ih =>
     rw [LinkAddress4.address4_frame _ run] at ih
     exact ih
 
-/-- A configuration with 10.0.0.1/24 alone sets the one broadcast 10.0.0.255 on a link with the rows
-and the clock of before, and leaves the link so. -/
+/-- A configuration with 10.0.0.1/24 alone, of a link that holds no broadcast, sets the one broadcast
+10.0.0.255 on a link with the rows and the clock of before, and leaves the link so. -/
 theorem configured_link {before out : Stack R MB} {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize}
     {routing : fictionet_layer_ip.given.Routing} (bounds : IpLiveBounds before.ip 68)
     (room : 1 ≤ before.ip.host.address_limits.1.val) (noOwn : before.link.nd.own_len = 0#usize)
+    (silent : before.link.broadcasts_len = 0#usize)
     (run : Stack.configure before orderWitnessAddrs4 1#usize addrs6 0#usize routing = ok (true, out)) :
     ∃ (link : StackDriven.LinkState) (list : Slice U32), list.val = [orderWitnessBcastRouter] ∧
       link.neighbours = before.link.neighbours ∧ link.neighbours_used = before.link.neighbours_used ∧
@@ -110,9 +113,25 @@ theorem configured_link {before out : Stack R MB} {addrs6 : Std.Array fictionet_
   have clears : LinkAddress4Run before.link stages.linkCleared := clearedIs ▸ configure_loop0_calls clear
   have first := calls_keep clears
   have second := calls_keep (configure_loop1_calls stages.address4)
+  have named : stages.broadcastSlice.val = [orderWitnessBcastRouter] := by
+    obtain ⟨part, parts, value, _⟩ := Library.ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := stages.broadcastCount }
+        stages.broadcasts.to_slice (by simp [Slice.length]; omega))
+    obtain rfl := Library.ok_inj (stages.broadcastPrefix.symm.trans parts)
+    rw [value]
+    simpa [List.slice, Std.Array.val_to_slice] using list
+  have sets : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem stages.linkV4 stages.broadcastSlice =
+      ok stages.withBroadcasts := by
+    obtain ⟨same, asks, means⟩ := has_ipv4_broadcasts_answers stages.linkV4 stages.broadcastSlice
+    obtain rfl := Library.ok_inj (stages.asksBroadcasts.symm.trans asks)
+    have other : ¬ stages.sameBroadcasts = true := fun holds => by
+      have none_ := (means.mp holds).2
+      rw [named, second.2.2.2.2.2, first.2.2.2.2.2, silent] at none_
+      simp at none_
+    exact (ite_eq_right other).symm.trans stages.setBroadcasts
   have own : stages.withBroadcasts.nd.own_len = 0#usize := by
-    rw [(link_set_ipv4_broadcasts_keeps_parts stages.setBroadcasts).1 .ndOwnLen (by decide), second.2.2.2.2,
-      first.2.2.2.2, noOwn]
+    rw [(link_set_ipv4_broadcasts_keeps_parts sets).1 .ndOwnLen (by decide), second.2.2.2.2.1,
+      first.2.2.2.2.1, noOwn]
   have same6 : stages.linkWithdrawn = stages.withBroadcasts := by
     have all := calls.withdrawals
     generalize stages.linkWithdrawn = after at all
@@ -129,16 +148,10 @@ theorem configured_link {before out : Stack R MB} {addrs6 : Std.Array fictionet_
     | held more | installed more =>
       have more : (0#usize : Usize).val < stages.len6.val := more
       omega
-  refine ⟨stages.linkV4, stages.broadcastSlice, ?_, second.1.trans first.1, second.2.1.trans first.2.1,
+  refine ⟨stages.linkV4, stages.broadcastSlice, named, second.1.trans first.1, second.2.1.trans first.2.1,
     second.2.2.1.trans first.2.2.1, second.2.2.2.1.trans first.2.2.2.1, ?_⟩
-  · obtain ⟨part, parts, value, _⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := stages.broadcastCount }
-        stages.broadcasts.to_slice (by simp [Slice.length]; omega))
-    obtain rfl := Library.ok_inj (stages.broadcastPrefix.symm.trans parts)
-    rw [value]
-    simpa [List.slice, Std.Array.val_to_slice] using list
-  · rw [stages.returned_layers.1, same7, same6]
-    exact stages.setBroadcasts
+  rw [stages.returned_layers.1, same7, same6]
+  exact sets
 
 /-- A new stack, whose IP state is in bounds and has room for four addresses. -/
 theorem fresh_ip : ∃ stack : Stack 7172#usize 6000#usize, IpTablesRead stack.ip ∧
@@ -174,7 +187,7 @@ theorem configured {s₀ : ArrayLink} (fresh : Fresh s₀) (noOwn : s₀.nd.own_
   obtain ⟨⟨applied, out⟩, run⟩ := stack_configure_returns (s := before) (requests_run _) fresh.takes
     reads.configReady orderWitnessAddrs4 1#usize addrs6 0#usize fictionet_layer_ip.given.Routing.NONE
   obtain rfl := orderWitness_stack_configure_accepts run
-  obtain ⟨link, list, named, held, two, at_, more, sets⟩ := configured_link (before := before) reads.bounds four noOwn run
+  obtain ⟨link, list, named, held, two, at_, more, sets⟩ := configured_link (before := before) reads.bounds four noOwn fresh.silent run
   exact ⟨before, out, addrs6, _, link, list, rfl, run, named, held, two, at_, more.trans fresh.room, sets⟩
 
 /-- **`NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag` without `spaced` is false.** -/

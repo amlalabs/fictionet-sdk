@@ -1,3 +1,5 @@
+import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.FreshIp
 
@@ -215,12 +217,10 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s0.stack.ip.host s0.stack.link broadcasts has4
-      (by rw [cap4]; decide) hLinkAdv.2.2.2.2.2.2.2.1 hLinkAdv.2.2.2.2.2.2.2.2.2.1
+      (by rw [cap4]; decide) (takes_loopback_empty _ hLinkAdv.2.2.2.2.2.2.2.1 hLinkAdv.2.2.2.2.2.2.2.2.2.1)
   let h : StackHost R0 MB0 := { s0.stack.ip.host with v4 := hostPlaces, v4_len := 1#usize }
   let link1 : LinkLayerState.ArrayLink := { s0.stack.link with
     addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
-  have noBroadcastChange := set_ipv4_broadcasts_noop_on_fresh link1 hLinkAdv.2.2.2.2.2.2.2.2.1
-    hLinkAdv.2.2.2.2.2.2.2.2.2.1 hLinkAdv.2.2.2.2.2.2.2.2.2.2.1 rfl (initEmptySlice U32) rfl
   have emptyRoutes := install_routes_none_id h r4 r6 l4 l4u l6 l6u
   let ip1 : StackEffect.StackIp R0 MB0 := { s0.stack.ip with host := h }
   obtain ⟨wCfg, configuredIp, applyConfig⟩ := fresh_ip_configured ip1 (mtu := 1500#usize) (by decide)
@@ -271,7 +271,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   have sync : Stack.sync_link_due outStack = ok nextStack := by
     rw [StackEffect.sync_link_due_eq, hDueEq.1, hDueEq.2]
     simp [nextStack]
-  have hc0 : Stack.configure_loop0 s0.stack.link = ok
+  have hc0 : Stack.configure_loop0 s0.stack.link 0#usize = ok
       (s0.stack.link.medium, s0.stack.link.receive_limit, s0.stack.link.device_mtu, s0.stack.link.address,
        s0.stack.link.addresses, s0.stack.link.addresses_len, s0.stack.link.ipv4_broadcasts,
        s0.stack.link.broadcasts_capacity, s0.stack.link.broadcasts_len, s0.stack.link.neighbours,
@@ -310,11 +310,12 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     refine thenOk addresses4 (thenOk (empty_prefix_arr _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
     refine thenOk (take_redirect4_unset s0.stack.ip s0.stack.last_now hRedirect4) ?_
-    refine thenOk hc0 ?_
+    refine thenOk (StackEffect.kept_addrs4_none hLinkAdv.2.2.2.2.2.2.2.1 _ _) (thenOk hc0 ?_)
     rw [hostReset]
     have installedOne := installed; rw [n4] at installedOne
     refine thenOk installedOne ?_
-    refine thenOk (empty_prefix_arr broadcasts) (thenOk noBroadcastChange (thenOk hc2 (thenOk hc3 ?_)))
+    refine thenOk (empty_prefix_arr broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link1 hLinkAdv.2.2.2.2.2.2.2.2.1 _ rfl)
+      (thenOk (a := link1) rfl (thenOk hc2 (thenOk hc3 ?_))))
     have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by
       have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
       rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 by change s0.stack.ip.host.config.gateway4 = _; rw [cfgEq]; rfl]

@@ -566,3 +566,113 @@ fn a_prefix_changed_and_changed_back_keeps_the_arp_request_spacing() {
     let times: Vec<i64> = asked.iter().map(|(t, _)| *t).collect();
     assert_eq!(times, [5, 1005], "when they went, in milliseconds");
 }
+
+/// An ARP request names the first address of the list given last as its
+/// sender (RFC 826), whatever part of the list the host held before, and
+/// routes set after it change nothing there.
+#[test]
+fn arp_request_names_the_first_address_given() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mac = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
+    let mut net = host(&mut da, mac, 3, 1, 1);
+    let socket = net.bind_udp(9000).unwrap();
+    let lists: [&[u8]; 9] = [
+        &[1, 2, 3],
+        &[2, 1, 3],
+        &[2, 4],
+        &[4, 4, 2],
+        &[5, 4, 2],
+        &[2],
+        &[],
+        &[6, 2],
+        &[2, 6, 7, 8],
+    ];
+    let mut ms = 0;
+    for (peer, list) in (100..).zip(lists) {
+        let cidrs: Vec<IpCidr> = list
+            .iter()
+            .map(|last| IpCidr::new(IpAddress::v4(10, 0, 0, *last), 24).unwrap())
+            .collect();
+        net.set_ip_addrs(&cidrs).unwrap();
+        for routes in [false, true] {
+            if routes {
+                let gateway = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 254);
+                net.set_routes(&[fictionet_net::iface::Route::new_ipv4_gateway(gateway)])
+                    .unwrap();
+                net.poll_maintenance(Instant::from_millis(ms));
+            }
+            let to = IpAddress::v4(10, 0, 0, peer + if routes { 50 } else { 0 });
+            let _ = net
+                .udp_mut(&socket)
+                .send_to(b"x", IpEndpoint::new(to, 9000));
+            net.poll(Instant::from_millis(ms), &mut da);
+            let senders: Vec<u8> = db
+                .rx
+                .borrow_mut()
+                .drain(..)
+                .filter(|f| {
+                    f[12..14] == [8, 6]
+                        && f[38..42] == [10, 0, 0, peer + if routes { 50 } else { 0 }]
+                })
+                .map(|f| f[31])
+                .collect();
+            let first: Vec<u8> = list.first().copied().into_iter().collect();
+            assert_eq!(senders, first, "addresses {list:?}, routes set: {routes}");
+            // Past every retry, so that the next lookup finds a free place.
+            for _ in 0..10 {
+                ms += 1000;
+                net.poll(Instant::from_millis(ms), &mut da);
+            }
+            db.rx.borrow_mut().clear();
+        }
+    }
+}
+
+/// Settings set again as they were keep the time the host asked to be
+/// polled at. All the places of the ARP cache went to neighbours asked
+/// within the last second, so the request for one more waits until a place
+/// frees (RFC 1122 section 2.3.2.1). A program that polls only when
+/// `poll_at` says sends it then.
+#[test]
+fn settings_set_again_keep_the_wake_of_a_lookup() {
+    let now = Instant::from_millis(5);
+    let settings: [fn(&mut OwnedNet, Instant); 3] = [
+        |_, _| {},
+        |net, now| {
+            net.set_routes(&[]).unwrap();
+            net.poll_maintenance(now);
+        },
+        |net, _| {
+            net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+                .unwrap();
+        },
+    ];
+    for (which, set_again) in settings.into_iter().enumerate() {
+        let (mut da, db) = pair_pipes(Medium::Ethernet);
+        let mut net = host_a(&mut da);
+        let socket = net.bind_udp(9000).unwrap();
+        let send = |net: &mut OwnedNet, last| {
+            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, last), 9000);
+            net.udp_mut(&socket).send_to(b"x", to).unwrap();
+        };
+        for last in 100..108 {
+            send(&mut net, last);
+            net.poll(now, &mut da);
+            let mut reply = arp_reply_to_a();
+            reply[31] = last;
+            da.rx.borrow_mut().push_back(reply);
+            net.poll(now, &mut da);
+        }
+        db.rx.borrow_mut().clear();
+        send(&mut net, 2);
+        net.poll(now, &mut da);
+        assert!(db.rx.borrow().is_empty(), "no place is free yet");
+
+        set_again(&mut net, now);
+        let frees = Instant::from_millis(1005);
+        assert_eq!(net.poll_at(now), Some(frees), "settings {which}");
+        net.poll(frees, &mut da);
+        let request = db.rx.borrow_mut().pop_front().expect("an ARP request");
+        assert_eq!((&request[12..14], request[41]), (&[8, 6][..], 2));
+    }
+}

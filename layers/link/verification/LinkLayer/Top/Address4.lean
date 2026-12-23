@@ -4,7 +4,9 @@ import LinkLayer.Lemmas.BareIp.Obligations
 /-! # The link's IPv4 addresses
 
 What a user of the link reads about `Link::address4`: the parts of the link a request changes
-(`address4_frame`), and the addresses a withdrawal leaves (`withdraw_held`, `bare_withdraw_held`). -/
+(`address4_frame`), the addresses a withdrawal leaves (`withdraw_held`, `bare_withdraw_held`), and
+what an install, a withdrawal and a search for an address answer on any table of four
+(`install_answers`, `withdraw_answers`, `place4_answers`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -71,6 +73,53 @@ theorem bare_withdraw_held (inv : BareIpInv c s q) (run : Link.address4 Mem s (.
   cases Library.ok_inj (run.symm.trans post.run)
   exact held_of_step inv.addrs4_eq inv.addrs4_nodup post.step post.inv.addrs4_eq
 
+/-- What the link answers when it is asked for `address`. -/
+structure InstallAnswer (s : ArrayLink) (address : U32) (s' : ArrayLink) : Prop where
+  run : Link.address4 Mem s (.Install address) = ok s'
+  /-- The address comes last, unless the link holds it or has no place. -/
+  held : held4 s' = if address ∈ held4 s ∨ (held4 s).length = 4 then held4 s else held4 s ++ [address]
+  len : s'.addresses_len.val ≤ 4
+  /-- Then nothing changes, the ARP timer included. -/
+  same : address ∈ held4 s ∨ (held4 s).length = 4 → s' = s
+
+theorem install_answers (s : ArrayLink) (address : U32) (len : s.addresses_len.val ≤ 4) :
+    ∃ s', InstallAnswer s address s' := by
+  obtain ⟨s', done⟩ := LinkEffect.address4_held s (.Install address) len
+  exact ⟨s', done.run, done.held, done.len, fun stays => done.same (ite_eq_left stays)⟩
+
+/-- What the link answers when `address` is withdrawn. -/
+structure WithdrawAnswer (s : ArrayLink) (address : U32) (s' : ArrayLink) : Prop where
+  run : Link.address4 Mem s (.Withdraw address) = ok s'
+  held : held4 s' = (held4 s).erase address
+  len : s'.addresses_len.val ≤ 4
+
+theorem withdraw_answers (s : ArrayLink) (address : U32) (len : s.addresses_len.val ≤ 4) :
+    ∃ s', WithdrawAnswer s address s' := by
+  obtain ⟨s', done⟩ := LinkEffect.address4_held s (.Withdraw address) len
+  exact ⟨s', done.run, done.held, done.len⟩
+
+/-- `Link::place4` answers the first place of `address`, or the count where the link holds it nowhere. -/
+structure Place4Answer (s : ArrayLink) (address : U32) (place : Usize) : Prop where
+  run : Link.place4 Mem s address = ok place
+  le : place.val ≤ s.addresses_len.val
+  before : ∀ j < place.val, s.addresses.val[j]? ≠ some address
+  found : place.val < s.addresses_len.val → s.addresses.val[place.val]? = some address
+
+theorem place4_answers (s : ArrayLink) (address : U32) (len : s.addresses_len.val ≤ 4) :
+    ∃ place, Place4Answer s address place := by
+  obtain ⟨place, post⟩ := place4_spec s address len
+  exact ⟨place, post.run, post.le, post.before, post.found⟩
+
+/-- `Link::place4` reads the addresses and their count alone. -/
+theorem place4_reads {s t : ArrayLink} (table : t.addresses = s.addresses)
+    (count : t.addresses_len = s.addresses_len) (address : U32) :
+    Link.place4 Mem t address = Link.place4 Mem s address :=
+  place4_same table count address
+
+#print axioms install_answers
+#print axioms withdraw_answers
+#print axioms place4_answers
+#print axioms place4_reads
 #print axioms address4_frame
 #print axioms withdraw_held
 #print axioms bare_withdraw_held

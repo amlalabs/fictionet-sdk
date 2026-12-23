@@ -40,7 +40,7 @@ theorem native_1500_configure_five_static_ipv6
     empty_link6_configure_withdraw before.link fresh.noLink6 fiveStaticIpv6Table before.last_now 5#usize
   obtain ⟨after, configured, afterLink⟩ :=
     native_configure_ipv6_only before fiveStaticIpv6Table 5#usize (by decide) fiveStaticIpv6Table_valid
-      fresh.noLink4 fresh.noIp4 fresh.gateway4 fresh.broadcasts fresh.noRoutes fresh.bounds fresh.owed fresh.noSix
+      fresh.noLink4 fresh.noIp4 fresh.gateway4 fresh.noBroadcasts fresh.noRoutes fresh.bounds fresh.owed fresh.noSix
       ⟨retained, retain, by rw [linkRetained]; exact install⟩
   refine ⟨before, after, started, configured, ?_⟩
   rw [afterLink]

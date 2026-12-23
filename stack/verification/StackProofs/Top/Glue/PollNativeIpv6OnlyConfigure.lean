@@ -1,3 +1,5 @@
+import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollReceivePrep
@@ -165,7 +167,7 @@ private theorem native_configure_empty_prefix {C : Type} {n : Usize} (a : Array 
 
 private theorem empty_link4_configure_head (link : StackDriven.LinkState)
     (empty : link.addresses_len = 0#usize) :
-    ∃ packed, Stack.configure_loop0 link = ok packed ∧ unpackLoop0 packed = link := by
+    ∃ packed, Stack.configure_loop0 link 0#usize = ok packed ∧ unpackLoop0 packed = link := by
   let packed :=
     (link.medium, link.receive_limit, link.device_mtu, link.address,
       link.addresses, link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity,
@@ -284,7 +286,7 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
       e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
     (empty4 : before.link.addresses_len = 0#usize) (noV4 : before.ip.host.v4_len = 0#usize)
     (gateway4 : before.ip.host.config.gateway4 = fictionet_layer_ip.given.Routing.NONE.gateway4)
-    (broadcasts : Link.set_ipv4_broadcasts linkMem before.link (initEmptySlice U32) = ok before.link)
+    (noBroadcasts : before.link.broadcasts_len = 0#usize)
     (routes : install_routes before.ip.host fictionet_layer_ip.given.Routing.NONE = ok before.ip.host)
     (bounds : IpLiveBounds before.ip) (owed : Owes (ipMem R MB) before.ip.host.icmp [])
     (noSix : before.ip.host.six.len = 0#usize)
@@ -392,7 +394,7 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
         (then_ok slice6 (then_ok v6Valid ?_))))
     simp only [↓reduceIte]
     refine then_ok taken ?_
-    refine then_ok loop0 ?_
+    refine then_ok (StackEffect.kept_addrs4_none empty4 _ _) (then_ok loop0 ?_)
     change (do
       let (host, link, bcasts, cnt) ← Stack.configure_loop1 (Array.repeat 8#usize NO_CIDR4)
         0#usize { ip0.host with v4_len := 0#usize } (unpackLoop0 cleared)
@@ -400,7 +402,8 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
       _) = _
     rw [reset, link0]
     refine then_ok (loop1 before.link) ?_
-    refine then_ok (native_configure_empty_prefix _) (then_ok broadcasts (then_ok loop2 (then_ok loop3 ?_)))
+    refine then_ok (native_configure_empty_prefix _) (then_ok (LinkLayerTop.has_no_ipv4_broadcasts before.link noBroadcasts _ rfl)
+      (then_ok (x := before.link) rfl (then_ok loop2 (then_ok loop3 ?_))))
     exact then_ok routes0 (then_ok configuredRun
       (then_ok gatewayRun (then_ok slice6
         (then_ok configure6Run (then_ok copiedRun (then_ok sync rfl))))))
