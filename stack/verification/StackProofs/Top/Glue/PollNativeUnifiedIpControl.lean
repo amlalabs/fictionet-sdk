@@ -126,6 +126,36 @@ theorem ipNativeUnifiedRel_unblocked_spec
   exact ⟨_, IpEffect.ip_unblocked_effect (ipMem R MB) s, rfl,
     c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry core.num.U64.MAX none }⟩
 
+/-- IP's wake comes before `t`, or IP finishes its log from `t` on by events that are no call and
+that nothing asks for. -/
+theorem ipNativeUnifiedRel_wake_or_finishes
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ w, (ipTakes R MB).LayerInst.wake s = ok w ∧
+      ((∃ ext, r.Finished (l ++ ext)) → ∀ t, (w.val ≠ U64.max ∧ w.val < t) ∨
+        ∃ ext, (∀ e ∈ ext, r.Own e ∧ e.finishes = true) ∧ r.From t ext ∧ r.Finished (l ++ ext)) := by
+  intro r
+  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s
+    (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp st.q.owed atSt.inv.shadowRouted.owed; ⟨o, read⟩)
+  refine ⟨w, hw_ok, fun ⟨ext0, _, hlogFin0⟩ t => ?_⟩
+  have hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l := fun pre e post st' tx heq hpre htx =>
+    hlogFin0 pre e (post ++ ext0) st' tx (by simp [heq, List.append_assoc]) hpre htx
+  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
+  by_cases hov : st.q.Overdue t
+  · obtain ⟨k, r0, hm, _, hlt⟩ := hov
+    obtain ⟨hle, hlt_max⟩ := ipNativeEvolvedInv_earliest_le_first_timeout atSt.inv.shadowRouted.toEvolvedCleared (k, r0) hm
+    change s.reasm.earliest.val ≤ r0.deadline at hle
+    change s.reasm.earliest.val < U64.max at hlt_max
+    have hwe := hrun.le_earliest
+    exact Or.inl ⟨fun h => by omega, by omega⟩
+  · exact Or.inr (ipNativeRouted_finishes_of_not_overdue atSt.runsInit hlog
+      atSt.inv.shadowRouted.heldNone
+      (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowRouted.owedWire f hf) t hov)
+
 theorem ipNativeUnifiedRel_wake_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -134,26 +164,31 @@ theorem ipNativeUnifiedRel_wake_spec
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ w, (ipTakes R MB).LayerInst.wake s = ok w ∧
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
-  intro r
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s
-    (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp st.q.owed atSt.inv.shadowRouted.owed; ⟨o, read⟩)
-  refine ⟨w, hw_ok, fun hrec t hnot => ?_⟩
-  obtain ⟨ext0, _, _, ⟨_, hlogFin0⟩⟩ := hrec
-  have hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l := fun pre e post st' tx heq hpre htx =>
-    hlogFin0 pre e (post ++ ext0) st' tx (by simp [heq, List.append_assoc]) hpre htx
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have hov : st.q.Overdue t := by
-    by_contra hno
-    exact hnot (ipNativeRouted_recoverable_of_not_overdue atSt.runsInit hlog
-      atSt.inv.shadowRouted.heldNone
-      (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowRouted.owedWire f hf) t hno)
-  obtain ⟨k, r0, hm, _, hlt⟩ := hov
-  obtain ⟨hle, hlt_max⟩ := ipNativeEvolvedInv_earliest_le_first_timeout atSt.inv.shadowRouted.toEvolvedCleared (k, r0) hm
-  change s.reasm.earliest.val ≤ r0.deadline at hle
-  change s.reasm.earliest.val < U64.max at hlt_max
-  have hwe := hrun.le_earliest
-  exact ⟨fun h => by omega, by omega⟩
+  obtain ⟨w, run, before⟩ := ipNativeUnifiedRel_wake_or_finishes rel
+  refine ⟨w, run, fun ⟨ext0, _, _, finished⟩ t late => ?_⟩
+  rcases before ⟨ext0, finished⟩ t with early | ⟨ext, own, from_, done⟩
+  · exact early
+  · exact absurd ⟨ext, fun e inside => (own e inside).1, from_, done⟩ late
+
+/-- IP's wake comes before each deadline of what IP was asked: `asked` marks the events that a
+setting of the program makes and no rule does, and a log that only such an event could still
+finish from `t` on has a deadline before `t`. -/
+theorem ipNativeUnifiedRel_wake_before_duties
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    (asked : IpNativeRoutedEv → Bool) (own_ : ∀ e, e.finishes = true → asked e = false)
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let byDuty := fun t => ∃ ext, (∀ e ∈ ext, r.Own e ∧ asked e = false) ∧ r.From t ext ∧
+      r.Finished (l ++ ext)
+    ∃ w, (ipTakes R MB).LayerInst.wake s = ok w ∧
+      ∀ t, byDuty (r.latest l) → ¬ byDuty t → w.val ≠ U64.max ∧ w.val < t := by
+  obtain ⟨w, run, before⟩ := ipNativeUnifiedRel_wake_or_finishes rel
+  refine ⟨w, run, fun t ⟨ext0, _, _, finished⟩ late => ?_⟩
+  rcases before ⟨ext0, finished⟩ t with early | ⟨ext, own, from_, done⟩
+  · exact early
+  · exact absurd ⟨ext, fun e inside => ⟨(own e inside).1, own_ e (own e inside).2⟩, from_, done⟩ late
 
 theorem ipNativeUnifiedRel_prepared_deferred
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -176,6 +211,7 @@ end UnifiedIpCoreOps
 #print axioms IpNativeUnifiedRel.set_acquiring4_step
 #print axioms ipNativeUnifiedRel_pull_spec
 #print axioms ipNativeUnifiedRel_wake_spec
+#print axioms ipNativeUnifiedRel_wake_before_duties
 #print axioms ipNativeUnifiedRel_prepared_deferred
 
 end StackGlue.Poll
