@@ -332,10 +332,16 @@ private theorem emptyRoutesCap_poll_before_egress_native
   unfold pollBeforeEgress at run
   obtain ⟨isIp, mediumRead, run⟩ := Library.bind_ok_inv run
   have medium := is_ip_medium_spec mediumRead
-  obtain ⟨⟨now, timed⟩, advance, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨now, timed, ss1⟩, clocked, run⟩ := Library.bind_ok_inv run
+  obtain ⟨advance, hss1⟩ := advance_clocks_inv clocked
+  have related1 : RelatedByRows TcpRows start.ifaceState ss1 control joined := by rw [hss1]; exact related
+  have ready1 : AdmittedNativePollReady udp start.ifaceState ss1 := by
+    rw [hss1]; exact ⟨ready.socketsReady, ready.lowerReady, ready.lastNowLeMax, ready.udpSources⟩
+  have quiet1 : ss1.tcp.host.too_big = none ∧ ss1.udp.udp.too_big = none := by rw [hss1]; exact quiet
+  have hSock1 : socketPred ss1 := hInvPred hSock (by rw [hss1])
   obtain ⟨cfg, config, run⟩ := Library.bind_ok_inv run
   obtain ⟨current, reached, cfgRows, cfgInv, cfgReady, cfgNow, cfgChanged, cfgContext, cfgMedium, cfgSt⟩ :=
-    emptyRoutesCap_prefix_advance_and_routes laws ipConfigureEmpty prior related ready inv
+    emptyRoutesCap_prefix_advance_and_routes laws ipConfigureEmpty prior related1 ready1 inv
       emptyCtx stagedIn copyValid advance config
   have cfgMtu : allowTcp = false → cfg.cx.device_ip_mtu = deviceMtu := fun disabled => by
     rw [cfgContext]; exact contextMtu disabled
@@ -413,10 +419,10 @@ private theorem emptyRoutesCap_poll_before_egress_native
       cases Library.ok_inj run
       obtain ⟨_, r1, rel1, uRdy1, _, t1, u1, c1, st1⟩ :=
         emptySixFit_staged_outer_prepare_bootstrap laws tcpRows udpRows reached cfgRows
-          cfgReady hSock cfgMtu cfgSt initBoot
+          cfgReady hSock1 cfgMtu cfgSt initBoot
       obtain ⟨_, r2, rel2, ready2, pred2, pNow, pCtx, pChg, pClk, _, _, _, _, t2, u2, _, st2⟩ :=
         emptySixFit_staged_outer_pull_phase laws hInvPred tcpRows udpRows r1 rel1
-          { cfgReady with socketsReady := uRdy1 } (hInvPred hSock c1) cfgMtu st1 copyValid initPull
+          { cfgReady with socketsReady := uRdy1 } (hInvPred hSock1 c1) cfgMtu st1 copyValid initPull
       obtain ⟨_, r3, rel3, uRdy3, _, t3, u3, c3, st3⟩ :=
         emptySixFit_staged_outer_prepare_bootstrap laws tcpRows udpRows r2 rel2 ready2 pred2
           (fun d => by rw [pCtx]; exact cfgMtu d) st2 refBoot
@@ -451,8 +457,8 @@ private theorem emptyRoutesCap_poll_before_egress_native
       obtain ⟨frames, control', _, trace, flag, r5, rel5, rxTcp, rxUdp, netP, trP,
         rxNow, rxCtx, rxChg, rxClk, _, _, ready5, st5⟩ :=
         emptyRoutes_staged_outer_receive_frames laws.linkLaws tcpRows tcpArrival udpRows entries r4
-          (fun imp => by cases imp) rel4 ⟨t3.trans (t2.trans (t1.trans quiet.1)),
-            u3.trans (u2.trans (u1.trans quiet.2))⟩ ready4 st4 received
+          (fun imp => by cases imp) rel4 ⟨t3.trans (t2.trans (t1.trans quiet1.1)),
+            u3.trans (u2.trans (u1.trans quiet1.2))⟩ ready4 st4 received
       obtain ⟨_, r6, rel6, ready6, clearClock, st6⟩ := acqStep r5 rel5 ready5 st5 clrAcq
       obtain ⟨final, r7, rel7, ready7, pred7, finNow, _, finChg, finClk, _, _, finDue, reports, tNot, uNot, _, st7⟩ :=
         emptySixFit_staged_outer_pull_phase laws hInvPred tcpRows udpRows r6 rel6 ready6 pred5
@@ -468,16 +474,16 @@ private theorem emptyRoutesCap_poll_before_egress_native
       obtain ⟨synced, sync, run⟩ := Library.bind_ok_inv run
       obtain ⟨syncJ, syncReach, syncRows, syncSt⟩ :=
         emptySixFit_staged_outer_sync_sockets_slow laws tcpRows reached cfgRows
-          cfgReady hSock cfgMtu cfgSt sync
+          cfgReady hSock1 cfgMtu cfgSt sync
       obtain ⟨syncReady, count, _, _, udpNot, tcpNot, _, _⟩ := sync_socket_fields udpRows cfgReady.socketsReady sync
       have hSyncReady : PrefixUdp.socketReady udp synced := by
         unfold PrefixUdp.socketReady; rw [count]; exact syncReady
       exact runOrd (st0 := { start with ifaceState := cfg, sockets := synced }) syncReach syncRows
-        { cfgReady with socketsReady := hSyncReady } (hInvPred hSock count)
+        { cfgReady with socketsReady := hSyncReady } (hInvPred hSock1 count)
         cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv
-        ⟨tcpNot.trans quiet.1, udpNot.trans quiet.2⟩ cfgMtu syncSt rfl run
-  · exact runOrd (st0 := { start with ifaceState := cfg }) reached cfgRows cfgReady hSock
-      cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv quiet cfgMtu cfgSt rfl run
+        ⟨tcpNot.trans quiet1.1, udpNot.trans quiet1.2⟩ cfgMtu syncSt rfl run
+  · exact runOrd (st0 := { start with ifaceState := cfg, sockets := ss1 }) reached cfgRows cfgReady hSock1
+      cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv quiet1 cfgMtu cfgSt rfl run
 
 /-- Completed empty-route `InterfaceOf.configure` (without any IPv6 address-count
 bound) preserves `AdmittedNativeEmptyRoutesStagedLive ∧ socketPred ss`. -/

@@ -166,8 +166,9 @@ theorem PublicReached.enters {before : p.State} {m : PublicModel p} (reached : P
     (premises : PollPremises p) (timestamp : time.Instant) : ∃ eff timed ready,
       iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok ready ∧
-      PollEntered m.base (before.withIface ready) := by
-  obtain ⟨eff, timed, ready, next, clock, configured, there, base⟩ := reached.poll_enters premises.routes timestamp
+      PollEntered m.base ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now)) := by
+  obtain ⟨eff, timed, ready, next, clock, configured, there, base⟩ :=
+    reached.poll_enters premises.routes timestamp
   exact ⟨eff, timed, ready, clock, configured, next, base, there⟩
 
 #print axioms PollLive.frame

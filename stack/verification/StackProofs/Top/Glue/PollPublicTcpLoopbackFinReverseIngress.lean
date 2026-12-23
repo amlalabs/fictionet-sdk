@@ -341,7 +341,7 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
       after.incarnation.send.iss = client.incarnation.send.iss ∧
       let nativeHost := loopbackReverseFinHost sockets.tcp.host sentServer client after extra
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        ifc loopbackZeroInstant ⟨[packet], none⟩ sockets =
+        ifc loopbackZeroInstant ⟨[packet], none⟩ (clockedSockets sockets 0#u64) =
           ok (true, ifc, ⟨[], none⟩, loopbackPeerFinReceivedSockets sockets nativeHost) := by
   have bound : (packet.val.drop 20).length ≤ Usize.max :=
     Nat.le_trans (by rw [List.length_drop]; omega) packet.length_ineq
@@ -360,7 +360,7 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
     sentServer client queued extra ready finPosition localFin rows hostClock now wake cookie ends
     sentPort portsNe bytes sequence acknowledgment size sequenceAt acknowledgmentAt encoded opened
   refine ⟨after, fields, timers, frame, fin, iss, ?_⟩
-  apply bare_ip_loopback_receive_one_tcp_frame ifc sockets packet datagram
+  apply bare_ip_loopback_receive_one_tcp_frame ifc (clockedSockets sockets 0#u64) packet datagram
     (.Row 1#usize) _ quiet count (by rw [frameLength]; decide) (by rw [frameLength]; decide)
     ipv4 ihl (total.trans frameLength.symm) tos mf offset
     protocol source destination
@@ -407,7 +407,7 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets
     ∃ after, LoopbackReverseFinReceived client after window ∧ LoopbackReverseFinTimers client after ∧
       let nativeHost := loopbackReverseFinHost sockets.tcp.host sentServer client after extra
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        ifc loopbackZeroInstant ⟨[packet], none⟩ sockets =
+        ifc loopbackZeroInstant ⟨[packet], none⟩ (clockedSockets sockets 0#u64) =
           ok (true, ifc, ⟨[], none⟩, loopbackPeerFinReceivedSockets sockets nativeHost) := by
   obtain ⟨after, received, timers, _, _, _, actual⟩ :=
     bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame ifc sockets packet datagram sequence acknowledgment
@@ -439,7 +439,7 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress
     ∃ after, LoopbackReverseFinReceived client after ∧ LoopbackReverseFinTimers client after ∧
       let nativeHost := loopbackReverseFinHost third.socketsAfter.tcp.host third.sent client after extra
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ third.socketsAfter =
+        third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ (clockedSockets third.socketsAfter 0#u64) =
           ok (true, third.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets third.socketsAfter nativeHost) := by
   exact bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets third.ifcAfter third.socketsAfter third.frame
     third.datagram third.sequence third.acknowledgment server third.sent client extra third.quiet third.rows

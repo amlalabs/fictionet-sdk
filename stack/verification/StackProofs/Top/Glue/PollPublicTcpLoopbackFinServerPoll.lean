@@ -115,7 +115,7 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (s
         (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
   have quietAfter := loopback_echo_prepare_after_ack hostAfter sent client extra false
     rfl owed deferred rfl rfl quiet0 quiet2 quiet1
-  let pulled : AppVecSockets := { ss with udp_quiet := true }
+  let pulled : AppVecSockets := { clockedSockets ss 0#u64 with udp_quiet := true }
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     host := hostAfter, now := 0#u64, input := false, touched := true } }
   let socketsAfter : AppVecSockets :=
@@ -123,7 +123,7 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (s
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
-  have pull := bare_ip_loopback_pull_phase_quiet ifc ss quietStack reports udpErr udpCount
+  have pull := bare_ip_loopback_pull_phase_quiet ifc (clockedSockets ss 0#u64) quietStack reports udpErr udpCount
   have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quietStack reports udpErr udpCount
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf server.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow queued sequence acknowledgment window) [] [])

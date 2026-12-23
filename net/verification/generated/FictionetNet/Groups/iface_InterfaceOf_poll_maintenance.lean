@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.iface_InterfaceOf_poll_maintenance
+public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.iface_InterfaceOf
 public section
@@ -25,12 +28,33 @@ namespace fictionet_net
     Source: 'net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.poll_maintenance
-  {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB)
-  (timestamp : fictionet_stack.time.Instant) :
-  Result (iface.InterfaceOf R MB)
+  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
+  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
+  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
+  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
+  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
+  {Clause1_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_stacksocketsTcpMemoryInst : fictionet_stack.sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (self : iface.InterfaceOf R MB) (timestamp : fictionet_stack.time.Instant)
+  (sockets : fictionet_stack.sockets.SocketSet TM UM Clause0_Entries
+  Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+  Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
+  Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
+  Result ((iface.InterfaceOf R MB) × (fictionet_stack.sockets.SocketSet TM UM
+    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses))
   := do
-  let io ←
-    fictionet_stack.iface.InterfaceOf.poll_maintenance self.core timestamp
-  ok { core := io }
+  let (io, sockets1) ←
+    fictionet_stack.iface.InterfaceOf.poll_maintenance
+      fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
+      self.core timestamp sockets
+  ok ({ core := io }, sockets1)
 
 end fictionet_net

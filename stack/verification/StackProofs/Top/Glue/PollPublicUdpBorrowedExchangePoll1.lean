@@ -582,14 +582,17 @@ theorem borrowed_udp_loopback_poll1_egress
       simp only [UdpQueue.octetsOf, List.length_take, List.length_drop,
         Nat.min_eq_left (by omega : m.len.val ≤ pay.val.length - m.offset.val)] at hO
       omega
+  have hTcpEqC : (clockedSockets s₅ iface1.stack.last_now).tcp = { ss.tcp with now := iface1.stack.last_now } := by
+    change { s₅.tcp with now := iface1.stack.last_now } = _
+    rw [hTcpEq]
   obtain ⟨qTx', met', sSync, hSyncRun, hSyncGen, _, _, hSyncTcp, hSyncSet, hSyncEnt, hSyncCnt,
     _, _, hSyncUdp, hView', hOct'⟩ :=
-    borrow_sync_sockets_slow cfg
-      (by rw [hUdpState]) hConfigGen0
-      (by rw [hUdpState]; exact start.udpSendErr)
-      (by rw [hUdpState]; exact start.udpDeferredAt)
-      (by rw [hTcpEq]; exact start.tcpMtu)
-      (by rw [hTcpEq]; exact start.tcpDeferredMask)
+    borrow_sync_sockets_slow (s₅ := clockedSockets s₅ iface1.stack.last_now) cfg
+      (by rw [clockedSockets_udp, hUdpState]) (by rw [clockedSockets_config_gen, hConfigGen0])
+      (by rw [clockedSockets_udp, hUdpState]; exact start.udpSendErr)
+      (by rw [clockedSockets_udp, hUdpState]; exact start.udpDeferredAt)
+      (by rw [hTcpEqC]; exact start.tcpMtu)
+      (by rw [hTcpEqC]; exact start.tcpDeferredMask)
       view hLoc hRem hEnt (by omega)
   have hM'Eq : ({ m with entry := .Outbound portA .Held 0#u8 none .Want } : Meta) = m := by
     cases m; simp only at hEnt; subst hEnt; rfl
@@ -604,7 +607,7 @@ theorem borrowed_udp_loopback_poll1_egress
   have hPullRun : iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface1 sSync =
       ok (false, iface1, sPull) := by
     apply borrow_pull_phase_queued cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax
-      cfg.generationEq (by rw [hSyncTcp, hTcpEq]; exact start.tcpReportsOwed)
+      cfg.generationEq (by rw [hSyncTcp, hTcpEqC]; exact start.tcpReportsOwed)
       (by rw [hSyncCnt]; exact hUdpCount) (by rw [hSyncUdp])
       (by rw [hSyncUdp, hUdpState]; exact start.udpTurn)
       (by rw [hSyncUdp, hUdpState]; exact start.udpSendErr)
@@ -616,7 +619,7 @@ theorem borrowed_udp_loopback_poll1_egress
   have hPullRun2 : iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface1 sPull =
       ok (false, iface1, sPull) := by
     apply borrow_pull_phase_queued cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax
-      cfg.generationEq (by rw [hSyncTcp, hTcpEq]; exact start.tcpReportsOwed)
+      cfg.generationEq (by rw [hSyncTcp, hTcpEqC]; exact start.tcpReportsOwed)
       (by rw [hSyncCnt]; exact hUdpCount) (by rw [hSyncUdp])
       (by rw [hSyncUdp, hUdpState]; exact start.udpTurn)
       (by rw [hSyncUdp, hUdpState]; exact start.udpSendErr)
@@ -635,15 +638,15 @@ theorem borrowed_udp_loopback_poll1_egress
       (by rw [cfg.ipConfig]; rfl) cfg.ipLast4 cfg.ipRedirect4 cfg.ipRoutes4Len cfg.ipRoutes6Len
       cfg.ipIcmpLen cfg.ipHasPmtu4 cfg.ipHasPmtu6 cfg.ipPayloadMax4 cfg.ipWantWake
       cfg.ipIdent4Wake cfg.ipReasmEarliest
-      (by change sSync.tcp.host.rows = _; rw [hSyncTcp, hTcpEq]; exact start.tcpRows)
-      (by change sSync.tcp.host.owed_len = _; rw [hSyncTcp, hTcpEq]; exact start.tcpOwedLen)
-      (by change sSync.tcp.host.deferred_mask = _; rw [hSyncTcp, hTcpEq]; exact start.tcpDeferredMask)
-      (by change sSync.tcp.host.prepared = _; rw [hSyncTcp, hTcpEq]; exact start.tcpPrepared)
+      (by change sSync.tcp.host.rows = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpRows)
+      (by change sSync.tcp.host.owed_len = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpOwedLen)
+      (by change sSync.tcp.host.deferred_mask = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpDeferredMask)
+      (by change sSync.tcp.host.prepared = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpPrepared)
       (by change sSync.tcp.due_at = _; rw [hSyncTcp])
       (by change sSync.tcp.input = _; rw [hSyncTcp])
-      (by change sSync.tcp.pending = _; rw [hSyncTcp, hTcpEq]; exact start.tcpPending)
-      (by change sSync.tcp.called = _; rw [hSyncTcp, hTcpEq]; exact start.tcpCalled)
-      (by change sSync.tcp.reported = _; rw [hSyncTcp, hTcpEq]; exact start.tcpReported)
+      (by change sSync.tcp.pending = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpPending)
+      (by change sSync.tcp.called = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpCalled)
+      (by change sSync.tcp.reported = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpReported)
       (by change sSync.udp.count = _; rw [hSyncCnt]; exact hUdpCount)
       (by change sSync.udp.udp.rows = _; rw [hSyncUdp])
       (by change sSync.udp.udp.turn = _; rw [hSyncUdp, hUdpState]; exact start.udpTurn)
@@ -695,11 +698,11 @@ theorem borrowed_udp_loopback_poll1_egress
     hGen6.trans hSyncGen, cfg.generationEq, rfl, cfg.ipConfig, cfg.ipV4Len, cfg.ipV4Head, cfg.ipV6Len,
     cfg.ipIcmpLen, cfg.ipRoutes4Len, cfg.ipRoutes6Len, cfg.ipHasPmtu4, cfg.ipHasPmtu6,
     cfg.ipWantWake, cfg.ipIdent4Wake, cfg.ipGroups4Len, cfg.ipAcquiring4, cfg.ipReasmEarliest,
-    by rw [hTcpHost6]; change sSync.tcp.host.rows = _; rw [hSyncTcp, hTcpEq]; exact start.tcpRows,
-    by rw [hTcpHost6]; change sSync.tcp.host.owed_len = _; rw [hSyncTcp, hTcpEq]; exact start.tcpOwedLen,
-    by rw [hTcpHost6]; change sSync.tcp.host.deferred_mask = _; rw [hSyncTcp, hTcpEq]; exact start.tcpDeferredMask,
-    by rw [hTcpHost6]; change sSync.tcp.host.prepared = _; rw [hSyncTcp, hTcpEq]; exact start.tcpPrepared,
-    by rw [hTcpHost6]; change sSync.tcp.host.reports_owed = _; rw [hSyncTcp, hTcpEq]; exact start.tcpReportsOwed,
+    by rw [hTcpHost6]; change sSync.tcp.host.rows = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpRows,
+    by rw [hTcpHost6]; change sSync.tcp.host.owed_len = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpOwedLen,
+    by rw [hTcpHost6]; change sSync.tcp.host.deferred_mask = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpDeferredMask,
+    by rw [hTcpHost6]; change sSync.tcp.host.prepared = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpPrepared,
+    by rw [hTcpHost6]; change sSync.tcp.host.reports_owed = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpReportsOwed,
     hDue6, hIn6, hPend6, hCall6, hRep6, hRg6,
     hEnt6.trans hSyncEnt, hCnt6.trans hSyncCnt, hSet6.trans hSyncSet,
     hSE6, hDef6, hTurn6, ⟨qTxEmpty, hQEmptyLen, hRows6⟩,

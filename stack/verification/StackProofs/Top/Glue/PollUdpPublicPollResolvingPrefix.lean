@@ -55,8 +55,9 @@ theorem public_resolving_udp_poll_to_egress
     ∃ firstReports reports added lookupAdded frames changed swept target' le lhe ie ihe,
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-      FirstSocketSync tcp udp cfg start.sockets synced ∧
-      ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n cfg history start.sockets first synced firstReports ∧
+      FirstSocketSync tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) synced ∧
+      ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n cfg history (clockedSockets start.sockets timed.stack.last_now) first synced
+        firstReports ∧
       FirstSyncToEgress driver tcp udp cfg eff start.dev synced input ∧
       ColdWildcardResolvingToEgress driver tcp udp c₀ facts₀ n cfg eff start.dev first synced input final reports ∧
       final.At udp c₀ facts₀ n input.state.sockets ∧
@@ -93,9 +94,11 @@ theorem public_resolving_udp_poll_to_egress
       simp only [marked, ↓reduceIte] at routes
       exact configured advance marked routes timedLower timedValid timedReady
   obtain ⟨target', le, lhe, ie, ihe, cfgLower, noFrame, noUnit⟩ := reached.lower
+  have liveClocked : history.At udp c₀ facts₀ n (clockedSockets start.sockets timed.stack.last_now) := by
+    unfold ColdWildcardResolvingHistory.At at live ⊢; exact live
   obtain ⟨first, firstReports, call⟩ :=
-    sync.resolving storage addresses layerFacts.send_facts reached.sources live
-  obtain ⟨firstFollows, atFirst⟩ := call.followedBy live
+    sync.resolving storage addresses layerFacts.send_facts reached.sources liveClocked
+  obtain ⟨firstFollows, atFirst⟩ := call.followedBy liveClocked
   have medium : input.isIp = isIpMediumBool cfg.stack.link.medium := by
     rw [reached.medium, stack]; exact (pollBeforeEgress_medium_and_isIp beforeEgress).2.1
   obtain ⟨final, reports, frames, le', lhe', ie', ihe', path, trace, flag, device, quiet, lower', valid', ready'⟩ :=

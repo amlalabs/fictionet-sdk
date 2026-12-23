@@ -83,8 +83,8 @@ theorem mixed_poll_pre_ingress_slow_sync_retained
       iface.poll_result_of (changed || swept) = ok answer ∧
       mid.ifaceState = out.ifaceState ∧ mid.dev = out.dev ∧
       UdpSocketTableInv udp out.sockets.udp ∧
-      iface.InterfaceOf.sync_sockets_slow tcp udp fac.cfg start.sockets = ok fac.preSynced ∧
-      RetainedSyncSlowRefresh tcp udp c₀ facts₀ n fac.cfg start.sockets fac.preSynced l h q0 d ∧
+      iface.InterfaceOf.sync_sockets_slow tcp udp fac.cfg (clockedSockets start.sockets fac.timed.stack.last_now) = ok fac.preSynced ∧
+      RetainedSyncSlowRefresh tcp udp c₀ facts₀ n fac.cfg (clockedSockets start.sockets fac.timed.stack.last_now) fac.preSynced l h q0 d ∧
       RetainedUdpStable UdpMem c₀ facts₀ n fac.preSynced.udp.udp
         (l.map RetainedUdpEvent.configured ++ d.addedRetainedEvents)
         (h ++ pullHistoryOfReports d.reports)
@@ -107,12 +107,13 @@ theorem mixed_poll_pre_ingress_slow_sync_retained
     fun t c nw hA hC _ => (hPreMismatch t c nw hA hC).2.1
   obtain ⟨fac⟩ := pollBeforeEgress_factor_both_slow_sync_locations hNoBoot hPrep
   obtain ⟨hNeGen, _, hSrcValid⟩ := hPreMismatch fac.timed fac.cfg input.now fac.advanced fac.routed
-  have hSync1 : iface.InterfaceOf.sync_sockets_slow tcp udp fac.cfg start.sockets = ok fac.preSynced := by
+  have hSync1 : iface.InterfaceOf.sync_sockets_slow tcp udp fac.cfg (clockedSockets start.sockets fac.timed.stack.last_now) = ok fac.preSynced := by
     rcases fac.location1 with ⟨hEq, _⟩ | ⟨_, _, hS⟩
     · exact (hNeGen hEq).elim
     · exact hS
   obtain ⟨d, uPreOut, ref, presOut, hPreTagsOut, hStabOut, hTablePre, hQuietPre, _, _⟩ :=
-    retainedUdpStable_of_sync_sockets_slow storage entries addresses layerFacts hSrcValid stable hAcc0 hTable hSync1
+    retainedUdpStable_of_sync_sockets_slow (ss := (clockedSockets start.sockets fac.timed.stack.last_now)) storage entries addresses layerFacts hSrcValid
+      stable hAcc0 hTable hSync1
   have hTableOut := poll_preserves_tableInv_nonbootstrap tcpRows storage.rows entries hTable hNoBoot returned
   have hComp := retainedUdpStable_select_and_complete UdpMem (UdpLayerRfc.Lawful.of_chain storage.metas)
     (udpRowsOkOfLawful storage.rows)
@@ -199,8 +200,11 @@ theorem mixed_poll_post_ingress_slow_sync_retained
   obtain ⟨n0, hCnt0, _⟩ := hTable.count
   have hFr1 : UdpSocketsPollFrame udp start.sockets.udp fac.preSynced.udp := by
     rcases fac.location1 with ⟨_, hEq1⟩ | ⟨_, _, hS1⟩
-    · rw [hEq1]; exact .refl _
-    · exact sync_sockets_slow_pollFrame storage.rows entries ⟨n0, hCnt0⟩ hS1
+    · rw [hEq1, clockedSockets_udp]; exact .refl _
+    · have frame := sync_sockets_slow_pollFrame storage.rows entries
+        ⟨n0, by rw [clockedSockets_udp]; exact hCnt0⟩ hS1
+      rw [clockedSockets_udp] at frame
+      exact frame
   have hTable1 := PollFrameInvariant.of_tableInv udp hTable hFr1
   obtain ⟨n1, hCnt1, _⟩ := hTable1.count
   have hTablePre := PollFrameInvariant.of_tableInv udp hTable1
@@ -268,7 +272,7 @@ theorem mixed_poll_no_slow_sync_retained_head
       iface.poll_result_of (changed || swept) = ok answer ∧
       mid.ifaceState = out.ifaceState ∧ mid.dev = out.dev ∧
       UdpSocketTableInv udp out.sockets.udp ∧
-      fac.preSynced = start.sockets ∧
+      fac.preSynced = (clockedSockets start.sockets fac.timed.stack.last_now) ∧
       input.state.sockets = fac.maintSocks ∧
       RetainedUdpStable UdpMem c₀ facts₀ n input.state.sockets.udp.udp
         (lPre ++ [.refresh lv]) h { res := qPre.res, live := some lv } tagged ∧
@@ -290,7 +294,7 @@ theorem mixed_poll_no_slow_sync_retained_head
     exact (hNe (hNoSync isIp now timed cfg hM hA hC).1.symm).elim
   obtain ⟨fac⟩ := pollBeforeEgress_factor_both_slow_sync_locations hNoBoot hPrep
   obtain ⟨hGenEq, _, hMaintNoSync⟩ := hNoSync input.isIp input.now fac.timed fac.cfg fac.mediumEq fac.advanced fac.routed
-  have hPreEq : fac.preSynced = start.sockets := by
+  have hPreEq : fac.preSynced = clockedSockets start.sockets fac.timed.stack.last_now := by
     rcases fac.location1 with ⟨_, hEq⟩ | ⟨hNe, _, _⟩
     · exact hEq
     · exact (hNe hGenEq.symm).elim
@@ -389,12 +393,12 @@ theorem mixed_poll_retained_configure_then_second_poll
     fun t c nw hA hC _ => (hPreMismatch₂ t c nw hA hC).2.1
   obtain ⟨fac⟩ := pollBeforeEgress_factor_both_slow_sync_locations hNoBoot hPrep
   obtain ⟨hNeGen, _, hSrcValid, hFits⟩ := hPreMismatch₂ fac.timed fac.cfg input.now fac.advanced fac.routed
-  have hSync2 : iface.InterfaceOf.sync_sockets_slow tcp udp fac.cfg ss₁ = ok fac.preSynced := by
+  have hSync2 : iface.InterfaceOf.sync_sockets_slow tcp udp fac.cfg (clockedSockets ss₁ fac.timed.stack.last_now) = ok fac.preSynced := by
     rcases fac.location1 with ⟨hEq, _⟩ | ⟨_, _, hS⟩
     · exact (hNeGen hEq).elim
     · exact hS
   obtain ⟨uPre₂, pres₂, hPreTags₂, hStab₂, hTablePre₂, hQuiet₂, _⟩ :=
-    retainedUdpStable_of_retained_sync_sockets_slow storage entries addresses hSrcValid
+    retainedUdpStable_of_retained_sync_sockets_slow (ss := (clockedSockets ss₁ fac.timed.stack.last_now)) storage entries addresses hSrcValid
       hOkOld hCntPre₁ hPreTags₁ hCap0 hEph0 hSlots0 hBoot0 hStable₁ pres₁ hQuiet₁ hTable₁ hFits hSync2
   have hTableOut := poll_preserves_tableInv_nonbootstrap tcpRows storage.rows entries
     (start := ⟨s₂, dev₁, ss₁⟩) hTable₁ hNoBoot returned₂

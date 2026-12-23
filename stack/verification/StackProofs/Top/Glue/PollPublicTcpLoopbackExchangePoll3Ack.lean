@@ -387,10 +387,10 @@ theorem bare_ip_loopback_tcp_poll3_ack
     have hEq : segBytes = synAckSlice := by apply Slice.ext; rw [hVal, hSliceVal]
     rw [hEq, hMtu1500, p2.ss2TcpHost]
     exact hTakeMtu
-  have hPrePull := bare_ip_loopback_pull_phase_quiet p2.iface2 p2.ss2 p2.quiet2
+  have hPrePull := bare_ip_loopback_pull_phase_quiet p2.iface2 (clockedSockets p2.ss2 0#u64) p2.quiet2
     (by rw [p2.ss2TcpHost, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed)
     p2.ss2UdpSendErr p2.ss2UdpCount
-  have hRecv := bare_ip_loopback_receive_one_tcp_frame p2.iface2 { p2.ss2 with udp_quiet := true } p2.synAckFrame p2.ipDatagram
+  have hRecv := bare_ip_loopback_receive_one_tcp_frame p2.iface2 { clockedSockets p2.ss2 0#u64 with udp_quiet := true } p2.synAckFrame p2.ipDatagram
     (.Row 1#usize) hostRx p2.quiet2
     (by rw [p2.ss2TcpCount]; decide)
     (by rw [p2.frameLen]; decide) (by rw [p2.frameLen]; decide)
@@ -398,7 +398,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     p2.ipTos p2.ipMf p2.ipFragOff p2.ipProto p2.ipSrc p2.ipDst hTakeAll
   let ssRx : AppVecSockets :=
     { p2.ss2 with
-      tcp := { p2.ss2.tcp with host := hostRx, due_at := 0#u64, input := true, touched := true },
+      tcp := { p2.ss2.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },
       arrived_changed := true }
   have hHostRxRep : ssRx.tcp.host.reports_owed = false := by
     change p2.synAckTx.hostAfter.reports_owed = false
@@ -446,7 +446,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       p2.iface2 p2.iface2 p2.iface2 loopbackZeroInstant loopbackZeroInstant ⟨[p2.synAckFrame], none⟩ p2.ss2
       hAdv (by simp [p2.iface2Changed])]
-    rw [p2.ss2ConfigGen, ite_eq_right (by simp)]
+    rw [p2.quiet2.lastNow, p2.ss2ConfigGen, ite_eq_right (by simp)]
     apply thenOk3 hPrePull
     apply thenOk4 hRecv
     apply thenOk3 hPull

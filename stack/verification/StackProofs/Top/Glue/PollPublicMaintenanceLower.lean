@@ -225,7 +225,10 @@ theorem public_maintenance_lower
     (valid : StackUdpSourcesValid start.stack)
     (maxTime : start.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (timeRead : fictionet_core.clock.micros_to_ms start.now.micros = ok start.stack.last_now)
-    (run : iface.InterfaceOf.poll_maintenance start timestamp = ok final) :
+    {TM UM TE UE B G C O U P Rows Addr : Type}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (run : iface.InterfaceOf.poll_maintenance tcp udp start timestamp ss = ok (final, ss')) :
     ∃ timed configured records lower changed target' le ie ihe,
       PublicMaintenanceRun start timestamp timed configured records lower changed final ∧
       ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor final.stack target'
@@ -245,7 +248,7 @@ theorem public_maintenance_lower
       rw [call.2]
       exact linkTime.trans (Nat.min_le_left _ _)
   obtain ⟨target₀, staged⟩ := staged
-  obtain ⟨timed, configured, records, lower, changed, stages⟩ := public_maintenance_iff.mp run
+  obtain ⟨timed, configured, records, lower, changed, stages, _⟩ := public_maintenance_iff.mp run
   obtain ⟨_, _, finalMax, finalRead⟩ := stages.times maxTime timeRead
   obtain ⟨_, _, _, clock, _, medium, link, ip, _, kept, _⟩ := stages.fields
   obtain ⟨target', le, ie, reached, valid', configuredMedium, configuredClock⟩ :=

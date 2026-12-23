@@ -45,6 +45,10 @@ inductive IngressSingleResolvingDid (tcp : sockets.TcpMemory TM TE B G C O)
         (history.lookups.left (coldWildcardGone (pre ++ post)))
         (coldWildcardFailedLog history.lookups pre)) :
       IngressSingleResolvingDid tcp udp c₀ facts₀ n .sync history a final b
+  /-- The TCP table's clock is the stack's, and the rest of the set is as it was. -/
+  | clock {history : ColdWildcardResolvingHistory} {a b : State} {timestamp eff : time.Instant}
+      (same_ : b.sockets = clockedSockets a.sockets b.ifaceState.stack.last_now) :
+      IngressSingleResolvingDid tcp udp c₀ facts₀ n (.clock timestamp eff) history a history b
   | mark {history : ColdWildcardResolvingHistory} {a b : State} {active : Bool}
       (same_ : b.sockets.udp = a.sockets.udp) :
       IngressSingleResolvingDid tcp udp c₀ facts₀ n (.mark active) history a history b
@@ -110,7 +114,9 @@ theorem ingress_single_resolving_socket_laws
       (IngressSingleResolvingDid tcp udp c₀ facts₀ n) := by
   intro call log history a b takes ran live at_
   cases ran with
-  | clock | configure | addresses | receive | acquiring | release => cases takes
+  | configure | addresses | receive | acquiring | release => cases takes
+  | clock =>
+    exact ⟨history, .clock rfl, by unfold ColdWildcardResolvingHistory.At at at_ ⊢; exact at_⟩
   | sync run =>
     obtain ⟨pre, post, esPre, esPost, oldAddrs, synced⟩ :=
       coldWildcardResolving_sync_sockets_slow storage addresses layerFacts.send_facts live.sources at_ run
@@ -169,7 +175,7 @@ private theorem IngressSingleResolvingDid.log {call : IngressSingleCall} {histor
   have same_ : ∃ added, history.log = history.log ++ added := ⟨[], (List.append_nil _).symm⟩
   cases did with
   | sync _ after => exact ⟨_, by rw [after]; rfl⟩
-  | mark | finish => exact same_
+  | clock | mark | finish => exact same_
   | deliver _ after => exact ⟨_, by rw [after]; rfl⟩
   | notices phase =>
     exact notice_phase_log phase
@@ -195,7 +201,7 @@ private theorem IngressSingleResolvingDid.free {call : IngressSingleCall}
     (before : call = .transports ∨ a.sockets.udp.udp.send_error = none) : b.sockets.udp.udp.send_error = none := by
   cases did with
   | sync synced => exact synced.free
-  | mark same_ | finish same_ => rw [same_]; exact before.resolve_left nofun
+  | clock same_ | mark same_ | finish same_ => rw [same_]; exact before.resolve_left nofun
   | notices => exact (quiet.1 rfl).elim
   | transports _ _ _ free => exact free
   | deliver => exact (quiet.2 _ rfl).elim

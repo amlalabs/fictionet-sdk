@@ -75,7 +75,8 @@ theorem poll_before_egress_lastRoute6
         (pull_phase_route6Kept tcp udp pulled0 (.refl _)))
   unfold pollBeforeEgress at run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, s1⟩, advance, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, s1, _⟩, clock, run⟩ := Library.bind_ok_inv run
+  have advance := (advance_clocks_inv clock).1
   simp only [uncurry_apply_pair] at run
   have ip1 : s1.stack.ip = start.ifaceState.stack.ip := by rw [iface_advance_time_stack advance]
   have changed1 : s1.changed = start.ifaceState.changed := iface_advance_time_changed advance

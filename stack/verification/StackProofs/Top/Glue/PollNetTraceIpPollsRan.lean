@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceIpBeforeRan
 import StackProofs.Top.Glue.PollNetTraceIpRoundsRan
 import StackProofs.Top.Glue.PollNetTraceIpSteps
 import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! # Every public call that returned has its list of steps
 
@@ -54,7 +55,8 @@ theorem poll_egress_steps {start out : p.State} {timestamp : time.Instant} {answ
     (standalone_egress_run_iff p.driver p.tcp p.udp).mp run
   obtain ⟨_, routes, ran₁⟩ := routes_steps native.routes
   obtain ⟨_, egress, ran₃⟩ := egress_steps native.loop
-  obtain ⟨_, first, _, sockets_, pull, ran₂⟩ : ∃ acquiring first steps, EntrySockets p cfg start.sockets acquiring first ∧
+  obtain ⟨_, first, _, sockets_, pull, ran₂⟩ : ∃ acquiring first steps,
+      EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
       PullSteps p cfg.stack first steps ∧ IpCallsRan (ipCallsOf steps) cfg.stack.ip entry.ifaceState.stack.ip := by
     cases native.entered with
     | matched same pull =>
@@ -104,7 +106,8 @@ theorem poll_ingress_single_steps {start out : p.State} {timestamp : time.Instan
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, native⟩ := ingress_single_run_iff.mp run
   obtain ⟨_, routes, ran₁⟩ := routes_steps native.routes
   obtain ⟨_, single, ran₃⟩ := single_frame_steps native.receive
-  obtain ⟨first, _, sockets_, pull, ran₂⟩ : ∃ first steps, EntrySockets p cfg start.sockets acquiring first ∧
+  obtain ⟨first, _, sockets_, pull, ran₂⟩ : ∃ first steps,
+      EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
       PullSteps p cfg.stack first steps ∧ IpCallsRan (ipCallsOf steps) cfg.stack.ip ready.ifaceState.stack.ip := by
     cases native.entry with
     | matched same pull =>
@@ -121,16 +124,16 @@ theorem poll_ingress_single_steps {start out : p.State} {timestamp : time.Instan
   rw [← advance_ip native.advance]
   exact (ran₁.steps ran₂).steps ran₃
 
-theorem poll_maintenance_steps {start out : p.Iface} {timestamp : time.Instant}
-    (run : iface.InterfaceOf.poll_maintenance start timestamp = ok out) :
+theorem poll_maintenance_steps {start out : p.Iface} {timestamp : time.Instant} {ss ss' : p.Sockets}
+    (run : iface.InterfaceOf.poll_maintenance p.tcp p.udp start timestamp ss = ok (out, ss')) :
     ∃ steps, PollMaintenanceSteps p start timestamp steps ∧ IpCallsRan (ipCallsOf steps) start.stack.ip out.stack.ip := by
-  unfold iface.InterfaceOf.poll_maintenance at run
+  rw [poll_maintenance_eq] at run
   obtain ⟨⟨eff, timed⟩, advance, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨cfg, owed, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, stack, _⟩, maintained, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  obtain rfl := Library.ok_inj run
+  cases Library.ok_inj run
   unfold Stack.poll_maintenance_now at maintained
   obtain ⟨⟨_, drained, _⟩, pull, maintained⟩ := Library.bind_ok_inv maintained
   simp only [uncurry_apply_pair] at maintained

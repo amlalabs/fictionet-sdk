@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleEcho
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleSwept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedComplete
 import StackProofs.Top.Glue.PollPublicTcpLifecycleServer
+import StackProofs.Top.Glue.ClockedSocketsSelf
+import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 
 /-! # The end with the accepted socket released
 
@@ -81,6 +83,23 @@ private theorem one_report (run : LoopbackTcpReleasedCloseRun (spare := spare) r
   exact ⟨_, _, (pulls host rfl clock).trans first, (pulls (loopbackNormalReportHost host run.lastAck.closed
     (loopbackPureAckSentRow run.receiver) (spare.map Prod.fst)) rfl clock).trans second⟩
 
+/-- The state the last receive starts at has its TCP clock at the stack's zero already. -/
+private theorem fourth_poll_table_clock (run : LoopbackTcpReleasedCloseRun (spare := spare) released) :
+    run.fourth.socketsAfter.tcp.now = 0#u64 := by
+  have low : run.third.ifcAfter.stack.last_now ≤ facade.MAX_INSTANT_MS := by
+    rw [run.third.quiet.lastNow]; exact Nat.zero_le _
+  have read : fictionet_core.clock.micros_to_ms run.third.ifcAfter.now.micros =
+      ok run.third.ifcAfter.stack.last_now := by
+    rw [run.third.now, run.third.quiet.lastNow]
+    obtain ⟨ms, ran, value, _⟩ := micros_to_ms_spec loopbackZeroInstant.micros
+    rw [ran]
+    exact congrArg ok (UScalar.eq_of_val_eq (value.trans rfl))
+  have set := public_poll_sets_tcp_clock (driver := bareIpLoopbackDevice) (tcp := vecTcpSocketsMemory)
+    (udp := vecUdpSocketsMemory .Off) (start := ⟨run.third.ifcAfter, ⟨[run.third.frame], none⟩, run.third.socketsAfter⟩)
+    (out := ⟨run.fourth.ifcAfter, ⟨[run.fourth.frame], none⟩, run.fourth.socketsAfter⟩)
+    vecTcpStorageLaws.rows vecTcpEntriesLawful low read run.fourth.poll
+  exact set.trans run.fourth.quiet.lastNow
+
 theorem released_end (run : LoopbackTcpReleasedCloseRun (spare := spare) released)
     (plan : LoopbackTcpReleasedFixturePlan released (spare.map Prod.snd))
     (mintedServer : server.tag ≠ 0#u64) (mintedClient : client.tag ≠ 0#u64) (port : U16)
@@ -109,6 +128,8 @@ theorem released_end (run : LoopbackTcpReleasedCloseRun (spare := spare) release
   have swept : fifth.reuse.swept.tcp.entries.val[0]? = some { start.leaving with state := .Free } := by
     rw [fifth.reuse.sweptEntries]
     cases spare <;> rfl
+  have received := run.lastAck.receive
+  rw [clockedSockets_self _ (fourth_poll_table_clock run)] at received
   let e : ReleasedEnd server client hello out echo.fourth.ifcAfter echo.fifth.socketsAfter := {
     mintedServer, mintedClient
     iface1 := two.first.ifcAfter, iface2 := two.second.ifcAfter, iface3 := run.third.ifcAfter
@@ -136,7 +157,7 @@ theorem released_end (run : LoopbackTcpReleasedCloseRun (spare := spare) release
   obtain ⟨once, twice, up, nothing⟩ := one_report run quiet
   refine ⟨e, ⟨⟨released.state, released.mayRecv, released.recvQueue, released.sendQueue⟩, ⟨?_, ?_⟩, again⟩,
     by rw [show e.reuse.reused = fifth.reuse.reused from same_]; exact listens_⟩
-  · refine ⟨_, _, run.lastAck.closed, _, once, twice, run.lastAck.receive, ?_, run.lastAck.state, up, slot.symm, rfl, nothing⟩
+  · refine ⟨_, _, run.lastAck.closed, _, once, twice, received, ?_, run.lastAck.state, up, slot.symm, rfl, nothing⟩
     rw [slot]
     cases spare <;> rfl
   · exact ⟨start.leaving, { start.leaving with state := .Free }, by rw [slot]; exact leaving, start.leavingState, by rw [slot]; exact swept, rfl, rfl⟩

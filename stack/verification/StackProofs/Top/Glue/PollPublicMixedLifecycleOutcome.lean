@@ -234,13 +234,15 @@ def PollNoSlowSyncReceipt
     (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
     cfg.stack.config_gen = before.sockets.config_gen ∧
     (∀ (preChg : Bool) (preStack : Stack R MB) (preSocks : Socks),
-      Stack.poll_maintenance_now (socketUpper tcp udp) cfg.stack before.sockets =
+      Stack.poll_maintenance_now (socketUpper tcp udp) cfg.stack
+          (clockedSockets before.sockets timed.stack.last_now) =
         ok (preChg, preStack, preSocks) →
       preChg = false ∨ facade.needs_config_sync preSocks.config_gen preStack.config_gen = ok false) ∧
     ∀ (preEmpty : Bool) (preIface : iface.InterfaceOf R MB) (preSocks : Socks)
       (received : Bool) (rxIface : iface.InterfaceOf R MB) (rxDev : D) (rxSocks : Socks)
       (changed : Bool) (maintStack : Stack R MB) (maintSocks : Socks),
-      iface.InterfaceOf.pull_phase tcp udp cfg before.sockets = ok (preEmpty, preIface, preSocks) →
+      iface.InterfaceOf.pull_phase tcp udp cfg (clockedSockets before.sockets timed.stack.last_now) =
+        ok (preEmpty, preIface, preSocks) →
       iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp preIface now before.dev preSocks =
         ok (received, rxIface, rxDev, rxSocks) →
       Stack.poll_maintenance_now (socketUpper tcp udp) rxIface.stack rxSocks =

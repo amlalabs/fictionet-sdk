@@ -302,6 +302,20 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         eff
     }
 
+    /// Moves the interface's clock to `timestamp` and the socket table's with
+    /// it, at the start of every poll: TCP socket calls run at the table's
+    /// clock.
+    #[inline]
+    pub(crate) const fn advance_clocks<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        timestamp: Instant,
+        socket_set: &mut SocketSet<TM, UM>,
+    ) -> Instant {
+        let eff = self.advance_time(timestamp);
+        socket_set.tcp.now = self.stack.last_now();
+        eff
+    }
+
     /// Applies the addresses and routes sockets since the last poll. Ones the
     /// stack refuses are dropped; the stack keeps what it held.
     #[cold]
@@ -381,11 +395,16 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         socket_set.unblocked_cold();
     }
 
-    /// Runs bounded interface maintenance at `timestamp`: clamps time,
-    /// applies pending route updates, and pulls what the link owes IP. The
-    /// transports' own records wait for the next poll that has the sockets.
-    pub fn poll_maintenance(&mut self, timestamp: Instant) {
-        let _ = self.advance_time(timestamp);
+    /// Runs bounded interface maintenance at `timestamp`: clamps time (the
+    /// socket table's clock moves with it), applies pending route updates,
+    /// and pulls what the link owes IP. The transports' own records wait for
+    /// the next poll that drains the sockets.
+    pub fn poll_maintenance<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        timestamp: Instant,
+        socket_set: &mut SocketSet<TM, UM>,
+    ) {
+        let _ = self.advance_clocks(timestamp, socket_set);
         if self.changed {
             self.routes_due();
         }
@@ -417,7 +436,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
-        let eff_ts = self.advance_time(timestamp);
+        let eff_ts = self.advance_clocks(timestamp, socket_set);
         if self.changed {
             self.routes_due();
         }

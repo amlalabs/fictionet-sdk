@@ -246,10 +246,15 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         self.core.poll_egress(timestamp, device, sockets)
     }
 
-    /// Runs bounded interface maintenance at `timestamp`: clamps time,
-    /// applies pending route updates, and pulls what the link owes IP.
-    pub fn poll_maintenance(&mut self, timestamp: Instant) {
-        self.core.poll_maintenance(timestamp);
+    /// Runs bounded interface maintenance at `timestamp`: clamps time (the
+    /// clock of `sockets` moves with it), applies pending route updates, and
+    /// pulls what the link owes IP.
+    pub fn poll_maintenance<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        timestamp: Instant,
+        sockets: &mut fictionet_stack::sockets::SocketSet<TM, UM>,
+    ) {
+        self.core.poll_maintenance(timestamp, sockets);
     }
 
     /// When the interface next needs a poll, `None` for never.

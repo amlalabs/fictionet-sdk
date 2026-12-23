@@ -157,52 +157,54 @@ theorem builder_first_poll_eq_with_device_mtu
     apply result_bind_congr_eq; intro ⟨eff, s1⟩ hAdv
     simp only [Std.uncurry_apply_pair]
     obtain ⟨_, _, _, hMarked1⟩ := iface_advance_time_preserves_config_gen_marked hMarked hAdv
-    have hAfterRoutes : ∀ (s2 : iface.InterfaceOf R MB),
+    have hAfterRoutes : ∀ (cs cs' : Socks) (s2 : iface.InterfaceOf R MB),
+        cs.config_gen &&& ~~~9223372036854775808#u64 = 0#u64 → cs' = withTcpMtu cs m →
         StackConfigGenMarked s2.stack.config_gen →
-        (if ss.config_gen != s2.stack.config_gen then do
-            let b ← facade.has_aux_flag ss.config_gen
+        (if cs.config_gen != s2.stack.config_gen then do
+            let b ← facade.has_aux_flag cs.config_gen
             if b then
-              iface.InterfaceOf.acquisition_poll driver tcp udp s2 eff dev ss
+              iface.InterfaceOf.acquisition_poll driver tcp udp s2 eff dev cs
             else do
-              let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp s2 ss
+              let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp s2 cs
               let (_, s3, ss2) ← iface.InterfaceOf.pull_phase tcp udp s2 ss1
               let (changed, s4, dev1, ss3) ←
                 iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp s3 eff dev ss2
               let (udpQuiet, s5, ss4) ← iface.InterfaceOf.pull_phase tcp udp s4 ss3
               iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp s5 eff dev1 ss4 changed udpQuiet
           else do
-            let (_, s3, ss1) ← iface.InterfaceOf.pull_phase tcp udp s2 ss
+            let (_, s3, ss1) ← iface.InterfaceOf.pull_phase tcp udp s2 cs
             let (changed, s4, dev1, ss2) ←
               iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp s3 eff dev ss1
             let (udpQuiet, s5, ss3) ← iface.InterfaceOf.pull_phase tcp udp s4 ss2
             iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp s5 eff dev1 ss3 changed udpQuiet) =
-        (if (withTcpMtu ss m).config_gen != s2.stack.config_gen then do
-            let b ← facade.has_aux_flag (withTcpMtu ss m).config_gen
+        (if cs'.config_gen != s2.stack.config_gen then do
+            let b ← facade.has_aux_flag cs'.config_gen
             if b then
-              iface.InterfaceOf.acquisition_poll driver tcp udp s2 eff dev (withTcpMtu ss m)
+              iface.InterfaceOf.acquisition_poll driver tcp udp s2 eff dev cs'
             else do
-              let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp s2 (withTcpMtu ss m)
+              let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp s2 cs'
               let (_, s3, ss2) ← iface.InterfaceOf.pull_phase tcp udp s2 ss1
               let (changed, s4, dev1, ss3) ←
                 iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp s3 eff dev ss2
               let (udpQuiet, s5, ss4) ← iface.InterfaceOf.pull_phase tcp udp s4 ss3
               iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp s5 eff dev1 ss4 changed udpQuiet
           else do
-            let (_, s3, ss1) ← iface.InterfaceOf.pull_phase tcp udp s2 (withTcpMtu ss m)
+            let (_, s3, ss1) ← iface.InterfaceOf.pull_phase tcp udp s2 cs'
             let (changed, s4, dev1, ss2) ←
               iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp s3 eff dev ss1
             let (udpQuiet, s5, ss3) ← iface.InterfaceOf.pull_phase tcp udp s4 ss2
             iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp s5 eff dev1 ss3 changed udpQuiet) := by
-      intro s2 hMarked2
-      have hBne := (cold_config_gen_needs_sync hColdGen hMarked2).2.1
-      change (if (ss.config_gen != s2.stack.config_gen) = true then _ else _) =
-        (if (ss.config_gen != s2.stack.config_gen) = true then _ else _)
+      intro cs cs' s2 hColdCs hcs hMarked2
+      subst hcs
+      have hBne := (cold_config_gen_needs_sync hColdCs hMarked2).2.1
+      change (if (cs.config_gen != s2.stack.config_gen) = true then _ else _) =
+        (if (cs.config_gen != s2.stack.config_gen) = true then _ else _)
       simp only [hBne, ↓reduceIte]
       apply result_bind_congr_eq; intro acquiring _
       cases acquiring with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [sync_sockets_slow_eq_withTcpMtu s2 ss m]
+        rw [sync_sockets_slow_eq_withTcpMtu s2 cs m]
         apply result_bind_congr_eq; intro ss1 _
         apply result_bind_congr_eq; intro ⟨_, s3, ss2⟩ _
         apply result_bind_congr_eq; intro ⟨changed, s4, dev1, ss3⟩ _
@@ -211,17 +213,19 @@ theorem builder_first_poll_eq_with_device_mtu
       | true =>
         simp only [↓reduceIte]
         unfold iface.InterfaceOf.acquisition_poll
-        rw [prepare_sockets_bootstrap_eq_withTcpMtu s2 ss m hColdGen hMarked2]
+        rw [prepare_sockets_bootstrap_eq_withTcpMtu s2 cs m hColdCs hMarked2]
     cases hChg : s1.changed with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-      exact hAfterRoutes s1 hMarked1
+      exact hAfterRoutes (clockedSockets ss s1.stack.last_now) (clockedSockets (withTcpMtu ss m) s1.stack.last_now) s1
+        hColdGen rfl hMarked1
     | true =>
       simp only [↓reduceIte]
       apply result_bind_congr_eq; intro s2 hDue
       obtain ⟨_, _, _, _, _, hMarked2⟩ :=
         iface_routes_due_preserves_config_gen_marked hMarked1 hDue
-      exact hAfterRoutes s2 hMarked2
+      exact hAfterRoutes (clockedSockets ss s1.stack.last_now) (clockedSockets (withTcpMtu ss m) s1.stack.last_now) s2
+        hColdGen rfl hMarked2
   unfold iface.InterfaceOf.poll
   apply result_bind_congr_eq; intro isIp _
   cases isIp with
@@ -254,9 +258,9 @@ theorem builder_first_poll_forces_sync_slow
       StackConfigGenMarked s2.stack.config_gen ∧
       ss.config_gen ≠ s2.stack.config_gen ∧
       facade.needs_config_sync ss.config_gen s2.stack.config_gen = ok true ∧
-      iface.InterfaceOf.sync_sockets_slow tcp udp s2 ss = ok synced ∧
+      iface.InterfaceOf.sync_sockets_slow tcp udp s2 (clockedSockets ss s1.stack.last_now) = ok synced ∧
       synced.tcp.host.device_mtu = s.cx.device_ip_mtu ∧
-      UdpSyncDrainReceipt tcp udp s2 ss synced n addrs' uPre uSized uDrained uChecked tMtu
+      UdpSyncDrainReceipt tcp udp s2 (clockedSockets ss s1.stack.last_now) synced n addrs' uPre uSized uDrained uChecked tMtu
         preReports postReports k ipReports := by
   unfold iface.InterfaceOf.poll at returned
   obtain ⟨isIp, _, returned⟩ := Library.bind_ok_inv returned
@@ -267,7 +271,7 @@ theorem builder_first_poll_forces_sync_slow
         (if s1.changed then iface.InterfaceOf.routes_due s1 else ok s1) = ok s2 ∧
         s2.cx.device_ip_mtu = s.cx.device_ip_mtu ∧
         StackConfigGenMarked s2.stack.config_gen ∧
-        iface.InterfaceOf.sync_sockets_slow tcp udp s2 ss = ok synced := by
+        iface.InterfaceOf.sync_sockets_slow tcp udp s2 (clockedSockets ss s1.stack.last_now) = ok synced := by
     intro flag hMed
     rw [poll_medium_eq] at hMed
     obtain ⟨⟨eff, s1⟩, hAdv, hMed⟩ := Library.bind_ok_inv hMed
@@ -285,7 +289,10 @@ theorem builder_first_poll_forces_sync_slow
         obtain ⟨_, hCx2, _, _, _, hM2⟩ := iface_routes_due_preserves_config_gen_marked hMarked1 hRoutes
         exact ⟨by rw [hCx2, hCx1], hM2⟩
     have hSyncInfo := cold_config_gen_needs_sync hColdGen hMarked2
-    rw [hSyncInfo.2.1] at hMed
+    have hBneC : ((clockedSockets ss s1.stack.last_now).config_gen != s2.stack.config_gen) = true := hSyncInfo.2.1
+    have hNeedsC : facade.needs_config_sync (clockedSockets ss s1.stack.last_now).config_gen s2.stack.config_gen = ok true :=
+      hSyncInfo.2.2
+    rw [hBneC] at hMed
     simp only [↓reduceIte] at hMed
     obtain ⟨acquiring, _, hMed⟩ := Library.bind_ok_inv hMed
     cases acquiring with
@@ -299,7 +306,7 @@ theorem builder_first_poll_forces_sync_slow
       obtain ⟨⟨_, _⟩, hPrep, _⟩ := Library.bind_ok_inv hMed
       unfold iface.InterfaceOf.prepare_sockets_bootstrap at hPrep
       simp only [StackEffect.config_gen_eq] at hPrep
-      simp only [Std.bind_ok, hSyncInfo.2.2, ↓reduceIte] at hPrep
+      simp only [Std.bind_ok, hNeedsC, ↓reduceIte] at hPrep
       obtain ⟨synced, hSync, _⟩ := Library.bind_ok_inv hPrep
       exact ⟨eff, s1, s2, synced, hAdv, hRoutes, hCx2, hMarked2, hSync⟩
   obtain ⟨eff, s1, s2, synced, hAdv, hRoutes, hCx2, hMarked2, hSync⟩ := by
@@ -308,7 +315,8 @@ theorem builder_first_poll_forces_sync_slow
     | false => exact hPollMed false returned
   have hSyncInfo := cold_config_gen_needs_sync hColdGen hMarked2
   obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, preRep, postRep, k, ipRep, hRec⟩ :=
-    sync_sockets_slow_native_drain_and_payload_order udpRows hCount hSync
+    sync_sockets_slow_native_drain_and_payload_order udpRows
+      (show (udpRowsOf udp).count (clockedSockets ss s1.stack.last_now).udp.udp.rows = ok n from hCount) hSync
   have hMtuSync : synced.tcp.host.device_mtu = s.cx.device_ip_mtu := by
     have hMtuStep := hRec.steps.setDeviceMtu
     have hEqMtu := tcp_set_device_mtu_eq.mp hMtuStep
@@ -668,7 +676,8 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
         ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
-      iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s queued = ok synced ∧
+      iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s
+        (clockedSockets queued s.stack.last_now) = ok synced ∧
       m.local = .V4 (Array.repeat 4#usize 0#u8) ∧
       m.entry = .Outbound portA .Held 0#u8 none .Want ∧
       (∀ (c : Cfg), c.s4 = bareIpLoopbackCidr.address → ¬ UdpLayerSim.CheckedSource c m .Held) ∧

@@ -199,7 +199,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
       · cases clientAck <;> assumption
       · cases clientAck <;> assumption
   let received : AppVecSockets := { ss with
-    tcp := { ss.tcp with host := hostRx, due_at := 0#u64, input := true, touched := true }
+    tcp := { ss.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true }
     arrived_changed := true }
   let pulled : AppVecSockets := { received with udp_quiet := true }
   let beforeFinish : AppVecSockets :=
@@ -208,8 +208,8 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have prePull := bare_ip_loopback_pull_phase_quiet ifc ss quiet reportsBefore udpErr udpCount
-  have receive := bare_ip_loopback_receive_one_tcp_frame ifc { ss with udp_quiet := true } pkt datagram (.Row slot) hostRx quiet tcpCount
+  have prePull := bare_ip_loopback_pull_phase_quiet ifc (clockedSockets ss 0#u64) quiet reportsBefore udpErr udpCount
+  have receive := bare_ip_loopback_receive_one_tcp_frame ifc { clockedSockets ss 0#u64 with udp_quiet := true } pkt datagram (.Row slot) hostRx quiet tcpCount
     (by rw [incoming.length]; decide) (by rw [incoming.length]; decide) incoming.encoding incoming.ihl
     (by rw [incoming.total, incoming.length]) incoming.tos incoming.mf incoming.offset incoming.protocol
     incoming.source incoming.destination take
@@ -223,7 +223,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide) prep emit rfl owed deferred postQuiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    ss { ss with udp_quiet := true } { received with udp_quiet := true } pulled socketsAfter true true
+    ss { clockedSockets ss 0#u64 with udp_quiet := true } { received with udp_quiet := true } pulled socketsAfter true true
     .SocketStateChanged quiet now unchanged synced prePull receive pull egress
   exact ⟨{
     ifcAfter := ifcAfter

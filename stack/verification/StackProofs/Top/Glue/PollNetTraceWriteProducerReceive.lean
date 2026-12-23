@@ -230,7 +230,8 @@ theorem poll_before_egress_walked {start : p.State} {timestamp : time.Instant} {
     (returned : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input)
     (advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed))
     (owed : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg)
-    (entry : EntrySockets p cfg start.sockets acquiring first) (routes_ : RoutesSteps p timed cfg routes)
+    (entry : EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first)
+    (routes_ : RoutesSteps p timed cfg routes)
     (receive_ : ReceiveSteps p cfg eff start.dev first acquiring input receive) : input.now = eff ∧
     ProducedRun p eff (routes ++ receive) start.dev input.state.dev fun a b =>
       pollBeforeEgress (recordingDevice p.driver) p.tcp p.udp (start.recorded a) timestamp = ok (input.recorded b) := by
@@ -241,22 +242,25 @@ theorem poll_before_egress_walked {start : p.State} {timestamp : time.Instant} {
       again) : ProducedRun p eff (routes ++ steps) start.dev input.state.dev again := by
     simpa only [List.append_nil] using run.within routes_.no_device StillSteps.nil
   unfold pollBeforeEgress
-  simp only [isIp, advance, owed, read, Std.bind_ok, uncurry_apply_pair]
+  simp only [isIp, advance_clocks_ok start.sockets advance, owed, read, Std.bind_ok, uncurry_apply_pair]
   cases entry with
   | matched generation =>
     obtain ⟨same, walked⟩ := regular_walked receive_
     refine ⟨same, whole (walked.imp fun _ _ again => ?_)⟩
+    rw [clockedSockets_config_gen] at generation
     simp only [generation, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     exact again
   | regular generation bootstrap sync =>
     obtain ⟨same, walked⟩ := regular_walked receive_
     refine ⟨same, whole (walked.imp fun _ _ again => ?_)⟩
+    rw [clockedSockets_config_gen] at generation
     have differs : (start.sockets.config_gen != cfg.stack.config_gen) = true := by simpa using generation
     simp only [differs, bootstrap, sync, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
     exact again
   | acquiring generation bootstrap prepare =>
     obtain ⟨same, walked⟩ := acquiring_walked prepare receive_
     refine ⟨same, whole (walked.imp fun _ _ again => ?_)⟩
+    rw [clockedSockets_config_gen] at generation
     have differs : (start.sockets.config_gen != cfg.stack.config_gen) = true := by simpa using generation
     simp only [differs, bootstrap, Std.bind_ok, ↓reduceIte]
     exact again

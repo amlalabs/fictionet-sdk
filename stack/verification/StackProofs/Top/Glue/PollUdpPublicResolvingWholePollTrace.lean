@@ -137,9 +137,9 @@ structure PublicResolvingPollEntered (driver : device.Device D) (tcp : sockets.T
   mediumKept : t.input.state.ifaceState.stack.link.medium = start.ifaceState.stack.link.medium
   advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (t.eff, t.timed)
   routes : (if t.timed.changed then iface.InterfaceOf.routes_due t.timed else ok t.timed) = ok t.cfg
-  sync : FirstSocketSync tcp udp t.cfg start.sockets t.synced
-  syncCall : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n t.cfg history start.sockets t.first t.synced
-    t.firstReports
+  sync : FirstSocketSync tcp udp t.cfg (clockedSockets start.sockets t.timed.stack.last_now) t.synced
+  syncCall : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n t.cfg history
+    (clockedSockets start.sockets t.timed.stack.last_now) t.first t.synced t.firstReports
   next : FirstSyncToEgress driver tcp udp t.cfg t.eff start.dev t.synced t.input
   path : ColdWildcardResolvingToEgress driver tcp udp c₀ facts₀ n t.cfg t.eff start.dev t.first t.synced t.input
     t.entry t.entryReports

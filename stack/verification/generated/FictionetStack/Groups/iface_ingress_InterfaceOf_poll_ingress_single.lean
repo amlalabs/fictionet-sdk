@@ -11,7 +11,7 @@ public import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
 public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
 public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
 public import FictionetStack.Groups.iface_InterfaceOf_routes_due
-public import FictionetStack.Groups.iface_InterfaceOf_advance_time
+public import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
 public import FictionetStack.Groups.iface_PollIngressSingleResult
 public import FictionetStack.Groups.iface_ingress_InterfaceOf_acquisition_ingress
 public section
@@ -58,37 +58,39 @@ def iface.ingress.InterfaceOf.poll_ingress_single
     Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
     Clause2_Clause0_Rows Clause2_Clause0_Addresses))
   := do
-  let (eff_ts, self1) ← iface.InterfaceOf.advance_time self timestamp
+  let (eff_ts, self1, socket_set1) ←
+    iface.InterfaceOf.advance_clocks socketsTcpMemoryInst socketsUdpMemoryInst
+      self timestamp socket_set
   let self2 ←
     if self1.changed
     then iface.InterfaceOf.routes_due self1
     else ok self1
   let i ← Stack.impl.config_gen self2.stack
-  if socket_set.config_gen != i
+  if socket_set1.config_gen != i
   then
     let b ←
       sockets.upper.SocketSet.has_ipv4_bootstrap socketsTcpMemoryInst
-        socketsUdpMemoryInst socket_set
+        socketsUdpMemoryInst socket_set1
     if b
     then
       iface.ingress.InterfaceOf.acquisition_ingress deviceDeviceInst
         socketsTcpMemoryInst socketsUdpMemoryInst self2 eff_ts device
-        socket_set
+        socket_set1
     else
-      let socket_set1 ←
+      let socket_set2 ←
         iface.InterfaceOf.sync_sockets_slow socketsTcpMemoryInst
-          socketsUdpMemoryInst self2 socket_set
-      let (_, self3, socket_set2) ←
+          socketsUdpMemoryInst self2 socket_set1
+      let (_, self3, socket_set3) ←
         iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self2 socket_set1
+          self2 socket_set2
       iface.ingress.InterfaceOf.socket_ingress false deviceDeviceInst
         socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
-        socket_set2
+        socket_set3
   else
-    let (_, self3, socket_set1) ←
+    let (_, self3, socket_set2) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self2 socket_set
+        self2 socket_set1
     iface.ingress.InterfaceOf.socket_ingress false deviceDeviceInst
-      socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device socket_set1
+      socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device socket_set2
 
 end fictionet_stack

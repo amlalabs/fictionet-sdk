@@ -29,14 +29,16 @@ private theorem empty_loopback_receive_frames {R MB : Usize} (s : iface.Interfac
     udpMemory stamp s ⟨[], none⟩ ss false _).mpr (.stop rfl)
 
 /-- At the constructor clock, the first public bare-IP poll runs the slow
-synchronization and the empty receive pass. It then runs maintenance and
+synchronization, on the socket set with the TCP table's clock at the stack's,
+and the empty receive pass. It then runs maintenance and
 finishes the frame cycle on exactly the synchronized socket set. -/
 theorem bare_ip_loopback_first_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
     (queued synced : AppVecSockets) (stamp : time.Instant)
     (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
     (unconfigured : queued.config_gen = 0#u64)
     (generation : StackConfigGenMarked s.stack.config_gen)
-    (sync : iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s queued = ok synced) :
+    (sync : iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s
+      (clockedSockets queued s.stack.last_now) = ok synced) :
     iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
       (do
         let (_, mid, midSocks) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s synced

@@ -7,6 +7,7 @@ import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Effect.Time.TotalMicros
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! Public poll and poll-egress cursor freshness for IPv6 static routes.
 
@@ -202,7 +203,8 @@ theorem poll_before_egress_keeps_ready_and_clock_bound
     exact ⟨hr2, hl2.trans (hl1.trans hl0)⟩
   unfold pollBeforeEgress at hPre
   obtain ⟨_, -, hPre⟩ := Library.bind_ok_inv hPre
-  obtain ⟨⟨_, s1⟩, hAdv, hPre⟩ := Library.bind_ok_inv hPre
+  obtain ⟨⟨_, s1, _⟩, hClk, hPre⟩ := Library.bind_ok_inv hPre
+  have hAdv := (advance_clocks_inv hClk).1
   simp only [uncurry_apply_pair] at hPre
   obtain ⟨hr1, hle1, hbound1, hmax1, _⟩ :=
     advance_time_keeps_ready_and_clock_bound hAdv hReady clockBound
@@ -359,7 +361,7 @@ theorem public_poll_egress_header_sites_clock_fresh
       (start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS →
         out.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS) ∧
       LowerStackReady out.ifaceState.stack := by
-  unfold iface.egress.InterfaceOf.poll_egress at hPollEg
+  rw [poll_egress_eq] at hPollEg
   obtain ⟨⟨effTs, s1⟩, hAdv, hPollEg⟩ := Library.bind_ok_inv hPollEg
   simp only [uncurry_apply_pair] at hPollEg
   obtain ⟨hr1, hle1, hbound1, hmax1, _⟩ :=
@@ -370,7 +372,6 @@ theorem public_poll_egress_header_sites_clock_fresh
     · obtain ⟨hr2, hl2, _⟩ := routes_due_keeps_ready hRoutes hr1
       exact ⟨hr2, hl2⟩
     · cases Library.ok_inj hRoutes; exact ⟨hr1, rfl⟩
-  obtain ⟨_, -, hPollEg⟩ := Library.bind_ok_inv hPollEg
   have hPullReady : ∀ {acquiring : Bool} {sA : iface.InterfaceOf R MB}
       {ssA : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr},
       (do

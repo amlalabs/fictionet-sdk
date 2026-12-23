@@ -127,12 +127,12 @@ structure ColdWildcardFirstPollReached
   generation : after.config_gen ≠ s2.stack.config_gen
   needsSync : facade.needs_config_sync after.config_gen s2.stack.config_gen = ok true
   sources : StackUdpSourcesValid s2.stack
-  sync : iface.InterfaceOf.sync_sockets_slow tcp udp s2 after = ok synced
+  sync : iface.InterfaceOf.sync_sockets_slow tcp udp s2 (clockedSockets after s1.stack.last_now) = ok synced
   syncedMtu : synced.tcp.host.device_mtu = s.cx.device_ip_mtu
-  drained : UdpSyncDrainReceipt tcp udp s2 after synced n addrs' uPre uSized uDrained uChecked
-    tMtu preReports postReports k ipReports
-  reported : RetainedUdpSyncReportReceipt tcp udp s2 after synced addrs' uPre uSized uDrained
-    uChecked tMtu preReports postReports
+  drained : UdpSyncDrainReceipt tcp udp s2 (clockedSockets after s1.stack.last_now) synced n addrs' uPre uSized
+    uDrained uChecked tMtu preReports postReports k ipReports
+  reported : RetainedUdpSyncReportReceipt tcp udp s2 (clockedSockets after s1.stack.last_now) synced addrs' uPre uSized
+    uDrained uChecked tMtu preReports postReports
   outcome : ColdWildcardSyncOutcome udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
     synced.udp.udp l h occ pos .unchecked [.enqueueUnchecked occ pos]
     (udpLiveOfStack s2.stack) preReports postReports
@@ -225,7 +225,7 @@ theorem coldWildcardAdmission_of_first_public_poll_of_sources
   have valid := sources advance routes
   obtain ⟨pre, post, _, _, _, _, _, _, reported, outcome, sendErrorNone⟩ :=
     coldWildcardAdmission_sync_sockets_slow storage addresses layerFacts.send_facts valid
-      (Or.inl rfl) queued sync
+      (Or.inl rfl) (ss := clockedSockets { before with udp := us' } s1.stack.last_now) queued sync
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := sync_steps_unique reported.steps drained.steps
   obtain rfl := reports_unique reported.preDrain drained.preTrace
   obtain rfl := reports_unique reported.postDrain drained.postTrace

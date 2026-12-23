@@ -100,9 +100,11 @@ theorem public_cold_udp_sends_to_staged_egress_device_frames
       PublicColdUdpSendObservations udp start.sockets.udp calls queued observed ∧ observed.length = calls.length ∧
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-      iface.InterfaceOf.sync_sockets_slow tcp udp cfg {start.sockets with udp := queued} = ok synced ∧
+      iface.InterfaceOf.sync_sockets_slow tcp udp cfg
+        (clockedSockets {start.sockets with udp := queued} timed.stack.last_now) = ok synced ∧
       FirstSyncToEgress driver tcp udp cfg eff start.dev synced input ∧
-      (∃ syncRel : ColdWildcardManySynced tcp udp cfg {start.sockets with udp := queued} synced
+      (∃ syncRel : ColdWildcardManySynced tcp udp cfg
+          (clockedSockets {start.sockets with udp := queued} timed.stack.last_now) synced
           c₀ facts₀ n l h (observed.map fun item => ⟨item.1, item.2, .unchecked⟩) none
           (observed.map fun item => .enqueueUnchecked item.1 item.2) pre post esPre esPost oldAddrs,
         history.events = syncRel.history.events.append added) ∧
@@ -176,9 +178,11 @@ theorem public_cold_udp_sends_to_staged_egress
       PublicColdUdpSendObservations udp start.sockets.udp calls queued observed ∧ observed.length = calls.length ∧
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-      iface.InterfaceOf.sync_sockets_slow tcp udp cfg {start.sockets with udp := queued} = ok synced ∧
+      iface.InterfaceOf.sync_sockets_slow tcp udp cfg
+        (clockedSockets {start.sockets with udp := queued} timed.stack.last_now) = ok synced ∧
       FirstSyncToEgress driver tcp udp cfg eff start.dev synced input ∧
-      (∃ syncRel : ColdWildcardManySynced tcp udp cfg {start.sockets with udp := queued} synced
+      (∃ syncRel : ColdWildcardManySynced tcp udp cfg
+          (clockedSockets {start.sockets with udp := queued} timed.stack.last_now) synced
           c₀ facts₀ n l h (observed.map fun item => ⟨item.1, item.2, .unchecked⟩) none
           (observed.map fun item => .enqueueUnchecked item.1 item.2) pre post esPre esPost oldAddrs,
         history.events = syncRel.history.events.append added) ∧

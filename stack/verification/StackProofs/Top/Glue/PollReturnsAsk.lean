@@ -104,7 +104,8 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : iface.PollResult) (next : p.State), iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp
       before.ifaceState timestamp before.dev before.sockets = ok (answer, next.toTuple)
   | .pollMaintenance timestamp =>
-    ∃ (next : p.Iface), iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok next
+    ∃ (next : p.Iface) (nextSockets : p.Sockets), iface.InterfaceOf.poll_maintenance p.tcp p.udp
+      before.ifaceState timestamp before.sockets = ok (next, nextSockets)
   | .syncSockets =>
     ∃ (next : p.Sockets), iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next
   | .pollAt timestamp =>
@@ -302,7 +303,7 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .poll timestamp _ _ _ => .poll timestamp
   | .pollIngressSingle timestamp _ _ _ => .pollIngressSingle timestamp
   | .pollEgress timestamp _ _ _ => .pollEgress timestamp
-  | .pollMaintenance timestamp _ _ => .pollMaintenance timestamp
+  | .pollMaintenance timestamp _ _ _ => .pollMaintenance timestamp
   | .syncSockets _ _ => .syncSockets
   | .pollAt timestamp _ _ _ => .pollAt timestamp
   | .pollDelay timestamp _ _ _ => .pollDelay timestamp
@@ -387,8 +388,8 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .pollEgress timestamp answer next ran, rfl⟩
   case pollMaintenance timestamp =>
-    obtain ⟨next, ran⟩ := returns
-    exact ⟨_, .pollMaintenance timestamp next ran, rfl⟩
+    obtain ⟨next, nextSockets, ran⟩ := returns
+    exact ⟨_, .pollMaintenance timestamp next nextSockets ran, rfl⟩
   case syncSockets =>
     obtain ⟨next, ran⟩ := returns
     exact ⟨_, .syncSockets next ran, rfl⟩

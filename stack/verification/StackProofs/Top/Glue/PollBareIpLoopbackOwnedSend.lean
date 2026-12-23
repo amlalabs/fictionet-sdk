@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
 import StackProofs.Top.Glue.PollBareIpLoopbackTransmit
 import StackProofs.Top.Glue.PollStandardOwnedUdpReceive
 import AddressOctets
+import StackProofs.Top.Glue.ClockedSocketsSelf
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
@@ -66,7 +67,8 @@ theorem bare_ip_loopback_owned_send_and_sync
         ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       (∀ out, ownedUdpRecv queued a out = ok (.Err .WouldBlock, queued, out) ∧
         ownedUdpRecv queued b out = ok (.Err .WouldBlock, queued, out)) ∧
-      iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s queued = ok synced ∧
+      iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s
+        (clockedSockets queued s.stack.last_now) = ok synced ∧
       synced.udp.udp.rows.slice.val = [rowA, rowB] ∧
       synced.udp.udp.source4 = bareIpLoopbackCidr.address ∧
       synced.udp.udp.source6 = 0#u128 ∧ synced.udp.udp.addresses = s.stack.addresses ∧
@@ -174,7 +176,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     omega
   obtain ⟨synced, rowA, rowB, met', sync, syncedRows, source4, _, _, kept, _, _, rxA, rxB,
       txB, _, syncedView, frameA, frameB, native, auxFlag, genCall, reports, syncedCount, syncedTcp⟩ :=
-    bare_ip_loopback_sync_sockets_slow s queued aRow bRow m met pay source limits rows idle.udpError
+    bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m met pay source limits rows idle.udpError
       idle.tcpDeferred idle.udpDeferred bootOff wildA wildB emptySendB view portA 0#u8 none .Want
       outbound loc bareIpLoopbackOctets remote length
   have readA : queued.udp.udp.rows.slice.val[(0#usize : Usize).val]? = some aRow := by rw [rows]; rfl
@@ -348,7 +350,7 @@ theorem bare_ip_loopback_owned_send_and_sync
   have afterMedium : afterSend.stack.link.medium = .Ip := by rw [nextFrame]; exact medium
   have nextPoll := bare_ip_loopback_poll_after_send afterSend final { final with udp_quiet := true }
     { delivered with udp_quiet := true } afterSend.stack stamp frame true
-    afterNow afterChanged afterMedium genPreserved prePull2 deliveredByStack
+    afterNow afterChanged afterMedium genPreserved (by rw [clockedSockets_self final (by rw [nextFrame])]; exact prePull2) deliveredByStack
   have afterTurn : afterSend.stack.turn = .First := by rw [nextFrame]
   have receiveEmpty : receiver.tx.len = 0#usize := by rw [recvFrame]; exact empty
   have receiveNoError : delivered.udp.udp.send_error = none := by

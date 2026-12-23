@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollReturnsReceive
 import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! # `poll` and `poll_egress` return
 
@@ -68,11 +69,10 @@ theorem PublicReached.pollEgress_returns {before : p.State} {m : PublicModel p} 
   obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
   change ∃ answer next, iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp
     before.dev before.sockets = ok (answer, EgressState.toTuple next)
-  unfold iface.egress.InterfaceOf.poll_egress
-  simp only [StackEffect.config_gen_eq]
+  rw [poll_egress_eq]
   simp only [clock, configured, Std.bind_ok, Std.uncurry_apply_pair]
   split
-  · obtain ⟨has, reads⟩ := has_ipv4_bootstrap_returns before.sockets
+  · obtain ⟨has, reads⟩ := has_ipv4_bootstrap_returns (clockedSockets before.sockets timed.stack.last_now)
     simp only [reads, Std.bind_ok]
     cases has with
     | true =>
@@ -80,7 +80,7 @@ theorem PublicReached.pollEgress_returns {before : p.State} {m : PublicModel p} 
       obtain ⟨_, next, set, pull, live⟩ := live.pull_phase premises
       obtain ⟨answer, out, run⟩ := live.ready_egress steps premises sends eff true holds
       unfold iface.egress.InterfaceOf.acquisition_egress
-      dsimp only [EgressState.withIface] at prepares pull
+      dsimp only [EgressState.withIface, EgressState.withSockets] at prepares pull
       simp only [↓reduceIte, prepares, Std.bind_ok, Std.uncurry_apply_pair]
       refine ⟨answer, out, ?_⟩
       erw [pull]
@@ -90,7 +90,7 @@ theorem PublicReached.pollEgress_returns {before : p.State} {m : PublicModel p} 
       obtain ⟨first, syncs, live⟩ := entered.slow_sync premises
       obtain ⟨_, next, set, pull, live⟩ := live.pull_phase premises
       obtain ⟨answer, out, run⟩ := live.ready_egress steps premises sends eff false holds
-      dsimp only [EgressState.withIface] at syncs pull
+      dsimp only [EgressState.withIface, EgressState.withSockets] at syncs pull
       simp only [Bool.false_eq_true, ↓reduceIte, syncs, Std.bind_ok]
       refine ⟨answer, out, ?_⟩
       erw [pull]
@@ -167,7 +167,7 @@ theorem PublicReached.poll_returns {before : p.State} {m : PublicModel p} (reach
       | true => exact entered.acquisition steps premises device sends eff holds
       | false =>
         obtain ⟨first, syncs, live⟩ := entered.slow_sync premises
-        dsimp only [EgressState.withIface] at syncs
+        dsimp only [EgressState.withIface, EgressState.withSockets] at syncs
         simp only [Bool.false_eq_true, ↓reduceIte, syncs, Std.bind_ok]
         exact live.frames_cycle steps premises device sends eff holds
     · rename_i same

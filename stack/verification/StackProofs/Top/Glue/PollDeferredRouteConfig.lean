@@ -108,7 +108,8 @@ private theorem poll_before_egress_route_commit_and_keep
     exact ⟨(hR0.trans hR1).trans hR2, hCx2.trans (hCx1.trans hCx0), hC2.trans (hC1.trans hC0)⟩
   unfold pollBeforeEgress at hPre
   obtain ⟨isIp, -, hPre⟩ := Library.bind_ok_inv hPre
-  obtain ⟨⟨eff, timed⟩, hAdv, hPre⟩ := Library.bind_ok_inv hPre
+  obtain ⟨⟨eff, timed, _⟩, hClk, hPre⟩ := Library.bind_ok_inv hPre
+  have hAdv := (advance_clocks_inv hClk).1
   simp only [Std.uncurry_apply_pair] at hPre
   obtain ⟨hCtx, hChgT, hIpT⟩ := advance_time_fields hAdv
   obtain ⟨cfg, hRoutes, hPre⟩ := Library.bind_ok_inv hPre

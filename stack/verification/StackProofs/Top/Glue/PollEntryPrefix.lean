@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollEntryPrefixPull
 import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.IsIpMedium
+import StackProofs.Top.Glue.ClockedSockets
 
 /-! Compose the full pre-egress prefix (`pollBeforeEgress`) across both
 ordinary and acquisition branches into one receipt producing `PollReach`,
@@ -168,7 +169,7 @@ structure PrefixConfigBridge
     s'.stack = { s.stack with last_now := s'.stack.last_now } →
     s.stack.last_now.val ≤ s'.stack.last_now.val →
     Related s' ss control joined →
-    Live s' ss control joined
+    Live s' (clockedSockets ss s'.stack.last_now) control joined
   liveClearChanged : ∀ s ss control joined,
     Related s ss control joined → Live s ss control joined →
     Live { s with changed := false } ss control joined
@@ -526,22 +527,27 @@ theorem poll_before_egress_prefix
   unfold pollBeforeEgress at hrun
   obtain ⟨isIp, hisIp, hrun⟩ := Library.bind_ok_inv hrun
   have hmed0 := is_ip_medium_spec hisIp
-  obtain ⟨⟨now, stTime⟩, hadv, hrun⟩ := Library.bind_ok_inv hrun
+  obtain ⟨⟨now, stTime, ss1⟩, hclk, hrun⟩ := Library.bind_ok_inv hrun
+  obtain ⟨hadv, hss1⟩ := advance_clocks_inv hclk
   obtain ⟨eff, stTime', hadv', hnowEq, hchgEq, _, hstkTime, hmono, _, hclockInv, hrelTime⟩ :=
     advance_time_related start.ifaceState timestamp start.sockets related
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hadv.symm.trans hadv'))
+  have hrelTime1 : Related stTime ss1 control joined := by rw [hss1]; exact hrelTime
+  have quiet1 : ss1.tcp.host.too_big = none ∧ ss1.udp.udp.too_big = none := by rw [hss1]; exact quiet
   obtain ⟨_, hmaxTime, hmicTime⟩ := hclockInv lastNowLeMax clockMicros
   have hdueTime : stTime.stack.link_due.val = min stTime.stack.link.due.val stTime.stack.link.arp_due.val := by
     rw [hstkTime]; exact linkDue
   have hmedTime : (isIp = true → stTime.stack.link.medium = .Ip) ∧
       (isIp = false → stTime.stack.link.medium = .Ethernet) := by
     rw [hstkTime]; exact hmed0
-  have hliveTime := bridge.liveAdvanceTime start.ifaceState stTime start.sockets control joined
-    related live hstkTime hmono hrelTime
+  have hliveTime : Live stTime ss1 control joined := by
+    rw [hss1]
+    exact bridge.liveAdvanceTime start.ifaceState stTime start.sockets control joined
+      related live hstkTime hmono hrelTime
   obtain ⟨stCfg, hcfgStep, hrun⟩ := Library.bind_ok_inv hrun
   have hcfgProps : ∃ jCfg,
       PollReach tcp udp api initial jCfg ∧
-      Related stCfg start.sockets control jCfg ∧
+      Related stCfg ss1 control jCfg ∧
       stCfg.now = now ∧
       stCfg.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
       fictionet_core.clock.micros_to_ms now.micros = ok stCfg.stack.last_now ∧
@@ -549,30 +555,30 @@ theorem poll_before_egress_prefix
       stCfg.stack.link_due.val = min stCfg.stack.link.due.val stCfg.stack.link.arp_due.val ∧
       ((isIp = true → stCfg.stack.link.medium = .Ip) ∧
        (isIp = false → stCfg.stack.link.medium = .Ethernet)) ∧
-      Live stCfg start.sockets control jCfg := by
+      Live stCfg ss1 control jCfg := by
     cases hchg : stTime.changed with
     | false =>
       simp only [hchg, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hcfgStep
       subst stCfg
-      exact ⟨joined, prior, hrelTime, hnowEq, hmaxTime, hmicTime, hchg, hdueTime, hmedTime, hliveTime⟩
+      exact ⟨joined, prior, hrelTime1, hnowEq, hmaxTime, hmicTime, hchg, hdueTime, hmedTime, hliveTime⟩
     | true =>
       simp only [hchg, ↓reduceIte] at hcfgStep
       unfold iface.InterfaceOf.routes_due at hcfgStep
       obtain ⟨⟨applied, sCfg⟩, hcfg, hcfgStep⟩ := Library.bind_ok_inv hcfgStep
       cases Library.ok_inj hcfgStep
-      obtain ⟨_, hfalse, htrue, hrelCfg⟩ := routes_due_related stTime start.sockets hcfg hrelTime
+      obtain ⟨_, hfalse, htrue, hrelCfg⟩ := routes_due_related stTime ss1 hcfg hrelTime1
       cases applied with
       | false =>
         have hsEq := hfalse rfl
         subst sCfg
-        have hrelEq : Related { stTime with changed := false } start.sockets control joined := by
-          exact Related.frame hrelTime id rfl
+        have hrelEq : Related { stTime with changed := false } ss1 control joined := by
+          exact Related.frame hrelTime1 id rfl
         exact ⟨joined, prior, hrelEq, hnowEq, hmaxTime, hmicTime, rfl, hdueTime, hmedTime,
-          bridge.liveClearChanged stTime start.sockets control joined hrelTime hliveTime⟩
+          bridge.liveClearChanged stTime ss1 control joined hrelTime1 hliveTime⟩
       | true =>
         obtain ⟨_, hlastCfg, hdueCfg, _⟩ := htrue rfl
         obtain ⟨hreachCfg, hmedCfg, hliveCfg⟩ :=
-          bridge.routesApplied stTime sCfg start.sockets control joined prior hrelTime hliveTime hcfg
+          bridge.routesApplied stTime sCfg ss1 control joined prior hrelTime1 hliveTime hcfg
         exact ⟨_, hreachCfg, rfl, hnowEq, by rw [hlastCfg]; exact hmaxTime,
           by rw [hlastCfg]; exact hmicTime, rfl, hdueCfg,
           ⟨fun h => hmedCfg.trans (hmedTime.1 h), fun h => hmedCfg.trans (hmedTime.2 h)⟩, hliveCfg⟩
@@ -583,19 +589,19 @@ theorem poll_before_egress_prefix
     cases bootstrap with
     | true =>
       exact acquisition_before_egress_prefix driver tcp udp Live bridge
-        (start := { start with ifaceState := stCfg })
-        hreachCfg hrelCfg hnowCfg hmaxCfg hmicCfg hchgCfg hdueCfg quiet hliveCfg hrun
+        (start := { start with ifaceState := stCfg, sockets := ss1 })
+        hreachCfg hrelCfg hnowCfg hmaxCfg hmicCfg hchgCfg hdueCfg quiet1 hliveCfg hrun
     | false =>
       obtain ⟨ssSync, hsync, hrun⟩ := Library.bind_ok_inv hrun
       obtain ⟨hreachS, htbTS, htbUS, _, _, hliveS⟩ :=
-        bridge.syncSocketsSlow stCfg start.sockets ssSync control jCfg hreachCfg hrelCfg hliveCfg hsync
+        bridge.syncSocketsSlow stCfg ss1 ssSync control jCfg hreachCfg hrelCfg hliveCfg hsync
       exact ordinary_before_egress_prefix driver tcp udp Live bridge
         (isIp := isIp) (start := { start with ifaceState := stCfg, sockets := ssSync })
         hreachS rfl hmedCfg hnowCfg hmaxCfg hmicCfg hchgCfg hdueCfg
-        ⟨htbTS.trans quiet.1, htbUS.trans quiet.2⟩ hliveS hrun
+        ⟨htbTS.trans quiet1.1, htbUS.trans quiet1.2⟩ hliveS hrun
   · exact ordinary_before_egress_prefix driver tcp udp Live bridge
-      (isIp := isIp) (start := { start with ifaceState := stCfg })
-      hreachCfg hrelCfg hmedCfg hnowCfg hmaxCfg hmicCfg hchgCfg hdueCfg quiet hliveCfg hrun
+      (isIp := isIp) (start := { start with ifaceState := stCfg, sockets := ss1 })
+      hreachCfg hrelCfg hmedCfg hnowCfg hmaxCfg hmicCfg hchgCfg hdueCfg quiet1 hliveCfg hrun
 
 /-- Steady-state specialization of `poll_before_egress_prefix`: when
 `start.ifaceState.changed = false`, `start.sockets.config_gen = start.ifaceState.stack.config_gen`,
@@ -622,7 +628,7 @@ theorem poll_before_egress_steady_reaches
       s'.stack = { s.stack with last_now := s'.stack.last_now } →
       s.stack.last_now.val ≤ s'.stack.last_now.val →
       Related s' ss control joined →
-      Live s' ss control joined)
+      Live s' (clockedSockets ss s'.stack.last_now) control joined)
     (reportFailedV6 : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial)
     (idleLink : IdleLinkPullReplay tcp udp api)
     (transportReports : TransportReportReplay tcp udp api)
@@ -656,10 +662,13 @@ theorem poll_before_egress_steady_reaches
   unfold pollBeforeEgress at hrun
   obtain ⟨isIp, hisIp, hrun⟩ := Library.bind_ok_inv hrun
   have hmed0 := is_ip_medium_spec hisIp
-  obtain ⟨⟨now, stTime⟩, hadv, hrun⟩ := Library.bind_ok_inv hrun
+  obtain ⟨⟨now, stTime, ss1⟩, hclk, hrun⟩ := Library.bind_ok_inv hrun
+  obtain ⟨hadv, hss1⟩ := advance_clocks_inv hclk
   obtain ⟨eff, stTime', hadv', hnowEq, hchgEq, _, hstkTime, hmono, _, hclockInv, hrelTime⟩ :=
     advance_time_related start.ifaceState timestamp start.sockets related
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hadv.symm.trans hadv'))
+  have hrelTime1 : Related stTime ss1 control joined := by rw [hss1]; exact hrelTime
+  have quiet1 : ss1.tcp.host.too_big = none ∧ ss1.udp.udp.too_big = none := by rw [hss1]; exact quiet
   obtain ⟨_, hmaxTime, hmicTime⟩ := hclockInv lastNowLeMax clockMicros
   have hchgTime : stTime.changed = false := hchgEq.trans steadyChanged
   have hdueTime : stTime.stack.link_due.val = min stTime.stack.link.due.val stTime.stack.link.arp_due.val := by
@@ -667,10 +676,12 @@ theorem poll_before_egress_steady_reaches
   have hmedTime : (isIp = true → stTime.stack.link.medium = .Ip) ∧
       (isIp = false → stTime.stack.link.medium = .Ethernet) := by
     rw [hstkTime]; exact hmed0
-  have hliveTime := liveAdvanceTime start.ifaceState stTime start.sockets control joined
-    related live hstkTime hmono hrelTime
-  have hgenEq : start.sockets.config_gen = stTime.stack.config_gen := by
-    rw [hstkTime]; exact steadyGen
+  have hliveTime : Live stTime ss1 control joined := by
+    rw [hss1]
+    exact liveAdvanceTime start.ifaceState stTime start.sockets control joined
+      related live hstkTime hmono hrelTime
+  have hgenEq : ss1.config_gen = stTime.stack.config_gen := by
+    rw [hss1, hstkTime]; exact steadyGen
   obtain ⟨stCfg, hcfgStep, hrun⟩ := Library.bind_ok_inv hrun
   simp only [hchgTime, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hcfgStep
   subst stCfg
@@ -686,13 +697,13 @@ theorem poll_before_egress_steady_reaches
       htbT0, htbU0, _, hlive0⟩ :=
     pull_phase_reaches_core tcp udp Live reportFailedV6 idleLink transportReports liveMaint
       (fun s1 ss1 _ hmaint hneeds _ _ _ _ => by cases Library.ok_inj (hneeds.symm.trans (noPostSync _ s1 _ ss1 hmaint)))
-      prior hrelTime hdueTime hliveTime hprePull
+      prior hrelTime1 hdueTime hliveTime hprePull
   obtain ⟨frames, ctrlRx, jRx, htrace, hflag, hreachRx, hrelRx, _, hqtRx, hquRx, hnpRx, htpRx,
       hnowRx, _, hchgRx, hlastRx, _, hmedRx, hdueRx, hliveRx⟩ :=
     receive_frames_reaches isIp false driver tcp udp now Live udpEntriesLaw liveArrive
       hreach0 hrx
       (fun _ => ⟨fun h => hmed0p.trans (hmedTime.1 h), fun h => hmed0p.trans (hmedTime.2 h)⟩)
-      hrel0 ⟨htbT0.trans quiet.1, htbU0.trans quiet.2⟩ hdue0 hlive0
+      hrel0 ⟨htbT0.trans quiet1.1, htbU0.trans quiet1.2⟩ hdue0 hlive0
   obtain ⟨hreach1, hrel1, hrelRows1, hnowSelf1, _, hchgSelf1, hnow1, _, hmed1, hdue1, hro1,
       htbT1, htbU1, hq1, hlive1⟩ :=
     pull_phase_reaches_core tcp udp Live reportFailedV6 idleLink transportReports liveMaint

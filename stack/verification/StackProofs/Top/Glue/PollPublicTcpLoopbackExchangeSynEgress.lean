@@ -20,6 +20,7 @@ import FictionetStack.Groups.iface_egress_InterfaceOf_egress_loop
 import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 import FictionetStack.Groups.iface_InterfaceOf_advance_time
 import FictionetStack.Groups.iface_ingress_InterfaceOf_receive_frames_loop
+import StackProofs.Top.Glue.ClockedSocketsSelf
 
 /-! # Bare-IP loopback TCP first poll: SYN egress
 
@@ -542,7 +543,7 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
     rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       f.iface1 f.iface1 f.iface1 loopbackZeroInstant loopbackZeroInstant ⟨[], none⟩ opened.ssConnect
       hAdv (by simp [hChg0])]
-    rw [opened.configGenEq]
+    rw [hQuiet0.lastNow, clockedSockets_self _ opened.tcpNow, opened.configGenEq]
     have hBne : ((0#u64 : U64) != f.iface1.stack.config_gen) = true := by
       simp [bne_iff_ne, Ne.symm hGenNe0]
     rw [ite_eq_left hBne]

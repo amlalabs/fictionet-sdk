@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
+import StackProofs.Top.Glue.ClockedSocketsSelf
 
 /-! # A public trace over owned storage: one datagram from socket to socket
 
@@ -249,7 +250,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     omega
   obtain ⟨_, rowA', rowB', _, sync', rows', _, _, _, keptQ, _, _, _, rxB, _, _, _, frameA, frameB, native, _, _, reports,
     syncedCount, syncedTcp⟩ :=
-    bare_ip_loopback_sync_sockets_slow s queued aRow bRow m₀ met₀ pay₀ source limits rowsQ idle.udpError
+    bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m₀ met₀ pay₀ source limits rowsQ idle.udpError
       idle.tcpDeferred idle.udpDeferred bootOff wildA wildB (by assumption) view₀ portA 0#u8 none .Want
       outbound loc₀ bareIpLoopbackOctets remote₀ length₀
   obtain rfl := Library.ok_inj (sync.symm.trans sync')
@@ -305,8 +306,11 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       exact frame_fits_usize frame)
     (by rw [nextFrame]; exact sync_link_due_after_ip s.stack _ .First dueCurrent)
     (by rw [nextFrame]; exact lower.routes4Empty) ipTake specificDst takeUdp
+  have finalClocked : clockedSockets final next.stack.last_now = final :=
+    clockedSockets_self final (by rw [finalTcp, nextFrame])
   have nextPoll := bare_ip_loopback_poll_after_send next final { final with udp_quiet := true } _ next.stack stamp frame true
-    (by rw [nextFrame]; exact now) (by rw [nextFrame]; exact unchanged) (by rw [nextFrame]; exact medium) finalGen prePull2 arrived
+    (by rw [nextFrame]; exact now) (by rw [nextFrame]; exact unchanged) (by rw [nextFrame]; exact medium) finalGen
+    (by rw [finalClocked]; exact prePull2) arrived
   have pulled := bare_ip_loopback_pull_after_receive next
     { final with udp := { final.udp with udp := received }, udp_quiet := true } sender receiver deliveredRows drained
     (by rw [receiverRow]; exact emptySendB)

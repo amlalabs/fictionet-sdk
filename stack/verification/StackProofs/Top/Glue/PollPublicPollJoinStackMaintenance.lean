@@ -78,10 +78,10 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
   obtain ⟨syncFree, syncLimit⟩ := sync6_unlimited sync
   let start : p.Iface :=
     { before.ifaceState with changed := false, stack := unlimitedStack before.ifaceState.stack }
-  have native : iface.InterfaceOf.poll_maintenance start start.now =
-      ok { start with stack := unlimitedStack after } :=
+  have native : iface.InterfaceOf.poll_maintenance p.tcp p.udp start start.now before.sockets =
+      ok ({ start with stack := unlimitedStack after }, clockedSockets before.sockets start.stack.last_now) :=
     public_maintenance_iff.mpr ⟨start, start, records, unlimitedStack lower, moved,
-      ⟨.same rfl, .none rfl, pulledFree, syncFree, rfl⟩⟩
+      ⟨.same rfl, .none rfl, pulledFree, syncFree, rfl⟩, rfl⟩
   have hands : HandsOff (fun link h => ∃ l, m.base.link.Rel₁ link l h)
       (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
     rw [m.base.linkRel]

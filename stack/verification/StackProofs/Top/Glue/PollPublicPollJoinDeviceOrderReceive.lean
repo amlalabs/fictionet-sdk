@@ -121,7 +121,7 @@ theorem poll_before_egress_recorded {start : State} {timestamp : time.Instant} {
       pollBeforeEgress (recordingDevice driver) tcp udp (start.recorded a) timestamp = ok (input.recorded b) := by
   unfold pollBeforeEgress at returned ⊢
   obtain ⟨isIp, medium, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨⟨tick, timed⟩, advance, returned⟩ := Library.bind_ok_inv returned
+  obtain ⟨⟨tick, timed, clocked⟩, advance, returned⟩ := Library.bind_ok_inv returned
   simp only [uncurry_apply_pair] at returned
   obtain ⟨cfg, routes, returned⟩ := Library.bind_ok_inv returned
   obtain ⟨generation, read, returned⟩ := Library.bind_ok_inv returned
@@ -133,7 +133,7 @@ theorem poll_before_egress_recorded {start : State} {timestamp : time.Instant} {
           ok (input.recorded b) := by
     obtain ⟨same, run⟩ := receive_and_pull_recorded ran
     rw [same]; exact run
-  by_cases differs : (start.sockets.config_gen != generation) = true
+  by_cases differs : (clocked.config_gen != generation) = true
   · simp only [differs, ↓reduceIte] at returned ⊢
     obtain ⟨bootstrap, asked, returned⟩ := Library.bind_ok_inv returned
     simp only [asked, Std.bind_ok]

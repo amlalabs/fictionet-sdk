@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollRoutedLoopbackSync
 import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 import StackProofs.Effect.Time.TotalMicros
+import StackProofs.Top.Glue.PollReceivePrep
 
 /-! # Routed bare-IP loopback: a poll after the addressing changed
 
@@ -117,11 +118,11 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
     exact tcp_loopback_has_aux_flag_false_of_clear _ settled.clear
   obtain ⟨x, rowsNow, addr, empty, fixed⟩ := settled.rows
   obtain ⟨rows, gen, syncRun, genCall, rowsVal⟩ :=
-    routed_sync_rows reconfigured ss x ready.sources ready.sizes settled.tcpDeferred settled.clear
+    routed_sync_rows reconfigured (clockedSockets ss s.stack.last_now) x ready.sources ready.sizes settled.tcpDeferred settled.clear
       settled.udpError settled.udpDeferred rowsNow addr empty
   rw [fixed] at rowsVal
-  let synced : AppVecSockets := { ss with
-    tcp := { ss.tcp with
+  let synced : AppVecSockets := { clockedSockets ss s.stack.last_now with
+    tcp := { (clockedSockets ss s.stack.last_now).tcp with
       host := { ss.tcp.host with device_mtu := reconfigured.cx.device_ip_mtu }
       due_at := 0#u64
       input := true

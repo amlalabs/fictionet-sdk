@@ -189,10 +189,14 @@ theorem IngressSingleRun.calls {start ready out : State} {timestamp eff : time.I
     {answer : iface.PollIngressSingleResult}
     (run : IngressSingleRun driver tcp udp timestamp start eff timed cfg acquiring active ready frame answer out) :
     ∃ entry rest, IngressEntryShape acquiring active entry ∧ IngressReceiveShape eff acquiring active frame rest ∧
-      (IngressSingleCall.clock timestamp eff).Ran driver tcp udp start { start with ifaceState := timed } ∧
-      IngressSingleCalls driver tcp udp { start with ifaceState := timed }
-        (if timed.changed then [.configure] else []) { start with ifaceState := cfg } ∧
-      IngressSingleCalls driver tcp udp { start with ifaceState := cfg } entry ready ∧
+      (IngressSingleCall.clock timestamp eff).Ran driver tcp udp start
+        { start with ifaceState := timed, sockets := clockedSockets start.sockets timed.stack.last_now } ∧
+      IngressSingleCalls driver tcp udp
+        { start with ifaceState := timed, sockets := clockedSockets start.sockets timed.stack.last_now }
+        (if timed.changed then [.configure] else [])
+        { start with ifaceState := cfg, sockets := clockedSockets start.sockets timed.stack.last_now } ∧
+      IngressSingleCalls driver tcp udp
+        { start with ifaceState := cfg, sockets := clockedSockets start.sockets timed.stack.last_now } entry ready ∧
       IngressSingleCalls driver tcp udp ready rest out := by
   obtain ⟨advance, routes, entered, device, receive⟩ := run
   obtain ⟨ready, dev, waiting⟩ := ready
@@ -204,7 +208,9 @@ theorem IngressSingleRun.calls {start ready out : State} {timestamp eff : time.I
   cases marked : timed.changed with
   | true =>
     rw [marked] at routes
-    exact (IngressSingleCall.Ran.configure (s := { start with ifaceState := timed }) marked routes).calls
+    exact (IngressSingleCall.Ran.configure
+      (s := { start with ifaceState := timed, sockets := clockedSockets start.sockets timed.stack.last_now })
+      marked routes).calls
   | false => rw [marked] at routes; obtain rfl := Library.ok_inj routes; exact .done _
 
 #print axioms IngressSingleRun.calls

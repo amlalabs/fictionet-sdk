@@ -2,7 +2,8 @@ import StackProofs.Top.Glue.PollNativeOwedUnreachableNotice
 import FictionetStack.Groups.Upper_unblocked_default
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Effect.Stack.SyncLinkDue
-import FictionetStack.Groups.iface_InterfaceOf_poll_maintenance
+import StackProofs.Top.Glue.ClockedSockets
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! Ordered native Link-to-IP notices of a literal stack pull. -/
 
@@ -187,19 +188,23 @@ theorem native_stack_maintenance_notices {upperInst : Upper U}
 /-- The public interface maintenance entry first advances time and, when
 pending, runs routes_due. Its exact returned pull starts from that selected
 interface. SocketSet pulls use native_stack_pull_notices with their own
-upper implementation. -/
-theorem native_interface_maintenance_notices {before after : iface.InterfaceOf R MB}
-    {timestamp : time.Instant}
-    (ran : iface.InterfaceOf.poll_maintenance before timestamp = ok after) :
+upper implementation. The socket set comes back with its TCP clock at the
+stack's after the clock move. -/
+theorem native_interface_maintenance_notices {TM UM TE UE B G C O UU P Rows Addr : Type}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE UU P Rows Addr}
+    {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
+    {ss ss' : sockets.SocketSet TM UM TE B G C O UE UU P Rows Addr}
+    (ran : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) :
     ∃ (eff : time.Instant) (advanced configured : iface.InterfaceOf R MB)
       (linked changed : Bool) (pulled : Stack R MB) (records : List (NativeIpNotice R MB)),
       iface.InterfaceOf.advance_time before timestamp = ok (eff, advanced) ∧
       (if advanced.changed then iface.InterfaceOf.routes_due advanced else ok advanced) = ok configured ∧
       NativeStackPullLower NoTransports.Insts.Fictionet_stackUpper configured.stack () linked pulled () records ∧
       Stack.sync6 pulled = ok (changed, after.stack) ∧
-      after = { configured with stack := after.stack } := by
-  unfold iface.InterfaceOf.poll_maintenance at ran
-  obtain ⟨⟨eff, advanced⟩, advancedRun, ran⟩ := Library.bind_ok_inv ran
+      after = { configured with stack := after.stack } ∧
+      ss' = clockedSockets ss advanced.stack.last_now := by
+  rw [poll_maintenance_eq] at ran
+  obtain ⟨⟨eff, advanced⟩, timeRun, ran⟩ := Library.bind_ok_inv ran
   simp only [uncurry_apply_pair] at ran
   obtain ⟨configured, routes, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨changed, out, upper⟩, maintenance, ran⟩ := Library.bind_ok_inv ran
@@ -209,7 +214,7 @@ theorem native_interface_maintenance_notices {before after : iface.InterfaceOf R
     native_stack_maintenance_notices maintenance
   cases ready
   exact ⟨eff, advanced, configured, linked, changed, pulled, records,
-    advancedRun, routes, lower, sync, rfl⟩
+    timeRun, routes, lower, sync, rfl, rfl⟩
 
 #print axioms native_drain_notices
 #print axioms NativeDrainNotices.read_at

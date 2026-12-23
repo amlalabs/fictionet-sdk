@@ -222,7 +222,8 @@ theorem poll_before_egress_native_admitted
   unfold pollBeforeEgress at run
   obtain ⟨isIp, mediumRead, run⟩ := Library.bind_ok_inv run
   have medium := is_ip_medium_spec mediumRead
-  obtain ⟨⟨now, timed⟩, advance, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨now, timed, ss1⟩, clocked, run⟩ := Library.bind_ok_inv run
+  obtain ⟨advance, hss1⟩ := advance_clocks_inv clocked
   have timedReady := (advance_time_keeps_ready advance ready).1
   let view := socketWithRows start.sockets joined.upper.first.rows
   have exactStart : Related start.ifaceState view control joined := related.2
@@ -230,7 +231,9 @@ theorem poll_before_egress_native_admitted
     advance_time_related start.ifaceState timestamp view exactStart
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (advance.symm.trans advanceExact)
   obtain ⟨_, bounded, clock⟩ := clockInv inv.lastNowLeMax inv.clockMicros
-  have timeRows : RelatedByRows TcpRows timed start.sockets control joined := ⟨related.1, exactTimed⟩
+  have timeRows : RelatedByRows TcpRows timed ss1 control joined := by rw [hss1]; exact ⟨related.1, exactTimed⟩
+  have udpReady1 : PrefixUdp.socketReady udp ss1 := by rw [hss1]; exact udpReady
+  have quiet1 : ss1.tcp.host.too_big = none ∧ ss1.udp.udp.too_big = none := by rw [hss1]; exact quiet
   have timeDue : timed.stack.link_due.val = min timed.stack.link.due.val timed.stack.link.arp_due.val := by
     rw [sameStack]; exact inv.linkDue
   have timeMedium : (isIp = true → timed.stack.link.medium = .Ip) ∧
@@ -246,7 +249,7 @@ theorem poll_before_egress_native_admitted
     rw [cfgContext]; exact contextMtu disabled
   have configured : ∃ current,
       PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial current ∧
-      RelatedByRows TcpRows cfg start.sockets control current ∧
+      RelatedByRows TcpRows cfg ss1 control current ∧
       PollIfaceInvariants cfg ∧ LowerStackReady cfg.stack ∧
       cfg.now = now ∧ cfg.changed = false ∧
       (isIp = true → cfg.stack.link.medium = .Ip) ∧ (isIp = false → cfg.stack.link.medium = .Ethernet) ∧
@@ -359,7 +362,7 @@ theorem poll_before_egress_native_admitted
       obtain ⟨_, medRead, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       obtain ⟨j1, r1, rel1, uRdy1, _, t1, u1, st1⟩ :=
-        stagedOuter_prepare_bootstrap laws tcpRows udpRows reached cfgRows cfgReady udpReady cfgMtu cfgSt initBoot
+        stagedOuter_prepare_bootstrap laws tcpRows udpRows reached cfgRows cfgReady udpReady1 cfgMtu cfgSt initBoot
       obtain ⟨j2, r2, rel2, uRdy2, pNow, pCtx, pChg, pClk, _, _, pDue, _, t2, u2, _, st2⟩ :=
         stagedOuter_pull_phase laws tcpRows udpRows r1 rel1 cfgReady uRdy1 cfgInv.linkDue
           cfgInv.lastNowLeMax cfgMtu st1 initPull
@@ -392,8 +395,8 @@ theorem poll_before_egress_native_admitted
       obtain ⟨frames, control', j5, trace, flag, r5, rel5, rxTcp, rxUdp, netP, trP,
         rxNow, rxCtx, rxChg, rxClk, _, _, rxURdy, rxDue, st5⟩ :=
         stagedOuter_receive_frames laws tcpRows tcpArrival udpRows entries r4
-          (fun imp => by cases imp) rel4 ⟨t3.trans (t2.trans (t1.trans quiet.1)),
-            u3.trans (u2.trans (u1.trans quiet.2))⟩ uRdy3 due4
+          (fun imp => by cases imp) rel4 ⟨t3.trans (t2.trans (t1.trans quiet1.1)),
+            u3.trans (u2.trans (u1.trans quiet1.2))⟩ uRdy3 due4
           (by rw [hAcqF.1, pClk]; exact cfgInv.lastNowLeMax) st4 received
       have rdy5 := (receive_frames_keeps_ready false true driver tcp udp received rdy4).1
       obtain ⟨j6, r6, rel6, hUp6⟩ := set_acquiring4_reaches_in_addressed_config_by_rows r5 rel5 clrAcq
@@ -432,15 +435,15 @@ theorem poll_before_egress_native_admitted
     | false =>
       obtain ⟨synced, sync, run⟩ := Library.bind_ok_inv run
       obtain ⟨syncJ, syncReach, syncRows, syncSt⟩ :=
-        stagedOuter_sync_sockets_slow_atomic laws tcpRows reached cfgRows cfgReady udpReady cfgMtu cfgSt sync
-      obtain ⟨syncReady, count, _, _, udpNot, tcpNot, _, _⟩ := sync_socket_fields udpRows udpReady sync
+        stagedOuter_sync_sockets_slow_atomic laws tcpRows reached cfgRows cfgReady udpReady1 cfgMtu cfgSt sync
+      obtain ⟨syncReady, count, _, _, udpNot, tcpNot, _, _⟩ := sync_socket_fields udpRows udpReady1 sync
       have hSyncReady : PrefixUdp.socketReady udp synced := by
         unfold PrefixUdp.socketReady; rw [count]; exact syncReady
       exact runOrd (st0 := { start with ifaceState := cfg, sockets := synced }) syncReach syncRows
         cfgReady hSyncReady cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv
-        ⟨tcpNot.trans quiet.1, udpNot.trans quiet.2⟩ cfgMtu syncSt rfl run
-  · exact runOrd (st0 := { start with ifaceState := cfg }) reached cfgRows cfgReady udpReady
-      cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv quiet cfgMtu cfgSt rfl run
+        ⟨tcpNot.trans quiet1.1, udpNot.trans quiet1.2⟩ cfgMtu syncSt rfl run
+  · exact runOrd (st0 := { start with ifaceState := cfg, sockets := ss1 }) reached cfgRows cfgReady udpReady1
+      cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv quiet1 cfgMtu cfgSt rfl run
 
 end NativePrefixFull
 

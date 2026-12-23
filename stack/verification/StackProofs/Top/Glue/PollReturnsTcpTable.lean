@@ -60,6 +60,7 @@ private theorem PublicCall.socket_step (call : PublicCall p before after) :
     exact .untouched (by rw [← (Library.ok_pair_inj ran).2])
   | permitBootstrap _ _ _ _ ran => exact .untouched (permit_ipv4_bootstrap_tcp ran)
   | endBootstrap _ _ _ _ ran => exact .untouched (end_ipv4_bootstrap_tcp ran)
+  | pollMaintenance _ _ _ ran => exact .poll_maintenance ran
   | _ => exact .untouched rfl
 
 /-- One entry written over one that keeps its naming. -/
@@ -163,6 +164,9 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
     rw [← (Library.ok_pair_inj ran).2]; exact ready
   | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact ready
   | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact ready
+  | pollMaintenance _ _ _ ran =>
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
+    exact ⟨⟨ready.entries.read⟩, ready.resting⟩
   | _ => exact ready
 
 /-- Every public call keeps the table. -/

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
 import StackProofs.Top.Glue.PollPublicReachedSettingsNamed
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Top.Glue.PollPublicReachedSettingsPolls
+import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 
 /-! # Any sequence of public calls that get the socket set
 
@@ -96,6 +97,9 @@ inductive SocketSetStep (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.U
       {out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.egress.InterfaceOf.poll_egress driver tcp udp s timestamp dev before =
         ok (answer, out.toTuple)) : SocketSetStep tcp udp before out.sockets
+  | poll_maintenance {R MB : Usize} {s next : iface.InterfaceOf R MB} {timestamp : time.Instant} {after : Socks}
+      (ran : iface.InterfaceOf.poll_maintenance tcp udp s timestamp before = ok (next, after)) :
+      SocketSetStep tcp udp before after
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
@@ -159,6 +163,9 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
   | @poll_ingress_single _ _ _ _ s dev _ _ _ ran =>
     exact frame.entries.poll_ingress_single (start := ⟨s, dev, before⟩) ran start
   | @poll_egress _ _ _ _ s dev _ _ _ ran => exact frame.entries.poll_egress (start := ⟨s, dev, before⟩) ran start
+  | poll_maintenance ran =>
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
+    exact frame.same start rfl
 
 theorem history (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {start reached : Socks}
     (steps : Relation.ReflTransGen (SocketSetStep tcp udp) start reached) (held : I start.tcp) : I reached.tcp := by

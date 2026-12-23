@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
+import StackProofs.Top.Glue.ClockedSocketsSelf
 
 /-! # First native bare-IP TCP poll with three allocated arena rows -/
 
@@ -198,7 +199,7 @@ theorem bare_ip_loopback_three_tcp_poll1
     rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       f.iface1 f.iface1 f.iface1 loopbackZeroInstant loopbackZeroInstant ⟨[], none⟩ opened.ssConnect
       hAdv (by simp [hChg0])]
-    rw [opened.configGenEq]
+    rw [hQuiet0.lastNow, clockedSockets_self _ opened.tcpNow, opened.configGenEq]
     have hBne : ((0#u64 : U64) != f.iface1.stack.config_gen) = true := by
       simp [bne_iff_ne, Ne.symm hGenNe0]
     rw [ite_eq_left hBne]

@@ -257,7 +257,8 @@ theorem pollBeforeEgress_medium_and_isIp {R MB : Usize}
   obtain ⟨isIp, hIsIp, run⟩ := Library.bind_ok_inv run
   have hIsIpEq : isIp = isIpMediumBool start.ifaceState.stack.link.medium :=
     Library.ok_inj (hIsIp.symm.trans (stack_is_ip_medium_spec start.ifaceState.stack).1)
-  obtain ⟨⟨now, st1⟩, hAdv, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨now, st1, ss1⟩, hClk, run⟩ := Library.bind_ok_inv run
+  have hAdv := (advance_clocks_inv hClk).1
   obtain ⟨_, st1', hAdv', _, _, _, hSt1Stack, _, _, _, _⟩ :=
     advance_time_related start.ifaceState timestamp start.sockets (control := initControl)
       (joined := joinedView start.ifaceState start.sockets initControl) rfl
@@ -295,7 +296,7 @@ theorem pollBeforeEgress_medium_and_isIp {R MB : Usize}
     exact ⟨(pull_phase_keeps_medium tcp udp hPull).trans (hMed3.trans (hMed2p.trans hMed2)), hIsIpEq⟩
   have hCore : input.state.ifaceState.stack.link.medium = start.ifaceState.stack.link.medium ∧
       input.isIp = isIpMediumBool start.ifaceState.stack.link.medium := by
-    by_cases hGen : (start.sockets.config_gen != gen) = true
+    by_cases hGen : (ss1.config_gen != gen) = true
     · simp only [hGen, ↓reduceIte] at run
       obtain ⟨boot, _, run⟩ := Library.bind_ok_inv run
       cases boot with

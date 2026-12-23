@@ -47,8 +47,12 @@ inductive InterfaceStep (before : iface.InterfaceOf R MB) : iface.InterfaceOf R 
       {answer : iface.PollResult} {out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.egress.InterfaceOf.poll_egress driver tcp udp before timestamp dev set =
         ok (answer, out.toTuple)) : InterfaceStep before out.ifaceState
-  | poll_maintenance {after : iface.InterfaceOf R MB} {timestamp : time.Instant}
-      (ran : iface.InterfaceOf.poll_maintenance before timestamp = ok after) : InterfaceStep before after
+  | poll_maintenance {TM UM TE UE B G C O U P Rows Addr : Type}
+      {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+      {after : iface.InterfaceOf R MB} {timestamp : time.Instant}
+      {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+      (ran : iface.InterfaceOf.poll_maintenance tcp udp before timestamp set = ok (after, set')) :
+      InterfaceStep before after
 
 theorem InterfaceStep.keeps_neighbour_ready {before after : iface.InterfaceOf R MB} (step : InterfaceStep before after)
     (ready : IfaceNeighbourReady before) : IfaceNeighbourReady after := by

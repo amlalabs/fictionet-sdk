@@ -14,10 +14,11 @@ local notation "MB0" => (6000#usize)
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
-/-- The exact intermediate sockets returned by actual FIN ingress. -/
+/-- The exact intermediate sockets returned by actual FIN ingress inside a poll,
+which has set the table's clock to the stack's. -/
 def loopbackPeerFinReceivedSockets (ss : AppVecSockets) (host : AppVecTcpHost) : AppVecSockets :=
   { ss with
-    tcp := { ss.tcp with host, due_at := 0#u64, input := true, touched := true }
+    tcp := { ss.tcp with host, now := 0#u64, due_at := 0#u64, input := true, touched := true }
     arrived_changed := true }
 
 /-- The public FIN receive poll and its matching native pure ACK. -/
@@ -78,7 +79,7 @@ theorem bare_ip_loopback_tcp_second_close_poll
     (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
     (receiver : LoopbackTcpRow)
     (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ first.socketsAfter =
+      vecTcpSocketsMemory udpSockMem first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (clockedSockets first.socketsAfter 0#u64) =
       ok (true, first.ifcAfter, ⟨[], none⟩,
         loopbackPeerFinReceivedSockets first.socketsAfter
           (loopbackPeerFinHost first.socketsAfter.tcp.host server receiver first.sent extra)))
@@ -167,16 +168,18 @@ theorem bare_ip_loopback_tcp_second_close_poll
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       prepare emit rfl first.owed first.deferred quiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { first.ifcAfter with stack := { first.ifcAfter.stack with ip, turn := .Second } }
-  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem first.ifcAfter first.socketsAfter =
-      ok (true, first.ifcAfter, first.socketsAfter) := by
-    have hEq : { first.socketsAfter with udp_quiet := true } = first.socketsAfter :=
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem first.ifcAfter
+      (clockedSockets first.socketsAfter 0#u64) =
+      ok (true, first.ifcAfter, clockedSockets first.socketsAfter 0#u64) := by
+    have hEq : { clockedSockets first.socketsAfter 0#u64 with udp_quiet := true } =
+        clockedSockets first.socketsAfter 0#u64 :=
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
-        fun s h => by cases s; dsimp only at h; subst h; rfl) first.socketsAfter first.udpQuiet
-    have h := bare_ip_loopback_pull_phase_quiet first.ifcAfter first.socketsAfter first.quiet
+        fun s h => by cases s; dsimp only at h; subst h; rfl) (clockedSockets first.socketsAfter 0#u64) first.udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet first.ifcAfter (clockedSockets first.socketsAfter 0#u64) first.quiet
       reportsBefore udpErr udpCount
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced first.ifcAfter first.ifcAfter first.ifcAfter ifcAfter
-    ⟨[first.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ first.socketsAfter first.socketsAfter received pulled socketsAfter
+    ⟨[first.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ first.socketsAfter _ received pulled socketsAfter
     true true .SocketStateChanged first.quiet now unchanged synced prePull receive pull egress
   exact ⟨{
     ifcAfter, socketsAfter, frame, datagram := arp, sequence, acknowledgment, poll, quiet := afterQuiet

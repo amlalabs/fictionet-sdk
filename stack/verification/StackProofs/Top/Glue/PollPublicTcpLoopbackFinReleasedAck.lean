@@ -43,7 +43,7 @@ structure LoopbackReleasedFirstAck
       flows }
     iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
       (vecUdpSocketsMemory .Off) two.second.ifcAfter loopbackZeroInstant
-      ⟨[two.second.frame], none⟩ sockets =
+      ⟨[two.second.frame], none⟩ (clockedSockets sockets 0#u64) =
       ok (true, two.second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets sockets host)
 
 /-- Derive both wire lifts from the actual peer rows. The ACK covers exactly

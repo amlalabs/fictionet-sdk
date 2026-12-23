@@ -18,7 +18,8 @@ local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
 
 /-- The branch a poll takes, by its own two tests on the sockets it was given: the same
 generation, then whether a socket acquires its address. With it the sockets at the first native
-step that can call IP after the configure. -/
+step that can call IP after the configure. A poll gives it the sockets with the TCP table's clock
+moved to the stack's. -/
 inductive EntrySockets (cfg : p.Iface) (before : p.Sockets) : Bool → p.Sockets → Prop
   | matched (generation : before.config_gen = cfg.stack.config_gen) : EntrySockets cfg before false before
   | regular {synced : p.Sockets} (generation : before.config_gen ≠ cfg.stack.config_gen)
@@ -69,7 +70,7 @@ def PollSteps (start : p.State) (timestamp : time.Instant) (steps : Steps) : Pro
   ∃ eff timed cfg acquiring first input routes receive egress,
     iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
     (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-    EntrySockets p cfg start.sockets acquiring first ∧
+    EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
     pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input ∧
     RoutesSteps p timed cfg routes ∧ ReceiveSteps p cfg eff start.dev first acquiring input receive ∧
     EgressSteps p input.isIp input.udpEmpty input.now input.state input.received egress ∧
@@ -80,8 +81,8 @@ def PollEgressSteps (start : p.State) (timestamp : time.Instant) (steps : Steps)
   ∃ eff timed cfg synced isIp entry mid changed swept answer out acquiring first routes pull egress,
     StandaloneEgressRun p.driver p.tcp p.udp timestamp start eff timed cfg synced isIp entry mid changed swept answer
       out ∧
-    EntrySockets p cfg start.sockets acquiring first ∧ RoutesSteps p timed cfg routes ∧
-    PullSteps p cfg.stack first pull ∧ EgressSteps p isIp false eff entry false egress ∧
+    EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
+    RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ EgressSteps p isIp false eff entry false egress ∧
     steps = routes ++ pull ++ egress
 
 /-- The one frame of `poll_ingress_single`, and the pull after it. -/
@@ -107,8 +108,8 @@ inductive SingleFrameSteps (acquiring active : Bool) (eff : time.Instant) (ready
 def PollIngressSingleSteps (start : p.State) (timestamp : time.Instant) (steps : Steps) : Prop :=
   ∃ eff timed cfg acquiring active ready frame answer out first routes pull single,
     IngressSingleRun p.driver p.tcp p.udp timestamp start eff timed cfg acquiring active ready frame answer out ∧
-    EntrySockets p cfg start.sockets acquiring first ∧ RoutesSteps p timed cfg routes ∧
-    PullSteps p cfg.stack first pull ∧ SingleFrameSteps p acquiring active eff ready single ∧
+    EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
+    RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ SingleFrameSteps p acquiring active eff ready single ∧
     steps = routes ++ pull ++ single
 
 /-- `poll_maintenance`: the pull hands nothing to a transport. -/

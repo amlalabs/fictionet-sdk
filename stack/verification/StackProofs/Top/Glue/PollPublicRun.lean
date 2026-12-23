@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.IsIpMedium
+import StackProofs.Top.Glue.ClockedSockets
 
 /-! Split public poll at the entry to egress, including IPv4 acquisition. -/
 
@@ -53,15 +54,15 @@ private def acquisitionBeforeEgress (start : State) (now : time.Instant) : Resul
 The acquisition branch reads the medium again after its post-RX pull. -/
 def pollBeforeEgress (start : State) (timestamp : time.Instant) : Result Input := do
   let isIp ← Stack.is_ip_medium start.ifaceState.stack
-  let (now, state) ← iface.InterfaceOf.advance_time start.ifaceState timestamp
+  let (now, state, clocked) ← iface.InterfaceOf.advance_clocks tcp udp start.ifaceState timestamp start.sockets
   let state ← if state.changed then iface.InterfaceOf.routes_due state else ok state
-  let ready := { start with ifaceState := state }
+  let ready := { start with ifaceState := state, sockets := clocked }
   let generation ← Stack.impl.config_gen state.stack
-  if start.sockets.config_gen != generation then
-    let bootstrap ← sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp start.sockets
+  if clocked.config_gen != generation then
+    let bootstrap ← sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp clocked
     if bootstrap then acquisitionBeforeEgress driver tcp udp ready now
     else
-      let sockets ← iface.InterfaceOf.sync_sockets_slow tcp udp state start.sockets
+      let sockets ← iface.InterfaceOf.sync_sockets_slow tcp udp state clocked
       receiveAndPull driver tcp udp isIp { ready with sockets } now
   else receiveAndPull driver tcp udp isIp ready now
 
@@ -131,12 +132,13 @@ private theorem poll_finish (start : State) (timestamp : time.Instant) :
   unfold pollBeforeEgress
   rw [StackEffect.is_ip_medium_eq]
   cases start.ifaceState.stack.link.medium <;>
-    (rw [poll_medium_eq]
+    (dsimp only
+     rw [poll_medium_eq, advance_clocks_eq]
      simp only [Std.bind_ok, Std.bind_assoc]
      congr 1
      funext advanced
      rcases advanced with ⟨now, state⟩
-     simp only [Std.uncurry_apply_pair, Std.bind_assoc]
+     simp only [Std.uncurry_apply_pair, Std.bind_assoc, Std.bind_ok]
      congr 1
      funext configured
      simp only [StackEffect.config_gen_eq, Std.bind_ok]
@@ -253,13 +255,14 @@ theorem pollBeforeEgress_after_first_sync
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg)
     (mismatch : start.sockets.config_gen ≠ cfg.stack.config_gen)
     (needs : facade.needs_config_sync start.sockets.config_gen cfg.stack.config_gen = ok true)
-    (sync : iface.InterfaceOf.sync_sockets_slow tcp udp cfg start.sockets = ok synced)
+    (sync : iface.InterfaceOf.sync_sockets_slow tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) =
+      ok synced)
     (ran : pollBeforeEgress driver tcp udp start timestamp = ok input) :
     FirstSyncToEgress driver tcp udp cfg eff start.dev synced input := by
   unfold pollBeforeEgress at ran
   obtain ⟨isIp, _, ran⟩ := Library.bind_ok_inv ran
-  rw [advance, Std.bind_ok, uncurry_apply_pair, routes, Std.bind_ok, StackEffect.config_gen_eq, Std.bind_ok,
-    bne_iff_ne.mpr mismatch] at ran
+  simp only [advance_clocks_ok _ advance, Std.bind_ok, uncurry_apply_pair] at ran
+  rw [routes, Std.bind_ok, StackEffect.config_gen_eq, Std.bind_ok, bne_iff_ne.mpr mismatch] at ran
   simp only [↓reduceIte] at ran
   obtain ⟨bootstrap, _, ran⟩ := Library.bind_ok_inv ran
   cases bootstrap with
@@ -333,18 +336,19 @@ theorem pollBeforeEgress_first_socket_phase
     ∃ tick timed cfg synced,
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (tick, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-      FirstSocketSync tcp udp cfg start.sockets synced ∧
+      FirstSocketSync tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) synced ∧
       FirstSyncToEgress driver tcp udp cfg tick start.dev synced input := by
   unfold pollBeforeEgress at run
   obtain ⟨isIp, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨tick, timed⟩, advance, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨tick, timed, clocked⟩, advance, run⟩ := Library.bind_ok_inv run
+  obtain ⟨timeRun, rfl⟩ := advance_clocks_inv advance
   simp only [uncurry_apply_pair] at run
   obtain ⟨cfg, routes, run⟩ := Library.bind_ok_inv run
   rw [StackEffect.config_gen_eq, Std.bind_ok] at run
-  by_cases generation : start.sockets.config_gen = cfg.stack.config_gen
+  by_cases generation : (clockedSockets start.sockets timed.stack.last_now).config_gen = cfg.stack.config_gen
   · rw [generation] at run
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run
-    refine ⟨tick, timed, cfg, start.sockets, advance, routes, .matched generation, ?_⟩
+    refine ⟨tick, timed, cfg, _, timeRun, routes, .matched generation, ?_⟩
     exact receiveAndPull_first_sync_to_egress driver tcp udp run
   · rw [bne_iff_ne.mpr generation] at run
     simp only [↓reduceIte] at run
@@ -353,7 +357,7 @@ theorem pollBeforeEgress_first_socket_phase
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at run
       obtain ⟨synced, sync, rest⟩ := Library.bind_ok_inv run
-      exact ⟨tick, timed, cfg, synced, advance, routes, .regular generation has sync,
+      exact ⟨tick, timed, cfg, synced, timeRun, routes, .regular generation has sync,
         receiveAndPull_first_sync_to_egress driver tcp udp rest⟩
     | true =>
       simp only [↓reduceIte] at run
@@ -376,7 +380,7 @@ theorem pollBeforeEgress_first_socket_phase
       rw [StackEffect.config_gen_eq, Std.bind_ok] at prepare
       obtain ⟨test, tested, prepare⟩ := Library.bind_ok_inv prepare
       obtain ⟨synced, sync, refresh⟩ := Library.bind_ok_inv prepare
-      exact ⟨tick, timed, cfg, synced, advance, routes, .bootstrap generation has tested sync,
+      exact ⟨tick, timed, cfg, synced, timeRun, routes, .bootstrap generation has tested sync,
         .bootstrap refresh firstPull prepareRx acquire rx clear lastPull medium⟩
 
 #print axioms pollBeforeEgress_first_socket_phase
@@ -391,7 +395,7 @@ theorem poll_before_egress_observes_rx {start : State} {input : Input}
       input.received = !frames.isEmpty := by
   unfold pollBeforeEgress at returned
   obtain ⟨isIp, _, rest⟩ := Library.bind_ok_inv returned
-  obtain ⟨⟨now, state⟩, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨⟨now, state, clocked⟩, _, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨configured, _, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨generation, _, rest⟩ := Library.bind_ok_inv rest
   split at rest
@@ -399,7 +403,7 @@ theorem poll_before_egress_observes_rx {start : State} {input : Input}
     cases bootstrap
     · obtain ⟨sockets, _, rest⟩ := Library.bind_ok_inv rest
       exact receive_and_pull_observed driver tcp udp (start := ⟨configured, start.dev, _⟩) rest
-    · exact acquisition_observed driver tcp udp (start := ⟨configured, start.dev, start.sockets⟩) rest
+    · exact acquisition_observed driver tcp udp (start := ⟨configured, start.dev, clocked⟩) rest
   · exact receive_and_pull_observed driver tcp udp (start := ⟨configured, start.dev, _⟩) rest
 
 #print axioms poll_before_egress_observes_rx

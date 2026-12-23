@@ -46,7 +46,7 @@ structure LoopbackReleasedLastAckPull
   receive :
     let host := loopbackLastAckReceivedHost fourth.socketsAfter.tcp.host closed receiver extra flows
     iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-      udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ fourth.socketsAfter =
+      udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (clockedSockets fourth.socketsAfter 0#u64) =
       ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter host)
   pull :
     let host := loopbackLastAckReceivedHost fourth.socketsAfter.tcp.host closed receiver extra flows

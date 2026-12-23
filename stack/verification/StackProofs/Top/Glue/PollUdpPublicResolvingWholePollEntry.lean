@@ -67,7 +67,8 @@ theorem public_resolving_poll_entered
       exact configured advance marked routes timedLower timedValid timedReady
   obtain ⟨cfgTarget, le, lhe, ie, ihe, cfgLower, noFrame, noUnit⟩ := reached.lower
   obtain ⟨first, firstReports, call⟩ :=
-    sync.resolving storage addresses layerFacts.send_facts reached.sources stage.sockets
+    FirstSocketSync.resolving (before := clockedSockets start.sockets timed.stack.last_now)
+      storage addresses layerFacts.send_facts reached.sources stage.sockets sync
   obtain ⟨firstFollows, atFirst⟩ := call.followedBy stage.sockets
   have medium : input.isIp = isIpMediumBool cfg.stack.link.medium := by rw [reached.medium, stack]; exact selected
   obtain ⟨entry, reports, frames, le', lhe', ie', ihe', path, trace, flag, device, quiet, lower', valid', ready'⟩ :=

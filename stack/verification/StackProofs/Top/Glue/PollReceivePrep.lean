@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollClockClamp
+import StackProofs.Top.Glue.ClockedSockets
 import Library
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
@@ -299,8 +300,8 @@ theorem acquisition_poll_order
     Std.bind_ok, uncurry_apply_pair]
   cases isIp <;> rfl
 
-/-- Full specification equation of `InterfaceOf.poll_medium`: advance time,
-apply pending routes, synchronize or run acquisition on a generation mismatch,
+/-- Full specification equation of `InterfaceOf.poll_medium`: advance time, set the
+TCP table's clock to the stack's, apply pending routes, synchronize or run acquisition on a generation mismatch,
 pull before frames, receive frames, pull after frames, and finish the cycle. -/
 theorem poll_medium_eq
     (IS_IP : Bool) (dev : device.Device D)
@@ -315,25 +316,32 @@ theorem poll_medium_eq
       then do
         let b ← facade.has_aux_flag ss.config_gen
         if b
-        then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d ss
+        then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now)
         else do
-          let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2 ss
+          let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2 (clockedSockets ss self1.stack.last_now)
           let (_, self3, ss2) ← iface.InterfaceOf.pull_phase tcp udp self2 ss1
           let (received, self4, d1, ss3) ←
             iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss2
           let (udp_tx_empty, self5, ss4) ← iface.InterfaceOf.pull_phase tcp udp self4 ss3
           iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss4 received udp_tx_empty
       else do
-        let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2 ss
+        let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2
+          (clockedSockets ss self1.stack.last_now)
         let (received, self4, d1, ss2) ←
           iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss1
         let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase tcp udp self4 ss2
         iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss3 received udp_tx_empty) := by
   unfold iface.InterfaceOf.poll_medium sockets.upper.SocketSet.has_ipv4_bootstrap
-  simp only [StackEffect.config_gen_eq, Std.bind_ok]
+  rw [advance_clocks_eq]
+  rw [Std.bind_assoc]
+  congr 1
+  funext advanced
+  obtain ⟨eff, self1⟩ := advanced
+  simp only [StackEffect.config_gen_eq, Std.bind_ok, uncurry_apply_pair]
 
 /-- Exact 3-way dispatch of `InterfaceOf.poll_medium` after `advance_time`
-and optional `routes_due`. -/
+and optional `routes_due`. The socket set goes on with its TCP clock at the
+stack's (`advance_clocks`); its configuration generation is the one it had. -/
 theorem poll_medium_dispatch
     (IS_IP : Bool) (dev : device.Device D)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
@@ -348,16 +356,17 @@ theorem poll_medium_dispatch
        then do
          let b ← facade.has_aux_flag ss.config_gen
          if b
-         then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d ss
+         then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now)
          else do
-           let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2 ss
+           let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2 (clockedSockets ss self1.stack.last_now)
            let (_, self3, ss2) ← iface.InterfaceOf.pull_phase tcp udp self2 ss1
            let (received, self4, d1, ss3) ←
              iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss2
            let (udp_tx_empty, self5, ss4) ← iface.InterfaceOf.pull_phase tcp udp self4 ss3
            iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss4 received udp_tx_empty
        else do
-         let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2 ss
+         let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2
+           (clockedSockets ss self1.stack.last_now)
          let (received, self4, d1, ss2) ←
            iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss1
          let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase tcp udp self4 ss2

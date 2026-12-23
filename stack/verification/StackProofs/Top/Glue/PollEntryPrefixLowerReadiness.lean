@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollNativeConfigureReadiness
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollLowerStepReplay
@@ -535,7 +536,8 @@ theorem poll_before_egress_keeps_ready
     exact ⟨hr2, hl2.trans (hl1.trans hl0)⟩
   unfold pollBeforeEgress at hPre
   obtain ⟨isIp, -, hPre⟩ := Library.bind_ok_inv hPre
-  obtain ⟨⟨now, s1⟩, hAdv, hPre⟩ := Library.bind_ok_inv hPre
+  obtain ⟨⟨now, s1, _⟩, hClk, hPre⟩ := Library.bind_ok_inv hPre
+  have hAdv := (advance_clocks_inv hClk).1
   simp only [Std.uncurry_apply_pair] at hPre
   obtain ⟨hr1, hle1, _⟩ := advance_time_keeps_ready hAdv hReady
   obtain ⟨s2, hRoutes, hPre⟩ := Library.bind_ok_inv hPre

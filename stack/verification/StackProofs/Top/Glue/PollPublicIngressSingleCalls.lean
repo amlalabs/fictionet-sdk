@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicRun
+import StackProofs.Top.Glue.ClockedSockets
 
 /-! # The native calls of one standalone `poll_ingress_single`, in order
 
@@ -13,7 +14,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 inductive IngressSingleCall where
-  /-- `advance_time`, with the time it admitted. -/
+  /-- `advance_time`, with the time it admitted, and the TCP table's clock set to the stack's. -/
   | clock (timestamp eff : time.Instant)
   /-- `routes_due`, on an interface marked as changed. -/
   | configure
@@ -57,7 +58,8 @@ inductive IngressSingleCall.Ran (driver : device.Device D) (tcp : sockets.TcpMem
     (udp : sockets.UdpMemory UM UE U P Rows Addr) : IngressSingleCall → State → State → Prop
   | clock {s : State} {timestamp eff : time.Instant} {next : iface.InterfaceOf R MB}
       (run : iface.InterfaceOf.advance_time s.ifaceState timestamp = ok (eff, next)) :
-      Ran driver tcp udp (.clock timestamp eff) s { s with ifaceState := next }
+      Ran driver tcp udp (.clock timestamp eff) s
+        { s with ifaceState := next, sockets := clockedSockets s.sockets next.stack.last_now }
   | configure {s : State} {next : iface.InterfaceOf R MB} (marked : s.ifaceState.changed = true)
       (run : iface.InterfaceOf.routes_due s.ifaceState = ok next) :
       Ran driver tcp udp .configure s { s with ifaceState := next }

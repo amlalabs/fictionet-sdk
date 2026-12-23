@@ -184,10 +184,15 @@ theorem emptyRoutes_poll_before_egress_native
   unfold pollBeforeEgress at run
   obtain ⟨isIp, mediumRead, run⟩ := Library.bind_ok_inv run
   have medium := is_ip_medium_spec mediumRead
-  obtain ⟨⟨now, timed⟩, advance, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨now, timed, ss1⟩, clocked, run⟩ := Library.bind_ok_inv run
+  obtain ⟨advance, hss1⟩ := advance_clocks_inv clocked
+  have related1 : RelatedByRows TcpRows start.ifaceState ss1 control joined := by rw [hss1]; exact related
+  have ready1 : AdmittedNativePollReady udp start.ifaceState ss1 := by
+    rw [hss1]; exact ⟨ready.socketsReady, ready.lowerReady, ready.lastNowLeMax, ready.udpSources⟩
+  have quiet1 : ss1.tcp.host.too_big = none ∧ ss1.udp.udp.too_big = none := by rw [hss1]; exact quiet
   obtain ⟨cfg, config, run⟩ := Library.bind_ok_inv run
   obtain ⟨current, reached, cfgRows, cfgInv, cfgReady, cfgNow, cfgChanged, cfgContext, cfgMedium, cfgSt⟩ :=
-    emptyRoutes_prefix_advance_and_routes laws prior related ready inv emptyCtx stagedIn copyValid advance config
+    emptyRoutes_prefix_advance_and_routes laws prior related1 ready1 inv emptyCtx stagedIn copyValid advance config
   have cfgMtu : allowTcp = false → cfg.cx.device_ip_mtu = deviceMtu := fun disabled => by
     rw [cfgContext]; exact contextMtu disabled
   have cfgMedIp : isIp = true → cfg.stack.link.medium = .Ip := fun ip => cfgMedium.trans (medium.1 ip)
@@ -294,8 +299,8 @@ theorem emptyRoutes_poll_before_egress_native
       obtain ⟨frames, control', _, trace, flag, r5, rel5, rxTcp, rxUdp, netP, trP,
         rxNow, rxCtx, rxChg, rxClk, _, _, ready5, st5⟩ :=
         emptyRoutes_staged_outer_receive_frames laws.linkLaws tcpRows tcpArrival udpRows entries r4
-          (fun imp => by cases imp) rel4 ⟨t3.trans (t2.trans (t1.trans quiet.1)),
-            u3.trans (u2.trans (u1.trans quiet.2))⟩ ready4 st4 received
+          (fun imp => by cases imp) rel4 ⟨t3.trans (t2.trans (t1.trans quiet1.1)),
+            u3.trans (u2.trans (u1.trans quiet1.2))⟩ ready4 st4 received
       obtain ⟨_, r6, rel6, ready6, clearClock, st6⟩ := acqStep r5 rel5 ready5 st5 clrAcq
       obtain ⟨final, r7, rel7, ready7, finNow, _, finChg, finClk, _, _, finDue, reports, tNot, uNot, _, st7⟩ :=
         emptyRoutes_staged_outer_pull_phase laws tcpRows udpRows r6 rel6 ready6
@@ -317,9 +322,9 @@ theorem emptyRoutes_poll_before_egress_native
         unfold PrefixUdp.socketReady; rw [count]; exact syncReady
       exact runOrd (st0 := { start with ifaceState := cfg, sockets := synced }) syncReach syncRows
         { cfgReady with socketsReady := hSyncReady } cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv
-        ⟨tcpNot.trans quiet.1, udpNot.trans quiet.2⟩ cfgMtu syncSt rfl run
-  · exact runOrd (st0 := { start with ifaceState := cfg }) reached cfgRows cfgReady
-      cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv quiet cfgMtu cfgSt rfl run
+        ⟨tcpNot.trans quiet1.1, udpNot.trans quiet1.2⟩ cfgMtu syncSt rfl run
+  · exact runOrd (st0 := { start with ifaceState := cfg, sockets := ss1 }) reached cfgRows cfgReady
+      cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv quiet1 cfgMtu cfgSt rfl run
 
 /-- Completed empty-route `InterfaceOf.configure` (and rejected `false` returns)
 preserve `PollLiveStateByRows` over `AdmittedNativeEmptyRoutesStagedLive`. -/

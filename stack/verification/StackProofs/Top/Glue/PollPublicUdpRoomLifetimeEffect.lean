@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeAdd
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPermit
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
+import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 
 /-! # Every public call, as one of four effects on the UDP table -/
 
@@ -339,7 +340,8 @@ theorem NativeUdpRoomCall.effect (storage : UdpStorageLaws (memOf udp)) (entries
   | pollIngress timestamp answer ran => exact quiet (public_poll_ingress_single_udp_aged storage entriesLaw ran).steady
   | sync ran rest => exact quiet (public_sync_udp_aged storage entriesLaw ran).steady
   | maintenance timestamp ran rest =>
-    have same_ : after.sockets = before.sockets := by rw [rest]
+    obtain ⟨_, _, _, _, _, _, set⟩ := public_maintenance_iff.1 ran
+    have same_ : after.sockets.udp = before.sockets.udp := by rw [set]
     rw [same_]; exact quiet (.refl _)
   | beside same_ => rw [same_]; exact quiet (.refl _)
 

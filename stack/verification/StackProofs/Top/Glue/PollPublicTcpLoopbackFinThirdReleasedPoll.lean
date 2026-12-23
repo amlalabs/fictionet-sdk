@@ -105,7 +105,7 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
     (readyBeforeRelease : LoopbackReverseFinReady (loopbackServerCloseRow (loopbackPureAckSentRow receiver)))
     (receivedHost : AppVecTcpHost) (clientAfter : LoopbackTcpRow)
     (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ release.released =
+      vecTcpSocketsMemory udpSockMem second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (clockedSockets release.released 0#u64) =
       ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets release.released receivedHost))
     (planningHost : AppVecTcpHost)
     (prepareEq :
@@ -188,16 +188,18 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
       (prepareEq.trans prepare) emit rfl owed deferred quietAfter finish
   let after : iface.InterfaceOf R0 MB0 :=
     { second.ifcAfter with stack := { second.ifcAfter.stack with ip, turn := .Second } }
-  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem second.ifcAfter release.released =
-      ok (true, second.ifcAfter, release.released) := by
-    have hEq : { release.released with udp_quiet := true } = release.released :=
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem second.ifcAfter
+      (clockedSockets release.released 0#u64) =
+      ok (true, second.ifcAfter, clockedSockets release.released 0#u64) := by
+    have hEq : { clockedSockets release.released 0#u64 with udp_quiet := true } =
+        clockedSockets release.released 0#u64 :=
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
-        fun s h => by cases s; dsimp only at h; subst h; rfl) release.released (release.udpQuiet.trans second.udpQuiet)
-    have h := bare_ip_loopback_pull_phase_quiet second.ifcAfter release.released second.quiet
+        fun s h => by cases s; dsimp only at h; subst h; rfl) (clockedSockets release.released 0#u64) (release.udpQuiet.trans second.udpQuiet)
+    have h := bare_ip_loopback_pull_phase_quiet second.ifcAfter (clockedSockets release.released 0#u64) second.quiet
       (by rw [release.host]; exact second.reports) udpErr udpCount
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced second.ifcAfter second.ifcAfter second.ifcAfter after
-    ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ release.released release.released received pulled socketsAfter
+    ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ release.released _ received pulled socketsAfter
     true true .SocketStateChanged second.quiet second.now second.changed
       (release.config.trans second.config) prePull receive pull egress
   exact ⟨{
@@ -226,7 +228,7 @@ theorem bare_ip_loopback_tcp_third_released_poll
     (readyBeforeRelease : LoopbackReverseFinReady (loopbackServerCloseRow (loopbackPureAckSentRow receiver)))
     (receivedHost : AppVecTcpHost) (clientAfter : LoopbackTcpRow)
     (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ release.released =
+      vecTcpSocketsMemory udpSockMem second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (clockedSockets release.released 0#u64) =
       ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets release.released receivedHost))
     (planningHost : AppVecTcpHost)
     (prepareEq :

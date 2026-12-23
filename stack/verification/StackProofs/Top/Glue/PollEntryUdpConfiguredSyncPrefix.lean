@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryUdpConfiguredSyncApi
 import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Top.Glue.ClockedSockets
 
 /-! # Guarded native poll prefix admission for UDP synchronization
 
@@ -485,13 +486,16 @@ theorem poll_before_egress_reaches_guarded_config_by_rows
   unfold pollBeforeEgress at run
   obtain ⟨isIp, mediumRead, run⟩ := Library.bind_ok_inv run
   have medium := is_ip_medium_spec mediumRead
-  obtain ⟨⟨now, timed⟩, advance, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨now, timed, ss1⟩, clocked, run⟩ := Library.bind_ok_inv run
+  obtain ⟨advance, hss1⟩ := advance_clocks_inv clocked
   let view := socketWithRows start.sockets joined.upper.first.rows
   obtain ⟨_, _, advanceExact, nowEq, _, _, sameStack, _, _, clockInv, exactTimed⟩ :=
     advance_time_related start.ifaceState timestamp view related.2
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (advance.symm.trans advanceExact)
   obtain ⟨_, bounded, clock⟩ := clockInv inv.lastNowLeMax inv.clockMicros
-  have timeRows : RelatedByRows TcpRows timed start.sockets control joined := ⟨related.1, exactTimed⟩
+  have timeRows : RelatedByRows TcpRows timed ss1 control joined := by rw [hss1]; exact ⟨related.1, exactTimed⟩
+  have ready1 : PrefixUdp.socketReady udp ss1 := by rw [hss1]; exact ready
+  have quiet1 : ss1.tcp.host.too_big = none ∧ ss1.udp.udp.too_big = none := by rw [hss1]; exact quiet
   have timeDue : timed.stack.link_due.val = min timed.stack.link.due.val timed.stack.link.arp_due.val := by
     rw [sameStack]; exact inv.linkDue
   have timeMedium : (isIp = true → timed.stack.link.medium = .Ip) ∧
@@ -507,7 +511,7 @@ theorem poll_before_egress_reaches_guarded_config_by_rows
   have configured : ∃ current,
       PollReach tcp udp (openPollGuardedConfigApi tcp udp deviceMtu allowTcp (UdpSyncCallAdmit setSourcesAdmit))
         initial current ∧
-      RelatedByRows TcpRows cfg start.sockets control current ∧
+      RelatedByRows TcpRows cfg ss1 control current ∧
       PollIfaceInvariants cfg ∧ cfg.now = now ∧ cfg.changed = false ∧
       (isIp = true → cfg.stack.link.medium = .Ip) ∧ (isIp = false → cfg.stack.link.medium = .Ethernet) := by
     cases changed : timed.changed with
@@ -536,22 +540,22 @@ theorem poll_before_egress_reaches_guarded_config_by_rows
     cases bootstrap with
     | true =>
       exact acquisition_before_egress_reaches_guarded_config_by_rows
-        (start := { start with ifaceState := cfg }) tcpRows tcpArrival udpRows entries
-        reached cfgRows ready cfgNow cfgChanged cfgInv quiet run cfgMtu admitSync
+        (start := { start with ifaceState := cfg, sockets := ss1 }) tcpRows tcpArrival udpRows entries
+        reached cfgRows ready1 cfgNow cfgChanged cfgInv quiet1 run cfgMtu admitSync
     | false =>
       obtain ⟨synced, sync, run⟩ := Library.bind_ok_inv run
       obtain ⟨hTcp, hUdp⟩ := admitSync cfgMtu reached cfgRows
       obtain ⟨_, syncReach, syncRows⟩ :=
         sync_sockets_slow_reaches_guarded_by_rows tcpRows reached cfgRows sync hTcp hUdp
-      obtain ⟨syncReady, count, _, _, udpNotice, tcpNotice, _, _⟩ := sync_socket_fields udpRows ready sync
+      obtain ⟨syncReady, count, _, _, udpNotice, tcpNotice, _, _⟩ := sync_socket_fields udpRows ready1 sync
       exact ordinary_before_egress_reaches_guarded_config_by_rows
         (start := { start with ifaceState := cfg, sockets := synced }) tcpRows tcpArrival udpRows entries
         syncReach syncRows (show PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst
           synced.udp.count synced.udp.udp from count.symm ▸ syncReady) cfgMedium cfgNow cfgChanged cfgInv
-        ⟨tcpNotice.trans quiet.1, udpNotice.trans quiet.2⟩ run cfgMtu admitSync
+        ⟨tcpNotice.trans quiet1.1, udpNotice.trans quiet1.2⟩ run cfgMtu admitSync
   · exact ordinary_before_egress_reaches_guarded_config_by_rows
-      (start := { start with ifaceState := cfg }) tcpRows tcpArrival udpRows entries
-      reached cfgRows ready cfgMedium cfgNow cfgChanged cfgInv quiet run cfgMtu admitSync
+      (start := { start with ifaceState := cfg, sockets := ss1 }) tcpRows tcpArrival udpRows entries
+      reached cfgRows ready1 cfgMedium cfgNow cfgChanged cfgInv quiet1 run cfgMtu admitSync
 
 /-- Guarded counterpart of `poll_prefix_of_addressed_config`. -/
 theorem poll_prefix_of_guarded_config

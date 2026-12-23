@@ -189,6 +189,7 @@ public import FictionetStack.Groups.time_Instant_from_micros
 public import FictionetStack.Groups.Stack_clamped_now
 public import FictionetStack.Groups.Stack_advance_clock
 public import FictionetStack.Groups.iface_InterfaceOf_advance_time
+public import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
 public import FictionetStack.Groups.iface_egress_InterfaceOf_poll_egress
 public import FictionetStack.Groups.Stack_ip_refused
 public import FictionetStack.Groups.Stack_link_took

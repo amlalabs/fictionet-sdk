@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPhases
 import StackProofs.Top.Glue.PollPublicTcpSplitSendExpiry
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
+import StackProofs.Top.Glue.PollPublicTcpSplitSendClockedFrame
 
 /-! # The three poll calls and a room that stands
 
@@ -183,7 +184,8 @@ theorem TcpRoomStands.over_by_poll {laws : TcpStorageLaws TcpMem} (law : SliceLa
   obtain ⟨input, mid, _, _, prepared, loop, sweep, _, _, _⟩ :=
     (public_poll_run_iff driver tcp udp before after timestamp answer).mp ran
   obtain ⟨_, _, _, synced, _, _, first, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
-  have one := (first_sync_marks laws loan.slot first).toTcpSlotMarks
+  have one := ((TcpSlotFrame.clocked loan.slot before.sockets _).trans
+    (first_sync_marks laws loan.slot first)).toTcpSlotMarks
   have two : TcpSlotMarks tcp loan.slot synced.tcp input.state.sockets.tcp := by
     cases rest with
     | regular firstPull rx pull =>
@@ -210,15 +212,20 @@ theorem TcpRoomStands.over_by_poll_egress {laws : TcpStorageLaws TcpMem}
     generalize entry.sockets = last at entered ⊢
     generalize entry.ifaceState = final at entered
     cases entered with
-    | matched _ pull => exact (pull_phase_frame laws law loan.slot pull).toTcpSlotMarks
+    | matched _ pull =>
+      exact ((TcpSlotFrame.clocked loan.slot before.sockets _).trans
+        (pull_phase_frame laws law loan.slot pull)).toTcpSlotMarks
     | regular _ _ sync pull =>
-      exact ((sync_sockets_slow_frame laws loan.slot sync).trans
+      exact (((TcpSlotFrame.clocked loan.slot before.sockets _).trans
+        (sync_sockets_slow_frame laws loan.slot sync)).trans
         (pull_phase_frame laws law loan.slot pull)).toTcpSlotMarks
     | @acquiring _ needs _ _ _ _ _ _ _ _ _ _ sync refresh pull prepare =>
       have one : TcpSlotFrame tcp loan.slot before.sockets.tcp synced.tcp := by
         cases needs with
-        | true => exact sync_sockets_slow_frame laws loan.slot sync
-        | false => obtain rfl := Library.ok_inj sync; exact .refl _ _
+        | true =>
+          exact (TcpSlotFrame.clocked loan.slot before.sockets _).trans
+            (sync_sockets_slow_frame laws loan.slot sync)
+        | false => obtain rfl := Library.ok_inj sync; exact TcpSlotFrame.clocked loan.slot before.sockets _
       have pulled := pull_phase_frame laws law loan.slot pull
       rw [refresh_ipv4_bootstrap_tcp refresh] at pulled
       exact ((one.trans pulled).trans (prepare_sockets_bootstrap_frame laws loan.slot prepare)).toTcpSlotMarks
@@ -239,11 +246,14 @@ theorem TcpRoomStands.after_poll_ingress_single {laws : TcpStorageLaws TcpMem}
     generalize ready.sockets = last at entered ⊢
     generalize ready.ifaceState = final at entered
     cases entered with
-    | matched _ pull => exact pull_phase_frame laws law loan.slot pull
+    | matched _ pull =>
+      exact (TcpSlotFrame.clocked loan.slot before.sockets _).trans (pull_phase_frame laws law loan.slot pull)
     | regular _ _ sync pull =>
-      exact (sync_sockets_slow_frame laws loan.slot sync).trans (pull_phase_frame laws law loan.slot pull)
+      exact ((TcpSlotFrame.clocked loan.slot before.sockets _).trans
+        (sync_sockets_slow_frame laws loan.slot sync)).trans (pull_phase_frame laws law loan.slot pull)
     | acquiring _ _ prepare pull again =>
-      exact ((prepare_sockets_bootstrap_frame laws loan.slot prepare).trans
+      exact (((TcpSlotFrame.clocked loan.slot before.sockets _).trans
+        (prepare_sockets_bootstrap_frame laws loan.slot prepare)).trans
         (pull_phase_frame laws law loan.slot pull)).trans (prepare_sockets_bootstrap_frame laws loan.slot again)
   cases received with
   | empty _ => exact .inl ⟨rfl, stands.of_frame kept⟩

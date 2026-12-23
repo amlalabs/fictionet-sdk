@@ -21,7 +21,8 @@ theorem bare_ip_loopback_poll_after_send {R MB : Usize} (s : iface.InterfaceOf R
     (preQuiet : Bool)
     (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
     (generation : ss.config_gen = s.stack.config_gen)
-    (prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s ss = ok (preQuiet, s, preSocks))
+    (prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s
+      (clockedSockets ss s.stack.last_now) = ok (preQuiet, s, preSocks))
     (arrival : Stack.deliver_frame_ip (socketUpper vecTcpSocketsMemory udpMemory)
       s.stack preSocks frame = ok (after, delivered)) :
     iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[frame], none⟩ ss =

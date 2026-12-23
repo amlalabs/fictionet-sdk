@@ -25,6 +25,7 @@ rejection), `Tcp.settle` (`Closed` row reset), and `InvalidHandle` refusals on
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open fictionet_interface_streams.tcp
 open Machines Machines.Storage TcpLayerTopInv TcpLayerTopDataRing
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
@@ -321,6 +322,15 @@ private theorem step_clock_idle_eq {host : Tcp TM B G C O} {now : U64}
     omega
   simp [TcpLayerStepClock.effNow, TcpLayerStepClock.stepped, hNotLt]
 
+/-- A call at a time the host's clock has reached runs at that clock. -/
+theorem effNow_idle {host : Tcp TM B G C O} {now : U64} (hClk : now ≤ host.clock) :
+    effNow host now = host.clock := by
+  have le := TcpLayerStepClock.callTime_le now
+  have hLe : now.val ≤ host.clock.val := hClk
+  apply UScalar.eq_of_val_eq
+  rw [TcpLayerStepClock.effNow_val]
+  omega
+
 private theorem conn_unsent_zero_of_empty (row : conn.Conn B G)
     (hEmpty : row.send_buffer.len = 0#usize) :
     conn.Conn.unsent BRef BMut ERef EMut row = ok 0#u64 := by
@@ -492,7 +502,8 @@ theorem tcpSockets_close_closeWait_spec
 
 /-- Native `SocketSet.release_tcp` on a `CloseWait` row whose FIN is already
 queued (`send.fin = .Queued`, `orphaned = false`): calls `TcpHostCall.Release`
-(receiving `.Taken`), marks `row.orphaned := true`, sets `entries[at_]` to
+(receiving `.Taken`) at the table's clock, which moves the host's clock and the
+row's on to it when it is ahead, marks `row.orphaned := true`, sets `entries[at_]` to
 `Use.Leaving` with `tag = 0#u64` and preserved `generation`, sets
 `pending := true`, invalidates `handle`, and preserves every other row. -/
 theorem socketSet_release_tcp_closeWait_queued_with_writeback
@@ -509,12 +520,10 @@ theorem socketSet_release_tcp_closeWait_queued_with_writeback
     (rowRead : layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row))
     (hCw : row.incarnation.state = .CloseWait)
     (hNotOrph : row.orphaned = false)
-    (hFinQ : row.incarnation.send.fin = .Queued)
-    (hClk : ss.tcp.now ≤ ss.tcp.host.clock)
-    (hRowNow : ss.tcp.host.clock ≤ row.now) :
+    (hFinQ : row.incarnation.send.fin = .Queued) :
     ∃ ss' nextRow es',
       sockets.SocketSet.release_tcp tcp udp ss handle = ok (.Ok (), ss') ∧
-      nextRow = { row with orphaned := true } ∧
+      nextRow = { row with now := max (effNow ss.tcp.host ss.tcp.now) row.now, orphaned := true } ∧
       layer.Rows.row TcpRows ss'.tcp.host.rows at_ = ok (some nextRow) ∧
       layer.Rows.count TcpRows ss'.tcp.host.rows = layer.Rows.count TcpRows ss.tcp.host.rows ∧
       (∀ i, i ≠ at_ → layer.Rows.row TcpRows ss'.tcp.host.rows i = layer.Rows.row TcpRows ss.tcp.host.rows i) ∧
@@ -524,7 +533,8 @@ theorem socketSet_release_tcp_closeWait_queued_with_writeback
       ss'.config_gen = ss.config_gen ∧ ss'.tcp.room_given = ss.tcp.room_given ∧
       (∀ r' : C, (∃ put', layer.Rows.row_mut TcpRows ss.tcp.host.rows at_ = ok (some row, put') ∧
         put' (some nextRow) = r') →
-        ss'.tcp.host = { ss.tcp.host with rows := r', reports_owed := ss.tcp.host.reports_owed || nextRow.reports.pending }) ∧
+        ss'.tcp.host = { ss.tcp.host with
+          clock := effNow ss.tcp.host ss.tcp.now, rows := r', reports_owed := ss.tcp.host.reports_owed || nextRow.reports.pending }) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss'.tcp.entries = ok es' ∧
       es'.length = es.length ∧
       (∃ e', es'[at_]? = some e' ∧ e'.tag = 0#u64 ∧ e'.state = .Leaving ∧ e'.generation = e.generation) ∧
@@ -546,27 +556,32 @@ theorem socketSet_release_tcp_closeWait_queued_with_writeback
       simpa using congrArg Result.ok hAt
     rw [hGet, Std.bind_ok]
     simp [hOpened, nm]
-  have hStepClk : Tcp.step_clock TcpMem ss.tcp.host ss.tcp.now = ok (ss.tcp.host.clock, ss.tcp.host) :=
-    step_clock_idle_eq (tcp := tcp) hClk
-  have hRowNotGt : ¬ (ss.tcp.host.clock > row.now) := not_lt_of_ge hRowNow
-  let nextRow : conn.Conn B G := { row with orphaned := true }
-  have hRelApp : user.Conn.release_application BRef BMut ERef EMut row ss.tcp.host.clock = ok nextRow := by
+  let clock := effNow ss.tcp.host ss.tcp.now
+  let stepped : Tcp TM B G C O := { ss.tcp.host with clock }
+  have hStepClk : Tcp.step_clock TcpMem ss.tcp.host ss.tcp.now = ok (clock, stepped) := by
+    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq]
+  let nextRow : conn.Conn B G := { row with now := max clock row.now, orphaned := true }
+  have hRelApp : user.Conn.release_application BRef BMut ERef EMut row clock = ok nextRow := by
+    have later : (if clock > row.now then ok clock else ok row.now) = (ok (max clock row.now) : Result U64) := by
+      split
+      · rename_i ahead; rw [max_eq_left (le_of_lt ahead)]
+      · rename_i behind; rw [max_eq_right (not_lt.mp behind)]
     unfold user.Conn.release_application
-    simp only [hNotOrph, Bool.false_eq_true, ↓reduceIte, ite_eq_right hRowNotGt]
+    simp only [hNotOrph, Bool.false_eq_true, ↓reduceIte, later, Std.bind_ok]
     unfold user.Conn.close user.Conn.close_refusal
     simp only [hFinQ, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair, hCw, nextRow]
     cases row with
     | mk inc a b c d e f g h =>
       cases inc; dsimp only at hCw ⊢; subst hCw; rfl
   let hostAfter : Tcp TM B G C O :=
-    { ss.tcp.host with rows := put (some nextRow), reports_owed := ss.tcp.host.reports_owed || nextRow.reports.pending }
+    { stepped with rows := put (some nextRow), reports_owed := ss.tcp.host.reports_owed || nextRow.reports.pending }
   have hHostRel : Tcp.host_call TcpMem ss.tcp.host ss.tcp.now (.Release nm) = ok (.Taken, hostAfter) := by
     rw [TcpEffect.Tcp.host_call_eq, hStepClk, Std.bind_ok, Std.uncurry_apply_pair]
     dsimp only
     rw [TcpEffect.Tcp.host_release_eq]
-    have hNamedMut : stream.Tcp.named_mut TcpMem ss.tcp.host nm =
+    have hNamedMut : stream.Tcp.named_mut TcpMem stepped nm =
         ok (some row, fun o1 =>
-          { ss.tcp.host with rows := put (some (match o1 with | some c1 => c1 | none => row)) }) := by
+          { stepped with rows := put (some (match o1 with | some c1 => c1 | none => row)) }) := by
       unfold stream.Tcp.named_mut
       rw [rowMut, Std.bind_ok, Std.uncurry_apply_pair]
       unfold conn.Conn.matches_name
@@ -639,12 +654,10 @@ theorem socketSet_release_tcp_closeWait_queued_spec
     (rowRead : layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row))
     (hCw : row.incarnation.state = .CloseWait)
     (hNotOrph : row.orphaned = false)
-    (hFinQ : row.incarnation.send.fin = .Queued)
-    (hClk : ss.tcp.now ≤ ss.tcp.host.clock)
-    (hRowNow : ss.tcp.host.clock ≤ row.now) :
+    (hFinQ : row.incarnation.send.fin = .Queued) :
     ∃ ss' nextRow es',
       sockets.SocketSet.release_tcp tcp udp ss handle = ok (.Ok (), ss') ∧
-      nextRow = { row with orphaned := true } ∧
+      nextRow = { row with now := max (effNow ss.tcp.host ss.tcp.now) row.now, orphaned := true } ∧
       layer.Rows.row TcpRows ss'.tcp.host.rows at_ = ok (some nextRow) ∧
       layer.Rows.count TcpRows ss'.tcp.host.rows = layer.Rows.count TcpRows ss.tcp.host.rows ∧
       (∀ i, i ≠ at_ → layer.Rows.row TcpRows ss'.tcp.host.rows i = layer.Rows.row TcpRows ss.tcp.host.rows i) ∧
@@ -654,7 +667,8 @@ theorem socketSet_release_tcp_closeWait_queued_spec
       ss'.config_gen = ss.config_gen ∧ ss'.tcp.room_given = ss.tcp.room_given ∧
       (∀ r' : C, (∃ put', layer.Rows.row_mut TcpRows ss.tcp.host.rows at_ = ok (some row, put') ∧
         put' (some nextRow) = r') →
-        ss'.tcp.host = { ss.tcp.host with rows := r', reports_owed := ss.tcp.host.reports_owed || nextRow.reports.pending }) ∧
+        ss'.tcp.host = { ss.tcp.host with
+          clock := effNow ss.tcp.host ss.tcp.now, rows := r', reports_owed := ss.tcp.host.reports_owed || nextRow.reports.pending }) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss'.tcp.entries = ok es' ∧
       es'.length = es.length ∧
       (∃ e', es'[at_]? = some e' ∧ e'.tag = 0#u64 ∧ e'.state = .Leaving ∧ e'.generation = e.generation) ∧
@@ -664,7 +678,7 @@ theorem socketSet_release_tcp_closeWait_queued_spec
   obtain ⟨after, next, entries, run, row, selected, rows, others, udp, set, count, pending, touched,
     called, config, room, host, readEntries, length, leaving, otherEntries, stale, status, _⟩ :=
     socketSet_release_tcp_closeWait_queued_with_writeback storage entriesLaw hNz lookup hRef hAt
-      hOpened rowRead hCw hNotOrph hFinQ hClk hRowNow
+      hOpened rowRead hCw hNotOrph hFinQ
   exact ⟨after, next, entries, run, row, selected, rows, others, udp, set, count, pending, touched,
     called, config, room, host, readEntries, length, leaving, otherEntries, stale, status⟩
 

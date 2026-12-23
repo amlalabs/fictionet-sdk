@@ -272,10 +272,10 @@ structure PollBothSlowSyncLocations
   advanced : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (input.now, timed)
   routed : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg
   location1 :
-    (start.sockets.config_gen = cfg.stack.config_gen ∧ preSynced = start.sockets) ∨
+    (start.sockets.config_gen = cfg.stack.config_gen ∧ preSynced = clockedSockets start.sockets timed.stack.last_now) ∨
     (start.sockets.config_gen ≠ cfg.stack.config_gen ∧
       sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp start.sockets = ok false ∧
-      iface.InterfaceOf.sync_sockets_slow tcp udp cfg start.sockets = ok preSynced)
+      iface.InterfaceOf.sync_sockets_slow tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) = ok preSynced)
   prePulled : iface.InterfaceOf.pull_phase tcp udp cfg preSynced =
     ok (prePullEmpty, prePullIface, prePullSocks)
   received : iface.ingress.InterfaceOf.receive_frames input.isIp false driver tcp udp
@@ -320,7 +320,9 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
   have hUnfold := hPrep
   unfold pollBeforeEgress at hUnfold
   obtain ⟨isIp, hMed, hUnfold⟩ := Library.bind_ok_inv hUnfold
-  obtain ⟨⟨now, timed⟩, hAdv, hUnfold⟩ := Library.bind_ok_inv hUnfold
+  obtain ⟨⟨now, timed, ss1⟩, hClocks, hUnfold⟩ := Library.bind_ok_inv hUnfold
+  obtain ⟨hAdv, hss1⟩ := advance_clocks_inv hClocks
+  subst hss1
   simp only [Std.uncurry_apply_pair] at hUnfold
   obtain ⟨cfg, hCfg, hUnfold⟩ := Library.bind_ok_inv hUnfold
   have hMed1 : timed.stack.link.medium = start.ifaceState.stack.link.medium := by
@@ -349,10 +351,10 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
   have hGenEq : gen = cfg.stack.config_gen := (Library.ok_inj hGen).symm
   subst hGenEq
   have finishRxPull : ∀ (preSynced : Socks),
-      ((start.sockets.config_gen = cfg.stack.config_gen ∧ preSynced = start.sockets) ∨
+      ((start.sockets.config_gen = cfg.stack.config_gen ∧ preSynced = clockedSockets start.sockets timed.stack.last_now) ∨
        (start.sockets.config_gen ≠ cfg.stack.config_gen ∧
          sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp start.sockets = ok false ∧
-         iface.InterfaceOf.sync_sockets_slow tcp udp cfg start.sockets = ok preSynced)) →
+         iface.InterfaceOf.sync_sockets_slow tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) = ok preSynced)) →
       (do
         let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp cfg preSynced
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp
@@ -410,14 +412,17 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
           rxIface, rxSocks, rxFrames, true, maintStack, maintSocks,
           hMed, hCfgMed, hPrePullMed, hAdv, hCfg, hLoc1, hPrePull, hRx, hRxTrace, hRxFlag',
           hPullOrig, hMaint, hIfaceEq.symm, Or.inr ⟨rfl, hNeeds, hSockEq ▸ hSync2⟩⟩⟩
+  rw [clockedSockets_config_gen] at hUnfold
   by_cases hGenNe : start.sockets.config_gen = cfg.stack.config_gen
   · have hBne : (start.sockets.config_gen != cfg.stack.config_gen) = false := by simp [hGenNe]
     simp only [hBne, Bool.false_eq_true, ↓reduceIte] at hUnfold
-    exact finishRxPull start.sockets (Or.inl ⟨hGenNe, rfl⟩) hUnfold
+    exact finishRxPull _ (Or.inl ⟨hGenNe, rfl⟩) hUnfold
   · have hBne : (start.sockets.config_gen != cfg.stack.config_gen) = true := bne_iff_ne.mpr hGenNe
     simp only [hBne, ↓reduceIte] at hUnfold
     have hBootF := hNoBoot timed cfg now hAdv hCfg hGenNe
-    rw [hBootF, Std.bind_ok] at hUnfold
+    have hBootC : sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp
+        (clockedSockets start.sockets timed.stack.last_now) = ok false := hBootF
+    rw [hBootC, Std.bind_ok] at hUnfold
     simp only [Bool.false_eq_true, ↓reduceIte] at hUnfold
     obtain ⟨preSynced, hSync1, hUnfold⟩ := Library.bind_ok_inv hUnfold
     exact finishRxPull preSynced (Or.inr ⟨hGenNe, hBootF, hSync1⟩) hUnfold
@@ -446,8 +451,11 @@ theorem poll_preserves_tableInv_nonbootstrap
   obtain ⟨n0, hCnt0, _⟩ := hTable.count
   have hFr1 : UdpSocketsPollFrame udp start.sockets.udp hFac.preSynced.udp := by
     rcases hFac.location1 with ⟨_, hEq1⟩ | ⟨_, _, hSync1⟩
-    · rw [hEq1]; exact .refl _
-    · exact sync_sockets_slow_pollFrame udpRows entries ⟨n0, hCnt0⟩ hSync1
+    · rw [hEq1, clockedSockets_udp]; exact .refl _
+    · have frame := sync_sockets_slow_pollFrame udpRows entries
+        ⟨n0, by rw [clockedSockets_udp]; exact hCnt0⟩ hSync1
+      rw [clockedSockets_udp] at frame
+      exact frame
   have hTable1 : UdpSocketTableInv udp hFac.preSynced.udp :=
     PollFrameInvariant.of_tableInv udp hTable hFr1
   obtain ⟨n1, hCnt1, _⟩ := hTable1.count

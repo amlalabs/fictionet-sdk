@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 import StackProofs.Top.Glue.PollPublicRun
+import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
@@ -79,7 +80,8 @@ theorem poll_before_egress_keeps_context {start : State} {timestamp : time.Insta
     exact (pull_phase_keeps_context pull).trans ((receive_frames_keeps_context receive).trans (pull_phase_keeps_context pull0))
   unfold pollBeforeEgress at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, timed⟩, advance, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, timed, _⟩, clock, run⟩ := Library.bind_ok_inv run
+  have advance := (advance_clocks_inv clock).1
   obtain ⟨configured, routes, run⟩ := Library.bind_ok_inv run
   have timeContext := advance_time_keeps_context advance
   have context : configured.cx = start.ifaceState.cx := by

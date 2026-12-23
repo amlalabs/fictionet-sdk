@@ -12,7 +12,7 @@ public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
 public import FictionetStack.Groups.iface_PollResult
 public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
 public import FictionetStack.Groups.iface_InterfaceOf_routes_due
-public import FictionetStack.Groups.iface_InterfaceOf_advance_time
+public import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
 public import FictionetStack.Groups.iface_ingress_InterfaceOf_receive_frames_loop
 public import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 public import FictionetStack.Groups.iface_InterfaceOf_acquisition_poll
@@ -59,51 +59,53 @@ def iface.InterfaceOf.poll_medium
     Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
     Clause2_Clause0_Rows Clause2_Clause0_Addresses))
   := do
-  let (eff_ts, self1) ← iface.InterfaceOf.advance_time self timestamp
+  let (eff_ts, self1, socket_set1) ←
+    iface.InterfaceOf.advance_clocks socketsTcpMemoryInst socketsUdpMemoryInst
+      self timestamp socket_set
   let self2 ←
     if self1.changed
     then iface.InterfaceOf.routes_due self1
     else ok self1
   let i ← Stack.impl.config_gen self2.stack
-  if socket_set.config_gen != i
+  if socket_set1.config_gen != i
   then
     let b ←
       sockets.upper.SocketSet.has_ipv4_bootstrap socketsTcpMemoryInst
-        socketsUdpMemoryInst socket_set
+        socketsUdpMemoryInst socket_set1
     if b
     then
       iface.InterfaceOf.acquisition_poll deviceDeviceInst socketsTcpMemoryInst
-        socketsUdpMemoryInst self2 eff_ts device socket_set
+        socketsUdpMemoryInst self2 eff_ts device socket_set1
     else
-      let socket_set1 ←
+      let socket_set2 ←
         iface.InterfaceOf.sync_sockets_slow socketsTcpMemoryInst
-          socketsUdpMemoryInst self2 socket_set
-      let (_, self3, socket_set2) ←
+          socketsUdpMemoryInst self2 socket_set1
+      let (_, self3, socket_set3) ←
         iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self2 socket_set1
-      let (received, self4, device1, socket_set3) ←
+          self2 socket_set2
+      let (received, self4, device1, socket_set4) ←
         iface.ingress.InterfaceOf.receive_frames IS_IP false deviceDeviceInst
           socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
-          socket_set2
-      let (udp_tx_empty, self5, socket_set4) ←
+          socket_set3
+      let (udp_tx_empty, self5, socket_set5) ←
         iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self4 socket_set3
+          self4 socket_set4
       iface.InterfaceOf.finish_frame_cycle IS_IP deviceDeviceInst
         socketsTcpMemoryInst socketsUdpMemoryInst self5 eff_ts device1
-        socket_set4 received udp_tx_empty
+        socket_set5 received udp_tx_empty
   else
-    let (_, self3, socket_set1) ←
+    let (_, self3, socket_set2) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self2 socket_set
-    let (received, self4, device1, socket_set2) ←
+        self2 socket_set1
+    let (received, self4, device1, socket_set3) ←
       iface.ingress.InterfaceOf.receive_frames IS_IP false deviceDeviceInst
         socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
-        socket_set1
-    let (udp_tx_empty, self5, socket_set3) ←
+        socket_set2
+    let (udp_tx_empty, self5, socket_set4) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self4 socket_set2
+        self4 socket_set3
     iface.InterfaceOf.finish_frame_cycle IS_IP deviceDeviceInst
       socketsTcpMemoryInst socketsUdpMemoryInst self5 eff_ts device1
-      socket_set3 received udp_tx_empty
+      socket_set4 received udp_tx_empty
 
 end fictionet_stack

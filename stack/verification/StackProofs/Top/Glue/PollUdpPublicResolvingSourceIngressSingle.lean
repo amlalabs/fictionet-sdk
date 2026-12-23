@@ -47,7 +47,7 @@ structure PublicSourceLocalLaws (tcp : sockets.TcpMemory TM TE B G C O) (udp : s
     ∃ final, receipts.Pulled now history before.udp final us ∧
       final.OnRows udp c₀ facts₀ n { before with udp := us } ∧ history.Grows final
 
-/-- The receipt of one call at the sockets. Only these six take them. -/
+/-- The receipt of one call at the sockets. Only these seven take them. -/
 inductive PublicSourceIngressDid (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (receipts : PublicSourceLocalReceipts R MB TM UM TE UE B G C O U P Rows Addr) :
@@ -55,6 +55,10 @@ inductive PublicSourceIngressDid (tcp : sockets.TcpMemory TM TE B G C O) (udp : 
   | sync {history final : PublicSourceHistory} {a b : State}
       (synced : receipts.Synced a.ifaceState history a.sockets final b.sockets) :
       PublicSourceIngressDid tcp udp c₀ facts₀ n receipts .sync history a final b
+  /-- The TCP table's clock is the stack's, and the rest of the set is as it was. -/
+  | clock {history : PublicSourceHistory} {a b : State} {timestamp eff : time.Instant}
+      (same_ : b.sockets = clockedSockets a.sockets b.ifaceState.stack.last_now) :
+      PublicSourceIngressDid tcp udp c₀ facts₀ n receipts (.clock timestamp eff) history a history b
   | mark {history : PublicSourceHistory} {a b : State} {active : Bool} (same_ : b.sockets.udp = a.sockets.udp) :
       PublicSourceIngressDid tcp udp c₀ facts₀ n receipts (.mark active) history a history b
   | notices {history final : PublicSourceHistory} {a b : State} {link : DrainLink} {ip : DrainIp R MB}
@@ -120,7 +124,9 @@ theorem public_source_ingress_socket_laws
         history.Grows final) := by
   intro call log history a b takes ran live at_
   cases ran with
-  | clock | configure | addresses | receive | acquiring | release => cases takes
+  | configure | addresses | receive | acquiring | release => cases takes
+  | clock =>
+    exact ⟨history, ⟨.clock rfl, .refl _⟩, on_rows_of_udp rfl at_⟩
   | sync run =>
     obtain ⟨final, synced, at_', grows⟩ := local_.sync live.sources at_ run
     exact ⟨final, ⟨.sync synced, grows⟩, at_'⟩

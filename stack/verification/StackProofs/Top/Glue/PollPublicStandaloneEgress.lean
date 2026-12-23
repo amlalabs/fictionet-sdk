@@ -60,7 +60,8 @@ theorem public_resolving_poll_egress
     ∃ eff timed cfg synced isIp, ∃ (entry mid : State), ∃ changed swept,
     ∃ reached reports added lookupAdded target' le lhe ie ihe,
       StandaloneEgressRun driver tcp udp timestamp start eff timed cfg synced isIp entry mid changed swept answer out ∧
-      StandaloneEgressResolving tcp udp c₀ facts₀ n cfg history start.sockets synced entry.ifaceState entry.sockets
+      StandaloneEgressResolving tcp udp c₀ facts₀ n cfg history (clockedSockets start.sockets timed.stack.last_now)
+        synced entry.ifaceState entry.sockets
         reached reports ∧
       reached.At udp c₀ facts₀ n entry.sockets ∧
       ColdWildcardResolvingFollows history reached added lookupAdded reports ∧
@@ -96,7 +97,8 @@ theorem public_resolving_poll_egress
         configured run.advance marked routes timedLower timedValid timedReady
       exact ⟨target₁, le, lhe, ie, ihe, lower', quiet, unit, sources, ready'⟩
   obtain ⟨reached, reports, le₂, lhe₂, ie₂, ihe₂, calls, lower₂, quiet₂, unit₂, valid₂, ready₂⟩ :=
-    coldWildcardResolving_standalone_egress_entry storage entries addresses layerFacts.send_facts hands ipMtu lower₁
+    coldWildcardResolving_standalone_egress_entry (before := clockedSockets start.sockets timed.stack.last_now)
+      storage entries addresses layerFacts.send_facts hands ipMtu lower₁
       valid₁ ready₁ live run.entered
   obtain ⟨at_, ⟨added, lookupAdded, follows⟩, free, refusal, settled⟩ := calls.reached live
   have loop := standalone_egress_loop_of_run run.loop

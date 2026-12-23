@@ -255,14 +255,14 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     · exact quiet_spare hostAfter server sent extra rfl clock spareQuiet
     · apply quiet_row hostAfter sent 1#usize ?_ clock awake clears
       cases extra <;> rfl
-  let pulled : AppVecSockets := { queued with udp_quiet := true }
+  let pulled : AppVecSockets := { clockedSockets queued 0#u64 with udp_quiet := true }
   let beforeFinish : AppVecSockets :=
     { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, input := false, touched := true } }
   let socketsAfter : AppVecSockets :=
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have pull := bare_ip_loopback_pull_phase_quiet ifc queued quiet reports udpErr udpCount
+  have pull := bare_ip_loopback_pull_phase_quiet ifc (clockedSockets queued 0#u64) quiet reports udpErr udpCount
   have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quiet reports udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl rfl pending
   obtain ⟨ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,

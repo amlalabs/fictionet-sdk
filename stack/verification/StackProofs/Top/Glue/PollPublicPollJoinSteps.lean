@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinLowerSent
 import StackProofs.Top.Glue.PollPublicPollJoinTurnUnit
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollPublicSlowSyncLogged
+import StackProofs.Top.Glue.ClockedSockets
 
 /-! # The laws of the native calls inside a poll
 
@@ -31,9 +32,11 @@ abbrev PublicSyncedStep (kept : PublicModel p → PublicModel p → Prop) (befor
 
 /-! Before egress -/
 
+/-- The interface's clock, and the TCP table's clock set to the stack's. -/
 def PublicClockLaw : Prop := ∀ {before : p.State} {timestamp eff : time.Instant} {timed : p.Iface},
   iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →
-    PublicQuietStep p PublicBookStill before (before.withIface timed)
+    PublicQuietStep p PublicBookStill before
+      ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now))
 
 /-- The configure an interface owes, at the state the clock step left. -/
 def PublicRoutesLaw : Prop := ∀ {before : p.State} {next : p.Iface},
@@ -130,9 +133,10 @@ def PublicFinishPollLaw : Prop := ∀ {before : p.State} {tick : U64} {swept : B
     PublicSyncedStep p PublicBookStill before (before.withSockets next)
 
 /-- The stack's timers alone: what Link hands up goes to no transport. -/
-def PublicMaintenanceLaw : Prop := ∀ {before : p.State} {timestamp : time.Instant} {next : p.Iface},
-  iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok next →
-    PublicQuietStep p PublicNoneSent before (before.withIface next)
+def PublicMaintenanceLaw : Prop := ∀ {before : p.State} {timestamp : time.Instant} {next : p.Iface}
+  {nextSockets : p.Sockets},
+  iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets = ok (next, nextSockets) →
+    PublicQuietStep p PublicNoneSent before ((before.withIface next).withSockets nextSockets)
 
 theorem PublicQuietStep.sent {p : PublicProfile} {a b : p.State} (step : PublicQuietStep p PublicBookStill a b) :
     PublicQuietStep p PublicNoneSent a b := fun m at_ =>

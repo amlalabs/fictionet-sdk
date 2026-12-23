@@ -73,7 +73,7 @@ theorem public_indexed_udp_poll_to_staged_egress
     ∃ changed swept target' le lhe ie ihe,
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-      FirstSocketSync tcp udp cfg start.sockets synced ∧
+      FirstSocketSync tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) synced ∧
       FirstSyncToEgress driver tcp udp cfg eff start.dev synced input ∧
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
       linkDeviceFrames lhe = frames.map (fun frame => .received frame.val) ∧
@@ -95,7 +95,8 @@ theorem public_indexed_udp_poll_to_staged_egress
     rw [cfgMedium]
     exact (pollBeforeEgress_medium_and_isIp beforeEgress).2.1
   obtain ⟨hSync, esSync, reached, syncEq⟩ :=
-    sync.reaches_indexed_udp storage addresses layerFacts valid' live
+    FirstSocketSync.reaches_indexed_udp (before := clockedSockets start.sockets timed.stack.last_now)
+      storage addresses layerFacts valid' live sync
   obtain ⟨frames, le, lhe, ie, ihe, trace, flag, frameReads, last, validEgress, after⟩ :=
     coldWildcardMany_staged_first_sync_to_egress_device_frames storage entries addresses layerFacts hands ipMtu
       readMedium (Or.inl staged) valid' reached next

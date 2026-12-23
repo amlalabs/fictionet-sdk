@@ -52,8 +52,8 @@ theorem public_cold_udp_sends_first_poll
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
       IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor cfg.stack.ip (ipLog ++ ipEvents) ipHistory ∧
-      iface.InterfaceOf.sync_sockets_slow tcp udp cfg after.sockets = ok synced ∧
-      ColdWildcardManySynced tcp udp cfg after.sockets synced c₀ facts₀ n l h
+      iface.InterfaceOf.sync_sockets_slow tcp udp cfg (clockedSockets after.sockets timed.stack.last_now) = ok synced ∧
+      ColdWildcardManySynced tcp udp cfg (clockedSockets after.sockets timed.stack.last_now) synced c₀ facts₀ n l h
         (observed.map fun item => ⟨item.1, item.2, .unchecked⟩) none
         (observed.map fun item => .enqueueUnchecked item.1 item.2) pre post esPre esPost oldAddrs ∧
       pollBeforeEgress driver tcp udp after timestamp = ok input ∧

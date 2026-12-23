@@ -66,7 +66,8 @@ theorem owned_cold_wildcard_public_poll_returns_retained
       occ.slot = 0#usize ∧ occ.payload = data.val ∧
       ColdWildcardAdmissionRel ownedUdpMem c₀ facts₀ 2#usize queued.udp.udp l h occ 0 .unchecked
         [.enqueueUnchecked occ 0] ∧
-      iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory ownedUdpSockMem configured queued = ok synced ∧
+      iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory ownedUdpSockMem configured
+        (clockedSockets queued configured.stack.last_now) = ok synced ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory ownedUdpSockMem
         configured stamp ⟨[], none⟩ queued = ok (.SocketStateChanged, polled, ⟨[frame], none⟩, final) ∧
       final.tcp.host.device_mtu = configured.cx.device_ip_mtu ∧
@@ -112,7 +113,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
   have sourcesValid := owned_iface_sources_valid cfg
   obtain ⟨pre, post, _, _, _, _, _, _, _, outcome, noError⟩ :=
     coldWildcardAdmission_sync_sockets_slow storage (vecUdpSocketsMemory_addressesLawful .Off) layerFacts.send_facts
-      sourcesValid (Or.inl rfl) admitted sync
+      sourcesValid (Or.inl rfl) (ss := clockedSockets queued configured.stack.last_now) admitted sync
   let live : UdpLiveCfg :=
     { s4 := UdpEffect.source4Of configured.stack.sources.1 (addressListsOf configured.stack.addresses),
       s6 := configured.stack.sources.2, addrs := addressListsOf configured.stack.addresses,

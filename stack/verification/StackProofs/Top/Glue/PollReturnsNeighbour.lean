@@ -29,7 +29,7 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
   | poll _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll ran
   | pollIngressSingle _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_ingress_single ran
   | pollEgress _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_egress ran
-  | pollMaintenance _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_maintenance ran
+  | pollMaintenance _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_maintenance ran
   | learnNeighbour4 _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .learn ran
   | pollAt _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩

@@ -501,7 +501,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// Runs the interface's maintenance at `now` and nothing else: moves
     /// the clock, applies the routes set, and takes what the link owes IP.
     pub fn poll_maintenance(&mut self, now: Instant) {
-        self.iface.poll_maintenance(now);
+        self.iface.poll_maintenance(now, &mut self.sockets);
     }
 
     /// The hardware address.

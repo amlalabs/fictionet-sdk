@@ -37,21 +37,21 @@ theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicMod
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, run⟩ := ingress_single_run_iff.mp ran
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
   have entered : PublicQuiet p before ready model (fun steps => ∃ first routes pull,
-      EntrySockets p cfg before.sockets acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
+      EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
         steps = routes ++ pull) (PublicSynced p ready) := by
     obtain ⟨iface, dev, set⟩ := ready
     obtain rfl : dev = before.dev := run.device
     cases run.entry with
     | matched same pull =>
-      exact clocked.then (fun _ _ at_ _ => public_pull_phase_ran laws (state := before.withIface cfg) pull at_
+      exact clocked.then (fun _ _ at_ _ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) pull at_
         (at_.synced_of_settled (.inr same))) fun x y a b => ⟨_, x, y, .matched same, a, b, rfl⟩
     | @regular _ _ synced _ other boot sync pull =>
-      exact (clocked.thenNone fun _ _ at_ _ => public_slow_sync_ran laws (state := before.withIface cfg) sync at_).then
+      exact (clocked.thenNone fun _ _ at_ _ => public_slow_sync_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) sync at_).then
         (fun _ _ at_ synced_ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets synced) pull at_ synced_)
         fun x y a b => ⟨_, x, y, .regular other boot sync, a, b, rfl⟩
     | @acquiring _ _ _ _ first pulled _ other boot prepare pull again =>
-      exact ((clocked.thenNone fun _ _ at_ _ => public_prepare_ran laws (state := before.withIface cfg) prepare at_).then
-        (made := fun steps => ∃ first routes pull, EntrySockets p cfg before.sockets true first ∧ RoutesSteps p timed cfg routes ∧
+      exact ((clocked.thenNone fun _ _ at_ _ => public_prepare_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) prepare at_).then
+        (made := fun steps => ∃ first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) true first ∧ RoutesSteps p timed cfg routes ∧
           PullSteps p cfg.stack first pull ∧ steps = routes ++ pull)
         (fun _ _ at_ synced_ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets first) pull at_ synced_)
         fun x y a b => ⟨_, x, y, .acquiring other boot prepare, a, b, rfl⟩).thenNone
@@ -59,7 +59,7 @@ theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicMod
   have device : ∀ events : List (PublicDeviceEvent p.D), events = frame.toList.map .received →
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).DeviceCalls events :=
     fun _ eq => ⟨eff, timed, cfg, acquiring, active, ready, frame, run, eq⟩
-  have listed (x y : List (IpStepMade p.R p.MB p.UdpTurn)) : (∃ first routes pull, EntrySockets p cfg before.sockets acquiring first ∧
+  have listed (x y : List (IpStepMade p.R p.MB p.UdpTurn)) : (∃ first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧
         RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ x = routes ++ pull) →
       SingleFrameSteps p acquiring active eff ready y →
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).IpSteps (x ++ y) := by

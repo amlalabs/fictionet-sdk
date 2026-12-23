@@ -7,11 +7,13 @@ import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
 import StackProofs.Effect.Time.TotalMicros
-import FictionetStack.Groups.iface_InterfaceOf_poll_maintenance
+import StackProofs.Top.Glue.ClockedSockets
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! # What one public `poll_maintenance` call does, in order
 
-The call has no socket set, so the stack pulls with `NoTransports`. Each record
+The call is given the socket set only to move the TCP table's clock to the
+stack's, so the stack pulls with `NoTransports`. Each record
 the link owes goes to IP. When the record ends an IPv6 lookup, IP hands out the
 lookup's token, and `NoTransports` drops it: the token is in no later state. -/
 
@@ -235,15 +237,21 @@ theorem maintenancePull_iff {before lower : Stack R MB} :
       | idle => exact ⟨false, by simp only [Upper.pull.default, Std.bind_ok]⟩
       | drained h => exact absurd h due
 
-/-- The public call returns `after` exactly when these stages lead to it. -/
-theorem public_maintenance_iff {before after : iface.InterfaceOf R MB} {timestamp : time.Instant} :
-    iface.InterfaceOf.poll_maintenance before timestamp = ok after ↔
+/-- The public call returns `after` and `ss'` exactly when these stages lead to
+`after`, and `ss'` is the socket set given with its TCP clock at the stack's
+after the clock stage. -/
+theorem public_maintenance_iff {TM UM TE UE B G C O U P Rows Addr : Type}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
+    {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} :
+    iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss') ↔
       ∃ timed configured records lower changed,
-        PublicMaintenanceRun before timestamp timed configured records lower changed after := by
-  unfold iface.InterfaceOf.poll_maintenance
+        PublicMaintenanceRun before timestamp timed configured records lower changed after ∧
+        ss' = clockedSockets ss timed.stack.last_now := by
+  rw [poll_maintenance_eq]
   constructor
   · intro run
-    obtain ⟨⟨eff, timed⟩, clock, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨eff, timed⟩, timeRun, run⟩ := Library.bind_ok_inv run
     obtain ⟨configured, routes, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨_, stack, _⟩, pulled, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
@@ -253,49 +261,66 @@ theorem public_maintenance_iff {before after : iface.InterfaceOf R MB} {timestam
     have same : _ = stack := congrArg (fun x => x.2.1) (Library.ok_inj pulled)
     subst same
     obtain ⟨records, pull⟩ := maintenancePull_iff.mp ⟨linked, pull⟩
-    exact ⟨timed, configured, records, lower, changed, maintenanceClock_iff.mp ⟨eff, clock⟩,
-      maintenanceRoutes_iff.mp routes, pull, sync, rfl⟩
-  · rintro ⟨timed, configured, records, lower, changed, run⟩
+    exact ⟨timed, configured, records, lower, changed, ⟨maintenanceClock_iff.mp ⟨eff, timeRun⟩,
+      maintenanceRoutes_iff.mp routes, pull, sync, rfl⟩, rfl⟩
+  · rintro ⟨timed, configured, records, lower, changed, run, rfl⟩
     obtain ⟨eff, clock⟩ := maintenanceClock_iff.mpr run.clock
     obtain ⟨linked, pull⟩ := maintenancePull_iff.mpr ⟨records, run.pull⟩
     have routes := maintenanceRoutes_iff.mpr run.routes
-    simp only [clock, Std.bind_ok, Std.uncurry_apply_pair, routes, Stack.poll_maintenance_now, pull, run.sync]
-    exact congrArg ok run.returned.symm
+    simp only [clock, Std.bind_ok, Std.uncurry_apply_pair, routes,
+      Stack.poll_maintenance_now, pull, run.sync]
+    exact congrArg (fun a => ok (a, clockedSockets ss timed.stack.last_now)) run.returned.symm
 
 section RecordedCall
 
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
-/-- The caller's state after the call: the returned interface, with the device
-and the socket set it had. -/
-def EgressState.maintained (start : State) (final : iface.InterfaceOf R MB) : State :=
-  { start with ifaceState := final }
+/-- The caller's state after the call: the returned interface and socket set,
+with the device it had. -/
+def EgressState.maintained (start : State) (final : iface.InterfaceOf R MB)
+    (clocked : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : State :=
+  { start with ifaceState := final, sockets := clocked }
 
 /-- A recorded maintenance call carries its native return and the caller state
 that the interface method did not borrow. -/
-inductive NativePublicMaintenance : State → State → Type where
-  | poll {before : State} {final : iface.InterfaceOf R MB} (timestamp : time.Instant)
-      (run : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok final) :
-      NativePublicMaintenance before (before.maintained final)
+inductive NativePublicMaintenance (tcp : sockets.TcpMemory TM TE B G C O)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) : State → State → Type where
+  | poll {before : State} {final : iface.InterfaceOf R MB}
+      {clocked : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} (timestamp : time.Instant)
+      (run : iface.InterfaceOf.poll_maintenance tcp udp before.ifaceState timestamp before.sockets =
+        ok (final, clocked)) :
+      NativePublicMaintenance tcp udp before (before.maintained final clocked)
+
+/-- The timestamp the call was given. -/
+def NativePublicMaintenance.timestamp {tcp : sockets.TcpMemory TM TE B G C O}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : State} :
+    NativePublicMaintenance tcp udp before after → time.Instant
+  | .poll timestamp _ => timestamp
 
 /-- The stages of the very call recorded, including the ordered discarded
 notices and the actual returned interface. -/
-inductive NativePublicMaintenance.Observation :
-    {before after : State} → NativePublicMaintenance before after → Prop where
+inductive NativePublicMaintenance.Observation {tcp : sockets.TcpMemory TM TE B G C O}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} :
+    {before after : State} → NativePublicMaintenance tcp udp before after → Prop where
   | poll {before : State} {final timed configured : iface.InterfaceOf R MB}
+      {clocked : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
       {timestamp : time.Instant} {records : List MaintenanceRecord} {lower : Stack R MB} {changed : Bool}
-      {ran : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok final}
+      {ran : iface.InterfaceOf.poll_maintenance tcp udp before.ifaceState timestamp before.sockets =
+        ok (final, clocked)}
       (stages : PublicMaintenanceRun before.ifaceState timestamp timed configured records lower changed final) :
       Observation (.poll timestamp ran)
 
-theorem NativePublicMaintenance.observe {before after : State}
-    (call : NativePublicMaintenance before after) :
-    call.Observation ∧ after.dev = before.dev ∧ after.sockets = before.sockets := by
+theorem NativePublicMaintenance.observe {tcp : sockets.TcpMemory TM TE B G C O}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : State}
+    (call : NativePublicMaintenance tcp udp before after) :
+    call.Observation ∧ after.dev = before.dev ∧
+      ∃ timed, MaintenanceClock before.ifaceState call.timestamp timed ∧
+        after.sockets = clockedSockets before.sockets timed.stack.last_now := by
   cases call with
   | poll _ run =>
-    obtain ⟨_, _, _, _, _, stages⟩ := public_maintenance_iff.mp run
-    exact ⟨.poll stages, rfl, rfl⟩
+    obtain ⟨timed, _, _, _, _, stages, clocked⟩ := public_maintenance_iff.mp run
+    exact ⟨.poll stages, rfl, timed, stages.clock, clocked⟩
 
 end RecordedCall
 

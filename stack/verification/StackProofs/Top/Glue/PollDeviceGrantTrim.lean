@@ -170,14 +170,14 @@ theorem pollBeforeEgress_trimmed_of_native {driver : device.Device D}
   unfold pollBeforeEgress at returned ⊢
   obtain ⟨isIp, hMed, returned⟩ := Library.bind_ok_inv returned
   rw [hMed, Std.bind_ok]
-  obtain ⟨⟨now, state⟩, hAdv, returned⟩ := Library.bind_ok_inv returned
-  rw [hAdv, Std.bind_ok, uncurry_apply_pair]
-  simp only [uncurry_apply_pair] at returned
+  obtain ⟨⟨now, state, clocked⟩, hAdv, returned⟩ := Library.bind_ok_inv returned
+  rw [hAdv, Std.bind_ok]
+  simp only [uncurry_apply_pair] at returned ⊢
   obtain ⟨state', hDue, returned⟩ := Library.bind_ok_inv returned
   rw [hDue, Std.bind_ok]
   obtain ⟨gen, hGen, returned⟩ := Library.bind_ok_inv returned
   rw [hGen, Std.bind_ok]
-  by_cases hNe : (start.sockets.config_gen != gen) = true
+  by_cases hNe : (clocked.config_gen != gen) = true
   · simp only [hNe, ↓reduceIte] at returned ⊢
     obtain ⟨boot, hBoot, returned⟩ := Library.bind_ok_inv returned
     rw [hBoot, Std.bind_ok]

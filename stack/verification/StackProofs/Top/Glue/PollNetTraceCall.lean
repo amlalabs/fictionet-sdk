@@ -46,9 +46,10 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, next.toTuple)) :
       PublicCall p before next
-  | pollMaintenance (timestamp : time.Instant) (next : p.Iface)
-      (ran : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok next) :
-      PublicCall p before (before.withIface next)
+  | pollMaintenance (timestamp : time.Instant) (next : p.Iface) (nextSockets : p.Sockets)
+      (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
+        ok (next, nextSockets)) :
+      PublicCall p before ((before.withIface next).withSockets nextSockets)
   | syncSockets (next : p.Sockets)
       (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
       PublicCall p before (before.withSockets next)

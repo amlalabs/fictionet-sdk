@@ -69,7 +69,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
       rw [rows]
       cases extra <;> rfl
   let received : AppVecSockets := { ss with
-    tcp := { ss.tcp with host := hostRx, due_at := 0#u64, input := true, touched := true }
+    tcp := { ss.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true }
     arrived_changed := true }
   let pulled : AppVecSockets := { received with udp_quiet := true }
   let beforeFinish : AppVecSockets :=
@@ -78,9 +78,9 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have prePull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter ss ack.quiet reportsBefore
+  have prePull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter (clockedSockets ss 0#u64) ack.quiet reportsBefore
     udpErr udpCount
-  have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter { ss with udp_quiet := true } ack.frame ack.datagram
+  have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter { clockedSockets ss 0#u64 with udp_quiet := true } ack.frame ack.datagram
     (.Row slot) hostRx ack.quiet tcpCount (by rw [ack.frameLength]; decide) (by rw [ack.frameLength]; decide)
     ack.ipv4 ack.ihl (by rw [ack.total, ack.frameLength]) ack.tos ack.mf ack.offset ack.protocol
     ack.source ack.destination take
@@ -90,7 +90,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
   have egress := bare_ip_loopback_egress_quiet_multi ack.ifcAfter pulled socketsAfter
     (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) ack.quiet rfl rfl postQuiet finish
   have poll := bare_ip_loopback_poll_synced ack.ifcAfter ack.ifcAfter ack.ifcAfter ack.ifcAfter
-    ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss { ss with udp_quiet := true }
+    ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss { clockedSockets ss 0#u64 with udp_quiet := true }
     { received with udp_quiet := true } pulled socketsAfter true true
     .SocketStateChanged ack.quiet now unchanged
     synced prePull receive pull egress

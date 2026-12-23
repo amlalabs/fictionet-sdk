@@ -10,10 +10,11 @@ namespace StackGlue.Poll
 /-- `pollMaintenance` moves a reached state to a reached state. -/
 theorem PublicCall.pollMaintenance_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {timestamp : time.Instant} {next : p.Iface}
-      (ran : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok next) :
-    (PublicCall.pollMaintenance (p := p) (before := before) timestamp next ran : PublicCall p before
-    (before.withIface next)).Steps model :=
+    {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}
+      (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
+        ok (next, nextSockets)) :
+    (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran : PublicCall p before
+    ((before.withIface next).withSockets nextSockets)).Steps model :=
   PublicCall.pollMaintenance_joins (public_poll_step_laws p) reached ran
 
 #print axioms PublicCall.pollMaintenance_steps

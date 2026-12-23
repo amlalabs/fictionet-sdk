@@ -44,10 +44,10 @@ theorem routed_first_poll_unused_udp {r0 r1 : routes.Route4} {sources : fictione
     obtain rfl := Option.some.inj initial
     rfl
   obtain ⟨rows, gen, syncRun, _, syncedRows⟩ :=
-    routed_sync_rows configured ss x ready.sources ready.sizes idle.tcpDeferred
-      (by rw [idle.generation]; decide) idle.udpError idle.udpDeferred rowsNow addr emptyTx
-  let synced : AppVecSockets := { ss with
-    tcp := { ss.tcp with
+    routed_sync_rows configured (clockedSockets ss configured.stack.last_now) x ready.sources ready.sizes idle.tcpDeferred
+      (by rw [clockedSockets_config_gen, idle.generation]; decide) idle.udpError idle.udpDeferred rowsNow addr emptyTx
+  let synced : AppVecSockets := { clockedSockets ss configured.stack.last_now with
+    tcp := { (clockedSockets ss configured.stack.last_now).tcp with
       host := { ss.tcp.host with device_mtu := configured.cx.device_ip_mtu }
       due_at := 0#u64
       input := true

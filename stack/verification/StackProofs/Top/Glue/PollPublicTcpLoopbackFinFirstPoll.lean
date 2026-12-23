@@ -163,7 +163,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
         (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
   have quietAfter := loopback_echo_prepare_after_client hostAfter server sent extra
     rfl owed deferred rfl rfl quiet0 quiet2 quiet1
-  let pulled : AppVecSockets := { closed with udp_quiet := true }
+  let pulled : AppVecSockets := { clockedSockets closed 0#u64 with udp_quiet := true }
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     host := hostAfter, now := 0#u64, input := false, touched := true } }
   let socketsAfter : AppVecSockets :=
@@ -172,7 +172,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
       arrived_changed := false }
   have room : beforeFinish.tcp.room_given = false := noRoom
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
-  have pull := bare_ip_loopback_pull_phase_quiet ifc closed stackQuiet reports udpErr udpCount
+  have pull := bare_ip_loopback_pull_phase_quiet ifc (clockedSockets closed 0#u64) stackQuiet reports udpErr udpCount
   have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled stackQuiet reports udpErr udpCount
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf client.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoing queued sequence acknowledgment) [] [])

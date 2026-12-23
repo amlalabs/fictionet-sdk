@@ -20,7 +20,7 @@ variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 
 /-- The calls that take the sockets. -/
 def IngressSingleCall.takesSockets : IngressSingleCall → Bool
-  | .sync | .mark _ | .notices | .transports | .deliver _ | .finish _ => true
+  | .clock _ _ | .sync | .mark _ | .notices | .transports | .deliver _ | .finish _ => true
   | _ => false
 
 /-- The joined receipt of one call. `SocketDid` is the caller's. -/

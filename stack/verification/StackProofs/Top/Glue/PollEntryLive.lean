@@ -60,6 +60,13 @@ theorem generation {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
     Live s { ss with config_gen := g } control joined :=
   ⟨live.related, live.invariant, live.cache, live.udpCount, live.udpNoNamed⟩
 
+/-- The TCP table's clock is outside the joined layer state and the
+scheduler facts. -/
+theorem clocked {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control} {joined : Layers}
+    (live : Live s ss control joined) (now : U64) :
+    Live s (clockedSockets ss now) control joined :=
+  ⟨live.related, live.invariant, live.cache, live.udpCount, live.udpNoNamed⟩
+
 /-- Only a native slow synchronization can change the layers. The final
 refresh updates the auxiliary flag and returns exactly the bit it set. -/
 theorem prepare_bootstrap {Q X : Type} {api : Api Layers Q X} {initial : Layers}
@@ -109,7 +116,7 @@ theorem bridge {Q X : Type} {api : Api Layers Q X} {initial : Layers}
     (steps : PrefixSteps tcp udp api initial (PrefixLive tcp udp layers)) :
     PrefixConfigBridge tcp udp api initial (PrefixLive tcp udp layers) where
   toPrefixSteps := steps
-  liveAdvanceTime _ _ _ _ _ _ live _ mono rel := live.advance mono rel
+  liveAdvanceTime _ s' _ _ _ _ live _ mono rel := (live.advance mono rel).clocked s'.stack.last_now
   liveClearChanged _ _ _ _ _ live := live.clear_changed
   prepareBootstrap s ss after active control joined prior related live run := by
     have sync := fun next performed =>

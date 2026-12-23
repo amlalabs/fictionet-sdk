@@ -2,10 +2,13 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Instant
+public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_poll_maintenance_now
 public import FictionetStack.Groups.iface_InterfaceOf_routes_due
-public import FictionetStack.Groups.iface_InterfaceOf_advance_time
+public import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
 public import FictionetStack.Groups.Upper_unblocked_default
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,11 +31,30 @@ namespace fictionet_stack
     Source: 'stack/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.poll_maintenance
-  {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB)
-  (timestamp : time.Instant) :
-  Result (iface.InterfaceOf R MB)
+  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
+  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
+  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
+  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
+  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
+  {Clause1_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (socketsTcpMemoryInst : sockets.TcpMemory TM Clause0_Entries
+  Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+  Clause0_Clause0_Owed) (socketsUdpMemoryInst : sockets.UdpMemory UM
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (self : iface.InterfaceOf R MB) (timestamp : time.Instant)
+  (socket_set : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
+  Result ((iface.InterfaceOf R MB) × (sockets.SocketSet TM UM Clause0_Entries
+    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+    Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
+    Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
   := do
-  let (_, self1) ← iface.InterfaceOf.advance_time self timestamp
+  let (_, self1, socket_set1) ←
+    iface.InterfaceOf.advance_clocks socketsTcpMemoryInst socketsUdpMemoryInst
+      self timestamp socket_set
   let self2 ←
     if self1.changed
     then iface.InterfaceOf.routes_due self1
@@ -40,6 +62,6 @@ def iface.InterfaceOf.poll_maintenance
   let (_, s, _) ←
     Stack.poll_maintenance_now NoTransports.Insts.Fictionet_stackUpper
       self2.stack ()
-  ok { self2 with stack := s }
+  ok ({ self2 with stack := s }, socket_set1)
 
 end fictionet_stack

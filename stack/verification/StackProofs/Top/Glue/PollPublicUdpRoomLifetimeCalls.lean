@@ -90,8 +90,9 @@ inductive NativeUdpRoomCall (driver : device.Device D) (tcp : sockets.TcpMemory 
   | sync (ran : iface.InterfaceOf.sync_sockets tcp udp before.ifaceState before.sockets = ok after.sockets)
       (rest : after = { before with sockets := after.sockets })
   | maintenance (timestamp : time.Instant)
-      (ran : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok after.ifaceState)
-      (rest : after = { before with ifaceState := after.ifaceState })
+      (ran : iface.InterfaceOf.poll_maintenance tcp udp before.ifaceState timestamp before.sockets =
+        ok (after.ifaceState, after.sockets))
+      (rest : after = { before with ifaceState := after.ifaceState, sockets := after.sockets })
   | beside (same_ : after.sockets.udp = before.sockets.udp)
 
 /-- The handle a call was given. -/

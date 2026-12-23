@@ -25,7 +25,7 @@ theorem bare_ip_loopback_tcp_syn_ack_ingress
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) :
     ∃ (ssRx : AppVecSockets) (client : LoopbackTcpRow),
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-          vecTcpSocketsMemory udpSockMem p2.iface2 loopbackZeroInstant ⟨[p2.synAckFrame], none⟩ p2.ss2 =
+          vecTcpSocketsMemory udpSockMem p2.iface2 loopbackZeroInstant ⟨[p2.synAckFrame], none⟩ (clockedSockets p2.ss2 0#u64) =
         ok (true, p2.iface2, ⟨[], none⟩, ssRx) ∧
       tcpRows.row ssRx.tcp.host.rows 1#usize = ok (some client) ∧
       tcpRows.row ssRx.tcp.host.rows 0#usize = ok (some p2.synAckTx.serverAfter) ∧
@@ -56,7 +56,7 @@ theorem bare_ip_loopback_tcp_syn_ack_ingress
       exact same.trans payloadBytes.symm
     rw [equal, mtu]
     exact taken
-  have receive := bare_ip_loopback_receive_one_tcp_frame p2.iface2 p2.ss2 p2.synAckFrame p2.ipDatagram
+  have receive := bare_ip_loopback_receive_one_tcp_frame p2.iface2 (clockedSockets p2.ss2 0#u64) p2.synAckFrame p2.ipDatagram
     (.Row 1#usize) host p2.quiet2
     (by rw [p2.ss2TcpCount]; decide)
     (by rw [p2.frameLen]; decide) (by rw [p2.frameLen]; decide)

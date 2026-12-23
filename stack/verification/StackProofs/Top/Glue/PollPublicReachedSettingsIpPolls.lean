@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! # Every public poll keeps what every IP call keeps
 
@@ -150,10 +151,10 @@ theorem poll_ingress_single_keeps_ip_property (keep : IpKeeper P) (configure : C
     · cases Library.ok_inj leave; exact got
 
 theorem poll_maintenance_keeps_ip_property (keep : IpKeeper P) (configure : ConfigureKeepsIp R MB P)
-    {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
-    (run : iface.InterfaceOf.poll_maintenance before timestamp = ok after) (ready : P before.stack.ip) :
-    P after.stack.ip := by
-  unfold iface.InterfaceOf.poll_maintenance at run
+    {before after : iface.InterfaceOf R MB} {timestamp : time.Instant} {ss ss' : Socks}
+    (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss'))
+    (ready : P before.stack.ip) : P after.stack.ip := by
+  rw [poll_maintenance_eq] at run
   obtain ⟨⟨_, _⟩, advance, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   obtain ⟨_, routes, run⟩ := Library.bind_ok_inv run

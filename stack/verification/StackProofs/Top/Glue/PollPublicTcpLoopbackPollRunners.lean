@@ -519,7 +519,8 @@ theorem bare_ip_loopback_egress_quiet_multi
   apply thenOk2 hFinPoll
   rw [Bool.true_or]; rw [StackEffect.poll_result_of_eq, ite_eq_left rfl, Std.bind_ok]
 
-/-- Full `InterfaceOf.poll` wrapper when `config_gen` is already synced. -/
+/-- Full `InterfaceOf.poll` wrapper when `config_gen` is already synced. The poll first
+sets the table's clock to the stack's, which is `0` here. -/
 theorem bare_ip_loopback_poll_synced
     (ifc ifcRx ifcPull ifcOut : iface.InterfaceOf R0 MB0)
     (dev devRx devOut : BareIpLoopbackState)
@@ -528,8 +529,8 @@ theorem bare_ip_loopback_poll_synced
     (hNow : ifc.now = loopbackZeroInstant)
     (hChg : ifc.changed = false)
     (hCfg : ss.config_gen = ifc.stack.config_gen)
-    (hPrePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc ss =
-      ok (true, ifc, ssPre))
+    (hPrePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc
+        (clockedSockets ss 0#u64) = ok (true, ifc, ssPre))
     (hRecv : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
         vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant dev ssPre =
       ok (received, ifcRx, devRx, ssRx))
@@ -547,7 +548,7 @@ theorem bare_ip_loopback_poll_synced
   dsimp only
   rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc ifc ifc loopbackZeroInstant loopbackZeroInstant dev ss hAdv (by simp [hChg])]
-  rw [hCfg, ite_eq_right (by simp)]
+  rw [hQuiet.lastNow, hCfg, ite_eq_right (by simp)]
   apply thenOk3 hPrePull
   apply thenOk4 hRecv
   apply thenOk3 hPull

@@ -10,6 +10,8 @@ import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.SendUdpEth
+import StackProofs.Top.Glue.ClockedSockets
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! # Every public poll keeps the ARP table ready -/
 
@@ -537,9 +539,9 @@ theorem poll_ingress_single_neighbour {start out : State} {timestamp : time.Inst
     · cases Library.ok_inj leave; exact got
 
 theorem poll_maintenance_neighbour {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
-    (run : iface.InterfaceOf.poll_maintenance before timestamp = ok after) (ready : IfaceNeighbourReady before) :
-    IfaceNeighbourReady after := by
-  unfold iface.InterfaceOf.poll_maintenance at run
+    {ss ss' : Socks} (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss'))
+    (ready : IfaceNeighbourReady before) : IfaceNeighbourReady after := by
+  rw [poll_maintenance_eq] at run
   obtain ⟨⟨_, _⟩, advance, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   obtain ⟨_, routes, run⟩ := Library.bind_ok_inv run

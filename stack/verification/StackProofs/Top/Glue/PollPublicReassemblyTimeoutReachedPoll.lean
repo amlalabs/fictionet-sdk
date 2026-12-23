@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedEgressLoop
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedConfigure
 import StackProofs.Effect.Time.MaxInstantMs
+import StackProofs.Top.Glue.ClockedSockets
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! # The polling calls
 
@@ -196,12 +198,11 @@ theorem poll_egress_timed {before after : iface.InterfaceOf R MB} {timestamp : t
     {ss ss' : Socks} {answer : iface.PollResult} (start : StackClockOk before.stack)
     (ran : iface.egress.InterfaceOf.poll_egress driver tcp udp before timestamp dev ss =
       ok (answer, after, dev', ss')) : PublicTimed before.stack after.stack := by
-  unfold iface.egress.InterfaceOf.poll_egress at ran
+  rw [poll_egress_eq] at ran
   obtain ⟨⟨_, _⟩, advance, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨s2, routes, ran⟩ := Library.bind_ok_inv ran
   refine public_prefix_timed start advance routes ?_
-  pop ran
   split at ran
   · obtain ⟨boot, -, ran⟩ := Library.bind_ok_inv ran
     cases boot with
@@ -268,12 +269,11 @@ theorem poll_ingress_single_timed {before after : iface.InterfaceOf R MB} {times
     (start : StackClockOk before.stack)
     (ran : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp before timestamp dev ss =
       ok (answer, after, dev', ss')) : PublicTimed before.stack after.stack := by
-  unfold iface.ingress.InterfaceOf.poll_ingress_single at ran
+  rw [poll_ingress_single_eq] at ran
   obtain ⟨⟨_, _⟩, advance, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨s2, routes, ran⟩ := Library.bind_ok_inv ran
   refine public_prefix_timed start advance routes ?_
-  pop ran
   split at ran
   · obtain ⟨boot, -, ran⟩ := Library.bind_ok_inv ran
     cases boot with
@@ -296,10 +296,10 @@ theorem poll_ingress_single_timed {before after : iface.InterfaceOf R MB} {times
     exact (pull_phase_timed tcp udp pull).1.trans (socket_ingress_timed ran)
 
 theorem poll_maintenance_timed {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
-    (start : StackClockOk before.stack)
-    (ran : iface.InterfaceOf.poll_maintenance before timestamp = ok after) :
+    {ss ss' : Socks} (start : StackClockOk before.stack)
+    (ran : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) :
     PublicTimed before.stack after.stack := by
-  unfold iface.InterfaceOf.poll_maintenance at ran
+  rw [poll_maintenance_eq] at ran
   obtain ⟨⟨_, _⟩, advance, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨s2, routes, ran⟩ := Library.bind_ok_inv ran

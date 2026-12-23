@@ -6,6 +6,7 @@ import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.TotalMicros
 import StackProofs.Effect.Tx.TcpFirst
+import StackProofs.Top.Glue.PollReceivePrep
 
 /-! # Routed bare-IP loopback: a UDP send after the equal-prefix rows reverse
 
@@ -203,15 +204,15 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
   have oneQueued : rowA.tx.len = 1#usize := UScalar.eq_of_val_eq view.len
   have names : queued.udp.count ≠ 0#usize := by rw [count]; decide
   -- the pull phase
-  have maintenance := bare_ip_loopback_pull_phase s queued rowA rowB m met pay rows names emptyTxB view
+  have maintenance := bare_ip_loopback_pull_phase s (clockedSockets queued s.stack.last_now) rowA rowB m met pay rows names emptyTxB view
     ⟨portA, 0#u8, none, .Want, held⟩
     (by rw [size4, size6]; exact bare_ip_loopback_ipv4_fits m routedPeerOctets remote length)
-    noError noDeferred (by rw [tcpSame]; exact settled.reports) ready.noNotices ready.linkLater ready.sixCurrent
-  have maintenance2 := bare_ip_loopback_pull_phase s { queued with udp_quiet := false }
+    noError noDeferred (by change queued.tcp.host.reports_owed = false; rw [tcpSame]; exact settled.reports) ready.noNotices ready.linkLater ready.sixCurrent
+  have maintenance2 := bare_ip_loopback_pull_phase s { clockedSockets queued s.stack.last_now with udp_quiet := false }
     rowA rowB m met pay rows names emptyTxB view
     ⟨portA, 0#u8, none, .Want, held⟩
     (by rw [size4, size6]; exact bare_ip_loopback_ipv4_fits m routedPeerOctets remote length)
-    noError noDeferred (by rw [tcpSame]; exact settled.reports) ready.noNotices ready.linkLater ready.sixCurrent
+    noError noDeferred (by change queued.tcp.host.reports_owed = false; rw [tcpSame]; exact settled.reports) ready.noNotices ready.linkLater ready.sixCurrent
   -- the send inside the frame cycle
   obtain ⟨packetLen, packetSize, prepare⟩ :=
     routed_loopback_udp_prepare queued.udp.udp rowA rowB m met pay s.stack.last_now rows emptyTxB view
@@ -226,7 +227,7 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
   obtain ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, _, sentRow, sentEntries,
     sentGen, sentUdp, nextFrame, frameSize, framing, ihl, ipLength, df, mf, offset, ttl, proto, src, dst,
     packetBytes, frameBytes, udpWire⟩ :=
-    routed_loopback_udp_step_sent s { queued with udp_quiet := false } stamp rowA rowB
+    routed_loopback_udp_step_sent s { clockedSockets queued s.stack.last_now with udp_quiet := false } stamp rowA rowB
       m met pay packetLen total hop hostReady plan rows view source4 portA held loc remote
       packetSize lengthFits totalLength
   have sameClock : Machines.callNow s.stack.last_now = s.stack.ip.host.now :=
@@ -242,7 +243,7 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
     bare_ip_loopback_udp_waiting queued rowA rowB rows names (by rw [oneQueued]; decide)
   have quietStep := bare_ip_loopback_empty_udp_step s sent stamp ⟨[frame], none⟩ sender rowB
     sentRows drained emptyTxB (by rw [sentUdp]; exact noDeferred) (by rw [sentUdp])
-  have finish := finish_sent s s r0 r1 ready { queued with udp_quiet := false } sent stamp frame
+  have finish := finish_sent s s r0 r1 ready { clockedSockets queued s.stack.last_now with udp_quiet := false } sent stamp frame
     (by change OwnedTcpIdle queued.tcp.host; rw [tcpSame]; exact settled.idle)
     (by change queued.tcp.due_at = _; rw [tcpSame]; exact synced.due)
     (by change queued.tcp.input = _; rw [tcpSame]; exact synced.input)
@@ -251,11 +252,11 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
     noError waiting (by rw [polled]; exact sentStep) quietStep
   -- the third poll: the generation is current, so no synchronization runs
   have received : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-      udpMemory s stamp ⟨[], none⟩ { queued with udp_quiet := false } =
-      ok (false, s, ⟨[], none⟩, { queued with udp_quiet := false }) := by
+      udpMemory s stamp ⟨[], none⟩ { clockedSockets queued s.stack.last_now with udp_quiet := false } =
+      ok (false, s, ⟨[], none⟩, { clockedSockets queued s.stack.last_now with udp_quiet := false }) := by
     unfold iface.ingress.InterfaceOf.receive_frames
     exact (receive_frames_loop_iff true false bareIpLoopbackDevice vecTcpSocketsMemory
-      udpMemory stamp s ⟨[], none⟩ { queued with udp_quiet := false } false _).mpr (.stop rfl)
+      udpMemory stamp s ⟨[], none⟩ { clockedSockets queued s.stack.last_now with udp_quiet := false } false _).mpr (.stop rfl)
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     unfold iface.InterfaceOf.advance_time
     simp [clock, StackTime.total_micros_eq]

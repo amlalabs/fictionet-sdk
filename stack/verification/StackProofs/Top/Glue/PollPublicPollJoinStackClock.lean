@@ -2,10 +2,11 @@ import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.PollUdpPublicPollResolvingPrefixLower
 import StackProofs.Top.Glue.PollPublicMaintenanceFields
 import StackProofs.Top.Glue.PollPublicRouteLifecycleIpOps
+import StackProofs.Top.Glue.PollNetTraceReachedClocked
 
 /-! # The clock step of a public poll
 
-`advance_time` writes the clock alone, so the model stays as it is. -/
+The step writes the clocks alone, so the model stays as it is. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -55,7 +56,8 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     · exact at_.lower.installed.of_same (by rw [stack]; exact .refl _)
     · rw [stack]; exact at_.lower.owed
   exact .of_same_model rfl (by change timed.stack.link.receive_limit = _; rw [stack])
-    ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩ ⟨rfl, rfl⟩
+    (PublicReached.clocked (state := before.withIface timed) ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩
+      timed.stack.last_now) ⟨rfl, rfl⟩
 
 #print axioms public_clock_law
 

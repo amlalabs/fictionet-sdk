@@ -55,7 +55,7 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
         flows }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
         vecTcpSocketsMemory udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩
-        fourth.socketsAfter = ok (true, fourth.ifcAfter, ⟨[], none⟩,
+        (clockedSockets fourth.socketsAfter 0#u64) = ok (true, fourth.ifcAfter, ⟨[], none⟩,
           loopbackPeerFinReceivedSockets fourth.socketsAfter host)) :
     let clientRow := loopbackPureAckSentRow receiver
     let extra := spare.map Prod.fst
@@ -125,12 +125,14 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
     leavingState := rfl
     leavingTag := rfl
     oldTagNonzero, generationFits, oldSlot, oldTag, clientNamed, clientSlot, clientTag, spareKept }
-  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter fourth.socketsAfter =
-      ok (true, fourth.ifcAfter, fourth.socketsAfter) := by
-    have hEq : { fourth.socketsAfter with udp_quiet := true } = fourth.socketsAfter :=
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter
+      (clockedSockets fourth.socketsAfter 0#u64) =
+      ok (true, fourth.ifcAfter, clockedSockets fourth.socketsAfter 0#u64) := by
+    have hEq : { clockedSockets fourth.socketsAfter 0#u64 with udp_quiet := true } =
+        clockedSockets fourth.socketsAfter 0#u64 :=
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
-        fun s h => by cases s; dsimp only at h; subst h; rfl) fourth.socketsAfter fourth.udpQuiet
-    have h := bare_ip_loopback_pull_phase_quiet fourth.ifcAfter fourth.socketsAfter fourth.quiet
+        fun s h => by cases s; dsimp only at h; subst h; rfl) (clockedSockets fourth.socketsAfter 0#u64) fourth.udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet fourth.ifcAfter (clockedSockets fourth.socketsAfter 0#u64) fourth.quiet
       fourth.reports udpErr udpCount
     rwa [hEq] at h
   exact ⟨start, bare_ip_loopback_tcp_fifth_close_poll_and_reuse prePull arrive pull due input prepare

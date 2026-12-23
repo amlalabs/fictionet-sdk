@@ -364,7 +364,8 @@ theorem poll_before_egress_preserves_udp_cache
     exact pullValid (keeps pulled0 primary addresses) pull
   unfold pollBeforeEgress at returned
   obtain ⟨isIp, _, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨⟨effective, timed⟩, advance, returned⟩ := Library.bind_ok_inv returned
+  obtain ⟨⟨effective, timed, _⟩, clock, returned⟩ := Library.bind_ok_inv returned
+  have advance := (advance_clocks_inv clock).1
   have timedValid := advance_time_preserves_udp_cache start.sockets keeps valid advance
   obtain ⟨configured, routes, returned⟩ := Library.bind_ok_inv returned
   have configuredValid : cache configured.stack := by

@@ -100,15 +100,19 @@ private theorem IngressReceiveShape.plain {acquiring active : Bool} {eff : time.
   | frame _ _ pulled => cases acquiring <;> simpa using pulled.plain
 
 /-- One native `poll_ingress_single` from a reached state. `first` and the state
-`ready` are reached before the device is asked, also when it has no frame. -/
+`ready` are reached before the device is asked, also when it has no frame. From the
+clock call on, the sockets carry the TCP table's clock at the stack's. -/
 theorem ingress_single_reached (laws : IngressSingleLaws driver tcp udp Live Did)
     {start out : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult} {h : H}
     (live : Live h start)
     (configured : ∀ {eff : time.Instant} {timed cfg : iface.InterfaceOf R MB} {h : H},
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) → timed.changed = true →
-      iface.InterfaceOf.routes_due timed = ok cfg → Live h { start with ifaceState := timed } →
-      ∃ h', Did .configure h { start with ifaceState := timed } h' { start with ifaceState := cfg } ∧
-        Live h' { start with ifaceState := cfg })
+      iface.InterfaceOf.routes_due timed = ok cfg →
+      Live h { start with ifaceState := timed, sockets := clockedSockets start.sockets timed.stack.last_now } →
+      ∃ h', Did .configure h
+          { start with ifaceState := timed, sockets := clockedSockets start.sockets timed.stack.last_now } h'
+          { start with ifaceState := cfg, sockets := clockedSockets start.sockets timed.stack.last_now } ∧
+        Live h' { start with ifaceState := cfg, sockets := clockedSockets start.sockets timed.stack.last_now })
     (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ eff timed cfg acquiring active ready frame entry rest first last,
@@ -121,8 +125,10 @@ theorem ingress_single_reached (laws : IngressSingleLaws driver tcp udp Live Did
   obtain ⟨entry, rest, shape, tail, clock, routes, entered, received⟩ := run.calls
   obtain ⟨h₁, did, live₁⟩ := laws (by simp) clock live
   obtain ⟨h₂, configure, live₂⟩ : ∃ h₂, IngressSingleReceipt driver tcp udp Live Did h₁
-      { start with ifaceState := timed } (if timed.changed then [.configure] else []) h₂
-      { start with ifaceState := cfg } ∧ Live h₂ { start with ifaceState := cfg } := by
+      { start with ifaceState := timed, sockets := clockedSockets start.sockets timed.stack.last_now }
+      (if timed.changed then [.configure] else []) h₂
+      { start with ifaceState := cfg, sockets := clockedSockets start.sockets timed.stack.last_now } ∧
+      Live h₂ { start with ifaceState := cfg, sockets := clockedSockets start.sockets timed.stack.last_now } := by
     have routes := run.routes
     cases marked : timed.changed with
     | true =>

@@ -36,7 +36,7 @@ theorem LoopbackReleasedFirstAck.takeReverseFinWithAckFields
       after.incarnation.ends = ack.after.incarnation.ends ∧ LoopbackFinAckNativeFields after ∧
       let host := loopbackReverseFinHost third.socketsAfter.tcp.host third.sent clientRow after extra
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-        (vecUdpSocketsMemory .Off) third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ third.socketsAfter =
+        (vecUdpSocketsMemory .Off) third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ (clockedSockets third.socketsAfter 0#u64) =
         ok (true, third.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets third.socketsAfter host) := by
   let clientRow : LoopbackTcpRow := { ack.after with owes := false }
   let serverRow := loopbackPureAckSentRow two.receiver
@@ -119,7 +119,7 @@ theorem LoopbackReleasedFirstAck.takeReverseFin
     ∃ after, LoopbackReverseFinReceived clientRow after ∧ LoopbackReverseFinTimers clientRow after ∧
       let host := loopbackReverseFinHost third.socketsAfter.tcp.host third.sent clientRow after extra
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-        (vecUdpSocketsMemory .Off) third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ third.socketsAfter =
+        (vecUdpSocketsMemory .Off) third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ (clockedSockets third.socketsAfter 0#u64) =
         ok (true, third.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets third.socketsAfter host) := by
   obtain ⟨after, received, timers, _, _, ingress⟩ :=
     ack.takeReverseFinWithAckFields fixture third sentRead portsNe endBound
@@ -144,7 +144,7 @@ theorem LoopbackReleasedFirstAck.fourthPoll
       let row : LoopbackTcpRow := { ack.after with owes := false }
       let host := loopbackReverseFinHost third.socketsAfter.tcp.host third.sent row receiver extra
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-        (vecUdpSocketsMemory .Off) third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ third.socketsAfter =
+        (vecUdpSocketsMemory .Off) third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ (clockedSockets third.socketsAfter 0#u64) =
         ok (true, third.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets third.socketsAfter host)) :
     Nonempty (LoopbackTcpFourthClosePoll third.ifcAfter third.socketsAfter third.frame third.sent receiver extra) := by
   let row : LoopbackTcpRow := { ack.after with owes := false }

@@ -100,7 +100,8 @@ theorem public_resolving_poll_egress_calls
     ∃ eff timed cfg synced isIp, ∃ (entry mid : State), ∃ changed swept,
     ∃ reached reports added lookupAdded tcpIdle calls final,
       StandaloneEgressRun driver tcp udp timestamp start eff timed cfg synced isIp entry mid changed swept answer out ∧
-      StandaloneEgressResolving tcp udp c₀ facts₀ n cfg history start.sockets synced entry.ifaceState entry.sockets
+      StandaloneEgressResolving tcp udp c₀ facts₀ n cfg history (clockedSockets start.sockets timed.stack.last_now)
+        synced entry.ifaceState entry.sockets
         reached reports ∧
       ColdWildcardResolvingFollows history reached added lookupAdded reports ∧
       EgressQueueChoice tcp entry false tcpIdle ∧

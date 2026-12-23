@@ -581,7 +581,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
-        let eff_ts = self.advance_time(timestamp);
+        let eff_ts = self.advance_clocks(timestamp, socket_set);
         if self.changed {
             self.routes_due();
         }

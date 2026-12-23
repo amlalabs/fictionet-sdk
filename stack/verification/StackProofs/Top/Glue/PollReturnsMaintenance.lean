@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollReturnsCopied
 import StackProofs.Top.Glue.PollReturnsPulled
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! # `poll_maintenance` returns
 
@@ -21,18 +22,21 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p}
 def RoutesReturn (p : PublicProfile) : Prop := ∀ {state : p.State} {m : PublicModel p},
   PublicReached p state m → ∃ next, iface.InterfaceOf.routes_due state.ifaceState = ok next
 
-/-- Both steps before the first pull of a poll, and the state they leave is reached. -/
+/-- Both steps before the first pull of a poll, and the state they leave is reached. The clock
+step moves the interface's clock and the TCP table's. -/
 theorem PublicReached.poll_enters (reached : PublicReached p before m) (routes : RoutesReturn p)
     (timestamp : time.Instant) : ∃ eff timed ready next,
       iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok ready ∧
-      PublicReached p (before.withIface ready) next ∧ next.base = m.base := by
+      PublicReached p ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now)) next ∧ next.base = m.base := by
   obtain ⟨eff, timed, clock, _⟩ := advance_time_related before.ifaceState timestamp
     before.sockets (control := ⟨.First, .Nothing, .Nothing⟩) rfl
   obtain ⟨_, _, follows, _, _, _, _, _, _, there, _⟩ := public_clock_law p clock _ reached
   by_cases changed : timed.changed = true
   · obtain ⟨ready, run⟩ := routes there
-    obtain ⟨_, _, after, _, _, _, _, _, _, last, _⟩ := public_routes_law p (before := before.withIface timed) changed run _ there
+    obtain ⟨_, _, after, _, _, _, _, _, _, last, _⟩ := public_routes_law p
+      (before := (before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now))
+      changed run _ there
     exact ⟨eff, timed, ready, _, clock, by rw [ite_eq_left changed]; exact run, last, after.base.trans follows.base⟩
   · exact ⟨eff, timed, timed, _, clock, by rw [ite_eq_right changed], there, follows.base⟩
 
@@ -63,8 +67,8 @@ theorem PublicReached.pollMaintenance_returns (reached : PublicReached p before 
   obtain ⟨eff, timed, ready, _, clock, configured, there, _⟩ := reached.poll_enters routes timestamp
   obtain ⟨_, after, none_, pulled, _⟩ := there.maintenance_now_returns none_told (fun _ _ => ⟨_, rfl, trivial⟩)
     (u := ()) trivial
-  refine ⟨{ ready with stack := after }, ?_⟩
-  unfold iface.InterfaceOf.poll_maintenance
+  refine ⟨{ ready with stack := after }, clockedSockets before.sockets timed.stack.last_now, ?_⟩
+  rw [poll_maintenance_eq]
   simp only [clock, configured, Std.bind_ok, uncurry_apply_pair]
   have ran : Stack.poll_maintenance_now NoTransports.Insts.Fictionet_stackUpper ready.stack () = ok (_, after, none_) := pulled
   erw [ran]

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.LastNow
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! # `InterfaceOf.poll_ingress_single` as a public call of its own
 
@@ -72,14 +73,16 @@ inductive IngressSingleReceive (driver : device.Device D) (tcp : sockets.TcpMemo
         ⟨final, released, last⟩
 
 /-- One successful native `poll_ingress_single` from `start` to `out`. The device
-is asked in the state `ready`, with the device the caller gave. -/
+is asked in the state `ready`, with the device the caller gave. The sockets go on
+with the TCP table's clock at the stack's after `advance`. -/
 structure IngressSingleRun (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (timestamp : time.Instant) (start : State)
     (eff : time.Instant) (timed cfg : iface.InterfaceOf R MB) (acquiring active : Bool) (ready : State)
     (frame : Option (Slice U8)) (answer : iface.PollIngressSingleResult) (out : State) : Prop where
   advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed)
   routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg
-  entry : IngressSingleEntry tcp udp cfg start.sockets acquiring active ready.ifaceState ready.sockets
+  entry : IngressSingleEntry tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) acquiring active
+    ready.ifaceState ready.sockets
   device : ready.dev = start.dev
   receive : IngressSingleReceive driver tcp udp acquiring active eff ready frame answer out
 
@@ -181,13 +184,11 @@ theorem ingress_single_run_iff {start out : State} {timestamp : time.Instant}
       ok (answer, out.toTuple) ↔
     ∃ eff timed cfg acquiring active ready frame,
       IngressSingleRun driver tcp udp timestamp start eff timed cfg acquiring active ready frame answer out := by
-  unfold iface.ingress.InterfaceOf.poll_ingress_single
+  rw [poll_ingress_single_eq]
   constructor
   · intro run
     obtain ⟨⟨eff, timed⟩, advance, run⟩ := Library.bind_ok_inv run
     obtain ⟨cfg, routes, run⟩ := Library.bind_ok_inv run
-    obtain ⟨generation, read, run⟩ := Library.bind_ok_inv run
-    obtain rfl := Library.ok_inj read
     split at run
     · rename_i differ
       have differ : start.sockets.config_gen ≠ cfg.stack.config_gen := by simpa using differ
@@ -221,17 +222,20 @@ theorem ingress_single_run_iff {start out : State} {timestamp : time.Instant}
     obtain ⟨advance, routes, entry, device, receive⟩ := run
     dsimp only at entry device
     subst device
-    simp only [advance, Std.bind_ok, Std.uncurry_apply_pair, StackEffect.config_gen_eq, routes]
+    simp only [advance, Std.bind_ok, Std.uncurry_apply_pair, routes]
     cases entry with
     | matched generation pull =>
+      change start.sockets.config_gen = _ at generation
       simp only [generation, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, pull, Std.bind_ok,
         Std.uncurry_apply_pair]
       exact socket_ingress_iff.mpr ⟨_, _, _, rfl, receive⟩
     | regular generation bootstrap sync pull =>
+      change start.sockets.config_gen ≠ _ at generation
       simp only [bne_iff_ne.mpr generation, ↓reduceIte, bootstrap, Bool.false_eq_true, sync, pull, Std.bind_ok,
         Std.uncurry_apply_pair]
       exact socket_ingress_iff.mpr ⟨_, _, _, rfl, receive⟩
     | acquiring generation bootstrap prepare pull again =>
+      change start.sockets.config_gen ≠ _ at generation
       unfold iface.ingress.InterfaceOf.acquisition_ingress
       simp only [bne_iff_ne.mpr generation, ↓reduceIte, bootstrap, prepare, pull, Std.bind_ok, Std.uncurry_apply_pair]
       exact socket_ingress_iff.mpr ⟨_, _, _, again, receive⟩

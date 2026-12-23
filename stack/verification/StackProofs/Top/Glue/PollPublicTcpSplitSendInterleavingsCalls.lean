@@ -57,8 +57,9 @@ inductive NativeTcpRoomCall
         before.sockets = ok (answer, after.toTuple)) :
       NativeTcpRoomCall driver tcp udp deviceMtu before after
   | maintenance {before after : State} (timestamp : time.Instant)
-      (ran : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok after.ifaceState)
-      (devEq : after.dev = before.dev) (sockEq : after.sockets = before.sockets) :
+      (ran : iface.InterfaceOf.poll_maintenance tcp udp before.ifaceState timestamp before.sockets =
+        ok (after.ifaceState, after.sockets))
+      (devEq : after.dev = before.dev) :
       NativeTcpRoomCall driver tcp udp deviceMtu before after
 
 /-- Public calls one after the other, each from the state the one before returned. -/

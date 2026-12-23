@@ -121,8 +121,8 @@ theorem borrowed_cold_wildcard_admission_continuation_example
         occ 0 .unchecked [.enqueueUnchecked occ 0] ∧
       (∀ qAny taggedAny, ¬ RetainedTableAccepted borrowUdpMemEx (cfgWithLive c₀ none) qAny 2#usize s₅.udp.udp taggedAny) ∧
       -- 3. Native `sync_sockets_slow` with `RetainedUdpSyncReportReceipt` promoting `.unchecked -> .syncedHeld`.
-      RetainedUdpSyncReportReceipt borrowTcpSocketsMemory borrowUdpSockMemEx iface1 s₅ sSync
-        addrs' uPre uSized uDrained uChecked tMtu preRep postRep ∧
+      RetainedUdpSyncReportReceipt borrowTcpSocketsMemory borrowUdpSockMemEx iface1
+        (clockedSockets s₅ iface1.stack.last_now) sSync addrs' uPre uSized uDrained uChecked tMtu preRep postRep ∧
       sSync.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
       sSync.udp.udp.source4 = bareIpLoopbackCidr.address ∧
       ColdWildcardAdmissionRel borrowUdpMemEx c₀ facts₀ 2#usize sSync.udp.udp lSync hSync
@@ -370,16 +370,17 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       omega
   obtain ⟨qTx', metSync, sSync, hSyncRun, _, _, _, _, _, hSyncMtuEq,
     _, _, _, _, _, hSyncUdp, hViewSync, hMSyncLoc, _, _, hMSyncEnt, _⟩ :=
-    borrow_cold_sync_sockets_slow cfg
-      (by rw [hUdp5]) hGen0
-      (by rw [hUdp5]; exact start.udpSendErr)
-      (by rw [hUdp5]; exact start.udpDeferredAt)
-      (by rw [hTcp5]; exact start.tcpDeferredMask)
+    borrow_cold_sync_sockets_slow (s₅ := (clockedSockets s₅ iface1.stack.last_now)) cfg
+      (by rw [clockedSockets_udp, hUdp5]) (by rw [clockedSockets_config_gen, hGen0])
+      (by rw [clockedSockets_udp, hUdp5]; exact start.udpSendErr)
+      (by rw [clockedSockets_udp, hUdp5]; exact start.udpDeferredAt)
+      (by change s₅.tcp.host.deferred_mask = 0#u8; rw [hTcp5]; exact start.tcpDeferredMask)
       hView5 hLoc5 hRem5 hEnt5 (by omega)
+  rw [clockedSockets_udp] at hSyncUdp
   obtain ⟨preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
     hReceipt, hOutcome, hSyncQuiet⟩ :=
     coldWildcardAdmission_sync_sockets_slow storage borrow_udp_addresses_lawful hLf.send_facts
-      (borrow_iface1_sources_valid cfg) (Or.inl rfl) hWc5Raw hSyncRun
+      (borrow_iface1_sources_valid cfg) (Or.inl rfl) (ss := (clockedSockets s₅ iface1.stack.last_now)) hWc5Raw hSyncRun
   have hLiveEq :
       ({ s4 := UdpEffect.source4Of iface1.stack.sources.1 (addressListsOf iface1.stack.addresses),
          s6 := iface1.stack.sources.2,

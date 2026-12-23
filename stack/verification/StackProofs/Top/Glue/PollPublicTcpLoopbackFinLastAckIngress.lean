@@ -169,7 +169,7 @@ theorem bare_ip_loopback_tcp_last_ack_ingress_with_row_frame
         reports_owed := true
         flows }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ fourth.socketsAfter =
+        fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (clockedSockets fourth.socketsAfter 0#u64) =
           ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter hostAfter) := by
   have bound : (fourth.frame.val.drop 20).length ≤ Usize.max :=
     Nat.le_trans (by rw [List.length_drop]; omega) fourth.frame.length_ineq
@@ -188,7 +188,7 @@ theorem bare_ip_loopback_tcp_last_ack_ingress_with_row_frame
     fourth.rows state ends clientPortAt portsNe listener reads ready empty clock cookie bytes fourth.sequence
     fourth.acknowledgment wire sequence seqLift ackLift
   refine ⟨after, flows, closed, fin, report, normal, noAck, rowFrame, ?_⟩
-  apply bare_ip_loopback_receive_one_tcp_frame fourth.ifcAfter fourth.socketsAfter fourth.frame fourth.datagram
+  apply bare_ip_loopback_receive_one_tcp_frame fourth.ifcAfter (clockedSockets fourth.socketsAfter 0#u64) fourth.frame fourth.datagram
     (.Row 0#usize) _ fourth.quiet count (by rw [fourth.frameLength]; decide) (by rw [fourth.frameLength]; decide)
     fourth.ipv4 fourth.ihl (fourth.total.trans fourth.frameLength.symm) fourth.tos fourth.mf fourth.offset
     fourth.protocol fourth.source fourth.destination
@@ -256,7 +256,7 @@ theorem bare_ip_loopback_tcp_last_ack_ingress
         reports_owed := true
         flows }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ fourth.socketsAfter =
+        fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (clockedSockets fourth.socketsAfter 0#u64) =
           ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter hostAfter) := by
   obtain ⟨after, flows, closed, fin, report, normal, noAck, _, arrived⟩ :=
     bare_ip_loopback_tcp_last_ack_ingress_with_row_frame fourth serverPort clientPort clientPortAt

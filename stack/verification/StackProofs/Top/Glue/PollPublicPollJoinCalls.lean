@@ -84,22 +84,22 @@ theorem PublicCall.pollEgress_joins {before : p.State} {model : PublicModel p} (
     (standalone_egress_run_iff p.driver p.tcp p.udp).mp ran
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
   have entered : PublicQuiet p before entry model (fun steps => ∃ acquiring first routes pull,
-      EntrySockets p cfg before.sockets acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
+      EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
         steps = routes ++ pull) (PublicSynced p entry) := by
     obtain ⟨iface, dev, set⟩ := entry
     obtain rfl : dev = before.dev := run.device
     cases run.entered with
     | matched same pull =>
-      exact clocked.then (fun _ _ at_ _ => public_pull_phase_ran laws (state := before.withIface cfg) pull at_
+      exact clocked.then (fun _ _ at_ _ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) pull at_
         (at_.synced_of_settled (.inr same))) fun x y a b => ⟨_, _, x, y, .matched same, a, b, rfl⟩
     | regular other boot sync pull =>
-      exact (clocked.thenNone fun _ _ at_ _ => public_slow_sync_ran laws (state := before.withIface cfg) sync at_).then
+      exact (clocked.thenNone fun _ _ at_ _ => public_slow_sync_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) sync at_).then
         (fun _ _ at_ synced_ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets synced) pull at_ synced_)
         fun x y a b => ⟨_, _, x, y, .regular other boot sync, a, b, rfl⟩
     | @acquiring _ _ _ _ _ _ first pulled _ other boot test sync refresh pull prepare =>
-      exact (((clocked.thenNone fun _ _ at_ _ => public_sync_ran laws (state := before.withIface cfg) test sync at_).thenNone
+      exact (((clocked.thenNone fun _ _ at_ _ => public_sync_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) test sync at_).thenNone
         fun _ _ at_ synced_ => public_bootstrap_read_ran laws (state := (before.withIface cfg).withSockets synced) refresh at_
-          synced_).then (made := fun steps => ∃ acquiring first routes pull, EntrySockets p cfg before.sockets acquiring first ∧
+          synced_).then (made := fun steps => ∃ acquiring first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧
             RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ steps = routes ++ pull)
           (fun _ _ at_ synced_ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets first) pull at_ synced_)
           fun x y a b => ⟨_, _, x, y, .acquiring other boot (prepared_of_parts test sync refresh), a, b, rfl⟩).thenNone
@@ -115,10 +115,11 @@ theorem PublicCall.pollEgress_joins {before : p.State} {model : PublicModel p} (
       run, sockets_, a, b, c, rfl⟩
 
 theorem PublicCall.pollMaintenance_joins {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {timestamp : time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok next) :
-    (PublicCall.pollMaintenance (p := p) (before := before) timestamp next ran :
-      PublicCall p before (before.withIface next)).Steps model := by
+    (reached : PublicReached p before model) {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}
+    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
+      ok (next, nextSockets)) :
+    (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
+      PublicCall p before ((before.withIface next).withSockets nextSockets)).Steps model := by
   obtain ⟨steps, made, chain⟩ := poll_maintenance_steps ran
   refine PublicPollMade.steps reached (extra := fun _ => True) (PublicPollRan.still_ reached
     ((laws.maintenance ran model reached).weaken (fun _ h => h.1) fun _ _ _ h => ⟨trivial, h⟩) chain ?_ made (fun _ _ h => h) (by
