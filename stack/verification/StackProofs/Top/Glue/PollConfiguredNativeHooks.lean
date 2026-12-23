@@ -151,7 +151,7 @@ private theorem routes_due_keeps_medium {R MB : Usize}
   cases Library.ok_inj run
   cases applied with
   | false =>
-    rw [stack_configure_native_refused hcfg]
+    rw [(stack_configure_native_refused hcfg).1]
   | true =>
     exact (stack_configure_factor hcfg).2.1.1
 

@@ -181,18 +181,28 @@ theorem NativeStackConfigureStages.from_broadcasts {before out : Stack R MB}
   · exact Library.ok_inj ran ▸ same
   · exact set _ ran
 
-/-- A native refusal did not enter the configuration stages. -/
+/-- A native refusal did not enter the configuration stages: it counted the two lists, took the
+addresses asked for, and IP answered that a host may not hold them. -/
 theorem stack_configure_native_refused {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (ran : Stack.configure before v4 n4 v6 n6 routing = ok (false, out)) :
-    out = before := by
+    out = before ∧
+    ∃ len4 len6 valid4 valid6, address_count n4 = ok len4 ∧ address_count n6 = ok len6 ∧
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) v4 { «end» := len4 } = ok valid4 ∧
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeToUsizeSlice Cidr6)) v6 { «end» := len6 } = ok valid6 ∧
+      Ip.addrs_valid (ipMem R MB) valid4 valid6 = ok false := by
   unfold Stack.configure at ran
-  iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨valid, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨len4, length4, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨len6, length6, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨valid4, prefix4, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨valid6, prefix6, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨valid, addressValid, ran⟩ := Library.bind_ok_inv ran
   cases valid with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at ran
-    exact (Library.ok_pair_inj ran).2.symm
+    exact ⟨(Library.ok_pair_inj ran).2.symm, len4, len6, valid4, valid6, length4, length6, prefix4, prefix6, addressValid⟩
   | true =>
     simp only [↓reduceIte] at ran
     iterate 16 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran

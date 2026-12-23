@@ -23,7 +23,7 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after))
     (ready : LinkCalled before.link) : LinkCalled after.link := by
   cases applied with
-  | false => rw [stack_configure_native_refused ran]; exact ready
+  | false => rw [(stack_configure_native_refused ran).1]; exact ready
   | true => exact stack_configure_linkCalled ran ready
 
 theorem iface_configure_linkCalled {before after : iface.InterfaceOf R MB} {addressing applied}

@@ -146,7 +146,7 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     limitsAndSet after.ip.host = limitsAndSet before.ip.host := by
   cases applied with
-  | false => rw [stack_configure_native_refused ran]
+  | false => rw [(stack_configure_native_refused ran).1]
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages ran
     rw [stages.returned_layers.2.1]

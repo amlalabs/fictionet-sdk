@@ -83,7 +83,7 @@ theorem PublicLowerReached.configured {before next : p.Iface} {m : PublicModel p
       owed := ⟨rfl⟩ }⟩
   cases accepted with
   | false =>
-    have same := stack_configure_native_refused ran.native
+    have same := (stack_configure_native_refused ran.native).1
     refine rest m.linkTarget [] [] ?_
     rw [same]; simpa using at_.lower
   | true =>
