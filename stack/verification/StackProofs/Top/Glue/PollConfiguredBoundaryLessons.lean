@@ -570,10 +570,16 @@ theorem tcpBoundaryWitness_open_settle
       (TcpLayerTopJoin.OpenResolutionRelWithSettle tcpMem laws config key cookieKey deviceMtu) where
   keepsTooBig rel := rel.with_too_big none
   failedV6 now token nonzero rel :=
-    TcpLayerTopJoin.tcp_resolution_failed_with_settle now token nonzero rel
+    let ⟨_, rel⟩ := rel
+    let ⟨next, _, run, after, _⟩ :=
+      TcpLayerTopJoin.tcp_resolution_failed_with_settle now token nonzero rel
+    ⟨next, run, _, after⟩
   waitingV6 token nonzero before prepared ready :=
-    TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps
-      token nonzero before prepared ready
+    let ⟨_, ready⟩ := ready
+    let ⟨marked, next, _, waited, deferred, after, _⟩ :=
+      TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps
+        token nonzero before prepared ready
+    ⟨marked, next, waited, deferred, _, after⟩
 
 /-- Concrete `UdpBoundaryWitness` for `UdpReportPullRel`. -/
 theorem udpBoundaryWitness_report_pull

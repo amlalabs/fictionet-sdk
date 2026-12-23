@@ -180,13 +180,19 @@ theorem iface_reach_joined_with_settle
         groups4' groups6' _ linkTold (ipLearns ipMem) ipLaw networkResolution request related
     · rintro _ _ _ _ _ now token _ took _ related
       have nonzero := (link_ip_failed_token ipMem linkTold (ipLearns ipMem) took).2
-      exact TcpLayerTopJoin.tcp_resolution_failed_with_settle now token nonzero related
+      obtain ⟨_, related⟩ := related
+      obtain ⟨next, _, run, after, -⟩ :=
+        TcpLayerTopJoin.tcp_resolution_failed_with_settle now token nonzero related
+      exact ⟨next, run, _, after⟩
     · intro _ _ _ _ _ now token _ _ _ related
       exact UdpLayerTop.udp_report_pull_failed udpRows now token related
     · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
       have nonzero := (link_ip_resolution_token ipMem linkTold (ipLearns ipMem) hd.requested receipt).1
-      exact TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps
-        token nonzero before prepare ready
+      obtain ⟨_, ready⟩ := ready
+      obtain ⟨marked, next, _, waited, deferred, after, -⟩ :=
+        TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps
+          token nonzero before prepare ready
+      exact ⟨marked, next, waited, deferred, _, after⟩
     · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
       have ipv6 := link_ip_resolution_is_ipv6 ipMem linkTold (ipLearns ipMem) hd.requested receipt
       exact UdpLayerTop.udp_report_pull_waiting (UdpLayerRfc.Lawful.of_chain hUM)
@@ -356,7 +362,10 @@ theorem stack_reach_joined_with_settle
         · rename_i live
           obtain rfl := Option.some.inj answer
           exact live
-      exact TcpLayerTopJoin.tcp_resolution_failed_with_settle now token nonzero related
+      obtain ⟨_, related⟩ := related
+      obtain ⟨next, _, run, after, -⟩ :=
+        TcpLayerTopJoin.tcp_resolution_failed_with_settle now token nonzero related
+      exact ⟨next, run, _, after⟩
     · intro _ _ _ _ _ now token _ _ _ related
       exact UdpLayerTop.udp_resolution_failed udpRows now token related
   have outerResolution := JoinResolution.chainUpper

@@ -1,6 +1,7 @@
 import TcpLayer.Top.Join.ResolutionMeets
 import TcpLayer.Top.Join.ResolutionCallbacks
 import TcpLayer.Top.Join.SettleRel
+import TcpLayer.Lemmas.ResolutionOnTime
 import TcpLayer.Lemmas.Settle.SettleKeeps
 import TcpLayer.Top.Join.NamesSettle
 import TcpLayer.Top.Join.WaitersHeldCalls
@@ -397,45 +398,62 @@ theorem tcp_meets_open_resolution_with_settle :
       fun now hd s' out s'' out' rel => emit now hd s' out s'' out' (whole rel).choose_spec,
       fun now hd s' f s'' rel => unsent now hd s' f s'' (whole rel).choose_spec⟩
 
-/-- Resolution failure (`failed_v6`) preserves `OpenResolutionRelWithSettle`. -/
-theorem tcp_resolution_failed_with_settle {s : Tcp M Bf Rn Rw Ow} {h : List LayerEvSettle}
-    (now token : U64) (nonzero : token ≠ 0#u64)
-    (related : ∃ log, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h) :
-    ∃ next, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
-      ∃ log, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next log
-        (h ++ [.failed token.val]) := by
-  obtain ⟨log, hk, hBase, baseRel⟩ := related
-  obtain ⟨next, names, run, _, after⟩ := baseRel.failed (lasting_settledBefore log) now token nonzero
-  exact ⟨next, run, log ++ [.base (.resolution (.failed token.val names))], step_base hk baseRel after⟩
+/-- A failed resolution (`failed_v6`) keeps `OpenResolutionRelWithSettle`. Its event has no time, and
+every deadline that could still be met before it can be met after it. -/
+theorem tcp_resolution_failed_with_settle {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv}
+    {h : List LayerEvSettle} (now token : U64) (nonzero : token ≠ 0#u64)
+    (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h) :
+    let r := openResolutionFormWithSettle config deviceMtu key cookieKey
+    ∃ next es, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
+      OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next (log ++ es)
+        (h ++ [.failed token.val]) ∧
+      r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) := by
+  intro r
+  obtain ⟨hk, hBase, baseRel⟩ := related
+  obtain ⟨next, names, run, -, after⟩ := baseRel.failed (lasting_settledBefore log) now token nonzero
+  refine ⟨next, [CallsEv.resolution (.failed token.val names)].map TcpSettleEv.base, run,
+    step_base hk baseRel after, settle_at_map_base (settled := SettledBefore log) ?_,
+    settle_onTime_of_base hk.allowed.2 ?_⟩
+  · intro e member t timed
+    obtain rfl := List.mem_singleton.mp member
+    cases timed
+  · rw [settle_clock_eq hk.allowed.2]
+    exact onTime_resolution (open_resolution_kept after).allowed (Nat.le_max_right _ _)
 
-/-- Resolution waiting (`waiting_for_v6` followed by `deferred`) preserves
-`OpenResolutionRelWithSettle`. -/
+/-- A segment put off for want of the next hop's IPv6 address (`waiting_for_v6`, then `deferred`) keeps
+`OpenResolutionRelWithSettle`. Its events are at the clock of the call, and every deadline that could
+still be met before them can be met after them. -/
 theorem tcp_resolution_waiting_with_settle
     (prepareKeeps : ∀ {s log crossed} (now : U64),
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s log crossed →
       ∃ out next events, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) crossed)
-    {s offered : Tcp M Bf Rn Rw Ow} {prior h : List LayerEvSettle} {now : U64}
+    {s offered : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {prior h : List LayerEvSettle} {now : U64}
     {hd : fictionet_core.layer.Header Rd} (token : U64) (nonzero : token ≠ 0#u64)
     (before : ∃ log, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered))
-    (related : ∃ log, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu offered log h) :
-    ∃ marked next, (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
+    (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu offered log h) :
+    let r := openResolutionFormWithSettle config deviceMtu key cookieKey
+    ∃ marked next es, (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok next ∧
-      ∃ log, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next log
-        (h ++ [.waiting token.val, .deferred (callTime now)]) := by
+      OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next (log ++ es)
+        (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
+      r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) := by
+  intro r
   obtain ⟨priorLog, _, _, priorBase⟩ := before
-  obtain ⟨log, hk, hBase, readyBase⟩ := related
-  obtain ⟨marked, next, events, record, waitRun, deferRun, _, kept, _, _⟩ :=
+  obtain ⟨hk, hBase, readyBase⟩ := related
+  obtain ⟨marked, next, events, record, waitRun, deferRun, -, kept, timed, onTime⟩ :=
     waiting_v6_extends_resolution_trace prepareKeeps token nonzero
       ⟨project priorLog, priorBase.1⟩ prepared readyBase (lasting_settledBefore log)
   have baseAfter : OpenResolutionRelOf mem laws config key cookieKey deviceMtu (SettledBefore log) next
       (project log ++ (events ++ [.resolution (.waiting token.val record)]))
       (hBase ++ [.waiting token.val, .deferred (callTime now)]) := by
     simpa only [List.append_assoc] using kept
-  exact ⟨marked, next, waitRun, deferRun,
-    log ++ (events ++ [CallsEv.resolution (.waiting token.val record)]).map TcpSettleEv.base,
-    step_base hk readyBase baseAfter⟩
+  refine ⟨marked, next, _, waitRun, deferRun, step_base hk readyBase baseAfter, ?_, ?_⟩
+  · rw [settle_clock_eq hk.allowed.2]
+    exact settle_at_map_base timed
+  · rw [settle_clock_eq hk.allowed.2]
+    exact settle_onTime_of_base hk.allowed.2 onTime
 
 #print axioms OpenResolutionRelWithSettle.start
 #print axioms OpenResolutionRelWithSettle.with_too_big
