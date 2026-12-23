@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollLoopbackStorage
-import StackProofs.Top.Glue.PollStandardInterfaceConstructor
+import StackProofs.Top.Glue.PollInterfaceConstructor
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

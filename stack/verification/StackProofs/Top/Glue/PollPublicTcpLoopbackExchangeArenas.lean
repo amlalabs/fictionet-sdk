@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
+import TcpLayer.Top.Calls.ClosedWithFlight
 import TcpLayer.Top.Calls.DefaultConfig
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Effect.Flight.Clear
@@ -168,22 +169,11 @@ private theorem initial_closed_row :
       row.send_buffer.storage = loopbackTcpBuf ∧
       row.early.rows = loopbackTcpRuns ∧
       row.sacked.rows = loopbackTcpRuns := by
-  unfold conn.Conn.closed_with_flight conn.Conn.with_flight_arena ring.Ring.new assemble.Runs.new
-    flight.Flight.new
-  have initial : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
-    rw [conn.DEFAULT_MSS_V4_eq]
-    unfold congestion.initial_window
-    rw [ite_eq_right (by scalar_tac), ite_eq_right (by scalar_tac)]
-    rfl
-  have cwnd := TcpEffect.Congestion.new_of_iw initial
-  let rto : U128 := UScalar.cast .U128 fictionet_core.rtt.TcpConfig.DEFAULT.initial_rto
-  have rtt : fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT =
-      ok { estimate := none, rto := rto, backoffs := 0#u8, short_syn_timeout := false } := by
-    unfold fictionet_core.rtt.Tcp.new
-    simp [lift, rto]
-  simp only [conn.Incarnation.EMPTY_eq, Std.bind_ok, core.option.Option.is_some, Option.isSome,
-    ↓reduceIte, cwnd, rtt]
-  exact ⟨_, rfl, tcpBuf_read, tcpBuf_read, tcpRuns_read, tcpRuns_read, rfl, rfl, rfl, rfl⟩
+  obtain ⟨row, made, on⟩ := TcpEffect.closed_with_flight_on bRef bMut eRef eMut loopbackTcpBuf loopbackTcpBuf
+    loopbackTcpRuns loopbackTcpRuns tcpSentRuns
+  exact ⟨row, made, by rw [on.receive]; exact tcpBuf_read, by rw [on.send]; exact tcpBuf_read,
+    by rw [on.early]; exact tcpRuns_read, by rw [on.sacked]; exact tcpRuns_read,
+    by rw [on.receive], by rw [on.send], by rw [on.early], by rw [on.sacked]⟩
 
 private theorem row_count_two (r0 r1 : LoopbackTcpRow) :
     tcpRows.count (loopbackTwoTcpRows r0 r1) = ok 2#usize := by

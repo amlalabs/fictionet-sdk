@@ -1,0 +1,47 @@
+import TcpLayer.Effect.Assemble.RunsNew
+import TcpLayer.Effect.Congestion.New
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.IncarnationEmpty
+import TcpLayer.Effect.Flight.New
+import TcpLayer.Effect.Ring.New
+
+/-! # `Conn::closed_with_flight`: a CLOSED row on the buffers given
+
+The one place its body, and that of `with_flight_arena`, is opened. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+/-- A row whose empty rings and run tables lie on the buffers given. -/
+structure RowOn {B E : Type} (rx tx : B) (early sacked : E) (row : conn.Conn B E) : Prop where
+  receive : row.recv_buffer = { storage := rx, start := 0#usize, len := 0#usize }
+  send : row.send_buffer = { storage := tx, start := 0#usize, len := 0#usize }
+  early : row.early = { rows := early, len := 0#usize, dropped := 0#u64 }
+  sacked : row.sacked = { rows := sacked, len := 0#usize, dropped := 0#u64 }
+
+/-- `Conn::closed_with_flight` always makes a row, on the buffers given. -/
+theorem closed_with_flight_on {B E : Type} (bR : core.convert.AsRef B (Slice U8))
+    (bM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (rx tx : B) (early sacked flights : E) :
+    ∃ row, conn.Conn.closed_with_flight bR bM eR eM rx tx early sacked flights = ok row ∧
+      RowOn rx tx early sacked row := by
+  have initial : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
+    rw [conn.DEFAULT_MSS_V4_eq]
+    unfold congestion.initial_window
+    rw [ite_eq_right (by scalar_tac), ite_eq_right (by scalar_tac)]
+    rfl
+  have cwnd := Congestion.new_of_iw initial
+  let rto : U128 := UScalar.cast .U128 fictionet_core.rtt.TcpConfig.DEFAULT.initial_rto
+  have rtt : fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT =
+      ok { estimate := none, rto := rto, backoffs := 0#u8, short_syn_timeout := false } := by
+    unfold fictionet_core.rtt.Tcp.new
+    simp [lift, rto]
+  unfold conn.Conn.closed_with_flight conn.Conn.with_flight_arena
+  simp only [ring_new_eq, runs_new_eq, flight_new_eq, conn.Incarnation.EMPTY_eq, cwnd, rtt, bind_ok]
+  exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+
+end TcpEffect

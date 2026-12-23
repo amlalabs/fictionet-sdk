@@ -216,8 +216,12 @@ hypotheses for the two kinds of memory a socket set uses:
 
 | Memory | Theorems | Files |
 |---|---|---|
-| Borrowed slices (`&mut [T]`), as `Net::new_in` takes | `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`, `stack_reach_joined_open_api_borrowed`, `iface_reach_joined_open_api_borrowed` | `net/verification/NetProofs/Top/Concrete.lean`, `stack/verification/StackProofs/Top/HeadlineJoinConcrete.lean` |
-| Owned vectors (`Vec<T>`), as `Net::new` allocates | `net_meets_rfc_open_vec`, `net_on_time_open_vec`, `stack_reach_joined_open_api_vec`, `iface_reach_joined_open_api_vec` | the same files |
+| Borrowed slices (`&mut [T]`), as `Builder::build_in` takes | `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`, `stack_reach_joined_open_api_borrowed`, `iface_reach_joined_open_api_borrowed` | `net/verification/NetProofs/Top/Concrete.lean`, `stack/verification/StackProofs/Top/HeadlineJoinConcrete.lean` |
+| Owned vectors (`Vec<T>`), as `Builder::build` allocates | `net_meets_rfc_open_vec`, `net_on_time_open_vec`, `stack_reach_joined_open_api_vec`, `iface_reach_joined_open_api_vec` | the same files |
+
+No theorem is about `Builder::build` or `Builder::build_in` themselves: neither is
+translated. What they call to make the interface and the socket set is proved in
+`net/verification/NetProofs/Top/Calls/Start.lean`.
 
 The storage these use is built in
 `stack/verification/StackProofs/Lemmas/StackStorageSliceVec.lean` to match
@@ -351,12 +355,12 @@ CARGO_TARGET_DIR=<dir> cargo xtask verify
 | Feature | Default | What it does |
 |---|---|---|
 | `std` | yes | Uses the standard library. Turns on `alloc`. |
-| `alloc` | yes | Lets `Net::new` allocate a network's memory once, when it is made. |
+| `alloc` | yes | Lets `Builder::build` allocate a network's memory once, when it is made. |
 | `socket-tcp-cubic` | yes | Adds CUBIC congestion control (RFC 9438) next to Reno. |
 | `small` | no | Makes the code smaller by inlining less. |
 
 With `default-features = false` it needs neither the standard library nor
-a heap: use `Net::new_in` with memory from `net_storage!`. It builds for
+a heap: use `Builder::build_in` with memory from `net_storage!`. It builds for
 bare-metal targets, for example:
 
 ```sh

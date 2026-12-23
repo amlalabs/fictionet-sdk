@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.LinkLayer
 import StackProofs.Top.Glue.PollPublicReachedSettingsNeighbourKeep
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollRankLowerIp
@@ -188,8 +189,7 @@ theorem iface_new_neighbour {D : Type} {driver : device.Device D} {address sourc
           cases Library.ok_inj stacked
           refine stack_configure_neighbour configured ?_
           change NeighbourTableReady link1
-          unfold link_layer at linked
-          pop linked
+          obtain ⟨_, _, linked⟩ := StackEffect.link_layer_new linked
           exact (NeighbourTableReady.of_new linked).unchanged (advance_arp_unchanged advanced)
 
 #print axioms iface_configure_neighbour

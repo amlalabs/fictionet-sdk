@@ -33,70 +33,10 @@ theorem small_arena_1024_interface_new_impossible {D : Type} (driver : device.De
     iface.InterfaceOf.new 1024#usize 1024#usize driver address linkSources ports dev now ≠
       ok (some s, dev') := by
   intro ifaceNew
-  unfold iface.InterfaceOf.new at ifaceNew
-  obtain ⟨_, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  obtain ⟨⟨_, _, _⟩, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  simp only [Std.uncurry_apply_pair] at ifaceNew
-  obtain ⟨_, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  obtain ⟨mtu1, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  obtain ⟨_, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  obtain ⟨o, hStack, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  cases o with
-  | none =>
-    dsimp only at ifaceNew
-    cases (Library.ok_pair_inj ifaceNew).1
-  | some _ =>
-    rw [StackEffect.new_eq] at hStack
-    obtain ⟨_, _, hStack⟩ := Library.bind_ok_inv hStack
-    obtain ⟨_, _, hStack⟩ := Library.bind_ok_inv hStack
-    split at hStack
-    · cases Library.ok_inj hStack
-    · obtain ⟨_, _, hStack⟩ := Library.bind_ok_inv hStack
-      obtain ⟨ol, _, hStack⟩ := Library.bind_ok_inv hStack
-      cases ol with
-      | none => cases Library.ok_inj hStack
-      | some _ =>
-        dsimp only at hStack
-        obtain ⟨oip, hIp, hStack⟩ := Library.bind_ok_inv hStack
-        cases oip with
-        | none => cases Library.ok_inj hStack
-        | some ip =>
-          obtain ⟨_, data, limits, _, _, hData, hLim, hReasm, _, _, _⟩ :=
-            StackEffect.ip_layer_some_limits hIp
-          have hd : data = 112#usize := Library.ok_inj (hData.symm.trans small_1024_data)
-          subst hd
-          have hLimData : limits.data_max = 112#usize := by
-            unfold fictionet_layer_ip.memory.Limits.new at hLim
-            rw [← Library.ok_inj hLim]
-          obtain ⟨layout, dp, e, _d6, hl, hdp, he, _hd6, hbool⟩ := IpLayerReassembles.reassembles_inv hReasm
-          obtain ⟨e', he', hev⟩ := IpLayerReassembles.emtu_r_val mtu1
-          obtain rfl : e = e' := Result.ok_injective (he.symm.trans he')
-          obtain ⟨w, lrun⟩ := IpEffect.layout_to_run _ layout hl
-          have hCapLe : IpEffect.cappedDataMax limits = 112#usize := by
-            unfold IpEffect.cappedDataMax; rw [IpEffect.reasm_DATA_MAX_eq, hLimData]
-            simp only [show ¬ ((112#usize : Usize) > 65472#usize) by decide, ↓reduceIte]
-          have hEighths : w.eighths.val = 14 := by
-            have hd8 := lrun.eighthsCall; rw [hCapLe] at hd8
-            obtain ⟨q, hq, hqv⟩ := TcpLayerAcceptable.ok_of_spec
-              (Usize.div_spec (x := 112#usize) (y := 8#usize) (by decide))
-            rw [← Library.ok_inj (hq.symm.trans hd8)]
-            scalar_tac
-          have hDmLe : layout.data_max.val ≤ 112 := by
-            have hm := lrun.dataMaxCall
-            obtain ⟨m, hm1, hmv⟩ := TcpLayerAcceptable.ok_of_spec
-              (Usize.mul_spec (x := w.eighths) (y := 8#usize) (by scalar_tac))
-            rw [← Library.ok_inj (hm1.symm.trans hm)]
-            scalar_tac
-          have hHdr : fictionet_layer_ip.v4.HEADER = 20#usize := by
-            unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-          rw [hHdr] at hdp
-          have hdpv : dp.val = layout.data_max.val + 20 := by
-            have hsp := UScalar.add_equiv layout.data_max 20#usize
-            rw [hdp] at hsp; exact hsp.2.1
-          have hGe : e.val ≤ dp.val := by
-            have hAnd := Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hbool.symm).1
-            exact of_decide_eq_true hAnd.2
-          omega
+  obtain ⟨_, _, suits, _⟩ := interface_new_some ifaceNew
+  have least := suits.rooms.reassembled
+  have data : IpEffect.dataIn (1024#usize : Usize).val = 112 := by decide
+  omega
 
 end SmallArenaRejection
 

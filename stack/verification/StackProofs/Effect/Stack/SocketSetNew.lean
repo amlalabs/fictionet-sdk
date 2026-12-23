@@ -1,7 +1,8 @@
 import FictionetStack
 import Library
 
-/-! `SocketSet.new`, the one place proofs read it: when it answers a set, and which. -/
+/-! `SocketSet.new`, the one place proofs read it: when it answers a set, and which; and when it
+answers `TooManyRows`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -74,5 +75,24 @@ theorem socketSet_new_ok_iff {id : U32} {host : fictionet_layer_tcp.Tcp TM B G C
       tcpWidth, udpCount, udpWidth, tcpFree, udpFree, rfl⟩
     simp only [tcpNew, udpNew, tcpMatch, udpMatch, tcpCount, tcpWidth, udpCount, udpWidth, tcpFree, udpFree,
       Std.bind_ok, Std.uncurry_apply_pair, core.option.Option.is_none, Option.isNone_some, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+
+/-- `SocketSet.new` answers `TooManyRows` when both entry tables fit their rows and a row count does not fit a
+handle. -/
+theorem socketSet_new_too_many_rows {id : U32} {host : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
+    {layer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities}
+    {tcp1 udp1 tcp2 udp2 tcpRows tcpTop udpRows udpTop}
+    (tcpNew : sockets.tcp.TcpSockets.new tcp id host tcpEntries caps.tcp_receive caps.tcp_send = ok tcp1)
+    (udpNew : sockets.udp.UdpSockets.new udp id layer udpEntries caps.udp_entries caps.udp_payload = ok udp1)
+    (tcpMatch : sockets.tcp.TcpSockets.entries_match tcp tcp1 = ok (true, tcp2))
+    (udpMatch : sockets.udp.UdpSockets.entries_match udp udp1 = ok (true, udp2))
+    (tcpCount : sockets.tcp.TcpSockets.rows tcp tcp2 = ok tcpRows) (tcpWidth : sockets.row_u32 tcpRows = ok tcpTop)
+    (udpCount : sockets.udp.UdpSockets.rows udp udp2 = ok udpRows) (udpWidth : sockets.row_u32 udpRows = ok udpTop)
+    (over : tcpTop = none ∨ udpTop = none) :
+    sockets.SocketSet.new tcp udp id (host, tcpEntries) (layer, udpEntries) caps = ok (.Err .TooManyRows) := by
+  have either : (core.option.Option.is_none tcpTop || core.option.Option.is_none udpTop) = true := by
+    rcases over with rfl | rfl <;> simp [core.option.Option.is_none]
+  unfold sockets.SocketSet.new
+  simp only [tcpNew, udpNew, tcpMatch, udpMatch, tcpCount, tcpWidth, udpCount, udpWidth, either, Std.bind_ok,
+    Std.uncurry_apply_pair, ↓reduceIte]
 
 end StackEffect

@@ -327,7 +327,7 @@ theorem bare_ip_loopback_configured_interface_quiet
   let link1 : LinkLayerState.ArrayLink :=
     { link0 with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
   let ip1 : StackEffect.StackIp R0 MB0 := { s.ip with host := h }
-  obtain ⟨wCfg, configuredIp, applyConfig⟩ := standard_ip_configured ip1
+  obtain ⟨wCfg, configuredIp, applyConfig⟩ := fresh_ip_configured ip1 (mtu := 1500#usize) (by decide)
     (by change s.ip.host.config.mtu = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl)
     hIp0Fields.2.2.2.2.2.2.2.2.2.2.1
   have hP4Max : wCfg.p4 = 1480#u32 := by

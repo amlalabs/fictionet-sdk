@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicFullRangeApplicationsStorage
-import StackProofs.Top.Glue.PollStandardInterfaceConstructor
+import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 
 /-! # Full-range (`68..65535`) per-medium public poll headlines and non-vacuous application matrix
@@ -11,7 +11,7 @@ media:
 2. IPv6-disabled Ethernet (`DisabledV6EthConfigRel`, `68..1279`), and
 3. Bare IP (`BareIpConfigRel`, `68..65535`),
 
-and connects `PollStandardInterfaceConstructor` (`R = 7172#usize`,
+and connects `PollInterfaceConstructor` (`R = 7172#usize`,
 `MB = 6000#usize`, proving actual `InterfaceOf.new` success for bare-IP `1500`
 and Ethernet `1514`) directly into the concrete 18-combination
 `(3 media × 2 storage × 3 drivers)` full-range application matrix across

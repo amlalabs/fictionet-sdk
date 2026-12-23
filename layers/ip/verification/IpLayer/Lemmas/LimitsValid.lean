@@ -9,7 +9,9 @@ kept, each holds a datagram of the link's MTU and at most `LENGTH_MAX` octets
 (the 16-bit Total Length, RFC 791 3.1), and the limits reassemble a datagram
 of `EMTU_R` octets (RFC 1122 3.3.2) and the data of a 1500-octet IPv6 packet
 where IPv6 runs (RFC 8200 section 5). `LimitsOk` names each fact a run that
-answered `true` read; `limits_valid_true` states the run as it. -/
+answered `true` read; `limits_valid_true` states the run as it, and
+`limits_valid_returns` that the check answers whenever the limits have a
+layout. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -92,5 +94,22 @@ theorem limits_valid_true {limits : memory.Limits} {mtu : Usize} :
     simp only [h1, ↓reduceIte, ok.halfUsizeCall, Std.bind_ok, ok.messagesPos, h2, h3, h4,
       decide_false, Bool.or_false, Bool.false_eq_true]
     exact ok.reassemblesCall
+
+/-- `limits_valid` answers for all limits that have a layout. -/
+theorem limits_valid_returns {limits : memory.Limits} {layout : memory.Layout} (mtu : Usize)
+    (layoutCall : memory.layout limits = ok layout) (room : layout.data_max.val + 20 ≤ Usize.max) :
+    ∃ valid, memory.limits_valid limits mtu = ok valid := by
+  have header : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  obtain ⟨half, halfCall, _⟩ := Library.ok_of_spec
+    (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
+  obtain ⟨whole, wholeCall, _⟩ := Library.ok_of_spec (Usize.add_spec (x := layout.data_max) (y := 20#usize) room)
+  obtain ⟨least, leastCall, _⟩ := IpLayerReassembles.emtu_r_val mtu
+  obtain ⟨sixth, sixthCall, _⟩ := IpLayerReassembles.data6_val mtu
+  have reassembled := IpLayerReassembles.reassembles_of_layout (mtu := mtu) layoutCall
+    (by rw [header]; exact wholeCall) leastCall sixthCall
+  unfold memory.limits_valid
+  rw [halfCall, reassembled]
+  simp only [Std.bind_ok]
+  split_ifs <;> exact ⟨_, rfl⟩
 
 end IpLayerLimitsValid

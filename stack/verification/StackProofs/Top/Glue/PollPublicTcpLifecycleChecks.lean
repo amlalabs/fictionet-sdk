@@ -1,8 +1,9 @@
 import StackProofs.Lemmas.IpLayerWitness
 import StackProofs.Lemmas.IpLayerNew
 import StackProofs.Effect.Stack.New
-import IpLayer.Top.Layout
 import StackProofs.Top.Glue.PollPublicTcpLifecycleSequence
+import StackProofs.Top.Glue.PollInterfaceConstructor
+import StackProofs.Top.Glue.PollStandardArenas
 
 /-! # Standard-arena constructors, handle reuse and negative checks
 
@@ -43,17 +44,8 @@ section StandardArenaConstructors
 /-- Standard arenas (`7172` reassembly bytes, `6000` ICMP message bytes) yield
 `arena_mtu = 1500`. -/
 theorem standard_arena_mtu_eq :
-    arena_mtu 7172#usize 6000#usize = ok 1500#usize := by
-  unfold arena_mtu
-  rw [StackDifftest.standard_data, Std.bind_ok]
-  have hHdr : fictionet_layer_ip.v4.HEADER = 20#usize := by
-    unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  have hAdd : (1480#usize + 20#usize : Result Usize) = ok 1500#usize := by
-    obtain ⟨s, hs, hsv⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.add_spec (x := 1480#usize) (y := 20#usize) (by scalar_tac))
-    rw [hs]; congr 1; scalar_tac
-  rw [hHdr, hAdd, Std.bind_ok, StackDifftest.standard_message, Std.bind_ok]
-  simp only [show ¬ ((1500#usize : Usize) < 1500#usize) by decide, ↓reduceIte]
+    arena_mtu 7172#usize 6000#usize = ok 1500#usize :=
+  compile_time_applications_standard_arenas.1
 
 /-- At standard arenas (`7172 / 6000`) and MTU `1500`, `ip_layer` succeeds and
 matches `payload_limits 1500`. -/
@@ -75,144 +67,27 @@ theorem standard_arena_interface_new_mtu_le {D : Type} {driver : device.Device D
     (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize driver address linkSources ports dev now =
       ok (some s, dev')) :
     s.cx.device_ip_mtu.val ≤ 1500 := by
-  unfold iface.InterfaceOf.new at ifaceNew
-  obtain ⟨caps, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  obtain ⟨⟨_, _, mtu⟩, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  simp only [Std.uncurry_apply_pair] at ifaceNew
-  rw [standard_arena_mtu_eq, Std.bind_ok] at ifaceNew
-  obtain ⟨mtu1, hmtu1, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  obtain ⟨_, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  obtain ⟨o, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-  cases o with
-  | none =>
-    dsimp only at ifaceNew
-    have hEq := (Library.ok_pair_inj ifaceNew).1
-    cases hEq
-  | some _ =>
-    dsimp only at ifaceNew
-    obtain ⟨_, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-    obtain ⟨i2, hi2, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-    obtain ⟨_, _, ifaceNew⟩ := Library.bind_ok_inv ifaceNew
-    have hs := Option.some.inj (Library.ok_pair_inj ifaceNew).1
-    have hMtu1Le : mtu1.val ≤ 1500 := by
-      split at hmtu1
-      · rename_i hlt; cases Library.ok_inj hmtu1
-        have : mtu.val < (1500#usize).val := hlt
-        have : (1500#usize).val = 1500 := rfl; omega
-      · cases Library.ok_inj hmtu1; rfl
-    have hi2v : i2.val = mtu1.val := by
-      simp only [lift] at hi2
-      cases Library.ok_inj hi2
-      scalar_tac
-    rw [← hs]; dsimp only; omega
-
-private theorem small_1024_message :
-    (1024#usize : Usize) / fictionet_layer_ip.icmp.QUEUE = ok 256#usize := by
-  unfold fictionet_layer_ip.icmp.QUEUE fictionet_layer_ip.reasm.SLOTS
-  obtain ⟨q, hq, hqv⟩ := TcpLayerAcceptable.ok_of_spec
-    (Usize.div_spec (x := 1024#usize) (y := 4#usize) (by decide))
-  rw [hq]; congr 1; scalar_tac
-
-theorem small_1024_data :
-    fictionet_layer_ip.memory.data_in 1024#usize fictionet_layer_ip.reasm.SLOTS = ok 112#usize := by
-  unfold fictionet_layer_ip.memory.data_in fictionet_layer_ip.reasm.SLOTS
-    fictionet_layer_ip.reasm.HEAD fictionet_layer_ip.reasm.DATA_MAX
-  have hslot : (1024#usize / 4#usize : Result Usize) = ok 256#usize := by
-    obtain ⟨q, hq, hqv⟩ := TcpLayerAcceptable.ok_of_spec
-      (Usize.div_spec (x := 1024#usize) (y := 4#usize) (by decide))
-    rw [hq]; congr 1; scalar_tac
-  have hsub : (256#usize - 128#usize : Result Usize) = ok 128#usize := by
-    obtain ⟨d, hd, hdv⟩ := TcpLayerAcceptable.ok_of_spec
-      (Usize.sub_spec (x := 256#usize) (y := 128#usize) (by scalar_tac))
-    rw [hd]; congr 1; scalar_tac
-  have hdiv : (128#usize / 9#usize : Result Usize) = ok 14#usize := by
-    obtain ⟨q, hq, hqv⟩ := TcpLayerAcceptable.ok_of_spec
-      (Usize.div_spec (x := 128#usize) (y := 9#usize) (by decide))
-    rw [hq]; congr 1; scalar_tac
-  have hmul : (14#usize * 8#usize : Result Usize) = ok 112#usize := by
-    obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec
-      (Usize.mul_spec (x := 14#usize) (y := 8#usize) (by scalar_tac))
-    rw [hm]; congr 1; scalar_tac
-  simp only [show ¬ ((4#usize : Usize) = 0#usize) by decide, ↓reduceIte, hslot, Std.bind_ok,
-    show ¬ ((256#usize : Usize) ≤ 128#usize) by decide, hsub, hdiv, hmul,
-    show ¬ ((112#usize : Usize) > 65472#usize) by decide]
+  obtain ⟨_, _, _, _, _, mtu⟩ := interface_new_some ifaceNew
+  rw [mtu]
+  exact (Nat.min_le_right _ _).trans (by decide)
 
 /-- 1024-byte arenas compute `arena_mtu = 132`. -/
 theorem small_arena_1024_mtu_eq :
     arena_mtu 1024#usize 1024#usize = ok 132#usize := by
-  unfold arena_mtu
-  rw [small_1024_data, Std.bind_ok]
-  have hHdr : fictionet_layer_ip.v4.HEADER = 20#usize := by
-    unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  have hAdd : (112#usize + 20#usize : Result Usize) = ok 132#usize := by
-    obtain ⟨s, hs, hsv⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.add_spec (x := 112#usize) (y := 20#usize) (by scalar_tac))
-    rw [hs]; congr 1; scalar_tac
-  rw [hHdr, hAdd, Std.bind_ok, small_1024_message, Std.bind_ok]
-  simp only [show ((132#usize : Usize) < 256#usize) by decide, ↓reduceIte]
+  obtain ⟨most, run, value⟩ := StackDifftest.arena_mtu_val 1024#usize 1024#usize
+  exact run.trans (congrArg ok (UScalar.eq_of_val_eq (value.trans (by decide))))
 
 /-- Negative check: `ip_layer 1024#usize 1024#usize 132#usize` returns `ok none`
 because `data_max = 112` cannot reassemble RFC 791's 576-byte minimum IPv4
 datagram (`112 + 20 = 132 < 576`). -/
 theorem small_arena_1024_ip_layer_none :
     ip_layer 1024#usize 1024#usize 132#usize = ok none := by
-  let limits : fictionet_layer_ip.memory.Limits :=
-    { addresses4 := fictionet_layer_ip.ADDRESSES, addresses6 := fictionet_layer_ip.ADDRESSES,
-      routes4 := fictionet_layer_ip.routes.ROUTES, routes6 := fictionet_layer_ip.routes.ROUTES,
-      path_mtu_entries := (fictionet_layer_ip.PMTU4_SLOTS, fictionet_layer_ip.PMTU6_SLOTS),
-      slots := fictionet_layer_ip.reasm.SLOTS, data_max := 112#usize,
-      messages := fictionet_layer_ip.icmp.QUEUE, message_bytes := 256#usize }
-  have hLim : fictionet_layer_ip.memory.Limits.new 256#usize 112#usize = ok limits := rfl
-  have hS : fictionet_layer_ip.reasm.SLOTS = 4#usize := by
-    unfold fictionet_layer_ip.reasm.SLOTS; rfl
-  have hQ : fictionet_layer_ip.icmp.QUEUE = 4#usize := by
-    unfold fictionet_layer_ip.icmp.QUEUE fictionet_layer_ip.reasm.SLOTS; rfl
-  have hL : fictionet_layer_ip.LENGTH_MAX = 65535#usize := by
-    unfold fictionet_layer_ip.LENGTH_MAX; rfl
-  have hHdr : fictionet_layer_ip.v4.HEADER = 20#usize := by
-    unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  have hAdd : (112#usize + 20#usize : Result Usize) = ok 132#usize := by
-    obtain ⟨s, hs, hsv⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.add_spec (x := 112#usize) (y := 20#usize) (by scalar_tac))
-    rw [hs]; congr 1; scalar_tac
-  obtain ⟨layout, hlay, laid⟩ := IpLayerTop.layout_answers limits
-  have hdata : layout.data_max = 112#usize := UScalar.eq_of_val_eq (by
-    rw [laid.data_max]; simp [limits])
-  have hInvalid : fictionet_layer_ip.memory.limits_valid limits 132#usize = ok false := by
-    unfold fictionet_layer_ip.memory.limits_valid fictionet_layer_ip.memory.reassembles
-    obtain ⟨half, hhalf, hhalfv⟩ := TcpLayerAcceptable.ok_of_spec
-      (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
-    have hHalfGt : ¬ ((4#usize : Usize) > half) := by
-      intro h; change half.val < (4#usize).val at h
-      have hmax : (core.num.Usize.MAX : Usize).val = Usize.max := rfl
-      have hmin : 65535 ≤ Usize.max := by scalar_tac
-      have h4 : (4#usize).val = 4 := rfl
-      rw [hmax] at hhalfv
-      have h2v : (2#usize : Usize).val = 2 := rfl
-      rw [h2v] at hhalfv
-      omega
-    have hEmtu : fictionet_layer_ip.memory.emtu_r 132#usize = ok 576#usize := by
-      unfold fictionet_layer_ip.memory.emtu_r
-      simp only [show ¬ ((132#usize : Usize) > 576#usize) by decide, ↓reduceIte]
-    have hLimM : limits.messages = 4#usize := hQ
-    have hLimMB : limits.message_bytes = 256#usize := rfl
-    have hLimS : limits.slots = 4#usize := hS
-    rw [hL, ite_eq_right (by decide), hhalf, Std.bind_ok, hLimM, hLimMB]
-    rw [ite_eq_right (by
-      intro h; rcases Bool.or_eq_true_iff.mp h with h1 | h2
-      · exact (by decide : ¬ (4#usize : Usize) = 0#usize) (of_decide_eq_true h1)
-      · exact hHalfGt (of_decide_eq_true h2))]
-    rw [ite_eq_right (by
-      intro h; rcases Bool.or_eq_true_iff.mp h with h1 | h2
-      · exact (by decide : ¬ (256#usize : Usize) < 132#usize) (of_decide_eq_true h1)
-      · exact (by decide : ¬ (256#usize : Usize) > 65535#usize) (of_decide_eq_true h2))]
-    rw [hlay, Std.bind_ok]
-    rw [hdata, hHdr, hAdd, Std.bind_ok, hEmtu, Std.bind_ok, hLimS]
-    obtain ⟨d6, hd6, -⟩ := IpLayerReassembles.data6_val 132#usize
-    rw [hd6, Std.bind_ok]
-    simp
-  exact StackDifftest.ip_layer_none_of_limits_invalid 1024#usize 1024#usize 132#usize
-    256#usize 112#usize limits small_1024_message small_1024_data hLim hInvalid
+  obtain ⟨made, run, suits⟩ := StackDifftest.ip_layer_answers 1024#usize 1024#usize 132#usize
+  cases made with
+  | none => exact run
+  | some _ =>
+    have := (suits.mp rfl).2.reassembled
+    exact absurd this (by decide)
 
 end StandardArenaConstructors
 
@@ -560,7 +435,6 @@ end HandleReuseAndNegativeChecks
 #print axioms standard_arena_mtu_eq
 #print axioms standard_arena_ip_layer_some
 #print axioms standard_arena_interface_new_mtu_le
-#print axioms small_1024_data
 #print axioms small_arena_1024_mtu_eq
 #print axioms small_arena_1024_ip_layer_none
 #print axioms tag_of_injective

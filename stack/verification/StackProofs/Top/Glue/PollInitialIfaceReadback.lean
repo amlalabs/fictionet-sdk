@@ -13,6 +13,7 @@ import StackProofs.Effect.SetLoopback
 import FictionetStack.Groups.Stack_configure_loop0
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Stack.FreshIp
+import StackProofs.Effect.Stack.LinkLayer
 import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
@@ -359,8 +360,7 @@ theorem stack_new_initial_parts {R MB : Usize}
       | none => simp at start
       | some ip =>
         simp only at start
-        unfold link_layer at hll
-        obtain ⟨larenas, hlarenas, hlinkNew⟩ := bindOk hll
+        obtain ⟨larenas, hlarenas, hlinkNew⟩ := StackEffect.link_layer_new hll
         obtain ⟨hlMed, hlDmtu, hlLmtu, hlAlen, hlBlen, hlNb, hlNbu, hlOwn, hlNow, hlDue, hlArp⟩ :=
           link_new_initial_fields larenas medium address sources (UScalar.cast .U32 mtu) link0 hlinkNew
         obtain ⟨limitsV, hlimV, hvalid⟩ := StackDifftest.configuredIpLimits_valid_of_ip_layer hipl

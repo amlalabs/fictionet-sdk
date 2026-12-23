@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNativeIpv6OnlyConfigure
-import StackProofs.Top.Glue.PollStandardStackConstructor
+import StackProofs.Top.Glue.PollStackConstructor
+import StackProofs.Lemmas.IpLayerWitness
 import StackProofs.Top.Glue.PollNativeIpv6AssignedContrast
-import StackProofs.Top.Glue.PollNativeIpv6ContrastConstructor
 import StackProofs.Top.Glue.PollEntryLinkNoticeOff
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInit
 
@@ -125,7 +125,7 @@ theorem native_low_mtu_configure_then_synthetic_assigned
       liveAddrs6 after = [oneIpv6Address] ∧
       ¬ NativeConfigOk after.host.config [] (liveAddrs6 after) [] [] ∧
       ¬ linkSixNoticeMtuOk configured.link.device_mtu (.Address (.Assigned 2#u128)) := by
-  obtain ⟨cold, start⟩ := native_stack_constructor_576 .Ip emptyMac sources now rfl
+  obtain ⟨cold, start⟩ := standard_stack_constructor .Ip emptyMac (mtu := 576#usize) (by decide) (by decide) sources now rfl
   have fresh := native_contrast_fresh_stack sources now 576#usize (by decide) start
   have disabled : Link.ipv6_disabled linkMem cold.link = ok true := by
     rw [LinkEffect.ipv6_disabled_eq]

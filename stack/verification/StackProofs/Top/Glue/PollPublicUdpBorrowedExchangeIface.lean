@@ -223,7 +223,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     hLinkAdv.2.2.2.2.2.2.2.2.2.1 hLinkAdv.2.2.2.2.2.2.2.2.2.2.1 rfl (initEmptySlice U32) rfl
   have emptyRoutes := install_routes_none_id h r4 r6 l4 l4u l6 l6u
   let ip1 : StackEffect.StackIp R0 MB0 := { s0.stack.ip with host := h }
-  obtain ⟨wCfg, configuredIp, applyConfig⟩ := standard_ip_configured ip1
+  obtain ⟨wCfg, configuredIp, applyConfig⟩ := fresh_ip_configured ip1 (mtu := 1500#usize) (by decide)
     (by change s0.stack.ip.host.config.mtu = _; rw [cfgEq]; rfl) mtu6
   have hPayMax4 : configuredIp.host.payload_max.1 = 1480#u32 := by
     have hM : ip1.host.config.mtu = 1500#usize := by change s0.stack.ip.host.config.mtu = _; rw [cfgEq]; rfl

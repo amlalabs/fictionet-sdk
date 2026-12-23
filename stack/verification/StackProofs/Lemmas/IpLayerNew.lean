@@ -1,11 +1,13 @@
 import FictionetStack
 import IpLayer.Effect.ArenasFit
+import IpLayer.Top.DataIn
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.New
 import IpLayer.Lemmas.LimitsValid
 import IpLayer.Lemmas.Reassemble.AllMarkedLoop
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Top.Layout
+import IpLayer.Top.New
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Effect.Stack.New
@@ -116,71 +118,13 @@ theorem data_in_slots_val (R data : Usize)
     (h : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data) :
     data.val % 8 = 0 ∧ data.val ≤ 65472 ∧
       (data.val ≠ 0 → 4 * IpLayerReassemble.slotBytesNat data.val ≤ R.val) := by
-  have hS : fictionet_layer_ip.reasm.SLOTS = 4#usize := by
-    unfold fictionet_layer_ip.reasm.SLOTS; rfl
-  have hH : fictionet_layer_ip.reasm.HEAD = 128#usize := by
-    unfold fictionet_layer_ip.reasm.HEAD; rfl
-  have hD : fictionet_layer_ip.reasm.DATA_MAX = 65472#usize := by
-    unfold fictionet_layer_ip.reasm.DATA_MAX; rfl
-  unfold fictionet_layer_ip.memory.data_in at h
-  rw [hS, hH, hD] at h
-  simp only [show ¬ ((4#usize : Usize) = 0#usize) by decide, ↓reduceIte] at h
-  obtain ⟨slot, hslot, hslotv⟩ := ok_of_spec (Usize.div_spec (x := R) (y := 4#usize) (by decide))
-  rw [hslot, Std.bind_ok] at h
-  have h4 : (4#usize : Usize).val = 4 := rfl
-  rw [h4] at hslotv
-  by_cases hsmall : slot ≤ 128#usize
-  · simp only [hsmall, ↓reduceIte, Result.ok.injEq] at h
-    subst h
-    exact ⟨rfl, by decide, fun hne => absurd rfl hne⟩
-  · simp only [hsmall, ↓reduceIte] at h
-    have hsv : 128 < slot.val := by
-      have : ¬ (slot.val ≤ (128#usize : Usize).val) := hsmall
-      have h128 : (128#usize : Usize).val = 128 := rfl
-      omega
-    obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.sub_spec (x := slot) (y := 128#usize) (by scalar_tac))
-    rw [hi, Std.bind_ok] at h
-    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.div_spec (x := i) (y := 9#usize) (by decide))
-    rw [hi1, Std.bind_ok] at h
-    have h9 : (9#usize : Usize).val = 9 := rfl
-    have h8 : (8#usize : Usize).val = 8 := rfl
-    have h128 : (128#usize : Usize).val = 128 := rfl
-    rw [h9] at hi1v
-    replace hiv := hiv.1
-    rw [h128] at hiv
-    obtain ⟨d, hd, hdv⟩ := ok_of_spec (Usize.mul_spec (x := i1) (y := 8#usize) (by
-      rw [h8, hi1v, hiv]; have := slot.hmax; scalar_tac))
-    rw [hd, Std.bind_ok] at h
-    rw [h8] at hdv
-    have hR : 4 * slot.val ≤ R.val := by rw [hslotv]; omega
-    by_cases hbig : d > 65472#usize
-    · simp only [hbig, ↓reduceIte] at h
-      have hdq : (65472#usize / 8#usize : Result Usize) = ok 8184#usize := by
-        obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := 65472#usize) (y := 8#usize) (by decide))
-        rw [hq]; congr 1; scalar_tac
-      have hdm : (8184#usize * 8#usize : Result Usize) = ok 65472#usize := by
-        obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 8184#usize) (y := 8#usize) (by scalar_tac))
-        rw [hm]; congr 1; scalar_tac
-      rw [hdq, Std.bind_ok, hdm, Result.ok.injEq] at h
-      subst h
-      have hdbig : 65472 < d.val := by
-        have : d.val > (65472#usize : Usize).val := hbig
-        have h65472 : (65472#usize : Usize).val = 65472 := rfl
-        omega
-      refine ⟨rfl, le_refl _, fun _ => ?_⟩
-      unfold IpLayerReassemble.slotBytesNat IpLayerReassemble.ceilDiv8
-      have h65472 : (65472#usize : Usize).val = 65472 := rfl
-      rw [h65472]
-      omega
-    · simp only [hbig, ↓reduceIte, Result.ok.injEq] at h
-      subst h
-      have hdle : d.val ≤ 65472 := by
-        have : ¬ (d.val > (65472#usize : Usize).val) := hbig
-        have h65472 : (65472#usize : Usize).val = 65472 := rfl
-        omega
-      refine ⟨by omega, hdle, fun _ => ?_⟩
-      unfold IpLayerReassemble.slotBytesNat IpLayerReassemble.ceilDiv8
-      omega
+  obtain ⟨room, run, value⟩ := IpEffect.data_in_val R
+  obtain rfl := Result.ok_injective (h.symm.trans run)
+  rw [value]
+  refine ⟨IpEffect.dataIn_whole _, IpEffect.dataIn_le _, fun some => ?_⟩
+  unfold IpEffect.dataIn at some
+  unfold IpLayerReassemble.slotBytesNat IpLayerReassemble.ceilDiv8 IpEffect.dataIn
+  omega
 
 private theorem len_repeat {α : Type} (n : Usize) (x : α) :
     Slice.len (Std.Array.repeat n x).to_slice = n := by
@@ -224,6 +168,17 @@ theorem ip_layer_none_of_limits_invalid (R MB mtu message data : Usize)
   unfold fictionet_layer_ip.Ip.new
   rw [configValid_eq]
   simp [hinvalid]
+
+/-- `ip_layer R MB mtu` answers `none` below 68 octets, the least MTU of a link (RFC 791 3.2). -/
+theorem ip_layer_none_below (R MB mtu message data : Usize) (limits : fictionet_layer_ip.memory.Limits)
+    (hmessage : MB / fictionet_layer_ip.icmp.QUEUE = ok message)
+    (hdata : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data)
+    (hlimits : fictionet_layer_ip.memory.Limits.new message data = ok limits) (low : mtu.val < 68) :
+    ip_layer R MB mtu = ok none := by
+  obtain ⟨config, configured, given⟩ := IpLayerTop.config_new_mtu mtu
+  unfold ip_layer
+  rw [hmessage, Std.bind_ok, hdata, Std.bind_ok, hlimits, Std.bind_ok, configured, Std.bind_ok]
+  exact IpLayerTop.new_none_below _ (by rw [given]; exact low) _ _
 
 /-- `ip_layer R MB mtu` makes the layer when `mtu` is at least 68 and
 `limits_valid` accepts the limits it computes from the configuration's arenas

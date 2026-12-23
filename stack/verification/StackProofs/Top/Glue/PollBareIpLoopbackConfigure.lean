@@ -230,7 +230,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
   have emptyRoutes := install_routes_none_id h fresh.routes4Empty fresh.routes6Empty
     fresh.last4 fresh.last4Until fresh.last6 fresh.last6Until
   let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := h }
-  obtain ⟨_, configuredIp, applyConfig⟩ := standard_ip_configured ip
+  obtain ⟨_, configuredIp, applyConfig⟩ := fresh_ip_configured ip (mtu := 1500#usize) (by decide)
     (by change s.ip.host.config.mtu = _; rw [fresh.config]; rfl) fresh.linkMtu6
   have configuredRun := IpEffect.configured_of_run _ _ _ applyConfig
   have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 =

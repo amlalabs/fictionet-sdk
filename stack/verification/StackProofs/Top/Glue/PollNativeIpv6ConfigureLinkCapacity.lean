@@ -25,7 +25,7 @@ theorem native_1500_configure_five_static_ipv6
       discovery.Link.request linkMem after.link before.last_now (.Install 6#u128 false none none) =
         ok after.link := by
   let mac := Array.repeat 6#usize 0#u8
-  obtain ⟨before, started⟩ := standard_stack_constructor .Ip mac sources now rfl
+  obtain ⟨before, started⟩ := standard_stack_constructor .Ip mac (mtu := 1500#usize) (by decide) (by decide) sources now rfl
   have fresh := native_contrast_fresh_stack sources now 1500#usize (by decide) started
   obtain ⟨⟨arenas, link, _, linkNew, linkEq⟩, _⟩ :=
     stack_new_initial_parts .Ip mac 1500#usize sources now before started

@@ -1,0 +1,87 @@
+import NetProofs.Lemmas.Calls.FreshMemory
+import NetProofs.Lemmas.Calls.OwnedMemory
+import NetProofs.Lemmas.Calls.SetOf
+import StackProofs.Lemmas.OwnedSocketSetNew
+import StackProofs.Top.SocketLayout
+import TcpLayer.Top.Calls.InUse
+import UdpLayer.Top.InUse
+
+/-! # What `build::set_of` answers on new heap memory
+
+`set_of` makes both transport layers and the socket set, on memory already
+allocated. On memory of the sizes `cfg`'s layout asks for it always answers.
+
+That `Builder::build` allocates such memory is not proved: its allocation is
+not translated (Aeneas has no model of `Vec::try_reserve_exact`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackEffect
+open StackTop.SocketLayout (Valid Fits)
+
+set_option autoImplicit false
+
+namespace NetCalls
+
+/-- Rows are numbered by `u32`, and at most half of `usize` resets are owed at once. -/
+structure Numbered (cfg : sockets.layout.SocketConfig) : Prop where
+  resets : cfg.tcp.resets.val ≤ Usize.max / 2
+  connections : cfg.tcp.connections.val ≤ U32.max
+  sockets : cfg.udp.sockets.val ≤ U32.max
+
+/-- **`set_of` answers on new heap memory for any `cfg` whose layout fits `usize`**: a socket set exactly when
+the layers take the sizes and the rows can be numbered. Without the layout, `owned_on` refuses first. -/
+theorem set_of_answers (acquire : Bool) {cfg : sockets.layout.SocketConfig} {memory : HeapMemory}
+    (fresh : FreshMemory cfg memory) (fits : Fits cfg) (keys : fictionet_net.iface.build.SetKeys) :
+    ∃ made, fictionet_net.iface.build.set_of
+        fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryVecTcpEntryVecU8VecRunVecConnVecU8VecRunVecOwed
+        (fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryVecUdpEntryVecMetaVecU8VecSocketVecMetaVecU8AddressesArrayU324ArrayU1284
+          acquire) cfg memory keys = ok made ∧
+      (made.isSome ↔ Valid cfg ∧ Numbered cfg) := by
+  obtain ⟨tcpRows, tcpOwed, tcpEntries, udpRows, udpAddresses, udpEntries⟩ := memory
+  obtain ⟨⟨row, on, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ := fresh
+  obtain ⟨_, _, _, _, _, _, metas, bytes⟩ := fits
+  rw [owned_tcp, owned_udp]
+  obtain ⟨tcpMade, tcpRun, tcpSome, tcpRows⟩ := vec_tcp_new_answers on keys.isn.seed
+  cases tcpMade with
+  | none =>
+    refine ⟨none, set_of_tcp_refused tcpRun, ?_⟩
+    simp only [Option.isSome_none, Bool.false_eq_true, false_iff] at tcpSome ⊢
+    exact fun ⟨⟨some_reset, receive, send, _, _⟩, numbered⟩ => tcpSome ⟨receive, send, some_reset, numbered.resets⟩
+  | some tcp =>
+  obtain ⟨receive, send, some_reset, resets⟩ := tcpSome.mp rfl
+  have tcpFree := TcpLayerTopStart.tcp_new_not_in_use _ StorageSliceVec.vecTcpStorageLaws.rows tcpRun
+  obtain ⟨host, installed, hostRows, hostFree⟩ : ∃ host,
+      TcpLayerTopStart.InstallsCookieKey StorageSliceVec.vecTcpMemory tcp host (keys.cookie.map (·.seed)) ∧
+      host.rows = tcp.rows ∧ fictionet_layer_tcp.stream.Tcp.in_use StorageSliceVec.vecTcpMemory host = ok false := by
+    cases keys.cookie with
+    | none => exact ⟨tcp, rfl, rfl, tcpFree⟩
+    | some k =>
+      obtain ⟨keyed, run, rows, free⟩ := TcpLayerTopStart.set_cookie_key_in_use StorageSliceVec.vecTcpMemory tcp k
+      exact ⟨keyed, run, rows, free.trans tcpFree⟩
+  obtain ⟨udpMade, udpRun, udpSome, udpRows⟩ := vec_udp_new_answers (bootstrapOf acquire) cfg.udp metas bytes
+    keys.udp_ports.seed
+  cases udpMade with
+  | none =>
+    refine ⟨none, set_of_udp_refused tcpRun installed udpRun, ?_⟩
+    simp only [Option.isSome_none, Bool.false_eq_true, false_iff] at udpSome ⊢
+    exact fun ⟨⟨_, _, _, entries, payload⟩, _⟩ => udpSome ⟨entries, payload⟩
+  | some udp =>
+  obtain ⟨entries, payload⟩ := udpSome.mp rfl
+  have udpFree := UdpLayerTop.udp_new_not_in_use (StorageSliceVec.vecUdpMemory (bootstrapOf acquire))
+    (StorageSliceVec.vecUdpStorageLaws (bootstrapOf acquire)).rows udpRun
+  obtain ⟨setMade, setRun, meaning⟩ := vec_socket_set_new_answers (bootstrapOf acquire) cfg.id (tcp := host)
+    (udp := udp) ((congrArg (·.slice.len) hostRows).trans (tcpRows tcp rfl)) (udpRows udp rfl) hostFree udpFree
+    (capacitiesOf cfg)
+  have valid : Valid cfg := ⟨some_reset, receive, send, entries, payload⟩
+  split at meaning
+  next small =>
+    obtain ⟨set, rfl⟩ := meaning
+    exact ⟨some set, set_of_layers_made (made := .Ok set) tcpRun installed udpRun setRun,
+      fun _ => ⟨valid, resets, small.1, small.2⟩, fun _ => rfl⟩
+  next big =>
+    subst meaning
+    refine ⟨none, set_of_layers_made (made := .Err .TooManyRows) tcpRun installed udpRun setRun, ?_⟩
+    simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+    exact fun ⟨_, numbered⟩ => big ⟨numbered.connections, numbered.sockets⟩
+
+end NetCalls

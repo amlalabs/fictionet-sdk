@@ -11,7 +11,7 @@ import UdpLayer.Effect.Source4Of
 /-! # Constructor (`Udp::new`)
 
 `new_start` and `new_answers` say what `Udp::new` takes and the state it starts
-in; `queues_fit_loop_spec` and `new_loop_spec` state its loops,
+in, `new_returns` that a refusal is an answer too; `queues_fit_loop_spec` and `new_loop_spec` state its loops,
 `anyGroupOf_false` and `source4Of_spec` what its reads of the host's
 addresses answer (`any_group`, `source4_of`), and `new_configures_bootstrap`
 the bootstrap mode it sets. -/
@@ -422,6 +422,27 @@ private theorem layout_of {config : memory.Config} (some_ : config.entries ≠ 0
   simp only [sockets, run1, run2, bind_ok]
   exact ⟨_, rfl⟩
 
+/-- `queues_fit` answers `true` on queues with the configured room. -/
+private theorem queues_fit_of {config : memory.Config} {need : memory.Layout} {rows : R} {n : Usize}
+    (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (laid : memory.layout config = ok need)
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok n)
+    (queues : ∀ (i : Usize) sock, i.val < n.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) →
+      ∃ o, QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+        sock config.entries.val config.payload_bytes.val (Usize.max / 2) o) :
+    memory.queues_fit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst rows need = ok true := by
+  obtain ⟨_, entriesEq, payloadEq, _, _⟩ := layout_ok laid
+  obtain ⟨half, halves, halfVal⟩ := half_max
+  unfold memory.queues_fit
+  rw [halves, bind_ok, count, bind_ok]
+  refine queues_fit_loop_of _ _ _ rows need half n
+    (fun i => let ⟨o, _, access⟩ := laws.law.agree rows i; ⟨o, access.row⟩)
+    (fun i sock inside read => ?_) n.val 0#usize (by simp)
+  rw [entriesEq, payloadEq, halfVal]
+  exact queues i sock inside read
+
 private theorem min_receive : MIN_RECEIVE_BUFFER.val = Udp.Host.minReceiveBuffer false := by
   unfold MIN_RECEIVE_BUFFER; rfl
 
@@ -518,26 +539,57 @@ theorem new_answers {config : memory.Config} {host : memory.HostConfig} {arenas 
     · simp [zero]
     · obtain rfl := Library.ok_inj (group'.symm.trans (takes.source6 zero)); simp
   obtain ⟨need, laid⟩ := layout_of takes.entries takes.entries_total takes.payload_total
-  obtain ⟨rowsEq, entriesEq, payloadEq, _, _⟩ := layout_ok laid
+  obtain ⟨rowsEq, _, _, _, _⟩ := layout_ok laid
   have enough : ¬ n < need.rows := by
     rw [rowsEq]; exact Nat.not_lt.mpr takes.sockets
-  obtain ⟨half, halves, halfVal⟩ := half_max
-  have fit : memory.queues_fit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows need = ok true := by
-    unfold memory.queues_fit
-    rw [halves, bind_ok, takes.count, bind_ok]
-    refine queues_fit_loop_of _ _ _ arenas.rows need half n
-      (fun i => let ⟨o, _, access⟩ := laws.law.agree arenas.rows i; ⟨o, access.row⟩)
-      (fun i sock inside read => ?_) n.val 0#usize (by simp)
-    rw [entriesEq, payloadEq, halfVal]
-    exact takes.queues i sock inside read
+  have fit := queues_fit_of mem laws laid takes.count takes.queues
   obtain ⟨rows', out⟩ := new_loop_spec mem laws n n.val 0#usize arenas.rows (by simp) (by simp) takes.count
   unfold Udp.new
   simp only [sizes, group, not4, group', not6, UdpEffect.any_group_eq takes.addresses, takes.addresses.any_ip,
     takes.no_group, takes.any_ip, laid, takes.count, enough, fit, out.loop,
     UdpEffect.source4_of_eq takes.addresses, (UdpEffect.bootstrap_mode_configured_iff mem _).2 ⟨b, takes.mode, rfl⟩,
     bind_ok, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨_, rfl⟩
+
+/-- `Udp::new` answers, with a layer or with `None`, on readable addresses and on rows whose queues have the
+configured room. -/
+theorem new_returns {config : memory.Config} (host : memory.HostConfig) {arenas : memory.Arenas X M P R AD}
+    {b : Bootstrap} {ad : UdpEffect.AddressLists} {n : Usize}
+    (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : 2 * config.sockets.val * config.entries.val ≤ Usize.max)
+    (payload : 2 * config.sockets.val * config.payload_bytes.val ≤ Usize.max)
+    (addresses : UdpEffect.ReadsAs mem.AddressListInst arenas.addresses ad)
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count arenas.rows = ok n)
+    (queues : ∀ (i : Usize) sock, i.val < n.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some sock) →
+      ∃ o, QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+        sock config.entries.val config.payload_bytes.val (Usize.max / 2) o)
+    (mode : mem.BOOTSTRAP = ok b) :
+    ∃ made, Udp.new mem config host arenas = ok made := by
+  obtain ⟨_, group, _⟩ := group4_spec host.source4
+  obtain ⟨_, group', _⟩ := group6_spec host.source6
+  unfold Udp.new
+  split
+  · exact ⟨_, rfl⟩
+  rename_i sizes
+  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at sizes
+  rw [group, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  rw [group', bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  rw [UdpEffect.any_group_eq addresses, bind_ok, addresses.any_ip, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  obtain ⟨need, laid⟩ := layout_of sizes.1 entries payload
+  rw [laid, bind_ok, count, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  obtain ⟨rows', out⟩ := new_loop_spec mem laws n n.val 0#usize arenas.rows (by simp) (by simp) count
+  rw [queues_fit_of mem laws laid count queues, bind_ok, ite_eq_left rfl, out.loop, bind_ok,
+    UdpEffect.source4_of_eq addresses, bind_ok, (UdpEffect.bootstrap_mode_configured_iff mem _).2 ⟨b, mode, rfl⟩,
+    bind_ok]
   exact ⟨_, rfl⟩
 
 /-- Successful construction reads and records the memory's bootstrap capability. -/

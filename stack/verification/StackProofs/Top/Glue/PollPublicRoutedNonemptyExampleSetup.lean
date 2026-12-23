@@ -248,7 +248,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
   let hI : StackHost R0 MB0 :=
     StackEffect.withRoutes6 (StackEffect.withRoutes4 h table4 2#usize) table6 0#usize
   let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := hI }
-  obtain ⟨cw, configuredIp0, applyConfig⟩ := standard_ip_configured ip
+  obtain ⟨cw, configuredIp0, applyConfig⟩ := fresh_ip_configured ip (mtu := 1500#usize) (by decide)
     mtuIn input.linkMtu6
   have configuredRun := IpEffect.configured_of_run _ _ _ applyConfig
   let configuredIp : StackEffect.StackIp R0 MB0 :=

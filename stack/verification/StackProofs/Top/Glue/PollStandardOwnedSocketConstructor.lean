@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
-import StackProofs.Top.Glue.PollStandardInterfaceConstructor
+import StackProofs.Lemmas.SameVec
+import StackProofs.Top.Glue.PollInterfaceConstructor
+import TcpLayer.Top.Calls.ClosedWithFlight
 import TcpLayer.Top.Calls.DefaultConfig
 import TcpLayer.Top.Calls.NewHost
 import TcpLayer.Effect.Conn.TimersNone
@@ -18,15 +20,11 @@ import StackProofs.Top.Glue.PollInitialSockets
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
+open SameVec (thenOk vecRows vec_row vec_count)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
-    (first : run = ok a) (rest : f a = target) :
-    (do let x ← run; f x) = target := by
-  rw [first, Std.bind_ok, rest]
 
 private def vecOf {α : Type} (xs : List α) (bound : xs.length ≤ Usize.max) : alloc.vec.Vec α :=
   alloc.vec.Vec.from xs bound
@@ -45,21 +43,9 @@ private theorem vec_read {α : Type} (v : alloc.vec.Vec α) :
 private theorem vec_write {α : Type} (v : alloc.vec.Vec α) :
     (alloc.vec.Vec.Insts.CoreConvertAsMutSlice α).as_mut v = ok (v.slice, alloc.vec.Vec.mk) := rfl
 
-private abbrev vectorRows (α : Type) : layer.Rows (alloc.vec.Vec α) α :=
-  layer.Rows.Blanket (alloc.vec.Vec.Insts.CoreConvertAsRefSlice α) (alloc.vec.Vec.Insts.CoreConvertAsMutSlice α)
-
-private theorem vector_row {α : Type} (v : alloc.vec.Vec α) (idx : Usize) :
-    (vectorRows α).row v idx = ok v.slice.val[idx.val]? := by
-  unfold vectorRows layer.Rows.Blanket
-  change layer.Rows.Blanket.row (alloc.vec.Vec.Insts.CoreConvertAsRefSlice α)
-    (alloc.vec.Vec.Insts.CoreConvertAsMutSlice α) v idx = _
-  unfold layer.Rows.Blanket.row
-  exact thenOk (vec_read _) rfl
-
 private theorem vector_row_mut {α : Type} (v : alloc.vec.Vec α) (idx : Usize) :
-    (vectorRows α).row_mut v idx =
+    (vecRows α).row_mut v idx =
       ok (v.slice.val[idx.val]?, fun next => alloc.vec.Vec.mk (v.slice.set_opt idx next)) := by
-  unfold vectorRows layer.Rows.Blanket
   change layer.Rows.Blanket.row_mut (alloc.vec.Vec.Insts.CoreConvertAsRefSlice α)
     (alloc.vec.Vec.Insts.CoreConvertAsMutSlice α) v idx = _
   unfold layer.Rows.Blanket.row_mut
@@ -70,10 +56,6 @@ private theorem vector_row_mut {α : Type} (v : alloc.vec.Vec α) (idx : Usize) 
   apply thenOk
   · rfl
   · rfl
-
-private theorem vector_count {α : Type} (v : alloc.vec.Vec α) :
-    (vectorRows α).count v = ok v.slice.len :=
-  thenOk (vec_read _) rfl
 
 section Tcp
 
@@ -97,23 +79,8 @@ private def tcpCfg := TcpLayerTopStart.defaultConfig
 
 private theorem initial_tcp_row :
     ∃ row : Row, conn.Conn.closed_with_flight bRef bMut eRef eMut buffer buffer runs runs sentRuns = ok row ∧
-      row.recv_buffer.storage = buffer ∧ row.send_buffer.storage = buffer ∧
-      row.early.rows = runs ∧ row.sacked.rows = runs := by
-  unfold conn.Conn.closed_with_flight conn.Conn.with_flight_arena ring.Ring.new assemble.Runs.new
-    flight.Flight.new
-  have initial : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
-    rw [conn.DEFAULT_MSS_V4_eq]
-    unfold congestion.initial_window
-    rw [ite_eq_right (by scalar_tac), ite_eq_right (by scalar_tac)]
-    rfl
-  have cwnd := TcpEffect.Congestion.new_of_iw initial
-  let rto : U128 := UScalar.cast .U128 fictionet_core.rtt.TcpConfig.DEFAULT.initial_rto
-  have rtt : fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT =
-      ok { estimate := none, rto := rto, backoffs := 0#u8, short_syn_timeout := false } := by
-    unfold fictionet_core.rtt.Tcp.new
-    simp [lift, rto]
-  simp only [conn.Incarnation.EMPTY_eq, Std.bind_ok, core.option.Option.is_some, Option.isSome, ↓reduceIte, cwnd, rtt]
-  exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+      TcpEffect.RowOn buffer buffer runs runs row :=
+  TcpEffect.closed_with_flight_on bRef bMut eRef eMut buffer buffer runs runs sentRuns
 
 private theorem row_count_one (row : Row) : tcpRows.count (oneRow row) = ok 1#usize := by
   change (do let entries ← (alloc.vec.Vec.Insts.CoreConvertAsRefSlice Row).as_ref (oneRow row)
@@ -121,7 +88,7 @@ private theorem row_count_one (row : Row) : tcpRows.count (oneRow row) = ok 1#us
   exact thenOk (vec_read _) (congrArg ok (UScalar.eq_of_val_eq (vecOf_len [row] _)))
 
 private theorem row_at_zero (row : Row) : tcpRows.row (oneRow row) 0#usize = ok (some row) := by
-  exact vector_row (oneRow row) 0#usize
+  exact vec_row (oneRow row) 0#usize
 
 private theorem row_mut_zero (row : Row) :
     tcpRows.row_mut (oneRow row) 0#usize =
@@ -130,8 +97,7 @@ private theorem row_mut_zero (row : Row) :
 
 /-- The standard arenas fit the standard configuration. -/
 private theorem tcp_arenas_fit (row : Row)
-    (rx : row.recv_buffer.storage = buffer) (tx : row.send_buffer.storage = buffer)
-    (early : row.early.rows = runs) (sacked : row.sacked.rows = runs) :
+    (on : TcpEffect.RowOn buffer buffer runs runs row) :
     TcpTop.Fits vecTcpMemory tcpCfg { rows := oneRow row, owed := owed } := by
   have half : 8192 ≤ Usize.max / 2 := by scalar_tac
   have octets : buffer.slice.length = 8192 := by
@@ -163,19 +129,19 @@ private theorem tcp_arenas_fit (row : Row)
     refine
       { receive := fun b read => ?_, send := fun b read => ?_
         early := fun r read => ?_, sacked := fun r read => ?_ }
-    · rw [rx] at read
+    · rw [on.receive] at read
       obtain rfl : buffer.slice = b := Library.ok_inj read
       rw [octets]
       exact ⟨le_rfl, half, rfl⟩
-    · rw [tx] at read
+    · rw [on.send] at read
       obtain rfl : buffer.slice = b := Library.ok_inj read
       rw [octets]
       exact ⟨le_rfl, half⟩
-    · rw [early] at read
+    · rw [on.early] at read
       obtain rfl : runs.slice = r := Library.ok_inj read
       rw [places]
       exact le_rfl
-    · rw [sacked] at read
+    · rw [on.sacked] at read
       obtain rfl : runs.slice = r := Library.ok_inj read
       rw [places]
       exact le_rfl
@@ -183,7 +149,7 @@ private theorem tcp_arenas_fit (row : Row)
 /-- A table that counts one row is that row. -/
 private theorem one_row_of_count {rows : alloc.vec.Vec Row} (counted : tcpRows.count rows = ok 1#usize) :
     ∃ row, rows = oneRow row := by
-  have len : rows.slice.len = 1#usize := Library.ok_inj ((vector_count rows).symm.trans counted)
+  have len : rows.slice.len = 1#usize := Library.ok_inj ((vec_count rows).symm.trans counted)
   have size : rows.slice.val.length = 1 := by
     have := congrArg UScalar.val len
     simpa [Slice.len] using this
@@ -233,9 +199,9 @@ theorem OwnedTcpIdle.prepare {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp) (no
 private theorem owned_tcp_constructor (key : Array U8 32#usize) :
     ∃ row tcp, Tcp.new vecTcpMemory tcpCfg { rows := oneRow row, owed := owed } key = ok (some tcp) ∧
       tcpRows.count tcp.rows = ok 1#usize ∧ OwnedTcpIdle tcp ∧ tcp.reports_owed = false := by
-  obtain ⟨row, _, rx, tx, early, sacked⟩ := initial_tcp_row
+  obtain ⟨row, _, on⟩ := initial_tcp_row
   obtain ⟨tcp, made, new⟩ := TcpTop.new_host vecTcpStorageLaws TcpTop.vecs_count
-    (tcp_arenas_fit row rx tx early sacked) key
+    (tcp_arenas_fit row on) key
   have count : tcpRows.count tcp.rows = ok 1#usize := new.count.trans (row_count_one row)
   obtain ⟨next, same⟩ := one_row_of_count count
   have present : tcpRows.row tcp.rows 0#usize = ok (some next) := same ▸ row_at_zero next
@@ -283,11 +249,11 @@ private def udpArenas : AppVecUdpArenas :=
   { rows := vecOf [emptyUdpRow, emptyUdpRow] (by scalar_tac), addresses := emptyAddresses }
 
 private theorem udp_count : udpRows.count udpArenas.rows = ok 2#usize :=
-  vector_count _
+  vec_count _
 
 private theorem udp_row (idx : Usize) (valid : idx = 0#usize ∨ idx = 1#usize) :
     udpRows.row udpArenas.rows idx = ok (some emptyUdpRow) := by
-  rcases valid with rfl | rfl <;> exact vector_row _ _
+  rcases valid with rfl | rfl <;> exact vec_row _ _
 
 private theorem udp_row_mut (idx : Usize) (valid : idx = 0#usize ∨ idx = 1#usize) :
     udpRows.row_mut udpArenas.rows idx =

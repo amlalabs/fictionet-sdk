@@ -1,8 +1,9 @@
 import TcpLayer.Effect.Tcp.InUse
 import TcpLayer.Effect.Tcp.New
+import TcpLayer.Effect.Tcp.SetCookieKey
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 
-/-! A new TCP host, its device MTU set or not, is not in use. -/
+/-! A new TCP host, its device MTU and its cookie key set or not, is not in use. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp Machines.Storage
@@ -30,5 +31,11 @@ theorem tcp_new_not_in_use (rows : RowsLawful mem.fictionet_corelayerPlacesSelf_
 theorem set_device_mtu_in_use (tcp : fictionet_layer_tcp.Tcp M B E R O) (mtu : U32) :
     stream.Tcp.in_use mem { tcp with device_mtu := mtu } = stream.Tcp.in_use mem tcp :=
   TcpEffect.Tcp.in_use_congr mem rfl rfl
+
+/-- `Tcp::set_cookie_key` answers, keeps the rows, and does not change whether the host is in use. -/
+theorem set_cookie_key_in_use (tcp : fictionet_layer_tcp.Tcp M B E R O) (key : fictionet_core.entropy.CookieKey) :
+    ∃ keyed, fictionet_layer_tcp.Tcp.set_cookie_key mem tcp key = ok keyed ∧ keyed.rows = tcp.rows ∧
+      stream.Tcp.in_use mem keyed = stream.Tcp.in_use mem tcp :=
+  ⟨_, TcpEffect.set_cookie_key_eq mem tcp key, rfl, TcpEffect.Tcp.in_use_congr mem rfl rfl⟩
 
 end TcpLayerTopStart

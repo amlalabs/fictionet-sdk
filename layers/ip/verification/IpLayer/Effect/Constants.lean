@@ -30,6 +30,7 @@ import FictionetLayerIp.Groups.multicast_IGMP_IPV4_HEADER
 import FictionetLayerIp.Groups.multicast_IGMP_PACKET_LEN
 import FictionetLayerIp.Groups.multicast_MLD_REPORT_AT
 import FictionetLayerIp.Groups.reasm_HEAD
+import FictionetLayerIp.Groups.reasm_SLOTS
 import FictionetLayerIp.Groups.v4_HEADER
 import FictionetLayerIp.Groups.v4_ICMP
 import FictionetLayerIp.Groups.v6_HEADER
@@ -113,6 +114,10 @@ theorem mld_SINGLE_REPORT_LEN_eq : mld.SINGLE_REPORT_LEN = 28#usize := by
 theorem mld_V2_REPORT_TYPE_eq : mld.V2_REPORT_TYPE = 143#u8 := by unfold mld.V2_REPORT_TYPE; rfl
 
 theorem reasm_HEAD_eq : reasm.HEAD = 128#usize := by unfold reasm.HEAD; rfl
+
+theorem reasm_SLOTS_eq : reasm.SLOTS = 4#usize := by unfold reasm.SLOTS; rfl
+
+theorem icmp_QUEUE_eq : icmp.QUEUE = 4#usize := by unfold icmp.QUEUE; exact reasm_SLOTS_eq
 
 theorem v4_ICMP_eq : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
 

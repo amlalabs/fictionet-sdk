@@ -5,7 +5,8 @@ import TcpLayer.Effect.Conn.TimersNone
 
 `new_host`: when the arenas fit the configuration, `Tcp::new` gives a host. Its table has as many
 places as the one it was given, every connection in it is closed with nothing owed and no timer
-set, and the host has no reset, report or offer waiting. -/
+set, and the host has no reset, report or offer waiting. `new_refuses`: when they do not fit, it
+answers `None`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -50,5 +51,15 @@ theorem new_host {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpLayerTopInv.TcpS
     TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ _ _ clear
   have timers : row.incarnation.timers = conn.Timers.NONE := timers
   exact ⟨state, owes, by rw [timers, conn.Timers.NONE_eq]⟩
+
+/-- `Tcp::new` answers `None` when the arenas do not fit the configuration. -/
+theorem new_refuses {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpLayerTopInv.TcpStorageLaws mem)
+    (counts : Counts mem) {config : memory.Config} {arenas : memory.Arenas M Bf Rn Rw Ow}
+    (unfit : ¬ Fits mem config arenas) (key : Std.Array U8 32#usize) :
+    Tcp.new mem config arenas key = ok none := by
+  obtain ⟨o, made, some_iff⟩ := new_answers laws counts config arenas key
+  cases o with
+  | none => exact made
+  | some _ => exact absurd (some_iff.mp rfl) unfit
 
 end TcpTop
