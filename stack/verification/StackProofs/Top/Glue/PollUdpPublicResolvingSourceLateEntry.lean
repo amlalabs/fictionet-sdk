@@ -3,10 +3,10 @@ import UdpLayer.Lemmas.Queue
 
 /-! # A queued datagram whose source check is out of date
 
-`send_written` queues the source check `send_room` made. If a native recheck took the
-address away in between, the entry says `.Held` of a source the host does not hold.
-Nothing here excludes such an entry: `UdpHeldEntry` is what every entry marked `.Held`
-says of itself, and `UdpLateEntry` adds that the native check answers otherwise now. -/
+An entry marked `.Held` of a source the native check no longer finds. `UdpHeldEntry` is
+what every entry marked `.Held` says of itself, and `UdpLateEntry` adds that the native
+check answers otherwise now. No send makes one (`udpSockets_send_held`), and a sync
+leaves none (`udpSyncSlow_no_late`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpQueue UdpEffect Machines.Storage StackEffect.StorageSliceVec

@@ -704,3 +704,50 @@ fn under_do_a_send_takes_what_the_path_takes() {
         );
     }
 }
+
+/// The same for a datagram reserved before the path was known to take less,
+/// or before the mode was `Do`: the commit refuses it, as `send_to` does.
+#[test]
+fn under_do_a_commit_takes_what_the_path_takes_now() {
+    let v6 = |a| IpAddress::Ipv6(Ipv6Address::from_bits(a));
+    for (local, remote) in [
+        (IpAddress::Ipv4(LOCAL4), REMOTE4.into()),
+        (v6(LOCAL6), v6(REMOTE6)),
+    ] {
+        for set_before in [true, false] {
+            for reserved in [false, true] {
+                let mut host = Host::new(IpCidr::new(local, 24).unwrap());
+                let to = IpEndpoint::new(remote, REMOTE_PORT);
+                let sent = host.send(to, 1400);
+                if set_before {
+                    host.set_df_mode(DfMode::Do);
+                }
+                if reserved {
+                    host.net
+                        .udp_mut(&host.socket)
+                        .reserve(1400, to)
+                        .unwrap()
+                        .fill(7);
+                }
+                host.arrive(match local {
+                    IpAddress::Ipv4(_) => frag_needed(&sent, 1300),
+                    IpAddress::Ipv6(_) => too_big(&sent, 1300),
+                });
+                assert!(host.take_icmp_error().is_some(), "control: the path's MTU");
+                host.set_df_mode(DfMode::Do);
+                let mut udp = host.net.udp_mut(&host.socket);
+                let taken = if reserved {
+                    udp.commit()
+                } else {
+                    udp.send_to(&[7; 1400], to)
+                };
+                let case = format!("{local} set before {set_before} reserved {reserved}");
+                assert_eq!(taken, Err(Error::TooLarge), "{case}");
+                assert_eq!(host.send_queue(), 0, "{case}");
+                host.poll();
+                assert!(host.outbound.borrow().is_empty(), "{case}");
+                assert_eq!(host.net.udp_mut(&host.socket).take_error(), Ok(None));
+            }
+        }
+    }
+}

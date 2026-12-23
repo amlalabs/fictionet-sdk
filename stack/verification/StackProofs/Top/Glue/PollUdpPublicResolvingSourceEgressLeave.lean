@@ -106,7 +106,7 @@ theorem PublicSourceBody.ordinary_left {mem : memory.Memory UM U P Rows Addr} {c
     have phase := b.queuedPhase o ho
     have far := behind o ho at_
     cases o with
-    | named _ | bootstrap _ | late _ _ => exact phase
+    | named _ | bootstrap _ => exact phase
     | wildcard t =>
       obtain ⟨occ, pos, kind⟩ := t
       cases kind with

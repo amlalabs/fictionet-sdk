@@ -82,7 +82,7 @@ private theorem added_of_write {before after : UdpSocks} {slot : Usize} {entries
     exact ⟨next, List.getElem?_set_self (List.getElem?_eq_some_iff.1 h).1, added⟩
   · exact ⟨e, by rw [List.getElem?_set_ne here]; exact h, .inl rfl⟩
 
-private theorem reclaim_added (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
+private theorem reclaim_added (rowsLaw : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {slot : Usize}
     (ran : sockets.udp.UdpSockets.free_if_settled udp before slot = ok after) : UdpTableAdded udp before after := by
   obtain ⟨entries, _, read, _, _⟩ := entriesLaw before.entries
@@ -93,7 +93,7 @@ private theorem reclaim_added (storage : UdpStorageLaws (memOf udp)) (entriesLaw
     obtain rfl := Library.ok_inj ran
     exact .refl _
   | some entry =>
-    obtain ⟨oldRow, readRow, branch⟩ := udpSockets_reclaim_exact storage.rows entriesLaw read at_ ran
+    obtain ⟨oldRow, readRow, branch⟩ := udpSockets_reclaim_exact rowsLaw entriesLaw read at_ ran
     cases branch with
     | kept _ same_ => rw [same_]; exact .refl _
     | freed leaving _ _ readNew _ rows =>
@@ -120,27 +120,30 @@ private theorem mint_added {before after : UdpSocks} {slot : Usize} {generation 
     (fun _ row h => ⟨row.deferred, by rw [rows]; exact h⟩) fun _ h => by rw [rows]; exact h
   simp only [udpMintedEntry, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]
 
-theorem udpSockets_add_added (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : UdpSocks} {answer : core.result.Result sockets.UdpHandle sockets.Full} {capacity : Usize}
-    (table : UdpSocketOccupiedTable udp before capacity)
-    (ran : sockets.udp.UdpSockets.add udp before = ok (answer, after)) :
-    UdpTableAdded udp before after ∧ UdpSocketOccupiedTable udp after capacity := by
-  obtain ⟨walk, occupied⟩ := udpSockets_add_native_exact storage.rows entriesLaw table ran
-  refine ⟨?_, occupied⟩
-  clear ran table occupied
-  generalize (0#usize : Usize) = start at walk
-  induction walk with
+/-- Every scan, from any slot, with any answer. -/
+theorem UdpAddScan.added (rowsLaw : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {capacity : Usize}
+    {before after : UdpSocks} {at_ : Usize} {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (scan : UdpAddScan udp capacity before at_ answer after) : UdpTableAdded udp before after := by
+  induction scan with
   | end_ _ => exact .refl _
   | passed _ _ reclaim read fields _ ih =>
-    refine (reclaim_added storage entriesLaw reclaim).trans (UdpTableAdded.trans ?_ ih)
+    refine (reclaim_added rowsLaw entriesLaw reclaim).trans (UdpTableAdded.trans ?_ ih)
     obtain ⟨entries, _, readMid, _, _, readNext⟩ := read
     have rows := congrArg sockets.udp.UdpSockets.udp fields
     refine ⟨fun old h => ?_, fun _ row h => ⟨row.deferred, by rw [rows]; exact h⟩, fun _ h => by rw [rows]; exact h⟩
     obtain rfl := Library.ok_inj (readMid.symm.trans h)
     exact ⟨_, readNext, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩
   | unrepresentable _ _ reclaim _ mint _ ih =>
-    exact (reclaim_added storage entriesLaw reclaim).trans ((mint_added mint).trans ih)
-  | returned _ reclaim _ mint => exact (reclaim_added storage entriesLaw reclaim).trans (mint_added mint)
+    exact (reclaim_added rowsLaw entriesLaw reclaim).trans ((mint_added mint).trans ih)
+  | returned _ reclaim _ mint => exact (reclaim_added rowsLaw entriesLaw reclaim).trans (mint_added mint)
+
+theorem udpSockets_add_added (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
+    {before after : UdpSocks} {answer : core.result.Result sockets.UdpHandle sockets.Full} {capacity : Usize}
+    (table : UdpSocketOccupiedTable udp before capacity)
+    (ran : sockets.udp.UdpSockets.add udp before = ok (answer, after)) :
+    UdpTableAdded udp before after ∧ UdpSocketOccupiedTable udp after capacity := by
+  obtain ⟨walk, occupied⟩ := udpSockets_add_native_exact storage.rows entriesLaw table ran
+  exact ⟨walk.added storage.rows entriesLaw, occupied⟩
 
 /-- A room stays through `add`, octets, place and all. -/
 theorem UdpTableAdded.live {before after : UdpSocks} (added : UdpTableAdded udp before after)

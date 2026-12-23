@@ -83,7 +83,7 @@ public import FictionetStack.Groups.tx_IpPlan
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_udp_UdpError
-public import FictionetStack.Groups.sockets_udp_Pending
+public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_tcp_Algorithm
 public import FictionetStack.Groups.sockets_ListenEndpoint
@@ -335,7 +335,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_listened_at
 public import FictionetStack.Groups.sockets_tcp_state_of
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
-public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetStack.Groups.sockets_tcp_TcpStatus
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_status
 public import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
@@ -479,7 +479,7 @@ public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek_slice
-public import FictionetStack.Groups.sockets_udp_UdpTo
+public import FictionetStack.Groups.sockets_udp_UdpTo_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.sockets_udp_UdpTo_Insts_CoreCmpPartialEqUdpTo_eq
 public import FictionetStack.Groups.sockets_udp_UdpStatus
 public import FictionetStack.Groups.sockets_udp_UdpOptions
@@ -514,6 +514,7 @@ public import FictionetStack.Groups.sockets_udp_calls_path_limits
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_limits_to
 public import FictionetStack.Groups.sockets_udp_calls_ends_of
 public import FictionetStack.Groups.sockets_udp_calls_unheld
+public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_ends_now
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_room
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written

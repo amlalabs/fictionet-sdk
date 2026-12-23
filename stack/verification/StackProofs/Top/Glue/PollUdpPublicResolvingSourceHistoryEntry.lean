@@ -105,15 +105,11 @@ inductive PublicSourceEntry where
   | wildcard (t : ColdWildcardTracked)
   | named (t : ExplicitUdpTracked)
   | bootstrap (t : BootstrapUdpTracked)
-  /-- `send_written` queued it with the check `.Held` that `send_room` had read. No
-  native check has read it since, so it says nothing of the host now. -/
-  | late (occ : PublicSourceOccurrence) (pos : Nat)
 
 def PublicSourceEntry.occ : PublicSourceEntry → PublicSourceOccurrence
   | .wildcard t => .wildcard t.occ
   | .named t => .named t.occ
   | .bootstrap t => .bootstrap t.occ
-  | .late occ _ => occ
 
 def PublicSourceEntry.slot (e : PublicSourceEntry) : Usize := e.occ.slot
 
@@ -121,14 +117,6 @@ def PublicSourceEntry.pos : PublicSourceEntry → Nat
   | .wildcard t => t.pos
   | .named t => t.pos
   | .bootstrap t => t.pos
-  | .late _ pos => pos
-
-/-- The native entry of a late one: marked `.Held`. One from 0.0.0.0 is never late. -/
-def PublicSourceOccurrence.LateMatch (occ : PublicSourceOccurrence) (pay : List U8) (m : Meta) : Prop :=
-  match occ with
-  | .wildcard occ => ColdWildcardEntryMatch occ .Held pay m
-  | .named occ => ExplicitUdpEntry occ .Held pay m
-  | .bootstrap _ => False
 
 /-- The native entry `m` over the octets `pay` is this one, with its check. -/
 def PublicSourceEntry.Match (e : PublicSourceEntry) (pay : List U8) (m : Meta) : Prop :=
@@ -136,7 +124,6 @@ def PublicSourceEntry.Match (e : PublicSourceEntry) (pay : List U8) (m : Meta) :
   | .wildcard t => ∃ check, t.phase.queuedCheck = some check ∧ ColdWildcardEntryMatch t.occ check pay m
   | .named t => ExplicitUdpEntry t.occ t.check pay m
   | .bootstrap t => BootstrapUdpEntry t.occ t.check pay m
-  | .late occ _ => occ.LateMatch pay m
 
 /-- What the phase of the entry says of the host. -/
 def PublicSourceEntry.QueuedPhase (e : PublicSourceEntry) (c : Cfg) (chosen : Usize)
@@ -145,7 +132,6 @@ def PublicSourceEntry.QueuedPhase (e : PublicSourceEntry) (c : Cfg) (chosen : Us
   | .wildcard t => t.QueuedPhase c chosen err
   | .named t => t.QueuedPhase c
   | .bootstrap _ => c.boot = .Acquiring
-  | .late .. => True
 
 theorem PublicSourceEntry.Match.octets {e : PublicSourceEntry} {pay pay' : List U8} {m : Meta}
     (h : e.Match pay m) (same_ : octetsOf pay' m = octetsOf pay m) : e.Match pay' m := by
@@ -159,15 +145,6 @@ theorem PublicSourceEntry.Match.octets {e : PublicSourceEntry} {pay pay' : List 
   | bootstrap t =>
     have entry : BootstrapUdpEntry t.occ t.check pay m := h
     exact ({ entry with octetsEq := same_.trans entry.octetsEq } : BootstrapUdpEntry t.occ t.check pay' m)
-  | late occ pos =>
-    cases occ with
-    | wildcard occ =>
-      have entry : ColdWildcardEntryMatch occ .Held pay m := h
-      exact ({ entry with octetsEq := same_.trans entry.octetsEq } : ColdWildcardEntryMatch occ .Held pay' m)
-    | named occ =>
-      have entry : ExplicitUdpEntry occ .Held pay m := h
-      exact ({ entry with octetsEq := same_.trans entry.octetsEq } : ExplicitUdpEntry occ .Held pay' m)
-    | bootstrap _ => exact False.elim h
 
 theorem ExplicitUdpEntry.not_bootstrap {occ : ExplicitUdpOccurrence} {sc : SourceCheck} {pay : List U8} {m : Meta}
     (entry : ExplicitUdpEntry occ sc pay m) (named : NamedCheck sc) : ¬ IsBootstrapMeta m := by
@@ -184,15 +161,6 @@ theorem PublicSourceEntry.Match.not_bootstrap {e : PublicSourceEntry} {pay : Lis
   rintro ⟨_, _, _, _, _, entry, two⟩
   cases e with
   | bootstrap t => exact other t rfl
-  | late occ _ =>
-    obtain ⟨_, _, _, _, is_⟩ : ∃ port tos hop df, m.entry = .Outbound port .Held tos hop df := by
-      cases occ with
-      | wildcard _ => exact ⟨_, _, _, _, ColdWildcardEntryMatch.entryEq match_⟩
-      | named _ => exact ⟨_, _, _, _, ExplicitUdpEntry.entryEq match_⟩
-      | bootstrap _ => exact False.elim match_
-    rw [entry] at is_
-    injection is_ with _ is_
-    rcases two with z | z <;> rw [z] at is_ <;> cases is_
   | wildcard t =>
     obtain ⟨check, checked, is_⟩ := match_
     have e' := is_.entryEq

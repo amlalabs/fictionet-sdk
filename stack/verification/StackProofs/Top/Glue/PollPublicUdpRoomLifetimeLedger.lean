@@ -79,7 +79,7 @@ theorem NativeUdpRoomCall.given (storage : UdpStorageLaws (memOf udp)) (entriesL
         have now : udpTxPlace (memOf udp) tx len = ok (some place) := (filled.place len).trans placed
         obtain ⟨fits, inside⟩ := filled.inside view'.hpay
         rw [size] at fits inside
-        exact ⟨slot, { row with tx := tx }, ⟨loc, to_.remote.address, to_.remote.port, check, place, len⟩,
+        exact ⟨slot, { row with tx := tx }, ⟨to_, place, len, udpFromZero check⟩,
           ⟨⟨_, entries.selects selected rfl, rfl⟩, count, size, rows.wrote, ⟨pay', view'.hpay, fits, inside⟩⟩,
           (udpSplitEnds_source (udpSendEnds_taken found)).1, tx, es, met, pay', view', now, .refl _⟩
 

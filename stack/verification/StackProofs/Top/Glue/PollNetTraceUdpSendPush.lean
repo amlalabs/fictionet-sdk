@@ -36,10 +36,10 @@ structure UdpSendShape (s : PublicUdpSend) : Prop where
   nonzero : (∃ o, s.source = .V4 o ∧ coldWildcardFamilyMatches .v4 s.to_.remote.address) ∨
     (∃ o, s.source = .V6 o ∧ coldWildcardFamilyMatches .v6 s.to_.remote.address)
 
-/-- The check the datagram carries: none, the one `send_room` or the row had read, or the
+/-- The check the datagram carries: none, `.Held` of a source the host holds, or the
 mark of a send from 0.0.0.0 in a memory that allows the permission. -/
 def UdpSendCheck (c : Cfg) (s : PublicUdpSend) : Prop :=
-  s.check = .Unchecked ∨ s.check = .Held ∨
+  s.check = .Unchecked ∨ s.check = .Held ∧ UdpEffect.checkOf c.s4 c.s6 c.addrs s.source = .Held ∨
     s.check = .Unspecified ∧ UdpUnspecified4 s.source ∧ c.boot = .Acquiring
 
 /-- The events one accepted send adds: the send itself, with no lookup, and at the
@@ -91,8 +91,8 @@ private theorem checks_pushed {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {
     exact checks _ row w.read
   · exact checks i sock ((w.other i here).symm.trans read)
 
-/-- The datagram `m` of the send `s` was queued last on its row. Its check may be out
-of date: then it is queued as a late one, which says nothing of the host. -/
+/-- The datagram `m` of the send `s` was queued last on its row, with a check that is true
+of the host. -/
 theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {n : Usize} {u u' : Udp UM U P Rows Addr}
     {history : PublicSourceHistory} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
@@ -125,7 +125,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     exact ⟨st.run, st.kept, by rw [w.fields]; exact st.notUnfit, st.body.append_entry inside w p pos phase entry,
       fun free => st.slotSound (error.symm.trans free), fun free => st.lookupSound (error.symm.trans free),
       checks_pushed st.checks w⟩
-  rcases (or_assoc.mpr checked : (s.check = .Unchecked ∨ s.check = .Held) ∨ _) with current | from_
+  rcases (or_assoc.mpr checked : (s.check = .Unchecked ∨ s.check = .Held ∧ _) ∨ _) with current | from_
   swap
   · -- A send from 0.0.0.0 under the permission.
     obtain ⟨check, ⟨o, isV4, unspecified⟩, acquiring⟩ := from_
@@ -150,7 +150,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     exact outside (.bootstrap ⟨occ, es.length, .Unspecified⟩) (.bootstrap (.enqueue occ es.length))
       (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl acquiring entry
   have unpermitted : s.check ≠ .Unspecified := by
-    rcases current with is_ | is_ <;> rw [is_] <;> exact fun no => nomatch no
+    rcases current with is_ | ⟨is_, _⟩ <;> rw [is_] <;> exact fun no => nomatch no
   cases zero : (toAddress s.source).zero with
   | true =>
     -- A wildcard, unchecked or already held.
@@ -169,15 +169,10 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     have sends : occ.Sends s := ⟨rfl, source.symm, rfl, rfl, rfl, rfl, rfl, rfl, unpermitted⟩
     have entry : ColdWildcardEntryMatch occ s.check pay'.val m :=
       ⟨is_.source.trans source, is_.remote, is_.port, is_.entry, is_.octets, is_.len⟩
-    rcases current with check | check
+    rcases current with check | ⟨check, held⟩
     · exact outside (.wildcard ⟨occ, es.length, .unchecked⟩) (.wildcard (.enqueueUnchecked occ es.length)) (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl
         trivial ⟨_, rfl, check ▸ entry⟩
-    · by_cases held : UdpEffect.checkOf (cfgWithLive c₀ q.live).s4 (cfgWithLive c₀ q.live).s6
-          (cfgWithLive c₀ q.live).addrs s.source = .Held
-      swap
-      · exact outside (.late (.wildcard occ) es.length) (.enqueueLate (.wildcard occ) es.length)
-          (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl trivial (by rw [check] at entry; exact entry)
-      have fallback : coldWildcardFallbackOk family (cfgWithLive c₀ q.live).s4 (cfgWithLive c₀ q.live).s6 = true := by
+    · have fallback : coldWildcardFallbackOk family (cfgWithLive c₀ q.live).s4 (cfgWithLive c₀ q.live).s6 = true := by
         rw [source, coldWildcard_checkOf_eq] at held
         by_contra no
         simp [no] at held
@@ -191,15 +186,10 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     have sends : occ.Sends s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, unpermitted⟩
     have entry : ExplicitUdpEntry occ s.check pay'.val m :=
       ⟨is_.source, is_.remote, is_.port, is_.entry, is_.octets, is_.len⟩
-    rcases current with check | check
+    rcases current with check | ⟨check, held⟩
     · exact outside (.named ⟨occ, es.length, .Unchecked⟩) (.named (.enqueue occ es.length .Unchecked))
         (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl trivial
         (check ▸ entry)
-    by_cases held : UdpEffect.checkOf (cfgWithLive c₀ q.live).s4 (cfgWithLive c₀ q.live).s6
-        (cfgWithLive c₀ q.live).addrs s.source = .Held
-    swap
-    · exact outside (.late (.named occ) es.length) (.enqueueLate (.named occ) es.length)
-        (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl trivial (by rw [check] at entry; exact entry)
     have host := (checkOf_held_iff_mem_hostAddressesOf cfg.cfg_ok zero).mp held
     obtain ⟨fits, size, _⟩ := fits_family_ok m.remote m.len (cfgWithLive c₀ q.live).z4 (cfgWithLive c₀ q.live).z6
     cases fits with

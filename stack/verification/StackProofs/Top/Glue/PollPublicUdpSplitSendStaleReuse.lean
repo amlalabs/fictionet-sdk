@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicUdpSplitSendWritten
+import StackProofs.Top.Glue.PollPublicUdpSplitSendCommit
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
 import StackProofs.Top.Glue.PollPublicUdpLifecycleReuse
 
@@ -20,7 +20,7 @@ structure UdpSplitStaleHandle (udp : sockets.UdpMemory UM UE U P Rows Addr)
   lookup : sockets.udp.UdpSockets.row_of udp table handle = ok (.Err ())
   room : ∀ {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) len to_, ∃ back, sockets.udp_calls.UdpSockets.send_room udp table st handle len to_ =
     ok (.Err .InvalidHandle, back) ∧ ∀ returned, back returned = table
-  written : sockets.udp_calls.UdpSockets.send_written udp table handle = ok (.Err .InvalidHandle, table)
+  written : ∀ {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS), sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Err .InvalidHandle, table)
 
 theorem UdpSplitStaleHandle.of_lookup {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {table : UdpSocks} {handle : sockets.UdpHandle}

@@ -92,8 +92,6 @@ inductive PublicSourceEvent where
   keeps its place. A lookup named in that answer is the `.waits` before it. -/
   | deferred (occ : PublicSourceOccurrence) (source : addresses.Address) (clock : Nat)
   | bootstrap (event : BootstrapUdpEvent)
-  /-- `send_written` queued it with the check `.Held` that `send_room` had read. -/
-  | enqueueLate (occ : PublicSourceOccurrence) (pos : Nat)
 
 /-- `ColdWildcardLookupEvent` for either kind of entry. -/
 inductive PublicSourceLookupEvent where

@@ -46,7 +46,8 @@ inductive NativeUdpFacadeCall (udp : sockets.UdpMemory UM UE U P Rows Addr) :
       NativeUdpFacadeCall udp before after
   | sendWrittenRefused {before after : UdpSocks} (handle : sockets.UdpHandle)
       (error : sockets.udp.UdpSendError)
-      (ran : sockets.udp_calls.UdpSockets.send_written udp before handle = ok (.Err error, after)) :
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (.Err error, after)) :
       NativeUdpFacadeCall udp before after
 
 /-- The model's exclusive receive-port boundary for a successful native bind. -/

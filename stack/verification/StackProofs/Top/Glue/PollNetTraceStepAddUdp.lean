@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeAdd
+import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 import StackProofs.Top.Glue.PollNetTraceUdpRan
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFacade
 
@@ -7,32 +7,6 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- The scan writes no entry a handle names but to free or to name it, and of a row only
-the deferral mark. -/
-theorem UdpTableAdded.rooms_made {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} (added : UdpTableAdded udp before after)
-    (entriesLaw : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (rooms : UdpRoomsMade udp before) : UdpRoomsMade udp after := by
-  refine rooms.carried fun new slot entry read here stands => ?_
-  obtain ⟨old, _, readOld, _, _⟩ := entriesLaw before.entries
-  obtain ⟨new', readNew, size, each⟩ := added.entries old readOld
-  obtain rfl := Library.ok_inj (read.symm.trans readNew)
-  have inside : slot.val < old.val.length := by
-    have := (List.getElem?_eq_some_iff.1 here).1
-    have size' : new.val.length = old.val.length := size
-    omega
-  obtain ⟨was, there⟩ : ∃ e, old.val[slot.val]? = some e := ⟨_, List.getElem?_eq_getElem inside⟩
-  obtain ⟨entry', now, same_⟩ := each _ was there
-  obtain rfl := Option.some.inj (here.symm.trans now)
-  refine ⟨old, was, readOld, there, ?_, fun row at_ => ?_⟩
-  · rcases same_ with rfl | ⟨_, none_ | ⟨_, same_⟩⟩
-    · rfl
-    · exact absurd none_ stands
-    · exact same_
-  · obtain ⟨_, next⟩ := added.some_ slot row at_
-    exact ⟨_, next, rfl⟩
 
 /-- `addUdp` moves a reached state to a reached state. -/
 theorem PublicCall.addUdp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
@@ -51,8 +25,8 @@ theorem PublicCall.addUdp_steps {p : PublicProfile} {before : p.State} {model : 
       unfold sockets.SocketSet.add_udp at ran; exact ran)
     obtain ⟨-, same_⟩ := Prod.mk.inj (Library.ok_inj done_)
     obtain rfl : us' = us := congrArg sockets.SocketSet.udp same_
-    exact (udpSockets_add_added p.storage.udpLayer p.storage.udpEntries reached.udp.carrier.table inner).1.rooms_made
-      p.storage.udpEntries reached.udp.rooms
+    exact reached.udp.rooms.added p.storage.udpEntries
+      (udpSockets_add_added p.storage.udpLayer p.storage.udpEntries reached.udp.carrier.table inner).1
   have step : ∃ after seen, (PublicCall.addUdp (p := p) (before := before) answer _ ran).Valid p model after seen ∧
       PublicReached p (before.withUdp us) after := by
     obtain ⟨after, seen, valid, there⟩ := PublicReached.udpRan reached (run := []) (items := [])

@@ -1,10 +1,11 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateEntry
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeStorage
 
-/-! # `send_written` makes the late entry
+/-! # No send makes a late entry
 
-The check it queues is the one in the room. Whether the entry is late is read from the
-host fields at `send_written`. -/
+A send marks its entry `.Held` only when the native check answers that at the call that
+queues it, `send_written` too: it judges the datagram anew. An entry is late only once the
+host lost the address after that. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpQueue UdpEffect Machines.Storage StackEffect.StorageSliceVec
@@ -26,9 +27,9 @@ def UdpRowHeldTrue (mem : memory.Memory UM U P Rows Addr) (u : Udp UM U P Rows A
   ∀ local_, (row.address = some local_ ∨ row.address = none ∧ unspecified local_ = ok true) →
     udpKeptCheck row local_ = .Held → udpCheckNow mem u local_ = ok .Held
 
-/-- Where the room's check comes from: an accepted `send_room` puts `.Held` in the room
-only when the native check answers it at that moment. -/
-theorem udpSockets_send_room_held {before : UdpSocks} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}
+/-- Native code finds the check `.Held` for a datagram only when the native check answers it
+at that moment. -/
+theorem udpSockets_send_held {before : UdpSocks} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}
     {loc rem : addresses.Address} (true_ : UdpRowHeldTrue (memOf udp) before.udp row)
     (found : udpSplitEnds udp before row to_ len = ok (.Ok (loc, rem, .Held))) :
     udpCheckNow (memOf udp) before.udp loc = ok .Held ∧ same_family loc rem = ok true := by
@@ -80,69 +81,5 @@ theorem udpSockets_send_room_held {before : UdpSocks} {row : Socket U P} {to_ : 
         obtain ⟨yes, kept⟩ := last (bound := bound) (fun h => by rw [h]; cases loc <;> rfl) (fun h => by rw [h]; rfl) checked
         exact done_ bound (fun h => by rw [h] at reads; exact reads) (fun x h => by rw [h] at reads; exact reads)
           (fun _ => kept) yes
-
-private theorem udpSockets_send_written_host (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : UdpSocks} {handle : sockets.UdpHandle}
-    {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp before handle = ok (answer, after)) :
-    after.udp.source4 = before.udp.source4 ∧ after.udp.source6 = before.udp.source6 ∧
-      after.udp.addresses = before.udp.addresses := by
-  cases udpSockets_send_written_call storage entriesLaw ran with
-  | invalidHandle => exact ⟨rfl, rfl, rfl⟩
-  | noRoom _ _ _ frame | noRow _ _ _ _ frame | moved _ _ _ _ _ _ _ frame | queued _ _ _ _ _ _ _ frame =>
-    rw [frame]; exact ⟨rfl, rfl, rfl⟩
-
-/-- A taken `send_written` whose room holds `.Held`: the new entry, last on its row, is
-marked `.Held` whatever the host has now. It is late exactly when the native check does
-not answer `.Held` any more. The host fields are not written. -/
-theorem UdpRoomLive.written_held (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : UdpSocks} {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P}
-    {pending : sockets.udp.Pending} {written : Slice U8}
-    (live : UdpRoomLive udp before handle slot row pending written) (source : pending.source = .Held)
-    (family : same_family pending.local pending.remote = ok true)
-    (ran : sockets.udp_calls.UdpSockets.send_written udp before handle = ok (.Ok (), after)) :
-    ∃ k m, UdpQueuedAt (memOf udp) after.udp slot k m ∧ UdpHeldEntry m ∧ m.local = pending.local ∧
-      m.remote = pending.remote ∧ m.port = pending.port ∧ k = row.tx.len.val ∧
-      (UdpLateEntry (memOf udp) after.udp m ↔ udpCheckNow (memOf udp) before.udp pending.local = ok .Unchecked) := by
-  obtain ⟨q, es, met, pay, view, found, aged⟩ := live.home
-  obtain ⟨_, es', met', now, _, _⟩ := aged.view view
-  have placed := aged.place view found
-  obtain ⟨after', answer⟩ := live.commit storage entriesLaw
-  split at answer
-  · obtain ⟨other, _⟩ := answer
-    cases (Library.ok_pair_inj (ran.symm.trans other)).1
-  rename_i stays
-  obtain ⟨same_, entry, tx, octets, _, pend, rows, appended, _, _⟩ := answer
-  obtain rfl := (Library.ok_pair_inj (ran.symm.trans same_)).2
-  have there : udpTxPlace (memOf udp) row.tx pending.len = ok (some pending.place) := by
-    refine placed.trans (congrArg (fun p => ok (some p)) ?_)
-    split
-    · rename_i zero
-      by_contra h
-      exact stays ⟨zero, fun p => h p.symm⟩
-    · rfl
-  have fields := udpSockets_send_written_host storage entriesLaw ran
-  obtain ⟨met'', view'⟩ := appended.view (m := udpSplitMeta row entry) now (by
-    show udpTxPlace (memOf udp) row.tx entry.pending.len = ok (some entry.pending.place)
-    rw [pend]; exact there)
-  refine ⟨es'.length, udpSplitMeta row entry, ⟨_, _, _, _, rows.wrote, view', by simp⟩,
-    ⟨⟨row.port, 0#u8, entry.hop_limit, entry.df_mode, ?_⟩, ?_⟩, ?_, ?_, ?_, now.len.symm, ?_⟩
-  · show Entry.Outbound row.port entry.pending.source 0#u8 entry.hop_limit entry.df_mode = _
-    rw [pend, source]
-  · show same_family entry.pending.local entry.pending.remote = _
-    rw [pend]; exact family
-  · show entry.pending.local = _; rw [pend]
-  · show entry.pending.remote = _; rw [pend]
-  · show entry.pending.port = _; rw [pend]
-  · have place_ : (udpSplitMeta row entry).local = pending.local := by
-      show entry.pending.local = _; rw [pend]
-    have host : udpCheckNow (memOf udp) after.udp = udpCheckNow (memOf udp) before.udp := by
-      unfold udpCheckNow; rw [fields.1, fields.2.1, fields.2.2]
-    rw [← host, ← place_]
-    refine ⟨fun late => late.gone, fun gone => ⟨⟨⟨row.port, 0#u8, entry.hop_limit, entry.df_mode, ?_⟩, ?_⟩, gone⟩⟩
-    · show Entry.Outbound row.port entry.pending.source 0#u8 entry.hop_limit entry.df_mode = _
-      rw [pend, source]
-    · show same_family entry.pending.local entry.pending.remote = _
-      rw [pend]; exact family
 
 end StackGlue.Poll

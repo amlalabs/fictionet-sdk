@@ -48,6 +48,7 @@ mod tcp_read_after_end;
 mod typed_set;
 mod udp_any_ip_source_not_held;
 mod udp_path_mtu;
+mod udp_reserve_change;
 mod udp_send_length;
 mod udp_services;
 mod udp_silent_drops;

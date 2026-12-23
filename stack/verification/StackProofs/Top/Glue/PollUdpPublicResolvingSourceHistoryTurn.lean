@@ -94,20 +94,6 @@ private theorem PublicSourceBody.named_front {mem : memory.Memory UM U P Rows Ad
       have remote : m'.remote = t.occ.remote := entry.remoteEq
       cases e with
       | bootstrap o => exact v6.elim
-      | late occ _ =>
-        cases occ with
-        | named o =>
-          obtain ⟨a, isV6⟩ := v6
-          rw [← remote, show m'.remote = o.remote from (show ExplicitUdpEntry _ _ _ _ from entry').remoteEq,
-            isV6] at v4
-          cases v4
-        | wildcard o =>
-          have wild : ColdWildcardEntryMatch o .Held _ _ := entry'
-          have family := o.remoteOk
-          rw [show o.family = .v6 from v6, ← wild.remoteEq, remote] at family
-          obtain ⟨a, isV6, _⟩ := family
-          rw [isV6] at v4; cases v4
-        | bootstrap _ => exact v6.elim
       | named o =>
         obtain ⟨a, isV6⟩ := v6
         rw [← remote, show m'.remote = o.occ.remote from (show ExplicitUdpEntry _ _ _ _ from entry').remoteEq,

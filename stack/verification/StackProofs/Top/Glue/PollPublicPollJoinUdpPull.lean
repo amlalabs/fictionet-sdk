@@ -20,7 +20,7 @@ theorem publicSourceRechecks_sends (c : Cfg) (back : Nat) (entries : List Public
     (publicSourceRechecks c back entries).sends = [] := by
   induction entries with
   | nil => rfl
-  | cons e rest ih => rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ih
+  | cons e rest ih => rcases e with _ | _ | _ <;> exact ih
 
 /-- A source check passes nothing. -/
 theorem PublicUdpCrossing.rechecks {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
@@ -31,14 +31,6 @@ theorem PublicUdpCrossing.rechecks {log : PublicUdpLog} {h : List PublicUdpHisto
   | cons e rest ih =>
     cases e with
     | wildcard _ | bootstrap _ => exact ih before
-    | late occ pos =>
-      cases occ with
-      | wildcard _ | bootstrap _ => exact ih before
-      | named occ =>
-        have := ih (before.inside (event := .source (.named (.recheck occ pos (pos - back) .Held
-          (ExplicitUdpTracked.rechecked c.s4 c.s6 c.addrs ⟨occ, pos, .Held⟩).check))) ⟨rfl, rfl, rfl⟩)
-        rw [List.append_assoc] at this
-        exact this
     | named t =>
       have := ih (before.inside (event := .source (.named (.recheck t.occ t.pos (t.pos - back) t.check
         (t.rechecked c.s4 c.s6 c.addrs).check))) ⟨rfl, rfl, rfl⟩)
@@ -252,12 +244,6 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
       · exact at_.refuses_source free emptied queued head
           (event := .bootstrap (.refuse t.occ (if fits then .SourceNotLocal else .DoesNotFit))) rfl
           (by rw [clear]; exact state)
-    | late occ pos =>
-      obtain rfl : pos = 0 := head
-      obtain ⟨none_, state⟩ | ⟨rfl, _, state⟩ := st.pull_late storage free queued select run
-      · exact stays none_ state
-      · exact at_.refuses_source free emptied queued rfl (event := occ.refuseEvent .DoesNotFit)
-          (by cases occ <;> rfl) (by rw [clear]; exact state)
     | named t =>
       obtain ⟨_, _, _, ⟨none_, _, _, _, _, state⟩ | ⟨rfl, _, _, state⟩ | ⟨why, rfl, _, state⟩⟩ :=
         st.pull_named storage free queued head select run

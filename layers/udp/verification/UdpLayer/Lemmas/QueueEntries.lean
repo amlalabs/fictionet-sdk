@@ -505,6 +505,35 @@ theorem push_tx_view
       rw [hlen]
       exact setSlice_reads _ _ _ (by simp only [Slice.length] at hat hlen ⊢; omega)
 
+/-- A `push` that found no room gave the queue back, whatever the queue holds. -/
+theorem push_refused {q q' : Queue M P} {loc rem : fictionet_core.addresses.Address} {port : U16} {entry : Entry}
+    {data : Slice U8} (push : Queue.push refM mutM refP mutP q loc rem port entry data = ok (false, q')) :
+    q' = q := by
+  unfold Queue.push at push
+  obtain ⟨⟨place, q1⟩, reserve, push⟩ := Library.bind_ok_inv push
+  cases place with
+  | none =>
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj push)
+    unfold Queue.reserve at reserve
+    obtain ⟨found, _, reserve⟩ := Library.bind_ok_inv reserve
+    cases found with
+    | none => exact (Prod.mk.inj (Library.ok_inj reserve)).2.symm
+    | some _ =>
+      obtain ⟨_, _, reserve⟩ := Library.bind_ok_inv reserve
+      obtain ⟨_, _, reserve⟩ := Library.bind_ok_inv reserve
+      obtain ⟨_, _, reserve⟩ := Library.bind_ok_inv reserve
+      obtain ⟨⟨_, _⟩, _, reserve⟩ := Library.bind_ok_inv reserve
+      obtain ⟨_, _, reserve⟩ := Library.bind_ok_inv reserve
+      obtain ⟨_, _, reserve⟩ := Library.bind_ok_inv reserve
+      obtain ⟨_, _, reserve⟩ := Library.bind_ok_inv reserve
+      cases (Prod.mk.inj (Library.ok_inj reserve)).1
+  | some _ =>
+    obtain ⟨⟨_, _⟩, _, push⟩ := Library.bind_ok_inv push
+    obtain ⟨_, _, push⟩ := Library.bind_ok_inv push
+    obtain ⟨⟨_, _⟩, _, push⟩ := Library.bind_ok_inv push
+    obtain ⟨_, _, push⟩ := Library.bind_ok_inv push
+    cases (Prod.mk.inj (Library.ok_inj push)).1
+
 /-- `clear` leaves no entry. -/
 theorem clear_view
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}

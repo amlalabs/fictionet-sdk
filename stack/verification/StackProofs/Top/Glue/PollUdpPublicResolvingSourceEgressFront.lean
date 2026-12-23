@@ -52,15 +52,6 @@ theorem PublicSourceEntry.Match.wire {e : PublicSourceEntry} {c : Cfg} {chosen :
     have w : BootstrapUdpEntry t.occ t.check pay m := entry
     exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, (octetsOf_length bound).symm.trans (congrArg List.length w.octetsEq),
       (fun no => nomatch no), fun _ => w.checkOf⟩
-  | late occ pos =>
-    cases occ with
-    | wildcard occ =>
-      have w : ColdWildcardEntryMatch occ .Held pay m := entry
-      exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq, fun _ => .inr (.inl rfl), fun no => nomatch no⟩
-    | named occ =>
-      have w : ExplicitUdpEntry occ .Held pay m := entry
-      exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq, fun _ => .inr (.inl rfl), fun no => nomatch no⟩
-    | bootstrap _ => exact False.elim entry
 
 theorem PublicSourceWire.specified {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
     {e : PublicSourceEntry} {check : SourceCheck} {pay : List U8} {m : Meta} (w : PublicSourceWire e check pay m)
@@ -297,10 +288,6 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
   | true =>
     cases e with
     | wildcard _ | named _ => cases zero_
-    | late occ _ =>
-      cases occ with
-      | wildcard _ | named _ => cases zero_
-      | bootstrap _ => exact False.elim entry
     | bootstrap t =>
       have match_ : BootstrapUdpEntry t.occ t.check pay.val m := entry
       have on : c.boot = .Acquiring := phase
@@ -325,17 +312,6 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
       (e.settled.fromHost → toAddress (e.settled.sendSource s) ∈ hostAddressesOf c) := by
     cases e with
     | bootstrap _ => cases zero_
-    | late occ _ =>
-      refine ⟨?_, False.elim⟩
-      cases occ with
-      | bootstrap _ => cases zero_
-      | wildcard occ =>
-        have wild : ColdWildcardEntryMatch occ .Held pay.val m := entry
-        rw [wild.localEq, coldWildcard_resolved_eq] at resolves; exact (Library.ok_inj resolves).symm
-      | named occ =>
-        have named : ExplicitUdpEntry occ .Held pay.val m := entry
-        rw [named.localEq, resolved_of_nonzero _ _ _ occ.nonzero] at resolves
-        exact (Library.ok_inj resolves).symm
     | wildcard t =>
       obtain ⟨chk, queued, wild⟩ := entry
       refine ⟨?_, fun _ => ?_⟩

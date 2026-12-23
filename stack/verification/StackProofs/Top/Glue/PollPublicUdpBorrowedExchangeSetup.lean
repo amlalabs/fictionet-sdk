@@ -1,9 +1,8 @@
-import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindFixed
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeRecv
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
-import StackProofs.Top.Glue.UdpStackHolds
 import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # Borrowed-storage UDP standard-arena pair setup and omitted-poll check
@@ -684,22 +683,9 @@ theorem standard_borrowed_udp_pair_send_without_poll
     intro RS MS st hSrc
     have hRun : sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMem s₄.udp st hA data
         ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅.udp) := by
-      unfold sockets.udp_calls.UdpSockets.send_slice
-      apply thenOk (hRowOfA _)
-      have hMutE : borrowUdpSockMem.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut s₄.udp.entries =
-          ok (es2, id) := rfl
-      apply thenOk hMutE
-      have hGetE : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.UdpEntry)
-          es2 0#usize = ok (some e1, fun o => es2.set_opt 0#usize o) := by
-        unfold core.slice.Slice.get_mut
-        have hRead0 : es2.val[0]? = some e1 := by simp [es2, mkSlice_val]
-        rw [← hRead0]; rfl
-      apply thenOk hGetE
-      apply thenOk (limits_to_of_not_do _ st (by simp [e1, sockets.UdpEntry.EMPTY]) _)
       have hM0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s₄.udp.udp.rows 0#usize =
           ok (some rowA0, fun o => s₄.udp.udp.rows.set_opt 0#usize o) := by
         apply borrow_mutable_row s₄.udp 0#usize rowA0; simp [s₄, mkSlice_val]
-      apply thenOk hM0
       have hEnds : sockets.udp_calls.ends_of bMetaRead bMetaWrite bPayRead bPayWrite rowA0
           ⟨⟨.V4 ip, portB⟩, none⟩ data.len (s₄.udp.payload4_max, s₄.udp.payload6_max) =
           ok (.Ok (borrowWildcard, .V4 ip, .Held)) := by
@@ -713,39 +699,26 @@ theorem standard_borrowed_udp_pair_send_without_poll
           Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok, remoteValid, hP4]
         change (if data.len > core.num.Usize.MAX then _ else _) = _
         simp only [hSizeOk, ↓reduceIte]
-      apply thenOk hEnds
-      have hBranch : core.result.Result.Insts.CoreOpsTry.branch
-          (.Ok (borrowWildcard, addresses.Address.V4 ip, SourceCheck.Held) :
-            core.result.Result _ sockets.udp.UdpSendError) =
-          ok (.Continue (borrowWildcard, addresses.Address.V4 ip, SourceCheck.Held)) := rfl
-      apply thenOk hBranch
       have hPush' : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite rowA0.tx borrowWildcard
           (.V4 ip) portB (.Outbound rowA0.port .Held 0#u8 e1.hop_limit e1.df_mode) data =
           ok (true, qTx) := by
         simpa [rowA0, concreteEmptySocket, e1, sockets.UdpEntry.EMPTY, outbound] using hPushEq
-      apply thenOk (a := false) rfl
-      have hKept : sockets.udp_calls.unheld st borrowWildcard = ok false :=
-        unheld_of_udpStackHolds (udpStackHolds_v4_zero hSrc)
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      apply thenOk hKept
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      apply thenOk hPush'
-      have hNoPend :
-          ({ tag := e1.tag, generation := e1.generation, state := e1.state, error := e1.error,
-             hop_limit := e1.hop_limit, df_mode := e1.df_mode,
-             pending := { «local» := e1.pending.local, remote := e1.pending.remote,
-                          port := e1.pending.port, source := e1.pending.source,
-                          place := e1.pending.place, len := core.num.Usize.MAX } } :
-            sockets.UdpEntry) = e1 := by
-        simp [e1, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]
+      have run := udpSockets_send_slice_of_push (udp := borrowUdpSockMem) (before := s₄.udp) (st := st) (es := es2) (entriesBack := id)
+        (entry := e1) (hRowOfA _) rfl (by simp [es2, mkSlice_val])
+        (.of_not_do (by simp [e1, sockets.UdpEntry.EMPTY]) (borrow_rows_get0 rowA0 rowB0) hEnds
+          (.inr (udpStackHolds_v4_zero hSrc))) hM0 hPush'
+      have hNoPend : udpEntryGivenUp e1 = e1 := by
+        simp [udpEntryReserved, e1, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]
+      rw [hNoPend] at run
       have hSetE0 : es2.set_opt 0#usize (some e1) = es2 := mkSlice2_set_opt_0 e1 e1 e1
       have hSetR0 : s₄.udp.udp.rows.set_opt 0#usize (some rowA1) = mkSlice [rowA1, rowB0] (by simp) :=
         mkSlice2_set_opt_0 rowA0 rowB0 rowA1
+      refine run.trans ?_
       change ok ((core.result.Result.Ok () : core.result.Result Unit sockets.udp.UdpSendError),
         { s₄.udp with
             udp := { s₄.udp.udp with rows := s₄.udp.udp.rows.set_opt 0#usize (some rowA1) }
-            entries := es2.set_opt 0#usize (some { e1 with pending := { e1.pending with len := core.num.Usize.MAX } }) }) = _
-      rw [hNoPend, hSetE0, hSetR0]
+            entries := es2.set_opt 0#usize (some e1) }) = _
+      rw [hSetE0, hSetR0]
     unfold borrowedUdpSend
     exact thenOk (a := (s₄.udp, fun udp => { s₄ with udp })) rfl (thenOk hRun rfl)
   have hNe : hA ≠ hB := by

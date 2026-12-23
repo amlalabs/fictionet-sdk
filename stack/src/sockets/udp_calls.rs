@@ -222,6 +222,30 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
+    /// The local and remote addresses and the source check a datagram of
+    /// `len` octets to `to` from the socket at `at`, in mode `df_mode`, is
+    /// queued with now (`ends_of`, under the limits now in force). A
+    /// source the host does not hold now, or an IPv4 source left to a host
+    /// with no IPv4 address, is refused (`unheld`).
+    fn ends_now<const R: usize, const MB: usize>(
+        &self,
+        stack: &Stack<R, MB>,
+        at: usize,
+        df_mode: DfMode,
+        to: &UdpTo,
+        len: usize,
+    ) -> Result<(Address, Address, SourceCheck), UdpSendError> {
+        let limits = self.limits_to(stack, df_mode, &to.remote.address);
+        let Some(row) = self.udp.rows.row(at) else {
+            return Err(UdpSendError::InvalidHandle);
+        };
+        let (local, remote, source) = ends_of(row, to, len, limits)?;
+        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
+            return Err(UdpSendError::Unaddressable);
+        }
+        Ok((local, remote, source))
+    }
+
     /// Queues `data` as one datagram to `to`, which `stack` is to send.
     ///
     /// # Errors
@@ -250,18 +274,15 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => {
                 // The place `send_room` gave, if any, is given up.
                 e.pending.len = usize::MAX;
+                e.pending.bootstrap = false;
                 (e.hop_limit, e.df_mode)
             }
             None => return Err(UdpSendError::InvalidHandle),
         };
-        let limits = self.limits_to(stack, df_mode, &to.remote.address);
+        let (local, remote, source) = self.ends_now(stack, at, df_mode, to, data.len())?;
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let (local, remote, source) = ends_of(row, to, data.len(), limits)?;
-        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
-            return Err(UdpSendError::Unaddressable);
-        }
         let entry = Entry::Outbound {
             source_port: row.port,
             tos: 0,
@@ -299,28 +320,22 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => e.df_mode,
             None => return Err(UdpSendError::InvalidHandle),
         };
-        let limits = self.limits_to(stack, df_mode, &to.remote.address);
+        let source = match self.ends_now(stack, at, df_mode, to, len) {
+            Ok((_, _, source)) => source,
+            Err(e) => return Err(e),
+        };
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let (local, remote, source) = match ends_of(row, to, len, limits) {
-            Ok(ends) => ends,
-            Err(e) => return Err(e),
-        };
-        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
-            return Err(UdpSendError::Unaddressable);
-        }
         let Some(place) = row.tx.place(len) else {
             return Err(UdpSendError::WouldBlock);
         };
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.pending = Pending {
-                local,
-                remote,
-                port: to.remote.port,
-                source,
+                to: *to,
                 place,
                 len,
+                bootstrap: matches!(source, SourceCheck::Unspecified),
             };
         }
         let end = place + len;
@@ -328,13 +343,20 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 
     /// Queues the datagram [`Self::send_room`] last placed, which the
-    /// caller wrote.
+    /// caller wrote, as [`Self::send_slice`] queues it now: the host's
+    /// addresses, the path's MTU or the socket's mode may have changed
+    /// since the place was given.
     ///
     /// # Errors
     ///
     /// `InvalidCount` when no datagram was placed since the last send or
-    /// close of the socket, or the queue moved the place since.
-    pub fn send_written(&mut self, h: UdpHandle) -> Result<(), UdpSendError> {
+    /// close of the socket, or the queue moved the place since; else as
+    /// [`Self::send_slice`]. The place is given up on any error.
+    pub fn send_written<const R: usize, const MB: usize>(
+        &mut self,
+        stack: &Stack<R, MB>,
+        h: UdpHandle,
+    ) -> Result<(), UdpSendError> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -349,20 +371,27 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         if pending.len == usize::MAX {
             return Err(UdpSendError::InvalidCount);
         }
-        let entry = self.outbound(at, pending.source);
+        let df_mode = match self.entries.as_ref().get(at) {
+            Some(e) => e.df_mode,
+            None => return Err(UdpSendError::InvalidHandle),
+        };
+        let place = match self.udp.rows.row(at) {
+            Some(row) => row.tx.place(pending.len),
+            None => return Err(UdpSendError::InvalidHandle),
+        };
+        if !matches!(place, Some(p) if p == pending.place) {
+            return Err(UdpSendError::InvalidCount);
+        }
+        let (local, remote, source) =
+            self.ends_now(stack, at, df_mode, &pending.to, pending.len)?;
+        let entry = self.outbound(at, source);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        if !matches!(row.tx.place(pending.len), Some(p) if p == pending.place) {
-            return Err(UdpSendError::InvalidCount);
-        }
-        match row.tx.reserve(
-            pending.local,
-            pending.remote,
-            pending.port,
-            entry,
-            pending.len,
-        ) {
+        match row
+            .tx
+            .reserve(local, remote, pending.to.remote.port, entry, pending.len)
+        {
             Some(_) => Ok(()),
             None => Err(UdpSendError::WouldBlock),
         }

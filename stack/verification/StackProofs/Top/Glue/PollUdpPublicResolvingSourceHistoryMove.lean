@@ -76,7 +76,7 @@ theorem publicSourceLeft_settled (entries : List PublicSourceEntry) (i : Usize) 
   obtain ⟨o, _, rfl⟩ := List.mem_map.mp ho
   have at_ : ∀ p, (o.settled.at_ p).settled = o.settled.at_ p := fun p => by
     cases o with
-    | named _ | bootstrap _ | late _ _ => rfl
+    | named _ | bootstrap _ => rfl
     | wildcard t => obtain ⟨occ, pos, phase⟩ := t; cases phase <;> rfl
   unfold PublicSourceEntry.onRow
   split

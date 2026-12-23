@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollActiveUdpSocketRetainedOps
 
@@ -140,59 +140,10 @@ private theorem send_slice_ok_run
         (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data = ok (true, tx') ∧
       us'.udp = { us.udp with rows := us'.udp.rows } ∧
       (udpRowsOf udp).row us'.udp.rows slot = ok (some { row with tx := tx' }) := by
-  unfold sockets.udp_calls.UdpSockets.send_slice at hSend
-  obtain ⟨r, hRowOf, hSend⟩ := Library.bind_ok_inv hSend
-  cases r with
-  | Err _ => cases (Prod.mk.inj (Library.ok_inj hSend)).1
-  | Ok slot =>
-    dsimp only at hSend
-    obtain ⟨es, eBack, hRef, hMut, _⟩ := entriesLaw us.entries
-    rw [hMut, Std.bind_ok] at hSend
-    simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair] at hSend
-    cases hGet : es[slot]? with
-    | none => rw [hGet] at hSend; cases (Prod.mk.inj (Library.ok_inj hSend)).1
-    | some entry =>
-      rw [hGet] at hSend; dsimp only at hSend
-      obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := storage.rows.1 us.udp.rows slot
-      obtain ⟨limits, limitsAt, hSend⟩ := Library.bind_ok_inv hSend
-      simp only [hRowMut, Std.bind_ok, uncurry_apply_pair] at hSend
-      cases oRow with
-      | none => cases (Prod.mk.inj (Library.ok_inj hSend)).1
-      | some row =>
-        obtain ⟨r1, hEnds, hSend⟩ := Library.bind_ok_inv hSend
-        cases r1 with
-        | Err _ =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-          obtain ⟨_, hFr, hSend⟩ := Library.bind_ok_inv hSend
-          unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual at hFr
-          obtain ⟨_, _, hFr⟩ := Library.bind_ok_inv hFr
-          obtain rfl := Library.ok_inj hFr
-          cases (Prod.mk.inj (Library.ok_inj hSend)).1
-        | Ok ends =>
-          have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
-          obtain ⟨loc, rem, sc⟩ := ends
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-          obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
-          split at hSend
-          rotate_left
-          obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
-          split at hSend
-          · cases (Prod.mk.inj (Library.ok_inj hSend)).1
-          all_goals
-            obtain ⟨⟨b, tx'⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
-            simp only [uncurry_apply_pair] at hSend
-            cases b with
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-              cases (Prod.mk.inj (Library.ok_inj hSend)).1
-            | true =>
-              simp only [↓reduceIte] at hSend
-              obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-              obtain ⟨_, _, rfl, _⟩ := ends_of_classify (udp := udp) hEnds
-              exact ⟨slot, row, entry, loc, sc, tx', ⟨hRowOf, hRead, ⟨es, hRef, hGet⟩, hEnds⟩,
-                hPush, rfl,
-                by simpa using (storage.rows.2.1 us.udp.rows slot row rowBack hRowMut
-                  { row with tx := tx' }).2 slot⟩
+  cases udpSockets_send_slice_call storage.rows entriesLaw hSend with
+  | @queued _ slot entry row tx loc sc selected found _ push rows _ frame =>
+    exact ⟨slot, row, entry, loc, sc, tx, ⟨selected.selected, rows.read, selected.read, udpSendEnds_taken found⟩, push,
+      by rw [frame], rows.wrote⟩
 
 /-- Every successful public `send_slice` has native reads `UdpReadySendInput`. -/
 theorem udpReadySendInput_of_send_slice
