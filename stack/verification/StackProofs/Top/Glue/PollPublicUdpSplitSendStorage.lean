@@ -68,20 +68,28 @@ theorem udpSplit_borrowed_refused (boot : Bootstrap) {before} {handle : sockets.
 
 theorem udpSplit_owned_as_slice (boot : Bootstrap) {before after} {handle : sockets.UdpHandle} {slot : Usize}
     {row : Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)} {pending : sockets.udp.Pending} {written : Slice U8}
-    (stands : UdpRoomStands (vecUdpSocketsMemory boot) before handle slot row pending written) {RS MS : Std.Usize}
+    (stands : UdpRoomStands (vecUdpSocketsMemory boot) before handle slot row pending written)
+    {es : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (view : UdpQueue.View (vecUdpSocketsMemory boot).fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+      (vecUdpSocketsMemory boot).fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
+    {RS MS : Std.Usize}
     {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_written (vecUdpSocketsMemory boot) before st handle = ok (.Ok (), after)) :
     ∃ sliced, sockets.udp_calls.UdpSockets.send_slice (vecUdpSocketsMemory boot) before st handle written pending.to =
       ok (.Ok (), sliced) ∧ sliced.udp = after.udp ∧ sliced = { after with entries := sliced.entries } := by
-  exact udpSockets_send_written_as_slice (vecUdpStorageLaws boot) (vecUdpEntriesLawful boot) (sliceKeeps_vec _) stands ran
+  exact udpSockets_send_written_as_slice (vecUdpStorageLaws boot) (vecUdpEntriesLawful boot) (sliceKeeps_vec _) stands view ran
 
 theorem udpSplit_borrowed_as_slice (boot : Bootstrap) {before after} {handle : sockets.UdpHandle} {slot : Usize}
     {row : Socket (Slice Meta) (Slice U8)} {pending : sockets.udp.Pending} {written : Slice U8}
-    (stands : UdpRoomStands (borrowUdpSocketsMemory boot) before handle slot row pending written) {RS MS : Std.Usize}
+    (stands : UdpRoomStands (borrowUdpSocketsMemory boot) before handle slot row pending written)
+    {es : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (view : UdpQueue.View (borrowUdpSocketsMemory boot).fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+      (borrowUdpSocketsMemory boot).fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
+    {RS MS : Std.Usize}
     {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_written (borrowUdpSocketsMemory boot) before st handle = ok (.Ok (), after)) :
     ∃ sliced, sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory boot) before st handle written pending.to =
       ok (.Ok (), sliced) ∧ sliced.udp = after.udp ∧ sliced = { after with entries := sliced.entries } := by
-  exact udpSockets_send_written_as_slice (borrowUdpStorageLaws boot) (borrowUdpEntriesLawful boot) (sliceKeeps_mutSlice _) stands ran
+  exact udpSockets_send_written_as_slice (borrowUdpStorageLaws boot) (borrowUdpEntriesLawful boot) (sliceKeeps_mutSlice _) stands view ran
 
 end StackGlue.Poll

@@ -91,7 +91,7 @@ theorem coldWildcardResolving_application_reaches {udp : sockets.UdpMemory UM UE
     fun ⟨_, _, _, _, _, _, _, _, _, _, _, _, at_⟩ => next _ [] (by rw [List.append_nil]; exact at_)
   cases call with
   | sendWildcard handle data to_ slot row rowOf rowAt everyAddress noSource unchecked ran =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, at_⟩ := coldWildcardResolving_send_wildcard_of_run storage
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, at_⟩ := coldWildcardResolving_send_wildcard_of_run storage
       entriesLaw initial rowOf rowAt everyAddress noSource unchecked ran
     exact next _ _ at_
   | sendRefused handle data to_ why ran =>

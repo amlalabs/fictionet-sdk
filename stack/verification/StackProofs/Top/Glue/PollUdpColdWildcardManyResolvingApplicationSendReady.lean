@@ -54,11 +54,11 @@ theorem ColdWildcardManyResolvingBody.send_slice_ready_queued {udp : sockets.Udp
     (input : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend cfg q.udp.host.ports q.udp.host.bootstrap row to_ entry loc sc data packet)
     (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
-    ∃ tx' es met met' pay pay' at',
+    ∃ tx' es waited met met' pay pay' at',
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
       ColdWildcardManyReadyAppend (udpMemOf udp) cfg q.udp.host.ports q.udp.host.bootstrap
         tracked slot row.tx tx' (pendingAtRow slot tagged) packet data.val
-        es met met' pay pay' (udpReadySendMeta row to_ entry loc sc data at') ∧
+        es waited met met' pay pay' (udpReadySendMeta row to_ entry loc sc data at') ∧
       (∀ t ∈ tracked, t.KeptAhead (udpMemOf udp) us.udp.rows us'.udp.rows) ∧
       ColdWildcardManyResolvingBody (udpMemOf udp) cfg us'.udp
         { q with udp := { q.udp with sending := q.udp.sending ++ [packet.taken] }, pending := q.pending ++ [packet] }
@@ -71,9 +71,9 @@ theorem ColdWildcardManyResolvingBody.send_slice_ready_queued {udp : sockets.Udp
   have w : UdpRowWritten (udpMemOf udp) us.udp us'.udp slot row { row with tx := tx' } :=
     ⟨wrote.udpFrame, wrote.rowCount, input.rowAt, wrote.rowAt, wrote.rowOther⟩
   obtain ⟨es, met, pay, queue⟩ := (body.fifo slot row inside input.rowAt).tx
-  obtain ⟨at', met', pay', length, view, keeps, reads, sent⟩ := wrote.appended storage ready queue.view
+  obtain ⟨at', waited, met', pay', length, view, keeps, reads, sent⟩ := wrote.appended storage ready queue.view
   have appended := queue.append_ready view length keeps reads sent
-  refine ⟨tx', es, met, met', pay, pay', at', wrote, appended, body.kept_ahead w queue.view view keeps, ?_⟩
+  refine ⟨tx', es, waited, met, met', pay, pay', at', wrote, appended, body.kept_ahead w queue.view view keeps, ?_⟩
   -- The same step on the table without the lookups, which are then put back.
   obtain ⟨p, cleared⟩ := UdpLookupsCleared.exists_ rows body.count (lookups := lookups)
     fun i sock => body.waiting
@@ -104,13 +104,13 @@ theorem coldWildcardResolving_send_ready_of_run {udp : sockets.UdpMemory UM UE U
         history.base.refusal →
       OrdinaryReadyAccepted facts₀ c₀ q row to_ entry loc sc data packet history.base.events.pulls hs)
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
-    ∃ q tagged tx' es met met' pay pay' at',
+    ∃ q tagged tx' es waited met met' pay pay' at',
       ColdWildcardManyResolvingState (udpMemOf udp) c₀ facts₀ n set.udp.udp history.base.events.ordinary
         history.base.events.pulls q tagged history.base.tracked history.lookups history.base.refusal ∧
       UdpReadySendWriteback udp set.udp us' data to_ slot row entry loc sc tx' ∧
       ColdWildcardManyReadyAppend (udpMemOf udp) (cfgWithLive c₀ q.live) q.res.udp.host.ports
         q.res.udp.host.bootstrap history.base.tracked slot row.tx tx' (pendingAtRow slot tagged) packet data.val
-        es met met' pay pay' (udpReadySendMeta row to_ entry loc sc data at') ∧
+        es waited met met' pay pay' (udpReadySendMeta row to_ entry loc sc data at') ∧
       (∀ t ∈ history.base.tracked, t.KeptAhead (udpMemOf udp) set.udp.udp.rows us'.udp.rows) ∧
       ColdWildcardManyResolvingState (udpMemOf udp) c₀ facts₀ n us'.udp
         (history.base.events.ordinary ++ [nativeReadyTake facts₀ c₀ q packet]) (history.base.events.pulls ++ hs)
@@ -120,7 +120,7 @@ theorem coldWildcardResolving_send_ready_of_run {udp : sockets.UdpMemory UM UE U
         history.lookups []).At udp c₀ facts₀ n { set with udp := us' } := by
   obtain ⟨named, logged, q, tagged, st⟩ := initial
   have given := accepted q tagged st
-  obtain ⟨tx', es, met, met', pay, pay', at', wrote, appended, ahead, body⟩ :=
+  obtain ⟨tx', es, waited, met, met', pay, pay', at', wrote, appended, ahead, body⟩ :=
     st.body.send_slice_ready_queued storage entriesLaw table tag input given.ready ran
   have runs := Rfc.Runs.snoc st.run
     (nativeReadyTake_step st.body.agrees given.ready.resolution given.fresh given.allowed)
@@ -135,7 +135,7 @@ theorem coldWildcardResolving_send_ready_of_run {udp : sockets.UdpMemory UM UE U
     · exact st.slotSound (error.symm.trans free) none_ p old
     · obtain rfl := List.mem_singleton.mp new
       rw [given.ready.resolution]; rfl
-  refine ⟨q, tagged, tx', es, met, met', pay, pay', at', st, wrote, appended, ahead, next,
+  refine ⟨q, tagged, tx', es, waited, met, met', pay, pay', at', st, wrote, appended, ahead, next,
     wrote.socketCount.trans named, ?_, _, _, next⟩
   change ColdWildcardLookupsLogged history.base.tracked history.lookups (history.log ++ [])
   rw [List.append_nil]; exact logged

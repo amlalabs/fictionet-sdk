@@ -7,6 +7,7 @@ public import FictionetLayerUdpCounted.Queue_clear
 public import FictionetLayerUdpCounted.Queue_front
 public import FictionetLayerUdpCounted.Queue_front_data
 public import FictionetLayerUdpCounted.Queue_front_run
+public import FictionetLayerUdpCounted.Queue_move_octets_loop
 public import FictionetLayerUdpCounted.Queue_place
 public import FictionetLayerUdpCounted.Queue_pop
 public import FictionetLayerUdpCounted.Queue_pop_front
@@ -15,6 +16,7 @@ public import FictionetLayerUdpCounted.Queue_push_parts
 public import FictionetLayerUdpCounted.Queue_put
 public import FictionetLayerUdpCounted.Queue_reserve
 public import FictionetLayerUdpCounted.Queue_revoke_unspecified_loop
+public import FictionetLayerUdpCounted.Queue_wrap_runs_loop
 public import FictionetLayerUdpCounted.Socket_bind
 public import FictionetLayerUdpCounted.Socket_check_source
 public import FictionetLayerUdpCounted.Socket_close

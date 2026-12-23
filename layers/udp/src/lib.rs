@@ -271,6 +271,45 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         }
     }
 
+    /// Moves the runs of a queue that has not wrapped, all of them from the
+    /// oldest one to the tail, to the end of the octets. Before the next run
+    /// goes to the front: the octets after the last one would else be of no
+    /// use until every run at the back has gone, and a datagram be refused
+    /// though twice its octets are free.
+    #[cold]
+    #[inline(never)]
+    fn wrap_runs(&mut self) {
+        let gap = self.payload.as_ref().len() - self.tail;
+        if gap == 0 {
+            return;
+        }
+        self.move_octets(gap);
+        let entries = self.meta.as_ref().len();
+        let mut seen = 0;
+        while seen < self.len {
+            let slot = wrap_slot(self.start + seen, entries);
+            let offset = self.meta.as_ref()[slot].offset;
+            self.meta.as_mut()[slot].offset = offset + gap;
+            seen += 1;
+        }
+        self.tail += gap;
+    }
+
+    /// Moves the octets from the oldest run to the tail `gap` further on.
+    fn move_octets(&mut self, gap: usize) {
+        let head = self.meta.as_ref()[self.start].offset;
+        // From the last octet to the first, at most `gap` at a time: no
+        // octet is written before it has moved.
+        let mut end = self.tail;
+        while end > head {
+            let left = end - head;
+            let n = if left < gap { left } else { gap };
+            let (from, to) = self.payload.as_mut().split_at_mut(end);
+            to[gap - n..gap].copy_from_slice(&from[end - n..]);
+            end -= n;
+        }
+    }
+
     /// Appends a datagram whose data is `data`. Answers whether there was
     /// room.
     #[inline]
@@ -303,6 +342,9 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         let Some(at) = self.place(len) else {
             return None;
         };
+        if at < self.tail {
+            self.wrap_runs();
+        }
         let entries = self.meta.as_ref().len();
         let slot = wrap_slot(self.start + self.len, entries);
         self.meta.as_mut()[slot] = Meta {

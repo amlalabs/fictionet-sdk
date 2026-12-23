@@ -145,10 +145,10 @@ theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_la
       obtain ⟨_, _, readRow, mutRow⟩ := storage.rows.1 table.udp.rows slot
       obtain rfl := Library.ok_inj (read.symm.trans readRow)
       obtain ⟨_, _, _, _, view⟩ := queues slot row read
-      obtain ⟨_, _, push⟩ := UdpQueue.push_tx_view _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
+      obtain ⟨_, _, ran, _⟩ := UdpLayerTop.push_joins _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
         (UdpLayerRfc.Lawful.of_chain storage.payload) view loc rem
         to_.remote.port (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
-      exact ⟨_, udpSockets_send_slice_of_push named mutEs here (.taken read found held) mutRow push.call⟩
+      exact ⟨_, udpSockets_send_slice_of_push named mutEs here (.taken read found held) mutRow ran⟩
 
 theorem udpSockets_send_room_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -218,7 +218,7 @@ theorem udpSockets_send_written_returns (storage : UdpStorageLaws udp.fictionet_
         exact ⟨_, run⟩
       | Ok ends =>
         obtain ⟨loc, rem, check⟩ := ends
-        obtain ⟨_, taken⟩ := udpQueue_reserve_of_view storage.metas view placed loc rem entry.pending.to.remote.port
+        obtain ⟨_, taken⟩ := udpQueue_reserve_of_view storage.metas storage.payload view placed loc rem entry.pending.to.remote.port
           (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
         obtain ⟨_, run⟩ := udpSockets_send_written_of_reserve storage entriesLaw selected reserved read placed now taken
         exact ⟨_, run⟩

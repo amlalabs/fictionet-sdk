@@ -43,25 +43,12 @@ theorem RetainedUdpNormalBody.send_slice_ready_queued
     have equal := Library.ok_inj (actualCount.symm.trans body.count)
     simpa only [equal] using slotLt
   obtain ⟨oldMeta, met, oldPay, oldQueue⟩ := (body.fifo slot row inside read.rowAt).tx
-  obtain ⟨at', met', pay', capacity, view, keeps, _, appended⟩ := writeback.appended storage ready oldQueue.view
-  have sends : List.Forall₂ (RetainedSendOf c q.udp.host.ports q.udp.host.bootstrap pay'.val)
-      oldMeta (pendingAtRow slot tagged) := by
-    let changePay : ∀ {ms packets}, List.Forall₂
-        (RetainedSendOf c q.udp.host.ports q.udp.host.bootstrap oldPay.val) ms packets →
-        (∀ m ∈ ms, octetsOf pay'.val m = octetsOf oldPay.val m) →
-        List.Forall₂ (RetainedSendOf c q.udp.host.ports q.udp.host.bootstrap pay'.val) ms packets := by
-      intro ms packets h
-      induction h with
-      | nil => intro _; exact .nil
-      | cons head _ ih =>
-        intro keptBytes
-        exact .cons (head.with_pay (keptBytes _ List.mem_cons_self))
-          (ih fun m member => keptBytes m (List.mem_cons_of_mem _ member))
-    exact changePay oldQueue.sends keeps
+  obtain ⟨at', waited, met', pay', capacity, view, keeps, _, appended⟩ := writeback.appended storage ready oldQueue.view
   have queue : ∃ es metaSlice pay, RetainedTxQueue (udpMemOf udp) c q.udp.host.ports q.udp.host.bootstrap output
       (pendingAtRow slot tagged ++ [packet]) es metaSlice pay :=
-    ⟨oldMeta ++ [udpReadySendMeta row to_ entry localAddress source data at'], met', pay',
-      view, by rw [capacity]; exact oldQueue.cap, forall₂_append sends (.cons appended .nil)⟩
+    ⟨waited ++ [udpReadySendMeta row to_ entry localAddress source data at'], met', pay',
+      view, by rw [capacity]; exact oldQueue.cap, forall₂_append (RetainedSendOf.waited oldQueue.sends keeps)
+        (.cons appended .nil)⟩
   have rows : ∀ j, (udpRowsOf udp).row us'.udp.rows j =
       if j = slot then ok (some { row with tx := output }) else (udpRowsOf udp).row us.udp.rows j := by
     intro j

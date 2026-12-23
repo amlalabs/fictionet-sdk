@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardState
+import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 
 /-! # Any number of queued cold UDP wildcards: the state
 
@@ -89,6 +90,12 @@ theorem mem_of_coldWildcardOrdinaryFrom {tracked : List ColdWildcardTracked} {i 
   obtain ⟨e, he, rfl⟩ := List.mem_map.mp h
   obtain ⟨_, _, hEq⟩ := List.mem_zipIdx (List.mem_filter.mp he).1
   rw [hEq]; exact List.getElem_mem _
+
+theorem coldWildcardOrdinaryFrom_waited (tracked : List ColdWildcardTracked) (i : Usize) (k : Nat)
+    {pay pay' : List U8} {es waited : List Meta} (older : waited.map (waitingOf pay') = es.map (waitingOf pay)) :
+    (coldWildcardOrdinaryFrom tracked i k waited).map (waitingOf pay') =
+      (coldWildcardOrdinaryFrom tracked i k es).map (waitingOf pay) :=
+  older_picked older k fun j => !coldWildcardAt tracked i j
 
 /-- One tracked wildcard leaves exactly the entries before and after it. -/
 theorem coldWildcardOrdinaryFrom_single {occ : ColdWildcardOccurrence} {phase : ColdWildcardPhase}

@@ -333,7 +333,7 @@ theorem PublicCall.ShowsNoLower.udpPushed {next : p.UdpTable} {call : PublicCall
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next)
     (push : UdpPushingCall before next) (ip : call.IpSteps [] := by exact rfl) : call.ShowsNoLower model := by
   obtain ⟨s, push⟩ := reached.push push
-  obtain ⟨row, tx, es, met, met', pay, pay', m, wrote, pushed, is_⟩ := push.queued
+  obtain ⟨row, tx, es, waited, met, met', pay, pay', m, wrote, pushed, is_⟩ := push.queued
   exact .udpAccepted (ip := ip) device reached table rooms (by rw [wrote.fields]; exact ⟨rfl, rfl⟩) s es.length
     fun q tagged st => st.pushed model.base.udpLayer.send_facts push.inside wrote pushed is_ push.shape
       (push.checked q tagged st)

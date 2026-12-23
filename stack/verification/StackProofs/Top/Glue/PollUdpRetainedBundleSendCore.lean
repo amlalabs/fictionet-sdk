@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpRetainedBundleCalls
 import StackProofs.Top.Glue.PollUdpRetainedBundlePull
+import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 import UdpLayer.Step.Send
 
 /-! `ToUdp.Send` and full addressed `udpApiWithPull` call handling
@@ -18,15 +19,6 @@ local notation "UdpState" => Udp UM U P Rows Addr
 
 private abbrev uRowsSnd (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- `RetainedSendOf` is invariant under replacing payload backing bytes that
-preserve the slice read at `m`. -/
-theorem RetainedSendOf.with_pay {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
-    {pay1 pay2 : List U8} {m : Meta} {ps : Udp.Host.PendingSend}
-    (h : RetainedSendOf c ports boots pay1 m ps)
-    (hOct : octetsOf pay2 m = octetsOf pay1 m) :
-    RetainedSendOf c ports boots pay2 m ps :=
-  { h with data := by rw [hOct]; exact h.data }
 
 private theorem acquiring_of_sameNonTx {mem : memory.Memory UM U P Rows Addr}
     (rows : RowsOk (uRowsSnd mem)) {n : Usize} {s : UdpState} {r0 : Rows}
@@ -500,31 +492,31 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
     subst o'
     obtain ⟨es0, met0, pay0, hTx0⟩ := (st.body.fifo j s0 hjn hjs0).tx
     let e : Entry := .Outbound req.src_port SourceCheck.Unspecified tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment)
-    obtain ⟨b, q1, hpo⟩ := push_tx_view _ _ _ _ hM hP hTx0.view loc req.destination req.dst_port e req.data
+    obtain ⟨b, q1, hpoRan, hpo⟩ := UdpLayerTop.push_joins _ _ _ _ hM hP hTx0.view loc req.destination req.dst_port e req.data
     have hwrit := rows.law.write s.rows j s0 back acc.row_mut { s0 with tx := q1 }
     cases b with
     | false =>
-      obtain ⟨rfl, hfull⟩ := hpo.full rfl
+      obtain ⟨rfl, hfull⟩ := hpo.refused rfl
       have hSend : Udp.send mem s req = ok (.Sent (.Refused .BufferFull), { s with rows := back (some { s0 with tx := s0.tx }) }) := by
         unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]; simp only [↓reduceIte, hracq, bind_ok]
         cases ht' : req.tos with
-        | none => simp [hlocv, acc.row_mut, htos0 ht', hpo.call, e, UdpBuild.dfMode_result]
-        | some t => simp [hlocv, acc.row_mut, htos1 t ht', hpo.call, e, UdpBuild.dfMode_result]
+        | none => simp [hlocv, acc.row_mut, htos0 ht', hpoRan, e, UdpBuild.dfMode_result]
+        | some t => simp [hlocv, acc.row_mut, htos1 t ht', hpoRan, e, UdpBuild.dfMode_result]
       have hRefBF : Udp.Host.RefusalAllowed stepF (sendOf req) .bufferFull := by
         rcases hfull with hne | hlt
         · left; simp [hstepFdef, hbusydef, sendingNonEmptyOfRow hjn hjs0 hTx0 hne]
-        · right; refine ⟨c.cap, by rw [hstepFdef, heffF]; rfl, ?_⟩; rw [hdatalen, slice_len_val]; exact Nat.lt_of_le_of_lt hTx0.cap hlt
+        · right; refine ⟨c.cap, by rw [hstepFdef, heffF]; rfl, ?_⟩; rw [hdatalen]; exact Nat.lt_of_le_of_lt hTx0.cap hlt
       exact finishRefusal .BufferFull _ hSend (by rw [hwrit.count, st.body.count])
         (fun i => by rw [hwrit.rows]; by_cases e' : i = j <;> simp [e', hjs0]) hRefBF
     | true =>
-      obtain ⟨at', met', pay', hpq⟩ := hpo.queued rfl
+      obtain ⟨at', waited, met', pay', hpq⟩ := hpo.joined rfl
       set o : fictionet_interface_datagrams.IpSend Unit Unit :=
         UdpBuild.ipSend loc req.destination PROTOCOL tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment) () () (initializing := true) with hodef
       have hSend : Udp.send mem s req = ok (.Sent (.Sent o (some loc)), { s with rows := back (some { s0 with tx := q1 }) }) := by
         unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]; simp only [↓reduceIte, hracq, bind_ok]
         cases ht' : req.tos with
-        | none => simp [hlocv, acc.row_mut, htos0 ht', hpo.call, e, hodef, UdpBuild.dfMode_result]
-        | some t => simp [hlocv, acc.row_mut, htos1 t ht', hpo.call, e, hodef, UdpBuild.dfMode_result]
+        | none => simp [hlocv, acc.row_mut, htos0 ht', hpoRan, e, hodef, UdpBuild.dfMode_result]
+        | some t => simp [hlocv, acc.row_mut, htos1 t ht', hpoRan, e, hodef, UdpBuild.dfMode_result]
       have hAns : answerUp (some (.Sent (.Sent o (some loc))), out) (.taken (sendOf req) (some (toAddress loc))) := by
         refine ⟨sendOf req, { taken := rfl, destination := rfl, tos := ?_, ttl := ?_, df_mode := by simp [hodef, sendOf, UdpBuild.explicitDfMode] }⟩
         · cases h : req.tos <;> simp [hodef, htosdef, h, sendOf, Udp.Host.sendTos]
@@ -568,7 +560,7 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
             source := hssrc, fits := hsmall_req, ended := revokedEntry_false rfl (fun h => nomatch h) }
         · cases h : req.tos <;> simp [htosdef, h, sendOf, Udp.Host.sendTos]
         · cases h : req.ttl <;> simp [h, sendOf]
-        · rw [hpq.reads]; rfl
+        · rw [hpq.newest]; rfl
       obtain ⟨ipO, hAl⟩ := hAllow
       have hAcc : RetainedAcceptedEntry c q.res.udp.host.ports q.res.udp.host.bootstrap mNew psNew :=
         ⟨rfl, ⟨effF, ipO, AcceptedSendWitness.of_sendAllowed rfl hAl ⟨hopt_nil, rfl⟩
@@ -576,14 +568,13 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
          Or.inl ⟨⟨req.src_port, .Unspecified, tos, req.ttl, UdpBuild.explicitDfMode req.dont_fragment⟩,
            Or.inl rfl, hAsked, by rw [hlocA]; rfl, by rw [hlocA]; rfl⟩⟩
       have hSends' : List.Forall₂ (RetainedSendOf c q.res.udp.host.ports q.res.udp.host.bootstrap pay'.val)
-          (es0 ++ [mNew]) (pendingAtRow j tagged ++ [psNew]) :=
+          (waited ++ [mNew]) (pendingAtRow j tagged ++ [psNew]) :=
         forall₂_append
-          (List.forall₂_iff_get.mpr ⟨List.Forall₂.length_eq hTx0.sends, fun k hk1 hk2 =>
-            ((List.forall₂_iff_get.mp hTx0.sends).2 k hk1 hk2).with_pay (hpq.keeps _ (List.getElem_mem hk1))⟩)
+          (RetainedSendOf.waited hTx0.sends hpq.older)
           (.cons (RetainedSendOf.of_sendOf hSendOf hAcc) .nil)
       exact finishTake j s0 q1 loc o (back (some { s0 with tx := q1 })) hjn hjs0
         (by rw [hwrit.count, st.body.count]) hwrit.rows hSend hAns ⟨ipO, hAl⟩
-        ⟨es0 ++ [mNew], met', pay', ⟨hpq.view, by rw [hpq.pay_len]; exact hTx0.cap, hSends'⟩⟩
+        ⟨waited ++ [mNew], met', pay', ⟨hpq.view, by rw [hpq.pay_len]; exact hTx0.cap, hSends'⟩⟩
   | none =>
     have hnb : ∀ a, req.source = some a →
         Udp.Host.InitializationSend (sendFactsOf c q.res.udp.host.ports q.res.udp.host.bootstrap (sendOf req))
@@ -658,9 +649,9 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
           · cases h : req.tos <;> simp [hodef, htosdef, h, sendOf, Udp.Host.sendTos]
           · cases h : req.ttl <;> simp [hodef, h, sendOf]
         obtain ⟨es0, met0, pay0, hTx0⟩ := (st.body.fifo j s0 hqat.lt hqat.row).tx
-        obtain ⟨b, q1, hpo⟩ := push_tx_view _ _ _ _ hM hP hTx0.view loc req.destination req.dst_port e req.data
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hqat.push.symm.trans hpo.call))
-        obtain ⟨at', met', pay', hpq⟩ := hpo.queued rfl
+        obtain ⟨b, q1, hpoRan, hpo⟩ := UdpLayerTop.push_joins _ _ _ _ hM hP hTx0.view loc req.destination req.dst_port e req.data
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hqat.push.symm.trans hpoRan))
+        obtain ⟨at', waited, met', pay', hpq⟩ := hpo.joined rfl
         have hAllow : ∃ o : Udp.Host.IpSend,
             Udp.Host.SendAllowed effF (sendOf req) (.sent o (some (toAddress loc))) := by
           have hipA : Udp.Host.ipAddrs (toAddress loc) (sendOf req).destination = some A := by
@@ -693,7 +684,7 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
               ended := revokedEntry_false rfl (hscv ▸ check_not_revoked c.s4 c.s6 c.addrs loc) }
           · cases h : req.tos <;> simp [htosdef, h, sendOf, Udp.Host.sendTos]
           · cases h : req.ttl <;> simp [h, sendOf]
-          · rw [hpq.reads]; rfl
+          · rw [hpq.newest]; rfl
         obtain ⟨ipO, hAl⟩ := hAllow
         have ⟨hNamed, hHeldEq⟩ := accepted_named_source_check hOk hsf
         have hScHeld : sc = .Held := hscv.symm.trans hHeldEq
@@ -704,15 +695,13 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
              ⟨rfl, hNamed, Or.inl hScHeld, ⟨fun _ => hsf.host, fun _ => hScHeld⟩⟩,
              hsf.not_zero, hsf.not_group, rfl⟩⟩
         have hSends' : List.Forall₂ (RetainedSendOf c q.res.udp.host.ports q.res.udp.host.bootstrap pay'.val)
-            (es0 ++ [mNew]) (pendingAtRow j tagged ++ [psNew]) :=
+            (waited ++ [mNew]) (pendingAtRow j tagged ++ [psNew]) :=
           forall₂_append
-            (List.forall₂_iff_get.mpr ⟨List.Forall₂.length_eq hTx0.sends, fun k hk1 hk2 =>
-              ((List.forall₂_iff_get.mp hTx0.sends).2 k hk1 hk2).with_pay (hpq.keeps _ (List.getElem_mem hk1))⟩)
+            (RetainedSendOf.waited hTx0.sends hpq.older)
             (.cons (RetainedSendOf.of_sendOf hSendOf hAcc) .nil)
         exact finishTake j s0 q' loc o t' hqat.lt hqat.row hqa.row_count hqat.rows hSend hAns ⟨ipO, hAl⟩
-          ⟨es0 ++ [mNew], met', pay', ⟨hpq.view, by rw [hpq.pay_len]; exact hTx0.cap, hSends'⟩⟩
+          ⟨waited ++ [mNew], met', pay', ⟨hpq.view, by rw [hpq.pay_len]; exact hTx0.cap, hSends'⟩⟩
 
-#print axioms RetainedSendOf.with_pay
 #print axioms RetainedUdpBundleState.send
 
 end StackGlue.Poll

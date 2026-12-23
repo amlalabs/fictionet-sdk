@@ -1,5 +1,5 @@
 import UdpLayer.Effect.SameFamily
-import UdpLayer.Lemmas.QueueEntries
+import UdpLayer.Lemmas.QueueSend
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
 

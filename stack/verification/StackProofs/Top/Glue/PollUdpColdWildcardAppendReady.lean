@@ -125,8 +125,8 @@ theorem ColdWildcardBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
   have hNonempty : tx'.len ≠ 0#usize := by
     intro h0
     cases append with
-    | wildcardRow _ _ _ _ _ _ _ _ _ _ view _ _ _ => have := view.len; rw [h0] at this; simp at this
-    | otherRow _ _ _ _ _ _ _ _ _ after _ _ _ _ _ =>
+    | wildcardRow _ _ _ _ _ _ _ _ _ _ _ _ _ view _ _ _ => have := view.len; rw [h0] at this; simp at this
+    | otherRow _ _ _ _ _ _ _ _ _ _ after _ _ _ _ _ =>
       have := after.view.len; rw [h0] at this; simp at this
   have hHead : ∀ {i p}, (pendingAtRow i tagged).head? = some p →
       (pendingAtRow i (tagged ++ [(slot, packet)])).head? = some p := by
@@ -235,7 +235,7 @@ theorem ColdWildcardBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
       have prior := b.fifoOther i row hi hNe hRow
       cases append with
       | wildcardRow hSame => exact (hNe hSame).elim
-      | otherRow _ _ _ _ _ _ _ _ _ after _ _ _ _ _ =>
+      | otherRow _ _ _ _ _ _ _ _ _ _ after _ _ _ _ _ =>
         exact ⟨prior.handle, RxQueue.socket prior.rx rfl rfl rfl rfl, ⟨_, _, _, after⟩⟩
     · rw [ite_eq_right h]
       have prior := b.fifoOther i sock hi hNe old
@@ -245,13 +245,13 @@ theorem ColdWildcardBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
           sock (pendingAtRow occ.slot (tagged ++ [(slot, packet)])) := by
       rw [hPend]
       cases append with
-      | wildcardRow hSame _ _ _ _ _ _ _ _ _ _ after _ _ =>
+      | wildcardRow hSame _ _ _ _ _ _ _ _ _ _ _ _ _ after _ _ =>
         subst hSame
         obtain ⟨check', sock, hCheck', hSock, prior⟩ := b.queued_row hPhase
         obtain rfl := Option.some.inj (Library.ok_inj (hSock.symm.trans hRow))
         rw [ite_eq_left rfl]
         exact ⟨_, hAt, prior.handle, RxQueue.socket prior.rx rfl rfl rfl rfl, ⟨_, _, _, _, _, after⟩⟩
-      | otherRow different _ _ _ _ _ _ wildcard _ _ _ _ _ rowAfter queued =>
+      | otherRow different _ _ _ _ _ _ _ wildcard _ _ _ _ _ rowAfter queued =>
         rw [ite_eq_right (Ne.symm different)]
         exact ⟨wildcard, rowAfter, queued.handle, queued.rx, queued.tx⟩
     obtain ⟨sock, hSock, queued⟩ := goal

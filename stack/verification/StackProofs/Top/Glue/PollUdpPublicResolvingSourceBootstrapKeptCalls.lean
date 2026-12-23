@@ -125,8 +125,8 @@ theorem bootstrapUdp_send_written_kept (storage : UdpStorageLaws (udpMemOf udp))
     exact ⟨[], by simp, by rw [List.append_nil]; exact ⟨records, plain, rooms⟩, fun _ => rfl⟩
   | @queued _ slot entry row tx loc check selected reserved placed _ appended rows _ frame =>
     obtain ⟨es, met, pay, view⟩ := kept.records.views slot row rows.read
-    obtain ⟨met', view'⟩ := appended.view view placed
-    have plain := kept.plain.push rows.read rows.wrote rows.other (by rw [frame]) view view' ⟨_, _, _, _, _, rfl⟩
+    obtain ⟨waited, met', pay', view', _, older, _⟩ := appended.view view
+    have plain := kept.plain.push rows.read rows.wrote rows.other (by rw [frame]) view view' older ⟨_, _, _, _, _, rfl⟩
     obtain ⟨_, _, _, es₁, _, _, _, _, _, ⟨_, records⟩ | ⟨occ, _, _, _, _, _, _, _, _, _, records⟩⟩ :=
       bootstrapUdp_send_written storage entriesLaw kept.records ran
     · exact ⟨[], by simp, by rw [List.append_nil]; exact ⟨records, plain, rooms⟩, fun _ => rfl⟩
@@ -142,9 +142,10 @@ private theorem send_slice_rows (storage : UdpStorageLaws (udpMemOf udp))
     (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
     after.udp.bootstrap = before.udp.bootstrap ∧
       ((answer ≠ .Ok () ∧ UdpSplitRowsSame udp before.udp.rows after.udp.rows) ∨
-        answer = .Ok () ∧ ∃ slot row tx es met met' m, ∃ pay pay' : Slice U8,
+        answer = .Ok () ∧ ∃ slot row tx es waited met met' m, ∃ pay pay' : Slice U8,
           UdpSplitRowWritten udp before.udp.rows after.udp.rows slot row { row with tx := tx } ∧
-          UdpTxView (udpMemOf udp) row.tx es met pay ∧ UdpTxView (udpMemOf udp) tx (es ++ [m]) met' pay' ∧
+          UdpTxView (udpMemOf udp) row.tx es met pay ∧ UdpTxView (udpMemOf udp) tx (waited ++ [m]) met' pay' ∧
+          waited.map (UdpLayerTop.waitingOf pay'.val) = es.map (UdpLayerTop.waitingOf pay.val) ∧
           ∃ port check tos hop df, m.entry = .Outbound port check tos hop df) := by
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with
   | invalidHandle => exact ⟨rfl, .inl ⟨by simp, rfl, fun _ => rfl⟩⟩
@@ -153,12 +154,12 @@ private theorem send_slice_rows (storage : UdpStorageLaws (udpMemOf udp))
     exact ⟨by rw [frame], .inl ⟨by simp, by rw [frame]; exact udpSplitRowsSame_of_back storage.rows mutRow⟩⟩
   | @queued _ slot entry row tx loc check _ _ _ push wrote _ frame =>
     obtain ⟨es, met, pay, view⟩ := records.views slot row wrote.read
-    obtain ⟨taken, tx', out⟩ := push_tx_view _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
+    obtain ⟨taken, tx', outRan, out⟩ := UdpLayerTop.push_joins _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
       (UdpLayerRfc.Lawful.of_chain storage.payload) view loc to_.remote.address to_.remote.port
       (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans out.call))
-    obtain ⟨place, met', pay', queued⟩ := out.queued rfl
-    exact ⟨by rw [frame], .inr ⟨rfl, slot, row, tx, es, met, met', _, pay, pay', wrote, view, queued.view,
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans outRan))
+    obtain ⟨place, waited, met', pay', queued⟩ := out.joined rfl
+    exact ⟨by rw [frame], .inr ⟨rfl, slot, row, tx, es, waited, met, met', _, pay, pay', wrote, view, queued.view, queued.older,
       _, _, _, _, _, rfl⟩⟩
 
 theorem bootstrapUdp_send_slice_kept (storage : UdpStorageLaws (udpMemOf udp))
@@ -172,10 +173,10 @@ theorem bootstrapUdp_send_slice_kept (storage : UdpStorageLaws (udpMemOf udp))
   have laws := storage.rows
   obtain ⟨boot, rows⟩ := send_slice_rows storage entriesLaw kept.records ran
   have rooms := udpSockets_send_slice_rooms storage entriesLaw kept.rooms ran
-  rcases rows with ⟨no, same_⟩ | ⟨rfl, slot, row, tx, es, met, met', m, pay, pay', wrote, view, view', outbound⟩
+  rcases rows with ⟨no, same_⟩ | ⟨rfl, slot, row, tx, es, waited, met, met', m, pay, pay', wrote, view, view', older, outbound⟩
   · obtain ⟨records, plain⟩ := bootstrapUdp_reads_same laws kept.records kept.plain same_.count same_.rows boot
     exact ⟨[], by simp, by rw [List.append_nil]; exact ⟨records, plain, rooms⟩, fun _ => rfl⟩
-  · have plain := kept.plain.push wrote.read wrote.wrote wrote.other boot view view' outbound
+  · have plain := kept.plain.push wrote.read wrote.wrote wrote.other boot view view' older outbound
     obtain ⟨_, _, es₁, _, _, _, _, _, ⟨_, records⟩ | ⟨_, occ, _, _, _, _, _, _, _, _, _, _, records⟩⟩ :=
       bootstrapUdp_send_slice storage entriesLaw kept.records ran
     · exact ⟨[], by simp, by rw [List.append_nil]; exact ⟨records, plain, rooms⟩, fun _ => rfl⟩

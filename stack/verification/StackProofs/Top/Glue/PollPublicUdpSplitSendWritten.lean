@@ -207,8 +207,7 @@ private theorem send_written_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {handle : sockets.UdpHandle} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (answer, after)) :
-    (SliceLawful (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst → UdpSendWrittenCall udp before st handle answer after) ∧
+    (UdpStorageLaws (memOf udp) → UdpSendWrittenCall udp before st handle answer after) ∧
       UdpSendWrittenFrame udp before handle answer after := by
   unfold sockets.udp_calls.UdpSockets.send_written at ran
   obtain ⟨r, named, ran⟩ := Library.bind_ok_inv ran
@@ -281,10 +280,11 @@ private theorem send_written_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
               simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, out, mutRow,
                 uncurry_apply_pair] at ran
               obtain ⟨⟨taken, tx⟩, reserved, ran⟩ := Library.bind_ok_inv ran
-              obtain rfl := udpQueue_reserve_place placed reserved
+              obtain rfl := UdpLayerTop.reserve_place _ _ _ _ placed reserved
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
               have wrote := udpSplitRowWritten_of_back rows mutRow { row with tx := tx }
-              exact ⟨fun metas => .queued selected spent placed reserved (udpQueue_reserve_appended metas reserved)
+              exact ⟨fun storage => .queued selected spent placed reserved
+                (udpQueue_reserve_appended storage.metas storage.payload reserved)
                 wrote entries rfl found held, .wrote selected entries wrote.count wrote.other rfl fun no => (no rfl).elim⟩
         · obtain rfl : b = false := by simpa [stays] using isSame
           simp only [Bool.false_eq_true, ↓reduceIte] at ran
@@ -298,7 +298,7 @@ theorem udpSockets_send_written_call {udp : sockets.UdpMemory UM UE U P Rows Add
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (answer, after)) :
     UdpSendWrittenCall udp before st handle answer after :=
-  (send_written_run storage.rows entriesLaw ran).1 storage.metas
+  (send_written_run storage.rows entriesLaw ran).1 storage
 
 theorem udpSockets_send_written_frame {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (rows : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}

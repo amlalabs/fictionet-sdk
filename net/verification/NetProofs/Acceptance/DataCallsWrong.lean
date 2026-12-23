@@ -147,7 +147,7 @@ theorem queuesNothing_refuted : ¬ DataCallsMeet queuesNothing := by
   obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
   obtain ⟨_, _, _, queue⟩ := (reached.udpQueuesRead slot row input.rowAt).2
-  obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue push
+  obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue push
   refine pushed.moved ?_
   have now := wrote.written
   rw [← kept, input.rowAt] at now

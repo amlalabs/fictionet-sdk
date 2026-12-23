@@ -72,12 +72,15 @@ theorem udpSockets_send_written_as_slice {udp : sockets.UdpMemory UM UE U P Rows
     (keeps : SliceKeeps (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P} {pending : sockets.udp.Pending}
     {written : Slice U8} (stands : UdpRoomStands udp before handle slot row pending written)
+    {es : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (.Ok (), after)) :
     ∃ sliced, sockets.udp_calls.UdpSockets.send_slice udp before st handle written pending.to =
       ok (.Ok (), sliced) ∧ sliced.udp = after.udp ∧ sliced = { after with entries := sliced.entries } := by
   obtain ⟨entry, selected, rfl⟩ := stands.entry
-  obtain ⟨pay, readPay, fits, inside⟩ := stands.bytes
+  obtain ⟨pay', readPay, _, inside⟩ := stands.bytes
   have size : Slice.len written = entry.pending.len :=
     UScalar.eq_of_val_eq ((UdpLayerRfc.slice_len_val written).trans stands.length)
   obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 before.udp.rows slot
@@ -90,10 +93,9 @@ theorem udpSockets_send_written_as_slice {udp : sockets.UdpMemory UM UE U P Rows
     obtain ⟨entries, ran'⟩ := udpSockets_send_written_writes storage entriesLaw selected stands.active mutRow placed
       now reserved
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans ran'))
-    obtain ⟨pushed, push, _, _, same_⟩ := udpQueue_push_of_reserve storage.payload
-      (by rw [size]; exact reserved) readPay (by rw [stands.length]; exact fits)
-      (by rw [stands.length]; exact inside)
-    obtain rfl := same_ keeps
+    obtain rfl := Library.ok_inj (view.hpay.symm.trans readPay)
+    have push := udpQueue_push_of_reserve storage.metas storage.payload keeps view
+      (by rw [size]; exact reserved) (by rw [stands.length]; exact inside)
     obtain ⟨es, entriesBack, readEs, mutEs, _⟩ := entriesLaw before.entries
     obtain ⟨_, readEs', at_⟩ := selected.read
     obtain rfl := Library.ok_inj (readEs.symm.trans readEs')

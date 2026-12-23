@@ -99,9 +99,9 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     (st : PublicSourceState mem c₀ facts₀ n u history.ordinary history.log.model q tagged history.entries history.lookups
       history.refusal)
     {s : PublicUdpSend} {row : Socket U P} {tx' : Queue U P} {es : List Meta} {m : Meta} {met met' : Slice Meta}
-    {pay pay' : Slice U8} (inside : s.slot.val < n.val)
+    {pay pay' : Slice U8} {waited : List Meta} (inside : s.slot.val < n.val)
     (w : UdpSendRowWritten mem u u' s.slot row { row with tx := tx' })
-    (p : UdpSendPushed mem row.tx tx' es met met' pay pay' m) (is_ : UdpSendMeta s pay'.val m) (shape : UdpSendShape s)
+    (p : UdpSendPushed mem row.tx tx' es waited met met' pay pay' m) (is_ : UdpSendMeta s pay'.val m) (shape : UdpSendShape s)
     (checked : UdpSendCheck (cfgWithLive c₀ q.live) s) :
     ∃ run added queue, UdpSendAccepted mem c₀ facts₀ n u' history s es.length tagged run added queue := by
   have error : u'.send_error = u.send_error := by rw [w.fields]

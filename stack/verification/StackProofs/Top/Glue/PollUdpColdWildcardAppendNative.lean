@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.UdpSendSliceCall
+import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollActiveUdpSocketRetainedOps
 
@@ -25,39 +26,6 @@ open scoped UdpLayerRfc
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- `RetainedSendOf` reads an entry's addresses, port, length, tag, and octets,
-and not the offset of its run. -/
-theorem RetainedSendOf.at_run {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
-    {pay pay' : List U8} {m m' : Meta} {ps : Udp.Host.PendingSend}
-    (h : RetainedSendOf c ports boots pay m ps)
-    (hLocal : m'.local = m.local) (hRemote : m'.remote = m.remote) (hPort : m'.port = m.port)
-    (hLen : m'.len = m.len) (hEntry : m'.entry = m.entry)
-    (hOct : octetsOf pay' m' = octetsOf pay m) :
-    RetainedSendOf c ports boots pay' m' ps := by
-  obtain ⟨loc, rem, port, off, len, entry⟩ := m
-  obtain ⟨loc', rem', port', off', len', entry'⟩ := m'
-  dsimp only at hLocal hRemote hPort hLen hEntry
-  subst hLocal hRemote hPort hLen hEntry
-  obtain ⟨o, hEnt, hSp, hTos, hTtl, hDf, hKind⟩ := h.outbound
-  refine
-    { outbound := ⟨o, hEnt, hSp, hTos, hTtl, hDf, ?_⟩
-      destination := h.destination
-      dst_port := h.dst_port
-      data := by rw [hOct]; exact h.data
-      no_options := h.no_options
-      reported := h.reported
-      fits := h.fits
-      ended := h.ended
-      sameFamily := h.sameFamily
-      accepted := ⟨h.accepted.reported, h.accepted.accepted, h.accepted.origin⟩ }
-  rcases hKind with hb | hr | ⟨hH, hc, hRest⟩ | hW
-  · exact Or.inl ⟨hb.unspecified, hb.acquiring, hb.v4, hb.zero, hb.boot_send, hb.asked⟩
-  · exact Or.inr (Or.inl ⟨hr.revoked, ⟨hr.boot.unspecified, hr.boot.acquiring, hr.boot.v4,
-      hr.boot.zero, hr.boot.boot_send, hr.boot.asked⟩⟩)
-  · exact Or.inr (Or.inr (Or.inl
-      ⟨hH, ⟨hc.specified, hc.not_revoked, hc.resolved, hc.held⟩, hRest⟩))
-  · exact Or.inr (Or.inr (Or.inr hW))
 
 section ReadySendNative
 
@@ -203,24 +171,27 @@ theorem UdpReadySendWriteback.appended
     (ready : OrdinaryReadySend c ports boots row to_ entry loc sc data packet)
     (view : View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay) :
-    ∃ at' met' pay',
+    ∃ at' waited met' pay',
       pay'.length = pay.length ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst tx'
-        (es ++ [udpReadySendMeta row to_ entry loc sc data at']) met' pay' ∧
-      (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
+        (waited ++ [udpReadySendMeta row to_ entry loc sc data at']) met' pay' ∧
+      waited.map (waitingOf pay'.val) = es.map (waitingOf pay.val) ∧
       octetsOf pay'.val (udpReadySendMeta row to_ entry loc sc data at') = data.val ∧
       RetainedSendOf c ports boots pay'.val (udpReadySendMeta row to_ entry loc sc data at') packet := by
   have hFits : data.length + 8 ≤ 65535 := by
     simpa [udpReadySendMeta, UdpBuild.queueMeta, Udp.maxLength] using ready.sendOf.fits
-  obtain ⟨b, tx₂, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain storage.metas)
+  obtain ⟨b, tx₂, outRan, out⟩ := UdpLayerTop.push_joins _ _ _ _ (Lawful.of_chain storage.metas)
     (Lawful.of_chain storage.payload) view loc to_.remote.address to_.remote.port
     (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans w.push))
-  obtain ⟨at', met', pay', queued⟩ := out.queued rfl
-  refine ⟨at', met', pay', queued.pay_len, queued.view, queued.keeps, queued.reads,
-    ready.sendOf.at_run rfl rfl rfl rfl rfl (queued.reads.trans ?_)⟩
-  simp [octetsOf, udpReadySendMeta, UdpBuild.queueMeta]
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (outRan.symm.trans w.push))
+  obtain ⟨at', waited, met', pay', queued⟩ := out.joined rfl
+  refine ⟨at', waited, met', pay', queued.pay_len, queued.view, queued.older, queued.newest,
+    ready.sendOf.same ?_⟩
+  have reads := queued.newest
+  unfold waitingOf
+  congr 1
+  exact reads.trans (by simp [octetsOf, udpReadySendMeta, UdpBuild.queueMeta])
 
 /-- The FIFO after an ordinary ready append behind the tracked cold wildcard,
 on the wildcard's own row or on another one. -/
@@ -230,43 +201,33 @@ inductive ColdWildcardReadyAppend (mem : memory.Memory UM U P Rows Addr) (c : Cf
     (occ : ColdWildcardOccurrence) (pos : Nat) (check : SourceCheck)
     (slot : Usize) (tx tx' : Queue U P) (newMeta : Usize → Meta) (data : Slice U8)
     (packet : Udp.Host.PendingSend) : Prop where
-  /-- The wildcard `m` keeps its place `pos`, its entry, and its octets; the new
-  entry is the last one of the row. -/
-  | wildcardRow (hSame : slot = occ.slot) (at' : Usize) (esBefore : List Meta) (m : Meta)
-      (esAfter : List Meta) (met met' : Slice Meta) (pay pay' : Slice U8)
+  /-- The wildcard keeps its place `pos` and stands for the same datagram (`m`, now `m'`); the new entry is the
+  last one of the row. -/
+  | wildcardRow (hSame : slot = occ.slot) (at' : Usize) (esBefore : List Meta) (m : Meta) (esAfter : List Meta)
+      (waitedBefore : List Meta) (m' : Meta) (waitedAfter : List Meta) (met met' : Slice Meta) (pay pay' : Slice U8)
       (before : ColdWildcardTxQueue mem c q.host.ports q.host.bootstrap occ pos check tx
         (pendingAtRow slot tagged) esBefore m esAfter met pay)
       (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
         mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx'
-        (esBefore ++ [m] ++ esAfter ++ [newMeta at']) met' pay')
+        (waitedBefore ++ [m'] ++ waitedAfter ++ [newMeta at']) met' pay')
       (after : ColdWildcardTxQueue mem c q.host.ports q.host.bootstrap occ pos check tx'
-        (pendingAtRow slot tagged ++ [packet]) esBefore m (esAfter ++ [newMeta at']) met' pay')
-      (keeps : ∀ e ∈ esBefore ++ [m] ++ esAfter, octetsOf pay'.val e = octetsOf pay.val e)
+        (pendingAtRow slot tagged ++ [packet]) waitedBefore m'
+        (waitedAfter ++ [newMeta at']) met' pay')
+      (keeps : (waitedBefore ++ [m'] ++ waitedAfter).map (waitingOf pay'.val) =
+        (esBefore ++ [m] ++ esAfter).map (waitingOf pay.val))
       (reads : octetsOf pay'.val (newMeta at') = data.val)
   /-- The chosen row gains the new entry, and the wildcard's row is as it was. -/
   | otherRow (different : slot ≠ occ.slot) (at' : Usize) (es : List Meta)
-      (met met' : Slice Meta) (pay pay' : Slice U8) (wildcard : Socket U P)
+      (waited : List Meta) (met met' : Slice Meta) (pay pay' : Slice U8) (wildcard : Socket U P)
       (before : RetainedTxQueue mem c q.host.ports q.host.bootstrap tx
         (pendingAtRow slot tagged) es met pay)
       (after : RetainedTxQueue mem c q.host.ports q.host.bootstrap tx'
-        (pendingAtRow slot tagged ++ [packet]) (es ++ [newMeta at']) met' pay')
-      (keeps : ∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e)
+        (pendingAtRow slot tagged ++ [packet]) (waited ++ [newMeta at']) met' pay')
+      (keeps : waited.map (waitingOf pay'.val) = es.map (waitingOf pay.val))
       (reads : octetsOf pay'.val (newMeta at') = data.val)
       (rowBefore : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows occ.slot = ok (some wildcard))
       (rowAfter : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' occ.slot = ok (some wildcard))
       (queued : ColdWildcardRow mem c q ups occ pos check wildcard (pendingAtRow occ.slot tagged))
-
-/-- The entries of a queue keep their packets when their octets are kept. -/
-private theorem sends_keep {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay pay' : List U8}
-    {es : List Meta} {pending : List Udp.Host.PendingSend}
-    (h : List.Forall₂ (RetainedSendOf c ports boots pay) es pending)
-    (keeps : ∀ e ∈ es, octetsOf pay' e = octetsOf pay e) :
-    List.Forall₂ (RetainedSendOf c ports boots pay') es pending := by
-  induction h with
-  | nil => exact .nil
-  | cons head _ ih =>
-    exact .cons (head.at_run rfl rfl rfl rfl rfl (keeps _ List.mem_cons_self))
-      (ih fun e he => keeps e (List.mem_cons_of_mem _ he))
 
 /-- A wildcard still in its row's queue, unchecked or checked. -/
 theorem ColdWildcardBody.queued_row {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
@@ -317,21 +278,24 @@ theorem ColdWildcardBody.send_slice_ready_queue
   · subst hSame
     obtain rfl := Option.some.inj (Library.ok_inj (hWildcard.symm.trans input.rowAt))
     obtain ⟨esBefore, m, esAfter, met, pay, before⟩ := hAt.tx
-    obtain ⟨at', met', pay', payLen, view, keeps, reads, sent⟩ := w.appended storage ready before.view
-    refine .wildcardRow rfl at' esBefore m esAfter met met' pay pay' before view ?_ keeps reads
+    obtain ⟨at', waited, met', pay', payLen, view, keeps, reads, sent⟩ := w.appended storage ready before.view
+    obtain ⟨front, waitedAfter, rfl, front_, after_⟩ := List.map_eq_append_iff.mp (keeps.trans List.map_append)
+    obtain ⟨waitedBefore, one, rfl, before_, one_⟩ := List.map_eq_append_iff.mp (front_.trans List.map_append)
+    obtain ⟨m', rfl, same_⟩ := List.map_eq_singleton_iff.mp (one_.trans List.map_singleton)
+    refine .wildcardRow rfl at' esBefore m esAfter waitedBefore m' waitedAfter met met' pay pay' before view ?_ keeps reads
     refine
-      { view := by simpa only [List.append_assoc] using view
+      { view := by simpa only [List.map_append, List.map_cons, List.map_nil, List.append_assoc] using view
         cap := payLen ▸ before.cap
-        posEq := before.posEq
+        posEq := (older_length before_).trans before.posEq
         ordinary := ?_
-        entry := { before.entry with octetsEq := (keeps m (by simp)).trans before.entry.octetsEq } }
+        entry := before.entry.same same_ }
     rw [← List.append_assoc]
-    refine List.rel_append (sends_keep before.ordinary fun e he => keeps e ?_) (.cons sent .nil)
-    rcases List.mem_append.mp he with h | h <;> simp [h]
+    exact List.rel_append (RetainedSendOf.waited before.ordinary (by
+      rw [List.map_append, List.map_append, before_, after_])) (.cons sent .nil)
   · obtain ⟨es, met, pay, before⟩ := (b.fifoOther slot row slotLt hSame input.rowAt).tx
-    obtain ⟨at', met', pay', payLen, view, keeps, reads, sent⟩ := w.appended storage ready before.view
-    exact .otherRow hSame at' es met met' pay pay' wildcard before
-      ⟨view, payLen ▸ before.cap, List.rel_append (sends_keep before.sends keeps) (.cons sent .nil)⟩
+    obtain ⟨at', waited, met', pay', payLen, view, keeps, reads, sent⟩ := w.appended storage ready before.view
+    exact .otherRow hSame at' es waited met met' pay pay' wildcard before
+      ⟨view, payLen ▸ before.cap, List.rel_append (RetainedSendOf.waited before.sends keeps) (.cons sent .nil)⟩
       keeps reads hWildcard ((w.rowOther occ.slot (Ne.symm hSame)).trans hWildcard) hAt
 
 /-- A successful public `UdpSockets.send_slice` of an ordinary ready packet
@@ -375,7 +339,6 @@ theorem coldWildcard_send_slice_ready_queue_of_run
 
 end ReadySendNative
 
-#print axioms RetainedSendOf.at_run
 #print axioms udpReadySendInput_of_send_slice
 #print axioms udpSockets_send_slice_ready_writeback
 #print axioms UdpReadySendWriteback.appended

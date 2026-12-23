@@ -164,11 +164,11 @@ theorem bootstrapUdp_send_slice {udp : sockets.UdpMemory UM UE U P Rows Addr} (s
     have ends := udpSendEnds_taken found
     have read := rows.read
     obtain ⟨es, met, pay, view⟩ := table.views slot row read
-    obtain ⟨taken, tx', out⟩ := push_tx_view _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
+    obtain ⟨taken, tx', outRan, out⟩ := UdpLayerTop.push_joins _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
       (UdpLayerRfc.Lawful.of_chain storage.payload) view loc to_.remote.address to_.remote.port
       (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans out.call))
-    obtain ⟨place, met', pay', queued⟩ := out.queued rfl
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans outRan))
+    obtain ⟨place, waited, met', pay', queued⟩ := out.joined rfl
     obtain ⟨iff_, notRevoked, unspecified_⟩ :=
       udpSplitEnds_unspecified (udp := udp) (table := before) (table.checks slot row read) ends
     obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) (table := before) ends
@@ -181,11 +181,11 @@ theorem bootstrapUdp_send_slice {udp : sockets.UdpMemory UM UE U P Rows Addr} (s
       obtain ⟨rfl, remote, isRemote, _, nonzero⟩ := unspecified_ rfl
       refine .inr ⟨entry, ⟨slot, remote, row.port, to_.remote.port, entry.hop_limit, entry.df_mode, data.val, nonzero,
         srcPort, dstPort⟩, boot.1, boot.2, selected, rfl, isRemote, rfl, rfl, rfl, rfl, rfl, ?_⟩
-      exact table.push rows.count read rows.wrote rows.other (by rw [frame]) view queued.view queued.keeps family_
-        (.inr ⟨_, _, rfl, rfl, ⟨.inl rfl, rfl, isRemote, rfl, queued.reads, rfl⟩,
+      exact table.push rows.count read rows.wrote rows.other (by rw [frame]) view queued.view queued.older family_
+        (.inr ⟨_, _, rfl, rfl, ⟨.inl rfl, rfl, isRemote, rfl, queued.newest, rfl⟩,
           table.mode (.inr ⟨slot, row, read, boot.1⟩)⟩)
     · refine .inl ⟨boot, ?_⟩
-      have done_ := table.push (added := []) rows.count read rows.wrote rows.other (by rw [frame]) view queued.view queued.keeps family_
+      have done_ := table.push (added := []) rows.count read rows.wrote rows.other (by rw [frame]) view queued.view queued.older family_
         (.inl ⟨rfl, by
           rintro ⟨_, _, _, _, _, is_, two⟩
           obtain rfl := (Entry.Outbound.inj is_).2.1
@@ -217,7 +217,7 @@ theorem bootstrapUdp_send_written {udp : sockets.UdpMemory UM UE U P Rows Addr}
     have ends := udpSendEnds_taken found
     have read := rows.read
     obtain ⟨es, met, pay, view⟩ := table.views slot row read
-    obtain ⟨met', view'⟩ := appended.view view placed
+    obtain ⟨waited, met', pay', view', _, kept, bytes_⟩ := appended.view view
     obtain ⟨iff_, notRevoked, unspecified_⟩ :=
       udpSplitEnds_unspecified (udp := udp) (table := before) (table.checks slot row read) ends
     obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) (table := before) ends
@@ -231,11 +231,11 @@ theorem bootstrapUdp_send_written {udp : sockets.UdpMemory UM UE U P Rows Addr}
       refine .inr ⟨⟨slot, remote, row.port, entry.pending.to.remote.port, entry.hop_limit, entry.df_mode,
         udpRunAt pay.val entry.pending.place.val entry.pending.len.val, nonzero, srcPort, dstPort⟩, boot.1, boot.2, rfl,
         isRemote, rfl, rfl, rfl, rfl, rfl, ?_⟩
-      exact table.push rows.count read rows.wrote rows.other (by rw [frame]) view view' (fun _ _ => rfl) family_
-        (.inr ⟨_, _, rfl, rfl, ⟨.inl rfl, rfl, isRemote, rfl, rfl, rfl⟩,
+      exact table.push rows.count read rows.wrote rows.other (by rw [frame]) view view' kept family_
+        (.inr ⟨_, _, rfl, rfl, ⟨.inl rfl, rfl, isRemote, rfl, bytes_, rfl⟩,
           table.mode (.inr ⟨slot, row, read, boot.1⟩)⟩)
     · refine .inl ⟨boot, ?_⟩
-      have done_ := table.push (added := []) rows.count read rows.wrote rows.other (by rw [frame]) view view' (fun _ _ => rfl) family_
+      have done_ := table.push (added := []) rows.count read rows.wrote rows.other (by rw [frame]) view view' kept family_
         (.inl ⟨rfl, by
           rintro ⟨_, _, _, _, _, is_, two⟩
           obtain rfl := (Entry.Outbound.inj is_).2.1

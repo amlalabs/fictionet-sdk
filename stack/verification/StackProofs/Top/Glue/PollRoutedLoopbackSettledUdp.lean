@@ -102,22 +102,23 @@ private theorem push_empty (q : TxQueue)
     (payloadSize : q.payload.slice.length = 1452)
     (dest : addresses.Address) (port : U16) (outbound : Entry)
     (data : Slice U8) (fits : data.length ≤ 1452) :
-    ∃ q' at' meta' pay',
+    ∃ q' at' waited meta' pay',
       Queue.push metaRead metaWrite payloadRead payloadWrite q wildcardAddress dest port outbound data =
         ok (true, q') ∧
-      UdpQueue.PushTxQueued metaRead payloadRead [] q' wildcardAddress dest port outbound
-        data q.payload.slice at' meta' pay' := by
-  obtain ⟨okPush, q', run⟩ := UdpQueue.push_tx_view metaRead metaWrite payloadRead payloadWrite
+      UdpLayerTop.Joined metaRead payloadRead q' [] q.payload.slice wildcardAddress dest port outbound
+        (Slice.len data) data.val at' waited meta' pay' := by
+  obtain ⟨okPush, q', runRan, run⟩ := UdpLayerTop.push_joins metaRead metaWrite payloadRead payloadWrite
     (vecUdpLayerRfcLawfulMeta .Off) (vecUdpLayerRfcLawfulPayload .Off)
     v wildcardAddress dest port outbound data
   have success : okPush = true := by
     cases okPush
-    · rcases (run.full rfl).2 with impossible | tooLarge
+    · rcases (run.refused rfl).2 with impossible | tooLarge
       · exact (impossible rfl).elim
-      · omega
+      · rw [UdpLayerRfc.slice_len_val] at tooLarge
+        omega
     · rfl
-  obtain ⟨at', meta', pay', result⟩ := run.queued success
-  exact ⟨q', at', meta', pay', success ▸ run.call, result⟩
+  obtain ⟨at', waited, meta', pay', result⟩ := run.joined success
+  exact ⟨q', at', waited, meta', pay', success ▸ runRan, result⟩
 
 private theorem send_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : RoutedUdpRow)
     (entry : sockets.UdpEntry) (data : Slice U8) (ip : Array U8 4#usize) (toPort : U16) (q' : TxQueue)
@@ -234,7 +235,7 @@ theorem routed_settled_udp_send (ss : AppVecSockets) (synced : RoutedSyncedSocke
     rw [adds.secondEntries]
     rfl
   let outbound := Entry.Outbound portA .Held 0#u8 e.hop_limit e.df_mode
-  obtain ⟨q', at', meta', pay', push, pushed⟩ := push_empty x.tx
+  obtain ⟨q', at', waited, meta', pay', push, pushed⟩ := push_empty x.tx
     (owned_udp_empty_queue_view x.tx emptyTx txStart txTail metaSize paySize)
     paySize (.V4 ip) portB outbound data fits
   have notDo : e.df_mode ≠ .Do := by
@@ -255,11 +256,12 @@ theorem routed_settled_udp_send (ss : AppVecSockets) (synced : RoutedSyncedSocke
     change (entries₂.slice.set_opt 0#usize _).val = _
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, adds.secondEntries, noPlace]
     rfl
+  obtain rfl := List.map_eq_nil_iff.mp pushed.older
   obtain ⟨read, readRun, octets⟩ :=
     UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite pushed.view
   refine ⟨s₁, s₂, s₃, s₄, _, a, b, { openRow x portA with tx := q' }, openRow x portB, _, meta', pay',
     addA, addB, distinct, bindA, bindB, send, ?_, rfl, rfl, pushed.view, rfl, rfl, rfl, rfl,
-    ?_, pushed.reads, emptyRx, emptyRx, emptyTx, keptEntries, rfl, rfl⟩
+    ?_, pushed.newest, emptyRx, emptyRx, emptyTx, keptEntries, rfl, rfl⟩
   · change (second.udp.rows.slice.set_opt 0#usize (some _)).val = _
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, secondValues]
     rfl
