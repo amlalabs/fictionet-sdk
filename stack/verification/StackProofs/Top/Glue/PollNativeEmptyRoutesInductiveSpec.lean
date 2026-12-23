@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveArriveOps
 import StackProofs.Top.Glue.PollAdmittedClockIpBoundary
+import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
+import StackProofs.Top.Glue.PollEntryIpConfiguredV6Origin
 
 /-! # Empty-route native IP relation and admitted-clock RFC specification
 
@@ -38,22 +40,6 @@ def IpNativeEmptyRoutesRel
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h ∧
     IpNativeEmptyRoutes s
-
-theorem IpNativeEmptyRoutesRel.toEvolved
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    (rel : IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h :=
-  rel.1
-
-theorem IpNativeEmptyRoutesRel.empty
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    (rel : IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    IpNativeEmptyRoutes s :=
-  rel.2
 
 theorem IpNativeEmptyRoutesRel.kept
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -210,15 +196,6 @@ def IpNativeEmptyRoutesArriveClause (R MB : Usize)
         ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
           Rel s' (l ++ es) (h ++ [.offered b]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
-
-/-- Any general `IpNativeArriveClause` (for arbitrary route tables) immediately
-supplies `IpNativeEmptyRoutesArriveClause`. -/
-theorem IpNativeArriveClause.toEmptyRoutes
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    (h : IpNativeArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor) :
-    IpNativeEmptyRoutesArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor :=
-  fun now b rel hClk => h now b rel.1 hClk
 
 private theorem heldThen_to_emptyRoutes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -378,8 +355,6 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
 
 end EmptyRoutesIpRelation
 
-#print axioms IpNativeEmptyRoutesRel.toEvolved
-#print axioms IpNativeEmptyRoutesRel.empty
 #print axioms IpNativeEmptyRoutesRel.kept
 #print axioms IpNativeEmptyRoutesRel.egressMtu
 #print axioms IpNativeEmptyRoutesRel.v6_transport_from_below
@@ -388,7 +363,6 @@ end EmptyRoutesIpRelation
 #print axioms ipNativeEmptyRoutesBoundaryWitness
 #print axioms ipNativeEmptyRoutesRel_acquireStep
 #print axioms ipNativeEmptyRoutesRel_configure_empty
-#print axioms IpNativeArriveClause.toEmptyRoutes
 #print axioms ipNativeEmptyRoutesRel_admittedClockSpec
 
 end StackGlue.Poll

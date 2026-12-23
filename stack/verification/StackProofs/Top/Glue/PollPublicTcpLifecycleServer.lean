@@ -1,13 +1,10 @@
 import StackProofs.Top.Glue.PollPublicTcpLifecycleChecks
 
-/-! # Negative handle/state/count/output checks and README-server TCP lifecycle
+/-! # Negative handle/state/count/output checks for public TCP calls
 
 Completes the negative checks for public TCP socket lifecycle operations
 (foreign-set handles, full socket tables, wrong socket states, invalid in-place
-counts, and missing or mismatched poll outputs) and proves the concrete
-README-server full TCP lifecycle theorems at standard arenas
-(`R = 7172#usize`, `MB = 6000#usize`) for both borrowed `&mut [T]` slices and
-owned `Vec<T>` storage. -/
+counts, and missing or mismatched poll outputs). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open Machines Machines.Calls Machines.Storage
@@ -100,7 +97,6 @@ theorem small_arena_1024_interface_new_impossible {D : Type} (driver : device.De
             have hAnd := Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hbool.symm).1
             exact of_decide_eq_true hAnd.2
           omega
-
 
 end SmallArenaRejection
 
@@ -290,257 +286,11 @@ theorem poll_mismatched_output_rejected
 
 end NegativeChecks
 
-section ReadmeServerLifecycle
-
-variable {D : Type} {driver : device.Device D}
-
-local notation "initialSix" => publicInitialSix
-
-/-- Concrete README-server TCP lifecycle theorem at standard arenas
-(`R = 7172#usize`, `MB = 6000#usize`, `arena_mtu = 1500`) for borrowed
-`&mut [T]` storage: composes `InterfaceOf.new` -> `add_tcp` -> `listen` ->
-`poll` -> nonempty `recv_slice` -> nonempty `send_inplace` -> `poll` ->
-`close` -> `remove_tcp` -> `add_tcp` reuse -> final `poll`, recovering the
-full four-layer `AdmittedNativeEmptyRoutesOutcome` with `device_ip_mtu ≤ 1500`. -/
-theorem readme_server_tcp_lifecycle_borrowed_standard_arenas
-    (boot : fictionet_layer_udp.Bootstrap)
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf 7172#usize 6000#usize} {id : U32}
-    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpArenas : AppBorrowTcpArenas}
-    {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-    {tcp₀ tcp₁ tcpHost : AppBorrowTcpHost} {tcpEntries : Slice sockets.TcpEntry}
-    {udpCfg : fictionet_layer_udp.memory.Config} {udpHost : fictionet_layer_udp.memory.HostConfig}
-    {udpArenas : AppBorrowUdpArenas} {udpState : AppBorrowUdpState}
-    {udpEntries : Slice sockets.UdpEntry} {caps : sockets.Capacities} {ss : AppBorrowSockets}
-    {st1 st2 st3 st4 st5 st6 st7 st8 st9 out : AppBorrowState 7172#usize 6000#usize D}
-    {h₁ h₂ : sockets.TcpHandle} {ep : sockets.ListenEndpoint}
-    {t1 t2 t3 : time.Instant} {ans1 ans2 ans3 : iface.PollResult}
-    {rxBuf rxBuf' : Slice U8} {rxCount : Usize}
-    {txFirst txPayload : Slice U8}
-    {txBack : core.result.Result (Slice U8) sockets.tcp.SendError →
-      sockets.tcp.TcpSockets Unit (Slice sockets.TcpEntry) (Slice U8)
-        (Slice fictionet_layer_tcp.assemble.Run)
-        (Slice (fictionet_layer_tcp.conn.Conn (Slice U8) (Slice fictionet_layer_tcp.assemble.Run)))
-        (Slice fictionet_layer_tcp.Owed)}
-    {tsListen tsRecv tsSend tsClose :
-      sockets.tcp.TcpSockets Unit (Slice sockets.TcpEntry) (Slice U8)
-        (Slice fictionet_layer_tcp.assemble.Run)
-        (Slice (fictionet_layer_tcp.conn.Conn (Slice U8) (Slice fictionet_layer_tcp.assemble.Run)))
-        (Slice fictionet_layer_tcp.Owed)}
-    (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize driver address linkSources ports dev now =
-      ok (some s, dev'))
-    (startTcp : fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
-    (installed : TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey)
-    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)
-    (startUdp : fictionet_layer_udp.Udp.new (borrowUdpMemory boot) udpCfg udpHost udpArenas =
-      ok (some udpState))
-    (sockNew : sockets.SocketSet.new borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) id
-      (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
-    (arriveOfStart : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
-      IpNativeEmptyRoutesRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpNativeEmptyRoutesArriveClause 7172#usize 6000#usize cfg [] [] [] initialSix ctor)
-    (retainedExclusion : ∀ c facts n, LayerFactsOf c facts →
-      UdpConfiguredStableRel (borrowUdpMemory boot) c facts n ss.udp.udp [] [] →
-      RetainedSyncExclusionObligation (R := 7172#usize) (MB := 6000#usize)
-        borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) c facts n)
-    -- Step 1: `add_tcp`
-    (hAdd1 : sockets.SocketSet.add_tcp borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) ss =
-      ok (.Ok h₁, st1.sockets))
-    (hSt1 : st1.ifaceState = s ∧ st1.dev = dev')
-    -- Step 2: `listen`
-    (hListen : sockets.tcp_calls.TcpSockets.listen borrowTcpSocketsMemory st1.sockets.tcp h₁ ep =
-      ok (.Ok (), tsListen))
-    (hSt2 : st2 = { st1 with sockets := { st1.sockets with tcp := tsListen } })
-    -- Step 3: first `poll` (accepts connection & delivers peer payload)
-    (hPoll1 : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      st2.ifaceState t1 st2.dev st2.sockets = ok (ans1, st3.toTuple))
-    -- Step 4: nonempty `recv_slice`
-    (hRxPos : 0 < rxCount.val)
-    (hRxClk : ∀ at_ row,
-      layer.Rows.row borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        st3.sockets.tcp.host.rows at_ = ok (some row) →
-      st3.sockets.tcp.host.clock.val ≤ row.now.val)
-    (hRecv : sockets.tcp_data.TcpSockets.recv_slice borrowTcpSocketsMemory st3.sockets.tcp h₁ rxBuf =
-      ok (.Ok rxCount, tsRecv, rxBuf'))
-    (hSt4 : st4 = { st3 with sockets := { st3.sockets with tcp := tsRecv } })
-    -- Step 5: nonempty `send_room` + `send_written`
-    (hTxPos : 0 < txPayload.val.length) (hTxFits : txPayload.val.length ≤ txFirst.val.length)
-    (hSendRoom : sockets.tcp_data.TcpSockets.send_room borrowTcpSocketsMemory st4.sockets.tcp h₁ =
-      ok (.Ok txFirst, txBack))
-    (hSendWritten : sockets.tcp_data.TcpSockets.send_written borrowTcpSocketsMemory
-      (txBack (.Ok (TcpProtoSpec.HostCalls.writtenOver txFirst txPayload.val)))
-      h₁ (Slice.len txPayload) = ok (.Ok (), tsSend))
-    (hSt5 : st5 = { st4 with sockets := { st4.sockets with tcp := tsSend } })
-    -- Step 6: second `poll` (flushes transmitted bytes)
-    (hPoll2 : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      st5.ifaceState t2 st5.dev st5.sockets = ok (ans2, st6.toTuple))
-    -- Step 7: `close`
-    (hClose : sockets.tcp_calls.TcpSockets.close borrowTcpSocketsMemory st6.sockets.tcp h₁ =
-      ok (.Ok (), tsClose))
-    (hSt7 : st7 = { st6 with sockets := { st6.sockets with tcp := tsClose } })
-    -- Step 8: `remove_tcp`
-    (hRemove : sockets.SocketSet.remove_tcp borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      st7.sockets h₁ = ok (.Ok (), st8.sockets))
-    (hSt8 : st8.ifaceState = st7.ifaceState ∧ st8.dev = st7.dev)
-    -- Step 9: `add_tcp` reuse
-    (hAdd2 : sockets.SocketSet.add_tcp borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      st8.sockets = ok (.Ok h₂, st9.sockets))
-    (hSt9 : st9.ifaceState = st8.ifaceState ∧ st9.dev = st8.dev)
-    -- Step 10: final `poll`
-    (hPoll3 : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      st9.ifaceState t3 st9.dev st9.sockets = ok (ans3, out.toTuple)) :
-    s.cx.device_ip_mtu.val ≤ 1500 ∧
-      0 < rxCount.val ∧ 0 < txPayload.val.length ∧
-      AdmittedNativeEmptyRoutesOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-        (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
-        (PublicGrantPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-          st9 out t3 ans3 ∧
-          GrantPollStepTrace driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-            st9 out t3) := by
-  have hPrefix : PublicTcpLifecycleSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      s.cx.device_ip_mtu ⟨s, dev', ss⟩ st9 :=
-    .cons (.add_tcp (.Ok h₁) hAdd1 hSt1.1 hSt1.2) <|
-    .cons (.listen h₁ ep (.Ok ()) tsListen hListen (by rw [hSt2]) (by rw [hSt2]) (by rw [hSt2])) <|
-    .cons (.poll t1 ans1 hPoll1) <|
-    .cons (.recv_slice h₁ rxBuf rxBuf' (.Ok rxCount) tsRecv
-      (fun at_ row hR _ _ _ => hRxClk at_ row hR) hRecv
-      (by rw [hSt4]) (by rw [hSt4]) (by rw [hSt4])) <|
-    .cons (.send_inplace h₁ txFirst txPayload txBack (.Ok ()) tsSend hTxPos hTxFits
-      hSendRoom hSendWritten rfl (by rw [hSt5]) (by rw [hSt5]) (by rw [hSt5])) <|
-    .cons (.poll t2 ans2 hPoll2) <|
-    .cons (.close h₁ (.Ok ()) tsClose hClose (by rw [hSt7]) (by rw [hSt7]) (by rw [hSt7])) <|
-    .cons (.remove_tcp h₁ (.Ok ()) hRemove hSt8.1 hSt8.2) <|
-    .cons (.add_tcp (.Ok h₂) hAdd2 hSt9.1 hSt9.2) <|
-    .nil st9
-  exact ⟨standard_arena_interface_new_mtu_le ifaceNew, hRxPos, hTxPos,
-    inductive_empty_routes_tcp_lifecycle_borrowed_then_poll boot ifaceNew startTcp installed
-      onDevice startUdp sockNew arriveOfStart retainedExclusion hPrefix hPoll3⟩
-
-/-- Concrete README-server TCP lifecycle theorem at standard arenas
-(`R = 7172#usize`, `MB = 6000#usize`, `arena_mtu = 1500`) for owned
-`Vec<T>` storage: composes `InterfaceOf.new` -> `add_tcp` -> `listen` ->
-`poll` -> nonempty `recv_slice` -> nonempty `send_inplace` -> `poll` ->
-`close` -> `remove_tcp` -> `add_tcp` reuse -> final `poll`, recovering the
-full four-layer `AdmittedNativeEmptyRoutesOutcome` with `device_ip_mtu ≤ 1500`. -/
-theorem readme_server_tcp_lifecycle_vec_standard_arenas
-    (boot : fictionet_layer_udp.Bootstrap)
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf 7172#usize 6000#usize} {id : U32}
-    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpArenas : AppVecTcpArenas}
-    {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-    {tcp₀ tcp₁ tcpHost : AppVecTcpHost} {tcpEntries : alloc.vec.Vec sockets.TcpEntry}
-    {udpCfg : fictionet_layer_udp.memory.Config} {udpHost : fictionet_layer_udp.memory.HostConfig}
-    {udpArenas : AppVecUdpArenas} {udpState : AppVecUdpState}
-    {udpEntries : alloc.vec.Vec sockets.UdpEntry} {caps : sockets.Capacities} {ss : AppVecSockets}
-    {st1 st2 st3 st4 st5 st6 st7 st8 st9 out : AppVecState 7172#usize 6000#usize D}
-    {h₁ h₂ : sockets.TcpHandle} {ep : sockets.ListenEndpoint}
-    {t1 t2 t3 : time.Instant} {ans1 ans2 ans3 : iface.PollResult}
-    {rxBuf rxBuf' : Slice U8} {rxCount : Usize}
-    {txFirst txPayload : Slice U8}
-    {txBack : core.result.Result (Slice U8) sockets.tcp.SendError →
-      sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
-        (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
-        (alloc.vec.Vec (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8)
-          (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)))
-        (alloc.vec.Vec fictionet_layer_tcp.Owed)}
-    {tsListen tsRecv tsSend tsClose :
-      sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
-        (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
-        (alloc.vec.Vec (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8)
-          (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)))
-        (alloc.vec.Vec fictionet_layer_tcp.Owed)}
-    (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize driver address linkSources ports dev now =
-      ok (some s, dev'))
-    (startTcp : fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
-    (installed : TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey)
-    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)
-    (startUdp : fictionet_layer_udp.Udp.new (vecUdpMemory boot) udpCfg udpHost udpArenas =
-      ok (some udpState))
-    (sockNew : sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory boot) id
-      (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
-    (arriveOfStart : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
-      IpNativeEmptyRoutesRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpNativeEmptyRoutesArriveClause 7172#usize 6000#usize cfg [] [] [] initialSix ctor)
-    (retainedExclusion : ∀ c facts n, LayerFactsOf c facts →
-      UdpConfiguredStableRel (vecUdpMemory boot) c facts n ss.udp.udp [] [] →
-      RetainedSyncExclusionObligation (R := 7172#usize) (MB := 6000#usize)
-        vecTcpSocketsMemory (vecUdpSocketsMemory boot) c facts n)
-    (hAdd1 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory boot) ss =
-      ok (.Ok h₁, st1.sockets))
-    (hSt1 : st1.ifaceState = s ∧ st1.dev = dev')
-    (hListen : sockets.tcp_calls.TcpSockets.listen vecTcpSocketsMemory st1.sockets.tcp h₁ ep =
-      ok (.Ok (), tsListen))
-    (hSt2 : st2 = { st1 with sockets := { st1.sockets with tcp := tsListen } })
-    (hPoll1 : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      st2.ifaceState t1 st2.dev st2.sockets = ok (ans1, st3.toTuple))
-    (hRxPos : 0 < rxCount.val)
-    (hRxClk : ∀ at_ row,
-      layer.Rows.row vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        st3.sockets.tcp.host.rows at_ = ok (some row) →
-      st3.sockets.tcp.host.clock.val ≤ row.now.val)
-    (hRecv : sockets.tcp_data.TcpSockets.recv_slice vecTcpSocketsMemory st3.sockets.tcp h₁ rxBuf =
-      ok (.Ok rxCount, tsRecv, rxBuf'))
-    (hSt4 : st4 = { st3 with sockets := { st3.sockets with tcp := tsRecv } })
-    (hTxPos : 0 < txPayload.val.length) (hTxFits : txPayload.val.length ≤ txFirst.val.length)
-    (hSendRoom : sockets.tcp_data.TcpSockets.send_room vecTcpSocketsMemory st4.sockets.tcp h₁ =
-      ok (.Ok txFirst, txBack))
-    (hSendWritten : sockets.tcp_data.TcpSockets.send_written vecTcpSocketsMemory
-      (txBack (.Ok (TcpProtoSpec.HostCalls.writtenOver txFirst txPayload.val)))
-      h₁ (Slice.len txPayload) = ok (.Ok (), tsSend))
-    (hSt5 : st5 = { st4 with sockets := { st4.sockets with tcp := tsSend } })
-    (hPoll2 : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      st5.ifaceState t2 st5.dev st5.sockets = ok (ans2, st6.toTuple))
-    (hClose : sockets.tcp_calls.TcpSockets.close vecTcpSocketsMemory st6.sockets.tcp h₁ =
-      ok (.Ok (), tsClose))
-    (hSt7 : st7 = { st6 with sockets := { st6.sockets with tcp := tsClose } })
-    (hRemove : sockets.SocketSet.remove_tcp vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      st7.sockets h₁ = ok (.Ok (), st8.sockets))
-    (hSt8 : st8.ifaceState = st7.ifaceState ∧ st8.dev = st7.dev)
-    (hAdd2 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      st8.sockets = ok (.Ok h₂, st9.sockets))
-    (hSt9 : st9.ifaceState = st8.ifaceState ∧ st9.dev = st8.dev)
-    (hPoll3 : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      st9.ifaceState t3 st9.dev st9.sockets = ok (ans3, out.toTuple)) :
-    s.cx.device_ip_mtu.val ≤ 1500 ∧
-      0 < rxCount.val ∧ 0 < txPayload.val.length ∧
-      AdmittedNativeEmptyRoutesOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-        vecTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-        (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
-        (PublicGrantPollStepObservation driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-          st9 out t3 ans3 ∧
-          GrantPollStepTrace driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-            st9 out t3) := by
-  have hPrefix : PublicTcpLifecycleSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      s.cx.device_ip_mtu ⟨s, dev', ss⟩ st9 :=
-    .cons (.add_tcp (.Ok h₁) hAdd1 hSt1.1 hSt1.2) <|
-    .cons (.listen h₁ ep (.Ok ()) tsListen hListen (by rw [hSt2]) (by rw [hSt2]) (by rw [hSt2])) <|
-    .cons (.poll t1 ans1 hPoll1) <|
-    .cons (.recv_slice h₁ rxBuf rxBuf' (.Ok rxCount) tsRecv
-      (fun at_ row hR _ _ _ => hRxClk at_ row hR) hRecv
-      (by rw [hSt4]) (by rw [hSt4]) (by rw [hSt4])) <|
-    .cons (.send_inplace h₁ txFirst txPayload txBack (.Ok ()) tsSend hTxPos hTxFits
-      hSendRoom hSendWritten rfl (by rw [hSt5]) (by rw [hSt5]) (by rw [hSt5])) <|
-    .cons (.poll t2 ans2 hPoll2) <|
-    .cons (.close h₁ (.Ok ()) tsClose hClose (by rw [hSt7]) (by rw [hSt7]) (by rw [hSt7])) <|
-    .cons (.remove_tcp h₁ (.Ok ()) hRemove hSt8.1 hSt8.2) <|
-    .cons (.add_tcp (.Ok h₂) hAdd2 hSt9.1 hSt9.2) <|
-    .nil st9
-  exact ⟨standard_arena_interface_new_mtu_le ifaceNew, hRxPos, hTxPos,
-    inductive_empty_routes_tcp_lifecycle_vec_then_poll boot ifaceNew startTcp installed
-      onDevice startUdp sockNew arriveOfStart retainedExclusion hPrefix hPoll3⟩
-
-end ReadmeServerLifecycle
-
 #print axioms tcp_foreign_set_handle_rejected
 #print axioms tcp_add_full_table_rejected
 #print axioms tcp_wrong_state_rejected
 #print axioms tcp_invalid_count_rejected
 #print axioms poll_mismatched_output_rejected
-#print axioms readme_server_tcp_lifecycle_borrowed_standard_arenas
-#print axioms readme_server_tcp_lifecycle_vec_standard_arenas
 
 #print axioms small_arena_1024_interface_new_impossible
 

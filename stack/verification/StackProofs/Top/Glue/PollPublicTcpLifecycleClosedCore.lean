@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedSequence
 import StackProofs.Top.Glue.PollPublicFullRangeApplicationsStorage
-import StackProofs.Top.Glue.PollPublicTcpLifecycleApps
 
 /-! # Full `68..65535` closed TCP lifecycle headlines across media, storage, and drivers
 

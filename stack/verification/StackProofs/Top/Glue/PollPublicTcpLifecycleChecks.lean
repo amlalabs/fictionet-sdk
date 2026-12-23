@@ -1,10 +1,10 @@
-import StackProofs.Top.Glue.PollPublicTcpLifecycleApps
 import StackProofs.Lemmas.IpLayerWitness
 import StackProofs.Lemmas.IpLayerNew
 import StackProofs.Effect.Stack.New
 import IpLayer.Top.Layout
+import StackProofs.Top.Glue.PollPublicTcpLifecycleSequence
 
-/-! # Standard-arena constructors, handle reuse, negative checks, and README-server TCP lifecycle
+/-! # Standard-arena constructors, handle reuse and negative checks
 
 Provides concrete, non-vacuous witnesses and explicit negative checks for the
 public TCP socket lifecycle layer:
@@ -20,13 +20,7 @@ public TCP socket lifecycle layer:
    - full socket tables (`Full`),
    - unopened sockets in wrong state (`InvalidState` on `consume` and `send_room`),
    - invalid in-place counts (`InvalidCount` on `send_written` and `consume`),
-   - missing or mismatched poll outputs (`¬ PublicGrantPollStepObservation`).
-3. Concrete README-server full lifecycle theorems at standard arenas
-   (`R = 7172#usize`, `MB = 6000#usize`) for both borrowed `&mut [T]` slices
-   and owned `Vec<T>` storage:
-   `InterfaceOf.new` -> `add_tcp` -> `listen` -> `poll` -> nonempty `recv_slice`
-   -> nonempty `send_inplace` -> `poll` -> `close` -> `remove_tcp` -> `add_tcp`
-   slot reuse -> final `poll`, recovering `AdmittedNativeEmptyRoutesOutcome`. -/
+   - missing or mismatched poll outputs (`¬ PublicGrantPollStepObservation`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open Machines Machines.Calls Machines.Storage
@@ -560,7 +554,6 @@ theorem tcp_handle_reuse_generation_and_stale_rejected
     rw [hCast0, hEs3Idx]; simp [e3]
   exact ⟨h₁, ss₁, ss₂, h₂, ss₃, hAdd1, rfl, ht1, hRowOf1, hRem1, hStaleRow2, hStaleRem2,
     hAdd2, rfl, ht2, hTagNe, hStaleRow3, hFreshRow3⟩
-
 
 end HandleReuseAndNegativeChecks
 

@@ -1,22 +1,15 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollUdpRetainedReachabilityAudit
+import StackProofs.Top.Glue.PollUdpRetainedReachability
 
-/-! # Reachable-state connection from public UDP lifecycle to `RetainedSyncExclusionObligation`
+/-! # What public UDP calls keep of the sources of the sending queue
 
-Connects public UDP socket transitions (`add_udp`, `bind`, `send_slice`,
-`close`, `remove_udp`, `permit_ipv4_bootstrap`, `end_ipv4_bootstrap`) and
-`InterfaceOf.configure` transitions directly to `RetainedSyncExclusionObligation`
-and `NativeUdpSyncSurvivorsCompatible`:
 1. Proves that `UdpSocketTableInv` with `count = 0` forces an empty UDP
    sending queue in `UdpConfiguredStable`.
 2. Proves inductive preservation of empty-sending queues, explicit-source-only
    queues, and host-address subset invariants across `Udp.Host.RunStep` and
    survivor-monotone `sync_sockets_slow` drains.
-3. Discharges `RetainedSyncExclusionObligation` under (a) empty sending queues,
-   (b) explicit-source-only queues with host-address retention, and
-   (c) host-address retention with preserved primary defaults across
-   `InterfaceOf.configure`.
-4. Explicitly proves the remaining implicit-source address-change boundary:
+3. Explicitly proves the remaining implicit-source address-change boundary:
    an implicit-source ordinary send crossing default drift or host-address loss
    falsifies both `QueueSourcesCompatible` and `NoDriftOrLostOnReceipt`. -/
 
@@ -137,119 +130,9 @@ theorem survivor_monotone_preserves_disciplines
 
 end QueueDisciplineInvariants
 
-section RetainedExclusionDischarges
+section AddressChangeBoundary
 
 variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-
-/-- Discharge A (empty sending discipline): if every reachable
-`sync_sockets_slow` boundary has an empty surviving sending queue (for instance,
-after draining or whenever `count = 0` / all sends were cleared by `close` or
-`remove_udp`), `RetainedSyncExclusionObligation` and
-`NativeUdpSyncSurvivorsCompatible` hold unconditionally. -/
-theorem retainedExclusion_of_empty_sending_discipline
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (hEmpty : ∀ {s : iface.InterfaceOf R MB}
-      {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-      {log history q tagged addrs uPre uSized uDrained uChecked tMtu log' history' q' pending},
-      LowerStackReady s.stack → PrefixUdp.socketReady udp ss → StackUdpSourcesValid s.stack →
-      UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst c facts n ss.udp.udp log history q tagged →
-      SyncSocketsSlowSteps tcp udp s ss ss' addrs uPre uSized uDrained uChecked tMtu →
-      UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c facts n uDrained log' history' q' pending →
-      (∀ p ∈ q'.res.udp.sending, p ∈ q.res.udp.sending) →
-      UdpEmptySending q'.res.udp) :
-    RetainedSyncExclusionObligation (R := R) (MB := MB) tcp udp c facts n ∧
-    NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n := by
-  have hCompat : NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n :=
-    nativeUdpSyncSurvivorsCompatible_of_empty_survivors storage hEmpty
-  exact ⟨(nativeUdpSyncSurvivorsCompatible_iff_retainedExclusion storage).mp hCompat, hCompat⟩
-
-/-- Discharge B (explicit-source-only queues + host-address retention): if
-every surviving send carries an explicit source (`UdpExplicitSourceOnly`) and
-every `InterfaceOf.configure` retains all surviving nonzero sources in the new
-host address set, `RetainedSyncExclusionObligation` and
-`NativeUdpSyncSurvivorsCompatible` hold unconditionally. -/
-theorem retainedExclusion_of_explicit_source_and_host_retention
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (hExplicit : ∀ {s : iface.InterfaceOf R MB}
-      {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-      {log history q tagged addrs uPre uSized uDrained uChecked tMtu log' history' q' pending},
-      LowerStackReady s.stack → PrefixUdp.socketReady udp ss → StackUdpSourcesValid s.stack →
-      UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst c facts n ss.udp.udp log history q tagged →
-      SyncSocketsSlowSteps tcp udp s ss ss' addrs uPre uSized uDrained uChecked tMtu →
-      UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c facts n uDrained log' history' q' pending →
-      (∀ p ∈ q'.res.udp.sending, p ∈ q.res.udp.sending) →
-      UdpExplicitSourceOnly q'.res.udp)
-    (hRetain : ∀ {s : iface.InterfaceOf R MB}
-      {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-      {log history q tagged addrs uPre uSized uDrained uChecked tMtu log' history' q' pending},
-      LowerStackReady s.stack → PrefixUdp.socketReady udp ss → StackUdpSourcesValid s.stack →
-      UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst c facts n ss.udp.udp log history q tagged →
-      SyncSocketsSlowSteps tcp udp s ss ss' addrs uPre uSized uDrained uChecked tMtu →
-      UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c facts n uDrained log' history' q' pending →
-      (∀ p ∈ q'.res.udp.sending, p ∈ q.res.udp.sending) →
-      UdpSourcesHeldIn
-        (fun a => a ∈ hostAddressesOf (nativeUdpSourceTarget s.stack (cfgWithLive c q'.live)))
-        q'.res.udp) :
-    RetainedSyncExclusionObligation (R := R) (MB := MB) tcp udp c facts n ∧
-    NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n := by
-  have hCompat : NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n :=
-    nativeUdpSyncSurvivorsCompatible_of_retained_and_default_or_explicit storage hRetain
-      (fun hLow hSock hValid hStab hSteps hRel' hSub p hp _ _ _ hNone =>
-        (hExplicit hLow hSock hValid hStab hSteps hRel' hSub p hp hNone).elim)
-  exact ⟨(nativeUdpSyncSurvivorsCompatible_iff_retainedExclusion storage).mp hCompat, hCompat⟩
-
-/-- Discharge C (host-address retention + preserved primary defaults across
-`InterfaceOf.configure`): if every reconfiguration preserves the primary IPv4
-and IPv6 default sources (`cNew.s4 = cOld.s4 ∧ cNew.s6 = cOld.s6`) and retains
-all previous host addresses (`hostAddressesOf cOld ⊆ hostAddressesOf cNew`) —
-such as route-only, MTU-only, or additive secondary-address updates — then
-`RetainedSyncExclusionObligation` holds for arbitrary queued sends (both
-explicit and implicit). -/
-theorem retainedExclusion_of_host_retention_and_same_defaults
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (hDefaults : ∀ {s : iface.InterfaceOf R MB}
-      {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-      {log history q tagged addrs uPre uSized uDrained uChecked tMtu log' history' q' pending},
-      LowerStackReady s.stack → PrefixUdp.socketReady udp ss → StackUdpSourcesValid s.stack →
-      UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst c facts n ss.udp.udp log history q tagged →
-      SyncSocketsSlowSteps tcp udp s ss ss' addrs uPre uSized uDrained uChecked tMtu →
-      UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c facts n uDrained log' history' q' pending →
-      let cOld := cfgWithLive c q'.live
-      let cNew := nativeUdpSourceTarget s.stack cOld
-      cNew.s4 = cOld.s4 ∧ cNew.s6 = cOld.s6 ∧
-      ∀ a, a ∈ hostAddressesOf cOld → a ∈ hostAddressesOf cNew) :
-    RetainedSyncExclusionObligation (R := R) (MB := MB) tcp udp c facts n ∧
-    NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n := by
-  have hExcl : RetainedSyncExclusionObligation (R := R) (MB := MB) tcp udp c facts n := by
-    intro s ss ss' log history q tagged addrs uPre uSized uDrained uChecked tMtu
-      log' history' q' pending hLow hSock hValid hStab hSteps hRel' hPend' _ rec
-    obtain ⟨hS4, hS6, hSubHost⟩ := hDefaults hLow hSock hValid hStab hSteps hRel'
-    have hOkOld : CfgOk (cfgWithLive c q'.live) := by
-      obtain ⟨_, _, _, _, hMode⟩ := hPend'
-      cases hMode with
-      | normal _ body => exact body.sim.config.cfg_ok
-      | unfit _ _ _ _ _ _ body => exact body.sim.config.cfg_ok
-    intro j sock' hj hRow'
-    obtain ⟨sock, hRow, hrc⟩ := rec.rowSome j sock' hj hRow'
-    obtain ⟨es, es', met, met', pay, hV, hV', _, hL1, hL2, _, _, hEntries⟩ := hrc.txReadback
-    refine ⟨sock, hRow, es, es', met, met', pay, hV, hV', hL1, hL2, fun k hk1 hk2 hkp => ?_⟩
-    have ent := hEntries k hk1 hk2 hkp
-    refine ⟨ent, noImplicitDrift_of_same_defaults ent hS4 hS6, ?_⟩
-    rintro ⟨_, _, hNz, hAbs⟩
-    obtain ⟨o, ho⟩ := ent.histSend.outbound
-    rcases ho.source with hcs | hbs | hrv
-    · obtain ⟨_, hsf⟩ := src_facts hOkOld (hcs.held.imp id And.left) hcs.resolved
-      rw [ent.localEq] at hAbs
-      exact hAbs (hSubHost _ hsf.host)
-    · rw [ent.localEq, hbs.zero] at hNz; cases hNz
-    · rw [ent.localEq, hrv.boot.zero] at hNz; cases hNz
-  exact ⟨hExcl, (nativeUdpSyncSurvivorsCompatible_iff_retainedExclusion storage).mpr hExcl⟩
 
 /-- Explicit remaining implicit-source address-change boundary: if a retained
 `RetainedCheckSourcesReceipt` contains an implicit-source ordinary send whose
@@ -285,16 +168,13 @@ theorem implicit_source_address_change_boundary
     hNotCompat (hAll _ hMem)
   exact ⟨hNotAll, fun hNo => hNotAll ((rec.queueSourcesCompatible_iff_no_drift_or_lost).mpr hNo)⟩
 
-end RetainedExclusionDischarges
+end AddressChangeBoundary
 
 #print axioms udpEmptySending_implies_disciplines
 #print axioms udpConfiguredStable_empty_sending_of_tableInv_zero
 #print axioms permitTaken_preserves_queue_disciplines
 #print axioms append_explicit_send_preserves_disciplines
 #print axioms survivor_monotone_preserves_disciplines
-#print axioms retainedExclusion_of_empty_sending_discipline
-#print axioms retainedExclusion_of_explicit_source_and_host_retention
-#print axioms retainedExclusion_of_host_retention_and_same_defaults
 #print axioms implicit_source_address_change_boundary
 
 end StackGlue.Poll

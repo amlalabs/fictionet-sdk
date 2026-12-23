@@ -570,11 +570,9 @@ theorem emptySixFit_iface_configure_step
       exact ⟨current, PollLiveStateByRows.of_parts rows reached invAfter stateInv.quiet
         ⟨readyAfter, stateInv.startLive.2.1, hAddr, stateInv.startLive.2.2.2.1, staged⟩, hAddr⟩
 
-
 end EmptySixFitStagedPrefixTail
 
 #print axioms udpCountInvariant_zero_named
-#print axioms udpCountInvariant_true
 #print axioms emptySixFit_staged_outer_stack_configure
 #print axioms emptySixFit_staged_outer_set_acquiring4
 #print axioms emptySixFit_staged_outer_sync_sockets_slow

@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleFirstAdd
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
 import StackProofs.Top.Glue.UdpStackHolds
 
-/-! # Concrete handle reuse, nonempty UDP exchange, negative checks, and standard-arena applications
+/-! # Concrete handle reuse, nonempty UDP exchange and negative checks
 
 Proves on the concrete 2-row borrowed socket set:
 1. Handle allocation, generation increment, and stale-handle rejection across
@@ -13,9 +13,7 @@ Proves on the concrete 2-row borrowed socket set:
    checking exact output bytes, sender port, receiving handle, and generation,
    paired with explicit negative checks rejecting missing output (`WouldBlock`),
    wrong socket association (`WouldBlock` and distinct rows), and stale handles
-   (`InvalidHandle`).
-3. Standard-arena (`R = 7172#usize, MB = 6000#usize`) application of the
-   interleaved public UDP lifecycle + poll headline across all three media. -/
+   (`InvalidHandle`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_layer_udp
@@ -658,75 +656,8 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
 
 end ConcreteHandleReuseAndExchange
 
-section StandardArenaLifecycleApplications
-
-local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
-local notation "initialSix" => publicInitialSix
-
-/-- Standard-arena (`R = 7172#usize, MB = 6000#usize`) borrowed-storage
-application of `inductive_empty_routes_public_udp_lifecycle_then_poll` across
-all three media (`LinkConfigRel`, `DisabledV6EthConfigRel`, `BareIpConfigRel`),
-keeping the open native arrival continuation and retained UDP compatibility
-explicitly visible. -/
-theorem concrete_udp_lifecycle_then_poll_standard_arenas_borrowed
-    {D : Type} {driver : device.Device D}
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
-    {s : iface.InterfaceOf R0 MB0} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
-    {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppBorrowTcpHost}
-    {tcpEntries : Slice sockets.TcpEntry} {udpCfg : fictionet_layer_udp.memory.Config}
-    {udpHost : fictionet_layer_udp.memory.HostConfig} {udpArenas : AppBorrowUdpArenas}
-    {udpState : AppBorrowUdpState} {udpEntries : Slice sockets.UdpEntry}
-    {caps : sockets.Capacities} {ss : AppBorrowSockets}
-    {mid out : AppBorrowState R0 MB0 D} {answer : iface.PollResult}
-    (ifaceNew : iface.InterfaceOf.new R0 MB0 driver address linkSources ports dev now = ok (some s, dev'))
-    (startTcp : fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
-    (installed : TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey)
-    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)
-    (startUdp : fictionet_layer_udp.Udp.new (borrowUdpMemory .Off) udpCfg udpHost udpArenas = ok (some udpState))
-    (sockNew : sockets.SocketSet.new borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) id
-      (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
-    (arriveOfStart : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
-      IpNativeEmptyRoutesRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpNativeEmptyRoutesArriveClause R0 MB0 cfg [] [] [] initialSix ctor)
-    (retainedExclusion : ∀ c facts n, LayerFactsOf c facts →
-      UdpConfiguredStableRel (borrowUdpMemory .Off) c facts n ss.udp.udp [] [] →
-      RetainedSyncExclusionObligation (R := R0) (MB := MB0) borrowTcpSocketsMemory
-        (borrowUdpSocketsMemory .Off) c facts n)
-    (prefixSeq : PublicUdpLifecycleSequence driver borrowTcpSocketsMemory
-      (borrowUdpSocketsMemory .Off) ⟨s, dev', ss⟩ mid)
-    (returned : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-      mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
-    let obs :=
-      PublicGrantPollStepObservation driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-        mid out timestamp answer ∧
-      GrantPollStepTrace driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-        mid out timestamp
-    (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
-      AdmittedNativeEmptyRoutesOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out LinkConfigRel obs) ∧
-    (s.stack.link.medium = .Ethernet → s.cx.device_ip_mtu.val < 1280 →
-      AdmittedNativeEmptyRoutesOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out DisabledV6EthConfigRel obs) ∧
-    (s.stack.link.medium = .Ip →
-      AdmittedNativeEmptyRoutesOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-        borrowTcpStorageLaws tcpCfg tcpKey cookieKey dev dev' s ss out BareIpConfigRel obs) := by
-  have hBase := inductive_empty_routes_public_udp_lifecycle_then_poll
-    borrowTcpStorageLaws (borrowUdpStorageLaws .Off) (borrowUdpEntriesLawful .Off)
-    (borrowUdpSocketsMemory_addressesLawful .Off)
-    ifaceNew startTcp installed onDevice startUdp sockNew
-    arriveOfStart retainedExclusion prefixSeq returned
-  exact ⟨fun hE h1280 => hBase.of_eth_v6 hE h1280,
-    fun hE hLt => hBase.of_eth_disabled_v6 hE hLt,
-    fun hIp => hBase.of_bare_ip hIp⟩
-
-end StandardArenaLifecycleApplications
-
 #print axioms concrete_udp_handle_reuse_and_stale_rejection_with_counts
 #print axioms concrete_udp_handle_reuse_and_stale_rejection
 #print axioms concrete_udp_nonempty_exchange_and_negative_checks
-#print axioms concrete_udp_lifecycle_then_poll_standard_arenas_borrowed
 
 end StackGlue.Poll

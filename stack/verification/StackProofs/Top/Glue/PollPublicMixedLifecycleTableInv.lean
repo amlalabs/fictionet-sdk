@@ -18,7 +18,7 @@ Proves that every UDP layer and socket-table transition executed during
    (`PrefixUdp (udpMemOf udp) 0#usize ss.udp.udp`), and
 4. discharges `StagedUdpSyncBatchStepWhenSocket` directly from
    `UdpAllRowsTxEmpty` (`stagedUdpSyncBatchStep_of_empty_tx`) without requiring
-   `ss.udp.count = 0#usize` or global `RetainedSyncExclusionObligation`. -/
+   `ss.udp.count = 0#usize`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -602,8 +602,7 @@ theorem UdpSocketsPollFrame.noted {udp : sockets.UdpMemory UM UE U P Rows Addr}
 /-- **Empty-TX native socket synchronization discharge**: whenever every occupied
 UDP row has an empty TX queue (`UdpAllRowsTxEmpty udp ss.udp.udp`), `q.res.udp.sending = []`
 holds regardless of `ss.udp.count` (allowing live allocated/bound UDP rows),
-discharging `QueueSourcesCompatible` with ZERO `RetainedSyncExclusionObligation`
-premise. -/
+discharging `QueueSourcesCompatible` with no source premise. -/
 theorem stagedUdpSyncBatchStep_of_empty_tx
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}

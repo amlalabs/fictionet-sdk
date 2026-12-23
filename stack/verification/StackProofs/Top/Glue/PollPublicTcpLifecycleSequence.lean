@@ -1,7 +1,5 @@
-import StackProofs.Top.Glue.PollPublicTcpLifecycleOpenOps
 import StackProofs.Top.Glue.PollPublicTcpLifecycleIoOps
 import StackProofs.Top.Glue.PollPublicTcpLifecycleSliceOps
-import StackProofs.Top.Glue.PollNativeEmptyRoutesInductive
 
 /-! # Interleaved public TCP socket lifecycle and poll sequences
 
@@ -15,10 +13,9 @@ operation on `SocketSet` and `TcpSockets`:
 
 Proves that arbitrary interleaved sequences starting from `InterfaceOf.new`
 and `SocketSet.new` preserve `AdmittedNativeEmptyRoutesStagedLive`,
-`EmptyContextRoutes`, `RelatedByRows`, and `PollReach`, and recover the full
-four-layer `AdmittedNativeEmptyRoutesOutcome` on every subsequent
-`InterfaceOf.poll`, across all three supported media and both standard
-storage backends (`&mut [T]` slices and owned `Vec<T>`). -/
+`EmptyContextRoutes`, `RelatedByRows`, and `PollReach`, and that a
+subsequent `InterfaceOf.poll` extends the same four-layer history, for any
+layer relations that meet `EmptyRouteConfigBatchLaws`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip
@@ -79,8 +76,6 @@ local notation "SeqBundle" devMtu:max init:max =>
     (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
-local notation "initialSix" => publicInitialSix
-
 /-- One public step in an interleaved sequence of empty-route configuration,
 public TCP socket lifecycle calls, and public `InterfaceOf.poll` calls. -/
 inductive PublicTcpLifecycleStep
@@ -484,128 +479,11 @@ theorem admitted_empty_routes_tcp_lifecycle_then_poll
     hOutInv.startLive.2.2.1, hOutInv.related, hOutInv.prior, hFinalLayers,
     hFinalLayers.unpacked⟩
 
-/-- Full-range (`68..65535`) four-layer theorem for an arbitrary interleaved
-`PublicTcpLifecycleSequence` followed by a public `InterfaceOf.poll`, across
-all three supported media. Discharges `EmptyContextRoutes`, `RingWf`, and
-`fixedTcp` inductively while keeping native arrival (`arriveOfStart`) and
-retained UDP compatibility (`retainedExclusion`) visibly explicit. -/
-theorem inductive_empty_routes_tcp_lifecycle_then_poll
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
-    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
-    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
-    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
-    {udpHost : fictionet_layer_udp.memory.HostConfig}
-    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
-    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {caps : sockets.Capacities} {ss : Socks} {mid out : State} {answer : iface.PollResult}
-    (tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem)
-    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (tcpBufInj : BufferAsRefInjective
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
-    (udpLaws : UdpStorageLaws UdpMem)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
-    (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
-    (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
-    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
-    (startUdp : fictionet_layer_udp.Udp.new UdpMem udpCfg udpHost udpArenas = ok (some udpState))
-    (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
-      ok (.Ok ss))
-    (arriveOfStart : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
-      IpNativeEmptyRoutesRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpNativeEmptyRoutesArriveClause R MB cfg [] [] [] initialSix ctor)
-    (retainedExclusion : ∀ c facts n, LayerFactsOf c facts →
-      UdpConfiguredStableRel UdpMem c facts n ss.udp.udp [] [] →
-      RetainedSyncExclusionObligation (R := R) (MB := MB) tcp udp c facts n)
-    (prefixSeq : PublicTcpLifecycleSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
-      ok (answer, out.toTuple)) :
-    AdmittedNativeEmptyRoutesOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
-      (PublicGrantPollStepObservation driver tcp udp mid out timestamp answer ∧
-        GrantPollStepTrace driver tcp udp mid out timestamp) := by
-  obtain ⟨linkCfg, freshLink, linkPack, linkMtu, linkEq, _, linkForm, linkRel, linkAdvance⟩ :=
-    configuredLinkBundlePack_of_iface_new ifaceNew
-  have udpEq := (socket_set_new_fields sockNew).udpLayerEq
-  subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
-  obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
-    ipNativeEmptyRoutesRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
-  let ipCfg := initStackIpConfig mtu loopback
-  let ipCtor : Whole.State → Prop := fun q =>
-    q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
-      s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
-      loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
-  have ipSpec := ipNativeEmptyRoutesRel_admittedClockSpec ipCfg [] [] [] initialSix ipCtor
-    (arriveOfStart ipCfg ipCtor ipStart)
-  rw [StackHeadlineJoin.ipBackUp_eq_pairBack] at ipSpec
-  obtain ⟨bundle, _, _, _, seed⟩ :=
-    admitted_joined_seed_of_new tcpLaws ifaceNew startTcp installed onDevice sockNew
-      linkPack linkEq linkAdvance ipSpec ipStart ipNativeEmptyRoutesBoundaryWitness
-      (by
-        intro _ _ _ _ _ _ _ _ rel handed endpoint
-        exact IpNativeEmptyRoutesRel.v6_transport_from_below rel handed endpoint)
-      udpPack
-  have batch : EmptyRouteConfigBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
-      (IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ipCtor)
-      (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
-      udpPack.Rel₄ StackUdpSourcesValid :=
-    { event := fun active => IpEvolvedEv.normal (.setAcquiring4 active)
-      ipAcquire := ipNativeEmptyRoutesRel_acquireStep ipCfg [] [] [] initialSix ipCtor
-      ipConfigureEmpty := ipNativeEmptyRoutesRel_configure_empty
-      linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by
-        rw [udpRel]
-        exact stagedUdpSyncBatchStep_of_evolvedUdp_survivors udpLaws udpAddresses udpFacts
-          ((nativeUdpSyncSurvivorsCompatible_iff_retainedExclusion udpLaws).2
-            (retainedExclusion _ _ _ udpFacts (udpRel ▸ udpPack.start₄)))
-      fixedTcp := by
-        intro _ _ _ _ related
-        obtain ⟨_, _, top, _, _, _, _⟩ := related
-        exact top.clock_inv.device_mtu_eq
-      tcpSync := by simp }
-  have media {link log history} (related : linkPack.Rel₁ link log history) :=
-    configuredLinkRelForMedium_media (linkRel ▸ related)
-  obtain ⟨controlOut, final, devEq, obs, hEmptyCtx, rows, reach, live, hist⟩ :=
-    admitted_empty_routes_tcp_lifecycle_then_poll (bundle := bundle)
-      tcpLaws.rows udpLaws.rows tcpEntriesLaw (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj
-      (fun rel hRow => open_resolution_rows_ringWf rel hRow)
-      ifaceNew startTcp installed onDevice startUdp sockNew batch entries
-      IpNativeEmptyRoutesRel.stack_copied_udpSourcesValid header_plus_ip_max_le_usize_max
-      configured_ipHeaderBound
-      (fun before after => (media after).1.trans (media before).1.symm)
-      (fun live => (IpNativeEmptyRoutesRel.egressMtu live).payload)
-      (by
-        intro link ip l₁ h₁ l₂ h₂ bare linkLive ipLive
-        have nativeBare : s.stack.link.medium = .Ip := (media linkLive).1.symm.trans bare
-        have related : configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium link l₁ h₁ :=
-          linkRel ▸ linkLive
-        rw [nativeBare] at related
-        obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related
-        have cfgMtu := (IpNativeEmptyRoutesRel.egressMtu ipStart).device.symm.trans initMtu.device
-        have same := (IpNativeEmptyRoutesRel.egressMtu ipLive).device.trans cfgMtu
-        rw [linkDevice, linkNd, same]
-        exact ⟨ifaceMtu, ifaceMtu⟩)
-      (fun ethernet related => (media related).2 ethernet) seed prefixSeq returned
-  have hHist := hist
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, hIpEmptyRel, _⟩ := hist
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
-    linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
-    ⟨obs, obs.toGrantPollStepTrace⟩, hEmptyCtx, hIpEmptyRel.empty, rows, reach, live, hHist⟩
-
 end PublicTcpLifecycleSequences
 
 #print axioms PublicTcpLifecycleSequence.append
 #print axioms PublicTcpLifecycleSequence.of_empty_route
 #print axioms admitted_empty_routes_tcp_lifecycle_sequence
 #print axioms admitted_empty_routes_tcp_lifecycle_then_poll
-#print axioms inductive_empty_routes_tcp_lifecycle_then_poll
 
 end StackGlue.Poll

@@ -235,52 +235,6 @@ theorem public_full_range_route_lifecycle_v4_wrap_then_poll_exact_tx
     ifaceNew startTcp installed onDevice startUdp sockNew
     (fun cfg ctor startRel => (residue cfg ctor startRel).toHighMtuObligations) prefixSeq returned
 
-/-- Configured-UDP full `68..65535` route-capable `PublicRouteSequence` +
-closing `poll` headline consuming `ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap`. -/
-theorem public_full_range_route_lifecycle_v4_wrap_configured_udp_then_poll_native_tx
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
-    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
-    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
-    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
-    {udpHost : fictionet_layer_udp.memory.HostConfig}
-    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
-    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {caps : sockets.Capacities} {ss : Socks} {mid out : State}
-    {acts : List PublicRouteAction} {answer : iface.PollResult}
-    (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
-    (udpLaws : UdpStorageLaws Udp)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
-    (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
-    (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
-    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
-    (startUdp : fictionet_layer_udp.Udp.new Udp udpCfg udpHost udpArenas = ok (some udpState))
-    (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
-      ok (.Ok ss))
-    (residue : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
-      IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpNativeV4WrapRouteResidue R MB cfg [] [] [] initialSix ctor)
-    (retainedExclusion : ∀ (c : UdpLayerSim.Cfg) (facts : Udp.Host.Facts) (n : Usize),
-      UdpConfiguredStableRel Udp c facts n ss.udp.udp [] [] →
-      RetainedSyncExclusionObligation (R := R) (MB := MB) tcp udp c facts n)
-    (prefixSeq : PublicRouteSequence driver tcp udp ⟨s, dev', ss⟩ acts mid)
-    (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
-      ok (answer, out.toTuple)) :
-    AdmittedRouteLifecycleOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
-      (fun _ => True)
-      (PublicRouteSequenceObservations driver tcp udp ⟨s, dev', ss⟩
-          (acts ++ [.poll timestamp answer]) out ∧
-        PublicRouteStepObservation driver tcp udp mid (.poll timestamp answer) out) :=
-  public_full_range_route_lifecycle_configured_udp_then_poll_native_tx tcpLaws udpLaws entries
-    udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew
-    (fun cfg ctor startRel => (residue cfg ctor startRel).toHighMtuObligations)
-    retainedExclusion prefixSeq returned
-
 end RouteLifecycleV4Wrap
 
 #print axioms IpNativeV4WrapRouteResidue.toHighMtuObligations
@@ -288,6 +242,5 @@ end RouteLifecycleV4Wrap
 #print axioms public_full_range_route_lifecycle_v4_wrap_then_poll_native_tx
 #print axioms public_full_range_route_lifecycle_v4_wrap_sequence_exact_tx
 #print axioms public_full_range_route_lifecycle_v4_wrap_then_poll_exact_tx
-#print axioms public_full_range_route_lifecycle_v4_wrap_configured_udp_then_poll_native_tx
 
 end StackGlue.Poll

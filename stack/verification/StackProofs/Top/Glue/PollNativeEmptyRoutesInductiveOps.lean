@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollNativeConfigureRefused
 import StackProofs.Top.Glue.PollNativeRouteLensOps
+import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 
 /-! # Native empty-route state predicates and their base cases
 

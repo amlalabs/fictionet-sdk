@@ -14,9 +14,7 @@ import StackProofs.Top.Glue.PollUdpRetainedMixedFactor
    `pull` outcomes, wire bytes, native reported reasons, and device traces.
 3. Covers repeated slow syncs across another `InterfaceOf.configure` directly
    from `RetainedUdpStable` (including repeated drift, withdrawal, and an
-   address returning to `Held`), and recovers `UdpConfiguredStable` /
-   `MixedPollSyncAdmission.retainedSourceCompatible` ONLY when the unchanged-
-   source condition holds. -/
+   address returning to `Held`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -405,54 +403,11 @@ theorem mixed_poll_retained_configure_then_second_poll
   exact ⟨input, mid, changed, swept, fac, uPre₂, hPrep, hEgress, hSweep, hAns, hTableOut,
     pres₂, hPreTags₂, hStab₂, hTablePre₂, hComp₂⟩
 
-/-- **Unchanged-source recovery into `MixedPollSyncAdmission`:**
-Whenever a slow sync keeps `(s4, s6, addrs)` unchanged, recovers exact
-`UdpConfiguredStableRel`, `udpConfiguredForm` history projections, and
-`QueueSourcesCompatible` directly — discharging `MixedPollSyncAdmission.retainedSourceCompatible`
-so `closed_full_range_mixed_lifecycle_then_poll_{native_tx,exact_tx}` recovers
-`AdmittedClosedMixedOutcome`, `PublicPollStepObservation`, and `PollStepTrace`
-verbatim on unchanged-source calls. -/
-theorem mixed_poll_retained_unchanged_source_recovery
-    {before : State} {timestamp : time.Instant}
-    (storage : UdpStorageLaws UdpMem)
-    (hSameSources : ∀ (c : Cfg) (facts : Udp.Host.Facts) (n : Usize),
-      LayerFactsOf c facts →
-      ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks}
-        {log history q tagged addrs uPre uSized uDrained uChecked tMtu
-         log' history' q' pending},
-        LowerStackReady s.stack → PrefixUdp.socketReady udp ss → StackUdpSourcesValid s.stack →
-        UdpConfiguredStable UdpMem c facts n ss.udp.udp log history q tagged →
-        SyncSocketsSlowSteps tcp udp s ss ss' addrs uPre uSized uDrained uChecked tMtu →
-        UdpConfiguredRel UdpMem c facts n uDrained log' history' q' pending →
-        HasPendingSources UdpMem c uDrained q'
-          (Machines.Calls.ups (projectUdpHistory history')) n pending
-          s.stack.sources.1 s.stack.sources.2 (addressListsOf s.stack.addresses) →
-        (∀ p ∈ q'.res.udp.sending, p ∈ q.res.udp.sending) →
-        UdpEffect.source4Of s.stack.sources.1 (addressListsOf s.stack.addresses) = (cfgWithLive c q'.live).s4 ∧
-        s.stack.sources.2 = (cfgWithLive c q'.live).s6 ∧
-        addressListsOf s.stack.addresses = (cfgWithLive c q'.live).addrs) :
-    MixedPollSyncAdmission driver tcp udp before timestamp := by
-  refine .retainedSourceCompatible fun c facts n hLf s ss ss' log history q tagged addrs
-      uPre uSized uDrained uChecked tMtu log' history' q' pending hLow hSock hSrc hStab hSteps
-      hRelD hPendD hSub => ?_
-  obtain ⟨hS4, hS6, hAddrs⟩ := hSameSources c facts n hLf hLow hSock hSrc hStab hSteps hRelD hPendD hSub
-  have hRec := udp_check_sources_retained_readback storage.metas storage.rows hRelD hPendD
-    (Or.inl hSteps.postDrainEmpty) hSteps.checkSources
-  have hOkOld : CfgOk (cfgWithLive c q'.live) := by
-    cases hM : hRelD.mode with
-    | synced sm =>
-      cases sm with | normal _ b => exact b.sim.config.cfg_ok | unfit _ _ _ _ _ _ b => exact b.sim.config.cfg_ok
-    | pendingCheck _ sm =>
-      cases sm with | normal _ b => exact b.sim.config.cfg_ok | unfit _ _ _ _ _ _ b => exact b.sim.config.cfg_ok
-  have hNo := (noDriftOrLost_of_same_sources hRec hOkOld hS4 hS6 hAddrs).1
-  exact (hRec.queueSourcesCompatible_iff_no_drift_or_lost).mpr hNo
-
 end MixedPublicPollRetainedPipeline
 
 #print axioms mixed_poll_pre_ingress_slow_sync_retained
 #print axioms mixed_poll_post_ingress_slow_sync_retained
 #print axioms mixed_poll_no_slow_sync_retained_head
 #print axioms mixed_poll_retained_configure_then_second_poll
-#print axioms mixed_poll_retained_unchanged_source_recovery
 
 end StackGlue.Poll

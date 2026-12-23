@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollPublicUdpLifecycleHeadline
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import FictionetLayerUdp.Groups.Queue_front
 import FictionetLayerUdp.Groups.Queue_data
@@ -9,6 +8,8 @@ import UdpLayer.Top.InUse
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.NewNoConnections
+import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
+import StackProofs.Top.Glue.PollStandardArenas
 
 /-! # Non-vacuous concrete UDP lifecycle setup and standard-arena constructor witness
 

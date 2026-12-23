@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollConfiguredUdpBundle
 import StackProofs.Top.Glue.PollConfiguredIpCommit
@@ -36,44 +35,6 @@ theorem StackUdpSourcesValid.targetCfgOk
   dsimp only
   rw [primary]
   exact ⟨capacity, valid.s4_not_group, valid.s6_not_group, valid.addrs4, valid.addrs6_not_group⟩
-
-/-- Compatibility is checked against the modeled queue reached by the two
-native error drains and size update in this synchronization call. -/
-def NativeUdpSyncSurvivorsCompatible
-    {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c : Cfg) (facts : Udp.Host.Facts) (n : Usize) : Prop :=
-  let mem := udp.fictionet_layer_udpmemoryMemoryInst
-  ∀ {s : iface.InterfaceOf R MB}
-    {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {log history q tagged addrs uPre uSized uDrained uChecked tMtu log' history' q' pending},
-    LowerStackReady s.stack → PrefixUdp.socketReady udp ss → StackUdpSourcesValid s.stack →
-    UdpConfiguredStable mem c facts n ss.udp.udp log history q tagged →
-    SyncSocketsSlowSteps tcp udp s ss ss' addrs uPre uSized uDrained uChecked tMtu →
-    UdpConfiguredRel mem c facts n uDrained log' history' q' pending →
-    HasPendingSources mem c uDrained q' (Machines.Calls.ups (projectUdpHistory history')) n pending
-      s.stack.sources.1 s.stack.sources.2 (addressListsOf s.stack.addresses) →
-    (∀ p ∈ q'.res.udp.sending, p ∈ q.res.udp.sending) →
-    QueueSourcesCompatible (nativeUdpSourceTarget s.stack (cfgWithLive c q'.live)) q'.res.udp
-
-/-- Replay the source update using the compatibility of the surviving sends. -/
-theorem stagedUdpSyncBatchStep_of_evolvedUdp_survivors
-    {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (addresses : UdpAddressesLawful udp)
-    (layerFacts : LayerFactsOf c facts)
-    (compatible : NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n) :
-    StagedUdpSyncBatchStepWhen tcp udp (StackUdpSourcesValid (R := R) (MB := MB))
-      (UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c facts n) := by
-  intro s ss ss' history ready socket sources ⟨log, stable⟩ returned
-  obtain ⟨events, reports, kept, _⟩ :=
-    sync_sockets_slow_preserves_evolved_udp_survivors storage layerFacts stable
-      (fun _ wrote => addresses _ _ _ wrote)
-      (fun state => sources.targetCfgOk state.body.sim.config.cfg_ok.min_receive_buffer)
-      (compatible ready socket sources) initControl returned
-  exact ⟨reports, log ++ events, kept⟩
 
 /-- Use reached native source validity together with queue compatibility at the
 actual socket synchronization return. -/
@@ -318,7 +279,6 @@ theorem IpNativeEvolvedRel.sync6_udpSourcesValid
 #print axioms StackUdpSourcesValid.targetCfgOk
 #print axioms stagedUdpSyncBatchStep_of_evolvedUdp
 #print axioms stagedUdpSyncBatchStep_of_evolvedUdp_sources
-#print axioms stagedUdpSyncBatchStep_of_evolvedUdp_survivors
 #print axioms stack_copied_udpSourcesValid_of_addresses
 #print axioms IpNativeEvolvedInv.stack_copied_udpSourcesValid
 #print axioms IpNativeEvolvedRel.stack_copied_udpSourcesValid

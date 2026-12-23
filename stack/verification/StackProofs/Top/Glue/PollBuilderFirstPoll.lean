@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollBuilderPrePollUdpPlaceholder
 import StackProofs.Top.Glue.PollReceivePrep
-import StackProofs.Top.Glue.PollPublicUdpLifecycleHeadline
 import StackProofs.Top.Glue.PollPublicFullRangeEmptyRoutes
 import StackProofs.Top.Glue.PollPublicRoutedMixedSequence
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
@@ -8,6 +7,7 @@ import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.ClearDeferred
 import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.InUse
+import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
 
 /-! # First completed `InterfaceOf.poll` from cold builder-order initialization
 
@@ -28,11 +28,6 @@ cookie key `cookieKey : Option TcpCookieKey`, all three link media):
      socket set (`ss.config_gen` low bit `0`, after any cold pre-poll TCP/UDP
      operations), completing the actual first `InterfaceOf.poll` equals
      calling `InterfaceOf.poll` on `withTcpMtu ss s.cx.device_ip_mtu`.
-   - `builder_cold_first_poll_admitted_of_new`: constructor-selected cold
-     first-poll headline (generic over both `&mut [T]` and `Vec<T>`, optional
-     `cookieKey`, all three media, full `68..65535` MTU) producing
-     `out.sockets.tcp.host.device_mtu = s.cx.device_ip_mtu` and full
-     four-layer `AdmittedNativeEmptyRoutesOutcome`.
 3. Live queued UDP sends in the final builder result:
    - `builder_owned_cold_live_udp_exchange_correspondence`: end-to-end concrete
      builder-order live UDP exchange from `StandardOwnedSocketStartBeforeSync`
@@ -347,7 +342,6 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "initialSix" => publicInitialSix
 
 /-- Cold-builder first-poll step from `ColdBuilderTcpLive`:
 starting from a cold builder socket set (`ss.tcp.host.device_mtu = 0#u32`,
@@ -398,71 +392,6 @@ theorem socketSet_new_with_tcp_mtu
       cases (Library.ok_pair_inj matched).2; rfl
   exact StackEffect.socketSet_new_ok_iff.mpr ⟨_, _, _, _, _, _, _, _, made', udpMade, matched', udpMatched,
     tcpCount, tcpWidth, udpCount, udpWidth, (TcpLayerTopStart.set_device_mtu_in_use _ two.host mtu).trans tcpFree, udpFree, rfl⟩
-
-/-- Constructor-selected cold builder-order first-poll headline (generic over
-both borrowed `&mut [T]` and owned `Vec<T>` storage, optional TCP cookie key
-`cookieKey : Option TcpCookieKey`, all three link media, and full `68..65535`
-device MTU):
-starting from `BuilderColdStart` (`ss.tcp.host.device_mtu = 0#u32`,
-`ss.config_gen = 0#u64`, zero UDP sources and sizes, `payload*_max = Usize.MAX`),
-the actual first completed `InterfaceOf.poll` produces `out.sockets.tcp.host.device_mtu = s.cx.device_ip_mtu`
-and the complete four-layer composed RFC outcome (`AdmittedNativeEmptyRoutesOutcome`). -/
-theorem builder_cold_first_poll_admitted_of_new
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
-    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
-    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
-    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
-    {udpHost : fictionet_layer_udp.memory.HostConfig}
-    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
-    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {caps : sockets.Capacities} {ss : Socks} {out : State} {answer : iface.PollResult}
-    (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
-    (udpLaws : UdpStorageLaws Udp)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (udpAddresses : UdpAddressesLawful udp)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
-      id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
-      udpCfg udpHost udpArenas udpState udpEntries caps s ss)
-    (arriveOfStart : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
-      IpNativeEmptyRoutesRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpNativeEmptyRoutesArriveClause R MB cfg [] [] [] initialSix ctor)
-    (retainedExclusion : ∀ c facts n, LayerFactsOf c facts →
-      UdpConfiguredStableRel Udp c facts n ss.udp.udp [] [] →
-      RetainedSyncExclusionObligation (R := R) (MB := MB) tcp udp c facts n)
-    (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev' ss = ok (answer, out.toTuple)) :
-    ss.tcp.host.device_mtu = 0#u32 ∧
-    ss.config_gen = 0#u64 ∧
-    out.sockets.tcp.host.device_mtu = s.cx.device_ip_mtu ∧
-    AdmittedNativeEmptyRoutesOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s
-      (withTcpMtu ss s.cx.device_ip_mtu) out
-      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
-      (PublicGrantPollStepObservation driver tcp udp ⟨s, dev', withTcpMtu ss s.cx.device_ip_mtu⟩ out
-          timestamp answer ∧
-        GrantPollStepTrace driver tcp udp ⟨s, dev', withTcpMtu ss s.cx.device_ip_mtu⟩ out timestamp) := by
-  have hInit := initial_sockets_of_builder_cold tcpLaws.rows udpLaws.rows entries cold
-  have hMarked := hInit.2.2.2.2.2.1
-  have hColdMtu := hInit.2.2.2.2.2.2.1
-  have hColdGen := hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hPollShadow := builder_cold_first_poll_reduces_to_device_mtu
-    (by rw [hColdGen]; decide) hMarked returned
-  let tcpSized : fictionet_layer_tcp.Tcp TM B G C O := { tcp₁ with device_mtu := s.cx.device_ip_mtu }
-  have hOnDev : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpSized := rfl
-  have hSockSized := socketSet_new_with_tcp_mtu s.cx.device_ip_mtu cold.sockNew
-  have hOutcome := inductive_empty_routes_public_udp_lifecycle_then_poll
-    tcpLaws udpLaws entries udpAddresses cold.ifaceNew cold.startTcp cold.installed hOnDev
-    cold.startUdp hSockSized arriveOfStart retainedExclusion
-    (.nil ⟨s, dev', withTcpMtu ss s.cx.device_ip_mtu⟩) hPollShadow
-  have hOutMtu : out.sockets.tcp.host.device_mtu = s.cx.device_ip_mtu := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, final, _, _, _, _, hRows, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, hTcpRel, _⟩ := hOutcome
-    obtain ⟨_, _, top, _, _, _, _⟩ := hTcpRel
-    have hFirstMtu : final.upper.first.device_mtu = out.sockets.tcp.host.device_mtu :=
-      congrArg (fun j : Joined R MB TM UM B G C O U P Rows Addr => j.upper.first.device_mtu) hRows.2
-    exact hFirstMtu.symm.trans top.clock_inv.device_mtu_eq
-  exact ⟨hColdMtu, hColdGen, hOutMtu, hOutcome⟩
 
 /-- Replay successful polling after an actual cold builder setup across the
 full device MTU range. Native observations start with the cold sockets.
@@ -788,7 +717,6 @@ end LiveQueuedUdpSendBuilderResult
 #print axioms builder_first_poll_eq_with_device_mtu
 #print axioms builder_first_poll_forces_sync_slow
 #print axioms builder_cold_first_poll_reduces_to_device_mtu
-#print axioms builder_cold_first_poll_admitted_of_new
 #print axioms builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
 #print axioms public_full_range_cold_builder_poll_sequence_native_tx
 #print axioms public_full_range_cold_builder_poll_sequence_exact_tx

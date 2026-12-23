@@ -9,11 +9,8 @@ Extends `EmptyRouteConfigBatchLaws` to `EmptySixFitBatchLaws` with:
    `IpNativeEmptyRoutesSixFitRel` across completed empty-route six-fit
    `Stack.configure` calls), and
 2. `udpSyncBatch : StagedUdpSyncBatchStepWhenSocket tcp udp (fun st ss =>
-   StackUdpSourcesValid st ∧ socketPred ss) Rel₄`, unifying both:
-   - zero-UDP-premise sync (`socketPred ss := ss.udp.count = 0#usize` via
-     `stagedUdpSyncBatchStep_of_zero_named`), and
-   - general configured-socket sync (`socketPred _ := True` via
-     `stagedUdpSyncBatchStep_of_retainedExclusion`). -/
+   StackUdpSourcesValid st ∧ socketPred ss) Rel₄`, met with zero UDP premise by
+   `socketPred ss := ss.udp.count = 0#usize` (`stagedUdpSyncBatchStep_of_zero_named`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip
@@ -124,10 +121,6 @@ def UdpCountInvariant (P : Socks → Prop) : Prop :=
 theorem udpCountInvariant_zero_named :
     UdpCountInvariant (fun ss : Socks => ss.udp.count = 0#usize) :=
   fun h0 hEq => hEq.trans h0
-
-theorem udpCountInvariant_true :
-    UdpCountInvariant (fun _ : Socks => True) :=
-  fun _ _ => trivial
 
 /-- Poll-boundary live predicate carrying `EmptySixFitContext s.cx` and `socketPred ss`. -/
 def AdmittedEmptySixFitPollLive
@@ -336,7 +329,6 @@ theorem emptySixFit_staged_outer_prepare_bootstrap
   rw [set, Std.bind_ok] at ran
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   exact ⟨joined', reached, byRows, ready', flag, tcpNotice, udpNotice, hCount, st'⟩
-
 
 end EmptySixFitStagedPrefix
 

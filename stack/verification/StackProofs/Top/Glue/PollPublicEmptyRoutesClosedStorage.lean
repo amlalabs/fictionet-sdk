@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedGe576
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedFullRange
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
+import StackProofs.Top.Glue.PollDeviceGrantHistory
 
 /-! # Standard borrowed (`&mut [T]`) and owned (`Vec<T>`) closed public poll headlines
 

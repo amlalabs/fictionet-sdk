@@ -190,8 +190,7 @@ private theorem tcp_unlift_tableInv
 
 /-- Arbitrary interleaved `PublicMixedLifecycleSequence` starting from
 `InterfaceOf.new` and `SocketSet.new` preserves `AdmittedEmptySixFitStagedLive`,
-`EmptySixFitContext`, `UdpSocketTableInv`, `RelatedByRows`, and `PollReach`,
-with ZERO global `RetainedSyncExclusionObligation`. -/
+`EmptySixFitContext`, `UdpSocketTableInv`, `RelatedByRows`, and `PollReach`. -/
 theorem admitted_mixed_lifecycle_sequence
     {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSequence
-import StackProofs.Top.Glue.PollNativeEmptyRoutesInductive
+import StackProofs.Top.Glue.PollAdmittedClockConstructor
+import StackProofs.Top.Glue.PollConfiguredBareIpHooks
 
 /-! # Closed `576..65535` and `68..65535` snap-in public poll headlines
 
@@ -7,16 +8,13 @@ Wires `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_ge_576`,
 `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range`, and
 `stagedUdpSyncBatchStep_of_zero_named` into the unified public poll headlines:
 1. **`576..65535` zero-protocol-premise headlines**: ZERO IP arrival premise,
-   ZERO `SixFitBounds` premise, ZERO UDP `RetainedSyncExclusionObligation`
-   premise (discharged from `ss.udp.count = 0#usize` via
+   ZERO `SixFitBounds` premise, ZERO UDP source premise
+   (discharged from `ss.udp.count = 0#usize` via
    `survivor_monotone_preserves_queue_invariants`), ZERO empty-route premise, and
    ZERO clock premise — across single-call `InterfaceOf.poll`, multi-poll
    `PollSequence`, and interleaved `EmptySixFitPublicSequence`, for both
    native-TX and exact-TX drivers.
-2. **`576..65535` unrestricted empty-route interleaved headline**: keeps
-   `SixFitBounds` (for unconstrained IPv6 counts in `EmptyRoutePublicSequence`)
-   and `RetainedSyncExclusionObligation` explicit, with zero IP arrival premise.
-3. **Full `68..65535` snap-in headlines**: separates low-MTU (`68..575`) into
+2. **Full `68..65535` snap-in headlines**: separates low-MTU (`68..575`) into
    the single `IpNativeLowMtuPacketObligation` seam across single-call `poll`,
    `PollSequence`, and interleaved `EmptySixFitPublicSequence`, for both
    native-TX and exact-TX drivers. -/
@@ -590,7 +588,6 @@ theorem no_low_mtu_of_ge_576
     have h3 : cfg.mtu = mtu := h1.symm.trans h2
     rw [h3, ifaceMtu]
   omega
-
 
 end ClosedEmptySixFitOutcomes
 

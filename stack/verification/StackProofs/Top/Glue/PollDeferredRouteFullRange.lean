@@ -170,15 +170,6 @@ private theorem ipNativeEvolvedRel_readback
   obtain ⟨_, _, _, _, _, _, atIp⟩ := rel
   exact ⟨atIp.inv.nativeBounds, _, atIp.inv.owed⟩
 
-private theorem stagedUdpSyncBatchStepWhenSocket_of_when
-    {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List UdpConfiguredEvent →
-      List UdpLayerTop.UdpPullHistoryItem → Prop}
-    (step : StagedUdpSyncBatchStepWhen (R := R) (MB := MB) tcp udp
-      (StackUdpSourcesValid (R := R) (MB := MB)) Rel₄) :
-    StagedUdpSyncBatchStepWhenSocket (R := R) (MB := MB) tcp udp
-      (fun st (_ : Socks) => StackUdpSourcesValid st ∧ True) Rel₄ :=
-  fun hLow hSock hPred hRel hSync => step hLow hSock hPred.1 hRel hSync
-
 /-- Core parametric full-range (`68..65535`) deferred-route sequence headline
 starting from `InterfaceOf.new` across all three link media. Keeps
 `IpNativeHighMtuLiveRouteObligations` explicitly visible. -/
@@ -484,97 +475,6 @@ theorem public_full_range_deferred_route_sequence_zero_udp_exact_tx
   exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
     h1, h2, h3, h4, h5, bundle, cOut, fin, hDev, obs.toExactTx exactTx, hPred, hRows, hReach, hIp⟩
 
-/-- Full-range (`68..65535`) deferred-route sequence headline (native-TX,
-general configured UDP sockets with explicit `NativeUdpSyncSurvivorsCompatible`). -/
-theorem public_full_range_deferred_route_sequence_native_tx
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
-    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
-    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
-    {udpHost : fictionet_layer_udp.memory.HostConfig}
-    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
-    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {caps : sockets.Capacities} {ss : Socks} {out : State}
-    {acts : List PublicDeferredRouteAction}
-    (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
-    (udpLaws : UdpStorageLaws Udp)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
-    (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
-    (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
-    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
-    (startUdp : fictionet_layer_udp.Udp.new Udp udpCfg udpHost udpArenas = ok (some udpState))
-    (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
-      ok (.Ok ss))
-    (routeObligations : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
-      IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpNativeHighMtuLiveRouteObligations R MB cfg [] [] [] initialSix ctor)
-    (queuedSources : ∀ c facts n, LayerFactsOf c facts →
-      UdpConfiguredStableRel Udp c facts n ss.udp.udp [] [] →
-      NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n)
-    (seq : PublicDeferredRouteSequence driver tcp udp ⟨s, dev', ss⟩ acts out) :
-    AdmittedDeferredRouteSequenceOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      (fun _ => True)
-      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
-      (PublicDeferredRouteSequenceObservations driver tcp udp ⟨s, dev', ss⟩ acts out) :=
-  public_full_range_deferred_route_sequence_core tcpLaws udpLaws entries
-    udpCountInvariant_true trivial ifaceNew startTcp installed onDevice startUdp sockNew
-    routeObligations
-    (fun c facts n hF hStart => stagedUdpSyncBatchStepWhenSocket_of_when
-      (stagedUdpSyncBatchStep_of_evolvedUdp_survivors udpLaws udpAddresses hF
-        (queuedSources c facts n hF hStart)))
-    seq
-
-/-- Full-range (`68..65535`) deferred-route sequence headline (exact-TX,
-general configured UDP sockets with explicit `NativeUdpSyncSurvivorsCompatible`). -/
-theorem public_full_range_deferred_route_sequence_exact_tx
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
-    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
-    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
-    {udpHost : fictionet_layer_udp.memory.HostConfig}
-    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
-    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {caps : sockets.Capacities} {ss : Socks} {out : State}
-    {acts : List PublicDeferredRouteAction}
-    (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
-    (udpLaws : UdpStorageLaws Udp)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (udpAddresses : UdpAddressesLawful udp)
-    (exactTx : ∀ ts, ExactTxGrant driver ts)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
-    (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
-    (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
-    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
-    (startUdp : fictionet_layer_udp.Udp.new Udp udpCfg udpHost udpArenas = ok (some udpState))
-    (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
-      ok (.Ok ss))
-    (routeObligations : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
-      IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpNativeHighMtuLiveRouteObligations R MB cfg [] [] [] initialSix ctor)
-    (queuedSources : ∀ c facts n, LayerFactsOf c facts →
-      UdpConfiguredStableRel Udp c facts n ss.udp.udp [] [] →
-      NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n)
-    (seq : PublicDeferredRouteSequence driver tcp udp ⟨s, dev', ss⟩ acts out) :
-    AdmittedDeferredRouteSequenceOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
-      (fun _ => True)
-      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
-      (PublicDeferredRouteSequenceObservationsExactTx driver tcp udp ⟨s, dev', ss⟩ acts out) := by
-  obtain ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
-    h1, h2, h3, h4, h5, bundle, cOut, fin, hDev, obs, hPred, hRows, hReach, hIp⟩ :=
-    public_full_range_deferred_route_sequence_native_tx tcpLaws udpLaws entries
-      udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew routeObligations
-      queuedSources seq
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
-    h1, h2, h3, h4, h5, bundle, cOut, fin, hDev, obs.toExactTx exactTx, hPred, hRows, hReach, hIp⟩
-
 /-- Full-range (`68..65535`) headline for several consecutive
 `InterfaceOf.set_addressing` calls followed by a real `InterfaceOf.poll`
 (native-TX, zero named UDP sockets): observes the last staged `Addressing` at
@@ -695,8 +595,6 @@ end DeferredRouteFullRangeOutcomes
 #print axioms public_full_range_deferred_route_then_poll_core
 #print axioms public_full_range_deferred_route_sequence_zero_udp_native_tx
 #print axioms public_full_range_deferred_route_sequence_zero_udp_exact_tx
-#print axioms public_full_range_deferred_route_sequence_native_tx
-#print axioms public_full_range_deferred_route_sequence_exact_tx
 #print axioms public_full_range_consecutive_set_addressing_then_poll_zero_udp_native_tx
 #print axioms public_full_range_deferred_route_then_poll_zero_udp_exact_tx
 

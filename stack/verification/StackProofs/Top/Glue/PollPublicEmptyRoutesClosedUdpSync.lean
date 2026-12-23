@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollPublicRun
 
 /-! # Zero-named-socket UDP sync discharge and `udp.count` preservation across `InterfaceOf.poll`
 
-Discharges `RetainedSyncExclusionObligation` completely (via
+Proves that every queued send fits the new sources (via
 `survivor_monotone_preserves_queue_invariants` and
 `sync_sockets_slow_preserves_evolved_udp_survivors`) whenever `ss.udp.count = 0#usize`
 (zero named UDP sockets, as seeded by `SocketSet.new` and preserved across every
@@ -16,8 +16,8 @@ Discharges `RetainedSyncExclusionObligation` completely (via
 1. `udpConfiguredStable_sending_nil_of_zero_named`: `PrefixUdp mem 0#usize u`
    forces `q.res.udp.sending = []` on any `UdpConfiguredStable` state.
 2. `sync_sockets_slow_preserves_evolved_udp_zero_named`: discharges
-   `InterfaceOf.sync_sockets_slow` on `UdpConfiguredStableRel` with ZERO
-   `RetainedSyncExclusionObligation` premise when `ss.udp.count = 0#usize`.
+   `InterfaceOf.sync_sockets_slow` on `UdpConfiguredStableRel` with no
+   source premise when `ss.udp.count = 0#usize`.
 3. Unconditional preservation of `ss.udp.count` across `sync_sockets_slow`,
    `prepare_sockets_bootstrap`, `deliver_frame` / `receive_frames`,
    `drain_link_up` / `poll_maintenance_now` / `pull_phase`, `egress_loop`,
@@ -114,7 +114,7 @@ theorem StagedUdpSyncBatchStepWhen.toSocket
 /-- **Zero-UDP-premise native socket synchronization discharge**: when
 `ss.udp.count = 0#usize` (zero named UDP sockets), `q.res.udp.sending = []`
 and `survivor_monotone_preserves_queue_invariants` discharges
-`QueueSourcesCompatible` vacuously with ZERO `RetainedSyncExclusionObligation`
+`QueueSourcesCompatible` vacuously, with no source
 premise. -/
 theorem stagedUdpSyncBatchStep_of_zero_named
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -254,7 +254,6 @@ theorem socket_learned_keeps_udp_count
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLearnsTooBig.learned at run
   simp only [Std.bind_ok, Std.uncurry_apply_pair] at run
   split at run <;> (cases (Library.ok_pair_inj run).2; rfl)
-
 
 end UdpCountPreservation
 

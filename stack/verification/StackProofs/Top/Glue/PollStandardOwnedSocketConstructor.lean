@@ -13,6 +13,7 @@ import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import UdpLayer.Top.InUse
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
+import StackProofs.Top.Glue.PollInitialSockets
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
