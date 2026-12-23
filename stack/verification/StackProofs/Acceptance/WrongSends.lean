@@ -185,7 +185,7 @@ RFC 6298 gives for the last of `most`. -/
 theorem due_again {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRoom : Prop} {addressing : iface.Addressing}
     {clock last : Int} {most : Nat} {d : Dial} (bare : s.medium = .Ip) (got : g.got.length = d.got)
     (gone : ∃ at_ seq window, SynOf s.medium g d at_ seq window) (few : g.sent.length ≤ most)
-    (early : ∀ x ∈ g.sent, x.1 ≤ last) (again : SynAgain o s r g noRoom addressing clock d) :
+    (from0 : 0 ≤ last) (early : ∀ x ∈ g.sent, x.1 ≤ last) (again : SynAgain o s r g noRoom addressing clock d) :
     clock < last + 1000 * (1000 * 2 ^ (most - 1) + 1) ∨ NoSyn o s r g noRoom addressing clock d := by
   obtain ⟨at_, seq, _, frame, went, syn, _⟩ := gone
   have some_ : synTimes g s.medium d ≠ [] := by
@@ -204,6 +204,7 @@ theorem due_again {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRo
     Nat.pow_le_pow_right (by decide) (Nat.sub_le_sub_right count 1)
   have power' : ((2 ^ ((synTimes g s.medium d).length - 1) : Nat) : Int) ≤ ((2 ^ (most - 1) : Nat) : Int) := by exact_mod_cast power
   push_cast at power'
+  have start := max_le at_most from0
   linarith
 
 /-- What a poll at `t` does for the dial `d`, on a stack that sends as `frames` says over the silent
@@ -215,7 +216,7 @@ structure OnePoll (s : Settings) (frames : Step → List (List U8)) (d : Dial) (
   at_ : p.now = t
   sent : g.sent = g₀.sent ++ (frames p).map (t, ·)
   gone : t < d.now + 180000000 → (∃ at_ seq window, SynOf s.medium g d at_ seq window) ∧
-    ∀ last most, g.sent.length ≤ most → (∀ x ∈ g.sent, x.1 ≤ last) → t < last + 1000 * (1000 * 2 ^ (most - 1) + 1)
+    ∀ last most, g.sent.length ≤ most → 0 ≤ last → (∀ x ∈ g.sent, x.1 ≤ last) → t < last + 1000 * (1000 * 2 ^ (most - 1) + 1)
 
 theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)} {t : time.Instant}
     {said : iface.PollResult} {x : List Step} {p : Step} {g : Program} {r : Records} (bare : s.medium = .Ip)
@@ -231,8 +232,8 @@ theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)}
     (addressing := (sending frames [] p).addressing) bare rfl (absurd rfl) (by rw [now]; exact soon)
   obtain ⟨gone, again⟩ := does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)
   obtain ⟨at_, seq, window, syn, _⟩ := gone.resolve_right not_
-  refine ⟨⟨at_, seq, window, syn⟩, fun last most few early => ?_⟩
-  have := (due_again bare w.got ⟨at_, seq, window, syn⟩ few early again).resolve_right not_
+  refine ⟨⟨at_, seq, window, syn⟩, fun last most few from0 early => ?_⟩
+  have := (due_again bare w.got ⟨at_, seq, window, syn⟩ few from0 early again).resolve_right not_
   rw [← now]
   exact this
 
@@ -275,7 +276,7 @@ theorem oneSyn_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
   have two := second d one.waits (by rw [one.now]; decide)
   have sent : g.sent = (if p.now = 0 then p.wrote.take 1 else []).map (0, ·) := by
     rw [two.sent, one.sent, k.fresh.sent, two.at_]; simp
-  have late := (two.gone (by rw [k.now]; decide)).2 0 1 (by rw [sent, List.length_map]; exact take_few _ _) (by
+  have late := (two.gone (by rw [k.now]; decide)).2 0 1 (by rw [sent, List.length_map]; exact take_few _ _) (by decide) (by
     intro y mem; rw [sent] at mem; obtain ⟨_, _, rfl⟩ := List.mem_map.mp mem; exact le_refl _)
   revert late; decide
 
@@ -317,7 +318,7 @@ theorem lateForEver_refuted (sources : fictionet_layer_link.Sources) (ports : en
     rw [three.sent, two.sent, one.sent, k.fresh.sent, three.at_]; simp
   have late := (three.gone (by rw [k.now]; decide)).2 10000000 2 (by
       rw [sent, List.length_append, List.length_map, List.length_map]
-      exact Nat.add_le_add (take_few _ _) (take_few _ _)) (by
+      exact Nat.add_le_add (take_few _ _) (take_few _ _)) (by decide) (by
     intro y mem
     rw [sent] at mem
     rcases List.mem_append.mp mem with mem | mem
