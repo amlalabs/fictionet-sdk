@@ -73,6 +73,45 @@ theorem resetStuck_iff {hBase : List LayerEv} (rel : TcpTopRel mem laws config k
       obtain ⟨entry, member, -⟩ := back at_ row _ _ _ _ _ _ _ slot reset
       exact ⟨owed, state, ⟨_, member, slotRecordId_row ..⟩, count ▸ full⟩
 
+/-- In every reading of the log, a connection of the place is open exactly when its row is not CLOSED. -/
+theorem placeOpen_iff {hBase : List LayerEv} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s (project l) hBase)
+    {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {place : Nat} :
+    PlaceOpen cs l place ↔ ∃ i row, SlotSome mem s i row ∧ i.val = place ∧ row.state ≠ .Closed := by
+  obtain ⟨own, ownReads, rows, -, -⟩ := rel.witness
+  have every {nm : Nat} (named : nm ∈ names (toHostLog (project l))) :=
+    Uniq.recordAt_every_reading ownReads reads
+      (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩)
+      rel.open_first (fun nm x logged t la b r op call opens => kept_activeOpen_local rel.kept logged call opens)
+      (fun nm named c last => TcpLayerTopHandshakeIcmpNoMatch.canonical_last ownReads rows named last) named
+  constructor
+  · rintro ⟨nm, named, at_, holds⟩
+    rw [every named] at holds
+    rcases TcpLayerTopHandshakeArriveDispatch.recordAt_of_mem_names ownReads rows named with
+      nothing | ⟨i, found, seen, rfl, state, -⟩ | ⟨i, found, seen, rfl, state, -⟩
+    · exact (holds nothing).elim
+    · exact ⟨i, found, seen, (slotRecordId_row ..).symm.trans at_, by rw [state]; exact nofun⟩
+    · exact ⟨i, found, seen, (slotRecordId_row ..).symm.trans at_, fun shut => by rw [shut] at state; exact state⟩
+  · rintro ⟨i, row, slot, rfl, live⟩
+    refine ⟨slotRecordId i row, ?_⟩
+    cases state : row.state with
+    | Closed => exact (live state).elim
+    | Listen =>
+      obtain ⟨-, inc, -, matching, -⟩ := (rows.slot_wf i row slot).listener state
+      refine ⟨matching.in_names, slotRecordId_row .., ?_⟩
+      rw [every matching.in_names,
+        TcpLayerTopHandshakeArriveDispatch.recordAt_listen ownReads rows slot state]
+      exact nofun
+    | _ =>
+      have four : HasFourTuple row.state := by simp [HasFourTuple, state]
+      obtain ⟨inc, -, matching, -⟩ :=
+        TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
+      refine ⟨matching.in_names, slotRecordId_row .., ?_⟩
+      rw [every matching.in_names,
+        TcpLayerTopHandshakeArriveDispatch.recordAt_tcb ownReads rows slot four]
+      exact nofun
+
 /-- What every reading of the log says of the row of a place that holds one. -/
 private theorem not_unsettled_iff {hBase : List LayerEv} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s (project l) hBase)
     {at_ : Usize} {row : conn.Conn Bf Rn} {ring : Slice Owed}
@@ -82,41 +121,11 @@ private theorem not_unsettled_iff {hBase : List LayerEv} (rel : TcpTopRel mem la
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey)) :
     PlaceOver mem s at_ ↔ ¬ Unsettled cs true ring.val.length l at_.val := by
-  obtain ⟨own, ownReads, rows, -, -⟩ := rel.witness
   have slot := slotSome_of_rel rel read
-  have mine {i found} := rowOfPlace_eq (i := i) (found := found) read
-  have every {nm : Nat} (named : nm ∈ names (toHostLog (project l))) :=
-    Uniq.recordAt_every_reading ownReads reads
-      (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩)
-      rel.open_first (fun nm x logged t la b r op call opens => kept_activeOpen_local rel.kept logged call opens)
-      (fun nm named c last => TcpLayerTopHandshakeIcmpNoMatch.canonical_last ownReads rows named last) named
-  -- A name of the place is open exactly when its row is not CLOSED.
-  have open_ : PlaceOpen cs l at_.val ↔ row.state ≠ .Closed := by
-    constructor
-    · rintro ⟨nm, named, place, holds⟩ shut
-      rw [every named] at holds
-      rcases TcpLayerTopHandshakeArriveDispatch.recordAt_of_mem_names ownReads rows named with
-        nothing | ⟨i, found, seen, rfl, state, -⟩ | ⟨i, found, seen, rfl, state, -⟩
-      · exact holds nothing
-      · rw [mine seen place, shut] at state; cases state
-      · rw [mine seen place, shut] at state; exact state
-    · intro live
-      refine ⟨slotRecordId at_ row, ?_⟩
-      cases state : row.state with
-      | Closed => exact (live state).elim
-      | Listen =>
-        obtain ⟨-, inc, -, matching, -⟩ := (rows.slot_wf at_ row slot).listener state
-        refine ⟨matching.in_names, slotRecordId_row .., ?_⟩
-        rw [every matching.in_names,
-          TcpLayerTopHandshakeArriveDispatch.recordAt_listen ownReads rows slot state]
-        exact nofun
-      | _ =>
-        have four : HasFourTuple row.state := by simp [HasFourTuple, state]
-        obtain ⟨inc, -, matching, -⟩ := slot_tcb_inc rows slot four
-        refine ⟨matching.in_names, slotRecordId_row .., ?_⟩
-        rw [every matching.in_names,
-          TcpLayerTopHandshakeArriveDispatch.recordAt_tcb ownReads rows slot four]
-        exact nofun
+  have open_ : PlaceOpen cs l at_.val ↔ row.state ≠ .Closed := (placeOpen_iff rel reads).trans
+    ⟨fun ⟨_, _, there, same, live⟩ => by
+      obtain rfl := UScalar.eq_of_val_eq same
+      rwa [rowOfPlace_eq read there (slotRecordId_row ..)] at live, fun live => ⟨_, _, slot, rfl, live⟩⟩
   constructor
   · rintro ⟨found, seen, shut, told, room⟩ cause
     obtain rfl := Option.some.inj (Library.ok_inj (seen.symm.trans read))

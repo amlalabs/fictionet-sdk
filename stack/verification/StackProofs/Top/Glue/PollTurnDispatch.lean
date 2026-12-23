@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.TcpPrepare
 import CoreProofs.Lemmas.Loop.Admissible
-import TcpLayer.Effect.Tcp.SingleRowIdleWake
+import TcpLayer.Top.Calls.SingleRowIdleWake
 import StorageLaws
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn
 import FictionetStack.Groups.sockets_udp_UdpSockets_tx_len
@@ -25,7 +25,6 @@ open fictionet_core fictionet_stack
 set_option autoImplicit false
 
 open Machines.Storage (RowsAgree)
-open TcpEffect (owed_or_mask_zero)
 
 namespace StackGlue.Poll
 
@@ -222,109 +221,82 @@ theorem single_row_idle_wake_prepare_none
     ∃ rows',
       (tcpLayer mem).prepare t now = ok (none, { t with rows := rows', prepared := .Nothing }) ∧
       RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst t.rows rows' := by
-  unfold fictionet_layer_tcp.Tcp.single_row_idle_wake at fast
-  simp only [lift, bind_ok] at fast
-  split at fast
-  · rename_i zeroMask
-    obtain ⟨count, hCount, fast⟩ := Library.bind_ok_inv fast
-    split at fast
-    · rename_i leOne
-      obtain ⟨half, hHalf, fast⟩ := Library.bind_ok_inv fast
-      split at fast
-      · rename_i clockLow
-        obtain ⟨rowOpt, hRow, fast⟩ := Library.bind_ok_inv fast
-        cases rowOpt with
-        | none =>
-          obtain rfl := Library.ok_inj fast
-          exact (nz rfl).elim
-        | some row =>
-          dsimp only at fast
-          split at fast
-          · obtain rfl := Library.ok_inj fast
-            exact (nz rfl).elim
-          · rename_i notOwes
-            obtain rfl := Library.ok_inj fast
-            obtain ⟨hOwedZero, hDefZero⟩ := owed_or_mask_zero t.owed_len t.deferred_mask zeroMask
-            have hCountNeZero : count ≠ 0#usize := by
-              intro h0
-              have hNone := rowsLaw.2.2.1 t.rows count 0#usize hCount (by rw [h0])
-              have hEq := Library.ok_inj (hNone.symm.trans hRow)
-              cases hEq
-            have hCountOne : count = 1#usize := by scalar_tac
-            obtain ⟨oMut, back, hRowEq, hRowMut⟩ := rowsLaw.1 t.rows 0#usize
-            rw [hRow, ok.injEq] at hRowEq
-            subst oMut
-            have hBackLaws := rowsLaw.2.1 t.rows 0#usize row back hRowMut row
-            obtain ⟨now1, hClockAt, hNow1Le⟩ := clock_at_le now
-            have hNow1Lt : now1 < row.incarnation.timers.wake := lt_of_le_of_lt hNow1Le before
-            have hStartZero : (if t.turn < 1#usize then ok t.turn else ok 0#usize : Result Usize) = ok 0#usize := by
-              by_cases hTurn : t.turn < 1#usize
-              · have h0 : t.turn = 0#usize := by scalar_tac
-                simp only [h0, ite_self]
-              · simp only [hTurn, ↓reduceIte]
-            have hOfferNone :
-                fictionet_layer_tcp.Tcp.offer mem t 0#usize now1 =
-                  ok (none, { t with rows := back (some row) }) := by
-              unfold fictionet_layer_tcp.Tcp.offer
-              simp only [hRowMut, bind_ok, uncurry_apply_pair]
-              by_cases hLtFar : row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
-              · simp only [hLtFar, ↓reduceIte]
-                by_cases hCmp : now1 < t.clock
-                · have hNotLe : ¬ (row.incarnation.timers.wake ≤ t.clock) := not_le.mpr clockBefore
-                  simp only [hCmp, ↓reduceIte, bind_ok, hNotLe, notOwes, Bool.false_eq_true]
-                · have hNotLe : ¬ (row.incarnation.timers.wake ≤ now1) := not_le.mpr hNow1Lt
-                  simp only [hCmp, ↓reduceIte, bind_ok, hNotLe, notOwes, Bool.false_eq_true]
-              · simp only [hLtFar, ↓reduceIte]
-                split
-                · have rowEta : ∀ st, row.incarnation.state = st →
-                      { row with incarnation := { row.incarnation with state := st } } = row := by
-                    intro st hSt
-                    cases row with
-                    | mk inc _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
-                      cases inc
-                      dsimp only at hSt ⊢
-                      rw [hSt]
-                  cases hSt : row.incarnation.state with
-                  | FinWait2 | TimeWait =>
-                    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-                    by_cases hCmp : now1 < t.clock
-                    · have hNotLe : ¬ (row.incarnation.timers.wake ≤ t.clock) := not_le.mpr clockBefore
-                      simp only [hCmp, ↓reduceIte, bind_ok, hNotLe]
-                      rw [rowEta _ hSt]
-                    · have hNotLe : ¬ (row.incarnation.timers.wake ≤ now1) := not_le.mpr hNow1Lt
-                      simp only [hCmp, ↓reduceIte, bind_ok, hNotLe]
-                      rw [rowEta _ hSt]
-                  | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | CloseWait
-                    | Closing | LastAck =>
-                    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-                    rw [rowEta _ hSt]
-                · rfl
-            refine ⟨back (some row), ?_, ⟨?_, ?_⟩⟩
-            · change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-                mem t now = _
-              unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-                fictionet_layer_tcp.Tcp.choose_len
-              have hNotGt0 : ¬ (0#usize > 0#usize) := lt_irrefl _
-              have gt01 : 1#usize > 0#usize := by scalar_tac
-              simp only [hClockAt, hOwedZero, hDefZero, hNotGt0, decide_false, bne_self_eq_false,
-                Bool.or_self, Bool.false_eq_true, ↓reduceIte, hCount, hCountOne, bind_ok, gt01,
-                hStartZero]
-              rw [fictionet_layer_tcp.Tcp.choose_len_loop1.eq_def]
-              simp only [hOfferNone, usize_zero_add_one, ite_self, bind_ok, uncurry_apply_pair,
-                ↓reduceIte, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true,
-                hOwedZero, hDefZero]
-            · exact hBackLaws.1.symm
-            · intro j
-              rw [hBackLaws.2 j]
-              split
-              · rename_i hEq; rw [hEq, hRow]
-              · rfl
-      · obtain rfl := Library.ok_inj fast
-        exact (nz rfl).elim
-    · obtain rfl := Library.ok_inj fast
-      exact (nz rfl).elim
-  · obtain rfl := Library.ok_inj fast
-    exact (nz rfl).elim
+  obtain ⟨hOwedZero, hDefZero, -, ⟨count, hCount, leOne⟩, row, hRow, quiet, rfl⟩ :=
+    TcpTop.single_row_idle_wake_timer fast nz
+  have notOwes : ¬ row.owes = true := by simp [quiet]
+  have hCountNeZero : count ≠ 0#usize := by
+    intro h0
+    have hNone := rowsLaw.2.2.1 t.rows count 0#usize hCount (by rw [h0])
+    cases Library.ok_inj (hNone.symm.trans hRow)
+  have hCountOne : count = 1#usize := by scalar_tac
+  obtain ⟨oMut, back, hRowEq, hRowMut⟩ := rowsLaw.1 t.rows 0#usize
+  rw [hRow, ok.injEq] at hRowEq
+  subst oMut
+  have hBackLaws := rowsLaw.2.1 t.rows 0#usize row back hRowMut row
+  obtain ⟨now1, hClockAt, hNow1Le⟩ := clock_at_le now
+  have hNow1Lt : now1 < row.incarnation.timers.wake := lt_of_le_of_lt hNow1Le before
+  have hStartZero : (if t.turn < 1#usize then ok t.turn else ok 0#usize : Result Usize) = ok 0#usize := by
+    by_cases hTurn : t.turn < 1#usize
+    · have h0 : t.turn = 0#usize := by scalar_tac
+      simp only [h0, ite_self]
+    · simp only [hTurn, ↓reduceIte]
+  have hOfferNone :
+      fictionet_layer_tcp.Tcp.offer mem t 0#usize now1 =
+        ok (none, { t with rows := back (some row) }) := by
+    unfold fictionet_layer_tcp.Tcp.offer
+    simp only [hRowMut, bind_ok, uncurry_apply_pair]
+    by_cases hLtFar : row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
+    · simp only [hLtFar, ↓reduceIte]
+      by_cases hCmp : now1 < t.clock
+      · have hNotLe : ¬ (row.incarnation.timers.wake ≤ t.clock) := not_le.mpr clockBefore
+        simp only [hCmp, ↓reduceIte, bind_ok, hNotLe, notOwes, Bool.false_eq_true]
+      · have hNotLe : ¬ (row.incarnation.timers.wake ≤ now1) := not_le.mpr hNow1Lt
+        simp only [hCmp, ↓reduceIte, bind_ok, hNotLe, notOwes, Bool.false_eq_true]
+    · simp only [hLtFar, ↓reduceIte]
+      split
+      · have rowEta : ∀ st, row.incarnation.state = st →
+            { row with incarnation := { row.incarnation with state := st } } = row := by
+          intro st hSt
+          cases row with
+          | mk inc _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+            cases inc
+            dsimp only at hSt ⊢
+            rw [hSt]
+        cases hSt : row.incarnation.state with
+        | FinWait2 | TimeWait =>
+          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+          by_cases hCmp : now1 < t.clock
+          · have hNotLe : ¬ (row.incarnation.timers.wake ≤ t.clock) := not_le.mpr clockBefore
+            simp only [hCmp, ↓reduceIte, bind_ok, hNotLe]
+            rw [rowEta _ hSt]
+          · have hNotLe : ¬ (row.incarnation.timers.wake ≤ now1) := not_le.mpr hNow1Lt
+            simp only [hCmp, ↓reduceIte, bind_ok, hNotLe]
+            rw [rowEta _ hSt]
+        | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | CloseWait
+          | Closing | LastAck =>
+          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+          rw [rowEta _ hSt]
+      · rfl
+  refine ⟨back (some row), ?_, ⟨?_, ?_⟩⟩
+  · change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      mem t now = _
+    unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      fictionet_layer_tcp.Tcp.choose_len
+    have hNotGt0 : ¬ (0#usize > 0#usize) := lt_irrefl _
+    have gt01 : 1#usize > 0#usize := by scalar_tac
+    simp only [hClockAt, hOwedZero, hDefZero, hNotGt0, decide_false, bne_self_eq_false,
+      Bool.or_self, Bool.false_eq_true, ↓reduceIte, hCount, hCountOne, bind_ok, gt01,
+      hStartZero]
+    rw [fictionet_layer_tcp.Tcp.choose_len_loop1.eq_def]
+    simp only [hOfferNone, usize_zero_add_one, ite_self, bind_ok, uncurry_apply_pair,
+      ↓reduceIte, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true,
+      hOwedZero, hDefZero]
+  · exact hBackLaws.1.symm
+  · intro j
+    rw [hBackLaws.2 j]
+    split
+    · rename_i hEq; rw [hEq, hRow]
+    · rfl
 
 /-- With zero TCP rows, no owed resets, and no deferred mask, `Tcp.prepare`
 always returns `none` and clears `prepared`. -/

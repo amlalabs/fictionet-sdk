@@ -281,6 +281,23 @@ theorem waiting_v6_row (rows : Machines.Storage.RowsLawful (connRows mem))
   rw [selected]
   simp only [edit, Std.bind_ok, Std.uncurry_apply_pair]
 
-#print axioms waiting_v6_row
+/-- An owed reset carries no mark. -/
+theorem waiting_v6_reset {s : Tcp M B E R O} (selected : s.prepared = .Reset) (token : U64) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok s := by
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+  rw [selected]
+
+/-- The mark is written into the row chosen, if there is one, and nowhere else. -/
+theorem waiting_v6_effect {s next : Tcp M B E R O} {token : U64}
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next) :
+    next = s ∨ ∃ slot row back, (connRows mem).row_mut s.rows slot = ok (row, back) ∧
+      next = { s with rows := back (row.map fun conn => { conn with incarnation.wait_v6 := token }) } := by
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at run
+  split at run
+  · exact .inl (Library.ok_inj run).symm
+  · exact .inl (Library.ok_inj run).symm
+  · obtain ⟨⟨row, back⟩, select, run⟩ := Library.bind_ok_inv run
+    refine .inr ⟨_, row, back, select, ?_⟩
+    cases row <;> exact (Library.ok_inj run).symm
 
 end TcpEffect

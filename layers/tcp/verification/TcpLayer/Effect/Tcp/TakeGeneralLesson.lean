@@ -25,7 +25,7 @@ private theorem queueOwed_keeps_lesson {s : Tcp M Bf Rn Rw Ow} {o : Owed} {r : B
     (run : TcpEffect.QueueOwedRun mem s o r) : r.2.too_big = s.too_big := by
   cases run <;> rfl
 
-private theorem owe_with_ts_keeps_lesson {s t : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply}
+theorem owe_with_ts_keeps_lesson {s t : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply}
     {tos : U8} {hop : Option U8} {tsp : Bool} {tsv tse : U32}
     (h : Tcp.owe_with_ts mem s ends reply tos hop tsp tsv tse = ok t) :
     t.too_big = s.too_big := by

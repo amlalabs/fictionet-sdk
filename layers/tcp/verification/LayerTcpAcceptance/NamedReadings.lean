@@ -58,7 +58,8 @@ theorem active_every_reading (rel : TcpTopRel mem laws config key cookieKey devi
       Uniq.SaysSame inc.agreed d.agreed inc.proto d.proto ∧
       sendStream (entries inc.log) = sendStream (entries d.log) ∧
       receivedStream (entries inc.log) = receivedStream (entries d.log) ∧
-      (entries inc.log).any Entry.closeCall = (entries d.log).any Entry.closeCall := by
+      (entries inc.log).any Entry.closeCall = (entries d.log).any Entry.closeCall ∧
+      Uniq.ProtoRel inc.proto d.proto := by
   have named := active.in_names
   have first := own.1 _ named
   have second := reads.1 _ named
@@ -90,7 +91,7 @@ theorem active_every_reading (rel : TcpTopRel mem laws config key cookieKey devi
   obtain ⟨_, _, _, trace⟩ := first.2.2.2.2.2.2.2.2 inc member
   obtain ⟨_, _, _, traceD⟩ := second.2.2.2.2.2.2.2.2 d (List.mem_of_getLast? lastD)
   exact ⟨d, lastLog_of_last lastD some_, Uniq.saysSame_of_protoRel trace.valid_trace traceD.valid_trace proto
-    (rows.all_syns_ws _ named inc member), sends, given, closes⟩
+    (rows.all_syns_ws _ named inc member), sends, given, closes, proto⟩
 
 end Open
 
@@ -98,33 +99,40 @@ variable {c : TcpInit M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSet
   {h : List LayerEvSettle} {ds : Nat → List (Inc Msg)} {who : TcpName} {now : U64} {call : TcpHostCall}
   {octets : Slice U8} {answer : TcpHostAnswer} {read : List U8}
 
+/-- A row whose name the application does not hold, and did not release, is CLOSED and keeps nothing. -/
+theorem closed_of_not_held (given : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} (present : SlotSome mem s i row) (owned : row.orphaned = false)
+    (no : ¬ NameHeld l (slotRecordId i row)) :
+    row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize ∧ row.incarnation.recv.fin = false ∧
+      row.incarnation.ended = none := by
+  obtain ⟨rel, gives⟩ := given
+  by_cases numbered : row.generation = 0#u64
+  · obtain ⟨-, _, base, -⟩ := rel
+    obtain ⟨cs, -, rows, -⟩ := base.witness
+    have closed : row.state = .Closed := by
+      by_contra open_
+      obtain ⟨_, -, positive⟩ := active_of_open rows.rows present open_
+      rw [numbered] at positive
+      exact absurd positive (by decide)
+    exact ⟨closed, (rows.2.ends i row present).fresh closed numbered⟩
+  · rcases nameHeld_of_row rel gives.unheld present numbered owned with held | ⟨-, gone⟩
+    · exact (no held).elim
+    · exact row_of_given_up rel present numbered owned gone
+
 /-- A call on a name the application does not hold. -/
 theorem not_held_refused
     (given : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
     (asked : calledName call = some who)
     (run : inPlaceCall mem s now (call, octets) = ok ((answer, read), s'))
     (no : ¬ NameHeld l (tcpNameId who)) : answer = .Refused .ConnectionDoesNotExist := by
-  obtain ⟨rel, gives⟩ := given
   by_cases free : Free mem s who
-  · exact in_place_call_free laws (counted_of_rel rel) free asked run
+  · exact in_place_call_free laws (counted_of_rel given.1) free asked run
   simp only [Free, not_forall, not_not] at free
   obtain ⟨row, present, owned⟩ := free
   have is : slotRecordId who.row row = tcpNameId who := by unfold slotRecordId; rw [owned.1]
-  have whole := rel
-  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨closed, empty⟩ := closed_of_not_held given present owned.2 (is ▸ no)
+  obtain ⟨⟨-, _, base, -⟩, -⟩ := given
   obtain ⟨cs, -, rows, bounds, due⟩ := base.witness
-  obtain ⟨closed, empty⟩ : row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize ∧
-      row.incarnation.recv.fin = false ∧ row.incarnation.ended = none := by
-    by_cases numbered : row.generation = 0#u64
-    · have closed : row.state = .Closed := by
-        by_contra open_
-        obtain ⟨_, -, positive⟩ := active_of_open rows.rows present open_
-        rw [numbered] at positive
-        exact absurd positive (by decide)
-      exact ⟨closed, (rows.2.ends who.row row present).fresh closed numbered⟩
-    · rcases nameHeld_of_row whole gives.unheld present numbered owned.2 with held | ⟨-, gone⟩
-      · rw [is] at held; exact (no held).elim
-      · exact row_of_given_up whole present numbered owned.2 gone
   exact closed_refused rows.rows bounds due present closed owned asked run fun _ => empty
 
 /-- A call on a name the application holds, under every reading of the log. -/
@@ -147,7 +155,7 @@ theorem held_answered (given : SizedRel mem laws c s l h) (reads : Reads c l ds)
   by_cases closed : row.state = .Closed
   swap
   · obtain ⟨inc, active, -⟩ := active_of_open rows.rows present closed
-    obtain ⟨d, last, same_, sends, octets, closes⟩ :=
+    obtain ⟨d, last, same_, sends, octets, closes, -⟩ :=
       active_every_reading base.toRel own rows.rows reads active
     refine ⟨d, sendSize laws row, last, buffer, ?_⟩
     have stand := stands_of_active own rows.rows present closed

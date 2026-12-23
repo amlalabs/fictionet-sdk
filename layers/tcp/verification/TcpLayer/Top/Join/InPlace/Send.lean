@@ -34,13 +34,46 @@ theorem send_in_place_open
     ∃ es, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu
       { s with rows := back (some row') } (log ++ es)
       (h ++ [.above (.call (.inl (.SendWritten nm (Slice.len data) false, data))),
-        .up (.answer (.inl (.Taken, [])))]) :=
-  related.of_in_place (.inl ⟨_, _, _, rfl⟩)
-    (.of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran)))
-    fun base _ =>
-      let ⟨es, after, timed⟩ := TcpLayerTopDataSend.send_in_place_plus base place owned ran written
-      ⟨es, _, after, timed, nofun⟩
+        .up (.answer (.inl (.Taken, [])))]) ∧
+      (openResolutionFormWithSettle config deviceMtu key cookieKey).At
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64) es ∧
+      OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) log es
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64)
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64) :=
+  have kept : RowsKept mem s { s with rows := back (some row') } :=
+    .of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))
+  related.of_in_place 0#u64 kept fun lasting base names =>
+    let ⟨es, after, timed, onTime⟩ := TcpLayerTopDataSend.send_in_place_plus base place owned ran written
+    ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inl ⟨_, _, _, rfl⟩) after.toRel kept timed
+      fun _ _ is => nomatch is⟩
 
-#print axioms send_in_place_open
+/-- The SEND that a live row refuses, on the row itself. -/
+theorem send_refused_in_place_open
+    {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle}
+    (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h)
+    {nm : fictionet_interface_streams.tcp.TcpName} {data : Slice U8}
+    {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows nm.row = ok (some row, back))
+    (owned : TcpEffect.ownsName row nm.generation) (live : row.state ≠ .Closed)
+    {e : user.CallError} {te : fictionet_interface_streams.tcp.TcpError} (told : tcp_error_of e = ok te)
+    (ran : user.Conn.send_written_urgent
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row (Slice.len data) false = ok (.Err e, row')) :
+    ∃ es, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu
+      { s with rows := back (some row') } (log ++ es)
+      (h ++ [.above (.call (.inl (.SendWritten nm (Slice.len data) false, data))),
+        .up (.answer (.inl (.Refused te, [])))]) ∧
+      (openResolutionFormWithSettle config deviceMtu key cookieKey).At
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64) es ∧
+      OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) log es
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64)
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64) :=
+  have kept : RowsKept mem s { s with rows := back (some row') } :=
+    .of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))
+  related.of_in_place 0#u64 kept fun lasting base names =>
+    let ⟨es, after, timed, onTime⟩ := TcpLayerTopDataSend.send_refused_in_place_plus base place owned live told ran
+    ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inl ⟨_, _, _, rfl⟩) after.toRel kept timed
+      fun _ _ is => nomatch is⟩
 
 end TcpLayerTopJoin

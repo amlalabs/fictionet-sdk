@@ -182,7 +182,7 @@ theorem step_clock_queue (s s' : Tcp M Bf Rn Rw Ow) (now t : U64)
 
 /-- `HostOk` reads only the owed ring, and owing a reply keeps it. -/
 theorem queue_owed_only : OwedOnly mem (HostOk lw) where
-  frame := fun s s' hq h1 h2 h3 => by
+  frame := fun s s' hq h1 h2 h3 _ => by
     show QueueOk lw s'.owed s'.owed_start s'.owed_len
     rw [h1, h2, h3]; exact hq
   owe := fun h hq => owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ h hq

@@ -76,12 +76,8 @@ theorem HoldersKept.of_waiting (laws : TcpStorageLaws mem) {marked : Tcp M Bf Rn
     (defer : (tcpTakes mem).LayerInst.deferred marked now = ok after) : HoldersKept mem before after := by
   change Tcp.deferred_chosen mem marked now = ok after at defer
   rcases chosen with reset | ⟨i, row, selected, present⟩
-  · have same : marked = before := by
-      change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem before token = _ at wait
-      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at wait
-      rw [reset] at wait
-      exact (Library.ok_inj wait).symm
-    subst same
+  · obtain rfl : marked = before :=
+      (Library.ok_inj ((TcpEffect.waiting_v6_reset mem reset token).symm.trans wait)).symm
     exact ((RowsKept.refl _).of_deferred_chosen laws (.inl reset) defer).holders
   · have found := present
     obtain ⟨count, counted, inside, observed⟩ := found

@@ -30,34 +30,12 @@ theorem startTcp_send_storage (laws : TcpStorageLaws mem) (made : startTcp mem c
     ∃ original,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row c.arenas.rows slot = ok (some original) ∧
       row.send_buffer.storage = original.send_buffer.storage := by
-  unfold startTcp at made
-  obtain ⟨made₀, new, made⟩ := Library.bind_ok_inv made
-  cases made₀ with
-  | none => cases Library.ok_inj made
-  | some host =>
-    dsimp only at made
-    obtain ⟨keyed, install, made⟩ := Library.bind_ok_inv made
-    obtain ⟨placed, device, made⟩ := Library.bind_ok_inv made
-    obtain rfl := Option.some.inj (Library.ok_inj made)
-    rw [TcpEffect.Tcp.set_device_mtu_eq] at device
-    obtain rfl := Library.ok_inj device
-    have rows : keyed.rows = host.rows := by
-      cases chosen : c.cookieKey with
-      | none =>
-        rw [chosen] at install
-        rw [Library.ok_inj install]
-      | some k =>
-        rw [chosen] at install
-        dsimp only at install
-        rw [TcpEffect.set_cookie_key_eq] at install
-        rw [← Library.ok_inj install]
-        rfl
-    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row keyed.rows slot = _ at present
-    rw [rows] at present
-    obtain ⟨original, found, reset⟩ := TcpLayerTop.new_rows laws.rows new present
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, same, _⟩ :=
-      TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ original row reset
-    exact ⟨original, found, same⟩
+  obtain ⟨host, new, rows, -⟩ := startTcp_new made
+  rw [rows] at present
+  obtain ⟨original, found, reset⟩ := TcpLayerTop.new_rows laws.rows new present
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, same, _⟩ :=
+    TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ original row reset
+  exact ⟨original, found, same⟩
 
 /-- The send buffer of a row is as long as the caller's at its place. -/
 theorem sendBuffer_of_fixed (laws : TcpStorageLaws mem) (made : startTcp mem c = ok (some start))

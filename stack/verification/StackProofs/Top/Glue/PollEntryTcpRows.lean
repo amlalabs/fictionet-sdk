@@ -1,12 +1,12 @@
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.PollCachedGuardsCore
+import TcpLayer.Top.Calls.SingleRowIdleWake
 
 /-! The report scan can change the report fields in a TCP row. The
 scheduler reads the row's pending send and timer, which survive the scan. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
 open Machines.Storage TcpLayerTopClosePull
-open TcpEffect (owed_or_mask_zero)
 
 set_option autoImplicit false
 
@@ -62,34 +62,12 @@ private theorem single {host : Tcp TM B G C O} {wake tick}
     ∃ n, (ops).count host.rows = ok n ∧ host.owed_len = 0#usize ∧ host.deferred_mask = 0#u8 ∧
       ∀ i row, i < n → (ops).row host.rows i = ok (some row) →
         row.owes = false ∧ tick < row.incarnation.timers.wake := by
-  unfold Tcp.single_row_idle_wake at read
-  simp only [lift, Std.bind_ok] at read
-  split at read
-  · rename_i zero
-    obtain ⟨n, counted, read⟩ := Library.bind_ok_inv read
-    split at read
-    · rename_i small
-      obtain ⟨_, _, read⟩ := Library.bind_ok_inv read
-      split at read
-      · obtain ⟨o, first, read⟩ := Library.bind_ok_inv read
-        cases o with
-        | none => exact (nz (Library.ok_inj read).symm).elim
-        | some old =>
-          dsimp only at read
-          split at read
-          · exact (nz (Library.ok_inj read).symm).elim
-          · rename_i quiet
-            obtain ⟨owed, deferred⟩ := owed_or_mask_zero _ _ zero
-            refine ⟨n, counted, owed, deferred, ?_⟩
-            intro i row hi present
-            have firstIndex : i = 0#usize := by scalar_tac
-            subst i
-            cases Option.some.inj (Library.ok_inj (first.symm.trans present))
-            rw [← Library.ok_inj read] at early
-            exact ⟨by simpa using quiet, early⟩
-      · exact (nz (Library.ok_inj read).symm).elim
-    · exact (nz (Library.ok_inj read).symm).elim
-  · exact (nz (Library.ok_inj read).symm).elim
+  obtain ⟨owed, deferred, -, ⟨n, counted, small⟩, old, first, quiet, rfl⟩ :=
+    TcpTop.single_row_idle_wake_timer read nz
+  refine ⟨n, counted, owed, deferred, fun i row hi present => ?_⟩
+  obtain rfl : i = 0#usize := by scalar_tac
+  cases Option.some.inj (Library.ok_inj (first.symm.trans present))
+  exact ⟨quiet, early⟩
 
 theorem quiet {host : Tcp TM B G C O} {tick clock reports}
     (kept : ReportRows mem host.rows t') (live : TcpQuietReason mem host tick)

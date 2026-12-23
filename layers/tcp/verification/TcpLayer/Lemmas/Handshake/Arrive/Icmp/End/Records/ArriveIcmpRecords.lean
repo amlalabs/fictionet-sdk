@@ -94,23 +94,6 @@ open TcpLayerScoreboard (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The malformed-quote check of `Tcp.report`: an IPv4 error whose quoted
-header length is not IHL x 4 for an IHL of 5 to 15. -/
-theorem malformed_header_iff (v6 : Bool) (x : U16) :
-    ((¬ v6) && (((x &&& 3#u16) != 0#u16 || x < 20#u16) || x > 60#u16)) = true ↔
-      (v6 = false ∧ ipv4HeaderLengthOk x.val = false) := by
-  have hmask : (x &&& 3#u16).val = x.val % 4 := by
-    rw [UScalar.val_and]
-    change (x.val &&& (2 ^ 2 - 1)) = _
-    rw [Nat.and_two_pow_sub_one_eq_mod]
-  have hA : (x &&& 3#u16) = 0#u16 ↔ x.val % 4 = 0 :=
-    ⟨fun h => by rw [← hmask, h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [hmask, h]; rfl)⟩
-  have hB : x < 20#u16 ↔ x.val < 20 := by constructor <;> intro h <;> scalar_tac
-  have hC : x > 60#u16 ↔ 60 < x.val := by constructor <;> intro h <;> scalar_tac
-  cases v6 <;>
-    by_cases h1 : x.val % 4 = 0 <;> by_cases h2 : x.val < 20 <;> by_cases h3 : 60 < x.val <;>
-    simp_all [ipv4HeaderLengthOk]
-
 theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

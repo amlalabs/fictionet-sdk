@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.Recv.ClosedReceive
 import TcpLayer.Lemmas.Data.Recv.LiveReceive
 import TcpLayer.Lemmas.Data.Recv.ReadableSpec
-import TcpLayer.Lemmas.Data.Recv.ReceiveClosing
+import TcpLayer.Lemmas.Data.Recv.ReceiveUnchanged
 import TcpLayer.Lemmas.Data.Recv.ReceiveTaken
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Data.User.Helpers.RowClock
@@ -207,14 +207,16 @@ theorem call_receive_records
         hout'.trans ((hread_some row hrow_s).1 owned)
       by_cases hcl : row.state = .Closed
       · by_cases named : tcpNameId nm ∈ names (toHostLog l)
-        · rw [hout_row] at hcall_ok
-          exact (closed_receive hrel hreads hrows hnb hdue hnow1_val hslot owned hcl named
+        · exact (closed_receive hrel hreads hrows hnb hdue hnow1_val hslot owned hcl named
             (hrec_id ▸ ends row hslot)
             { clock := h2_clk', owed := h2_owed', start := h2_start', len := h2_len', key := h2_key'
               turn := h2_turn', reports := h2_rep', advice := h2_adv', mask := h2_dm'
               deferred := h2_da', count := h2_cnt', other := h2_other', generation := h2_gen'
               cookies := h2_ck', cookieMtu := h2_am', deviceMtu := h2_dev' }
-            hnow_mono hnow_le hrefused htaken).answered hcall_ok
+            hnow_mono hnow_le hrefused
+            (fun none_ => let ⟨n, row', is, least, consumed, wrote⟩ := htaken none_
+              ⟨n, row', is, least, .inr consumed, wrote⟩)
+            (by rw [hout_row]) fun some_ => hout_row.trans (ringBytes_of_refusal some_)).answered hcall_ok
         have zero : row.generation = 0#u64 :=
           Classical.byContradiction fun some_ => named (hrec_id ▸ numbered row hslot some_)
         obtain ⟨len, noFin, none_⟩ := (ends row hslot).fresh hcl zero
@@ -288,71 +290,18 @@ theorem call_receive_records
           ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
             hlast_tr, hlast_time, hnow_mono, hnow_le, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
             h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_am', h2_dev'⟩
-        by_cases hclosing : row.recv_buffer.len.val = 0 ∧
-            (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)
-        · have empty : ¬ row.recv_buffer.len > 0#usize := by
-            intro some_
-            have positive : 0 < row.recv_buffer.len.val := some_
-            omega
-          have refusal : TcpEffect.receiveRefusal row = some .ConnectionClosing := by
-            unfold TcpEffect.receiveRefusal TcpEffect.receiveEnd
-            rw [ite_eq_right empty]
-            rcases hclosing.2 with fin | state | state | state
-            · rw [ite_eq_left fin]
-            all_goals
-              change row.incarnation.state = _ at state
-              rw [state]
-              split <;> rfl
-          obtain ⟨⟨te, converted, hans⟩, hrow'_at⟩ := hrefused _ refusal
+        cases refusal : TcpEffect.receiveRefusal row with
+        | some e =>
+          obtain ⟨rfl, hrf, hlen0⟩ := C.closing_of_refusal refusal
+          obtain ⟨⟨te, converted, rfl⟩, hrow'_at⟩ := hrefused _ refusal
           rw [TcpEffect.tcp_error_of_eq] at converted
           obtain rfl := Library.ok_inj converted
-          have hout_eq : out' = [] := by
-            rw [hout_row]
-            show ringSlice _ _ row.recv_buffer.len.val = []
-            rw [hclosing.1, ringSlice_zero]
-          have hrf : row.recv.fin = true := by
-            rcases hclosing.2 with hfin | hst | hst | hst
-            · exact hfin
-            all_goals
-              have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-              have hnot_ss : row.state ≠ .SynSent := by
-                intro bad
-                rw [hst] at bad
-                cases bad
-              obtain ⟨_, _, _, _, _, hpf, _⟩ := hmatch0.rcv_sync hft hnot_ss
-              have hpeer : (peerFinSeq last.agreed last.proto).isSome = true := by
-                have hsync := hmatch0.state_sync hft
-                rw [hst] at hsync
-                simp only [timeWait, closing, lastAck, Bool.and_eq_true] at hsync
-                first
-                | exact hsync.2.1.1.2
-                | exact hsync.2.2.1.2
-                | exact hsync.1.2
-              rw [hpeer] at hpf
-              exact hpf.symm
-          exact (receive_closing C hrf hclosing.1 hans hout_eq hrow'_at).answered hcall_ok
-        · have good : 0 < row.recv_buffer.len.val ∨ (row.recv.fin = false ∧
-              row.state ≠ .Closing ∧ row.state ≠ .LastAck ∧ row.state ≠ .TimeWait) := by
-            by_cases unread : 0 < row.recv_buffer.len.val
-            · exact .inl unread
-            · have zero : row.recv_buffer.len.val = 0 := by omega
-              exact .inr ⟨Bool.eq_false_iff.mpr fun h => hclosing ⟨zero, .inl h⟩,
-                fun h => hclosing ⟨zero, .inr (.inl h)⟩,
-                fun h => hclosing ⟨zero, .inr (.inr (.inl h))⟩,
-                fun h => hclosing ⟨zero, .inr (.inr (.inr h))⟩⟩
-          have refusal : TcpEffect.receiveRefusal row = none := by
-            unfold TcpEffect.receiveRefusal TcpEffect.receiveEnd
-            rcases good with unread | ⟨noFin, notClosing, notLast, notWait⟩
-            · exact ite_eq_left unread
-            · rw [noFin]
-              change row.incarnation.state ≠ _ at notClosing notLast notWait hcl
-              split
-              · rfl
-              · cases state : row.incarnation.state <;>
-                  first | rfl | exact absurd state hcl | exact absurd state notClosing |
-                    exact absurd state notLast | exact absurd state notWait
+          obtain rfl : out' = [] := hout_row.trans (ringBytes_of_refusal (by rw [refusal]; nofun))
+          exact (receive_closing C hrf hlen0 hrow'_at).answered hcall_ok
+        | none =>
           have window := (hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2
-          exact (receive_taken C good (htaken refusal) hout_row window.1 window.2).answered hcall_ok
+          exact (receive_taken C (goesOn_of_refusal refusal) (htaken refusal) (by rw [hout_row]) window.1
+            window.2).answered hcall_ok
     · -- Stale name -> `.Refused .ConnectionDoesNotExist`, row untouched!
       have ⟨hans, hrow'_same⟩ := hgen_ne owned
       have hout_eq : out' = [] := hout'.trans ((hread_some row hrow_s).2 owned)

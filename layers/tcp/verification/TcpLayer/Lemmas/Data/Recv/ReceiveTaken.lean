@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.Recv.LiveReceive
+import TcpLayer.Lemmas.Data.Recv.MayReceive
 import TcpLayer.Lemmas.Data.Rfc.EndpointTraceUntimedSnocDataUser
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
@@ -62,8 +63,7 @@ theorem receive_taken
     {init : List (Inc Msg)} {last : Inc Msg}
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out' : List U8}
     (C : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm cs now1 at_ s2 row init last)
-    (hgood : 0 < row.recv_buffer.len.val ∨
-      (row.recv.fin = false ∧ row.state ≠ .Closing ∧ row.state ≠ .LastAck ∧ row.state ≠ .TimeWait))
+    (hready_cond : 0 < row.recv_buffer.len.val ∨ row.recv.fin = false)
     (hready_br : ∃ n row', ans = .Received n ∧
       n.val = min count.val row.recv_buffer.len.val ∧
       user.Conn.consume
@@ -73,12 +73,13 @@ theorem receive_taken
         mem.coreconvertAsMutSelf_RunsSliceRunInst
         { row with now := at_ } n = ok row' ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
-    (hout' : out' = ringBytes (bufLaw laws) row.recv_buffer)
+    (hout' : out'.take count.val = (ringBytes (bufLaw laws) row.recv_buffer).take count.val)
     (hwin_rx : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (hsync_rx : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
       row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2) :
     ReceiveStep mem laws config key cookieKey deviceMtu s cs l h now nm
       (.ReceiveRead nm count, data) (ans, out') s2 := by
+  have C' := C
   obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
     hlast_tr, hlast_time, hnow_mono, hnow_le, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
     h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_am', h2_dev'⟩ := C
@@ -89,11 +90,10 @@ theorem receive_taken
   have hwf0 := hrows.slot_wf nm.row row hslot
   have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
-  have hready_cond : 0 < row.recv_buffer.len.val ∨ row.recv.fin = false :=
-    hgood.imp_right And.left
   obtain ⟨n, row', hans, hnv, hcons, hrow'_at⟩ := hready_br
   have hout_take : out'.take n.val = (ringBytes (bufLaw laws) row.recv_buffer).take n.val := by
-    rw [hout']
+    have least : min n.val count.val = n.val := Nat.min_eq_left (by rw [hnv]; exact Nat.min_le_left _ _)
+    rw [← least, ← List.take_take, hout', List.take_take]
   subst hans
   obtain ⟨row1, hcons1, hrow'_eq, hwf_rbuf', hst_rbuf', hlen_rbuf', hrb_drop', hdef', hlim', hiw',
     howes_mono, hack_mono, hwindow_credit, hack_syn⟩ :=
@@ -172,54 +172,7 @@ theorem receive_taken
     have htr0 := hlast_tr net hnet
     refine endpointTraceUntimed_snoc_dataUser hent_du htr0 hmatch0.no_pending_obl
       hlast_time ?_ trivial ?_ trivial
-    · -- `UserCallsStateOk` for `.receive d`
-      by_cases hpre : row.state = .Listen ∨ row.state = .SynSent
-      · rcases hpre with hlis | hss
-        · have hlive : connectionLive last.agreed (entries last.log) last.start.isReopened = true :=
-            connectionLive_of_listening (hmatch0.listen_sync hlis).2.1
-          have hps : peerSyn last.proto = none := by
-            have hph := hmatch0.phase_eq; unfold rowPhase at hph; rw [hlis] at hph
-            unfold phase at hph
-            cases hps0 : peerSyn last.proto with
-            | none => rfl
-            | some _ =>
-              have : (peerSyn last.proto).isSome = true := by rw [hps0]; rfl
-              cases h1 : established last.agreed last.proto <;> cases h2 : (ourFinSeq last.proto).isSome <;>
-                simp [h1, h2, this] at hph
-          exact Or.inl ⟨hlive, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
-        · have hft : HasFourTuple row.state := by simp [HasFourTuple, hss]
-          have hps : peerSyn last.proto = none := by
-            have hph := hmatch0.phase_eq; unfold rowPhase at hph; rw [hss] at hph
-            unfold phase at hph
-            cases hps0 : peerSyn last.proto with
-            | none => rfl
-            | some _ =>
-              have : (peerSyn last.proto).isSome = true := by rw [hps0]; rfl
-              by_cases hlt : row.send.iss.val < row.send.max.val <;>
-                (simp only [hlt, ↓reduceIte] at hph;
-                 cases h1 : established last.agreed last.proto <;> cases h2 : (ourFinSeq last.proto).isSome <;>
-                   simp [h1, h2, this] at hph)
-          exact Or.inl ⟨(hmatch0.live_sync hft).1, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
-      · have hft : HasFourTuple row.state := by
-          cases hst : row.state <;>
-            first | exact absurd hst hcl | exact absurd (Or.inl hst) hpre | exact absurd (Or.inr hst) hpre | exact trivial
-        have hne_ss : row.state ≠ .SynSent := fun h => hpre (Or.inr h)
-        obtain ⟨_, _, _, _, _, hpf, _⟩ := hmatch0.rcv_sync hft hne_ss
-        refine Or.inl ⟨(hmatch0.live_sync hft).1, ?_⟩
-        cases hrf : row.recv.fin with
-        | false =>
-          left
-          show (peerFinSeq last.agreed last.proto).isNone = true
-          rw [hrf] at hpf
-          cases hp : peerFinSeq last.agreed last.proto with
-          | none => rfl
-          | some _ => rw [hp] at hpf; cases hpf
-        | true =>
-          right
-          have hpos : 0 < row.recv_buffer.len.val := hready_cond.resolve_right (by rw [hrf]; simp)
-          have hrb := (hmatch0.recv_buf_bytes hft hne_ss).1
-          show (receivedStream (entries last.log)).length < rcvdData last.agreed last.proto
-          omega
+    · exact .inl (C'.may_receive hready_cond net hnet)
     · -- `ReceiveDataOk` for `.receive d`
       by_cases hpre : row.state = .Listen ∨ row.state = .SynSent
       · have hbuf0 : row.recv_buffer.len.val = 0 := by

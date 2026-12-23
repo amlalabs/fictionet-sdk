@@ -7,6 +7,8 @@ call of which keeps a fact `Q` of its state, meets it on
 `fun s l h => Rel s l h ∧ Q s`. The calls are those `MeetsRfc` makes: the
 layer's `arrive`, `refused`, `pull`, `wrap`, `want`, `prepare`, `emit`,
 `unsent`, `deferred`, `unblocked` and `release`, and the API's calls.
+`MeetsRfc.restrict_log`: the same for a fact that reads the log and what
+crossed too, and stays when they grow (`KeepsLog`).
 `tcp_no_hangs` keeps the row and owed arena counts this way. -/
 
 open Aeneas Aeneas.Std Result
@@ -46,15 +48,67 @@ structure Keeps (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (R P
   unblocked : ∀ {s s'}, R s → P s → m.LayerInst.unblocked s = ok s' → P s'
   release : ∀ {s s' now k}, P s → m.HoldsInst.release s now k = ok s' → P s'
 
-theorem HeldThen.restrict {R P : S → Prop} (kp : Keeps m api R P) {s : S} {l : List E}
+/-- Every call of `m` and of `api` from a state `Rel` holds of keeps `P`, a fact of the state, its log and
+what crossed. `P` stays when these grow (`grows`), so a call that keeps it says so of the log and what
+crossed before it; an arrival, which may make `P` hold of something new, says what crossed. -/
+structure KeepsLog (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
+    (Rel P : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) : Prop where
+  grows : ∀ {s l h} (es xs), P s l h → P s (l ++ es) (h ++ xs)
+  arrive : ∀ {s s' l h now b a} (es xs), Rel s l h → P s l h → m.arrive s now b = ok (a, s') →
+    P s' (l ++ es) (h ++ .below b :: xs)
+  offered : ∀ {s s' l h now b} (es), Rel s l h → P s l h → m.arrive s now b = ok (.Done, s') →
+    r.controlOnly l (rd.below (downs h) (.record b)) → P s' (l ++ es) (h ++ [.offered b])
+  refused : ∀ {s s' l h now why}, Rel s l h → P s l h → m.refused s now why = ok s' → P s' l h
+  call : ∀ {s s' l h now q x}, Rel s l h → P s l h → api.call s now q = ok (x, s') → P s' l h
+  pull : ∀ {s s' l h now p}, Rel s l h → P s l h → m.pull s now = ok (p, s') → P s' l h
+  header : ∀ {s s' l h rq answer}, Rel s l h → P s l h → m.LayerInst.header s rq = ok (answer, s') →
+    P s' l h
+  wrap : ∀ {s s' l h now rq out out'}, Rel s l h → P s l h →
+    m.LayerInst.wrap s now rq out = ok (s', out') → P s' l h
+  want : ∀ {s s' l h now rq}, Rel s l h → P s l h → m.LayerInst.want s now rq = ok s' → P s' l h
+  prepare : ∀ {s s' l h now o}, Rel s l h → P s l h → m.LayerInst.prepare s now = ok (o, s') → P s' l h
+  emit : ∀ {s s' l h now out out'}, Rel s l h → P s l h → m.LayerInst.emit s now out = ok (s', out') →
+    P s' l h
+  unsent : ∀ {s s' l h now f}, Rel s l h → P s l h → m.LayerInst.unsent s now f = ok s' → P s' l h
+  deferred : ∀ {s s' l h now}, Rel s l h → P s l h → m.LayerInst.deferred s now = ok s' → P s' l h
+  unblocked : ∀ {s s' l h}, Rel s l h → P s l h → m.LayerInst.unblocked s = ok s' → P s' l h
+  release : ∀ {s s' l h now k}, P s l h → m.HoldsInst.release s now k = ok s' → P s' l h
+
+theorem KeepsLog.later {P : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    (kp : KeepsLog m api r rd Rel P) {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    (es : List E) (p : P s l h) : P s (l ++ es) h := by
+  simpa only [List.append_nil] using kp.grows es [] p
+
+/-- A fact of the state alone. -/
+theorem Keeps.log {P : S → Prop} (kp : Keeps m api (fun s => ∃ l h, Rel s l h) P) :
+    KeepsLog m api r rd Rel (fun s _ _ => P s) where
+  grows _ _ p := p
+  arrive _ _ rel p e := kp.arrive ⟨_, _, rel⟩ p e
+  offered _ rel p e _ := kp.arrive ⟨_, _, rel⟩ p e
+  refused rel p e := kp.refused ⟨_, _, rel⟩ p e
+  call rel p e := kp.call ⟨_, _, rel⟩ p e
+  pull rel p e := kp.pull ⟨_, _, rel⟩ p e
+  header rel p e := kp.header ⟨_, _, rel⟩ p e
+  wrap rel p e := kp.wrap ⟨_, _, rel⟩ p e
+  want rel p e := kp.want ⟨_, _, rel⟩ p e
+  prepare rel p e := kp.prepare ⟨_, _, rel⟩ p e
+  emit rel p e := kp.emit ⟨_, _, rel⟩ p e
+  unsent rel p e := kp.unsent ⟨_, _, rel⟩ p e
+  deferred rel p e := kp.deferred ⟨_, _, rel⟩ p e
+  unblocked rel p e := kp.unblocked ⟨_, _, rel⟩ p e
+  release := kp.release
+
+theorem HeldThen.restrict {P : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    (kp : KeepsLog m api r rd Rel P) {s : S} {l : List E}
     {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {now : U64} (held : HeldThen m r backUp Rel s l h now)
-    (p : P s) : HeldThen m r backUp (fun s l h => Rel s l h ∧ P s) s l h now := by
+    (p : P s l h) : HeldThen m r backUp (fun s l h => Rel s l h ∧ P s l h) s l h now := by
   obtain ⟨⟨s', es, e, rel, at_, on⟩, ⟨o, eo, x⟩⟩ := held
-  refine ⟨⟨s', es, e, ⟨rel, kp.release p e⟩, at_, on⟩, ⟨o, eo, fun y hy => ?_⟩⟩
+  refine ⟨⟨s', es, e, ⟨rel, kp.grows _ _ (kp.release p e)⟩, at_, on⟩, ⟨o, eo, fun y hy => ?_⟩⟩
   obtain ⟨⟨s₁, es₁, e₁, rel₁, at₁, on₁⟩, ref⟩ := x y hy
-  refine ⟨⟨s₁, es₁, e₁, ⟨rel₁, kp.release p e₁⟩, at₁, on₁⟩, fun why bu => ?_⟩
+  refine ⟨⟨s₁, es₁, e₁, ⟨rel₁, kp.grows _ _ (kp.release p e₁)⟩, at₁, on₁⟩, fun why bu => ?_⟩
   obtain ⟨k, ek, s₂, es₂, e₂, rel₂, at₂, on₂⟩ := ref why bu
-  exact ⟨k, ek, s₂, es₂, e₂, ⟨rel₂, kp.release p e₂⟩, at₂, on₂⟩
+  exact ⟨k, ek, s₂, es₂, e₂, ⟨rel₂, kp.grows _ _ (kp.release p e₂)⟩, at₂, on₂⟩
 
 /-- What a call keeps does not depend on which calls the API admits. -/
 theorem Keeps.admitting {R P : S → Prop} (kp : Keeps m api R P) (a : S → Q → Prop) :
@@ -102,71 +156,76 @@ theorem withArrivalEvidence_mono {ev : Option (Bl → Prop)} {b : Bl} {P Q : Pro
   | none => exact f h
   | some e => exact fun he => f (h he)
 
-/-- **`MeetsRfc` on a relation with a kept fact.** -/
-theorem MeetsRfc.restrict {P : S → Prop} {ev : Option (Bl → Prop)}
+/-- **`MeetsRfc` on a relation with a kept fact of the state, its log and what crossed.** -/
+theorem MeetsRfc.restrict_log {P : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {ev : Option (Bl → Prop)}
     (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown (arrivalEvidence := ev))
-    (kp : Keeps m api (fun s => ∃ l h, Rel s l h) P) :
-    MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P s) sized sizedDown
+    (kp : KeepsLog m api r rd Rel P) :
+    MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P s l h) sized sizedDown
       (arrivalEvidence := ev) where
   kept := fun rel => hm.kept rel.1
   arrive := by
     intro s l h now b ⟨rel, p⟩
     refine withArrivalEvidence_mono (fun res => ?_) (hm.arrive now b rel)
     obtain ⟨a, s', e, hands, rest⟩ := res
-    have p' := kp.arrive ⟨l, h, rel⟩ p e
     refine ⟨a, s', e, hands, ?_⟩
     rcases rest with ⟨es, relA, at_, on, held, up⟩ | ⟨done, owes, ctrl, es, relD, at_, on⟩
-    · refine Or.inl ⟨es, fun ne => ⟨relA ne, p'⟩, at_, on, fun ha => (held ha).restrict kp p', ?_⟩
+    · refine Or.inl ⟨es, fun ne => ⟨relA ne, kp.arrive _ _ rel p e⟩, at_, on,
+        fun ha => (held ha).restrict kp (kp.arrive _ _ rel p e), ?_⟩
       intro x hx why bu
       obtain ⟨s'', es', e₂, rel₂, at₂, on₂⟩ := up x hx why bu
-      exact ⟨s'', es', e₂, ⟨rel₂, kp.refused ⟨_, _, relA (by rw [hx]; nofun)⟩ p' e₂⟩, at₂, on₂⟩
-    · exact Or.inr ⟨done, owes, ctrl, es, ⟨relD, p'⟩, at_, on⟩
+      exact ⟨s'', es', e₂, ⟨rel₂, kp.grows _ _ (kp.refused (relA (by rw [hx]; nofun))
+        (kp.arrive _ _ rel p e) e₂)⟩, at₂, on₂⟩
+    · subst done
+      exact Or.inr ⟨rfl, owes, ctrl, es, ⟨relD, kp.offered _ rel p e ctrl⟩, at_, on⟩
   call := by
     intro s l h now q ad ⟨rel, p⟩
     obtain ⟨x, s', es, e, rel', at_, on⟩ := hm.call now q ad rel
-    exact ⟨x, s', es, e, ⟨rel', kp.call ⟨l, h, rel⟩ p e⟩, at_, on⟩
+    exact ⟨x, s', es, e, ⟨rel', kp.grows _ _ (kp.call rel p e)⟩, at_, on⟩
   pull := by
     intro s l h now ⟨rel, p⟩
     obtain ⟨pl, s', es, e, rel', at_, on, up⟩ := hm.pull now rel
-    have p' := kp.pull ⟨l, h, rel⟩ p e
+    have p' := kp.grows es (pulled pl) (kp.pull rel p e)
     refine ⟨pl, s', es, e, ⟨rel', p'⟩, at_, on, fun x hx why bu => ?_⟩
     obtain ⟨s'', es', e₂, rel₂, at₂, on₂⟩ := up x hx why bu
-    exact ⟨s'', es', e₂, ⟨rel₂, kp.refused ⟨_, _, rel'⟩ p' e₂⟩, at₂, on₂⟩
+    subst hx
+    have p'' := kp.grows es' [.above (.refusal why)] (kp.refused rel' p' e₂)
+    exact ⟨s'', es', e₂, ⟨rel₂, by simpa [pulled] using p''⟩, at₂, on₂⟩
   header := by
     intro s l h rq ⟨rel, p⟩
     obtain ⟨o, prepared, e, related, stable, ready, later, never⟩ := hm.header rq rel
-    have keeps := kp.header ⟨l, h, rel⟩ p e
+    have keeps := kp.header rel p e
     refine ⟨o, prepared, e, ⟨related, keeps⟩, stable, fun hd ho => ?_, later, fun f hf now => ?_⟩
     · obtain ⟨b1, b2, wraps, unsends⟩ := ready hd ho
       refine ⟨b1, b2, fun now out le sz => ?_, fun f selected => ?_⟩
       · obtain ⟨s', out', es, ew, len, drop, szd, rel', at_, on⟩ := wraps now out le sz
-        exact ⟨s', out', es, ew, len, drop, szd, ⟨rel', kp.wrap ⟨l, h, related⟩ keeps ew⟩, at_, on⟩
+        exact ⟨s', out', es, ew, len, drop, szd, ⟨rel', kp.grows _ _ (kp.wrap related keeps ew)⟩, at_, on⟩
       · obtain ⟨g, forwarded, unsent⟩ := unsends f selected
         refine ⟨g, forwarded, fun now => ?_⟩
         obtain ⟨es, rel', at_, on⟩ := unsent now
-        exact ⟨es, ⟨rel', keeps⟩, at_, on⟩
+        exact ⟨es, ⟨rel', kp.grows _ _ keeps⟩, at_, on⟩
     · obtain ⟨es, rel', at_, on⟩ := never f hf now
-      exact ⟨es, ⟨rel', keeps⟩, at_, on⟩
+      exact ⟨es, ⟨rel', kp.grows _ _ keeps⟩, at_, on⟩
   want := by
     intro s l h now rq ⟨rel, p⟩
     obtain ⟨s', es, e, rel', at_, on⟩ := hm.want now rq rel
-    exact ⟨s', es, e, ⟨rel', kp.want ⟨l, h, rel⟩ p e⟩, at_, on⟩
+    exact ⟨s', es, e, ⟨rel', kp.later _ (kp.want rel p e)⟩, at_, on⟩
   prepare := by
     intro s l h now ⟨rel, p⟩
     obtain ⟨o, s', es, e, rel', at_, some', none'⟩ := hm.prepare now rel
-    have p' := kp.prepare ⟨l, h, rel⟩ p e
+    have p' := kp.later es (kp.prepare rel p e)
     refine ⟨o, s', es, e, ⟨rel', p'⟩, at_, fun hd ho => ?_, none'⟩
     obtain ⟨b1, b2, on, emits, unsents, ⟨s'', es', ed, ⟨reld, defs⟩, atd, ond⟩⟩ := some' hd ho
     refine ⟨b1, b2, on, fun out len => ?_, fun f => ?_,
-      ⟨s'', es', ed, ⟨⟨reld, kp.deferred ⟨_, _, rel'⟩ p' ed⟩, defs⟩, atd, ond⟩⟩
+      ⟨s'', es', ed, ⟨⟨reld, kp.grows _ _ (kp.deferred rel' p' ed)⟩, defs⟩, atd, ond⟩⟩
     · obtain ⟨s'', out', es', ee, len', rel'', at₂, on₂⟩ := emits out len
-      exact ⟨s'', out', es', ee, len', ⟨rel'', kp.emit ⟨_, _, rel'⟩ p' ee⟩, at₂, on₂⟩
+      exact ⟨s'', out', es', ee, len', ⟨rel'', kp.grows _ _ (kp.emit rel' p' ee)⟩, at₂, on₂⟩
     · obtain ⟨s'', es', eu, rel'', at₂, on₂⟩ := unsents f
-      exact ⟨s'', es', eu, ⟨rel'', kp.unsent ⟨_, _, rel'⟩ p' eu⟩, at₂, on₂⟩
+      exact ⟨s'', es', eu, ⟨rel'', kp.grows _ _ (kp.unsent rel' p' eu)⟩, at₂, on₂⟩
   unblocked := by
     intro s l h ⟨rel, p⟩
     obtain ⟨s', e, rel'⟩ := hm.unblocked rel
-    exact ⟨s', e, ⟨rel', kp.unblocked ⟨l, h, rel⟩ p e⟩⟩
+    exact ⟨s', e, ⟨rel', kp.unblocked rel p e⟩⟩
   wake := fun rel => hm.wake rel.1
   progress := by
     obtain ⟨rank, burst, taken, nothing, none', wakes, emits, unsents⟩ := hm.progress
@@ -175,6 +234,14 @@ theorem MeetsRfc.restrict {P : S → Prop} {ev : Option (Bl → Prop)}
       fun now s' s'' w rel e pl ew ne lt => wakes now s' s'' w rel.1 e pl ew ne lt,
       fun now hd s' out s'' out' rel e len w => emits now hd s' out s'' out' rel.1 e len w,
       fun now hd s' f s'' rel e u => unsents now hd s' f s'' rel.1 e u⟩
+
+/-- **`MeetsRfc` on a relation with a kept fact.** -/
+theorem MeetsRfc.restrict {P : S → Prop} {ev : Option (Bl → Prop)}
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown (arrivalEvidence := ev))
+    (kp : Keeps m api (fun s => ∃ l h, Rel s l h) P) :
+    MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P s) sized sizedDown
+      (arrivalEvidence := ev) :=
+  hm.restrict_log kp.log
 
 end Restrict
 

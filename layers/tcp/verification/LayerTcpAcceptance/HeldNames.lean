@@ -4,7 +4,7 @@ import RfcFormTcpHost.Facts1
 
 /-! # A name the application holds is not denied
 
-An OPEN returns "the local connection name" (RFC 9293 3.9.1.1), and the application holds it until it
+An OPEN returns a "local connection name" (RFC 9293 3.9.1.1), and the application holds it until it
 gives it up. Till then a RECEIVE on it is answered by its connection, so that no octet and no end is
 lost behind "connection does not exist". The form's clause `HostReceiveRefusedOk` says which names the
 host may deny. Its old text (`oldText`) counts any later name of the row that the log has an event on,

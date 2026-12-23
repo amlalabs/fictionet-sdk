@@ -55,7 +55,8 @@ theorem tcp_resolution_unblocked
   have frame : RowsKept mem s next := (RowsKept.refl s).of_unblocked laws counted run
   refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame⟩
   simpa only [List.append_nil] using named.of_holders (es := []) lasting (by simp)
-    (fun _ => not_nameGiven_nil) (fun _ _ => .nil) (fun _ => NoneGiveUp.nil.unreleased) frame.holders (by simpa only [List.append_nil] using named.opened)
+    (fun _ => not_nameGiven_nil) (fun _ _ => .nil) (fun _ => NoneGiveUp.nil.unreleased) frame.holders
+    (by simpa only [List.append_nil] using named.opened)
 
 private theorem record_waiting
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

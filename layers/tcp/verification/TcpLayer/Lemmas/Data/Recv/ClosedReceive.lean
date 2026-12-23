@@ -172,13 +172,26 @@ theorem closed_entry_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret
     obtain ⟨_, is, _⟩ := answer
     cases is
 
+/-- A row that refuses a RECEIVE has nothing unread. -/
+theorem ringBytes_of_refusal {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
+    {bM : core.convert.AsMut Bf (Slice U8)} {lw : PoolProofs.Lawful bR bM} {row : conn.Conn Bf Rn}
+    (refusal : TcpEffect.receiveRefusal row ≠ none) : ringBytes lw row.recv_buffer = [] := by
+  have zero : row.recv_buffer.len.val = 0 := by
+    by_contra some_
+    have positive : row.recv_buffer.len > 0#usize := Nat.pos_of_ne_zero some_
+    exact refusal (by unfold TcpEffect.receiveRefusal; rw [ite_eq_left positive])
+  show ringSlice _ _ row.recv_buffer.len.val = []
+  rw [zero, ringSlice_zero]
+
+/-- `out` is what the call hands back: its first `count` octets are the unread ones. The host's own call
+consumes even no octets; a read in place that gives none leaves the row. -/
 theorem closed_receive
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now now1 rowNow : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize}
     {data : Slice U8} {cs : Nat → List (Inc Msg)} {row : conn.Conn Bf Rn}
-    {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
+    {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out : List U8}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -195,12 +208,14 @@ theorem closed_receive
         ok (some { row with now := rowNow }))
     (taken : TcpEffect.receiveRefusal row = none →
       ∃ n row', ans = .Received n ∧ n.val = min count.val row.recv_buffer.len.val ∧
-        user.Conn.consume mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        (n.val = 0 ∧ row' = { row with now := rowNow } ∨ user.Conn.consume mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := rowNow } n = ok row' ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row')) :
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := rowNow } n = ok row') ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
+    (given : out.take count.val = (ringBytes (bufLaw laws) row.recv_buffer).take count.val)
+    (ended : TcpEffect.receiveRefusal row ≠ none → out = []) :
     ReceiveStep mem laws config key cookieKey deviceMtu s cs l h now nm
-      (.ReceiveRead nm count, data) (ans, ringBytes (bufLaw laws) row.recv_buffer) s2 := by
+      (.ReceiveRead nm count, data) (ans, out) s2 := by
   set t : Nat := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   set q : HostQ := ((.ReceiveRead nm count, data) : HostQ)
   have recordId : slotRecordId nm.row row = tcpNameId nm := by
@@ -263,11 +278,11 @@ theorem closed_receive
           (l ++ [.host (.conn (tcpNameId nm) ⟨none, none, .entry ent⟩)]) →
         Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
           (l ++ [.host (.conn (tcpNameId nm) ⟨none, none, .entry ent⟩)])
-          (h ++ [.above (.call q), .up (.answer (ans, ringBytes (bufLaw laws) row.recv_buffer))]) ∧
+          (h ++ [.above (.call q), .up (.answer (ans, out))]) ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At t
           [.host (.conn (tcpNameId nm) ⟨none, none, .entry ent⟩)]) :
       ReceiveStep mem laws config key cookieKey deviceMtu s cs l h now nm q
-        (ans, ringBytes (bufLaw laws) row.recv_buffer) s2 := by
+        (ans, out) s2 := by
     obtain ⟨allowed, clock', queue', reads', rows', notBefore', due', onTime⟩ :=
       closed_dataUser_step hrel.clock_inv hrel.host_queue hrel.kept.allowed.2.2.2.2.1
         hrel.kept.allowed.2.2.2.2.2.2 hreads hrows hnb hdue now now1 nm row row' init last ent
@@ -302,14 +317,6 @@ theorem closed_receive
   | some e =>
     rw [refusal] at answer
     obtain ⟨⟨te, converted, rfl⟩, read⟩ := refused e refusal
-    have empty : ringBytes (bufLaw laws) row.recv_buffer = [] := by
-      have zero : row.recv_buffer.len.val = 0 := by
-        by_contra some_
-        have positive : row.recv_buffer.len > 0#usize := Nat.pos_of_ne_zero some_
-        unfold TcpEffect.receiveRefusal at refusal
-        rw [ite_eq_left positive] at refusal
-        cases refusal
-      exact List.length_eq_zero_iff.mp (by rw [ringBytes_length _ _ slotWf.recv_ring, zero])
     obtain ⟨net0, known0, _⟩ := record.2.2.2.2.2.2.2.2 last member
     obtain ⟨why, reason, _⟩ := closed_entry_ok (t := t) (trace net0 known0) pending time over answer
     refine finish (.refused t (.receive []) why) (.inr (.inr (.inr ⟨t, [], why, rfl⟩))) rfl
@@ -327,12 +334,31 @@ theorem closed_receive
         cases te <;> cases why <;> first | exact m.elim | (cases why' <;> first | rfl | exact m'.elim)
       rwa [same] at traced
     · intro allowed
-      rw [empty]
+      rw [ended (by rw [refusal]; nofun)]
       exact kept_snoc_call_refused hrel.kept t q (tcpNameId nm) (.receive []) te why []
         (reason te converted) hask allowed
   | none =>
     rw [refusal] at answer
-    obtain ⟨n, row', rfl, length, consumed, read⟩ := taken refusal
+    obtain ⟨n, row', rfl, length, left, read⟩ := taken refusal
+    have inside : n.val ≤ row.recv_buffer.len.val := by rw [length]; exact Nat.min_le_right _ _
+    have keeps := endOk.closed.held answer.1 owned.2
+    have octets : rcvdData last.agreed (proj (entries last.log)) =
+      (receivedStream (entries last.log)).length + row.recv_buffer.len.val := keeps.octets
+    have first : out.take n.val = (ringBytes (bufLaw laws) row.recv_buffer).take n.val := by
+      have least : min n.val count.val = n.val := Nat.min_eq_left (by rw [length]; exact Nat.min_le_left _ _)
+      rw [← least, ← List.take_take, given, List.take_take]
+    rcases left with ⟨zero, rfl⟩ | consumed
+    · refine finish (.user t (.receive (tcpOcts (out.take n.val)))) (.inr (.inl ⟨t, _, rfl⟩)) rfl
+        { row with now := rowNow } row.recv_buffer row.incarnation.recv_cold row.incarnation.cold_mask read rfl
+        (hrows.cold_mask_sound nm.row row hslot) rfl rfl slotWf.recv_ring (Nat.le_refl _)
+        (.of_closed_read (inc := last) (init := init) (split ▸ ends) closed numbered
+          (by rw [zero, List.take_zero]; exact Nat.zero_add _)
+          (fun k _ => by rw [zero, List.take_zero]; exact congrArg _ (Nat.zero_add k).symm)
+          rfl rfl rfl rfl rfl (withEntry_entries last _)) (fun net known => ?_)
+        fun allowed => kept_snoc_call_receive hrel.kept t nm count data out n allowed
+      rw [zero, List.take_zero]
+      exact endpointTraceUntimed_snoc_dataUser (.inr (.inl ⟨t, _, rfl⟩)) (trace net known) pending time (.inr answer)
+        trivial ⟨by rw [octets]; exact Nat.le_add_right _ _, fun _ lt => absurd lt (Nat.not_lt_zero _)⟩ trivial
     obtain ⟨buffer, cold, mask, run, ring, storage, len, dropped, deferred⟩ :=
       consume_closed mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := rowNow } n closed
@@ -341,8 +367,6 @@ theorem closed_receive
     obtain rfl := Library.ok_inj consumed
     have sound := (TcpLayerTopDataUser.user_consume_urgent_and_cold _ _ (bufLaw laws)
       { row with now := rowNow } _ n slotWf.recv_ring run (hrows.cold_mask_sound nm.row row hslot)).1
-    have inside : n.val ≤ row.recv_buffer.len.val := by rw [length]; exact Nat.min_le_right _ _
-    have keeps := endOk.closed.held answer.1 owned.2
     have given : (tcpOcts ((ringBytes (bufLaw laws) row.recv_buffer).take n.val)).length = n.val := by
       rw [tcpOcts_length, List.length_take, ringBytes_length _ _ slotWf.recv_ring]
       exact Nat.min_eq_left inside
@@ -365,13 +389,12 @@ theorem closed_receive
     · intro net known
       refine endpointTraceUntimed_snoc_dataUser (.inr (.inl ⟨t, _, rfl⟩)) (trace net known) pending
         time (.inr answer) trivial ?_ trivial
-      have octets : rcvdData last.agreed (proj (entries last.log)) =
-        (receivedStream (entries last.log)).length + row.recv_buffer.len.val := keeps.octets
       refine ⟨by rw [given]; omega, fun i lt => ?_⟩
       rw [given] at lt
       rw [tcpOcts_take_getD (bufLaw laws) row.recv_buffer slotWf.recv_ring inside lt]
       exact keeps.bytes i (by omega)
     · intro allowed
-      exact kept_snoc_call_receive hrel.kept t nm count data _ n allowed
+      rw [← first] at allowed ⊢
+      exact kept_snoc_call_receive hrel.kept t nm count data out n allowed
 
 end TcpLayerTopDataRecv

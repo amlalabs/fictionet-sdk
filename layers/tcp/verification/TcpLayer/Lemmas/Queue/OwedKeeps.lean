@@ -30,7 +30,8 @@ import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
 /-! # What reads only the owed ring, `prepare`'s walk keeps
 
 `OwedOnly mem P`: the fact `P` of a host reads only its owed ring (`owed`,
-`owed_start`, `owed_len`), and owing a reply (`owe_with_ts`) keeps it.
+`owed_start`, `owed_len`) and its path lesson (`too_big`), and owing a reply
+(`owe_with_ts`) keeps it.
 `choose_len` and the walk under it (`offer`, `offer_after_tick`,
 `offer_reset`, `clear_deferred`, the cold walk and the two rounds) write the
 owed ring only through `owe_with_ts`, so each keeps every such `P`:
@@ -52,10 +53,10 @@ open TcpLayerArrive (bind_ok_inv ok_inj add_ok sub_ok)
 section keeps
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-/-- `P` reads only the owed ring of a host, and owing a reply keeps it. -/
+/-- `P` reads only the owed ring of a host and its path lesson, and owing a reply keeps it. -/
 structure OwedOnly (mem : memory.Memory M Bf Rn Rw Ow) (P : Tcp M Bf Rn Rw Ow → Prop) : Prop where
   frame : ∀ s s' : Tcp M Bf Rn Rw Ow, P s → s'.owed = s.owed → s'.owed_start = s.owed_start →
-    s'.owed_len = s.owed_len → P s'
+    s'.owed_len = s.owed_len → s'.too_big = s.too_big → P s'
   owe : ∀ {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply} {tos : U8}
     {hop : Option U8} {tsP : Bool} {tsV tsE : U32},
     Tcp.owe_with_ts mem s ends reply tos hop tsP tsV tsE = ok s' → P s → P s'
@@ -66,15 +67,15 @@ variable {P : Tcp M Bf Rn Rw Ow → Prop}
 -- was: `fink` for `h : ok r = ok (_, s')`, `finks` for `h : ok r = ok s'`.
 set_option hygiene false in
 local macro "fink" : tactic =>
-  `(tactic| (rw [← (Prod.mk.inj (ok_inj h)).2]; exact ko.frame _ _ hq rfl rfl rfl))
+  `(tactic| (rw [← (Prod.mk.inj (ok_inj h)).2]; exact ko.frame _ _ hq rfl rfl rfl rfl))
 set_option hygiene false in
 local macro "finks" : tactic =>
-  `(tactic| (have e := ok_inj h; subst e; exact ko.frame _ _ hq rfl rfl rfl))
+  `(tactic| (have e := ok_inj h; subst e; exact ko.frame _ _ hq rfl rfl rfl rfl))
 
 theorem step_clock_keeps (ko : OwedOnly mem P) {s s' : Tcp M Bf Rn Rw Ow} {now t : U64}
     (h : Tcp.step_clock mem s now = ok (t, s')) (hq : P s) : P s' := by
   rw [TcpLayerStepClock.step_clock_ite] at h
-  split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ hq rfl rfl rfl)
+  split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ hq rfl rfl rfl rfl)
 
 theorem offer_reset_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64)
     o s'
@@ -96,11 +97,11 @@ theorem offer_reset_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (at' : U
         simp only [uncurry] at h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨s1, h1, h⟩ := bind_ok_inv h
-        have q1 := ko.owe h1 (ko.frame _ _ hq rfl rfl rfl)
+        have q1 := ko.owe h1 (ko.frame _ _ hq rfl rfl rfl rfl)
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q1 rfl rfl rfl
+        have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q1 rfl rfl rfl rfl
 
 private theorem offer_plan_branch_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (at' : Usize)
     (now : U64)
@@ -151,7 +152,7 @@ private theorem offer_plan_branch_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn R
       · fink
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         fink
-    · exact offer_reset_keeps ko _ _ _ _ _ h (ko.frame _ _ hq rfl rfl rfl)
+    · exact offer_reset_keeps ko _ _ _ _ _ h (ko.frame _ _ hq rfl rfl rfl rfl)
   · fink
 
 theorem offer_after_tick_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (at' : Usize)
@@ -174,12 +175,12 @@ theorem offer_after_tick_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (at
     cases o1 with
     | none =>
       dsimp only at h
-      have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ hq rfl rfl rfl
+      have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ hq rfl rfl rfl rfl
     | some row2 =>
       dsimp only at h
       exact offer_plan_branch_keeps ko
         { s with rows := t, reports_owed := b, advice_owed := b1, clock := eff }
-        at' now row2 back1 o s' (ko.frame _ _ hq rfl rfl rfl) h
+        at' now row2 back1 o s' (ko.frame _ _ hq rfl rfl rfl rfl) h
 
 theorem offer_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
     (hq : P s) (h : Tcp.offer mem s at' now = ok (o, s')) : P s' := by
@@ -194,7 +195,7 @@ theorem offer_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (at' : Usize) 
       simp only [active, ↓reduceIte] at h
     · obtain ⟨eff, _, h⟩ := bind_ok_inv h
       split at h
-      · exact offer_after_tick_keeps ko _ _ _ _ _ _ h (ko.frame _ _ hq rfl rfl rfl)
+      · exact offer_after_tick_keeps ko _ _ _ _ _ _ h (ko.frame _ _ hq rfl rfl rfl rfl)
       · exact offer_plan_branch_keeps ko s at' now row back0 o s' hq h
     · exact offer_plan_branch_keeps ko s at' now row back0 o s' hq h
 
@@ -221,7 +222,7 @@ theorem choose_rows_cold_loop_keeps (ko : OwedOnly mem P) (now : U64) (count : U
   intro s at' seen o s' hk hq h
   exact (TcpLayerColdWalk.keeps mem P now count
     (fun s at' o s' hq h => offer_keeps ko s at' now o s' hq h)
-    (fun _ hq => ko.frame _ _ hq rfl rfl rfl) k s s' at' seen o hk hq h).1
+    (fun _ hq => ko.frame _ _ hq rfl rfl rfl rfl) k s s' at' seen o hk hq h).1
 
 theorem choose_rows_cold_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : P s) (h : Tcp.choose_rows_cold mem s now = ok (o, s')) : P s' := by
@@ -255,12 +256,12 @@ theorem choose_len_loop0_keeps (ko : OwedOnly mem P) (now : U64) (count start : 
       split at h
       · have e := (Prod.mk.inj (ok_inj h)).2
         subst e
-        exact ko.frame _ _ q1 rfl rfl rfl
+        exact ko.frame _ _ q1 rfl rfl rfl rfl
       · rename_i hne
         exact ih s1 at2 o s' hat2 (by have := hrem hne; omega) q1 h
     · have e := (Prod.mk.inj (ok_inj h)).2
       subst e
-      exact ko.frame _ _ q1 rfl rfl rfl
+      exact ko.frame _ _ q1 rfl rfl rfl rfl
 
 theorem choose_len_loop1_keeps (ko : OwedOnly mem P) (now : U64) (count start : Usize) (k : Nat)
     (hstart : start.val < count.val) :
@@ -287,12 +288,12 @@ theorem choose_len_loop1_keeps (ko : OwedOnly mem P) (now : U64) (count start : 
       split at h
       · have e := (Prod.mk.inj (ok_inj h)).2
         subst e
-        exact ko.frame _ _ q1 rfl rfl rfl
+        exact ko.frame _ _ q1 rfl rfl rfl rfl
       · rename_i hne
         exact ih s1 at2 o s' hat2 (by have := hrem hne; omega) q1 h
     · have e := (Prod.mk.inj (ok_inj h)).2
       subst e
-      exact ko.frame _ _ q1 rfl rfl rfl
+      exact ko.frame _ _ q1 rfl rfl rfl rfl
 
 theorem choose_len_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : P s) (h : Tcp.choose_len mem s now = ok (o, s')) : P s' := by
@@ -317,16 +318,16 @@ theorem choose_len_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (now : U6
         | none =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
-          · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q2 rfl rfl rfl
+          · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q2 rfl rfl rfl rfl
           · obtain ⟨_, _, h⟩ := bind_ok_inv h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
-            have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q2 rfl rfl rfl
-        | some p => have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q2 rfl rfl rfl
+            have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q2 rfl rfl rfl rfl
+        | some p => have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q2 rfl rfl rfl rfl
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q1 rfl rfl rfl
+        have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q1 rfl rfl rfl rfl
     · obtain ⟨count, _, h⟩ := bind_ok_inv h
       split at h
       · rename_i hpos
@@ -334,7 +335,7 @@ theorem choose_len_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (now : U6
         have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hstart
         exact choose_len_loop0_keeps ko _ count start count.val hslt s1 start o s' hslt
           (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) q1 h
-      · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q1 rfl rfl rfl
+      · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q1 rfl rfl rfl rfl
   · obtain ⟨count, _, h⟩ := bind_ok_inv h
     split at h
     · rename_i hpos

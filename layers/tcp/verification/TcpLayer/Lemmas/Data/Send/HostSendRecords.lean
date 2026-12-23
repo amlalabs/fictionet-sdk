@@ -264,10 +264,12 @@ theorem host_send_records
         obtain ⟨hnow_mono, hnow_le⟩ := row_clock_bounds hnow_le1
         cases res0 with
         | Err e =>
-          exact host_send_live_refused now nm count urgent data hrel hreads hrows hnb hdue hnow1_val hhost
+          obtain ⟨te, told, rfl⟩ := hres_err e rfl
+          obtain ⟨es, after⟩ := send_refused_live_step now nm count urgent data hrel hreads hrows hnb hdue hnow1_val
             h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
             h2_cnt' h2_other' hslot owned.1 hcl hsd0 hrow'_at hrec_id hmatch0 hgen_pos hsplit_c
-            hlast_tr hlast_time hnow_mono hnow_le hres_err e rfl
+            hlast_tr hlast_time hnow_mono hnow_le e rfl told
+          exact ⟨_, _, es, hhost, after⟩
         | Ok u =>
           cases u
           exact host_send_live_taken now nm count urgent data hrel hreads hrows hnb hdue hnow1_val hhost

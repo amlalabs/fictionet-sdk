@@ -7,10 +7,10 @@ import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
 
-/-! # SEND in place on a live row, refused
+/-! # SEND on a live row, refused
 
-`host_send_live_refused`: the live-row branch of `host_send_records` where
-`Conn::send_written_urgent` refuses the SEND. -/
+`send_refused_live_step`: `Conn::send_written_urgent` refuses the SEND on a live row. It is the live-row
+branch of `host_send_records`, and the refused write in place. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -31,9 +31,10 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The SEND in place on a live (not CLOSED) row of the named generation, refused with `e`:
-the host call records the refused SEND and keeps every invariant. -/
-theorem host_send_live_refused
+/-- The SEND on a live (not CLOSED) row of the named generation, refused with `e`: `s2` is the host with
+that row as it was. The row's clock is `at_`, between the row's own and the call's: the host call moves it
+up, the table's write in place leaves it. The log records the refused SEND, and every invariant holds. -/
+theorem send_refused_live_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -44,8 +45,7 @@ theorem host_send_live_refused
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     {now1 at_ : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
-    {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
-    (hhost : Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s2))
+    {s2 : Tcp M Bf Rn Rw Ow}
     (h2_clk' : s2.clock = now1) (h2_owed' : s2.owed = s.owed)
     (h2_start' : s2.owed_start = s.owed_start) (h2_len' : s2.owed_len = s.owed_len)
     (h2_key' : s2.key = s.key) (h2_turn' : s2.turn = s.turn)
@@ -78,21 +78,20 @@ theorem host_send_live_refused
     (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
       x.time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hnow_mono : row.now.val ≤ at_.val) (hnow_le : at_.val ≤ now1.val)
-    (hres_err : ∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te)
     (e : user.CallError) (hres : res = .Err e)
+    {te : fictionet_interface_streams.tcp.TcpError} (hte_eq : tcp_error_of e = ok te)
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
     (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
     (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
-      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
-        (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧
+    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ es)
+        (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (.Refused te, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s2 (l ++ es) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let q : HostQ := (.SendWritten nm count urgent, data)
@@ -112,8 +111,6 @@ theorem host_send_live_refused
   obtain ⟨oref, href, href_none, href_dne, href_rsu, href_cl⟩ := user_send_refusal_spec row0
   subst hres
   obtain ⟨hrow'_eq, herr_disj⟩ := herr_spec e rfl
-  obtain ⟨te, hte_eq, hans_eq⟩ := hres_err e rfl
-  subst hans_eq
   have hnot_dne : e ≠ .ConnectionDoesNotExist := by
     intro heq; subst heq
     rcases herr_disj with h1 | ⟨_, h2, _⟩
@@ -428,7 +425,7 @@ theorem host_send_live_refused
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq] at h; exact h) rfl hlogE
           (TcpLayerTopDataRfc.isDataUserEntry_event?_none hent_du))
     exact key _ (ite_eq_left hid')
-  exact ⟨.Refused te, s2, [ev], hhost,
+  exact ⟨[ev],
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.only_logged.appendCalls (OnlyLogged.entry rfl),
       hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',

@@ -1,0 +1,64 @@
+import FictionetLayerTcp.Groups.stream_Tcp_write_send_at
+import TcpLayer.Effect.Tcp.TcpErrorOf
+import TcpLayer.Effect.User.SendRefusal
+import TcpLayer.Effect.User.SendWrittenUrgent
+
+/-! # `Tcp::write_send_at`, the one place proofs read it
+
+It refuses as the SEND of the host does, and leaves the table as it was. Else it writes the octets that fit in
+the row's send buffer (`Ring::write`), and the row owes a segment if there were any. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (place : Usize)
+  (data : Slice U8) {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+
+/-- No row at the place. -/
+theorem write_send_at_vacant
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows place = ok (none, back)) :
+    stream.Tcp.write_send_at mem s place data = ok (.Err .ConnectionDoesNotExist, { s with rows := back none }) := by
+  simp only [stream.Tcp.write_send_at, select, bind_ok, uncurry_apply_pair]
+
+/-- The row refuses a SEND. -/
+theorem write_send_at_refused
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows place = ok (some row, back))
+    {e : user.CallError} (refusal : sendRefusal row = some e)
+    {te : fictionet_interface_streams.tcp.TcpError} (told : tcp_error_of e = ok te) :
+    stream.Tcp.write_send_at mem s place data = ok (.Err te, { s with rows := back (some row) }) := by
+  simp only [stream.Tcp.write_send_at, select, bind_ok, uncurry_apply_pair, send_refusal_eq, refusal, told]
+
+/-- The sequence numbers of the connection are used up. -/
+theorem write_send_at_past
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows place = ok (some row, back))
+    (accepts : sendRefusal row = none)
+    (past : user.Conn.send_past_limit mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok true) :
+    stream.Tcp.write_send_at mem s place data =
+      ok (.Err .InsufficientResources, { s with rows := back (some row) }) := by
+  simp only [stream.Tcp.write_send_at, select, bind_ok, uncurry_apply_pair, send_refusal_eq, accepts, past, ↓reduceIte]
+
+/-- The octets that fit are taken. -/
+theorem write_send_at_taken
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows place = ok (some row, back))
+    (accepts : sendRefusal row = none)
+    (within : user.Conn.send_past_limit mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    {count : Usize} {held : ring.Ring Bf}
+    (wrote : ring.Ring.write mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      row.send_buffer data = ok (count, held)) :
+    stream.Tcp.write_send_at mem s place data =
+      ok (.Ok count, { s with rows := back (some (plainRow row count held)) }) := by
+  simp only [stream.Tcp.write_send_at, select, bind_ok, uncurry_apply_pair, send_refusal_eq, accepts, within,
+    Bool.false_eq_true, ↓reduceIte, wrote]
+  by_cases some_ : count > 0#usize
+  · simp only [some_, ↓reduceIte, plainRow, sendOwes, decide_true, Bool.or_true]
+  · simp only [some_, ↓reduceIte, plainRow, sendOwes, decide_false, Bool.or_false]
+
+end TcpEffect

@@ -92,6 +92,45 @@ theorem Tcp.in_use_false_iff (rows : RowsLawful rowOps) {s : fictionet_layer_tcp
     rw [Tcp.in_use_loop_false_iff mem rows s.rows count _ 0#usize rfl]
     exact ⟨fun all i row high => all i row (Nat.zero_le _) high, fun all i row _ high => all i row high⟩
 
+/-- The call answers on every table. -/
+theorem Tcp.in_use_loop_answers (rows : RowsLawful rowOps) (t : R) (count : Usize) (left : Nat) :
+    ∀ at_ : Usize, count.val - at_.val = left → ∃ b, stream.Tcp.in_use_loop mem t count at_ = ok b := by
+  induction left with
+  | zero =>
+    intro at_ gap
+    rw [stream.Tcp.in_use_loop.eq_def]
+    have done : ¬ at_ < count := by intro h; have : at_.val < count.val := h; omega
+    exact ⟨false, by simp only [done, ↓reduceIte]⟩
+  | succ left ih =>
+    intro at_ gap
+    have inside : at_ < count := by change at_.val < count.val; omega
+    have room : at_.val + (1#usize : Usize).val ≤ Usize.max := by
+      have := count.hBounds; have : at_.val < count.val := inside; scalar_tac
+    obtain ⟨next, advance, value⟩ := Library.ok_of_spec (Usize.add_spec room)
+    have value : next.val = at_.val + 1 := value
+    obtain ⟨b, rest⟩ := ih next (by omega)
+    obtain ⟨o, _, read, _⟩ := rows.1 t at_
+    rw [stream.Tcp.in_use_loop.eq_def]
+    simp only [inside, ↓reduceIte, read, Std.bind_ok]
+    cases o with
+    | none => exact ⟨b, by simp only [advance, Std.bind_ok, rest]⟩
+    | some row =>
+      obtain ⟨used, answered⟩ := Conn.in_use_answers mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row
+      cases used with
+      | true => exact ⟨true, by simp only [answered, Std.bind_ok, ↓reduceIte]⟩
+      | false =>
+        exact ⟨b, by simp only [answered, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, advance, rest]⟩
+
+theorem Tcp.in_use_answers (rows : RowsLawful rowOps) {s : fictionet_layer_tcp.Tcp M B E R O} {count : Usize}
+    (counted : (rowOps).count s.rows = ok count) : ∃ b, stream.Tcp.in_use mem s = ok b := by
+  unfold stream.Tcp.in_use
+  by_cases owed : s.owed_len > 0#usize
+  · exact ⟨true, by simp [owed]⟩
+  · rw [ite_eq_right owed, counted, Std.bind_ok]
+    exact Tcp.in_use_loop_answers mem rows s.rows count _ 0#usize rfl
+
 /-- The call reads the rows and the length of the ring only. -/
 theorem Tcp.in_use_congr {s s' : fictionet_layer_tcp.Tcp M B E R O} (rows : s'.rows = s.rows)
     (owed : s'.owed_len = s.owed_len) : stream.Tcp.in_use mem s' = stream.Tcp.in_use mem s := by

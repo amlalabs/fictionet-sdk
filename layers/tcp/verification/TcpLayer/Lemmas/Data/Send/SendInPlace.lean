@@ -1,12 +1,14 @@
+import TcpLayer.Lemmas.Data.Send.HostSendRefused
 import TcpLayer.Lemmas.Data.Send.HostSendTaken
 import TcpLayer.Lemmas.Data.User.Helpers.LiveLast
+import TcpLayer.Lemmas.Data.User.Helpers.RowInPlace
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 
 /-! # A SEND on a row of the table
 
 The table writes octets in a row's send buffer and counts them there (`write_send_at`). It
 moves no clock, neither the host's nor the row's. For the record it is the SEND of those
-octets at the host's clock. -/
+octets at the host's clock; a refused write is the refused SEND. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,14 +45,14 @@ theorem send_in_place_plus
     ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
       (h ++ [.above (.call (.SendWritten nm (Slice.len data) false, data)), .up (.answer (.Taken, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) es := by
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) es ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   have related := H.toRel
-  have read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) := by
-    obtain ⟨found, _, seen, again⟩ := laws.rows.1 s.rows nm.row
-    obtain ⟨rfl, _⟩ := Library.ok_pair_inj (again.symm.trans place)
-    exact seen
-  obtain ⟨count, others⟩ := laws.rows.2.1 s.rows nm.row row back place row'
+  obtain ⟨read, wrote⟩ := selected_row laws place
+  obtain ⟨count, others, there⟩ := wrote row'
   have slot : SlotSome mem s nm.row row :=
     slotSome_of_row_some laws (let ⟨n, counted, _⟩ := rows.count_ok; ⟨n, counted⟩) read
   have live : row.state ≠ .Closed := by
@@ -65,18 +67,52 @@ theorem send_in_place_plus
   obtain ⟨init, last, split, matched, positive, trace, time⟩ := live_last 0#u64 related reads rows slot owned live
   have id_ : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
-  obtain ⟨es, after, timed, _, step⟩ := send_written_live_step (s2 := { s with rows := back (some row') }) (now1 := s.clock)
+  obtain ⟨es, after, timed, onTime, step⟩ := send_written_live_step (s2 := { s with rows := back (some row') }) (now1 := s.clock)
     (at_ := row.now) 0#u64 nm (Slice.len data) false data related reads rows notBefore due
     (by simp [callTime]) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count
-    (fun i other => (others i).trans (ite_eq_right other)) slot owned live ran
-    ((others nm.row).trans (ite_eq_left rfl)) id_ matched positive split trace time (Nat.le_refl _)
+    others slot owned live ran there id_ matched positive split trace time (Nat.le_refl _)
     (related.clock_inv.row_now_le nm.row row slot)
-    (fun r there _ _ _ => by
-      obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans there))
+    (fun r seen _ _ _ => by
+      obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans seen))
       exact written)
     read rfl rfl rfl rfl rfl
-  exact ⟨es, .of_step after step records, timed⟩
+  exact ⟨es, .of_step after step records, timed, onTime⟩
 
-#print axioms send_in_place_plus
+/-- The SEND that a live row refuses, on the row itself. -/
+theorem send_refused_in_place_plus
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    {nm : fictionet_interface_streams.tcp.TcpName} {data : Slice U8}
+    {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows nm.row = ok (some row, back))
+    (owned : TcpEffect.ownsName row nm.generation) (live : row.state ≠ .Closed)
+    {e : user.CallError} {te : fictionet_interface_streams.tcp.TcpError} (told : tcp_error_of e = ok te)
+    (ran : user.Conn.send_written_urgent
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row (Slice.len data) false = ok (.Err e, row')) :
+    ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
+      (h ++ [.above (.call (.SendWritten nm (Slice.len data) false, data)), .up (.answer (.Refused te, []))]) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) es ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+  have related := H.toRel
+  obtain ⟨read, wrote⟩ := selected_row laws place
+  obtain ⟨count, others, there⟩ := wrote row'
+  have slot : SlotSome mem s nm.row row :=
+    slotSome_of_row_some laws (let ⟨n, counted, _⟩ := rows.count_ok; ⟨n, counted⟩) read
+  obtain ⟨init, last, split, matched, positive, trace, time⟩ := live_last 0#u64 related reads rows slot owned live
+  have id_ : slotRecordId nm.row row = tcpNameId nm := by
+    unfold slotRecordId tcpNameId; rw [owned.1]
+  obtain ⟨es, after, timed, onTime, step⟩ := send_refused_live_step (s2 := { s with rows := back (some row') })
+    (now1 := s.clock) (at_ := row.now) 0#u64 nm (Slice.len data) false data related reads rows notBefore due
+    (by simp [callTime]) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count others slot owned.1 live ran there id_ matched
+    positive split trace time (Nat.le_refl _) (related.clock_inv.row_now_le nm.row row slot) e rfl told
+  exact ⟨es, .of_step after step records, timed, onTime⟩
 
 end TcpLayerTopDataSend

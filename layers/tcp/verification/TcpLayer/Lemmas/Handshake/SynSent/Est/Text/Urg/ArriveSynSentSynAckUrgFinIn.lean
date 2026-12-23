@@ -33,6 +33,7 @@ open TcpLayerTopHandshakeSynSentEstTextArrive (SynWindowOk SynAckTextProcRowOk w
 open TcpLayerTopHandshakeSynSentEstTextCompose (SynSentSynAckLeafGuard SynAckLeafArriveOk
   urgTextLeaf urgZeroLeaf urgFinLeaf)
 
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-! ## URG and a FIN inside the window -/

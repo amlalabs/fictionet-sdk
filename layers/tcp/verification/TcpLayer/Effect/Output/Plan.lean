@@ -117,4 +117,9 @@ theorem plan_of_opened {self : conn.Conn B E} (state : Opened self.incarnation.s
   unfold output.Conn.plan
   rcases state with st | st | st | st | st | st <;> simp only [st]
 
+/-- `plan` reads how many octets are held to send, and none of them. -/
+theorem plan_send_storage (row : conn.Conn B E) (storage : B) :
+    output.Conn.plan iR iM eR eM { row with send_buffer := { row.send_buffer with storage } } =
+      output.Conn.plan iR iM eR eM row := rfl
+
 end TcpEffect
