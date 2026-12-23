@@ -93,6 +93,12 @@ structure RowClauses {mem : memory.Memory M Bf Rn Rw Ow}
   /-- An ESTABLISHED row has not taken the peer's FIN: `arrive_fin` (arrive.rs) is the
   only `recv.fin := true` and moves ESTABLISHED to CLOSE-WAIT in the same call. -/
   est_recv_fin : row.state = .Established → row.recv.fin = false
+  /-- A CLOSED row holds no FIN: `close_row` (arrive.rs), the only step to CLOSED from
+  another state, clears it. -/
+  closed_fin_none : row.state = .Closed → row.send.fin = .None
+  /-- ISS is numbered below two cycles: a row starts at `seq::CYCLE`, and an initial
+  sequence number is `seq::CYCLE` plus 32 bits. -/
+  iss_lt : row.send.iss.val < 2 * seq.CYCLE.val
   rx_shift_eq :
     tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
@@ -191,6 +197,12 @@ theorem RowsBody.est_fin_none (h : RowsBody mem laws config key cookieKey device
 theorem RowsBody.est_recv_fin (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
     ∀ i row, SlotSome mem s i row → row.state = .Established → row.recv.fin = false :=
   fun i row hs => (h.rows i row hs).est_recv_fin
+theorem RowsBody.closed_fin_none (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
+    ∀ i row, SlotSome mem s i row → row.state = .Closed → row.send.fin = .None :=
+  fun i row hs => (h.rows i row hs).closed_fin_none
+theorem RowsBody.iss_lt (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
+    ∀ i row, SlotSome mem s i row → row.send.iss.val < 2 * seq.CYCLE.val :=
+  fun i row hs => (h.rows i row hs).iss_lt
 theorem RowsBody.rx_shift_eq (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
     ∀ i row, SlotSome mem s i row →
       tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
@@ -276,11 +288,15 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) : Prop extends RowsBody mem laws config key cookieKey deviceMtu s cs l where
-  /-- Every name the host gave has a generation, at most the host's, the
-  generation of the last name an OPEN gave: the next OPEN's name is new,
-  whatever row is seated in its place. -/
-  gen_mono : ∀ i g, tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
-    0 < g.val ∧ g.val ≤ s.generation.val
+  /-- Every name of the log is the number of some row index with a generation, which is
+  not zero and at most the host's, the generation of the last name an OPEN gave: the next
+  OPEN's name is new, whatever row is seated in its place. It does not say that the table
+  has a row at the index. -/
+  names_given : ∀ nm ∈ names (toHostLog l), ∃ who, nm = tcpNameId who ∧
+    0 < who.generation.val ∧ who.generation.val ≤ s.generation.val
+  /-- An OPEN gave a name with the host's generation, once it gave one. -/
+  gen_given : s.generation ≠ 0#u64 →
+    ∃ i, tcpNameId { row := i, generation := s.generation } ∈ names (toHostLog l)
   /-- A handoff close is followed immediately by its recipient event. -/
   handOffs_complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)
   /-- The native floor is used only by the recipient incarnation selected
@@ -289,6 +305,17 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
     row.reopen.from_tw = true →
     hostHandedOff (toHostLog l) cs (slotRecordId i row) inc = true
   handoff_isn_floor : HandoffIsnFloor deviceMtu mem laws s cs l
+
+/-- The generation of a name of the log is at most the host's. -/
+theorem RowsInv.gen_mono {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (h : RowsInv mem laws config key cookieKey deviceMtu s cs l) (i : Usize) (g : U64)
+    (named : tcpNameId { row := i, generation := g } ∈ names (toHostLog l)) :
+    0 < g.val ∧ g.val ≤ s.generation.val := by
+  obtain ⟨_, same, bounds⟩ := h.names_given _ named
+  obtain rfl := tcpNameId_inj same
+  exact bounds
 
 /-- Every seated row's flight table, from the slot clauses. -/
 theorem RowsBody.planning_flight {mem : memory.Memory M Bf Rn Rw Ow}

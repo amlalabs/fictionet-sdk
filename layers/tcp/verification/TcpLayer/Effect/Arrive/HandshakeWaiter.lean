@@ -93,7 +93,7 @@ theorem accept_syn_with_mtu_waiter {row next : conn.Conn B E} {mss : Option U16}
     (run : user.Conn.accept_syn_with_mtu iR iM eR eM row mss scaling sack seg ends now mtu = ok next)
     (listening : row.incarnation.state = .Listen) : Keeps next row := by
   obtain ⟨same, opened⟩ := accept_syn_with_mtu_same_waiter run
-  refine .of_unshut same (by rw [opened]; nofun) fun over => ?_
+  refine .of_unshut same (by rw [opened]; nofun) (fun over => ?_) fun now => nomatch opened.symm.trans now
   rcases over with closed | past
   · rw [listening] at closed; cases closed
   · exact past.1 listening
@@ -105,8 +105,9 @@ theorem reset_waiter {row next : conn.Conn B E}
     have old := passive_back_to_listen_waiter back returns (by rw [state]; nofun)
     exact (refresh_cold_mask_waiter refresh).trans old
   | close _ _ closed _ _ _ refresh =>
-    have old := close_row_waiter closed
-    exact (refresh_cold_mask_waiter refresh).trans old
+    rw [close_row_eq] at closed
+    obtain rfl := Library.ok_inj closed
+    exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_closed rfl rfl rfl rfl id)
 
 theorem listen_with_mtu_waiter {row next : conn.Conn B E} {key : Array U8 32#usize} {mss : Option U16}
     {scaling : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}

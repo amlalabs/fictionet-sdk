@@ -165,6 +165,8 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
       est_recv_fin := h.est_recv_fin
+      closed_fin_none := h.closed_fin_none
+      iss_lt := by show start.val < _; omega
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       next_rtt_default := h.next_rtt_default
@@ -382,6 +384,8 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
       est_recv_fin := h.est_recv_fin
+      closed_fin_none := h.closed_fin_none
+      iss_lt := h.iss_lt
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       next_rtt_default := h.next_rtt_default

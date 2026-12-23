@@ -71,7 +71,7 @@ theorem refused_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
       TcpLayerTopAssemblyDischarges.timer_row_unsent_told now hd at_ before read chosen kept.1 why
     have quiet : ∀ a ∈ tookAbove tcpReading h [.down (.request hd.requested), .unsent why], a = .call 0 .abort := by
       simp [tookAbove]
-    have names := kept.2.of_quiet lasting kept.1.kept after.kept quiet
+    have names := kept.2.of_quiet lasting kept.1.kept after.kept after.only_logged quiet
       ((RowsRel.of_unsent (laws := laws) before.toRel read kept.1.toRel run).mono fun _ _ _ => RefusedRow.held)
       (kept.2.opened.of_quiet kept.1.kept after.toRel quiet atTime)
     refine ⟨next, es', ⟨run, ⟨after, names⟩, ?_, ?_⟩, fun _ row => by cases row; exact told⟩ <;>

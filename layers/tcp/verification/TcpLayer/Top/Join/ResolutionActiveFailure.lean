@@ -353,7 +353,7 @@ theorem OpenResolutionRelOf.failed
   obtain ⟨_, _, rows, _⟩ := base.witness
   obtain ⟨_, counted, _⟩ := rows.1.count_ok
   have rows := RowsRel.of_failed laws counted run
-  refine ⟨next, names, run, told, kept, named.of_quiet lasting base.kept kept.kept (by simp [tookAbove])
+  refine ⟨next, names, run, told, kept, named.of_quiet lasting base.kept kept.kept kept.only_logged (by simp [tookAbove])
     (rows.mono fun _ _ _ => And.left) (named.opened.of_hostless rfl), _, afterTrace, crossing, written, ?_⟩
   -- The marks that are gone are those of the lookup that failed.
   refine held.of_rel (by simp) rows fun _ old _ _ _ ⟨same, mark⟩ _ => ⟨same, ?_⟩

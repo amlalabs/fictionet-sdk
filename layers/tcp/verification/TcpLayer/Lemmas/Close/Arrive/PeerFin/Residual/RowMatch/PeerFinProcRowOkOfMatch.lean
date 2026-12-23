@@ -592,6 +592,10 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             exact fun _ => by rw [hclose]; exact hRows.live_no_close_report at_ c hslot hncl
           case estFinNone =>
             exact fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
+          case closedFinNone =>
+            exact fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
+          case issLt =>
+            rw [htk.send, inRangeFacts.iss_kept]; exact hRows.iss_lt at_ c hslot
           case estRecvFin =>
             exact fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
           case rxShiftEq =>

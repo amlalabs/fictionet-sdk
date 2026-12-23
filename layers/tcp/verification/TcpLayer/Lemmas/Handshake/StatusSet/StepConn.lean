@@ -463,9 +463,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨j, rj, c0, oldActive, rfl, rfl, id, chosen⟩
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) := by as_aux_lemma =>
     refine
-      (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
-          rw [hnames_iff] at hmem
-          exact hmem)
+      (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun _ hmem => (hnames_iff _).mp hmem)
       { count_ok := by
           obtain ⟨n, h1, h2⟩ := hrows.count_ok
           exact ⟨n, hcnt_eq.trans h1, h2⟩

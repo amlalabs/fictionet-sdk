@@ -58,8 +58,9 @@ theorem hard_icmp_close_waiter {row next : conn.Conn B E}
   | listen back listen refresh =>
     exact (refresh_cold_mask_waiter refresh).trans (passive_back_to_listen_waiter listen back live)
   | close _ closed _ _ refresh =>
-    have keep := close_row_waiter closed
-    exact (refresh_cold_mask_waiter refresh).trans keep
+    rw [close_row_eq] at closed
+    obtain rfl := Library.ok_inj closed
+    exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_closed rfl rfl rfl rfl id)
 
 #print axioms icmp_error_with_quote_waiter
 #print axioms hard_icmp_close_waiter

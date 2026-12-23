@@ -316,7 +316,7 @@ theorem closed_receive
       { row with now := rowNow } row.recv_buffer row.incarnation.recv_cold row.incarnation.cold_mask
       read rfl ((hrows.cold_mask_sound nm.row row hslot)) rfl rfl slotWf.recv_ring (Nat.le_refl _)
       (.of_closed_refused (inc := last) (init := init) (split ▸ ends) closed numbered rfl rfl rfl rfl rfl rfl (withEntry_entries last _)
-        (fun _ _ isEnd => told_of_refusal closed refusal converted (reason te converted) isEnd))
+        (fun _ _ isEnd => told_of_refusal closed refusal converted (reason te converted) isEnd) rfl)
       ?_ ?_
     · intro net known
       obtain ⟨why', reason', traced⟩ :=

@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.PawsUsed
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Cookie.Tag
@@ -5,9 +6,9 @@ import TcpLayer.Lemmas.Cookie.Tag
 /-! # `RowsInv` frame for a step that gives no name
 
 Only an OPEN gives a name and moves `Tcp.generation`. Any other step keeps
-the host's generation and adds no name to the host's log, so the names-below-
-the-generation clause carries over: the step states the rows' clauses
-(`RowsBody`) and which old name each name of its log is.
+the host's generation, adds no name to the host's log and takes none away, so
+the clauses on the names and the generation carry over: the step states the
+rows' clauses (`RowsBody`) and which old name each name of its log is.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -29,8 +30,7 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     (h : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (named : ∀ i g, tcpNameId { row := i, generation := g } ∈ names (toHostLog l') →
-      tcpNameId { row := i, generation := g } ∈ names (toHostLog l))
+    (named : ∀ nm ∈ names (toHostLog l'), nm ∈ names (toHostLog l))
     (body : RowsBody mem laws config key cookieKey deviceMtu s' cs' l')
     (gen : s'.generation = s.generation := by first | rfl | assumption)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l') := by
@@ -38,10 +38,17 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     (recipient : ∀ i row inc, ActiveRowInc deviceMtu mem laws s' cs' l' i row inc →
       row.reopen.from_tw = true → hostHandedOff (toHostLog l') cs' (slotRecordId i row) inc = true := by
         first | exact h.handoff_recipient | assumption)
-    (floor : HandoffIsnFloor deviceMtu mem laws s' cs' l' := by first | exact h.handoff_isn_floor | assumption) :
+    (floor : HandoffIsnFloor deviceMtu mem laws s' cs' l' := by first | exact h.handoff_isn_floor | assumption)
+    (grown : ∃ more, toHostLog l' = toHostLog l ++ more := by
+      first | exact ⟨_, toHostLog_append ..⟩ | exact ⟨[], (List.append_nil _).symm⟩) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
   { body with
-    gen_mono := fun i g hg => by rw [gen]; exact h.gen_mono i g (named i g hg)
+    names_given := fun nm member => by rw [gen]; exact h.names_given nm (named nm member)
+    gen_given := fun gave => by
+      rw [gen] at gave ⊢
+      obtain ⟨i, given⟩ := h.gen_given gave
+      obtain ⟨more, same⟩ := grown
+      exact ⟨i, same ▸ TcpLayerTopFrameToListen.mem_names_append.mpr (.inl given)⟩
     handOffs_complete := complete
     handoff_recipient := recipient
     handoff_isn_floor := floor }
@@ -61,7 +68,7 @@ theorem RowsInv.keep_of_host_append {mem : memory.Memory M Bf Rn Rw Ow}
     (noHandoff : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (gen : s'.generation = s.generation := by first | rfl | assumption) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs l' :=
-  h.keep (fun _ _ named => namesBack _ named) body (gen := gen)
+  h.keep namesBack body (gen := gen) (grown := ⟨suffix, appended⟩)
     (complete := appended.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe
       h.handOffs_complete noHandoff)
     (recipient := by

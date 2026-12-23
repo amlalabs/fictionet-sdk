@@ -75,7 +75,8 @@ theorem host_open_active_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
-    (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length) :
+    (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (hlen : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length) :
     ∃ r, Tcp.host_open_active mem s now row (la, lp) (ra, rp) mtu = ok r := by
   rw [TcpEffect.Tcp.host_open_active_eq]
   obtain ⟨onet, hnet⟩ := TcpLayerTopHandshakeOpen.network_of_spec la ra
@@ -112,8 +113,8 @@ theorem host_open_active_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw
       | false => exact ⟨_, rfl⟩
       | true =>
       obtain ⟨c0, hc0, hgen, -, hroom⟩ := hreus_iff.mp rfl
-      obtain ⟨bowed, howed⟩ := TcpLayerTopHandshakeSpecs.owed_matches_ends_spec laws s
-        { network := net, local_port := lp, remote_port := rp } hcap_ok
+      obtain ⟨bowed, howed, -⟩ := TcpLayerTopHandshakeSpecs.owed_matches_ends_spec laws s
+        { network := net, local_port := lp, remote_port := rp } hcap_ok hstart hlen
       simp only [↓reduceIte]
       rw [howed, bind_ok]
       cases bowed with

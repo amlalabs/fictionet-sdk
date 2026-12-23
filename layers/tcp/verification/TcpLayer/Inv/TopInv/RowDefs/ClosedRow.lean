@@ -22,6 +22,17 @@ def endError : user.CallError → Option CallError
   | .ConnectionTimedOut => some .connectionTimedOut
   | _ => none
 
+/-- What the log of a connection that ended still takes: reports owed before the end, and the
+answers of RECEIVE. Every other call on it is refused at the host. -/
+def entryAfterEnd : Entry Msg → Bool
+  | .report .. | .user _ (.receive _) | .refused _ (.receive _) _ => true
+  | _ => false
+
+/-- `es` has a protocol event, and after its last one only entries of a connection that ended. -/
+def LastEvent (es : List (Entry Msg)) : Prop :=
+  ∃ before last after, es = before ++ last :: after ∧ last.event?.isSome = true ∧
+    after.all entryAfterEnd = true
+
 /-- What a CLOSED row keeps while its application still holds the connection: the octets
 acknowledged and not yet given, whether the peer's FIN was taken, and why the connection
 ended. -/
@@ -47,6 +58,9 @@ structure ClosedRowHeld {Bf Rn : Type}
   /-- Every RECEIVE told an end was told this one. -/
   told : ∀ t d e, Entry.refused t (.receive d) e ∈ entries inc.log → e.isEnd = true →
     row.incarnation.ended.bind endError = some e
+  /-- After the end the log has reports and the answers of RECEIVE. -/
+  after_end : ∀ before after, entries inc.log = before ++ after → ended (proj before) = true →
+    ∀ x ∈ after, entryAfterEnd x = true
 
 /-- The clause for a CLOSED row and the last connection log of its name. The application
 holds the connection, and the row keeps what is left of it (`held`); or the application gave

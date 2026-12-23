@@ -473,6 +473,8 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               live_no_close_report := fun hne => absurd rfl hne
               est_fin_none := fun established => by cases established
               est_recv_fin := fun established => by cases established
+              closed_fin_none := fun _ => hRows.closed_fin_none _ row hslot' hclosed
+              iss_lt := hRows.iss_lt _ row hslot'
               rx_shift_eq := hRows.rx_shift_eq _ row hslot'
               retrans_limits_wf := hRows.retrans_limits_wf _ row hslot'
               next_rtt_default := hRows.next_rtt_default _ row hslot'

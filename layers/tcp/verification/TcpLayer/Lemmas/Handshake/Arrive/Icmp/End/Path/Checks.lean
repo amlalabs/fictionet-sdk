@@ -637,6 +637,8 @@ theorem path_reduction_row_checks
       live_no_close_report := ?_
       est_fin_none := ?_
       est_recv_fin := ?_
+      closed_fin_none := ?_
+      iss_lt := ?_
       rx_shift_eq := ?_
       retrans_limits_wf := ?_
       next_rtt_default := ?_
@@ -657,6 +659,8 @@ theorem path_reduction_row_checks
   · rw [rowShape]; exact pathRows.live_no_close_report at_ row selectedPath
   · rw [rowShape]; exact pathRows.est_fin_none at_ row selectedPath
   · rw [rowShape]; exact pathRows.est_recv_fin at_ row selectedPath
+  · rw [rowShape]; exact pathRows.closed_fin_none at_ row selectedPath
+  · rw [rowShape]; exact pathRows.iss_lt at_ row selectedPath
   · rw [rowShape]; exact pathRows.rx_shift_eq at_ row selectedPath
   · rw [rowShape]; exact pathRows.retrans_limits_wf at_ row selectedPath
   · rw [rowShape]; exact pathRows.next_rtt_default at_ row selectedPath
@@ -708,6 +712,7 @@ theorem path_reduction_row_checks
         (TcpLayerTopFrameHost.active_before step selectedLive) wasReopened
     exact ⟨by rw [rowShape]; exact state,
       by rw [rowShape]; exact start, by rw [rowShape]; exact seat⟩
+
 
 theorem path_reduction_not_before_checks
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

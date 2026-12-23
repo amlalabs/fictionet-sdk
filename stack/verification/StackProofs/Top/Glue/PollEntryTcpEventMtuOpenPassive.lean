@@ -98,6 +98,15 @@ theorem TcpEventMtuOpenRel.step_open_passive
     hop_cl hcl
   obtain ⟨hcms', hr'_suna, hr'_smax, hr'_rnxt, hr'_redg, hr'_twf, hr'_ag, hr'_set⟩ :=
     TcpLayerTopHandshakeOpen.open_passive_cold_mask_sound _ _ _ _ row row' lp cb (.Ok ()) hcl hop
+  have hr'_iss : row'.send.iss = row.send.iss := by
+    have run := hop
+    rw [TcpEffect.open_passive_eq, refused, bind_ok] at run
+    dsimp only at run
+    rw [TcpEffect.reset_settings_eq, bind_ok] at run
+    obtain ⟨mask, refresh, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec _ _ _ _
+      (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
+    rw [refresh, bind_ok, TcpEffect.listen_again_eq, bind_ok] at run
+    exact (congrArg (fun x => x.2.send.iss) (ok_inj run)).symm
   let s' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
   let nm : Nat := slotRecordId at_ row'
   obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s_fl.rows at_ row back hmut row'
@@ -324,26 +333,31 @@ theorem TcpEventMtuOpenRel.step_open_passive
           omega
       rows := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact
-            { cold_mask_sound := hcms'
-              live_no_reset := fun _ => hr'_rst.trans hrst
-              live_no_close_report := fun _ => hr'_rep_cl
-              est_fin_none := fun est => by rw [hr'_st] at est; cases est
-              est_recv_fin := fun est => by rw [hr'_st] at est; cases est
-              rx_shift_eq := by rw [hr'_rbs]; exact (hrows0.rows at_ row hslot).rx_shift_eq
-              retrans_limits_wf := by
-                rw [hr'_ret]; rewrite [conn.RetransLimits.DEFAULT_eq]; rewrite [conn.MIN_R2_SYN_MS_eq]; rfl
-              next_rtt_default := by
-                rw [TcpLayerTopHandshakeOpen.open_passive_next_rtt_config _ _ _ _ hcl hop]
-                exact (hrows0.rows at_ row hslot).next_rtt_default
-              syn_una_iss_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
-              ts_offset_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
-              receive_shift_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
-              pre_sync_clean := ⟨(fun h0 => by rw [hr'_st] at h0; cases h0),
+        · refine (hrows0.rows at_ row hslot).frame
+            [.coldMask, .coldTx, .coldRx, .state, .closeReport, .sendFin, .sendLen, .recvFin,
+              .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
+              .offerTimestamps, .activeTsOffer, .stamps] ?_ ?_
+          · row_same
+            case nextRttConfig =>
+              exact TcpLayerTopHandshakeOpen.open_passive_next_rtt_config _ _ _ _ hcl hop
+          · row_rest
+            case coldMaskSound => exact hcms'
+            case liveNoReset => exact fun _ => hr'_rst.trans hrst
+            case liveNoCloseReport => exact fun _ => hr'_rep_cl
+            case estFinNone => exact fun est => by rw [hr'_st] at est; cases est
+            case estRecvFin => exact fun est => by rw [hr'_st] at est; cases est
+            case closedFinNone => exact fun _ => hr'_sfin
+            case retransLimitsWf =>
+              rw [hr'_ret]; rewrite [conn.RetransLimits.DEFAULT_eq]; rewrite [conn.MIN_R2_SYN_MS_eq]; rfl
+            case synUnaIssSync => exact fun hft => by rw [hr'_st] at hft; exact False.elim hft
+            case tsOffsetSync => exact fun hft => by rw [hr'_st] at hft; exact False.elim hft
+            case receiveShiftSync => exact fun hft => by rw [hr'_st] at hft; exact False.elim hft
+            case preSyncClean =>
+              exact ⟨(fun h0 => by rw [hr'_st] at h0; cases h0),
                 (fun _ => ⟨hr'_sfin, hr'_rfin, hr'_rbl,
                   by rw [hr'_redg, hr'_rnxt]; exact (hrows0.rows at_ row hslot).pre_sync_clean.1 hcl⟩),
                 (fun h0 => by rw [hr'_st] at h0; cases h0)⟩
-              send_max_le_buf := fun hft => by rw [hr'_st] at hft; exact False.elim hft }
+            case sendMaxLeBuf => exact fun hft => by rw [hr'_st] at hft; exact False.elim hft
         · exact hrows0.rows j rj hsj
       reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
         rw [hnames_eq, List.mem_append, List.mem_singleton] at hn

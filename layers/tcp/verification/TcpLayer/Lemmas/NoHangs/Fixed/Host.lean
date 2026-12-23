@@ -61,43 +61,31 @@ theorem named_mut_fixed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
       exact hq.of_frame (count_some laws lookup _) rfl
         (ticks_some_len laws lookup (same _ _ rfl rfl))
 
-/-- Rows that hold the rows of `s` up to `SendHeld` have the rows' share of
-`tcpTicks` of `s`: `SendHeld` keeps each send buffer's length. -/
-theorem sumRows_of_rowsHeld (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {rows₁ : Rw}
+/-- Rows that hold the rows of `s` up to `SendHeld` have the capacities of the rows of `s`:
+`SendHeld` keeps each send buffer's length. -/
+theorem placeTicks_of_rowsHeld (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {rows₁ : Rw}
     (held : TcpLayerTopFrameSendHeld.RowsHeld mem laws s rows₁) :
-    TcpLayerTopTimersBurst.sumRows mem rows₁ (capTicks mem) =
-      TcpLayerTopTimersBurst.sumRows mem s.rows (capTicks mem) := by
-  by_cases hc : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n
-  · obtain ⟨n, hn⟩ := hc
-    refine sumRows_congr mem s.rows rows₁ (capTicks mem) n hn (held.count.trans hn) ?_
-    intro u _
-    obtain ⟨o, _, hrow, -⟩ := laws.rows.1 s.rows u
-    obtain ⟨o₁, _, hrow₁, -⟩ := laws.rows.1 rows₁ u
-    refine ⟨o, o₁, hrow, hrow₁, ?_⟩
-    cases o₁ with
-    | some r₁ =>
-      obtain ⟨r, hr, hh⟩ := held.back u r₁ hrow₁
-      rw [hrow, ok.injEq] at hr
-      subst hr
-      simp only [Option.map_some, Option.some.injEq]
-      unfold capTicks
-      rw [bufLen_eq_view laws, bufLen_eq_view laws, hh.length]
-    | none =>
-      cases o with
-      | none => rfl
-      | some r =>
-        obtain ⟨r₁, hr₁, -⟩ := held.fwd u r hrow
-        rw [hrow₁, ok.injEq] at hr₁
-        cases hr₁
-  · have hc' : ¬ ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows₁ = ok n := by
-      rw [held.count]; exact hc
-    have z : TcpLayerTopTimersBurst.rowsCount mem s.rows = 0 := by
-      unfold TcpLayerTopTimersBurst.rowsCount; exact dite_eq_right hc
-    have z' : TcpLayerTopTimersBurst.rowsCount mem rows₁ = 0 := by
-      unfold TcpLayerTopTimersBurst.rowsCount; exact dite_eq_right hc'
-    unfold TcpLayerTopTimersBurst.sumRows
-    rw [z, z']
-    rfl
+    placeTicks mem rows₁ =
+      placeTicks mem s.rows := by
+  refine placeTicks_congr held.count fun _ _ u _ => ?_
+  obtain ⟨o, _, hrow, -⟩ := laws.rows.1 s.rows u
+  obtain ⟨o₁, _, hrow₁, -⟩ := laws.rows.1 rows₁ u
+  refine ⟨o, o₁, hrow, hrow₁, ?_⟩
+  cases o₁ with
+  | some r₁ =>
+    obtain ⟨r, hr, hh⟩ := held.back u r₁ hrow₁
+    rw [hrow, ok.injEq] at hr
+    subst hr
+    simp only [Option.map_some, Option.some.injEq]
+    unfold capTicks
+    rw [bufLen_eq_view laws, bufLen_eq_view laws, hh.length]
+  | none =>
+    cases o with
+    | none => rfl
+    | some r =>
+      obtain ⟨r₁, hr₁, -⟩ := held.fwd u r hrow
+      rw [hrow₁, ok.injEq] at hr₁
+      cases hr₁
 
 /-- A caller's write of `d` in the send room of `nm`, on a host whose named
 row's send ring is well formed, keeps `Fixed`: the write keeps every row's
@@ -115,7 +103,7 @@ theorem room_written_fixed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
   rw [hr] at hr'
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hr'
   rw [heq]
-  exact hq.of_frame held.count rfl (sumRows_of_rowsHeld laws held)
+  exact hq.of_frame held.count rfl (placeTicks_of_rowsHeld laws held)
 
 theorem host_open_active_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {row : Usize} {la ra : fictionet_core.addresses.Address} {lp rp : U16}

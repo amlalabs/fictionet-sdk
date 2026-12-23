@@ -32,13 +32,13 @@ theorem rowsBody_of_stash (h : RowsBody mem laws config key cookieKey deviceMtu 
 
 theorem rowsInv_stash (h : RowsInv mem laws config key cookieKey deviceMtu s cs l) :
     RowsInv mem laws config key cookieKey deviceMtu (stash m s) cs l := by
-  cases h with
-  | mk body a b c d => exact ⟨rowsBody_stash body, a, b, c, d⟩
+  have body := rowsBody_stash (m := m) h.toRowsBody
+  cases h; constructor <;> assumption
 
 theorem rowsInv_of_stash (h : RowsInv mem laws config key cookieKey deviceMtu (stash m s) cs l) :
     RowsInv mem laws config key cookieKey deviceMtu s cs l := by
-  cases h with
-  | mk body a b c d => exact ⟨rowsBody_of_stash body, a, b, c, d⟩
+  have body := rowsBody_of_stash h.toRowsBody
+  cases h; constructor <;> assumption
 
 theorem notBeforeInv_stash (h : NotBeforeInv deviceMtu mem laws s cs l) :
     NotBeforeInv deviceMtu mem laws (stash m s) cs l := by

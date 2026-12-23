@@ -673,6 +673,7 @@ private theorem early_release_frame
           rw [TcpLayerTopFrame.appendOwn_entries, List.any_append]
           simp [suffix, entries, Entry.discards]) rfl
         (TcpLayerTopTimersTickCloseEnd.nextStart_closed protoSnoc (by decide) (by decide))
+        ((begun_of_match matched notClosed).append (TcpLayerTopFrame.appendOwn_entries inc suffix))
         (TcpLayerTopCloseRowEnd.numbered_of_slot rows0 slot0 notClosed rfl))
 
 /-- An early RELEASE closes the selected LISTEN or SYN-SENT row in one native write. -/

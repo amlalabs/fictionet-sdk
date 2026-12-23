@@ -35,6 +35,7 @@ inductive RowPart where
 /-- The clauses of `RowClauses`, named as its fields. -/
 inductive RowFld where
   | coldMaskSound | liveNoReset | liveNoCloseReport | estFinNone | estRecvFin
+  | closedFinNone | issLt
   | rxShiftEq | retransLimitsWf | nextRttDefault | synUnaIssSync | tsOffsetSync | receiveShiftSync
   | preSyncClean | sendMaxLeBuf
   deriving DecidableEq
@@ -78,6 +79,8 @@ def RowFld.reads : RowFld → List RowPart
   | .liveNoCloseReport => [.state, .closeReport]
   | .estFinNone => [.state, .sendFin]
   | .estRecvFin => [.state, .recvFin]
+  | .closedFinNone => [.state, .sendFin]
+  | .issLt => [.sendIss]
   | .rxShiftEq => [.recvStorage]
   | .retransLimitsWf => [.r2Syn]
   | .nextRttDefault => [.nextRttConfig]
@@ -99,6 +102,8 @@ def RowFld.holds (row : conn.Conn Bf Rn) : RowFld → Prop
   | .liveNoCloseReport => row.state ≠ .Closed → row.reports.close = conn.CloseReport.None
   | .estFinNone => row.state = .Established → row.send.fin = .None
   | .estRecvFin => row.state = .Established → row.recv.fin = false
+  | .closedFinNone => row.state = .Closed → row.send.fin = .None
+  | .issLt => row.send.iss.val < 2 * seq.CYCLE.val
   | .rxShiftEq =>
     tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
@@ -152,6 +157,8 @@ theorem RowClauses.field (h : RowClauses laws config key row) :
   | .liveNoCloseReport => h.live_no_close_report
   | .estFinNone => h.est_fin_none
   | .estRecvFin => h.est_recv_fin
+  | .closedFinNone => h.closed_fin_none
+  | .issLt => h.iss_lt
   | .rxShiftEq => h.rx_shift_eq
   | .retransLimitsWf => h.retrans_limits_wf
   | .nextRttDefault => h.next_rtt_default
@@ -168,6 +175,8 @@ theorem RowClauses.ofFields (h : ∀ f : RowFld, f.holds laws config key row) :
   live_no_close_report := h .liveNoCloseReport
   est_fin_none := h .estFinNone
   est_recv_fin := h .estRecvFin
+  closed_fin_none := h .closedFinNone
+  iss_lt := h .issLt
   rx_shift_eq := h .rxShiftEq
   retrans_limits_wf := h .retransLimitsWf
   next_rtt_default := h .nextRttDefault
@@ -194,6 +203,8 @@ theorem RowFld.frame (f : RowFld) (hs : ∀ p ∈ f.reads, p.Same row row')
   case liveNoCloseReport => rw [hs.1, hs.2]; exact h
   case estFinNone => rw [hs.1, hs.2]; exact h
   case estRecvFin => rw [hs.1, hs.2]; exact h
+  case closedFinNone => rw [hs.1, hs.2]; exact h
+  case issLt => rw [hs]; exact h
   case rxShiftEq => rw [hs]; exact h
   case retransLimitsWf => rw [hs]; exact h
   case nextRttDefault => rw [hs]; exact h

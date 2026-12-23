@@ -74,8 +74,8 @@ theorem Unheld.of_call (free : Unheld mem before log) (below : GivenBelow before
     rw [same.id_eq i]
     exact fun settled => free i old prior (settledBefore_of_uncleared quiet settled)
   cases rows with
-  | kept rows _ => exact free.of_holders rows.holders quiet
-  | @opened place next row answered later rest slot holder =>
+  | kept rows _ _ => exact free.of_holders rows.holders quiet
+  | @opened place next row answered later rest slot holder _ =>
     intro i found there
     by_cases here : i = place
     · subst here
@@ -106,7 +106,7 @@ theorem Unheld.of_settle (laws : TcpStorageLaws mem) (free : Unheld mem before l
     (cleared : ∀ e ∈ es, ∀ place, e.cleared = some place → did = true ∧ place = at_.val) :
     Unheld mem after (log ++ es) := by
   intro i row slot settled
-  rcases settle_rows laws counted run with ⟨rfl, rfl, -⟩ | ⟨rfl, ⟨others, fresh⟩, -⟩
+  rcases settle_rows laws counted run with ⟨rfl, rfl, -⟩ | ⟨rfl, ⟨others, fresh, -⟩, -⟩
   · refine free i row slot (settledBefore_of_uncleared (fun e member => ?_) settled)
     cases place : e.cleared with
     | none => rfl

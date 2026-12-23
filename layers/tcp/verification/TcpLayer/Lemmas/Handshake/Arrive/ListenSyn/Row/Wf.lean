@@ -196,6 +196,7 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
   una_max : row'.send.una = row'.send.max
   opened_eq : row'.opened = row.opened
   ecnHoldOff : row'.ecn.timer_hold = false
+  iss_cycle : row'.send.iss = seq.CYCLE
 
 theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -296,7 +297,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       hrtt_min (hrows.next_rtt_default at_ row hslot),
       hrcfg_eq (hrows.next_rtt_default at_ row hslot),
       by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩, ?_, ?_, h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff, h1_isn,
-    h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold⟩
+    h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold, h1_iss⟩
   · rw [synR2Eq]
     exact hrows.retrans_limits_wf at_ row hslot
   · rw [receivedShift, h1_rbs]
@@ -361,6 +362,11 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
             case estFinNone =>
               exact fun established => by
                 rw [rowFacts.state] at established; cases established
+            case closedFinNone =>
+              exact fun closed => by rw [rowFacts.state] at closed; cases closed
+            case issLt =>
+              show row'.send.iss.val < _
+              rw [rowFacts.iss_cycle]; have := seq.CYCLE_val; omega
             case estRecvFin =>
               exact fun established => by
                 rw [rowFacts.state] at established; cases established

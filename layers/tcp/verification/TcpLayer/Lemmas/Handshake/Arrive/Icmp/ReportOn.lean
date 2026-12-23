@@ -639,9 +639,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         simp [cs', hslot_ne_nm j r different old.1]] at chosen
       exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) :=
-    (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
-        rw [hnames_iff] at hmem
-        exact hmem)
+    (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun _ hmem => (hnames_iff _).mp hmem)
     { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans h1, h2⟩
       listen_start_clean := hlistenClean
       rows := fun j rj hsj => by

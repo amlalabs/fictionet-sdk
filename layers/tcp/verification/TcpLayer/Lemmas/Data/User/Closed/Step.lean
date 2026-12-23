@@ -467,7 +467,7 @@ theorem closed_dataUser_step
     closed_inc_ended_timed_of_rowsInv hclock' hreads' hreop_clean' hlisten_clean' member found over
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) := by
     refine hrows.keep (gen := hhost_gen) (complete := complete) (recipient := recipient) (floor := floor)
-      (fun i g hnm => (hnames_eq _).mp hnm)
+      (fun _ hnm => (hnames_eq _).mp hnm)
       ⟨?_, fun i r0 hs' => (hall i r0 hs').toRowClauses, hreop_clean', hlisten_clean', ?_,
         fun i r0 hs' => (hall i r0 hs').slot_wf, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩

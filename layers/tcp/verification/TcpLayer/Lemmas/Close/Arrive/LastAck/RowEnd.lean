@@ -79,7 +79,8 @@ theorem rowEnd_of_last_ack {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (log : entries inc'.log = entries inc.log ++ .received x m ::
       (react ++ [.wire (.closed t .finished), .report t .closedNormally]))
     (proto : inc'.proto = (inc.proto ++ [.received x]) ++ [.closed t .finished])
-    (close : LastAckCloseRel laws config deviceMtu slot row row' now1) :
+    (close : LastAckCloseRel laws config deviceMtu slot row row' now1)
+    (start : inc'.start = inc.start := by rfl) :
     RowEnd (bufLaw laws) row' (init ++ [inc']) := by
   have member : inc ∈ cs (slotRecordId slot row) := by rw [record]; simp
   have events := trace.events_ok
@@ -104,14 +105,16 @@ theorem rowEnd_of_last_ack {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     unfold proj at noEvent ⊢
     rw [List.filterMap_append, noEvent]
     simp [Entry.event?]
-  refine rowEnd_of_deleted hm (unread_of_slot reads rows present open_ member hm) close.recv_buffer
+  refine rowEnd_of_deleted hm open_ (unread_of_slot reads rows present open_ member hm) close.recv_buffer
     close.recv_fin close.orphaned
     (TcpLayerTopDataRecv.SameReceived.of_after_fin agreed log state over
       (by rw [TcpLayerTopCloseArriveTwSpec.peerFinSeq_eq_next_sub_one before state over]; rfl)
       (queued_of_trace trace state over) (by rw [local_]; simp) ?_)
-    agreed log live proto ?_ ?_ (by decide) (by decide)
+    agreed log live proto ⟨.received x m :: react, .wire (.closed t .finished), [.report t .closedNormally],
+      by simp, rfl, rfl⟩
+    ?_ ?_ (by decide) (by decide)
     (by rw [close.ended hm.release_orphaned.2]; exact ⟨nofun, nofun, nofun⟩)
-    (numbered_of_slot rows present open_ close.generation)
+    (numbered_of_slot rows present open_ close.generation) start
   · rw [TcpLayerTopDataRecv.receivedStream_append_none (by rfl), ungiven]
   · rw [List.any_eq_false]
     intro e listed

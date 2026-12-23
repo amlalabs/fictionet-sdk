@@ -70,6 +70,7 @@ theorem tcp_host_call_work
         exact TcpLayerTopHandshakeOpenReturns.host_open_active_returns ⟨hBuf, hRuns, hRows, hOwed⟩
           { s with clock := eff } eff row la lp ra rp s.device_mtu hn
           inv.clock_inv.owed_cap_pos inv.clock_inv.owed_cap_ok inv.clock_inv.owed_start_lt
+          inv.clock_inv.owed_len_le
       | _ => exact absurd trivial admitted
     by_cases receive : ∃ nm k, call = .ReceiveRead nm k
     · obtain ⟨nm, k, rfl⟩ := receive

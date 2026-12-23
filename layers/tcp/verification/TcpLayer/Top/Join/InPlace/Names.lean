@@ -29,6 +29,10 @@ theorem NamesOk.of_same_log (ok : NamesOk mem settled before l) (kept : HoldersK
   released i row slot gone := by
     obtain ⟨old, prior, _, owned, over, _⟩ := kept.back i row slot
     exact over (ok.released i old prior (owned.symm.trans gone))
+  rows i row slot := by
+    obtain ⟨old, prior, same, owned, _, closed, drained⟩ := kept.back i row slot
+    simpa only [List.append_nil] using (ok.rows i old prior).of_same (es := []) same owned closed drained
+      (fun _ _ => not_nameGiven_nil) NoneGiveUp.nil.unreleased fun _ _ => .nil
 
 /-- The calls that the table makes on a row itself. -/
 def OnRow (call : fictionet_interface_streams.tcp.TcpHostCall) : Prop :=
@@ -47,16 +51,17 @@ theorem NamesOk.of_row_step (ok : NamesOk mem settled before l) (lasting : Lasti
   obtain ⟨call, data⟩ := q
   have opensNone : opensCall call = false := by
     rcases onRow with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
-  refine ok.of_call lasting rel rel' (.kept rows fun opens => by rw [opensNone] at opens; cases opens) receive
-    (ok.opened.step rel' timed fun nm e member y is setting => ?_)
-  obtain ⟨_, c, set, asked⟩ := setting_of_mem member is setting
-  have above : es.flatMap CallsEv.above = tookAbove tcpReading h [.above (.call (call, data)), .up (.answer x)] :=
-    (rel.kept.step rel'.kept).2.1
-  rw [above] at asked
-  have one : ∀ a ∈ tookAbove tcpReading h [.above (.call (call, data)), .up (.answer x)],
-      a = tcpReading.above (ups h) (.call (call, data)) := fun a inside => by simpa [tookAbove] using inside
-  rcases onRow with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rcases asked with asks | ⟨_, asks⟩ <;>
-    have same := one _ asks <;> cases c <;> first | (cases set; done) | cases same
+  refine ok.of_call lasting rel rel' (.kept rows (fun opens => by rw [opensNone] at opens; cases opens)
+    fun who same => ?_) receive (ok.opened.step rel' timed fun nm e member y is setting => ?_)
+  · rcases onRow with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases same
+  · obtain ⟨_, c, set, asked⟩ := setting_of_mem member is setting
+    have above : es.flatMap CallsEv.above = tookAbove tcpReading h [.above (.call (call, data)), .up (.answer x)] :=
+      (rel.kept.step rel'.kept).2.1
+    rw [above] at asked
+    have one : ∀ a ∈ tookAbove tcpReading h [.above (.call (call, data)), .up (.answer x)],
+        a = tcpReading.above (ups h) (.call (call, data)) := fun a inside => by simpa [tookAbove] using inside
+    rcases onRow with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rcases asked with asks | ⟨_, asks⟩ <;>
+      have same := one _ asks <;> cases c <;> first | (cases set; done) | cases same
 
 #print axioms NamesOk.of_row_step
 

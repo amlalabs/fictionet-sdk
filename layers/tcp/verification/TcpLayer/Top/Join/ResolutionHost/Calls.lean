@@ -9,6 +9,7 @@ import TcpLayer.Effect.Tcp.HostAbort
 import TcpLayer.Effect.Tcp.HostSet
 import TcpLayer.Effect.Tcp.HostStatus
 import TcpLayer.Effect.Stream.NamedMut
+import TcpLayer.Effect.Ring.FreeRunsMut
 import TcpLayer.Effect.Stream.SendRoom
 
 /-! # The host calls that name a connection keep who holds each row
@@ -57,8 +58,12 @@ theorem rowsKept_send_room (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     RowsKept mem s (back written) := by
   cases (TcpEffect.send_room_effect mem s slot room back).mp run with
   | missing named => exact rowsKept_named_mut laws named none (fun _ _ _ h => by cases h)
-  | live named _ =>
-    exact rowsKept_named_mut laws named _ (fun _ _ hrow hr => by cases hrow; cases hr; keeps_row)
+  | live named free =>
+    have len := ((TcpEffect.free_runs_mut_effect _ _ _ _).mp free).len written
+    exact rowsKept_named_mut laws named _ fun _ _ hrow hr => by
+      cases hrow
+      cases hr
+      exact TcpEffect.Keeps.of_same rfl rfl rfl id fun _ => len.trans
 
 theorem rowsKept_host_send (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {urgent : Bool}
@@ -146,14 +151,16 @@ theorem rowsKept_host_close (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
 theorem rowsKept_host_abort (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (run : Tcp.host_abort mem s now nm = ok (x, s')) : RowsKept mem s s' := by
+    (run : Tcp.host_abort mem s now nm = ok (x, s')) : RowsKept mem s s' ∧
+      (x = .Taken → ∀ row, SlotSome mem s' nm.row row →
+        row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) := by
   rw [TcpEffect.Tcp.host_abort_eq] at run
   obtain ⟨⟨o, back⟩, slot, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases o with
   | none =>
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .of_vacant laws slot rfl
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨.of_vacant laws slot rfl, fun taken => by cases taken⟩
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
@@ -165,18 +172,22 @@ theorem rowsKept_host_abort (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
         · exact (TcpEffect.tick_waiter ticked).trans (.refl _)
         · obtain rfl := Library.ok_inj ticked
           keeps_row
-      obtain ⟨⟨_, c⟩, aborted, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨res, c⟩, aborted, run⟩ := Library.bind_ok_inv run
       have kept := (TcpEffect.abort_keeps_waiter aborted).trans first
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases res with
+      | Ok u =>
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
-    · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .of_write laws slot rfl (.of_waiter (by keeps_row))
+        refine ⟨.of_write laws slot rfl (.of_waiter kept), fun _ found there => ?_⟩
+        obtain ⟨rfl, -⟩ := (slot_write laws slot rfl).2.1 found there
+        exact TcpEffect.abort_closed aborted
+      | Err e =>
+        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        exact ⟨.of_write laws slot rfl (.of_waiter kept), fun taken => by cases taken⟩
+    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      exact ⟨.of_write laws slot rfl (.of_waiter (by keeps_row)), fun taken => by cases taken⟩
 
 theorem rowsKept_host_set (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName}

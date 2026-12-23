@@ -105,8 +105,8 @@ theorem unsent_chosen_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn
     obtain ⟨t, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
-        TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) =
-          TcpLayerTopTimersBurst.sumRows mem s1.rows (capTicks mem) := by
+        placeTicks mem t =
+          placeTicks mem s1.rows := by
       cases o with
       | none =>
         try dsimp only at ht
@@ -200,7 +200,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
         · exact hct.trans (hsk.1.trans (by split <;> exact hcnt))
       refine p.of_frame (hc.trans hcnt.symm) ?_ ?_
       · split <;> rfl
-      · have ht := loopOut_ticks laws (by split <;> exact hcnt) out
+      · have ht := loopOut_ticks laws out
         refine ht.trans ?_
         split <;> rfl
     · rw [ok.injEq, Prod.mk.injEq] at e
@@ -246,8 +246,8 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
       obtain ⟨⟨t, _⟩, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
-          TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) =
-            TcpLayerTopTimersBurst.sumRows mem s1.rows (capTicks mem) := by
+          placeTicks mem t =
+            placeTicks mem s1.rows := by
         cases o with
         | none =>
           try dsimp only at ht
@@ -294,8 +294,8 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
         obtain ⟨t, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
         have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
-            TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) =
-              TcpLayerTopTimersBurst.sumRows mem s1.rows (capTicks mem) := by
+            placeTicks mem t =
+              placeTicks mem s1.rows := by
           cases o with
           | none =>
             try dsimp only at ht
@@ -403,8 +403,8 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
       obtain ⟨⟨t, _⟩, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
-          TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) =
-            TcpLayerTopTimersBurst.sumRows mem s1.rows (capTicks mem) := by
+          placeTicks mem t =
+            placeTicks mem s1.rows := by
         cases o with
         | none =>
           try dsimp only at ht

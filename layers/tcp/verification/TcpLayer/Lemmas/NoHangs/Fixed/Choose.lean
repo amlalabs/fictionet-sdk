@@ -235,10 +235,7 @@ theorem clear_deferred_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw 
     TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows s (fun _ => hcnt)
   rw [hc, ok.injEq] at h
   subst h
-  obtain ⟨n, hn⟩ := hcnt
-  refine hq.of_frame hcount rfl ?_
-  refine sumRows_congr mem s.rows t' (capTicks mem) n hn (hcount.trans hn) ?_
-  intro u hu
+  refine hq.of_frame hcount rfl (placeTicks_congr hcount fun n hn u hu => ?_)
   obtain ⟨o, _, hrow, -⟩ := laws.rows.1 s.rows u
   obtain ⟨o', _, hrow', -⟩ := laws.rows.1 t' u
   refine ⟨o, o', hrow, hrow', ?_⟩

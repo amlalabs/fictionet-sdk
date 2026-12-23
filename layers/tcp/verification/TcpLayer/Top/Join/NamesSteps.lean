@@ -28,19 +28,58 @@ theorem unnamed_of_above (above : es.flatMap CallsEv.above = tookAbove tcpReadin
   rw [none_ a (above ▸ member)] at is
   cases is
 
+/-- An event of a step that gives a record up is the ABORT or the RELEASE the program made on its name,
+and that was taken. -/
+theorem called_of_logged (logged : OnlyLogged (toHostLog (l ++ es))) {nm : Nat} {x : Tagged Msg}
+    (member : x ∈ subLog nm (toHostLog es)) {e : Entry Msg} (is : x.ev = .entry e) (gives : Entry.discards e = true) :
+    Up.user nm .taken ∈ es.flatMap CallsEv.up ∧ ∃ t c, e = .user t c ∧ (c = .abort ∨ c = .release) ∧
+      (Above.call nm c.toAsk ∈ es.flatMap CallsEv.above ∨
+        ∃ o, Above.opens o c.toAsk ∈ es.flatMap CallsEv.above) :=
+  called_of_discards member is gives fun t same => logged.nothing_reclaimed nm x t
+    (by rw [toHostLog_append]; exact List.mem_append_right _ (Uniq.mem_subLog member)) (same ▸ is)
+
+/-- A step gives up only a name that the program aborted or released, and that was taken. -/
+theorem noneGiveUp_of_above (logged : OnlyLogged (toHostLog (l ++ es))) {nm : Nat}
+    (unasked : Up.user nm .taken ∈ es.flatMap CallsEv.up → ∀ ask, ask = UserAsk.abort ∨ ask = .release →
+      Above.call nm ask ∉ es.flatMap CallsEv.above ∧ ∀ o, Above.opens o ask ∉ es.flatMap CallsEv.above) :
+    NoneGiveUp es nm := by
+  intro x member e is
+  by_contra gives
+  obtain ⟨taken, _, c, -, which, asked⟩ := called_of_logged logged member is (Bool.eq_true_of_not_eq_false gives)
+  obtain ⟨uncalled, unopened⟩ := unasked taken c.toAsk (by rcases which with rfl | rfl <;> simp [UserCall.toAsk])
+  exact asked.elim uncalled fun ⟨o, asks⟩ => unopened o asks
+
+/-- A step releases only a name on which the program made a RELEASE. -/
+theorem unreleased_of_above (logged : OnlyLogged (toHostLog (l ++ es))) {nm : Nat}
+    (unasked : Above.call nm .release ∉ es.flatMap CallsEv.above ∧
+      ∀ o, Above.opens o .release ∉ es.flatMap CallsEv.above) : ¬ NameReleased es nm := by
+  rintro ⟨x, member, t, is⟩
+  obtain ⟨-, _, c, same, -, asked⟩ := called_of_logged logged member is rfl
+  cases same
+  exact asked.elim unasked.1 fun ⟨o, asks⟩ => unasked.2 o asks
+
 /-- A step with no call of the program in it. An upper refusal, which reads as an ABORT on
 the name 0, is none. -/
 theorem NamesOk.of_quiet (ok : NamesOk mem settled before l) (lasting : Lasting settled)
     (k : Kept (tcpHostForm receiveBytes deviceMtu key cookies) tcpReading l h)
     (k' : Kept (tcpHostForm receiveBytes deviceMtu key cookies) tcpReading (l ++ es) (h ++ xs))
+    (logged : OnlyLogged (toHostLog (l ++ es)))
     (none_ : ∀ a ∈ tookAbove tcpReading h xs, a = .call 0 .abort)
     (rows : HoldersKept mem before after) (opened : Opened (l ++ es)) :
     NamesOk mem settled after (l ++ es) := by
   have above : es.flatMap CallsEv.above = tookAbove tcpReading h xs := (k.step k').2.1
   refine ok.of_holders lasting (receiveQuiet_of_above fun nm asked => ?_)
-    (unnamed_of_above above fun a member => by rw [none_ a member]; rfl) rows opened
-  have is := none_ _ (above ▸ asked)
-  cases is
+    (unnamed_of_above above fun a member => by rw [none_ a member]; rfl)
+    (fun nm named => noneGiveUp_of_above logged fun _ ask _ => ⟨fun asked => ?_, fun o asked => ?_⟩)
+    (fun nm => unreleased_of_above logged ⟨fun asked => ?_, fun o asked => ?_⟩) rows opened
+  · have is := none_ _ (above ▸ asked)
+    cases is
+  · have is := none_ _ (above ▸ asked)
+    injection is with zero _
+    exact named zero
+  all_goals
+    have is := none_ _ (above ▸ asked)
+    cases is
 
 /-- The rule on the events a call adds: only a RECEIVE can break it. -/
 private theorem refused_of_call (ok : NamesOk mem settled before l)
@@ -73,16 +112,18 @@ private theorem asked_call {q : HostQ} {x : HostA} (a : Above)
   simpa [tookAbove] using member
 
 private theorem setting_plain (setting : fictionet_interface_streams.tcp.TcpSetting) (nm : Nat) :
-    asksOpen (.call nm (tcpSettingAsk setting)) = false ∧ tcpSettingAsk setting ≠ .receive := by
+    asksOpen (.call nm (tcpSettingAsk setting)) = false ∧ tcpSettingAsk setting ≠ .receive ∧
+      tcpSettingAsk setting ≠ .abort ∧ tcpSettingAsk setting ≠ .release := by
   cases setting with
   | HopLimit limit =>
     cases limit with
-    | Default => exact ⟨rfl, fun h => by cases h⟩
-    | Set v => unfold tcpSettingAsk; dsimp only; split <;> exact ⟨rfl, fun h => by cases h⟩
-  | KeepAliveMs ms => unfold tcpSettingAsk; dsimp only; split <;> exact ⟨rfl, fun h => by cases h⟩
-  | _ => exact ⟨rfl, fun h => by cases h⟩
+    | Default => exact ⟨rfl, nofun, nofun, nofun⟩
+    | Set v => unfold tcpSettingAsk; dsimp only; split <;> exact ⟨rfl, nofun, nofun, nofun⟩
+  | KeepAliveMs ms => unfold tcpSettingAsk; dsimp only; split <;> exact ⟨rfl, nofun, nofun, nofun⟩
+  | _ => exact ⟨rfl, nofun, nofun, nofun⟩
 
-private theorem opens_of_ask {q : HostQ} (opens : asksOpen (tcpReading.above (ups h) (.call q)) = true) :
+/-- What reads as an OPEN is one. -/
+theorem opens_of_ask {q : HostQ} (opens : asksOpen (tcpReading.above (ups h) (.call q)) = true) :
     opensCall q.1 = true := by
   obtain ⟨c, data⟩ := q
   cases c with
@@ -220,6 +261,54 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
     obtain ⟨who, out, answered, -⟩ := answered_of_nameGiven (xs := [.up (.answer x)]) up named
     obtain rfl := Told.answer.inj (List.mem_singleton.mp answered)
     exact refused (opens_of_ask is) who rfl
+  -- Only an ABORT or a RELEASE that is taken gives a name up, the one it is on.
+  have gaveUp : ∀ nm (y : Tagged Msg) e, y ∈ subLog nm (toHostLog es) → y.ev = .entry e → Entry.discards e = true →
+      x.1 = .Taken ∧ ∃ who t, nm = tcpNameId who ∧
+        ((q.1 = .Abort who ∧ e = .user t .abort) ∨ (q.1 = .Release who ∧ e = .user t .release)) := by
+    intro nm y e member is gives
+    obtain ⟨told, t, c', rfl, which, asked | ⟨o, asked⟩⟩ := called_of_logged rel'.only_logged member is gives <;>
+      rw [above] at asked <;> have asks := asked_call _ asked
+    · have taken : x.1 = .Taken := by
+        obtain ⟨u, us, reads, rest, same⟩ := List.forall₂_cons_left_iff.mp up
+        obtain rfl := List.forall₂_nil_left_iff.mp rest
+        rw [same] at told
+        obtain rfl := List.mem_singleton.mp told
+        obtain ⟨answer, out⟩ := x
+        cases answer with
+        | Taken => rfl
+        | Named _ => cases reads
+        | Received _ | Status _ => obtain ⟨_, same⟩ := reads; cases same
+        | Refused _ => rcases reads with ⟨_, _, same⟩ | ⟨_, _, _, same⟩ <;> cases same
+      obtain ⟨c, data⟩ := q
+      cases c with
+      | Abort who =>
+        injection asks with same asks
+        exact ⟨taken, who, t, same, .inl ⟨rfl, by rcases which with rfl | rfl <;> first | rfl | cases asks⟩⟩
+      | Release who =>
+        injection asks with same asks
+        exact ⟨taken, who, t, same, .inr ⟨rfl, by rcases which with rfl | rfl <;> first | rfl | cases asks⟩⟩
+      | Set who setting =>
+        injection asks with _ same
+        obtain ⟨-, -, noAbort, noRelease⟩ := setting_plain setting 0
+        rcases which with rfl | rfl
+        · exact (noAbort same.symm).elim
+        · exact (noRelease same.symm).elim
+      | _ => rcases which with rfl | rfl <;> cases asks
+    · obtain ⟨c, data⟩ := q
+      cases c <;> rcases which with rfl | rfl <;> cases asks
+  have none_ : ∀ nm, (∀ who, givesUpCall q.1 = some who → x.1 = .Taken → nm ≠ tcpNameId who) →
+      NoneGiveUp es nm := by
+    intro nm free y member e is
+    by_contra gives
+    obtain ⟨taken, who, _, same, ⟨call, -⟩ | ⟨call, -⟩⟩ :=
+      gaveUp nm y e member is (Bool.eq_true_of_not_eq_false gives) <;>
+      exact free who (by rw [call]; rfl) taken same
+  have unreleased : ∀ nm, (∀ who, q.1 = .Release who → x.1 = .Taken → nm ≠ tcpNameId who) →
+      ¬ NameReleased es nm := by
+    rintro nm free ⟨y, member, _, is⟩
+    obtain ⟨taken, who, _, same, ⟨-, other⟩ | ⟨call, -⟩⟩ := gaveUp nm y _ member is rfl
+    · cases other
+    · exact free who call taken same
   have refused : HostReceiveRefusedOk (l ++ es) settled := by
     refine refused_of_call ok rel'.kept.allowed.2.2.2.2.2.2.2 fun t nm why member => ?_
     have asks : Above.call nm .receive = tcpReading.above (ups h) (.call q) :=
@@ -237,7 +326,7 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
       exact free row read ⟨generation, owned⟩
     | Set who setting =>
       injection asks with _ same
-      exact ((setting_plain setting 0).2 same.symm).elim
+      exact ((setting_plain setting 0).2.1 same.symm).elim
     | _ => cases asks
   have given_of_old : ∀ {i : Usize} {row old : conn.Conn Bf Rn}, SlotSome mem before i old →
       row.generation = old.generation → row.generation ≠ 0#u64 → NameGiven (l ++ es) (slotRecordId i row) := by
@@ -246,10 +335,18 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
     rw [id_eq]
     exact nameGiven_append.mpr (.inl (ok.numbered i old prior (same ▸ given)))
   cases rows with
-  | kept rows quiet =>
+  | kept rows quiet over =>
     refine ⟨refused, fun nm => ?_, fun i row slot given => ?_, opened, fun i row slot gone => by
       obtain ⟨old, prior, same⟩ := rows.back i row slot
-      exact same.shut (ok.released i old prior (same.orphaned.symm.trans gone))⟩
+      exact same.shut (ok.released i old prior (same.orphaned.symm.trans gone)), fun i row slot => by
+      obtain ⟨old, prior, same⟩ := rows.back i row slot
+      exact (ok.rows i old prior).of_same same.generation same.orphaned same.closed same.drained
+        (fun later _ => unnamed quiet later)
+        (unreleased _ fun who release taken _ =>
+          nomatch release.symm.trans (over who (by rw [release]; rfl) taken).1)
+        fun _ live => none_ _ fun who gives taken is => live (by
+          obtain rfl : i = who.row := congrArg (·.row) (tcpNameId_inj is)
+          exact (over who gives taken).2 row slot)⟩
     rotate_left
     · obtain ⟨old, prior, same⟩ := rows.back i row slot
       exact given_of_old prior same.generation given
@@ -257,7 +354,7 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
     · exact .inl (nameGone_append gone (unnamed quiet nm))
     · exact .inr (.inl (lasting _ _ _ (by simp) gone))
     · exact .inr (.inr (holds.of_kept rows.holders))
-  | @opened at_ next row answered later others slot holder =>
+  | @opened at_ next row answered later others slot holder _ =>
     let fresh : Nat := tcpNameId { row := at_, generation := next }
     have newGiven : NameGiven es fresh := by
       obtain ⟨u, us, reads, rest, same⟩ := List.forall₂_cons_left_iff.mp up
@@ -271,7 +368,23 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
       injection answered with same
       rw [same]
     have generation : row.generation = next := UScalar.eq_of_val_eq (congrArg (·.1) holder)
-    refine ⟨refused, fun nm => ?_, fun i found there given => ?_, opened, fun i found there gone => ?_⟩
+    refine ⟨refused, fun nm => ?_, fun i found there given => ?_, opened, fun i found there gone => ?_,
+      fun i found there => ?_⟩
+    rotate_left 3
+    · by_cases here : i = at_
+      · subst here
+        obtain rfl := SlotSome.unique there slot
+        obtain ⟨_, _, inv, _⟩ := rel.witness
+        refine .of_opened (fun g member => (inv.gen_mono i g member).2) (generation ▸ later) (fun nm named => ?_)
+          (congrArg (·.2.2) holder) (none_ _ fun _ _ taken => nomatch answered.symm.trans taken)
+        rw [single nm named]; unfold slotRecordId; rw [generation]
+      · obtain ⟨old, prior, same⟩ := others.back i found here there
+        refine (ok.rows i old prior).of_same same.generation same.orphaned same.closed same.drained
+          (fun nm place named => here ?_)
+          (unreleased _ fun _ _ taken => nomatch answered.symm.trans taken)
+          fun _ _ => none_ _ fun _ _ taken => nomatch answered.symm.trans taken
+        rw [single nm named] at place
+        exact UScalar.eq_of_val_eq (place.symm.trans (tcpNameId_row _))
     rotate_left 2
     · by_cases here : i = at_
       · subst here
@@ -309,7 +422,39 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
           exact .inr (.inr ⟨i, row', late, (same.id_eq i).trans named, same.orphaned.trans owned⟩)
   | @released who old row asked answered others prior named slot holder shut =>
     have quiet : ∀ nm, ¬ NameGiven es nm := unnamed fun opens => by rw [asked] at opens; cases opens
-    refine ⟨refused, fun nm => ?_, fun i found there given => ?_, opened, fun i found there gone => ?_⟩
+    have logged : ∃ x ∈ subLog (tcpNameId who) (toHostLog es), ∃ t, x.ev = .entry (.user t .release) := by
+      obtain ⟨c, data⟩ := q
+      obtain rfl : c = .Release who := asked
+      refine released_of_above (by rw [above]; exact List.mem_cons_self ..) ?_
+      intro n why refusal
+      obtain ⟨u, us, reads, rest, same⟩ := List.forall₂_cons_left_iff.mp up
+      obtain rfl := List.forall₂_nil_left_iff.mp rest
+      rw [same] at refusal
+      obtain ⟨answer, out⟩ := x
+      obtain rfl : answer = .Taken := answered
+      obtain ⟨m, taken⟩ := reads
+      rw [taken] at refusal
+      cases List.mem_singleton.mp refusal
+    refine ⟨refused, fun nm => ?_, fun i found there given => ?_, opened, fun i found there gone => ?_,
+      fun i found there => ?_⟩
+    rotate_left 3
+    · by_cases here : i = who.row
+      · subst here
+        obtain rfl := SlotSome.unique there slot
+        refine (ok.rows _ old prior).of_released (UScalar.eq_of_val_eq holder.2.generation) (fun nm _ => quiet nm)
+          holder.1 ?_
+        have is : slotRecordId who.row old = tcpNameId who := by unfold slotRecordId; rw [named]
+        exact is ▸ logged
+      · obtain ⟨old, earlier, same⟩ := others.back i found here there
+        have elsewhere : ∀ who', q.1 = .Release who' → slotRecordId i old ≠ tcpNameId who' := by
+          rintro who' call is
+          cases asked.symm.trans call
+          exact here (congrArg (·.row) (tcpNameId_inj is))
+        refine (ok.rows i old earlier).of_same same.generation same.orphaned same.closed same.drained
+          (fun nm _ => quiet nm)
+          (unreleased _ fun who' call _ => elsewhere who' call) fun _ _ => none_ _ fun who' gives _ => by
+            rw [asked] at gives
+            exact elsewhere who' (by rw [asked, Option.some.inj gives])
     rotate_left 2
     · by_cases here : i = who.row
       · subst here
@@ -332,19 +477,8 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
         obtain rfl : held = old := SlotSome.unique (here ▸ heldSlot) prior
         have is : nm = tcpNameId who := by
           rw [← name_, here]; unfold slotRecordId; rw [named]
-        obtain ⟨c, data⟩ := q
-        obtain rfl : c = .Release who := asked
-        obtain ⟨y, member, gives⟩ := released_of_above (es := es) (nm := nm) (by rw [above, is]; exact List.mem_cons_self ..) (by
-          intro n why refusal
-          obtain ⟨u, us, reads, rest, same⟩ := List.forall₂_cons_left_iff.mp up
-          obtain rfl := List.forall₂_nil_left_iff.mp rest
-          rw [same] at refusal
-          obtain ⟨answer, out⟩ := x
-          obtain rfl : answer = .Taken := answered
-          obtain ⟨m, taken⟩ := reads
-          rw [taken] at refusal
-          cases List.mem_singleton.mp refusal)
-        exact recordGivenUp_of_mem member gives (quiet nm)
+        obtain ⟨x, member, t, gives⟩ := logged
+        exact recordGivenUp_of_mem (is ▸ member) ⟨_, gives, rfl⟩ (quiet nm)
       · obtain ⟨row', late, same⟩ := others.forth i held here heldSlot
         exact .inr (.inr ⟨i, row', late, (same.id_eq i).trans name_, same.orphaned.trans owned⟩)
 

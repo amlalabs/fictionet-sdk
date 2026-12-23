@@ -32,6 +32,24 @@ theorem open_active_with_mtu_waiter {row : conn.Conn B E} {ends : conn.Ends} {no
     refine ⟨(fun _ h => by simp at h), (fun _ _ => ?_)⟩
     exact (refresh_cold_mask_same_waiter refresh).trans (start_sending_waiter startSending)
 
+/-- An active OPEN leaves no row in LISTEN with something to send. -/
+theorem open_active_with_mtu_listening {row next : conn.Conn B E} {ends : conn.Ends} {now generation : U64}
+    {mtu : U32} {done : Unit}
+    (run : user.Conn.open_active_with_mtu iR iM eR eM row ends now generation mtu = ok (.Ok done, next)) :
+    ListenEmpty next := by
+  cases (open_active_with_mtu_effect iR iM eR eM row ends now generation mtu _).mp run with
+  | opened _ _ _ _ _ _ _ _ refresh => exact (refresh_cold_mask_waiter refresh).listening nofun
+
+/-- A passive OPEN leaves nothing to send. -/
+theorem open_passive_listening {row next : conn.Conn B E} {port : U16} {bound : conn.Bound} {generation : U64}
+    (run : user.Conn.open_passive iR iM eR eM row port bound generation = ok (.Ok (), next)) :
+    ListenEmpty next := by
+  cases (open_passive_effect iR iM eR eM row port bound generation _).mp run with
+  | listening _ _ _ listen =>
+    rw [listen_again_eq] at listen
+    obtain rfl := Library.ok_inj listen
+    exact fun _ => rfl
+
 /-- A run of `open_passive`: refused, the row as it was; taken, the row in
 `generation` with a zero resolution token, not released. -/
 theorem open_passive_waiter {row : conn.Conn B E} {port : U16} {bound : conn.Bound} {generation : U64}

@@ -78,6 +78,23 @@ theorem Keeps.of_sub {R R' P : S → Prop} (kp : Keeps m api R P) (sub : ∀ {s}
   unblocked r := kp.unblocked (sub r)
   release := kp.release
 
+/-- Facts each kept are kept for the one that holds. -/
+theorem Keeps.some {I : Type} {R : S → Prop} {given : I → Prop} {P : I → S → Prop}
+    (kp : ∀ i, Keeps m api R (P i)) : Keeps m api R (fun s => ∃ i, given i ∧ P i s) where
+  arrive := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).arrive r p e⟩
+  refused := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).refused r p e⟩
+  call := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).call r p e⟩
+  pull := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).pull r p e⟩
+  header := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).header r p e⟩
+  wrap := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).wrap r p e⟩
+  want := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).want r p e⟩
+  prepare := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).prepare r p e⟩
+  emit := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).emit r p e⟩
+  unsent := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).unsent r p e⟩
+  deferred := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).deferred r p e⟩
+  unblocked := fun r ⟨i, is, p⟩ e => ⟨i, is, (kp i).unblocked r p e⟩
+  release := fun ⟨i, is, p⟩ e => ⟨i, is, (kp i).release p e⟩
+
 /-- A conclusion that implies another keeps the arrival evidence it asks for. -/
 theorem withArrivalEvidence_mono {ev : Option (Bl → Prop)} {b : Bl} {P Q : Prop} (f : P → Q)
     (h : withArrivalEvidence ev b P) : withArrivalEvidence ev b Q := by

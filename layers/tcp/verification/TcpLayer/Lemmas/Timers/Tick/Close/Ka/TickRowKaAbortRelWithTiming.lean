@@ -847,7 +847,9 @@ theorem tick_row_ka_abort_rel_with_timing
       exact TcpLayerTopCloseRowEnd.rowEnd_of_slot_deleted (es := E) (cause := .abort)
         (p := inc.proto ++ [.sent tx]) hR hRows hslot hlive hcs hrmi rfl hent'
         (TcpLayerTopCloseRowEnd.ended_snoc_sent hrmi.not_ended hrmi.not_awaiting_rst)
-        (by rw [hproto', List.append_assoc]; rfl) (by rw [hprojE]; simp) rfl (by simp [E])
+        (by rw [hproto', List.append_assoc]; rfl)
+        ⟨[.keepAliveExpired now.val, .sent tx more], _, [.report now.val .aborted], rfl, rfl, rfl⟩
+        (by rw [hprojE]; simp) rfl (by simp [E])
         (by simp [E, Entry.discards]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) hgen1
         (by decide) (by decide) (by rw [hrow]; exact ⟨_, rfl, Or.inl rfl⟩)⟩,
     honTime after.clock_inv after.host_queue foundRows⟩

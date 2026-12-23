@@ -43,7 +43,8 @@ theorem RowsBody.with_flows (inv : RowsBody mem laws config key cookieKey device
 theorem RowsInv.with_flows (inv : RowsInv mem laws config key cookieKey deviceMtu s cs l) (f : FlowTable) :
     RowsInv mem laws config key cookieKey deviceMtu { s with flows := f } cs l :=
   { toRowsBody := inv.toRowsBody.with_flows f
-    gen_mono := inv.gen_mono
+    names_given := inv.names_given
+    gen_given := inv.gen_given
     handOffs_complete := inv.handOffs_complete
     handoff_recipient := inv.handoff_recipient
     handoff_isn_floor := inv.handoff_isn_floor }

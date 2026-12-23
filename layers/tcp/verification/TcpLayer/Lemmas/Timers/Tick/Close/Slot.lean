@@ -131,7 +131,9 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
     (hkao : row1.keep_alive_owed = conn.KeepAlive.No)
     (hka_intvl : row1.settings.keep_alive_intvl_ms = row0.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row1.settings.keep_alive_probes = row0.settings.keep_alive_probes := by first | rfl | assumption)
-    (hflight : row1.flight = TcpEffect.flightCleared row0.flight := by first | rfl | assumption) :
+    (hflight : row1.flight = TcpEffect.flightCleared row0.flight := by first | rfl | assumption)
+    (hfin_none : row1.send.fin = conn.Fin.None := by first | rfl | assumption)
+    (hiss_kept : row1.send.iss = row0.send.iss := by first | rfl | assumption) :
     SlotInv laws config key cookieKey deviceMtu cs' l' clk ro' ao' i row1 := by
   obtain ⟨hN1, hN2, hN3, hN4, hN5, hN6⟩ := timers_none
   have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
@@ -156,6 +158,8 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
       live_no_close_report := fun h => absurd hst h
       est_fin_none := fun established => by rw [hst] at established; cases established
       est_recv_fin := fun established => by rw [hst] at established; cases established
+      closed_fin_none := fun _ => hfin_none
+      iss_lt := by rw [hiss_kept]; exact h0.iss_lt
       rx_shift_eq := by rw [hrecv_st]; exact h0.rx_shift_eq
       retrans_limits_wf := by rw [hr2s]; exact h0.retrans_limits_wf
       next_rtt_default := by rw [hnext_rtt]; exact h0.next_rtt_default
@@ -246,9 +250,11 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hkao : row1.keep_alive_owed = conn.KeepAlive.No)
     (hka_intvl : row1.settings.keep_alive_intvl_ms = row0.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row1.settings.keep_alive_probes = row0.settings.keep_alive_probes := by first | rfl | assumption)
-    (hflight : row1.flight = TcpEffect.flightCleared row0.flight := by first | rfl | assumption) :
+    (hflight : row1.flight = TcpEffect.flightCleared row0.flight := by first | rfl | assumption)
+    (hfin_none : row1.send.fin = conn.Fin.None := by first | rfl | assumption)
+    (hiss_kept : row1.send.iss = row0.send.iss := by first | rfl | assumption) :
     SlotInv laws config key cookieKey deviceMtu cs' l' clk ro' ao' i row1 := by
-  apply slotInv_closed_of_challenge_count h0 (h0.slot_wf.connected hft).window_limit hst hnow hro hao hcold hrecv_st hsend_st
+  apply slotInv_closed_of_challenge_count (hfin_none := hfin_none) (hiss_kept := hiss_kept) h0 (h0.slot_wf.connected hft).window_limit hst hnow hro hao hcold hrecv_st hsend_st
     hearly_rows hsacked_rows hrecv_wf hsend_wf hsack hruns hedge hnext hack_delay ?_
     hka_ms hut_ms hidle hr2s hrtt_cfg hnext_rtt howes htimers hdef htwf hka_at hut_at hkao hka_intvl hka_probes
   rw [hchal, hchal_limit]

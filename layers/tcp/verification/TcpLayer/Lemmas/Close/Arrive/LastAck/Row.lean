@@ -143,7 +143,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
       | _ => exact absurd (h58.1 (by simp only [hf])).1 hgo
     · exact hfin
   obtain ⟨at', hsent, hat'⟩ := hfa
-  obtain ⟨hdrop, hcl, -, howes, hackow, htimers, -, hkaat, hutat, hkaow, -, hrep,
+  obtain ⟨hdrop, hcl, -, howes, hackow, htimers, hfinNone, hkaat, hutat, hkaow, -, hrep,
     hrecvBuf, hearly, htwFar⟩ :=
     (h58.2 (by simp only [hsent]; exact decide_eq_true hat')).2.2.1 hla
   have huna : c2.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
@@ -186,6 +186,8 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
         show c2.incarnation.ended = none
         exact TcpLayerOuter.ack_with_no_end quiet hrun
       recv_window := by show c2.recv.edge.val - c2.recv.next.val ≤ _; rw [h15]; exact env.wnd_le
+      send_fin := hfinNone
+      send_iss := inRangeFacts.iss_kept
       slot_wf := fun cs l => by
         refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
         · rw [hrecvBuf]; exact a1

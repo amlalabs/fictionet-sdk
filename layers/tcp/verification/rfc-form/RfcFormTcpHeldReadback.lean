@@ -132,6 +132,21 @@ theorem inListen_of_tcbs {Message : Type} {z : Inc Message} {p : Lookup.Pair Add
   cases h₁ : ended z.proto <;> cases h₂ : phase z.agreed z.proto == .start <;>
     cases h₃ : listens z.log <;> simp_all
 
+/-- A log after the first that starts afresh has no OPEN. -/
+theorem fresh_no_open {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {zs : List (Inc Message)}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
+    {k : Nat} {z : Inc Message} (atZ : zs[k + 1]? = some z) (fresh : z.start = .fresh)
+    {t : Nat} {c : UserCall} (member : Entry.user t c ∈ entries z.log) :
+    (Ev.entry (.user t c) : Ev Message).isOpen = false := by
+  have inLog := user_entry_mem (rebuilt_call_not_mem reads atZ) member
+  unfold Conn.log at inLog
+  rw [carried_nil_of_fresh reads atZ fresh, List.nil_append] at inLog
+  exact no_open_in_later_own reads openFirst passiveFirst atZ (by omega) _ inLog
+
 /-- A log after the first that starts afresh holds nothing before its first
 protocol event. -/
 theorem fresh_holds_nothing {Secret Message : Type}
@@ -141,12 +156,8 @@ theorem fresh_holds_nothing {Secret Message : Type}
     (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     {k : Nat} {z : Inc Message} (atZ : zs[k + 1]? = some z) (fresh : z.start = .fresh)
-    (quiet : z.proto = []) : tcbsOf z = [] ∧ inListen z = false := by
-  refine holds_nothing quiet fun t c member => ?_
-  have inLog := user_entry_mem (rebuilt_call_not_mem reads atZ) member
-  unfold Conn.log at inLog
-  rw [carried_nil_of_fresh reads atZ fresh, List.nil_append] at inLog
-  exact no_open_in_later_own reads openFirst passiveFirst atZ (by omega) _ inLog
+    (quiet : z.proto = []) : tcbsOf z = [] ∧ inListen z = false :=
+  holds_nothing quiet fun _ _ => fresh_no_open reads openFirst passiveFirst atZ fresh
 
 /-- A log whose events hold the record's passive OPEN has it as its latest
 OPEN. -/

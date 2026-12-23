@@ -104,6 +104,7 @@ theorem call_abort_no_sends
     (hr1_next_rtt : r1.next_rtt_config = r.next_rtt_config)
     (hr1_rx_shift : r1.recv_buffer.storage = r.recv_buffer.storage)
     (hr1_recv_edge : r1.recv.edge = r.recv.edge ∧ r1.recv.next = r.recv.next)
+    (hr1_fin : r1.send.fin = conn.Fin.None) (hr1_iss : r1.send.iss = r.send.iss)
     (hr1_reopen_tw : r1.tw_at_far = false)
     (hr1_ut : r1.user_timeout_at = seq.FAR)
     (hr1_ka : r1.keep_alive_at = seq.FAR)
@@ -621,13 +622,7 @@ theorem call_abort_no_sends
     obtain ⟨different, old⟩ := hactBack j rr c active
     rw [hcs'_ne _ (hne_nmId j rr different)] at chosen
     exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
-  have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) := (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hnm' => by
-      have hnm0 : tcpNameId { row := j, generation := g } ∈ names (toHostLog l) := by
-        rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hnm'
-        rcases List.mem_append.mp hnm' with h0 | h0
-        · exact h0
-        · simp [names] at h0; rw [h0]; exact hm.in_names
-      exact hnm0)
+  have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) := (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (names_back_of_conns hhost_eq hm.in_names)
                                                                 {
     count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
     rows := fun j r' hsl => by
@@ -643,6 +638,8 @@ theorem call_abort_no_sends
                 rw [hst1] at established; cases established
             est_recv_fin := fun established => by
                 rw [hst1] at established; cases established
+            closed_fin_none := fun _ => hr1_fin
+            iss_lt := by rw [hr1_iss]; exact hrows.iss_lt nm.row r hslI
             rx_shift_eq := by
                 rw [hr1_rx_shift]; exact hrows.rx_shift_eq nm.row r hslI
             retrans_limits_wf := by
@@ -846,7 +843,8 @@ theorem call_abort_no_sends
           TcpLayerTopCloseRowEnd.recordId_same hgen1, hcs'_nm]
         exact RowEnd.of_dropped (by unfold gaveUp; rw [hinc2_ent]; simp [Entry.discards]) hr1_end.1 hr1_end.2.1
           (hr1_end.2.2.trans hm.release_orphaned.2)
-          (TcpLayerTopTimersTickCloseEnd.nextStart_closed hinc2_proto (by decide) (by decide)))
+          (TcpLayerTopTimersTickCloseEnd.nextStart_closed hinc2_proto (by decide) (by decide))
+          ((begun_of_match hm hne_cl).append (hinc2_ent.trans (List.append_assoc _ _ _))))
   refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he

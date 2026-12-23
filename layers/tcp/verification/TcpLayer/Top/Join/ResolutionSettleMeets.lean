@@ -72,11 +72,15 @@ theorem tcp_settle_keeps_open_resolution
       WaitersHeld mem next (project log ++ es) := by
     obtain ⟨_, -, rows', -⟩ := topInv.witness
     exact held.of_settle quiet rows'.1.gen_mono rows
+  have numbered : ∀ i, tcpNameId { row := i, generation := 0#u64 } ∉
+      HostForm.names (toHostLog (project log ++ es₀)) := by
+    obtain ⟨_, -, rows', -⟩ := topInv'.witness
+    exact fun i member => absurd (rows'.1.gen_mono i 0#u64 member).1 (by decide)
   -- The names of the cleared place count as settled from here on.
   have namesAfter {ev : TcpSettleEv} (cleared : ev.cleared = some at_.val) (hostless : toHostLog es₀ = []) :
       NamesOk mem (SettledBefore (log ++ [ev])) next (project log ++ es₀) :=
-    (named.of_cleared (lasting_settledBefore log) topInv.kept topInv'.kept rows
-      (named.opened.of_hostless hostless)).mono (settledBefore_of_clear cleared)
+    (named.of_cleared (lasting_settledBefore log) topInv.kept topInv'.kept topInv'.only_logged
+      numbered rows (named.opened.of_hostless hostless)).mono (settledBefore_of_clear cleared)
   rcases hes with rfl | ⟨nm, rfl, rfl⟩
   · have topInv0 : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (project log) hBase := by
       simpa only [List.append_nil] using topInv'

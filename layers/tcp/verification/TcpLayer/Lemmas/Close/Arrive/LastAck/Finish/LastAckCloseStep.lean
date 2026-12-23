@@ -616,9 +616,7 @@ theorem lastAck_close_step
     rw [hcs'_ne _ neName] at chosen
     exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
-    (hRows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hg => by
-        have hg0 := hnames_sub _ hg
-        exact hg0)
+    (hRows.keep (grown := ⟨_, toHostLog_append l es⟩) (complete := complete) (recipient := recipient) (floor := floor) hnames_sub
     { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
       rows := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
@@ -633,6 +631,8 @@ theorem lastAck_close_step
                   rw [hclose.state] at established; cases established
               est_recv_fin := fun established => by
                   rw [hclose.state] at established; cases established
+              closed_fin_none := fun _ => hclose.send_fin
+              iss_lt := by rw [hclose.send_iss]; exact hRows.iss_lt j row hslot
               rx_shift_eq := by
                   rw [hclose.recv_storage]; exact hRows.rx_shift_eq j row hslot
               retrans_limits_wf := by

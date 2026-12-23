@@ -235,6 +235,8 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   live_no_close_report := hRows.live_no_close_report i row hs
   est_fin_none := hRows.est_fin_none i row hs
   est_recv_fin := hRows.est_recv_fin i row hs
+  closed_fin_none := hRows.closed_fin_none i row hs
+  iss_lt := hRows.iss_lt i row hs
   rx_shift_eq := hRows.rx_shift_eq i row hs
   retrans_limits_wf := hRows.retrans_limits_wf i row hs
   next_rtt_default := hRows.next_rtt_default i row hs

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.IncarnationEmpty
 import TcpLayer.Effect.Conn.ResetClosedInPlace
 import TcpLayer.Effect.Tcp.Settle
 import TcpLayer.Top.Join.NamesSteps
@@ -20,34 +21,41 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
 
 /-- The place `at_` was cleared: every other place keeps its row, and a row at `at_` has no
-generation and is not released. -/
+generation, is not released and is CLOSED. -/
 structure Cleared (mem : memory.Memory M Bf Rn Rw Ow) (at_ : Usize) (before after : Tcp M Bf Rn Rw Ow) :
     Prop where
   others : RowsKeptBut mem at_ before after
   fresh : ∀ row, SlotSome mem after at_ row → row.generation = 0#u64 ∧ row.orphaned = false
+  closed : ∀ row, SlotSome mem after at_ row → row.incarnation.state = .Closed
 
 theorem Cleared.after_rowsKept {mid : Tcp M Bf Rn Rw Ow} (first : RowsKept mem before mid)
     (step : Cleared mem at_ mid after) : Cleared mem at_ before after :=
-  ⟨(first.but at_).trans step.others, step.fresh⟩
+  ⟨(first.but at_).trans step.others, step.fresh, step.closed⟩
 
-private theorem reset_generation {row fresh : conn.Conn Bf Rn}
+private theorem reset_closed {row fresh : conn.Conn Bf Rn}
     (run : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok fresh) :
-    fresh.generation = 0#u64 ∧ fresh.orphaned = false := by
+    (fresh.generation = 0#u64 ∧ fresh.orphaned = false) ∧ fresh.incarnation.state = .Closed := by
   rw [conn.Conn.reset_closed_in_place_eq] at run
-  iterate 6 (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run)
+  obtain ⟨_, empty, run⟩ := Library.bind_ok_inv run
+  iterate 5 (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run)
   obtain rfl := Library.ok_inj run
-  exact ⟨rfl, rfl⟩
+  rw [conn.Incarnation.EMPTY_eq] at empty
+  iterate 2 (obtain ⟨_, _, empty⟩ := Library.bind_ok_inv empty)
+  obtain rfl := Library.ok_inj empty
+  exact ⟨⟨rfl, rfl⟩, rfl⟩
 
 private theorem Cleared.of_write (laws : TcpStorageLaws mem) {old row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
       ok (some old, back))
-    (written : after.rows = back (some row)) (fresh : row.generation = 0#u64 ∧ row.orphaned = false) :
+    (written : after.rows = back (some row))
+    (fresh : (row.generation = 0#u64 ∧ row.orphaned = false) ∧ row.incarnation.state = .Closed) :
     Cleared mem at_ before after :=
-  ⟨.of_write laws select written, fun found slot => by
-    rw [((slot_write laws select written).2.1 found slot).1]; exact fresh⟩
+  have same {found} (slot : SlotSome mem after at_ found) : found = row :=
+    ((slot_write laws select written).2.1 found slot).1
+  ⟨.of_write laws select written, fun _ slot => same slot ▸ fresh.1, fun _ slot => same slot ▸ fresh.2⟩
 
 /-- The place `at_` is over: its row is CLOSED, has no report to pull, and owes no reset or has room
 in the host's ring for it. -/
@@ -113,7 +121,7 @@ theorem settle_rows (laws : TcpStorageLaws mem) {did : Bool}
         | some old =>
           obtain ⟨fresh, reset, run⟩ := Library.bind_ok_inv run
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-          refine .inr ⟨rfl, Cleared.of_write laws select rfl (reset_generation reset),
+          refine .inr ⟨rfl, Cleared.of_write laws select rfl (reset_closed reset),
             row, read, shut, told, .inl ?_⟩
           rename_i none_ _ _ _ _ _
           cases owes : row.reset <;> simp_all
@@ -142,7 +150,7 @@ theorem settle_rows (laws : TcpStorageLaws mem) {did : Bool}
           | some old =>
             obtain ⟨fresh, reset, run⟩ := Library.bind_ok_inv run
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-            refine .inr ⟨rfl, .after_rowsKept first (Cleared.of_write laws select rfl (reset_generation reset)),
+            refine .inr ⟨rfl, .after_rowsKept first (Cleared.of_write laws select rfl (reset_closed reset)),
               row, read, shut, told, .inr ⟨ring, taken, ?_⟩⟩
             refine Nat.not_le.mp fun full => room ((UScalar.le_equiv _ _).mpr ?_)
             rw [Slice.len_val]; exact full
@@ -154,6 +162,8 @@ variable {settled : Nat → Nat → Prop} {l es : List (CallsEv Msg)} {h : List 
 theorem NamesOk.of_cleared (ok : NamesOk mem settled before l) (lasting : Lasting settled)
     (k : Kept (tcpHostForm receiveBytes deviceMtu key cookies) tcpReading l h)
     (k' : Kept (tcpHostForm receiveBytes deviceMtu key cookies) tcpReading (l ++ es) h)
+    (logged : OnlyLogged (toHostLog (l ++ es)))
+    (numbered : ∀ i, tcpNameId { row := i, generation := 0#u64 } ∉ HostForm.names (toHostLog (l ++ es)))
     (step : RowsKept mem before after ∨ Cleared mem at_ before after) (opened : Opened (l ++ es)) :
     NamesOk mem (SettledFrom settled l at_) after (l ++ es) := by
   have k' : Kept (tcpHostForm receiveBytes deviceMtu key cookies) tcpReading (l ++ es) (h ++ []) := by
@@ -163,11 +173,14 @@ theorem NamesOk.of_cleared (ok : NamesOk mem settled before l) (lasting : Lastin
     rw [above] at asked; cases asked
   have unnamed : ∀ nm, ¬ NameGiven es nm := unnamed_of_above (xs := []) (h := h) above
     (fun a member => by cases member)
+  have none_ : ∀ nm, NoneGiveUp es nm := fun nm => noneGiveUp_of_above logged fun _ _ _ =>
+    ⟨fun asked => (by rw [above] at asked; cases asked), fun _ asked => (by rw [above] at asked; cases asked)⟩
   have wider : NamesOk mem (SettledFrom settled l at_) before l := ok.mono fun _ _ => .inl
-  rcases step with rows | ⟨others, fresh⟩
-  · exact wider.of_holders (lasting.settledFrom l at_) quiet unnamed rows.holders opened
+  rcases step with rows | ⟨others, fresh, -⟩
+  · exact wider.of_holders (lasting.settledFrom l at_) quiet unnamed (fun nm _ => none_ nm)
+      (fun nm => (none_ nm).unreleased) rows.holders opened
   refine ⟨hostReceiveRefusedOk_append wider.refused quiet, fun nm => ?_, fun i row slot given => ?_,
-    opened, fun i row slot gone => ?_⟩
+    opened, fun i row slot gone => ?_, fun i row slot => ?_⟩
   · rcases ok.names nm with gone | gone | ⟨i, old, prior, named, owned⟩
     · exact .inl (nameGone_append gone (unnamed nm))
     · exact .inr (.inl (.inl (lasting _ _ _ (by simp) gone)))
@@ -190,6 +203,15 @@ theorem NamesOk.of_cleared (ok : NamesOk mem settled before l) (lasting : Lastin
       exact nomatch gone.symm.trans (fresh row slot).2
     · obtain ⟨old, prior, same⟩ := others.back i row here slot
       exact same.shut (ok.released i old prior (same.orphaned.symm.trans gone))
+  · by_cases here : i = at_
+    · subst here
+      refine .of_fresh (fresh row slot).1 (fresh row slot).2 fun ⟨x, member, _⟩ => numbered i ?_
+      have := mem_names_of_conn_mem (Uniq.mem_subLog member)
+      unfold slotRecordId at this
+      rwa [(fresh row slot).1] at this
+    · obtain ⟨old, prior, same⟩ := others.back i row here slot
+      exact (ok.rows i old prior).of_same same.generation same.orphaned same.closed same.drained
+        (fun later _ => unnamed later) (none_ _).unreleased fun _ _ => none_ _
 
 #print axioms NamesOk.of_cleared
 

@@ -472,7 +472,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) :=
     hRows.keep (gen := hup.generation) (complete := complete) (recipient := recipient) (floor := floor)
-      (fun j g hg => by
+      (fun _ hg => by
         rcases hnames _ hg with hg' | hg'
         · exact hg'
         · exact hg' ▸ hnm_names)

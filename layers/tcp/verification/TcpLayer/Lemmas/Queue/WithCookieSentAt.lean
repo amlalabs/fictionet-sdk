@@ -40,7 +40,8 @@ theorem RowsBody.with_cookie_sent_at (inv : RowsBody mem laws config key cookieK
 theorem RowsInv.with_cookie_sent_at (inv : RowsInv mem laws config key cookieKey deviceMtu s cs l) (c : Option U64) :
     RowsInv mem laws config key cookieKey deviceMtu { s with cookie_sent_at := c } cs l :=
   { toRowsBody := inv.toRowsBody.with_cookie_sent_at c
-    gen_mono := inv.gen_mono
+    names_given := inv.names_given
+    gen_given := inv.gen_given
     handOffs_complete := inv.handOffs_complete
     handoff_recipient := inv.handoff_recipient
     handoff_isn_floor := inv.handoff_isn_floor }

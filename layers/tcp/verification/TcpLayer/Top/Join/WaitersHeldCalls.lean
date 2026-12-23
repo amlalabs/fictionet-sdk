@@ -38,8 +38,8 @@ theorem WaitersHeld.of_callRows (held : WaitersHeld mem before log)
       0 < g.val ∧ g.val ≤ before.generation.val) {call answer}
     (rows : CallRows mem before after call answer) : WaitersHeld mem after (log ++ es) := by
   cases rows with
-  | kept rows _ => exact held.of_rowsKept quiet rows
-  | @opened _ next row _ later others slot holder =>
+  | kept rows _ _ => exact held.of_rowsKept quiet rows
+  | @opened _ next row _ later others slot holder _ =>
     refine held.of_but quiet others fun found there named => ?_
     obtain rfl := SlotSome.unique there slot
     have generation : found.generation = next := UScalar.eq_of_val_eq (congrArg (·.1) holder)

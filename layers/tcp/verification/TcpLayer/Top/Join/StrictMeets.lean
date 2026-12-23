@@ -56,8 +56,8 @@ theorem meets_strict
       (∀ a ∈ tookAbove tcpReading h xs, a = .call 0 .abort) → HoldersKept mem s s' → ∀ {t},
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At t es →
       WithNames mem settled Rel s' (l ++ es) (h ++ xs) := fun before after none_ rows _ timed =>
-    ⟨after, before.2.of_quiet lasting (toRel before.1).kept (toRel after).kept none_ rows
-      (before.2.opened.of_quiet (toRel before.1).kept (toRel after) none_ timed)⟩
+    ⟨after, before.2.of_quiet lasting (toRel before.1).kept (toRel after).kept
+      (toRel after).only_logged none_ rows (before.2.opened.of_quiet (toRel before.1).kept (toRel after) none_ timed)⟩
   have time : ∀ {s l es h t t'}, WithNames mem settled Rel s (l ++ es) h →
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t' →
       OnTime (tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey) settled)
@@ -174,7 +174,8 @@ theorem meets_strict
     refine ⟨s', run, after, ?_⟩
     have rows := (RowsKept.refl s).of_unblocked laws count run
     simpa only [List.append_nil] using rel.2.of_holders (es := []) lasting (by simp)
-      (fun _ => not_nameGiven_nil) rows.holders (by simpa only [List.append_nil] using rel.2.opened)
+      (fun _ => not_nameGiven_nil) (fun _ _ => .nil) (fun _ => NoneGiveUp.nil.unreleased) rows.holders
+      (by simpa only [List.append_nil] using rel.2.opened)
   · intro s l h rel
     simp only [strict_latest]
     obtain ⟨w, run, deadline⟩ := wide.wake rel.1

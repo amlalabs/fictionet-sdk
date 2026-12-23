@@ -310,7 +310,7 @@ theorem seat_rowsInv
   refine hrows.keep (gen := hs2_gen)
     (complete := hthl.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe
       hrows.handOffs_complete noHandoff)
-    (recipient := handoffRecipient) (floor := handoffFloor) (fun _ _ hn => (hnames' _).mp hn)
+    (recipient := handoffRecipient) (floor := handoffFloor) (fun _ hn => (hnames' _).mp hn)
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := reopenNoSynData,
       listen_start_clean := listenStartClean, all_syns_ws := allSynsWs, slot_wf := ?_,
       closed_inc_ended := ?_, unique_tcb := ?_, reopen_saved_sync := ?_ }

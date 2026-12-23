@@ -47,7 +47,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
       evalTactic (← `(tactic| (
         have same := (Library.ok_pair_inj $arg).2
         rw [← same]
-        first | keeps_row | assumption)))
+        first | keeps_row | assumption | (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl))))
     else if head == ``Bind.bind || head == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let frameName := match operation.consumeMData.getAppFn with
@@ -61,7 +61,8 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
         evalTactic (← `(tactic| (
           obtain ⟨next, operated, $h:ident⟩ := Library.bind_ok_inv $arg
           have kept := $(mkIdent frame) operated
-          have waiterKept : Keeps next $sourceTerm := kept.trans (by first | assumption | keeps_row))))
+          have waiterKept : Keeps next $sourceTerm := kept.trans (by first | assumption | keeps_row |
+            (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl)))))
       else
         evalTactic (← `(tactic| (
           obtain ⟨_, _, $h:ident⟩ := Library.bind_ok_inv $arg
@@ -73,7 +74,8 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
     else if head == ``fictionet_layer_tcp.arrive.Conn.arrive_open_general then
       evalTactic (← `(tactic| (
         have kept := arrive_open_general_waiter $arg
-        exact kept.trans (by first | assumption | keeps_row))))
+        exact kept.trans (by first | assumption | keeps_row |
+            (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl)))))
     else if ← isMatcher head then
       evalTactic (← `(tactic| split at $h:ident))
     else
@@ -86,11 +88,15 @@ private theorem arrive_open_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     (run : arrive.Conn.arrive_open iR iM eR eM row seg bytes = ok (reply, next)) :
     Keeps next row := by
   rw [arrive_open_eq] at run
-  obtain ⟨⟨state, _⟩, chosen, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨state, takes⟩, chosen, run⟩ := Library.bind_ok_inv run
   have sameState : row.incarnation.state = state := by
     cases found : row.incarnation.state <;> rw [found] at chosen <;>
       exact (Library.ok_pair_inj chosen).1
   subst state
+  have live (fast : takes = true) : row.incarnation.state ≠ .Closed := by
+    intro closed
+    rw [closed, fast] at chosen
+    cases (Library.ok_pair_inj chosen).2
   simp only [uncurry_apply_pair] at run
   iterate 8 (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run)
   obtain ⟨⟨fin, _⟩, finChosen, run⟩ := Library.bind_ok_inv run
@@ -99,9 +105,18 @@ private theorem arrive_open_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
       exact (Library.ok_pair_inj finChosen).1
   subst fin
   simp only [uncurry_apply_pair] at run
-  repeat' first
-  | read_open_step run from row
-  | simp only [uncurry_apply_pair] at run
+  iterate 2
+    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  rcases TcpLayerWalk.ite_cases run with ⟨fast, run⟩ | ⟨_, run⟩
+  -- Only an ESTABLISHED row takes the fast path.
+  · replace live := live (by simp only [Bool.and_eq_true] at fast; exact fast.1.1.1.1.1.1.1.1.1.1)
+    clear chosen fast
+    repeat' first
+    | read_open_step run from row
+    | simp only [uncurry_apply_pair] at run
+  · read_open_step run from row
 
 theorem arrive_open_with_waiter {row next : conn.Conn B E}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}

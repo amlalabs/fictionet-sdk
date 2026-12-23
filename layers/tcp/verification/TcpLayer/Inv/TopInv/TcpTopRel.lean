@@ -641,7 +641,8 @@ theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     (h : RowsInv mem laws config key cookieKey deviceMtu s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
     RowsInv mem laws config key cookieKey deviceMtu { s with too_big := tb } cs l :=
   { toRowsBody := h.toRowsBody.with_too_big tb
-    gen_mono := h.gen_mono
+    names_given := h.names_given
+    gen_given := h.gen_given
     handOffs_complete := h.handOffs_complete
     handoff_recipient := h.handoff_recipient
     handoff_isn_floor := h.handoff_isn_floor }

@@ -43,8 +43,10 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
            rw [← result.2]
            refine RowsKept.of_row_write $saveTerm $markTerm $readTerm rfl (.of_waiter ?_)
            first | keeps_row | assumption |
+             (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl) |
+             (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl) |
              (refine HolderKept.trans ?_ (by assumption)
-              exact Keeps.of_same rfl rfl (by assumption)))))
+              exact Keeps.of_same rfl rfl (by assumption) id fun _ => id))))
     else if headName == ``Bind.bind || headName == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let keep := match operation.getAppFn with
@@ -60,7 +62,9 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
           obtain ⟨_, step, $h:ident⟩ := Library.bind_ok_inv $arg
           split_pairs
           have kept := $(mkIdent frameName) step
-          have frame : Keeps _ $sourceTerm := kept.trans (by first | assumption | keeps_row))))
+          have frame : Keeps _ $sourceTerm := kept.trans (by first | assumption | keeps_row |
+            (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl) |
+            exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl))))
       else
         let opType ← inferType operation
         if operation.isAppOf ``ite && (opType.find? (·.isConstOf ``fictionet_layer_tcp.conn.Sending)).isSome then
@@ -183,11 +187,15 @@ theorem RowsKept.of_take_predicted
       exact held.of_same_rows (laws.keep_vacant_row before.rows i back read)
     | some row =>
       dsimp only at run
-      obtain ⟨⟨state, _⟩, chosen, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨state, takes⟩, chosen, run⟩ := Library.bind_ok_inv run
       have sameState : row.incarnation.state = state := by
         cases found : row.incarnation.state <;> simp only [found] at chosen <;>
           exact (Library.ok_pair_inj chosen).1
       subst state
+      have live (fast : takes = true) : row.incarnation.state ≠ .Closed := by
+        intro closed
+        rw [closed, fast] at chosen
+        cases (Library.ok_pair_inj chosen).2
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨fin, _⟩, finChosen, run⟩ := Library.bind_ok_inv run
@@ -196,11 +204,20 @@ theorem RowsKept.of_take_predicted
           exact (Library.ok_pair_inj finChosen).1
       subst fin
       simp only [uncurry_apply_pair] at run
-      repeat' first
-      | predict_step run from row using held with laws at read
-      | apply RowsKept.of_take_predicted_state_ack (laws := laws) (run := run)
-        exact held.of_row_write laws read rfl (.of_waiter (.refl _))
-      | simp only [uncurry_apply_pair] at run
+      obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      rcases TcpLayerWalk.ite_cases run with ⟨fast, run⟩ | ⟨_, run⟩
+      -- Only an ESTABLISHED row is predicted.
+      · replace live := live (by simp only [Bool.and_eq_true] at fast; exact fast.1.1.1.1.1.1.1.1.2)
+        clear chosen fast
+        repeat' first
+        | predict_step run from row using held with laws at read
+        | simp only [uncurry_apply_pair] at run
+      · repeat' first
+        | predict_step run from row using held with laws at read
+        | apply RowsKept.of_take_predicted_state_ack (laws := laws) (run := run)
+          exact held.of_row_write laws read rfl (.of_waiter (.refl _))
 
 #print axioms RowsKept.of_take_predicted_state_ack
 #print axioms RowsKept.of_take_predicted

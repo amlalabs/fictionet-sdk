@@ -44,11 +44,69 @@ private theorem ended_of_prefix (before after : List Event) (over : ended before
     unfold ended at ih ⊢
     rw [← List.append_assoc, withPrefix_snoc_inv, List.any_append, ih, Bool.true_or]
 
+/-- A log not ended before its last protocol event has only `entryAfterEnd` after its end, when
+that event's step logged nothing else after it. -/
+theorem after_end_of_last {tr es before after : List (Entry Msg)} {p : List Event} {z : Event}
+    (split : tr ++ es = before ++ after) (events : proj (tr ++ es) = p ++ [z])
+    (live : ended p = false) (last : LastEvent es) (over : ended (proj before) = true) :
+    ∀ x ∈ after, entryAfterEnd x = true := by
+  have silent : proj after = [] := by
+    rcases List.eq_nil_or_concat (proj after) with none | ⟨q, y, some_⟩
+    · exact none
+    · rw [split, proj_split, some_, List.concat_eq_append, ← List.append_assoc] at events
+      have same := (List.append_inj' events rfl).1
+      rw [← same, ended_of_prefix _ _ over] at live
+      cases live
+  have quiet : ∀ x ∈ after, x.event? = none := by
+    unfold proj at silent
+    exact List.filterMap_eq_nil_iff.mp silent
+  obtain ⟨es1, final, es2, rfl, event, rest⟩ := last
+  have absent : final ∉ after := fun listed => by rw [quiet final listed] at event; cases event
+  rw [← List.append_assoc] at split
+  rcases List.append_eq_append_iff.mp split with ⟨c, _, tail⟩ | ⟨c, _, tail⟩
+  · cases c with
+    | nil => exact (absent (by rw [List.nil_append] at tail; rw [← tail]; simp)).elim
+    | cons y c =>
+      rw [List.cons_append, List.cons.injEq] at tail
+      intro x listed
+      exact List.all_eq_true.mp rest x (by rw [tail.2]; exact List.mem_append_right _ listed)
+  · exact (absent (by rw [tail]; simp)).elim
+
+/-- An entry that may follow the end keeps the rule. -/
+theorem after_end_snoc {tr : List (Entry Msg)} {e : Entry Msg}
+    (old : ∀ before after, tr = before ++ after → ended (proj before) = true →
+      ∀ x ∈ after, entryAfterEnd x = true)
+    (may : entryAfterEnd e = true) (before after : List (Entry Msg))
+    (split : tr ++ [e] = before ++ after) (over : ended (proj before) = true) :
+    ∀ x ∈ after, entryAfterEnd x = true := by
+  rcases List.eq_nil_or_concat after with rfl | ⟨init, y, rfl⟩
+  · exact fun _ listed => nomatch listed
+  · rw [List.concat_eq_append, ← List.append_assoc] at split
+    obtain ⟨front, same⟩ := List.append_inj' split rfl
+    obtain rfl : e = y := by simpa using same
+    intro x listed
+    rw [List.concat_eq_append, List.mem_append, List.mem_singleton] at listed
+    rcases listed with prior | rfl
+    · exact old before init front over x prior
+    · exact may
+
 theorem gaveUp_append {inc inc' : Inc Msg} {es : List (Entry Msg)}
     (log : entries inc'.log = entries inc.log ++ es) (quiet : es.any Entry.discards = false) :
     gaveUp inc' = gaveUp inc := by
   unfold gaveUp
   rw [log, List.any_append, quiet, Bool.or_false]
+
+/-- The log `inc` has an OPEN, unless a SYN in TIME-WAIT reopened its connection in the same record,
+whose log starts with that SYN; this host gives such a SYN to a listener. A log that began afresh after
+an end has none. -/
+def Begun (inc : Inc Msg) : Prop :=
+  inc.start.isReopened = false → (entries inc.log).any Entry.openCall = true
+
+/-- The frame: what a log takes later leaves it begun. -/
+theorem Begun.append {inc inc' : Inc Msg} {es : List (Entry Msg)} (old : Begun inc)
+    (log : entries inc'.log = entries inc.log ++ es) (start : inc'.start = inc.start := by rfl) :
+    Begun inc' := fun first => by
+  rw [log, List.any_append, old (by rw [← start]; exact first), Bool.true_or]
 
 section
 
@@ -63,6 +121,8 @@ structure RowEndOk (lwB : PoolProofs.Lawful bR bM) (row : conn.Conn Bf Rn) (inc 
   /-- The log did not end toward LISTEN: a row back in LISTEN is not CLOSED, and its CLOSE ends
   the log it began there. -/
   not_back : nextStart inc.toConn ≠ .listen
+  /-- The log is the one the row was open with, not one begun afresh after it. -/
+  begun : Begun inc
 
 /-- The clause of a row and its record `L`. -/
 structure RowEnd (lwB : PoolProofs.Lawful bR bM) (row : conn.Conn Bf Rn) (L : List (Inc Msg)) :
@@ -115,11 +175,13 @@ theorem RowEndOk.of_bytes (old : RowEndOk lwB row inc)
             cases h : row.incarnation.ended with
             | none => rw [h] at why; exact fun noFin => why (fin.symm.trans noFin)
             | some e => rw [h] at why; exact why
-          told := by rw [ended]; exact keeps.told }
+          told := by rw [ended]; exact keeps.told
+          after_end := keeps.after_end }
     · rw [len, ended]
       obtain ⟨zero, noFin, none⟩ := dropped gone (orphaned.symm.trans current)
       exact ⟨zero, fin.trans noFin, none⟩
   not_back := old.not_back
+  begun := old.begun
 
 /-- The row keeps its receive buffer, the peer's FIN, the end and the release. -/
 theorem RowEndOk.of_kept (old : RowEndOk lwB row inc)
@@ -200,6 +262,31 @@ theorem released_of_match {deviceMtu : U32}
   | reclaimed t => exact absurd rfl quiet
   | _ => cases given
 
+/-- The connection of an open row was begun: `live_sync` for one with a four-tuple,
+`listening_eq` for a listener. -/
+theorem begun_of_match {deviceMtu : U32}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (open_ : row.state ≠ .Closed) : Begun inc := by
+  by_cases listen : row.state = .Listen
+  · have waits := hm.listening_eq
+    rw [listen] at waits
+    unfold listening at waits
+    simp only [Bool.and_eq_true] at waits
+    have latest := beq_iff_eq.mp waits.1.1.1
+    unfold lastCall at latest
+    obtain ⟨e, member, read⟩ := List.mem_filterMap.mp (List.mem_of_mem_head? latest)
+    refine fun _ => List.any_eq_true.mpr ⟨e, List.mem_reverse.mp member, ?_⟩
+    cases e with
+    | user _ c => cases c <;> first | rfl | cases read
+    | _ => cases read
+  · have four : HasFourTuple row.state := by
+      cases state : row.state <;> trivial
+    have live := (hm.live_sync four).1
+    unfold connectionLive at live
+    rw [Bool.and_eq_true, Bool.or_eq_true, Bool.and_eq_true] at live
+    exact fun first => live.1.resolve_right fun reopened => nomatch first.symm.trans reopened.1
+
 /-- A live connection whose log never ended has no RECEIVE told an end: only a RECEIVE after
 the end is (`RefusedOk`). -/
 theorem no_end_told {net : Network} {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
@@ -251,6 +338,7 @@ theorem held_of_match {deviceMtu : U32}
 that give nothing up and tell no RECEIVE an end. The step gives why (`why`), as the row
 records it and the log has it. -/
 theorem RowEnd.of_closing {init' : List (Inc Msg)} {es : List (Entry Msg)}
+    (begun : Begun inc)
     (gaveBefore : gaveUp inc = true → row.orphaned = true)
     (held : rcvdData inc.agreed inc.proto =
         (receivedStream (entries inc.log)).length + row.recv_buffer.len.val ∧
@@ -266,13 +354,16 @@ theorem RowEnd.of_closing {init' : List (Inc Msg)} {es : List (Entry Msg)}
     (orphaned : row'.orphaned = row.orphaned)
     (over : ended inc'.proto = true)
     (log : entries inc'.log = entries inc.log ++ es)
+    {p : List Event} {z : Event} (before : ended p = false) (proto : inc'.proto = p ++ [z])
+    (last : LastEvent es)
     (quiet : es.any Entry.discards = false)
     (untold : ∀ t d e, Entry.refused t (.receive d) e ∈ entries inc'.log → e.isEnd = false)
     (why : match row'.incarnation.ended with
       | some e => ∃ e', endError e = some e' ∧ endsWith inc'.agreed inc'.proto e' = true
       | none => row'.recv.fin = false → ∀ e, e.isEnd = true →
           endsWith inc'.agreed inc'.proto e = false)
-    (notBack : nextStart inc'.toConn ≠ .listen) (numbered : row'.generation ≠ 0#u64) :
+    (notBack : nextStart inc'.toConn ≠ .listen) (numbered : row'.generation ≠ 0#u64)
+    (start : inc'.start = inc.start := by rfl) :
     RowEnd lwB row' (init' ++ [inc']) := by
   have live (current : row'.orphaned = false) : heldAfterEnd (entries inc'.log) = true := by
     have over' : ended (proj (entries inc'.log)) = true := over
@@ -285,38 +376,41 @@ theorem RowEnd.of_closing {init' : List (Inc Msg)} {es : List (Entry Msg)}
     unfold gaveUp at gave
     rw [over', gave]
     rfl
-  refine .snoc ⟨⟨fun _ _ => ?_, fun gone current => ?_⟩, notBack⟩
+  refine .snoc ⟨⟨fun _ _ => ?_, fun gone current => ?_⟩, notBack, begun.append log start⟩
     fun _ zero => (numbered zero).elim
   · exact
       { octets := by rw [same.octets, same.given, buffer]; exact held.1
         bytes := by rw [same.peer, same.accepted, same.given, buffer]; exact held.2.1
         fin := by rw [same.fin]; exact held.2.2.trans fin.symm
         why := why
-        told := fun t d e listed isEnd => by rw [untold t d e listed] at isEnd; cases isEnd }
+        told := fun t d e listed isEnd => by rw [untold t d e listed] at isEnd; cases isEnd
+        after_end := fun front rest split =>
+          after_end_of_last (log.symm.trans split)
+            (by rw [← log]; exact proto) before last }
   · exact nomatch gone.symm.trans (live current)
 
 /-- The application's ABORT closes the row and empties it. -/
 theorem RowEnd.of_dropped {init : List (Inc Msg)} (gone : gaveUp inc' = true) (len : row'.recv_buffer.len = 0#usize)
     (fin : row'.recv.fin = false) (none : row'.incarnation.ended = none)
-    (notBack : nextStart inc'.toConn ≠ .listen) :
+    (notBack : nextStart inc'.toConn ≠ .listen) (begun : Begun inc') :
     RowEnd lwB row' (init ++ [inc']) :=
   .snoc ⟨⟨fun held => absurd held (by
         unfold heldAfterEnd
         unfold gaveUp at gone
         rw [gone, Bool.not_true, Bool.and_false]
         exact Bool.false_ne_true),
-      fun _ _ => ⟨len, fin, none⟩⟩, notBack⟩ fun _ _ => ⟨len, fin, none⟩
+      fun _ _ => ⟨len, fin, none⟩⟩, notBack, begun⟩ fun _ _ => ⟨len, fin, none⟩
 
 /-- The application's RELEASE closes the row, or closes it later: no name is left to ask. -/
 theorem RowEnd.of_released {init : List (Inc Msg)} (gone : gaveUp inc' = true)
     (owner : row'.orphaned = true) (notBack : nextStart inc'.toConn ≠ .listen)
-    (numbered : row'.generation ≠ 0#u64) : RowEnd lwB row' (init ++ [inc']) :=
+    (begun : Begun inc') (numbered : row'.generation ≠ 0#u64) : RowEnd lwB row' (init ++ [inc']) :=
   .snoc ⟨⟨fun held => absurd held (by
         unfold heldAfterEnd
         unfold gaveUp at gone
         rw [gone, Bool.not_true, Bool.and_false]
         exact Bool.false_ne_true),
-      fun _ kept => nomatch owner.symm.trans kept⟩, notBack⟩ fun _ zero => (numbered zero).elim
+      fun _ kept => nomatch owner.symm.trans kept⟩, notBack, begun⟩ fun _ zero => (numbered zero).elim
 
 /-- A call on a CLOSED row is refused and the row keeps what it has. A RECEIVE told an end
 was told the row's (`told`). -/
@@ -330,7 +424,9 @@ theorem RowEnd.of_closed_refused {init init' : List (Inc Msg)} {t : Nat} {c : Us
     (generation : row'.generation = row.generation) (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.refused t c why])
     (told : ∀ d, c = .receive d → why.isEnd = true →
-      row.incarnation.ended.bind endError = some why) :
+      row.incarnation.ended.bind endError = some why)
+    (may : entryAfterEnd (.refused t c why) = true)
+    (start : inc'.start = inc.start := by rfl) :
     RowEnd lwB row' (init' ++ [inc']) := by
   have proto : inc'.proto = inc.proto := by
     unfold Conn.proto
@@ -346,7 +442,8 @@ theorem RowEnd.of_closed_refused {init init' : List (Inc Msg)} {t : Nat} {c : Us
     simp [Entry.discards]
   have kept := ((old.last closed numbered).of_kept buffer fin ended orphaned).closed
   refine .snoc ⟨⟨fun held current => ?_, fun gone => kept.dropped (hold.symm.trans gone)⟩,
-    by rw [nextStart_of_proto proto]; exact (old.last closed numbered).not_back⟩
+    by rw [nextStart_of_proto proto]; exact (old.last closed numbered).not_back,
+    (old.last closed numbered).begun.append log start⟩
     (old.of_kept buffer fin ended orphaned (fun _ => closed) generation).fresh
   have keeps := kept.held (hold.symm.trans held) current
   exact
@@ -361,7 +458,8 @@ theorem RowEnd.of_closed_refused {init init' : List (Inc Msg)} {t : Nat} {c : Us
         · exact keeps.told t' d e before isEnd
         · cases now
           rw [ended]
-          exact told d rfl isEnd }
+          exact told d rfl isEnd
+      after_end := by rw [log]; exact after_end_snoc keeps.after_end may }
 
 /-- A RECEIVE on a CLOSED row gives its first octets `d`. -/
 theorem RowEnd.of_closed_read {init init' : List (Inc Msg)} {t : Nat} {d : Bytes}
@@ -374,7 +472,8 @@ theorem RowEnd.of_closed_read {init init' : List (Inc Msg)} {t : Nat} {d : Bytes
     (ended : row'.incarnation.ended = row.incarnation.ended)
     (orphaned : row'.orphaned = row.orphaned)
     (generation : row'.generation = row.generation) (agreed : inc'.agreed = inc.agreed)
-    (log : entries inc'.log = entries inc.log ++ [.user t (.receive d)]) :
+    (log : entries inc'.log = entries inc.log ++ [.user t (.receive d)])
+    (start : inc'.start = inc.start := by rfl) :
     RowEnd lwB row' (init' ++ [inc']) := by
   have proto : inc'.proto = inc.proto := by
     unfold Conn.proto
@@ -391,7 +490,8 @@ theorem RowEnd.of_closed_read {init init' : List (Inc Msg)} {t : Nat} {d : Bytes
     simp [Entry.discards]
   have before := (old.last closed numbered).closed
   refine .snoc ⟨⟨fun held current => ?_, fun gone current => ?_⟩,
-    by rw [nextStart_of_proto proto]; exact (old.last closed numbered).not_back⟩
+    by rw [nextStart_of_proto proto]; exact (old.last closed numbered).not_back,
+    (old.last closed numbered).begun.append log start⟩
     fun _ zero => (numbered (generation.symm.trans zero)).elim
   · have keeps := before.held (hold.symm.trans held) (orphaned.symm.trans current)
     exact
@@ -416,7 +516,8 @@ theorem RowEnd.of_closed_read {init init' : List (Inc Msg)} {t : Nat} {d : Bytes
           rw [log, List.mem_append, List.mem_singleton] at listed
           rcases listed with before | now
           · rw [ended]; exact keeps.told t' d' e before isEnd
-          · cases now }
+          · cases now
+        after_end := by rw [log]; exact after_end_snoc keeps.after_end rfl }
   · obtain ⟨len, noFin, none⟩ := before.dropped (hold.symm.trans gone) (orphaned.symm.trans current)
     have zero : row.recv_buffer.len.val = 0 := by rw [len]; rfl
     exact ⟨UScalar.eq_of_val_eq (by change _ = 0; omega), fin.trans noFin, ended.trans none⟩

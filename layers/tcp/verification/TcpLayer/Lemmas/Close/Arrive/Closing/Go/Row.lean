@@ -89,6 +89,8 @@ structure CloseGoRowClauses {mem : memory.Memory M Bf Rn Rw Ow}
   live_no_reset : c'.state ≠ .Closed → c'.reset = conn.Reset.None
   live_no_close_report : c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None
   est_fin_none : c'.state = .Established → c'.send.fin = .None
+  closed_fin_none : c'.state = .Closed → c'.send.fin = .None
+  iss_lt : c'.send.iss.val < 2 * seq.CYCLE.val
   rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
     tcpShiftFor config.receive_bytes.val
   retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64
@@ -255,7 +257,8 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     howes' (by rw [← k.2.2.2.1, hq]; intro h0; cases h0)
   have hreset' : c'.reset = conn.Reset.None := by
     rw [k.2.1, hreset2]; exact hRows.live_no_reset at_ c hslot hncl
-  refine ⟨hst', howes, hsound', fun _ => hreset', fun _ => ?_, fun h => ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨hst', howes, hsound', fun _ => hreset', fun _ => ?_, fun h => ?_,
+    fun h => absurd h hnc', by rw [k.2.2.2.1, hiss2]; exact hRows.iss_lt at_ c hslot, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, fun hne _ => hready hne, fun h => ?_,
     fun hne _ _ _ => ⟨fun _ => Or.inl (hready hne), fun _ => Or.inl (hready hne)⟩,
     fun hq => Or.inl (Or.inl (hfinq hq)), fun hq _ _ => Or.inl (hfinq hq),

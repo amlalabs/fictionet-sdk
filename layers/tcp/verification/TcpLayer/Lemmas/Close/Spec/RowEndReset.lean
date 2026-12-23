@@ -50,6 +50,7 @@ theorem unread_none (received : ReceiveDataOk inc.agreed (entries inc.log))
 
 /-- The peer's reset closed the row. -/
 theorem rowEnd_of_reset (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (open_ : row.state ≠ .Closed)
     (held : Unread lwB row inc) (buffer : row'.recv_buffer = row.recv_buffer)
     (fin : row'.incarnation.recv.fin = row.incarnation.recv.fin)
     (orphaned : row'.orphaned = row.orphaned) {x : Rx}
@@ -57,14 +58,15 @@ theorem rowEnd_of_reset (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (same : SameReceived inc inc') (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ es)
     (proto : inc'.proto = inc.proto ++ [.received x]) (action : x.d.action = .reset)
-    (quiet : es.any Entry.discards = false)
+    (last : LastEvent es) (quiet : es.any Entry.discards = false)
     (untold : ∀ t d e, Entry.refused t (.receive d) e ∈ entries inc'.log → e.isEnd = false)
     (unacked : row.send.una.val ≤ row.send.iss.val →
       (sndState inc.agreed inc.proto).synAcked = false)
-    (numbered : row'.generation ≠ 0#u64) :
+    (numbered : row'.generation ≠ 0#u64) (start : inc'.start = inc.start := by rfl) :
     RowEnd lwB row' (init ++ [inc']) := by
-  refine .of_closing (released_of_match hm) held same buffer fin orphaned ?_ log quiet untold ?_ ?_
-    numbered
+  refine .of_closing (begun_of_match hm open_) (released_of_match hm) held same buffer fin orphaned ?_ log hm.not_ended proto last quiet
+    untold ?_ ?_
+    numbered start
   · rw [proto]
     unfold ended
     rw [withPrefix_snoc_inv]

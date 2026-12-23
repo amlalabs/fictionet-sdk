@@ -1,4 +1,5 @@
 import LayerTcpAcceptance.SettledGone
+import LayerTcpAcceptance.StartedHost
 
 /-! # TCP meets the form in which settled names stay unknown -/
 
@@ -16,7 +17,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 theorem GivesRel.kept (given : GivesRel mem laws config key cookieKey deviceMtu s l h) :
     Kept (settleForm config key cookieKey deviceMtu) tcpReadingWithSettle l h := by
-  obtain ⟨rel, -, gone⟩ := given
+  obtain ⟨rel, -, gone, -⟩ := given
   have kept := rel.1
   obtain ⟨-, _, base, -⟩ := rel
   exact ⟨⟨kept.allowed, base.only_logged.nothing_reclaimed, gone⟩, kept.below, kept.above, kept.up, kept.down⟩
@@ -147,6 +148,7 @@ theorem gives_starts (counts : Counts mem) :
     Starts (startTcp mem) (fun c s l h => GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h) := by
   intro c
   obtain ⟨o, made, start⟩ := tcp_starts mem laws counts c
-  exact ⟨o, made, fun s given => ⟨start s given, .nil, fun early _ _ split => by simp at split⟩⟩
+  exact ⟨o, made, fun s given => ⟨start s given, .nil, fun early _ _ split => by simp at split, .nil,
+    startTcp_listens laws (made.trans (congrArg ok given))⟩⟩
 
 end TcpLayerAcceptance

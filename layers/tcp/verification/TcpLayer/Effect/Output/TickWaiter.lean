@@ -27,11 +27,18 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-theorem close_row_waiter {row out : conn.Conn B E}
-    (run : arrive.Conn.close_row iR iM eR eM row = ok out) : Keeps out row := by
+/-- Closing `mid`, which has the name and the unread octets of `row`, whatever it has to send. -/
+theorem close_row_of {row mid out : conn.Conn B E}
+    (run : arrive.Conn.close_row iR iM eR eM mid = ok out) (generation : mid.generation = row.generation)
+    (orphaned : mid.orphaned = row.orphaned) (unread : mid.recv_buffer.len = row.recv_buffer.len) :
+    Keeps out row := by
   rw [close_row_eq] at run
   obtain rfl := Library.ok_inj run
-  keeps_row
+  exact .of_closed (congrArg UScalar.val generation) orphaned rfl rfl unread.trans
+
+theorem close_row_waiter {row out : conn.Conn B E}
+    (run : arrive.Conn.close_row iR iM eR eM row = ok out) : Keeps out row :=
+  close_row_of run rfl rfl rfl
 
 private theorem queue_active_reset_waiter {row out : conn.Conn B E}
     (run : user.Conn.queue_active_reset iR iM eR eM row = ok out) : Keeps out row := by
@@ -60,7 +67,8 @@ private theorem keep_alive_due_waiter {row : conn.Conn B E} {now : U64} {out : B
   | abort _ _ _ queue delete =>
     obtain ⟨_, _, _, _, _, _, close⟩ := (delete_timed_out_effect iR iM eR eM _ _ _).mp delete
     have prior := queue_active_reset_waiter queue
-    exact (close_row_waiter close).trans prior
+    refine HolderKept.trans ?_ prior
+    exact close_row_of close rfl rfl rfl
   | owed | owedAck | restart => keeps_row
 
 private theorem IdleDueRearm.waiter_eq {row : conn.Conn B E} {now : U64} {out : Bool × conn.Conn B E}
@@ -75,9 +83,7 @@ private theorem idle_due_waiter {row : conn.Conn B E} {now : U64} {out : Bool ×
   cases (idle_due_effect iR iM eR eM row now out).mp run with
   | quiet => keeps_row
   | rearm _ _ _ _ arm | answered _ _ _ _ arm => exact arm.waiter_eq
-  | close _ _ _ _ _ _ _ _ close =>
-    have kept := close_row_waiter close
-    exact kept
+  | close _ _ _ _ _ _ _ _ close => exact close_row_of close rfl rfl rfl
 
 theorem refresh_cold_mask_same_waiter {row out : conn.Conn B E}
     (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : waiter out = waiter row := by
@@ -109,7 +115,7 @@ theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
     rw [listen_again_eq] at listen
     obtain rfl := Library.ok_inj listen
     unfold TcpLayerPassiveBackToListen.abandon
-    split <;> exact .of_unshut rfl nofun fun over => (over.resolve_left live).2 noFin
+    split <;> exact .of_unshut rfl nofun (fun over => (over.resolve_left live).2 noFin) fun _ => rfl
 
 private theorem owe_keep_alive_waiter {row out : conn.Conn B E} {now : U64}
     (run : alive.Conn.owe_keep_alive iR iM eR eM row now = ok out) :
@@ -139,7 +145,8 @@ private theorem retransmit_timeout_waiter {row out : conn.Conn B E} {now : U64}
       nofun)).trans prior
   | close clear _ _ _ _ _ _ _ close =>
     have prior := clear_limited_transmit_waiter clear
-    exact (close_row_waiter close).trans prior
+    refine HolderKept.trans ?_ prior
+    exact close_row_of close rfl rfl rfl
   | waitingFirst clear _ _ _ backoff =>
     have prior := clear_limited_transmit_waiter clear
     exact (backoff_waiting_first_waiter backoff).trans prior
@@ -167,13 +174,10 @@ theorem tick_waiter {row out : conn.Conn B E} {now : U64}
     Keeps out row := by
   cases tick_to_run iR iM eR eM run with
   | quiet => keeps_row
-  | time_wait_close _ _ close =>
-    have kept := close_row_waiter close
-    exact kept
+  | time_wait_close _ _ close => exact close_row_of close rfl rfl rfl
   | fin_wait_2_deleted _ _ _ delete =>
     rw [flush_and_close_eq] at delete
-    have kept := close_row_waiter delete
-    exact kept
+    exact close_row_of delete rfl rfl rfl
   | idle_closed _ _ _ idle => exact idle_due_waiter idle
   | timers _ _ _ idle retrans tail =>
     cases tail

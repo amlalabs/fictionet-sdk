@@ -39,7 +39,7 @@ theorem RowsInv.keep_same_history_unreopened {mem : memory.Memory M Bf Rn Rw Ow}
           (row.reopen.from_tw = false ∧ old.reopen.from_tw = false)))
     (gen : s'.generation = s.generation := by first | rfl | assumption) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs l :=
-  h.keep (fun _ _ named => named) body (gen := gen)
+  h.keep (fun _ named => named) body (gen := gen)
     (recipient := by
       intro i row inc active reopened
       obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack i row inc active

@@ -331,6 +331,8 @@ theorem close_sync_invariants
                 case estFinNone =>
                   exact fun established => by
                     rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
+                case closedFinNone =>
+                  exact fun closed => absurd closed hst1_ne_cl
                 case estRecvFin =>
                   exact fun established => by
                     rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established

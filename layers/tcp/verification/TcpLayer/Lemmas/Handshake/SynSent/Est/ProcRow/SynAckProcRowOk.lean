@@ -498,6 +498,10 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
             exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
         case estFinNone =>
           exact fun _ => by rw [hA_fin]; exact hfinR
+        case closedFinNone =>
+          exact fun h => by rw [hA_st] at h; cases h
+        case issLt =>
+          rw [hA_iss]; exact hRows.iss_lt at_ row hslot
         case estRecvFin =>
           exact fun _ => by rw [hA_recv]; exact o_rfin
         case synUnaIssSync =>

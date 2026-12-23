@@ -7,7 +7,8 @@ import TcpLayer.Inv.TopInv.OfFrame
 `RowsKept mem before after`: every place holds a row after the step exactly when it held
 one before, and the row is held as it was (`SameHolder`): in the same generation, released
 or not as before, with its IPv6 resolution marker unless the step closed it, its send side over
-if it was over (`TcpEffect.SendShut`), and CLOSED if it was. Every step of the host is such a step
+if it was over (`TcpEffect.SendShut`), CLOSED if it was, with nothing unread if it had
+nothing unread, and with nothing to send in LISTEN (`TcpEffect.ListenEmpty`). Every step of the host is such a step
 but an OPEN, a RELEASE, a settlement, the marking of a wait, the failure of a lookup and the
 refusal of a segment.
 
@@ -28,6 +29,10 @@ structure HeldAs {B E : Type} (old row : conn.Conn B E) : Prop where
   /-- A send side that was over stays over. -/
   shut : TcpEffect.SendShut old → TcpEffect.SendShut row
   closed : old.incarnation.state = .Closed → row.incarnation.state = .Closed
+  /-- No text comes to a CLOSED row. -/
+  drained : old.incarnation.state = .Closed → old.recv_buffer.len = 0#usize → row.recv_buffer.len = 0#usize
+  /-- A row in LISTEN has nothing to send. -/
+  listening : TcpEffect.ListenEmpty old → TcpEffect.ListenEmpty row
 
 /-- The row `row` is held as `old` was. -/
 structure SameHolder {B E : Type} (old row : conn.Conn B E) : Prop extends HeldAs old row where
@@ -39,13 +44,15 @@ section
 
 variable {B E : Type} {a b c : conn.Conn B E}
 
-theorem HeldAs.refl (row : conn.Conn B E) : HeldAs row row := ⟨rfl, rfl, id, id⟩
+theorem HeldAs.refl (row : conn.Conn B E) : HeldAs row row := ⟨rfl, rfl, id, id, fun _ => id, id⟩
 
 theorem HeldAs.trans (first : HeldAs a b) (second : HeldAs b c) : HeldAs a c where
   generation := second.generation.trans first.generation
   orphaned := second.orphaned.trans first.orphaned
   shut := fun over => second.shut (first.shut over)
   closed := fun gone => second.closed (first.closed gone)
+  drained := fun gone empty => second.drained (first.closed gone) (first.drained gone empty)
+  listening := fun empty => second.listening (first.listening empty)
 
 theorem SameHolder.refl (row : conn.Conn B E) : SameHolder row row := ⟨.refl row, .inr rfl⟩
 
@@ -65,6 +72,8 @@ theorem SameHolder.of_waiter (same : TcpEffect.Keeps b a) : SameHolder a b where
     · exact .inr (same.waits gone)
   shut := same.shut
   closed := same.closed
+  drained := same.drained
+  listening := same.listening
 
 /-- A row that still waits after the step waited for the same address before it. -/
 theorem SameHolder.same_wait (same : SameHolder a b) (waiting : b.incarnation.wait_v6 ≠ 0#u64) :

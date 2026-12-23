@@ -32,7 +32,8 @@ theorem RowsBody.with_owed (inv : RowsBody mem laws config key cookieKey deviceM
 theorem RowsInv.with_owed (inv : RowsInv mem laws config key cookieKey deviceMtu s cs l) (o : Ow) :
     RowsInv mem laws config key cookieKey deviceMtu { s with owed := o } cs l :=
   { toRowsBody := inv.toRowsBody.with_owed o
-    gen_mono := inv.gen_mono
+    names_given := inv.names_given
+    gen_given := inv.gen_given
     handOffs_complete := inv.handOffs_complete
     handoff_recipient := inv.handoff_recipient
     handoff_isn_floor := inv.handoff_isn_floor }

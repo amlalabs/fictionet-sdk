@@ -103,7 +103,7 @@ def SettleAnswers
 /-! ## Wrong settlements -/
 
 /-- Nothing happened yet: a log with no event has a reading. -/
-private theorem reads_nil {M Bf Rn Rw Ow : Type} (c : TcpInit M Bf Rn Rw Ow) :
+theorem reads_nil {M Bf Rn Rw Ow : Type} (c : TcpInit M Bf Rn Rw Ow) :
     ∃ cs, Reads c [] cs := by
   obtain ⟨cs, reads, -⟩ := HostForm.form_finished_nil (Message := Msg)
     (cfgOf := tcpLocalConfigOf c.config.receive_bytes c.deviceMtu.val) (secret := c.key) (tolPpm := 0)
@@ -181,7 +181,7 @@ private theorem heap_row (rows : alloc.vec.Vec HeapRow) (at_ : Usize) :
   rfl
 
 /-- `net`'s vector host has one place, and a row in it. -/
-private theorem heap_first_row : ∃ s row, startTcp heapMem heapInit = ok (some s) ∧
+theorem heap_first_row : ∃ s row, startTcp heapMem heapInit = ok (some s) ∧
     heapMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows 0#usize = ok (some row) := by
   obtain ⟨s, made⟩ := heap_gives_host
   have counted : heapMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows =

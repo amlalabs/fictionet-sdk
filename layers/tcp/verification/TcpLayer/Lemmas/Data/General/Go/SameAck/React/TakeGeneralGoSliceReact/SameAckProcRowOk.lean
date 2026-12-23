@@ -584,6 +584,9 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     live_no_close_report := h_live_no_close_report
     est_fin_none := fun h' => by rw [k_fin]; exact hRows.est_fin_none at_ c hslot (h'st.symm.trans h')
     est_recv_fin := fun _ => h_est_recv_fin
+    closed_fin_none := fun closed => by
+      rw [h'st] at closed; rcases hest with e | e | e <;> rw [e] at closed <;> cases closed
+    iss_lt := by rw [k_iss]; exact hRows.iss_lt at_ c hslot
     rx_shift_eq := h_rx_shift_eq
     retrans_limits_wf := h_retrans_limits_wf.1
     next_rtt_default := h_retrans_limits_wf.2

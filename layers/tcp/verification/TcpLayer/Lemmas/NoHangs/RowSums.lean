@@ -31,6 +31,24 @@ theorem rowVal_none (t : Rw) (f : conn.Conn Bf Rn → Nat) (u : Usize)
     cases hr'
   · rfl
 
+/-- Two tables whose rows at `u` agree under `f` have the same value there. -/
+theorem rowVal_congr (t t' : Rw) (f : conn.Conn Bf Rn → Nat) (u : Usize)
+    {o o' : Option (conn.Conn Bf Rn)}
+    (ho : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t u = ok o)
+    (ho' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' u = ok o')
+    (hmap : o.map f = o'.map f) : rowVal mem t' f u.val = rowVal mem t f u.val := by
+  cases o with
+  | none =>
+    cases o' with
+    | none => rw [rowVal_none mem t' f u ho', rowVal_none mem t f u ho]
+    | some r' => cases hmap
+  | some r =>
+    cases o' with
+    | none => cases hmap
+    | some r' =>
+      simp only [Option.map_some, Option.some.injEq] at hmap
+      rw [rowVal_of_eq mem t' f u r' ho', rowVal_of_eq mem t f u r ho, hmap]
+
 /-- Tables that agree under `f` slot by slot have the same sum of `f`. -/
 theorem sumRows_congr (t t' : Rw) (f : conn.Conn Bf Rn → Nat) (n : Usize)
     (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n)
@@ -48,16 +66,6 @@ theorem sumRows_congr (t t' : Rw) (f : conn.Conn Bf Rn → Nat) (n : Usize)
   have hu : u.val = k := UScalar.ofNatCore_val_eq _
   obtain ⟨o, o', ho, ho', hmap⟩ := agree u (by rw [hu]; exact hk)
   rw [← hu]
-  cases o with
-  | none =>
-    cases o' with
-    | none => rw [rowVal_none mem t' f u ho', rowVal_none mem t f u ho]
-    | some r' => cases hmap
-  | some r =>
-    cases o' with
-    | none => cases hmap
-    | some r' =>
-      simp only [Option.map_some, Option.some.injEq] at hmap
-      rw [rowVal_of_eq mem t' f u r' ho', rowVal_of_eq mem t f u r ho, hmap]
+  exact rowVal_congr mem t t' f u ho ho' hmap
 
 end TcpLayerNoHangs

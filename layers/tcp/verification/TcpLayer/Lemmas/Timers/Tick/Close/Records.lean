@@ -38,6 +38,11 @@ structure ClosedKeeps (row row' : conn.Conn Bf Rn) (cause : CloseCause) : Prop w
     (row'.incarnation.ended = row.incarnation.ended ∧ cause ≠ .timeout ∧ cause ≠ .abort) ∨
     (row'.incarnation.ended = some (TcpLayerReset.endReason row) ∧ cause = .abort)
 
+/-- A closing tick logs its report last, right after the close. -/
+theorem closeEntries_last (t : Nat) (adv fresh expired : Bool) (cause : CloseCause) (r : Report) :
+    LastEvent (TcpLayerTopTimersTickCloseRel.closeEntries t adv fresh expired cause r) :=
+  ⟨_, _, [.report t r], rfl, rfl, rfl⟩
+
 theorem rowEnd_of_closeEntries {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
@@ -50,6 +55,7 @@ theorem rowEnd_of_closeEntries {laws : TcpStorageLaws mem} {config : memory.Conf
     (record : cs (slotRecordId slot row) = init ++ [inc])
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (closes : ∀ e ∈ events, CloseEntry t e) (proto : proj events = [.closed t cause])
+    (last : LastEvent events)
     (notListen : cause ≠ .toListenTimeout) (notHard : ∀ passive, cause ≠ .hardIcmp passive)
     (kept : ClosedKeeps row row' cause) (generation : row'.generation = row.generation) :
     RowEnd (bufLaw laws) row'
@@ -64,7 +70,7 @@ theorem rowEnd_of_closeEntries {laws : TcpStorageLaws mem} {config : memory.Conf
     · intro e member
       rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> rfl
   refine TcpLayerTopCloseRowEnd.rowEnd_of_slot_deleted (es := events) (t := t) (cause := cause) reads rows
-    present open_ record hm rfl ?_ hm.not_ended ?_ ?_ ungiven ?_ ?_ kept.buffer kept.fin
+    present open_ record hm rfl ?_ hm.not_ended ?_ last ?_ ungiven ?_ ?_ kept.buffer kept.fin
     kept.orphaned generation notListen (notHard true) ?_
   · rw [TcpLayerTopTimersTickReads.extendMany_log, TcpLayerTopRecoverable.entries_append,
       TcpLayerTopTimersTickCloseInc.entries_map_entry]

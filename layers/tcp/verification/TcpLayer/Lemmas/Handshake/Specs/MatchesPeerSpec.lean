@@ -325,75 +325,115 @@ theorem row_reusable_spec {mem : memory.Memory M Bf Rn Rw Ow}
             simp only [true_iff]
             exact ⟨row, rfl, hok_gr.1, hok_gr.2, fun _ => hlt⟩⟩
 
+/-- One of the `count` places of `places` from the place `at_` on, around the end, owes a reset
+to `ends`. -/
+def OwedFor (places : List Owed) (ends : conn.Ends) (at_ count : Nat) : Prop :=
+  ∃ k, k < count ∧ ∃ item, places[(at_ + k) % places.length]? = some item ∧ item.ends = ends
+
+/-- The first place, or one of the places from the next on. -/
+theorem owedFor_succ {places : List Owed} {ends : conn.Ends} {at_ next count : Nat} {first : Owed}
+    (inside : at_ < places.length) (here : places[at_]? = some first)
+    (step : next = (at_ + 1) % places.length) :
+    OwedFor places ends at_ (count + 1) ↔ first.ends = ends ∨ OwedFor places ends next count := by
+  have shift (k : Nat) : (next + k) % places.length = (at_ + (k + 1)) % places.length := by
+    rw [step, Nat.mod_add_mod, Nat.add_assoc, Nat.add_comm 1 k]
+  constructor
+  · rintro ⟨k, below, item, held, same⟩
+    cases k with
+    | zero =>
+      rw [Nat.add_zero, Nat.mod_eq_of_lt inside, here] at held
+      exact .inl (Option.some.inj held ▸ same)
+    | succ k => exact .inr ⟨k, by omega, item, by rw [shift]; exact held, same⟩
+  · rintro (same | ⟨k, below, item, held, same⟩)
+    · exact ⟨0, by omega, first, by rw [Nat.add_zero, Nat.mod_eq_of_lt inside]; exact here, same⟩
+    · exact ⟨k + 1, by omega, item, by rw [← shift]; exact held, same⟩
+
 private theorem owed_matches_ends_loop_spec (ends : conn.Ends) (places : Slice Owed)
     (size limit : Usize) (hsize : size.val = places.length) (hsize_ok : size.val ≤ Usize.max / 2)
     (hlim : limit.val ≤ size.val) (fuel : Nat) (at_ seen : Usize)
     (hfuel : limit.val - seen.val ≤ fuel) (hat : at_.val < size.val) :
-    ∃ b, Tcp.owed_matches_ends_loop ends places size at_ seen limit = ok b := by
+    ∃ b, Tcp.owed_matches_ends_loop ends places size at_ seen limit = ok b ∧
+      (b = true ↔ OwedFor places.val ends at_.val (limit.val - seen.val)) := by
   induction fuel generalizing at_ seen with
   | zero =>
     rw [TcpEffect.Tcp.owed_matches_ends_loop_eq]
     have hge : ¬ (seen < limit) := fun h => by have : seen.val < limit.val := h; omega
-    exact ⟨false, by simp [hge]⟩
+    exact ⟨false, by simp [hge], by
+      rw [show limit.val - seen.val = 0 by omega]; simp [OwedFor]⟩
   | succ fuel ih =>
     rw [TcpEffect.Tcp.owed_matches_ends_loop_eq]
     by_cases hlt : seen < limit
     · simp only [hlt, ↓reduceIte]
       have hs_lt : seen.val < limit.val := hlt
       have hsize_pos : 0 < size.val := by omega
-      obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec places at_ (by rw [← hsize]; exact hat))
+      have cap : places.val.length = size.val := hsize.symm
+      have inside : at_.val < places.val.length := by rw [cap]; exact hat
+      obtain ⟨o, ho, holds⟩ := ok_of_spec (Slice.index_usize_spec places at_ inside)
+      have here : places.val[at_.val]? = some o := by
+        rw [holds]; exact List.getElem?_eq_getElem inside
       rw [ho, bind_ok]
-      obtain ⟨b, hb, -⟩ := same_ends_spec o.ends ends
+      obtain ⟨b, hb, same⟩ := same_ends_spec o.ends ends
       rw [hb, bind_ok]
+      obtain ⟨n1, hn1, hn1v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize)
+        (by rw [usize_max_eq]; simp; omega))
+      have n1v : n1.val = at_.val + 1 := by simpa using hn1v
+      have hafter : ∃ a1, after at_ size = ok a1 ∧ a1.val < size.val ∧
+          a1.val = (at_.val + 1) % places.val.length := by
+        simp only [TcpEffect.after_eq]; rw [hn1, bind_ok]
+        by_cases below : n1 < size
+        · have lt : n1.val < size.val := below
+          exact ⟨n1, by simp [below], lt, by rw [cap, Nat.mod_eq_of_lt (by omega), n1v]⟩
+        · have past : ¬ n1.val < size.val := below
+          exact ⟨0#usize, by simp [below], by simpa using hsize_pos, by
+            rw [cap, show at_.val + 1 = size.val by omega, Nat.mod_self]; rfl⟩
+      obtain ⟨a1, ha1, ha1_lt, step⟩ := hafter
+      obtain ⟨s1, hs1, hs1v⟩ := ok_of_spec (UScalar.add_spec (x := seen) (y := 1#usize)
+        (by rw [usize_max_eq]; simp; omega))
+      have s1v : s1.val = seen.val + 1 := by simpa using hs1v
+      have split := owedFor_succ (ends := ends) (count := limit.val - s1.val) inside here step
+      rw [show limit.val - s1.val + 1 = limit.val - seen.val by omega] at split
       cases b with
-      | true => exact ⟨true, by simp⟩
+      | true => exact ⟨true, by simp, by simp only [true_iff]; exact split.mpr (.inl (same.mp rfl))⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨n1, hn1, hn1v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize)
-          (by rw [usize_max_eq]; simp; omega))
-        have hafter : ∃ a1, after at_ size = ok a1 ∧ a1.val < size.val := by
-          simp only [TcpEffect.after_eq]; rw [hn1, bind_ok]
-          by_cases hlt' : n1 < size
-          · exact ⟨n1, by simp [hlt'], hlt'⟩
-          · exact ⟨0#usize, by simp [hlt'], by simpa using hsize_pos⟩
-        obtain ⟨a1, ha1, ha1_lt⟩ := hafter
-        obtain ⟨s1, hs1, hs1v⟩ := ok_of_spec (UScalar.add_spec (x := seen) (y := 1#usize)
-          (by rw [usize_max_eq]; simp; omega))
         rw [ha1, bind_ok, hs1, bind_ok]
-        exact ih a1 s1 (by simp at hs1v; omega) ha1_lt
-    · exact ⟨false, by simp [hlt]⟩
+        obtain ⟨b, run, found⟩ := ih a1 s1 (by omega) ha1_lt
+        refine ⟨b, run, found.trans (split.trans (or_iff_right ?_)).symm⟩
+        exact fun one => nomatch same.mpr one
+    · have hge : ¬ seen.val < limit.val := hlt
+      exact ⟨false, by simp [hlt], by
+        rw [show limit.val - seen.val = 0 by omega]; simp [OwedFor]⟩
 
+/-- `Tcp.owed_matches_ends` says whether a queued reset goes to `ends`. -/
 theorem owed_matches_ends_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
-    (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2) :
-    ∃ b, Tcp.owed_matches_ends mem s ends = ok b := by
+    (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
+    (start : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (count : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length) :
+    ∃ b, Tcp.owed_matches_ends mem s ends = ok b ∧
+      (b = true ↔
+        OwedFor ((owedLaw laws).view s.owed).val ends s.owed_start.val s.owed_len.val) := by
   simp only [TcpEffect.Tcp.owed_matches_ends_eq]
   rw [(owedLaw laws).as_ref, bind_ok]
-  let places := (owedLaw laws).view s.owed
-  by_cases hz : Slice.len places = 0#usize
-  · exact ⟨false, by simp [places, hz]⟩
-  · simp only [places, hz, ↓reduceIte]
-    have hpos : 0 < places.length := by
-      have hne : (Slice.len places).val ≠ 0 := fun h0 => hz (UScalar.eq_of_val_eq (by simpa using h0))
-      rw [Slice.len_val] at hne; omega
-    let at0 : Usize := if s.owed_start < Slice.len places then s.owed_start else 0#usize
-    have hat0_eq : (if s.owed_start < Slice.len places then ok s.owed_start else ok 0#usize) = ok at0 := by
-      simp only [at0]; split <;> rfl
-    have hat0_lt : at0.val < (Slice.len places).val := by
-      simp only [at0]; split
-      · assumption
-      · rw [Slice.len_val]; simp; exact hpos
-    let lim : Usize := if s.owed_len < Slice.len places then s.owed_len else Slice.len places
-    have hlim_eq : (if s.owed_len < Slice.len places then ok s.owed_len else ok (Slice.len places)) = ok lim := by
-      simp only [lim]; split <;> rfl
-    have hlim_le : lim.val ≤ (Slice.len places).val := by
-      simp only [lim]; split
-      · rename_i h; have : s.owed_len.val < (Slice.len places).val := h; omega
-      · exact Nat.le_refl _
-    rw [hat0_eq, bind_ok, hlim_eq, bind_ok]
-    exact owed_matches_ends_loop_spec ends places (Slice.len places) lim
-      (Slice.len_val places) (by rw [Slice.len_val]; exact hcap_ok) hlim_le
-      lim.val at0 0#usize (by simp) hat0_lt
+  have size := Slice.len_val ((owedLaw laws).view s.owed)
+  have nonempty : Slice.len ((owedLaw laws).view s.owed) ≠ 0#usize := fun zero => by
+    have none_ : 0 = ((owedLaw laws).view s.owed).length := by rw [zero] at size; exact size
+    omega
+  have startLt : s.owed_start < Slice.len ((owedLaw laws).view s.owed) := by
+    show s.owed_start.val < _; rw [size]; exact start
+  have limit : (if s.owed_len < Slice.len ((owedLaw laws).view s.owed) then ok s.owed_len
+      else ok (Slice.len ((owedLaw laws).view s.owed))) = ok s.owed_len := by
+    split
+    · rfl
+    · rename_i full
+      have full : ¬ s.owed_len.val < (Slice.len ((owedLaw laws).view s.owed)).val := full
+      rw [UScalar.eq_of_val_eq
+        (show (Slice.len ((owedLaw laws).view s.owed)).val = s.owed_len.val by omega)]
+  simp only [nonempty, startLt, ↓reduceIte, bind_ok]
+  rw [limit, bind_ok]
+  simpa using owed_matches_ends_loop_spec ends ((owedLaw laws).view s.owed) _ s.owed_len size
+    (by rw [size]; exact hcap_ok) (by rw [size]; exact count) s.owed_len.val s.owed_start 0#usize
+    (by simp) startLt
 
 /-- STATUS of a row (`tcp_status_of`): `None` in CLOSED; otherwise the row's state, its
 octets and its sockets. -/

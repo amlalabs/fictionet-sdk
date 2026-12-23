@@ -137,6 +137,8 @@ theorem slotInv_planned_nothing
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
       est_recv_fin := h.est_recv_fin
+      closed_fin_none := h.closed_fin_none
+      iss_lt := h.iss_lt
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       next_rtt_default := h.next_rtt_default

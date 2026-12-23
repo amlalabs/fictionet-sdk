@@ -462,6 +462,8 @@ theorem TcpEventMtuOpenRel.step_open_active
               case liveNoReset => exact fun _ => hr'_rst.trans hrst
               case liveNoCloseReport => exact fun _ => hr'_rep_cl
               case estFinNone => exact fun est => by rw [hr'_st] at est; cases est
+              case closedFinNone => exact fun closed => by rw [hr'_st] at closed; cases closed
+              case issLt => rw [hr'_iss]; have := seq.CYCLE_val; omega
               case estRecvFin => exact fun est => by rw [hr'_st] at est; cases est
               case retransLimitsWf =>
                 rw [hr'_r2s]; rewrite [conn.RetransLimits.DEFAULT_eq]; rewrite [conn.MIN_R2_SYN_MS_eq]; rfl

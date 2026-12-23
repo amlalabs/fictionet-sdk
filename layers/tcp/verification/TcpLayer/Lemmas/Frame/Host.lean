@@ -533,7 +533,7 @@ theorem rowsInv_after_handoff
     · intro i after donor x t _ _ _ _ _ close closed
       rw [toHostLog_append, List.getElem?_append_right after] at close
       exact (ordinary donor x t (List.mem_of_getElem? close) closed).elim
-  refine hRows.keep (gen := H.host_generation) (complete := complete) (recipient := recipient) (floor := floor) (fun _ _ hnm => (names_after H _).mp hnm)
+  refine hRows.keep (gen := H.host_generation) (complete := complete) (recipient := recipient) (floor := floor) (fun _ hnm => (names_after H _).mp hnm)
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
       closed_inc_ended := ?_, unique_tcb := ?_, reopen_saved_sync := ?_ }
@@ -652,6 +652,8 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
       live_no_close_report := hRows.live_no_close_report at_ row H.slot
       est_fin_none := hRows.est_fin_none at_ row H.slot
       est_recv_fin := hRows.est_recv_fin at_ row H.slot
+      closed_fin_none := hRows.closed_fin_none at_ row H.slot
+      iss_lt := hRows.iss_lt at_ row H.slot
       rx_shift_eq := hRows.rx_shift_eq at_ row H.slot
       retrans_limits_wf := hRows.retrans_limits_wf at_ row H.slot
       next_rtt_default := hRows.next_rtt_default at_ row H.slot

@@ -446,6 +446,8 @@ theorem arrive_nonProcess_step_records
       live_no_close_report := hRows.live_no_close_report at_ row hslot
       est_fin_none := hRows.est_fin_none at_ row hslot
       est_recv_fin := hRows.est_recv_fin at_ row hslot
+      closed_fin_none := hRows.closed_fin_none at_ row hslot
+      iss_lt := hRows.iss_lt at_ row hslot
       rx_shift_eq := hRows.rx_shift_eq at_ row hslot
       retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
       next_rtt_default := hRows.next_rtt_default at_ row hslot
@@ -671,7 +673,9 @@ theorem arrive_reset_step_records
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
-    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
+    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
+    (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
+    (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

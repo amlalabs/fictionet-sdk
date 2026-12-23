@@ -375,7 +375,7 @@ theorem tick_row_orphan_rel_with_timing
   dsimp only
   refine ⟨stateOut, tick_close_rel_of_entries (notHandOff := by decide) (cause := .orphanExpired) rel reads rows notBefore
     dueBefore clock slot mutableRead live (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
-    (by rw [rowEq]) stateOut ?_ rfl ?_ pending (fun incompatible => by cases incompatible)
+    (by rw [rowEq]) stateOut ?_ rfl ⟨[_], _, [], rfl, rfl, rfl⟩ ?_ pending (fun incompatible => by cases incompatible)
     (fun _ incompatible => by cases incompatible)
     ⟨by rw [rowEq], by rw [rowEq], by rw [rowEq], Or.inr (Or.inl ⟨by rw [rowEq], by decide, by decide⟩)⟩
     ?_ ?_⟩

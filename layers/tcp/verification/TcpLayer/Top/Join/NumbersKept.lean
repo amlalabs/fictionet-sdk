@@ -167,7 +167,7 @@ theorem NumbersKept.of_host_call (laws : TcpStorageLaws mem)
   | SendWritten => dsimp only at run; exact (rowsKept_host_send laws run).numbered.kept
   | ReceiveRead => dsimp only at run; exact (rowsKept_host_receive laws run).numbered.kept
   | Close => dsimp only at run; exact (rowsKept_host_close laws run).numbered.kept
-  | Abort => dsimp only at run; exact (rowsKept_host_abort laws run).numbered.kept
+  | Abort => dsimp only at run; exact (rowsKept_host_abort laws run).1.numbered.kept
   | Set => dsimp only at run; exact (rowsKept_host_set laws run).numbered.kept
   | Status =>
     dsimp only at run

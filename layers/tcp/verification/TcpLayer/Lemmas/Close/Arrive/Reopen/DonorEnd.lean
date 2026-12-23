@@ -43,7 +43,8 @@ theorem rowEnd_of_donor {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       (TcpLayerTopRecoverable.reportTag t Report.closedNormally).ev] = es.map Ev.entry := rfl
   rw [events]
   refine TcpLayerTopCloseRowEnd.rowEnd_of_slot_deleted (es := es) (t := t) (cause := .handOff)
-    reads rows present open_ record hm rfl ?_ hm.not_ended ?_ (by simp [es, proj, Entry.event?])
+    reads rows present open_ record hm rfl ?_ hm.not_ended ?_
+    ⟨[], _, [.report t .closedNormally], rfl, rfl, rfl⟩ (by simp [es, proj, Entry.event?])
     rfl (by simp [es]) rfl (by rw [shape]) (by rw [shape]) (by rw [shape])
     (by rw [shape]) (by decide) (by decide) ?_
   · rw [TcpLayerTopTimersTickReads.extendMany_log, TcpLayerTopRecoverable.entries_append,

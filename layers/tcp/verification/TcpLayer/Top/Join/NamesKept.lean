@@ -1,6 +1,7 @@
 import RfcFormTcpSettled
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Top.Join.NamesOpened
+import TcpLayer.Top.Join.RowNamed
 import TcpLayer.Top.Join.RowsKept
 
 /-! # Each name the host gave is held by its row, or was given up
@@ -9,10 +10,10 @@ import TcpLayer.Top.Join.RowsKept
 (`HostReceiveRefusedOk`): the rule on the log so far; for each name that it was given up
 in the log, that its row settled or left the host, or that its row holds it still; and for
 each row with a generation that an OPEN in the log gave it; that an OPEN gave each name
-in the log, unless its record was given up (`Opened`); and that a row its application released
-takes no SEND (`released`). A
-step that keeps the rows (`RowsKept`), names no connection and refuses no RECEIVE keeps it
-(`NamesOk.of_holders`); the calls that do one of these have their own lemmas. -/
+in the log, unless its record was given up (`Opened`); that a row its application
+released takes no SEND (`released`); and what the log says of the name each row holds (`rows`).
+A step that keeps the rows (`RowsKept`), names no connection, gives none up and refuses no
+RECEIVE keeps it (`NamesOk.of_holders`); the calls that do one of these have their own lemmas. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -38,6 +39,7 @@ structure NamesOk (mem : memory.Memory M Bf Rn Rw Ow) (settled : Nat → Nat →
   /-- A released row is CLOSED or its FIN is queued or sent: RELEASE closes the send side, and
   only an OPEN, which takes a row nobody released, opens it again. -/
   released : ∀ i row, SlotSome mem s i row → row.orphaned = true → TcpEffect.SendShut row
+  rows : ∀ i row, SlotSome mem s i row → RowNamed l i row
 
 /-- A row with a generation has its name in the log. -/
 theorem NamesOk.named {settled : Nat → Nat → Prop} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -72,20 +74,28 @@ theorem NamesOk.start {s : Tcp M Bf Rn Rw Ow}
     NamesOk mem settled s [] :=
   ⟨hostReceiveRefusedOk_nil, fun _ => .inl fun given => (not_nameGiven_nil given).elim,
     fun i row slot given => (given (clear i row slot).1).elim, .nil,
-    fun i row slot gone => nomatch gone.symm.trans (clear i row slot).2⟩
+    fun i row slot gone => (nomatch gone.symm.trans (clear i row slot).2),
+    fun i row slot => .of_fresh (clear i row slot).1 (clear i row slot).2 fun ⟨_, none_, _⟩ => nomatch none_⟩
 
-/-- A step that gives no name and refuses no RECEIVE by itself, with each name held before
+/-- A step that gives no name, gives none up and refuses no RECEIVE by itself, with each name held before
 held after or given up. -/
 theorem NamesOk.step {before after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     (ok : NamesOk mem settled before l) (lasting : Lasting settled)
     (quiet : ∀ e ∈ es, e.receiveQuiet = true) (unnamed : ∀ nm, ¬ NameGiven es nm)
+    (none_ : ∀ nm, nm ≠ 0 → NoneGiveUp es nm) (unreleased : ∀ nm, ¬ NameReleased es nm)
     (held : ∀ nm, RowHolds mem before nm → NameGone (l ++ es) nm ∨ RowHolds mem after nm)
-    (numbered : ∀ i row, SlotSome mem after i row → row.generation ≠ 0#u64 →
-      ∃ old, SlotSome mem before i old ∧ row.generation = old.generation)
+    (back : ∀ i row, SlotSome mem after i row → ∃ old, SlotSome mem before i old ∧
+      row.generation = old.generation ∧ row.orphaned = old.orphaned ∧
+      (old.incarnation.state = .Closed → row.incarnation.state = .Closed) ∧
+      (old.incarnation.state = .Closed → old.recv_buffer.len = 0#usize → row.recv_buffer.len = 0#usize))
     (released : ∀ i row, SlotSome mem after i row → row.orphaned = true → TcpEffect.SendShut row)
     (opened : Opened (l ++ es)) : NamesOk mem settled after (l ++ es) where
   opened
   released
+  rows i row slot := by
+    obtain ⟨old, prior, same, owned, closed, drained⟩ := back i row slot
+    exact (ok.rows i old prior).of_same same owned closed drained (fun later _ => unnamed later)
+      (unreleased _) fun given _ => none_ _ given
   refused := hostReceiveRefusedOk_append ok.refused quiet
   names nm := by
     rcases ok.names nm with gone | gone | holds
@@ -93,7 +103,7 @@ theorem NamesOk.step {before after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Ms
     · exact .inr (.inl (lasting _ _ _ (by simp) gone))
     · exact (held nm holds).imp id .inr
   numbered i row slot given := by
-    obtain ⟨old, prior, same⟩ := numbered i row slot given
+    obtain ⟨old, prior, same, -⟩ := back i row slot
     have id_eq : slotRecordId i row = slotRecordId i old := by unfold slotRecordId; rw [same]
     rw [id_eq]
     exact nameGiven_append.mpr (.inl (ok.numbered i old prior (same ▸ given)))
@@ -102,10 +112,12 @@ theorem NamesOk.step {before after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Ms
 theorem NamesOk.of_holders {before after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     (ok : NamesOk mem settled before l) (lasting : Lasting settled)
     (quiet : ∀ e ∈ es, e.receiveQuiet = true) (unnamed : ∀ nm, ¬ NameGiven es nm)
+    (none_ : ∀ nm, nm ≠ 0 → NoneGiveUp es nm) (unreleased : ∀ nm, ¬ NameReleased es nm)
     (kept : HoldersKept mem before after) (opened : Opened (l ++ es)) :
     NamesOk mem settled after (l ++ es) :=
-  ok.step lasting quiet unnamed (fun _ holds => .inr (holds.of_kept kept))
-    (fun i row slot _ => (kept.back i row slot).imp fun _ found => ⟨found.1, found.2.1⟩)
+  ok.step lasting quiet unnamed none_ unreleased (fun _ holds => .inr (holds.of_kept kept))
+    (fun i row slot => (kept.back i row slot).imp fun _ found =>
+      ⟨found.1, found.2.generation, found.2.orphaned, found.2.closed, found.2.drained⟩)
     (fun i row slot gone => by
       obtain ⟨old, prior, _, owned, over, _⟩ := kept.back i row slot
       exact over (ok.released i old prior (owned.symm.trans gone))) opened
@@ -119,6 +131,7 @@ theorem NamesOk.mono {settled' : Nat → Nat → Prop} {s : Tcp M Bf Rn Rw Ow} {
   numbered := ok.numbered
   opened := ok.opened
   released := ok.released
+  rows := ok.rows
 
 theorem slotRecordId_row {Bf Rn : Type} (i : Usize) (row : conn.Conn Bf Rn) :
     nameRow (slotRecordId i row) = i.val := by

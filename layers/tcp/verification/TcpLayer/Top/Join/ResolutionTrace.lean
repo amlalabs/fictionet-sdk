@@ -55,7 +55,7 @@ theorem tcp_resolution_unblocked
   have frame : RowsKept mem s next := (RowsKept.refl s).of_unblocked laws counted run
   refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame⟩
   simpa only [List.append_nil] using named.of_holders (es := []) lasting (by simp)
-    (fun _ => not_nameGiven_nil) frame.holders (by simpa only [List.append_nil] using named.opened)
+    (fun _ => not_nameGiven_nil) (fun _ _ => .nil) (fun _ => NoneGiveUp.nil.unreleased) frame.holders (by simpa only [List.append_nil] using named.opened)
 
 private theorem record_waiting
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -165,7 +165,7 @@ theorem waiting_v6_extends_resolution_trace
     have extended := record_waiting (token := token.val) record kept
     have namedAfter : NamesOk mem settled next (log ++ events ++ [.resolution (.waiting token.val record)]) := by
       rw [List.append_assoc] at extended ⊢
-      exact named.of_quiet lasting ready.kept extended.kept (by simp [tookAbove]) holders (by
+      exact named.of_quiet lasting ready.kept extended.kept extended.only_logged (by simp [tookAbove]) holders (by
         rw [← List.append_assoc]
         exact (named.opened.of_quiet ready.kept kept.toRel (by simp [tookAbove]) atTime).of_hostless rfl)
     refine ⟨extended, namedAfter, _, ?_, ResolutionHistoryAgrees.of_kept extended, stillAccounted, stillHeld⟩

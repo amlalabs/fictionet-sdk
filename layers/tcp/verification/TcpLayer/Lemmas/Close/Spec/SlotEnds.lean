@@ -154,7 +154,7 @@ theorem rowEnd_of_slot_deleted
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     {p : List Event} {t : Nat} {cause : CloseCause} (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ es)
-    (live : ended p = false) (proto : inc'.proto = p ++ [.closed t cause])
+    (live : ended p = false) (proto : inc'.proto = p ++ [.closed t cause]) (last : LastEvent es)
     (local_ : ∀ e ∈ proj es, ∀ x, e ≠ .received x) (ungiven : receivedStream es = [])
     (silent : ∀ t d e, Entry.refused t (.receive d) e ∉ es)
     (quiet : es.any Entry.discards = false)
@@ -166,13 +166,14 @@ theorem rowEnd_of_slot_deleted
     (why : match row'.incarnation.ended with
       | some e => ∃ e', endError e = some e' ∧ (tellsEnd cause e' = true ∨
           (cause = .abort ∧ e' = .connectionRefused ∧ (sndState inc.agreed p).synAcked = false))
-      | none => cause ≠ .timeout ∧ cause ≠ .abort ∧ ∀ b, cause ≠ .hardIcmp b) :
+      | none => cause ≠ .timeout ∧ cause ≠ .abort ∧ ∀ b, cause ≠ .hardIcmp b)
+    (start : inc'.start = inc.start := by rfl) :
     RowEnd (bufLaw laws) row' (init ++ [inc']) := by
   have member : inc ∈ cs (slotRecordId slot row) := by rw [record]; simp
-  exact rowEnd_of_deleted hm (unread_of_slot reads rows present open_ member hm) buffer fin orphaned
-    (TcpLayerTopDataRecv.SameReceived.of_local agreed log local_ ungiven) agreed log live proto quiet
+  exact rowEnd_of_deleted hm open_ (unread_of_slot reads rows present open_ member hm) buffer fin orphaned
+    (TcpLayerTopDataRecv.SameReceived.of_local agreed log local_ ungiven) agreed log live proto last quiet
     (untold_of_slot reads member hm log silent) notListen notPassive why
-    (numbered_of_slot rows present open_ generation)
+    (numbered_of_slot rows present open_ generation) start
 
 /-- The peer's reset closes the slot's row (`rowEnd_of_reset`), with entries of this side
 after it. -/
@@ -185,7 +186,7 @@ theorem rowEnd_of_slot_reset
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     {x : Rx} {m : RecvMore} (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .received x m :: es)
-    (action : x.d.action = .reset) (after : proj es = [])
+    (action : x.d.action = .reset) (after : proj es = []) (rest : es.all entryAfterEnd = true)
     (queued : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (ungiven : receivedStream es = []) (silent : ∀ t d e, Entry.refused t (.receive d) e ∉ es)
     (quiet : es.any Entry.discards = false)
@@ -193,7 +194,8 @@ theorem rowEnd_of_slot_reset
     (fin : row'.incarnation.recv.fin = row.incarnation.recv.fin)
     (orphaned : row'.orphaned = row.orphaned)
     (generation : row'.generation = row.generation)
-    (ended' : row'.incarnation.ended = some (TcpLayerReset.endReason row)) :
+    (ended' : row'.incarnation.ended = some (TcpLayerReset.endReason row))
+    (start : inc'.start = inc.start := by rfl) :
     RowEnd (bufLaw laws) row' (init ++ [inc']) := by
   have member : inc ∈ cs (slotRecordId slot row) := by rw [record]; simp
   have open_ : row.state ≠ .Closed := fun closed => by rw [closed] at connected; exact connected
@@ -204,16 +206,16 @@ theorem rowEnd_of_slot_reset
     unfold proj at after ⊢
     rw [List.filterMap_append, List.filterMap_append, after]
     simp [Entry.event?]
-  exact rowEnd_of_reset hm (unread_of_slot reads rows present open_ member hm) buffer fin orphaned
+  exact rowEnd_of_reset hm open_ (unread_of_slot reads rows present open_ member hm) buffer fin orphaned
     ended' (TcpLayerTopDataRecv.SameReceived.of_nonProcess agreed log (by rw [action]; decide) queued
       (by rw [after]; simp) ungiven) agreed log proto action
-    (by simpa [Entry.discards] using quiet)
+    ⟨[], _, es, rfl, rfl, rest⟩ (by simpa [Entry.discards] using quiet)
     (untold_of_slot reads member hm log (fun t d e listed => by
       rcases List.mem_cons.mp listed with same | later
       · cases same
       · exact silent t d e later))
     (unacked_of_slot rows present connected hm)
-    (numbered_of_slot rows present open_ generation)
+    (numbered_of_slot rows present open_ generation) start
 
 end
 

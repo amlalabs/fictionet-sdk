@@ -44,7 +44,7 @@ theorem rowEnd_of_accepted_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (keeps : ResetKeeps row row') (generation : row'.generation = row.generation) :
     RowEnd (bufLaw laws) row' (init ++ [resetInc inc x m t rep]) := by
   refine rowEnd_of_slot_reset (m := m) (es := [.report t rep]) reads rows present connected record hm rfl
-    ?_ action rfl queued rfl (by simp) rfl keeps.buffer keeps.fin keeps.orphaned generation
+    ?_ action rfl rfl queued rfl (by simp) rfl keeps.buffer keeps.fin keeps.orphaned generation
     keeps.ended
   show entries (inc.carried ++ ((inc.own ++ [.entry (.received x m)]) ++ [.entry (.report t rep)])) = _
   rw [← List.append_assoc, ← List.append_assoc, TcpLayerTopRecoverable.entries_append,

@@ -154,6 +154,7 @@ theorem step_flush_row_reset_owed_plus
                     cases hst
                 est_recv_fin := fun hst => by
                     cases hst
+                closed_fin_none := fun _ => (hRows.rows at_ row hslot).closed_fin_none hcl
                 syn_una_iss_sync := fun hft => by
                     exact False.elim hft
                 ts_offset_sync := fun hft => by

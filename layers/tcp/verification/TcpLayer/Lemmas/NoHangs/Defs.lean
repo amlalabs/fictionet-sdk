@@ -86,12 +86,19 @@ noncomputable def rowsTicks (s : Tcp M Bf Rn Rw Ow) : Nat :=
 noncomputable def tcpTicks (s : Tcp M Bf Rn Rw Ow) : Nat :=
   rowsTicks mem s + 2 * owedPlaces mem s + 1
 
-/-- The arena counts and the rows' send buffer capacities of `s` are those
+/-- What the place `k` of the row table `t` gives `tcpTicks`: `capTicks` of its row, 0 where it
+holds none. -/
+noncomputable def placeTicks (t : Rw) (k : Nat) : Nat :=
+  if k < TcpLayerTopTimersBurst.rowsCount mem t then
+    TcpLayerTopTimersBurst.rowVal mem t (capTicks mem) k
+  else 0
+
+/-- The arena counts of `s`, and the send buffer capacity of each of its places, are those
 of `s₁`. -/
 structure Fixed (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
   rows : rowCount mem s = rowCount mem s₁
   owed : owedPlaces mem s = owedPlaces mem s₁
-  ticks : rowsTicks mem s = rowsTicks mem s₁
+  ticks : placeTicks mem s.rows = placeTicks mem s₁.rows
 
 theorem rowCount_of_eq {s : Tcp M Bf Rn Rw Ow} {n : Usize}
     (h : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
@@ -114,9 +121,21 @@ theorem owedPlaces_of_eq {s : Tcp M Bf Rn Rw Ow} {v : Slice fictionet_layer_tcp.
   rw [ok.injEq] at this
   rw [this]
 
+theorem rowsTicks_of_fixed {s₁ s : Tcp M Bf Rn Rw Ow} (h : Fixed mem s₁ s) :
+    rowsTicks mem s = rowsTicks mem s₁ := by
+  have count : TcpLayerTopTimersBurst.rowsCount mem s.rows =
+      TcpLayerTopTimersBurst.rowsCount mem s₁.rows := h.rows
+  unfold rowsTicks TcpLayerTopTimersBurst.sumRows
+  rw [count]
+  refine congrArg List.sum (List.map_congr_left fun k inside => ?_)
+  have inside := List.mem_range.mp inside
+  have same := congrFun h.ticks k
+  unfold placeTicks at same
+  rwa [count, ite_eq_left inside, ite_eq_left inside] at same
+
 /-- A state with the counts of `s₁` has the ticks of `s₁`. -/
 theorem tcpTicks_of_fixed {s₁ s : Tcp M Bf Rn Rw Ow} (h : Fixed mem s₁ s) :
     tcpTicks mem s = tcpTicks mem s₁ := by
-  unfold tcpTicks; rw [h.owed, h.ticks]
+  unfold tcpTicks; rw [h.owed, rowsTicks_of_fixed mem h]
 
 end TcpLayerNoHangs

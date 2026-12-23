@@ -927,6 +927,9 @@ theorem call_abort_records
         hr1_eq hr1_rst hcm_r1 hwf_r1 hcall ht_eq hnet hslotBack hslotFwd_ne hne_nmId
         rfl rfl hinc2_proto hinc3_proto hend3
         (by unfold gaveUp; rw [hinc3_ent]; simp [tr1, Entry.discards])
+        ((((begun_of_match hm hne_cl).append hinc1_ent).append
+          (hinc2_ent.trans (congrArg (· ++ _) hinc1_ent.symm))).append
+            (hinc3_ent.trans (congrArg (· ++ _) hinc2_ent.symm)))
         (by rw [hinc3_ent]; exact (by exact_flag hno3)) rfl
         (OnlyLogged.taggedList fun tag member _ => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
@@ -941,7 +944,7 @@ theorem call_abort_records
         htw_due hset hb hcall hgen1 hst1 htim1 hrep_eq (by rw [hab_nosends habS, hlive_nr])
         (by rw [hr1_eq]; exact hXle) (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
         ⟨by rw [hr1_eq], by rw [hr1_eq]⟩ (by rw [hr1_eq]) (by rw [hr1_eq])
-        (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) hcm_r1 hwf_r1
+        (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) hcm_r1 hwf_r1
         ⟨by rw [hr1_eq], by rw [hr1_eq], by rw [hr1_eq]⟩ habS
   · -- Stale name or `Closed` row
     exact call_abort_stale_records now nm data hrel hreads hrows hnb hdue (fun r hrow howner => by

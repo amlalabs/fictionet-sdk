@@ -276,8 +276,9 @@ theorem handoff_rows_inv
       donorNamed listenerNamed donorRecord listenerRecord donorRecordFinal listenerAfter
       facts retiredOk activeRecipient)
   have finalRows : RowsInv mem laws config tcpKey cookieKey deviceMtu final after lf := by
-    refine rows.keep (fun _ _ => handoff_old_name frame donorNamed listenerNamed) body
+    refine rows.keep (fun _ => handoff_old_name frame donorNamed listenerNamed) body
       (gen := by rw [run.host_frame])
+      (grown := ⟨_, frame.log_append⟩)
       (complete := by
         have pairedLog : toHostLog frame.receiveCalls = log ++ [.conn donorId close, .conn listenerId receive] := by
           rw [frame.receive_log, frame.close_log, List.append_assoc]

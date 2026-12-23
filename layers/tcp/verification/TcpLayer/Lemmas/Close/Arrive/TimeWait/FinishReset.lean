@@ -670,6 +670,8 @@ theorem finish_tw_reset
       live_no_close_report := fun hst => absurd hrst.state hst
       est_fin_none := fun established => by rw [hrst.state] at established; cases established
       est_recv_fin := fun established => by rw [hrst.state] at established; cases established
+      closed_fin_none := fun _ => hrst.send_fin
+      iss_lt := by rw [hrst.send_iss]; exact hRows.iss_lt i row hslot
       rx_shift_eq := by rw [hrst.recv_buf]; exact hRows.rx_shift_eq i row hslot
       retrans_limits_wf := by rw [hrst.retrans]; exact hRows.retrans_limits_wf i row hslot
       next_rtt_default := by rw [hrst.next_rtt_config]; exact hRows.next_rtt_default i row hslot

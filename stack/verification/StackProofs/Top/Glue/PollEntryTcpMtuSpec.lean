@@ -485,7 +485,9 @@ theorem openResolutionRelWithSettle_empty_set_device_mtu {oldMtu newMtu : U32}
       ActiveRowInc newMtu mem laws { s with device_mtu := newMtu } (fun _ => []) [] i row inc → False :=
     fun i row _ hact => hact.2.1 (hAllClosed i row hact.1)
   have hRows' : RowsInv mem laws config key cookieKey newMtu { s with device_mtu := newMtu } (fun _ => []) [] :=
-    { count_ok := rowsPlus.1.count_ok, gen_mono := fun _ _ hm => by simp [toHostLog, names] at hm,
+    { count_ok := rowsPlus.1.count_ok,
+      names_given := rowsPlus.1.names_given,
+      gen_given := rowsPlus.1.gen_given,
       rows := rowsPlus.1.rows,
       reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm,
       listen_start_clean := fun _ hm => by simp [toHostLog, names] at hm,

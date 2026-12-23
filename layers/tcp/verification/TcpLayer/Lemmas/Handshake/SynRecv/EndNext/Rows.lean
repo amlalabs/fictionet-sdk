@@ -314,7 +314,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
     · rw [hslot_cs i r other] at chosen
       exact ⟨i, r, c, old, rfl, rfl, id, chosen⟩
   refine hRows.keep (gen := H.host_generation) (complete := complete) (recipient := recipient)
-    (floor := floor) (fun _ _ hnm => (endNext_names H _).mp hnm)
+    (floor := floor) (fun _ hnm => (endNext_names H _).mp hnm)
     { count_ok := ?_, rows := ?_,
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
       all_syns_ws := ?_, slot_wf := ?_,
@@ -333,6 +333,8 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
               exact False.elim (H.not_established established)
           est_recv_fin := fun established => by
               exact False.elim (H.not_established established)
+          closed_fin_none := fun closed => absurd closed H.not_closed
+          iss_lt := H.iss_lt
           rx_shift_eq := by
               rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot
           retrans_limits_wf := by

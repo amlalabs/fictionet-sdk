@@ -37,7 +37,7 @@ theorem seated_rowClauses
     (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
     RowClauses laws config key (TcpEffect.cookieSynAckSent seatedRow sent eff) := by
-  obtain ⟨start, _, hsent, heq⟩ := run.closed
+  obtain ⟨start, hstart, hsent, heq⟩ := run.closed
   rw [heq]
   have acc := run.acceptedFacts
   have stOff : (seatRow accepted ackOwed start sent eff).agreed.stamps = .Off := run.stampsOff
@@ -60,6 +60,10 @@ theorem seated_rowClauses
           exact fun _ => acc.facts.closeReport
         case estFinNone =>
           intro h; rw [st] at h; cases h
+        case closedFinNone =>
+          intro h; rw [st] at h; cases h
+        case issLt =>
+          rw [seatRow_send_iss, hstart]; have := seq.CYCLE_val; omega
         case estRecvFin =>
           intro h; rw [st] at h; cases h
         case rxShiftEq =>

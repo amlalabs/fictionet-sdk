@@ -210,6 +210,8 @@ theorem changedRows_unsent_of_emit {occ : Bool}
       live_no_close_report := hCR.live_no_close_report
       est_fin_none := hCR.est_fin_none
       est_recv_fin := hCR.est_recv_fin
+      closed_fin_none := hCR.closed_fin_none
+      iss_lt := hCR.iss_lt
       rx_shift_eq := hCR.rx_shift_eq
       retrans_limits_wf := hCR.retrans_limits_wf
       next_rtt_default := hCR.next_rtt_default

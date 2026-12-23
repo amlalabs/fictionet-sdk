@@ -617,21 +617,23 @@ theorem arrive_process_step_rel_with
       exact (ordinary _ tag time (List.mem_of_getElem? atTag) closes).elim
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) := by
     refine hRows.keep (gen := hs'_gen) (complete := (toHostLog_append l es).symm ▸ complete)
-      (recipient := handoffRecipient) (floor := floor) (fun i g hnm => by
-      exact ((hnames_eq _).mp hnm))
+      (recipient := handoffRecipient) (floor := floor) (fun _ hnm => (hnames_eq _).mp hnm)
       ⟨?_, ?_, hreop_clean', listenClean, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · refine
           { cold_mask_sound := ?_, live_no_reset := ?_, live_no_close_report := ?_, est_fin_none := ?_
-            est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_, next_rtt_default := ?_, syn_una_iss_sync := ?_
+            est_recv_fin := ?_, closed_fin_none := ?_, iss_lt := ?_
+            rx_shift_eq := ?_, retrans_limits_wf := ?_, next_rtt_default := ?_, syn_una_iss_sync := ?_
             ts_offset_sync := ?_, receive_shift_sync := ?_, pre_sync_clean := ?_, send_max_le_buf := ?_ }
         · subst i; subst r0; exact hok.cold_mask_sound
         · intro hne0; subst i; subst r0; exact hok.live_no_reset hne0
         · intro hne0; subst i; subst r0; exact hok.live_no_close_report hne0
         · intro established; subst i; subst r0; exact hok.est_fin_none established
         · intro established; subst i; subst r0; exact hok.est_recv_fin established
+        · intro closed; subst i; subst r0; exact hok.closed_fin_none closed
+        · subst i; subst r0; exact hok.iss_lt
         · subst i; subst r0; exact hok.rx_shift_eq
         · subst i; subst r0; exact hok.retrans_limits_wf
         · subst i; subst r0; exact hok.next_rtt_default

@@ -197,7 +197,8 @@ theorem call_open_active_plus
                 .InsufficientResources .insufficientResources H heff hcall
                 (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
             | true =>
-              obtain ⟨bowed, howed⟩ := TcpLayerTopHandshakeSpecs.owed_matches_ends_spec laws s ends H.clock_inv.owed_cap_ok
+              obtain ⟨bowed, howed, -⟩ := TcpLayerTopHandshakeSpecs.owed_matches_ends_spec laws s ends
+                H.clock_inv.owed_cap_ok H.clock_inv.owed_start_lt H.clock_inv.owed_len_le
               cases bowed with
               | true =>
                 obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now

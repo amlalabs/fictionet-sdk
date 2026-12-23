@@ -134,7 +134,7 @@ theorem host_call_waiter_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
   case ReceiveRead => exact .of_rowsKept (rowsKept_host_receive laws run)
   case Close => exact .of_rowsKept (rowsKept_host_close laws run)
   case Release => exact waiterKept_host_release laws run
-  case Abort => exact .of_rowsKept (rowsKept_host_abort laws run)
+  case Abort => exact .of_rowsKept (rowsKept_host_abort laws run).1
   case Status =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run

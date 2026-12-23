@@ -280,7 +280,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       omega
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs_comb (l ++ [ev]) :=
     (hRows_rel'.keep (complete := hRows_rel'.handOffs_complete) (recipient := hrecipient')
-      (floor := hfloor') (fun _ _ hg => hg)
+      (floor := hfloor') (fun _ hg => hg)
     { count_ok := hRows_rel'.count_ok
       rows := hRows_rel'.rows
       reopen_no_syn_data := hreop'

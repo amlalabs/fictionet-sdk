@@ -47,16 +47,18 @@ theorem callRows_host_call (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
   cases c <;> dsimp only at run
   case OpenActive => exact callRows_host_open_active laws counted' run
   case OpenPassive => exact callRows_host_open_passive laws counted' run
-  case SendWritten => exact .kept (rowsKept_host_send laws run) (fun opens => by cases opens)
-  case ReceiveRead => exact .kept (rowsKept_host_receive laws run) (fun opens => by cases opens)
-  case Close => exact .kept (rowsKept_host_close laws run) (fun opens => by cases opens)
+  case SendWritten => exact .kept (rowsKept_host_send laws run) (fun opens => by cases opens) (fun _ same => by cases same)
+  case ReceiveRead => exact .kept (rowsKept_host_receive laws run) (fun opens => by cases opens) (fun _ same => by cases same)
+  case Close => exact .kept (rowsKept_host_close laws run) (fun opens => by cases opens) (fun _ same => by cases same)
   case Release => exact callRows_host_release laws counted' run
-  case Abort => exact .kept (rowsKept_host_abort laws run) (fun opens => by cases opens)
+  case Abort =>
+    obtain ⟨rows, over⟩ := rowsKept_host_abort laws run
+    exact .kept rows (fun opens => by cases opens) fun who same => by cases same; exact fun taken => ⟨rfl, over taken⟩
   case Status =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .kept (.refl _) (fun opens => by cases opens)
-  case Set => exact .kept (rowsKept_host_set laws run) (fun opens => by cases opens)
+    exact .kept (.refl _) (fun opens => by cases opens) (fun _ same => by cases same)
+  case Set => exact .kept (rowsKept_host_set laws run) (fun opens => by cases opens) (fun _ same => by cases same)
 
 theorem callRows_in_place (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
@@ -77,7 +79,7 @@ theorem callRows_in_place (laws : TcpStorageLaws mem) {before after : Tcp M Bf R
       | none => back none
       | some (a, b) => back (some (TcpProtoSpec.HostCalls.writtenOver a data.val,
           TcpProtoSpec.HostCalls.writtenOver b (data.val.drop a.length)))) ?_ (rowsKept_send_call laws hostRun))
-      (fun opens => by cases opens)
+      (fun opens => by cases opens) (fun _ same => by cases same)
     split <;> exact written _
   case ReceiveRead =>
     obtain ⟨_, _, call⟩ := Library.bind_ok_inv call

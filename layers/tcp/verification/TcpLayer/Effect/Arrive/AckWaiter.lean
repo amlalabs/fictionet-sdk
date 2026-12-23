@@ -101,9 +101,7 @@ theorem after_ack_waiter {row next : conn.Conn B E} {step : arrive.Step}
       (Keeps.of_live (row := row) rfl (by rw [state]; nofun) nofun nofun rfl)
     exact kept
   | closing _ state enter => exact enter_time_wait_waiter enter (by rw [state]; nofun)
-  | last_ack _ _ close =>
-    have kept := close_row_waiter close
-    exact kept
+  | last_ack _ _ close => exact close_row_of close rfl rfl rfl
 
 #print axioms after_ack_waiter
 

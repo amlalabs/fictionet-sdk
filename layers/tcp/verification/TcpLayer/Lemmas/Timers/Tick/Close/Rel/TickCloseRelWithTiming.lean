@@ -155,6 +155,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hst : row1.state = .Closed)
     (hE : ∀ e ∈ events, CloseEntry now.val e)
     (hproj : proj events = [.closed now.val cause])
+    (lastEvent : TcpLayerTopInv.LastEvent events)
     (hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
       (∀ r, (slotRecordId at_ row, r) ∈ prs ↔ r ∈ rowPendingReports row) →
       ∃ prs', pendingReports (l ++ events.map
@@ -274,7 +275,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     hproj hcause notHard hnet htr' hno' hret' hact' hRows.handOffs_complete notHandOff
   refine ⟨_, extendMany inc (events.map Ev.entry), hR', fun n hn => by simp [csAppend, hn], ⟨pre, inc, hcs, by simp [csAppend], rfl, rfl, rfl, rfl⟩, hcar', hls', hws',
     by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hst h0, ?_,
-    rowEnd_of_closeEntries hR hRows hslot hft hcs hrmi hE hproj hcause notHard kept hgen⟩
+    rowEnd_of_closeEntries hR hRows hslot hft hcs hrmi hE hproj lastEvent hcause notHard kept hgen⟩
   · intro hclk' hq' hrows'
     have hact0 : ActiveRowInc deviceMtu mem laws s cs l at_ row inc := ⟨hslot, hlive, hlast, hrmi⟩
     have hnames : ∀ n, n ∈ names (toHostLog (l ++ events.map
@@ -404,7 +405,9 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     ⟨fun _ => List.ne_nil_of_mem ((hrpr r).2 (Or.inl rfl)), fun _ => hpend⟩
   exact tick_close_rel_of_entries hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
     hgen hends hbound hreset hst (closeEntries_close now.val adv fresh expired cause r)
-    (proj_closeEntries now.val adv fresh expired cause r) hprs hpend' hcause notHard notHandOff kept hslot1 hrfc
+    (proj_closeEntries now.val adv fresh expired cause r)
+    (TcpLayerTopTimersTickCloseRecords.closeEntries_last now.val adv fresh expired cause r)
+    hprs hpend' hcause notHard notHandOff kept hslot1 hrfc
 
 #print axioms tick_close_rel_of_entries
 #print axioms tick_close_rel_of_cs

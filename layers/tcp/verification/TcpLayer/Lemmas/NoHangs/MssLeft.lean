@@ -129,7 +129,8 @@ theorem nhSilentMss_le_ticks {laws : TcpStorageLaws mem} {config : memory.Config
       omega)
   have add := sumRows_add mem s.rows
     (rowSilent (effAt now s) (marksAt (effAt now s) s)) rowMssLeft
-  have hticks : sumRows mem s.rows (capTicks mem) = rowsTicks mem s₁ := fixed.ticks
+  have hticks : sumRows mem s.rows (capTicks mem) = rowsTicks mem s₁ :=
+    rowsTicks_of_fixed mem fixed
   have howed : s.owed_len.val ≤ owedPlaces mem s := by
     have le := rel.clock_inv.owed_len_le
     rw [owedPlaces_of_eq mem ((owedLaw laws).as_ref s.owed)]

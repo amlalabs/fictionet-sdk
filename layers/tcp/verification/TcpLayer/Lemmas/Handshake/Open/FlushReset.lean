@@ -257,6 +257,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
                       cases established
                   est_recv_fin := fun established => by
                       cases established
+                  closed_fin_none := fun _ => (hrows.rows at_ row hslot).closed_fin_none hcl
                   syn_una_iss_sync := fun hft => by
                       exact False.elim hft
                   ts_offset_sync := fun hft => by

@@ -846,6 +846,10 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           exact fun h => by
             rw [k_sfin]
             exact hRows.est_fin_none at_ c hslot (TcpLayerTopDataGeneralGoTakesText.ackedState_eq_established (t_stA.symm.trans h))
+        case closedFinNone =>
+          exact fun h => by rcases ht' with e | e | e <;> rw [e] at h <;> cases h
+        case issLt =>
+          rw [k_iss]; exact hRows.iss_lt at_ c hslot
         case estRecvFin =>
           exact fun _ => h_no_recv_fin
         case rxShiftEq =>

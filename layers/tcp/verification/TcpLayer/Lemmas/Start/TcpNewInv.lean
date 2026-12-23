@@ -182,7 +182,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
   · -- RowsInv
     refine
       { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩
-        gen_mono := fun _ _ hm => by simp [toHostLog, names] at hm
+        names_given := fun _ hm => by simp [toHostLog, names] at hm
+        gen_given := fun gave => (gave rfl).elim
         rows := fun i row hslot => (hrow_facts i row _ hslot rfl).rowClauses
         reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm
         listen_start_clean := fun _ hm => by simp [toHostLog, names] at hm

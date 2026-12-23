@@ -62,6 +62,8 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
       live_no_close_report := fun live => absurd is live
       est_fin_none := fun state => by rw [is] at state; cases state
       est_recv_fin := fun state => by rw [is] at state; cases state
+      closed_fin_none := fun _ => h.closed_fin_none closed
+      iss_lt := h.iss_lt
       rx_shift_eq := by
         change tcpShiftFor ((bufLaw laws).view buffer.storage).length = _
         rw [storage]

@@ -109,7 +109,8 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
   have sack := old.slot_wf.sack_board
   apply TcpLayerTopTimersTickCloseSlot.slotInv_closed
     (hka_intvl := by rw [shape]; rfl) (hka_probes := by rw [shape]; rfl)
-    (hflight := by rw [shape]; rfl) old tuple
+    (hflight := by rw [shape]; rfl) (hfin_none := by rw [shape]; rfl)
+    (hiss_kept := by rw [shape]; rfl) old tuple
     (by rw [shape]; rfl) (by rw [shape]; exact old.row_now_le) report advice sound
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
     (by rw [shape]; exact recv)
@@ -310,7 +311,8 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
                   TcpLayerTopTimersTickReads.extendMany_log _ _,
                 TcpLayerTopDataRfc.entries_append,
                 TcpLayerTopTimersTickCloseInc.entries_map_entry])
-            matched.not_ended proto ?_ ?_ ?_ ?_ kept.1 kept.2.1 kept.2.2.1 generation (by decide)
+            matched.not_ended proto
+            ⟨[.icmp s.clock.val ie], _, _, rfl, rfl, by cases reported <;> rfl⟩ ?_ ?_ ?_ ?_ kept.1 kept.2.1 kept.2.2.1 generation (by decide)
             (by decide) (by rw [kept.2.2.2]; exact ⟨_, rfl, Or.inl rfl⟩)
           all_goals
             cases reported <;> simp [es, openingHardIcmpEntries, proj, receivedStream, Entry.event?,

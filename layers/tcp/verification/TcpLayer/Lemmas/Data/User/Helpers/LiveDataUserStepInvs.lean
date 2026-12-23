@@ -559,9 +559,7 @@ theorem live_dataUser_step_invs
         simp [cs', hother_id_ne i r0 different]] at chosen
       exact ⟨i, r0, c, old, rfl, rfl, id, chosen⟩
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) := by
-    refine hrows.keep (gen := hhost_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun i g hnm => by
-      have hnm_l := (hnames_eq _).mp hnm
-      exact hnm_l)
+    refine hrows.keep (gen := hhost_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun _ hnm => (hnames_eq _).mp hnm)
       ⟨?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i r0 hs'

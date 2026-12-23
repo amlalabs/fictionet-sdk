@@ -395,6 +395,8 @@ theorem deferred_r2_abort_branch
         rw [hrowF]
         exact (show _ = TcpEffect.flightCleared ready.flight from rfl).trans
           (congrArg TcpEffect.flightCleared rr.flight))
+      (hfin_none := by rw [hrowF])
+      (hiss_kept := by rw [hrowF]; exact congrArg (·.iss) rr.send)
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
     (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
@@ -496,8 +498,9 @@ theorem deferred_r2_abort_branch
         ⟨pre, inc, hcs, by simp [TcpLayerTopTimersTickReads.csAppend]; rfl, rfl, rfl, rfl, rfl⟩, hcar', hls', hws', by rw [hup.clock]; exact hslot1 _ _,
         fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hstClosed h0, ?_,
         TcpLayerTopTimersTickCloseRecords.rowEnd_of_closeEntries hR hRows hslot hft hcs hrmi hE
-          (proj_closeEntries now.val true fresh true .timeout .aborted) (by decide)
-          (fun _ h0 => by cases h0)
+          (proj_closeEntries now.val true fresh true .timeout .aborted)
+          (TcpLayerTopTimersTickCloseRecords.closeEntries_last now.val true fresh true .timeout .aborted)
+          (by decide) (fun _ h0 => by cases h0)
           ⟨by rw [hrowF]; exact rr.recv_buffer, by rw [hrowF]; exact congrArg (·.fin) rr.recv,
             by rw [hrowF]; exact rr.orphaned, Or.inl ⟨by rw [hrowF], rfl⟩⟩
           (by rw [hrowF]; exact rr.generation)⟩

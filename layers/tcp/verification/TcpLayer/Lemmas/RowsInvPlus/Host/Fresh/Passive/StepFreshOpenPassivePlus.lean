@@ -405,14 +405,22 @@ theorem step_fresh_open_passive_plus
       handOffs_complete := complete
       handoff_recipient := recipient
       handoff_isn_floor := floor
-      gen_mono := fun j g' hmem => by
-        rw [hnames_eq, List.mem_append, List.mem_singleton] at hmem
-        rcases hmem with hold | heq
-        · have := hrows.gen_mono j g' hold; show 0 < g'.val ∧ g'.val ≤ g.val; omega
-        · have hinj := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-          have same : g'.val = g.val := congrArg (·.val) (hinj.trans hr'_gen)
-          show 0 < g'.val ∧ g'.val ≤ g.val
+      names_given := fun n member => by
+        rw [hnames_eq] at member
+        rcases List.mem_append.mp member with old | new
+        · obtain ⟨who, same, bounds⟩ := hrows.names_given n old
+          refine ⟨who, same, bounds.1, ?_⟩
+          show who.generation.val ≤ g.val
           omega
+        · refine ⟨_, List.mem_singleton.mp new, ?_⟩
+          show 0 < row'.generation.val ∧ row'.generation.val ≤ g.val
+          rw [show row'.generation = g from hr'_gen]
+          omega
+      gen_given := fun _ => ⟨at_, by
+        rw [hnames_eq]
+        refine List.mem_append_right _ (List.mem_singleton.mpr ?_)
+        show tcpNameId { row := at_, generation := g } = slotRecordId at_ row'
+        rw [← hr'_gen]; rfl⟩
       rows := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact
@@ -426,6 +434,10 @@ theorem step_fresh_open_passive_plus
                   rw [hr'_st] at established; cases established
               est_recv_fin := fun established => by
                   rw [hr'_st] at established; cases established
+              closed_fin_none := fun _ => hr'_sfin
+              iss_lt := by
+                  rw [TcpLayerTopHandshakeOpen.open_passive_send_iss _ _ _ _ hcl hop]
+                  exact hrows.iss_lt at_ row hslot
               rx_shift_eq := by
                   rw [hr'_rbs]; exact hrows.rx_shift_eq at_ row hslot
               retrans_limits_wf := by

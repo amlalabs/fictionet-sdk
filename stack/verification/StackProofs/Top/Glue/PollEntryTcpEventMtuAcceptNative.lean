@@ -412,7 +412,7 @@ theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     by rw [synR2Eq]; exact hcl_row.retrans_limits_wf,
     by rw [receivedShift, h1_rbs, hcl_row.rx_shift_eq]; rfl,
     h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff, h1_isn,
-    h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold⟩
+    h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold, h1_iss⟩
 
 theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -436,6 +436,15 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     RowClauses laws config key finalRow ∧ RowSlotWf deviceMtu laws config last finalLog recordId finalRow := by
   intro finalRow matchedFinalRow
   have rowFacts := mtu_accept_syn_row_wf hrows hnb hslot hlis hacc
+  have startIss : row'.send.iss = seq.CYCLE := by
+    obtain ⟨accepted, run, _, _, _, _, _, _, _, _, _, _, _, _, iss, _⟩ :=
+      TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        (bufLaw laws) { row with now := eff } decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted sg ends eff deviceMtu
+    rw [hacc] at run; obtain rfl := ok_inj run
+    exact iss
   obtain ⟨_, _, _, _, hgen_pos⟩ := (hrows.slot_wf at_ row hslot).listener hlis
   have offsetValue : ts_off.val = (tcpTsOffset key
       (match ends.network with
@@ -460,6 +469,10 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
         case liveNoReset => exact fun _ => rowFacts.reset
         case liveNoCloseReport => exact fun _ => rowFacts.closeReport
         case estFinNone => exact fun est => by rw [rowFacts.state] at est; cases est
+        case closedFinNone => exact fun closed => by rw [rowFacts.state] at closed; cases closed
+        case issLt =>
+          show row'.send.iss.val < _
+          rw [startIss]; have := seq.CYCLE_val; omega
         case estRecvFin => exact fun est => by rw [rowFacts.state] at est; cases est
         case rxShiftEq => exact rowFacts.receiveStorageShift
         case retransLimitsWf => exact rowFacts.synR2

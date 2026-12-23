@@ -645,6 +645,8 @@ theorem call_abort_tw_expired
       live_no_close_report := fun hst => absurd hst1 hst
       est_fin_none := fun established => by rw [hst1] at established; cases established
       est_recv_fin := fun established => by rw [hst1] at established; cases established
+      closed_fin_none := fun _ => by rw [hr1_eq]
+      iss_lt := by rw [hr1_eq]; exact hrows.iss_lt nm.row r hslI
       rx_shift_eq := by rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
       retrans_limits_wf := by rw [hr1_eq]; exact hrows.retrans_limits_wf nm.row r hslI
       next_rtt_default := by rw [hr1_eq]; exact hrows.next_rtt_default nm.row r hslI
@@ -815,7 +817,7 @@ theorem call_abort_tw_expired
         exact TcpLayerTopCloseRowEnd.rowEnd_of_slot_deleted
           (es := [.wire (.closed t .timeWaitDone), .report t .closedNormally]) hreads hrows hslI
           hne_cl hcs_eq hm rfl (by rw [hinc2_ent]; simp) hm.not_ended hinc2_proto
-          (by simp [proj, Entry.event?]) rfl (by simp) rfl (by rw [hr1_eq]) (by rw [hr1_eq])
+          ⟨[], _, [.report t .closedNormally], rfl, rfl, rfl⟩ (by simp [proj, Entry.event?]) rfl (by simp) rfl (by rw [hr1_eq]) (by rw [hr1_eq])
           (by rw [hr1_eq]) hgen1 (by decide) (by decide)
           (by rw [hr1_eq]; dsimp only; rw [hm.release_orphaned.2]; exact ⟨nofun, nofun, nofun⟩))
   refine ⟨(.Refused .ConnectionDoesNotExist, []), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩

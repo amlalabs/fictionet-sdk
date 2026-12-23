@@ -26,10 +26,10 @@ theorem callRows_host_release (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
   cases lookup with
   | missing select =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact .kept (.of_vacant laws select rfl) fun _ _ named => by cases named
+    exact .kept (.of_vacant laws select rfl) (fun _ _ named => by cases named) fun _ _ taken => by cases taken
   | stale select _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact .kept (.of_same_back laws select rfl) fun _ _ named => by cases named
+    exact .kept (.of_same_back laws select rfl) (fun _ _ named => by cases named) fun _ _ taken => by cases taken
   | @live row back select current =>
     obtain ⟨closed, released, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run

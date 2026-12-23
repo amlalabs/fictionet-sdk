@@ -66,8 +66,7 @@ private theorem RowsKept.of_handoff {before after : Tcp M Bf Rn Rw Ow}
   | vacant _ read => exact held.of_same_rows (laws.keep_vacant_row before.rows i _ read)
   | live _ read ended =>
     rw [TcpEffect.end_time_wait_eq] at ended
-    have kept := TcpEffect.close_row_waiter ended
-    exact held.of_row_write laws read rfl (.of_waiter kept)
+    exact held.of_row_write laws read rfl (.of_waiter (TcpEffect.close_row_of ended rfl rfl rfl))
 
 private theorem finish_keeps_waiter {row after : conn.Conn Bf Rn} {floor : Option U64}
     (run : FinishHandoff mem floor row after) : TcpEffect.Keeps after row := by

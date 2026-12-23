@@ -653,7 +653,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     have facts := accept_syn_row_wf rows notBefore selected listening accepts
     exact ⟨facts.state, facts.generation, facts.reset, facts.noAdvice,
       facts.receiveStorageShift, facts.receiveWindow, facts.timers, facts.synR2⟩
-  obtain ⟨actual, actualRun, _, gen, endpoints, bound, now, _, _, _, _, _, _, reports, _,
+  obtain ⟨actual, actualRun, _, gen, endpoints, bound, now, _, _, _, _, _, _, reports, acceptedIss,
       acceptedUna, _, acceptedMax, _⟩ :=
     accept_syn_with_mtu_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
@@ -724,6 +724,12 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
               exact old.live_no_close_report (by rw [listening]; exact conn.State.noConfusion)
           case estFinNone =>
             exact fun h => by rw [state] at h; cases h
+          case closedFinNone =>
+            exact fun h => by rw [state] at h; cases h
+          case issLt =>
+            rw [shape, layout]
+            show accepted.send.iss.val < _
+            rw [acceptedIss]; have := seq.CYCLE_val; omega
           case estRecvFin =>
             exact fun h => by rw [state] at h; cases h
           case rxShiftEq =>

@@ -82,6 +82,15 @@ inductive FreeRunsMutRun {B : Type} (iR : core.convert.AsRef B (Slice U8))
         (handedBack o (tail, second)).1)) }) :
       FreeRunsMutRun iR iM r (some (tail, second), back)
 
+/-- The octets a caller hands back leave the ring as long as it was. -/
+theorem FreeRunsMutRun.len {B : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {r : ring.Ring B} {room : Option (Slice U8 × Slice U8)} {back : Option (Slice U8 × Slice U8) → ring.Ring B}
+    (run : FreeRunsMutRun iR iM r (room, back)) (o : Option (Slice U8 × Slice U8)) : (back o).len = r.len := by
+  cases run with
+  | full _ _ _ kept => rw [kept]
+  | within _ _ _ _ _ _ _ _ _ _ _ handBack => rw [handBack]
+  | around _ _ _ _ _ _ _ _ _ _ _ handBack => rw [handBack]
+
 /-- The effect lemma of `Ring::free_runs_mut`. -/
 theorem free_runs_mut_effect {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (r : ring.Ring B)

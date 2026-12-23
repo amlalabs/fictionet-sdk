@@ -429,9 +429,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
     (by simpa only [hrid] using matchedFinalRow)
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ [.host he]) :=
-    (hrows.keep (fun j g hmem => by
-        have hmem_l := (hnames' _).mp hmem
-        exact hmem_l)
+    (hrows.keep (fun _ hmem => (hnames' _).mp hmem)
     { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
       rows := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩

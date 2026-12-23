@@ -80,6 +80,8 @@ structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
   orphaned : c'.orphaned = row.orphaned
   ended : row.incarnation.ended = none → c'.incarnation.ended = none
   recv_window : c'.recv.edge.val - c'.recv.next.val ≤ 1073741824
+  send_fin : c'.send.fin = conn.Fin.None
+  send_iss : c'.send.iss = row.send.iss
   slot_wf : ∀ cs l, SlotWf laws config deviceMtu cs l i c'
 
 theorem nonDecreasing_append_at {l es : List (CallsEv Msg)} {t : Nat}

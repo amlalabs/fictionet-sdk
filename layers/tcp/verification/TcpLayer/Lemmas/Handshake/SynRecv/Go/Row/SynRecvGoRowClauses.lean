@@ -210,6 +210,10 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
         intro _; rw [hclose']
         exact old.live_no_close_report (fun h => nomatch state.symm.trans h)
       case estFinNone => intro h; rw [k'.2.1]; exact h2est (hstE.2 h).1
+      case closedFinNone =>
+        intro h; rcases hstE.1 with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
+      case issLt =>
+        rw [hiss']; exact old.iss_lt
       case estRecvFin => exact fun h => (hstE.2 h).2
       case rxShiftEq => rw [hbuf']; exact old.rx_shift_eq
       case synUnaIssSync =>
@@ -491,6 +495,10 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
           rw [k'.2.2.1, h2.2.2.1]
           exact TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_established_fin_none c w mw wl1 ack cm
             (h2.2.1 (k'.1.symm.trans h))
+        case closedFinNone =>
+          intro h; rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+        case issLt =>
+          rw [hiss']; exact old.iss_lt
         case estRecvFin => exact fun _ => hrfin'
         case rxShiftEq => rw [hbuf']; exact old.rx_shift_eq
         case synUnaIssSync =>

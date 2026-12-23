@@ -602,6 +602,10 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
             exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
         case estFinNone =>
           exact fun _ => by rw [hA_fin]; exact hfinR
+        case closedFinNone =>
+          exact fun h => by rcases hA_st with e | e <;> rw [e] at h <;> cases h
+        case issLt =>
+          rw [hA_iss]; exact hRows.iss_lt at_ row hslot
         case estRecvFin =>
           exact aft.est_fin
         case rxShiftEq =>

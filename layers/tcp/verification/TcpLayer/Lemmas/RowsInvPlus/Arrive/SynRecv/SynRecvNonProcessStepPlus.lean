@@ -336,6 +336,8 @@ theorem synRecv_nonProcess_step_plus
         live_no_close_report := hRows.live_no_close_report at_ row hslot
         est_fin_none := hRows.est_fin_none at_ row hslot
         est_recv_fin := hRows.est_recv_fin at_ row hslot
+        closed_fin_none := hRows.closed_fin_none at_ row hslot
+        iss_lt := hRows.iss_lt at_ row hslot
         rx_shift_eq := hRows.rx_shift_eq at_ row hslot
         retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
         next_rtt_default := hRows.next_rtt_default at_ row hslot

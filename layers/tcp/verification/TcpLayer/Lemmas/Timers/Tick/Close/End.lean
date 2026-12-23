@@ -107,12 +107,14 @@ theorem ended_closed (p : List Event) (t : Nat) (cause : CloseCause) :
 /-- The deletion `cause` closed the row, after the events `p`, and the row records the end it
 is: a timeout, a refusal by ICMP, or none. -/
 theorem rowEnd_of_deleted (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (open_ : row.state ≠ .Closed)
     (held : Unread lwB row inc) (buffer : row'.recv_buffer = row.recv_buffer)
     (fin : row'.incarnation.recv.fin = row.incarnation.recv.fin)
     (orphaned : row'.orphaned = row.orphaned)
     (same : SameReceived inc inc') (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ es)
     {p : List Event} (live : ended p = false) (proto : inc'.proto = p ++ [.closed t cause])
+    (last : LastEvent es)
     (quiet : es.any Entry.discards = false)
     (untold : ∀ t d e, Entry.refused t (.receive d) e ∈ entries inc'.log → e.isEnd = false)
     (notListen : cause ≠ .toListenTimeout) (notPassive : cause ≠ .hardIcmp true)
@@ -120,11 +122,11 @@ theorem rowEnd_of_deleted (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
       | some e => ∃ e', endError e = some e' ∧ (tellsEnd cause e' = true ∨
           (cause = .abort ∧ e' = .connectionRefused ∧ (sndState inc.agreed p).synAcked = false))
       | none => cause ≠ .timeout ∧ cause ≠ .abort ∧ ∀ b, cause ≠ .hardIcmp b)
-    (numbered : row'.generation ≠ 0#u64) :
+    (numbered : row'.generation ≠ 0#u64) (start : inc'.start = inc.start := by rfl) :
     RowEnd lwB row' (init ++ [inc']) := by
-  refine .of_closing (released_of_match hm) held same buffer fin orphaned
-    (by rw [proto]; exact ended_closed _ _ _) log quiet untold ?_
-    (nextStart_closed proto notListen notPassive) numbered
+  refine .of_closing (begun_of_match hm open_) (released_of_match hm) held same buffer fin orphaned
+    (by rw [proto]; exact ended_closed _ _ _) log live proto last quiet untold ?_
+    (nextStart_closed proto notListen notPassive) numbered start
   cases reason : row'.incarnation.ended with
   | some e =>
     rw [reason] at why

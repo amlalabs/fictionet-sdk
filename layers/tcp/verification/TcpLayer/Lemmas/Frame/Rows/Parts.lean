@@ -52,14 +52,16 @@ theorem _root_.TcpLayerTopInv.RowClauses.of_cold {mem : memory.Memory M Bf Rn Rw
   have tstart : textStart row' = textStart row := by simp only [textStart, su, si]
   refine
     { cold_mask_sound := cold, live_no_reset := ?_, live_no_close_report := ?_,
-      est_fin_none := ?_, est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
-      next_rtt_default := ?_,
+      est_fin_none := ?_, est_recv_fin := ?_, closed_fin_none := ?_, iss_lt := ?_,
+      rx_shift_eq := ?_, retrans_limits_wf := ?_, next_rtt_default := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_ }
   · rw [st, rs]; exact h.live_no_reset
   · rw [st, rc]; exact h.live_no_close_report
   · rw [st, sf]; exact h.est_fin_none
   · rw [st, rf]; exact h.est_recv_fin
+  · rw [st, sf]; exact h.closed_fin_none
+  · rw [si]; exact h.iss_lt
   · rw [rbs]; exact h.rx_shift_eq
   · rw [r2]; exact h.retrans_limits_wf
   · rw [nrc]; exact h.next_rtt_default

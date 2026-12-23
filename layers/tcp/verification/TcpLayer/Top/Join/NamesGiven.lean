@@ -201,11 +201,11 @@ theorem asked_of_nameGiven (given : NameGiven es nm) : ∃ a ∈ es.flatMap Call
 /-- A RELEASE the program makes and that is not refused is on the record. -/
 theorem released_of_above (asked : Above.call nm .release ∈ es.flatMap CallsEv.above)
     (taken : ∀ n why, Up.user n (.refused why) ∉ es.flatMap CallsEv.up) :
-    ∃ x ∈ subLog nm (toHostLog es), ∃ e, x.ev = .entry e ∧ Entry.discards e = true := by
+    ∃ x ∈ subLog nm (toHostLog es), ∃ t, x.ev = .entry (.user t .release) := by
   obtain ⟨e, inside, at_⟩ := List.mem_flatMap.mp asked
   have unrefused : ∀ n why, Up.user n (.refused why) ∉ CallsEv.up e :=
     fun n why member => taken n why (List.mem_flatMap.mpr ⟨e, inside, member⟩)
-  suffices one : ∃ x ∈ subLog nm (toHostLog [e]), ∃ y, x.ev = .entry y ∧ Entry.discards y = true by
+  suffices one : ∃ x ∈ subLog nm (toHostLog [e]), ∃ t, x.ev = .entry (.user t .release) by
     obtain ⟨x, member, gone⟩ := one
     obtain ⟨before, after, rfl⟩ := List.append_of_mem inside
     refine ⟨x, ?_, gone⟩
@@ -229,8 +229,7 @@ theorem released_of_above (asked : Above.call nm .release ∈ es.flatMap CallsEv
           | user t c =>
             obtain asks := List.mem_singleton.mp member
             cases c <;> try cases asks
-            exact ⟨⟨pair, none, .entry (.user t .release)⟩, by simp [toHostLog, subLog],
-              .user t .release, rfl, rfl⟩
+            exact ⟨⟨pair, none, .entry (.user t .release)⟩, by simp [toHostLog, subLog], t, rfl⟩
           | refused t c why =>
             exact (unrefused n why (by
               simp [CallsEv.up, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen])).elim
@@ -240,12 +239,71 @@ theorem released_of_above (asked : Above.call nm .release ∈ es.flatMap CallsEv
     | _ => cases at_
   | release t n closes =>
     obtain rfl : nm = n := by simpa [CallsEv.above] using at_
-    exact ⟨⟨none, none, .entry (.user t .release)⟩, by simp [toHostLog, subLog],
-      .user t .release, rfl, rfl⟩
+    exact ⟨⟨none, none, .entry (.user t .release)⟩, by simp [toHostLog, subLog], t, rfl⟩
   | hostRefused t ask why =>
     obtain rfl := List.mem_singleton.mp at_
     exact (unrefused nm why (List.mem_singleton.mpr rfl)).elim
   | _ => simp [CallsEv.above] at at_
+
+/-- What gives a record up is an ABORT or a RELEASE the program made and that was taken, or the host's
+abort for resources. -/
+theorem called_of_discards {x : Tagged Message} (member : x ∈ subLog nm (toHostLog es)) {y : Entry Message}
+    (is : x.ev = .entry y) (gives : Entry.discards y = true) (kept : ∀ t, y ≠ .reclaimed t) :
+    Up.user nm .taken ∈ es.flatMap CallsEv.up ∧ ∃ t c, y = .user t c ∧ (c = .abort ∨ c = .release) ∧
+      (Above.call nm c.toAsk ∈ es.flatMap CallsEv.above ∨
+        ∃ o, Above.opens o c.toAsk ∈ es.flatMap CallsEv.above) := by
+  obtain ⟨e, inside, at_⟩ := mem_subLog_hostLog member
+  suffices one : Up.user nm .taken ∈ CallsEv.up e ∧ ∃ t c, y = .user t c ∧ (c = .abort ∨ c = .release) ∧
+      (Above.call nm c.toAsk ∈ CallsEv.above e ∨ ∃ o, Above.opens o c.toAsk ∈ CallsEv.above e) by
+    obtain ⟨up, t, c, same, which, asked⟩ := one
+    exact ⟨List.mem_flatMap.mpr ⟨e, inside, up⟩, t, c, same, which,
+      asked.imp (fun a => List.mem_flatMap.mpr ⟨e, inside, a⟩)
+        fun ⟨o, a⟩ => ⟨o, List.mem_flatMap.mpr ⟨e, inside, a⟩⟩⟩
+  obtain ⟨pair, opens, ev⟩ := x
+  obtain rfl : ev = .entry y := is
+  obtain ⟨t, c, rfl, which⟩ : ∃ t c, y = .user t c ∧ (c = .abort ∨ c = .release) := by
+    cases y with
+    | user t c => cases c <;> first | (cases gives; done) | exact ⟨t, _, rfl, by simp⟩
+    | reclaimed t => exact (kept t rfl).elim
+    | _ => cases gives
+  cases e with
+  | host he =>
+    cases he with
+    | conn n z =>
+      simp only [toHostLog, subLog] at at_
+      split at at_
+      · rename_i same
+        obtain rfl := List.mem_singleton.mp at_
+        subst same
+        refine ⟨?_, t, c, rfl, which, ?_⟩
+        · rcases which with rfl | rfl <;> simp [CallsEv.up, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, Ev.isOpen]
+        · cases opens <;> simp [CallsEv.above, HostEv.above, Tagged.above, TcpProtoSpec.Ev.above]
+      · cases at_
+    | _ => simp [toHostLog, subLog] at at_
+  | release t' n closes =>
+    obtain rfl : n = nm := by
+      by_contra other
+      cases closes <;> simp [toHostLog, subLog, other] at at_
+    refine ⟨by simp [CallsEv.up], t, c, rfl, which, .inl ?_⟩
+    rcases which with rfl | rfl
+    · cases closes <;> simp [toHostLog, subLog] at at_
+    · simp [CallsEv.above, UserCall.toAsk]
+  | abortOwe t' n p tx more =>
+    obtain rfl : n = nm := by
+      by_contra other
+      simp [toHostLog, subLog, other] at at_
+    refine ⟨by simp [CallsEv.up], t, c, rfl, which, .inl ?_⟩
+    rcases which with rfl | rfl
+    · simp [CallsEv.above, UserCall.toAsk]
+    · simp [toHostLog, subLog] at at_
+  | pathLimited n p t' limit tx more lost =>
+    cases lost <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
+      List.cons_append] at at_ <;> split at at_ <;> simp at at_
+  | _ =>
+    simp only [toHostLog, subLog] at at_
+    first
+      | cases at_
+      | (split at at_ <;> simp at at_)
 
 end log
 

@@ -406,7 +406,8 @@ theorem nhSilent_le_ticks {laws : TcpStorageLaws mem} {config : memory.Config}
   classical
   have hrows := sumRows_le_slots mem s (rowSilent (effAt now s) (marksAt (effAt now s) s))
     (capTicks mem) (fun _ _ slot => rowSilent_le_capTicks rel slot _ _)
-  have hticks : sumRows mem s.rows (capTicks mem) = rowsTicks mem s₁ := fixed.ticks
+  have hticks : sumRows mem s.rows (capTicks mem) = rowsTicks mem s₁ :=
+    rowsTicks_of_fixed mem fixed
   have howed : s.owed_len.val ≤ owedPlaces mem s := by
     have le := rel.clock_inv.owed_len_le
     rw [owedPlaces_of_eq mem ((owedLaw laws).as_ref s.owed)]

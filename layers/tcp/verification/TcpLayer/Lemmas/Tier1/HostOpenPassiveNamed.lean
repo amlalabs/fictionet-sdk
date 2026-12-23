@@ -29,6 +29,48 @@ namespace TcpLayerTier1
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- Flushing the reset a CLOSED row owes, for which the owed ring has room, leaves the row CLOSED in its
+place and the host's generation as it was. -/
+theorem flush_closed_row {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (c : conn.Conn Bf Rn)
+    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
+    (closed : c.incarnation.state = .Closed)
+    (startLt : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (capOk : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
+    (room : c.reset ≠ .None → s.owed_len.val < ((owedLaw laws).view s.owed).length) :
+    ∃ s1 c1, Tcp.flush_row_reset mem s at_ = ok s1 ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c1) ∧
+      c1.incarnation.state = .Closed ∧ s1.generation = s.generation := by
+  obtain ⟨o, back, read, slotMut⟩ := laws.rows.1 s.rows at_
+  rw [slot] at read
+  obtain rfl := TcpLayerScoreboard.ok_inj read
+  cases hr : c.reset with
+  | None =>
+    refine ⟨{ s with rows := back (some c) }, c,
+      (TcpLayerFlushRowReset.flush_row_reset_effect mem s at_ _).mpr (.quiet slotMut hr),
+      ?_, closed, rfl⟩
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some c)) at_ =
+      ok (some c)
+    rw [((laws.rows.2.1 s.rows at_ c back slotMut c).2 at_)]
+    simp
+  | Owed ends seq tos hop tsP tsV tsE =>
+    have hlen : s.owed_len.val < ((owedLaw laws).view s.owed).length :=
+      room (by rw [hr]; intro e; cases e)
+    obtain ⟨s1, owe, sameRows, -⟩ := TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws
+      { s with rows := back (some (TcpLayerFlushRowReset.flushed c)) }
+      (Nat.lt_of_le_of_lt (Nat.zero_le _) startLt) capOk startLt hlen ends (.Reset seq) tos hop
+      tsP tsV tsE
+    refine ⟨s1, TcpLayerFlushRowReset.flushed c,
+      (TcpLayerFlushRowReset.flush_row_reset_effect mem s at_ _).mpr (.owed slotMut hr owe),
+      ?_, closed, TcpLayerGeneration.owe_with_ts_generation
+        (s := { s with rows := back (some (TcpLayerFlushRowReset.flushed c)) }) owe⟩
+    rw [sameRows]
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      (back (some (TcpLayerFlushRowReset.flushed c))) at_ =
+        ok (some (TcpLayerFlushRowReset.flushed c))
+    rw [((laws.rows.2.1 s.rows at_ c back slotMut _).2 at_)]
+    simp
+
 theorem host_open_passive_named (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -60,39 +102,8 @@ theorem host_open_passive_named (mem : memory.Memory M Bf Rn Rw Ow)
   have noRefusal : user.Conn.open_passive_refusal c = ok none := by
     rw [TcpLayerHostOpenPassive.open_passive_refusal_eq, closed]
   -- The flush leaves the row CLOSED in its slot and the generation as it was.
-  obtain ⟨o, back, read, slotMut⟩ := hRows.1 s.rows atIdx
-  rw [slot] at read
-  obtain rfl := TcpLayerScoreboard.ok_inj read
-  obtain ⟨s1, c1, flush, slot1Read, c1Closed, sameGen⟩ :
-      ∃ s1 c1, Tcp.flush_row_reset mem s atIdx = ok s1 ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows atIdx = ok (some c1) ∧
-        c1.incarnation.state = .Closed ∧ s1.generation = s.generation := by
-    cases hr : c.reset with
-    | None =>
-      refine ⟨{ s with rows := back (some c) }, c,
-        (TcpLayerFlushRowReset.flush_row_reset_effect mem s atIdx _).mpr (.quiet slotMut hr),
-        ?_, closed, rfl⟩
-      show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some c)) atIdx =
-        ok (some c)
-      rw [((hRows.2.1 s.rows atIdx c back slotMut c).2 atIdx)]
-      simp
-    | Owed ends seq tos hop tsP tsV tsE =>
-      have hlen : s.owed_len.val < ((owedLaw laws).view s.owed).length :=
-        room (by rw [hr]; intro e; cases e)
-      obtain ⟨s1, owe, sameRows, -⟩ := TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws
-        { s with rows := back (some (TcpLayerFlushRowReset.flushed c)) }
-        (Nat.lt_of_le_of_lt (Nat.zero_le _) startLt) capOk startLt hlen ends (.Reset seq) tos hop
-        tsP tsV tsE
-      refine ⟨s1, TcpLayerFlushRowReset.flushed c,
-        (TcpLayerFlushRowReset.flush_row_reset_effect mem s atIdx _).mpr (.owed slotMut hr owe),
-        ?_, closed, TcpLayerGeneration.owe_with_ts_generation
-          (s := { s with rows := back (some (TcpLayerFlushRowReset.flushed c)) }) owe⟩
-      rw [sameRows]
-      show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        (back (some (TcpLayerFlushRowReset.flushed c))) atIdx =
-          ok (some (TcpLayerFlushRowReset.flushed c))
-      rw [((hRows.2.1 s.rows atIdx c back slotMut _).2 atIdx)]
-      simp
+  obtain ⟨s1, c1, flush, slot1Read, c1Closed, sameGen⟩ :=
+    flush_closed_row laws s atIdx c slot closed startLt capOk room
   -- The next generation, the slot written back, and the row's own OPEN.
   obtain ⟨g, next, gVal⟩ := TcpLayerTopHandshakeOpen.next_generation_spec (g := s1.generation)
     (by rw [sameGen]; exact notMax)

@@ -278,7 +278,7 @@ theorem call_abort_sends_finish
     (hinc3_agreed : inc3.agreed = inc.agreed)
     (hinc2_proto : inc2.proto = inc.proto ++ [.sent tx])
     (hinc3_proto : inc3.proto = inc2.proto ++ [.closed ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .abort])
-    (hend3 : ended inc3.proto = true) (gone3 : gaveUp inc3 = true)
+    (hend3 : ended inc3.proto = true) (gone3 : gaveUp inc3 = true) (begun3 : Begun inc3)
     (hno3_inc3 : NoPendingEndpointObligations tcpEndpointConfig inc3.agreed (entries inc3.log) inc3.start.isReopened (inc3.own.any Ev.isRebuilt))
     (htx_time : tx.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (logged_es : OnlyLogged ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
@@ -332,13 +332,7 @@ theorem call_abort_sends_finish
   have hst1 : r1.state = .Closed := by rw [hr1_eq]
   have htim1 : r1.timers = conn.Timers.NONE := by rw [hr1_eq]
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) :=
-    (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hnm_in => by
-      have hnm0 : tcpNameId { row := j, generation := g } ∈ names (toHostLog l) := by
-        rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hnm_in
-        rcases List.mem_append.mp hnm_in with h0 | h0
-        · exact h0
-        · simp [names] at h0; rw [h0]; exact hm.in_names
-      exact hnm0)
+    (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (names_back_of_conns hhost_eq hm.in_names)
     {
       count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
       rows := fun j r' hsl => by
@@ -349,6 +343,8 @@ theorem call_abort_sends_finish
               live_no_close_report := fun hst => absurd hst1 hst
               est_fin_none := fun established => by rw [hst1] at established; cases established
               est_recv_fin := fun established => by rw [hst1] at established; cases established
+              closed_fin_none := fun _ => by rw [hr1_eq]
+              iss_lt := by rw [hr1_eq]; exact hrows.iss_lt nm.row r hslI
               rx_shift_eq := by rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
               retrans_limits_wf := by rw [hr1_eq]; exact hrows.retrans_limits_wf nm.row r hslI
               next_rtt_default := by rw [hr1_eq]; exact hrows.next_rtt_default nm.row r hslI
@@ -537,7 +533,7 @@ theorem call_abort_sends_finish
         rw [show slotRecordId nm.row r1 = slotRecordId nm.row r by rw [hr1_eq]; rfl, hcs'_nm]
         exact RowEnd.of_dropped gone3 (by rw [hr1_eq]) (by rw [hr1_eq])
           (by rw [hr1_eq]; exact hm.release_orphaned.2)
-          (TcpLayerTopTimersTickCloseEnd.nextStart_closed hinc3_proto (by decide) (by decide)))
+          (TcpLayerTopTimersTickCloseEnd.nextStart_closed hinc3_proto (by decide) (by decide)) begun3)
   refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR3, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl

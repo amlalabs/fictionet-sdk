@@ -368,6 +368,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       ends_eq := fun h => absurd h hnft,
       retrans_wf := hRows.retrans_limits_wf at_ row hslot,
       next_rtt_default := hRows.next_rtt_default at_ row hslot,
+      iss_lt := hRows.iss_lt at_ row hslot,
       syn_una_iss := fun h => absurd h hnft, ts_offset := fun h => absurd h hnft,
       receive_shift := fun h => absurd h hnft,
       pre_sync := ⟨(fun h => by cases h),

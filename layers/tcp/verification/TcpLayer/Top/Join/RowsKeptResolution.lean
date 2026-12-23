@@ -39,7 +39,7 @@ theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now token
         if row.incarnation.wait_v6 = token then 0#u64 else row.incarnation.wait_v6 := by
     intro row
     unfold TcpEffect.failIfWaiting
-    split <;> exact ⟨⟨rfl, rfl, id, id⟩, rfl⟩
+    split <;> exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, rfl⟩
   refine ⟨fun i row slot => ?_, fun i old slot => ⟨_, (slots i _).mpr ⟨old, slot, rfl⟩, same old⟩⟩
   obtain ⟨old, prior, rfl⟩ := (slots i row).mp slot
   exact ⟨old, prior, same old⟩
@@ -93,13 +93,15 @@ theorem HoldersKept.of_waiting (laws : TcpStorageLaws mem) {marked : Tcp M Bf Rn
       · subst here
         rw [reads, ite_eq_left rfl] at read
         obtain rfl := Option.some.inj (Library.ok_inj read)
-        exact ⟨row, present, rfl, rfl, id, id⟩
+        exact ⟨row, present, rfl, rfl, id, id, fun _ => id, id⟩
       · rw [reads, ite_eq_right here] at read
-        exact ⟨found, ⟨n, sameCount.symm.trans countedAt, below, read⟩, rfl, rfl, id, id⟩
+        exact ⟨found, ⟨n, sameCount.symm.trans countedAt, below, read⟩, rfl, rfl, id, id, fun _ => id, id⟩
       · subst here
         obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans observed))
-        exact ⟨_, ⟨n, sameCount.trans countedAt, below, (reads _).trans (ite_eq_left rfl)⟩, rfl, rfl, id, id⟩
-      · exact ⟨found, ⟨n, sameCount.trans countedAt, below, ((reads j).trans (ite_eq_right here)).trans read⟩, rfl, rfl, id, id⟩
+        exact ⟨_, ⟨n, sameCount.trans countedAt, below, (reads _).trans (ite_eq_left rfl)⟩,
+          rfl, rfl, id, id, fun _ => id, id⟩
+      · exact ⟨found, ⟨n, sameCount.trans countedAt, below, ((reads j).trans (ite_eq_right here)).trans read⟩,
+          rfl, rfl, id, id, fun _ => id, id⟩
     have still : next.prepared = .Row i := by rw [shape]; exact selected
     exact first.trans ((RowsKept.refl _).of_deferred_chosen laws
       (.inr ⟨i, _, still, count, sameCount.trans counted, inside, (reads i).trans (ite_eq_left rfl)⟩) defer).holders

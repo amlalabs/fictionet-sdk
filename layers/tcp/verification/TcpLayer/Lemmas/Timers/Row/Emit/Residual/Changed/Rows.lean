@@ -488,6 +488,10 @@ theorem changedRows_after_emit
             exact fun hest' => by
               obtain ⟨hest, hfeq⟩ := sent_established_fin_frame _ _ _ _ s'.clock row row' s'.built hsent ready.rto_ge hest'
               dsimp only [conn.Conn.send]; rw [hfeq]; exact hRows.est_fin_none at_ row hslot hest
+          case closedFinNone =>
+            exact fun closed => absurd closed hnc'
+          case issLt =>
+            dsimp only [conn.Conn.send]; rw [hcore.send_iss_eq]; exact hRows.iss_lt at_ row hslot
           case estRecvFin =>
             exact fun hest' => by
               obtain ⟨hest, hfeq⟩ := sent_established_fin_frame _ _ _ _ s'.clock row row' s'.built hsent ready.rto_ge hest'

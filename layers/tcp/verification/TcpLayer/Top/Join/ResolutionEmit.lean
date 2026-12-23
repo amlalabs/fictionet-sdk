@@ -27,6 +27,13 @@ private theorem SendShut.commit {row next : conn.Conn Bf Rn} {built : output.Bui
     (over : TcpEffect.SendShut row) : TcpEffect.SendShut next :=
   TcpEffect.sent_shut post.state_step sent (by unfold rowAtClock; exact over)
 
+/-- A row that sends a segment is not CLOSED. -/
+private theorem not_closed {row : conn.Conn Bf Rn} (live : HasFourTuple row.state) :
+    row.incarnation.state ≠ .Closed := fun closed => by
+  change HasFourTuple row.incarnation.state at live
+  rw [closed] at live
+  exact live
+
 /-- A commit of a CLOSED row leaves it CLOSED. -/
 private theorem closed_commit {row next : conn.Conn Bf Rn} {clock : U64}
     (post : TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock clock row) next)
@@ -35,6 +42,20 @@ private theorem closed_commit {row next : conn.Conn Bf Rn} {clock : U64}
   rcases post.state_step with same | ⟨from_, _⟩ | ⟨from_, _⟩ | ⟨from_, _⟩
   · exact same.trans was
   all_goals exact nomatch from_.symm.trans was
+
+/-- A row that sends a segment does not come to LISTEN. -/
+private theorem past_listen_commit {row next : conn.Conn Bf Rn} {clock : U64} (live : HasFourTuple row.state)
+    (post : TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock clock row) next) : TcpEffect.ListenEmpty next :=
+  fun listening => by
+    have past : (rowAtClock clock row).incarnation.state ≠ .Listen := by
+      unfold rowAtClock
+      intro was
+      change HasFourTuple row.incarnation.state at live
+      rw [was] at live
+      exact live
+    rcases post.state_step with same | ⟨_, to_⟩ | ⟨_, to_⟩ | ⟨_, to_⟩
+    · exact (past (same.symm.trans listening)).elim
+    all_goals exact nomatch to_.symm.trans listening
 
 theorem RowsKept.of_emit
     {config : memory.Config} {key : Array U8 32#usize}
@@ -69,7 +90,8 @@ theorem RowsKept.of_emit
     have token := TcpLayerSentFrame.sent_keeps_waiter sent
     have kept : SameHolder row sentRow :=
       ⟨⟨post.generation_eq, post.orphaned_eq, SendShut.commit (mem := mem) post sent,
-        closed_commit post⟩, .inr token⟩
+        closed_commit post, fun over => (not_closed ready.live over).elim,
+        fun _ => past_listen_commit ready.live post⟩, .inr token⟩
     exact held.of_row_write laws read write kept
 
 /-- What the commit of the prepared row `row` keeps of who holds it. -/
@@ -111,9 +133,9 @@ private theorem RowsRel.of_unsent_chosen
     obtain ⟨_, sentRow, read, sent, _, write, _⟩ :=
       unsent_chosen_row_spec mem laws.rows before after now i row selected observed run
     have token : sentRow.incarnation.wait_v6 = 0#u64 := TcpLayerSentFrame.sent_keeps_waiter sent
-    have ⟨generation, orphaned, shut, closed⟩ := commit sentRow sent
+    have ⟨generation, orphaned, shut, closed, drained, listening⟩ := commit sentRow sent
     exact .of_write laws read write (fun _ row => .inl (.refl row))
-      (.inr ⟨selected, ⟨generation, orphaned, shut, closed⟩, token⟩)
+      (.inr ⟨selected, ⟨generation, orphaned, shut, closed, drained, listening⟩, token⟩)
 
 private theorem slot_after_write
     {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {row next : conn.Conn Bf Rn}
@@ -143,19 +165,22 @@ theorem RowsRel.of_unsent
   obtain ⟨_, _, readChosen⟩ := prepare_retry_flight_spec now rel prep
   have chosen := readChosen hd rfl
   -- A commit of the prepared row, with other resolution fields or path MSS, keeps its holder.
-  have commits : ∀ {i row}, prepared.prepared = .Row i → SlotSome mem prepared i row →
+  have commits : ∀ {i row}, prepared.prepared = .Row i → SlotSome mem prepared i row → HasFourTuple row.state →
       ∀ pathMss soft changed reports next, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
         (rowAtClock (effNow prepared now) { row with incarnation.send_cold.path_mss := pathMss, incarnation.wait_v6 := 0#u64, incarnation.soft_error := soft, changed, reports })
         prepared.built (effNow prepared now) = ok next → HeldAs row next := by
-    intro i row selected present pathMss soft changed reports next sent
+    intro i row selected present live pathMss soft changed reports next sent
     have post := (TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd rel prep
       nextRel selected present (by
         obtain ⟨_, _, rows, _⟩ := nextRel.witness
         exact (rows.slot_wf i row present).planning.bounds) pathMss 0#u64 soft changed reports sent).1
     exact ⟨post.generation_eq, post.orphaned_eq, fun over => SendShut.commit (mem := mem) post sent over,
-      fun over => closed_commit post over⟩
+      fun over => closed_commit post over, fun over => (not_closed live over).elim,
+      fun _ => past_listen_commit (row := { row with
+        incarnation.send_cold.path_mss := pathMss, incarnation.wait_v6 := 0#u64,
+        incarnation.soft_error := soft, changed, reports }) live post⟩
   have ready : prepared.prepared = .Reset ∨
       ∃ i row, prepared.prepared = .Row i ∧ SlotSome mem prepared i row ∧ HasFourTuple row.state := by
     rcases chosen with reset | ⟨i, row, selected, present, ready⟩
@@ -164,9 +189,10 @@ theorem RowsRel.of_unsent
   cases why with
   | Arguments | NoRoute | LocalNetwork =>
     refine .of_unsent_chosen (laws := laws) (ready.imp_right ?_) run
-    rintro ⟨i, row, selected, present, _⟩
+    rintro ⟨i, row, selected, present, live⟩
     exact ⟨i, row, selected, present,
-      commits selected present row.incarnation.send_cold.path_mss row.incarnation.soft_error row.changed row.reports⟩
+      commits selected present live row.incarnation.send_cold.path_mss row.incarnation.soft_error row.changed
+        row.reports⟩
   | AddressUnreachable6 =>
     rcases ready with reset | ⟨i, row, selected, present, live⟩
     · have native := (TcpEffect.Tcp.layer_unsent_not_row mem prepared now .AddressUnreachable6
@@ -180,13 +206,16 @@ theorem RowsRel.of_unsent
       let marked : Tcp M Bf Rn Rw Ow :=
         { prepared with rows := back (some next), reports_owed := prepared.reports_owed || next.reports.pending }
       have marks : RowsRel mem (RefusedRow prepared.prepared) prepared marked :=
-        .of_write laws edit rfl (fun _ row => .inl (.refl row)) (.inr ⟨selected, ⟨rfl, rfl, id, id⟩, rfl⟩)
+        .of_write laws edit rfl (fun _ row => .inl (.refl row))
+          (.inr ⟨selected, ⟨rfl, rfl, id, id, fun _ => id, id⟩, rfl⟩)
       have slot : SlotSome mem marked i next := slot_after_write laws present edit rfl
       have native : Tcp.unsent_chosen mem marked now = ok after :=
         (TcpEffect.Tcp.layer_unsent_unreachable_row mem prepared now selected edit).symm.trans run
       exact marks.comp (RowsRel.of_unsent_chosen (laws := laws) (Or.inr ⟨i, next, selected, slot,
-        fun last sent => have ⟨generation, orphaned, shut, closed⟩ := commits selected present _ _ _ _ last sent
-          ⟨generation, orphaned, shut, closed⟩⟩) native) fun _ _ _ _ => .trans
+        fun last sent => have ⟨generation, orphaned, shut, closed, drained, listening⟩ :=
+            commits selected present live _ _ _ _ last sent
+          ⟨generation, orphaned, shut, closed, drained,
+            listening⟩⟩) native) fun _ _ _ _ => .trans
   | TooLarge limit =>
     change Tcp.too_large_chosen mem prepared now (.Segment limit) = ok after at run
     rcases ready with reset | ⟨i, row, selected, present, live⟩
@@ -215,9 +244,9 @@ theorem RowsRel.of_unsent
         have marks : RowsKept mem prepared limited := .of_write laws edit rfl (.of_waiter kept)
         have slot : SlotSome mem limited i { row with incarnation.send_cold.path_mss := pathMss } := slot_after_write laws present edit rfl
         exact marks.comp (RowsRel.of_unsent_chosen (laws := laws) (Or.inr ⟨i, _, selected, slot,
-          fun last sent => have ⟨generation, orphaned, shut, closed⟩ :=
-              commits selected present pathMss row.incarnation.soft_error row.changed row.reports last sent
-            ⟨generation, orphaned, shut, closed⟩⟩) action)
+          fun last sent => have ⟨generation, orphaned, shut, closed, drained, listening⟩ :=
+              commits selected present live pathMss row.incarnation.soft_error row.changed row.reports last sent
+            ⟨generation, orphaned, shut, closed, drained, listening⟩⟩) action)
           fun _ _ _ _ first => .trans (.inl first)
 
 #print axioms RowsKept.of_emit

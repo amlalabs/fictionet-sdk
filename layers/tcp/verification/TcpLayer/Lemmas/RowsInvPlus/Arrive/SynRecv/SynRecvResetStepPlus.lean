@@ -406,7 +406,9 @@ theorem synRecv_reset_step_plus
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
-    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
+    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
+    (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
+    (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
