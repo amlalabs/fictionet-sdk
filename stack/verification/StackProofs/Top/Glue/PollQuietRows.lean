@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.TransportIdle
+import TcpLayer.Top.Calls.QuietPrepare
 
 /-! Join the quiet network and transport prepares when the native poll
 skips TCP before its cached row wake. -/
@@ -46,7 +47,7 @@ theorem prepare_after_skipped_tcp
     unfold fictionet_layer_tcp.Tcp.single_row_idle_wake at fast ⊢
     simpa only [host, ← related.1.count, ← related.1.row] using fast
   obtain ⟨writtenRows, tcpIdle, same⟩ :=
-    single_row_idle_wake_prepare_none tcp rowsLaw host _ _ fastJoined nonzero early hostEarly
+    TcpTop.single_row_idle_wake_prepare_none tcp rowsLaw host _ _ fastJoined nonzero early hostEarly
   have preserved : ({ host with rows := writtenRows, prepared := .Nothing } : fictionet_layer_tcp.Tcp TM B G C O) =
       { sockets.tcp.host with rows := writtenRows } := by
     simp only [host, noReservation]

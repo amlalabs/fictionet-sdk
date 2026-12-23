@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
 import TcpLayer.Top.Calls.ClosedWithFlight
 import TcpLayer.Top.Calls.DefaultConfig
+import TcpLayer.Top.Calls.RowFitsRead
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Effect.Flight.Clear
 import TcpLayer.Effect.Output.ShiftFor
@@ -269,9 +270,8 @@ private theorem tcp_layout_fits_two (row : LoopbackTcpRow)
     memory.buffers_fit bRef bMut eRef eMut tcpRows (loopbackTwoTcpRows row row)
       (TcpEffect.layoutOf loopbackTcpConfig) = ok true := by
   have fits : memory.row_fits bRef bMut eRef eMut row (TcpEffect.layoutOf loopbackTcpConfig) =
-      ok true := by
-    apply (TcpEffect.row_fits_effect _ _ _ _ _ _ _).2
-    exact .read rx tx early sacked (by decide)
+      ok true :=
+    TcpTop.row_fits_of_capacities rx tx early sacked (by decide) (by decide)
   unfold memory.buffers_fit
   rw [row_count_two, Std.bind_ok, memory.buffers_fit_loop]
   simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte]
@@ -443,9 +443,8 @@ private theorem tcp_layout_fits_three (row : LoopbackTcpRow)
     memory.buffers_fit bRef bMut eRef eMut tcpRows (loopbackThreeTcpRows row row row)
       (TcpEffect.layoutOf loopbackTcpThreeConfig) = ok true := by
   have fits : memory.row_fits bRef bMut eRef eMut row (TcpEffect.layoutOf loopbackTcpThreeConfig) =
-      ok true := by
-    apply (TcpEffect.row_fits_effect _ _ _ _ _ _ _).2
-    exact .read rx tx early sacked (by decide)
+      ok true :=
+    TcpTop.row_fits_of_capacities rx tx early sacked (by decide) (by decide)
   let rows := loopbackThreeTcpRows row row row
   have read (i : Usize) (lookup : rows.slice.val[i.val]? = some row) :
       tcpRows.row rows i = ok (some row) := by

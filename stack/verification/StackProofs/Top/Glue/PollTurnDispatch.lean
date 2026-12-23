@@ -1,12 +1,10 @@
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.TcpPrepare
 import CoreProofs.Lemmas.Loop.Admissible
-import TcpLayer.Top.Calls.SingleRowIdleWake
 import StorageLaws
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn
 import FictionetStack.Groups.sockets_udp_UdpSockets_tx_len
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
-import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 import StackProofs.Effect.Tx.TcpFirst
 import FictionetStack.Groups.sockets_udp_UdpSockets_first_waiting_loop
@@ -16,49 +14,16 @@ import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
 
 Decomposes `InterfaceOf.turn` across both pair turns (primary turn, fallback
 on `Went.Nothing`, and skipped-primary branches) and proves soundness of
-`Tcp.single_row_idle_wake`, `Udp.send_error`, and `UdpSockets.waiting = false`
-for the `TCP_IDLE` and `UDP_EMPTY` fast paths. -/
+`Udp.send_error` and `UdpSockets.waiting = false` for the `UDP_EMPTY` fast path. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
-open Machines.Storage (RowsAgree)
-
 namespace StackGlue.Poll
 
 open StackGlue (tcpLayer udpLayer)
-
-private theorem usize_zero_add_one : 0#usize + 1#usize = ok 1#usize := by
-  obtain ⟨v, hAdd, hVal⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-  have hEq : v = 1#usize := by scalar_tac
-  simpa only [hEq] using hAdd
-
-private theorem far_val : fictionet_layer_tcp.seq.FAR.val = U64.max := by
-  unfold fictionet_layer_tcp.seq.FAR core.num.U64.MAX
-  simp [U64.max_eq]
-  rfl
-
-private theorem far_sub_one :
-    ∃ v : U64, fictionet_layer_tcp.seq.FAR - 1#u64 = ok v ∧ v ≤ fictionet_layer_tcp.seq.FAR := by
-  obtain ⟨v, hSub, hVal⟩ := Library.ok_of_spec
-    (U64.sub_spec (x := fictionet_layer_tcp.seq.FAR) (y := 1#u64) (by rw [far_val]; scalar_tac))
-  refine ⟨v, hSub, ?_⟩
-  have := far_val
-  scalar_tac
-
-private theorem clock_at_le (now : U64) :
-    ∃ now1 : U64, fictionet_layer_tcp.seq.clock_at now = ok now1 ∧ now1 ≤ now := by
-  unfold fictionet_layer_tcp.seq.clock_at
-  by_cases hLt : now < fictionet_layer_tcp.seq.FAR
-  · exact ⟨now, by simp only [hLt, ↓reduceIte], le_refl _⟩
-  · have hEq : now = fictionet_layer_tcp.seq.FAR := by
-      have := far_val
-      scalar_tac
-    obtain ⟨v, hSub, hLe⟩ := far_sub_one
-    exact ⟨v, by simp only [hLt, ↓reduceIte, hSub], hEq ▸ hLe⟩
 
 section TurnDispatch
 
@@ -204,117 +169,6 @@ theorem turn_both_skipped_eq
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
 
 end TurnDispatch
-
-section TcpFastPath
-
-variable {M B Runs Rows Owed : Type}
-variable (mem : fictionet_layer_tcp.memory.Memory M B Runs Rows Owed)
-
-/-- When `single_row_idle_wake` returns a nonzero wake strictly after `now` and
-`t.clock`, `Tcp.prepare t now` returns `none` and its writeback preserves the row observations. -/
-theorem single_row_idle_wake_prepare_none
-    (rowsLaw : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (t : fictionet_layer_tcp.Tcp M B Runs Rows Owed) (now wake : U64)
-    (fast : fictionet_layer_tcp.Tcp.single_row_idle_wake mem t = ok wake)
-    (nz : wake ≠ 0#u64) (before : now < wake) (clockBefore : t.clock < wake) :
-    ∃ rows',
-      (tcpLayer mem).prepare t now = ok (none, { t with rows := rows', prepared := .Nothing }) ∧
-      RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst t.rows rows' := by
-  obtain ⟨hOwedZero, hDefZero, -, ⟨count, hCount, leOne⟩, row, hRow, quiet, rfl⟩ :=
-    TcpTop.single_row_idle_wake_timer fast nz
-  have notOwes : ¬ row.owes = true := by simp [quiet]
-  have hCountNeZero : count ≠ 0#usize := by
-    intro h0
-    have hNone := rowsLaw.2.2.1 t.rows count 0#usize hCount (by rw [h0])
-    cases Library.ok_inj (hNone.symm.trans hRow)
-  have hCountOne : count = 1#usize := by scalar_tac
-  obtain ⟨oMut, back, hRowEq, hRowMut⟩ := rowsLaw.1 t.rows 0#usize
-  rw [hRow, ok.injEq] at hRowEq
-  subst oMut
-  have hBackLaws := rowsLaw.2.1 t.rows 0#usize row back hRowMut row
-  obtain ⟨now1, hClockAt, hNow1Le⟩ := clock_at_le now
-  have hNow1Lt : now1 < row.incarnation.timers.wake := lt_of_le_of_lt hNow1Le before
-  have hStartZero : (if t.turn < 1#usize then ok t.turn else ok 0#usize : Result Usize) = ok 0#usize := by
-    by_cases hTurn : t.turn < 1#usize
-    · have h0 : t.turn = 0#usize := by scalar_tac
-      simp only [h0, ite_self]
-    · simp only [hTurn, ↓reduceIte]
-  have hOfferNone :
-      fictionet_layer_tcp.Tcp.offer mem t 0#usize now1 =
-        ok (none, { t with rows := back (some row) }) := by
-    unfold fictionet_layer_tcp.Tcp.offer
-    simp only [hRowMut, bind_ok, uncurry_apply_pair]
-    by_cases hLtFar : row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
-    · simp only [hLtFar, ↓reduceIte]
-      by_cases hCmp : now1 < t.clock
-      · have hNotLe : ¬ (row.incarnation.timers.wake ≤ t.clock) := not_le.mpr clockBefore
-        simp only [hCmp, ↓reduceIte, bind_ok, hNotLe, notOwes, Bool.false_eq_true]
-      · have hNotLe : ¬ (row.incarnation.timers.wake ≤ now1) := not_le.mpr hNow1Lt
-        simp only [hCmp, ↓reduceIte, bind_ok, hNotLe, notOwes, Bool.false_eq_true]
-    · simp only [hLtFar, ↓reduceIte]
-      split
-      · have rowEta : ∀ st, row.incarnation.state = st →
-            { row with incarnation := { row.incarnation with state := st } } = row := by
-          intro st hSt
-          cases row with
-          | mk inc _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
-            cases inc
-            dsimp only at hSt ⊢
-            rw [hSt]
-        cases hSt : row.incarnation.state with
-        | FinWait2 | TimeWait =>
-          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-          by_cases hCmp : now1 < t.clock
-          · have hNotLe : ¬ (row.incarnation.timers.wake ≤ t.clock) := not_le.mpr clockBefore
-            simp only [hCmp, ↓reduceIte, bind_ok, hNotLe]
-            rw [rowEta _ hSt]
-          · have hNotLe : ¬ (row.incarnation.timers.wake ≤ now1) := not_le.mpr hNow1Lt
-            simp only [hCmp, ↓reduceIte, bind_ok, hNotLe]
-            rw [rowEta _ hSt]
-        | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | CloseWait
-          | Closing | LastAck =>
-          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-          rw [rowEta _ hSt]
-      · rfl
-  refine ⟨back (some row), ?_, ⟨?_, ?_⟩⟩
-  · change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      mem t now = _
-    unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      fictionet_layer_tcp.Tcp.choose_len
-    have hNotGt0 : ¬ (0#usize > 0#usize) := lt_irrefl _
-    have gt01 : 1#usize > 0#usize := by scalar_tac
-    simp only [hClockAt, hOwedZero, hDefZero, hNotGt0, decide_false, bne_self_eq_false,
-      Bool.or_self, Bool.false_eq_true, ↓reduceIte, hCount, hCountOne, bind_ok, gt01,
-      hStartZero]
-    rw [fictionet_layer_tcp.Tcp.choose_len_loop1.eq_def]
-    simp only [hOfferNone, usize_zero_add_one, ite_self, bind_ok, uncurry_apply_pair,
-      ↓reduceIte, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true,
-      hOwedZero, hDefZero]
-  · exact hBackLaws.1.symm
-  · intro j
-    rw [hBackLaws.2 j]
-    split
-    · rename_i hEq; rw [hEq, hRow]
-    · rfl
-
-/-- With zero TCP rows, no owed resets, and no deferred mask, `Tcp.prepare`
-always returns `none` and clears `prepared`. -/
-theorem tcp_empty_rows_prepare_none
-    (t : fictionet_layer_tcp.Tcp M B Runs Rows Owed) (now : U64)
-    (owedZero : t.owed_len = 0#usize) (defZero : t.deferred_mask = 0#u8)
-    (noRows : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok 0#usize) :
-    (tcpLayer mem).prepare t now = ok (none, { t with prepared := .Nothing }) := by
-  obtain ⟨now1, hClockAt, -⟩ := clock_at_le now
-  have hNotGt0 : ¬ (0#usize > 0#usize) := lt_irrefl _
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    mem t now = _
-  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    fictionet_layer_tcp.Tcp.choose_len
-  simp only [hClockAt, owedZero, defZero, noRows, hNotGt0, decide_false, bne_self_eq_false,
-    Bool.or_self, Bool.false_eq_true, bind_ok, uncurry_apply_pair, ↓reduceIte]
-
-end TcpFastPath
 
 section UdpFastPath
 
@@ -624,8 +478,6 @@ end UdpFastPath
 #print axioms turn_tcp_first_eq
 #print axioms turn_udp_first_eq
 #print axioms turn_both_skipped_eq
-#print axioms single_row_idle_wake_prepare_none
-#print axioms tcp_empty_rows_prepare_none
 #print axioms udp_send_error_prepare_none
 #print axioms udp_empty_rows_prepare_none
 #print axioms udp_not_waiting_rows_empty

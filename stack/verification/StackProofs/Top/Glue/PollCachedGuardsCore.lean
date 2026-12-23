@@ -2,6 +2,7 @@ import Library
 import StorageLaws
 import StackProofs.Top.Glue.PollPrepareQuiet
 import StackProofs.Top.Glue.PollTurnDispatch
+import TcpLayer.Top.Calls.QuietPrepare
 import TcpLayer.Top.Wake.Reads
 import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
@@ -515,7 +516,7 @@ theorem tcp_quiet_reason_prepare_none_related
         { host with rows := joinedRows } = ok wake := by
       unfold fictionet_layer_tcp.Tcp.single_row_idle_wake at fast ⊢
       simpa only [← same.count, ← same.row] using fast
-    obtain ⟨writtenRows, hPrep, hAgree⟩ := single_row_idle_wake_prepare_none mem rowsLaw
+    obtain ⟨writtenRows, hPrep, hAgree⟩ := TcpTop.single_row_idle_wake_prepare_none mem rowsLaw
       { host with rows := joinedRows } now wake fastJoined nz early hostEarly
     refine ⟨writtenRows, ?_, same.trans hAgree⟩
     have hEq : ({ host with rows := writtenRows, prepared := .Nothing } :
