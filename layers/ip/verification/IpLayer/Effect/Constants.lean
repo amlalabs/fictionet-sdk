@@ -27,6 +27,7 @@ import FictionetLayerIp.Groups.mld_QUERY_TYPE
 import FictionetLayerIp.Groups.mld_SINGLE_REPORT_LEN
 import FictionetLayerIp.Groups.mld_V2_REPORT_TYPE
 import FictionetLayerIp.Groups.multicast_IGMP_IPV4_HEADER
+import FictionetLayerIp.Groups.multicast_IGMP_PACKET_LEN
 import FictionetLayerIp.Groups.multicast_MLD_REPORT_AT
 import FictionetLayerIp.Groups.reasm_HEAD
 import FictionetLayerIp.Groups.v4_HEADER
