@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.time_Instant_from_micros
 public import FictionetNet.Groups.wire_IpAddress
+public import FictionetNet.Groups.iface_InterfaceOf_poll_maintenance
 public import FictionetNet.Groups.iface_InterfaceOf_set_ip_addrs_loop
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromAddressRefused_from
@@ -56,7 +58,11 @@ def net.Net.set_ip_addrs
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    ok (core.result.Result.Ok (), { self with iface := io })
+    let i ← fictionet_stack.time.Instant.from_micros 0#i64
+    let (io1, ss) ←
+      iface.InterfaceOf.poll_maintenance fictionet_stacksocketsTcpMemoryInst
+        fictionet_stacksocketsUdpMemoryInst io i self.sockets
+    ok (core.result.Result.Ok (), { iface := io1, sockets := ss })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

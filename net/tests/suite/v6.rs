@@ -12,7 +12,7 @@ use std::rc::Rc;
 use fictionet_net::iface::{
     OwnedTcp, OwnedUdp, PollIngressSingleResult, PollResult, message_arena, reassembly_arena,
 };
-use fictionet_net::{Error, Limits, Net, TcpListener, TcpStream};
+use fictionet_net::{Error, Limits, Net, TcpListener, TcpStream, UdpMetadata};
 
 /// A network whose interface is configured for a 9000-octet link: it uses
 /// each device's MTU here, up to 9000.
@@ -1414,4 +1414,220 @@ fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
         assert_eq!(reply[53] & 0x12, 0x12, "reply must have TCP SYN+ACK set");
         w.b.close(listener).unwrap();
     }
+}
+
+/// On a link without duplicate address detection, a new IPv6 address is held
+/// for `bind_udp` from the moment `set_ip_addrs` sets it; on Ethernet, it is
+/// refused with `NotLocal` until duplicate address detection completes.
+#[test]
+fn untested_ipv6_address_is_held_for_bind_udp_immediately_while_dad_waits() {
+    // Bare IP (no DAD): immediate bind works before any poll, and a second
+    // address added later is also immediately bindable without polling.
+    {
+        let mut w = World::new(Medium::Ip);
+        let ua = w.a.bind_udp((v6(A), 5000)).unwrap();
+        let ub = w.b.bind_udp((v6(B), 5001)).unwrap();
+        w.a.udp_mut(&ua)
+            .send_to(b"hi", IpEndpoint::new(v6(B), 5001))
+            .unwrap();
+        w.run(20, 10);
+        let mut buf = [0u8; 16];
+        let (n, meta) = w.b.udp_mut(&ub).recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], b"hi");
+        assert_eq!(meta.endpoint(), IpEndpoint::new(v6(A), 5000));
+
+        let extra = v6(0x2001_0db8_0000_0000_0000_0000_0000_0010);
+        w.run(5000, 50);
+        w.a.set_ip_addrs(&[
+            IpCidr::new(v6(A), 64).unwrap(),
+            IpCidr::new(extra, 64).unwrap(),
+        ])
+        .unwrap();
+        let u2 = w.a.bind_udp((extra, 5002)).unwrap();
+        w.a.close(u2).unwrap();
+    }
+
+    // Ethernet (DAD runs): refused while tentative, accepted once DAD finishes.
+    {
+        let mut w = World::new(Medium::Ethernet);
+        assert_eq!(w.a.bind_udp((v6(A), 5000)).err(), Some(Error::NotLocal));
+        w.run(5000, 50);
+        let ua = w.a.bind_udp((v6(A), 5000)).unwrap();
+        w.a.close(ua).unwrap();
+    }
+}
+
+/// On a link without duplicate address detection, a new IPv6 address is held
+/// for `listen` from the moment `set_ip_addrs` sets it, with no prior poll.
+#[test]
+fn untested_ipv6_address_is_held_for_listen_immediately() {
+    let mut w = World::new(Medium::Ip);
+    let mut listener = w.b.listen((v6(B), 8080)).unwrap();
+    let client = w.a.connect(IpEndpoint::new(v6(B), 8080), 40000).unwrap();
+    w.run(500, 10);
+    assert!(w.a.tcp(&client).status().unwrap().may_send);
+    let server =
+        w.b.accept(&mut listener)
+            .unwrap()
+            .expect("accepted connection");
+    assert!(w.b.tcp(&server).status().unwrap().may_send);
+    w.b.close(server).unwrap();
+    w.b.close(listener).unwrap();
+    w.a.close(client).unwrap();
+}
+
+/// On a link without duplicate address detection, a new IPv6 address is held
+/// for `connect` and `source_address` from the moment `set_ip_addrs` sets it,
+/// with no prior poll.
+#[test]
+fn untested_ipv6_address_is_held_for_connect_immediately() {
+    let mut w = World::new(Medium::Ip);
+    assert_eq!(w.a.source_address(v6(B)), Some(v6(A)));
+    let mut listener = w.b.listen((v6(B), 8081)).unwrap();
+    let client =
+        w.a.connect(IpEndpoint::new(v6(B), 8081), (v6(A), 40001))
+            .unwrap();
+    w.run(500, 10);
+    let server =
+        w.b.accept(&mut listener)
+            .unwrap()
+            .expect("accepted connection");
+    assert_eq!(w.a.tcp_mut(&client).send(b"ping").unwrap(), 4);
+    w.run(600, 10);
+    let mut buf = [0u8; 8];
+    let n = w.b.tcp_mut(&server).recv(&mut buf).unwrap();
+    assert_eq!(&buf[..n], b"ping");
+    w.b.close(server).unwrap();
+    w.b.close(listener).unwrap();
+    w.a.close(client).unwrap();
+}
+
+/// On a link without duplicate address detection, a UDP send naming a new IPv6
+/// address succeeds from the moment `set_ip_addrs` sets it; on Ethernet, it is
+/// refused with `Unaddressable` until duplicate address detection completes.
+#[test]
+fn untested_ipv6_address_is_held_for_named_udp_send_immediately_while_dad_waits() {
+    // Bare IP (no DAD): immediate named send queues before any poll and arrives
+    // from that source address.
+    {
+        let mut w = World::new(Medium::Ip);
+        let ua = w.a.bind_udp(5002).unwrap();
+        let ub = w.b.bind_udp(5003).unwrap();
+        let to = UdpMetadata::new(IpEndpoint::new(v6(B), 5003), Some(v6(A)));
+        assert_eq!(w.a.udp_mut(&ua).send_to(b"hello", to), Ok(()));
+        w.run(20, 10);
+        let mut buf = [0u8; 16];
+        let (n, meta) = w.b.udp_mut(&ub).recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], b"hello");
+        assert_eq!(meta.endpoint(), IpEndpoint::new(v6(A), 5002));
+    }
+
+    // Ethernet (DAD runs): refused while tentative, succeeds once DAD finishes.
+    {
+        let mut w = World::new(Medium::Ethernet);
+        let ua = w.a.bind_udp(5002).unwrap();
+        let ub = w.b.bind_udp(5003).unwrap();
+        let to = UdpMetadata::new(IpEndpoint::new(v6(B), 5003), Some(v6(A)));
+        assert_eq!(
+            w.a.udp_mut(&ua).send_to(b"hello", to),
+            Err(Error::Unaddressable)
+        );
+        w.run(5000, 50);
+        assert_eq!(w.a.udp_mut(&ua).send_to(b"hello", to), Ok(()));
+        w.run(5200, 50);
+        let mut buf = [0u8; 16];
+        let (n, meta) = w.b.udp_mut(&ub).recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], b"hello");
+        assert_eq!(meta.endpoint(), IpEndpoint::new(v6(A), 5002));
+    }
+}
+
+/// Calling `set_ip_addrs` on Ethernet runs maintenance at time 0 without
+/// advancing the clock, emitting frames, shortening a tentative address's
+/// duplicate address detection, or disrupting live neighbour and TCP state.
+#[test]
+fn set_ip_addrs_maintenance_leaves_clock_frames_and_tentative_dad_untouched() {
+    let mut w = World::new(Medium::Ethernet);
+    w.run(5000, 50);
+
+    // Establish live TCP and neighbour state over A <-> B at t = 5000 ms.
+    let mut listener = w.b.listen((v6(B), 8082)).unwrap();
+    let client =
+        w.a.connect(IpEndpoint::new(v6(B), 8082), (v6(A), 40002))
+            .unwrap();
+    let ua = w.a.bind_udp(5004).unwrap();
+    w.run(5500, 50);
+    let server =
+        w.b.accept(&mut listener)
+            .unwrap()
+            .expect("accepted connection");
+    assert!(w.a.tcp(&client).status().unwrap().may_send);
+
+    let sent_before = *w.da.sent.borrow();
+    let b_rx_before = w.db.rx.borrow().len();
+
+    // Add a second IPv6 address C on host A at t = 5500 ms.
+    let extra = v6(0x2001_0db8_0000_0000_0000_0000_0000_0020);
+    w.a.set_ip_addrs(&[
+        IpCidr::new(v6(A), 64).unwrap(),
+        IpCidr::new(extra, 64).unwrap(),
+    ])
+    .unwrap();
+
+    // Zero frames emitted on the wire by set_ip_addrs itself.
+    assert_eq!(
+        *w.da.sent.borrow(),
+        sent_before,
+        "set_ip_addrs emitted no frame"
+    );
+    assert_eq!(w.db.rx.borrow().len(), b_rx_before, "peer rx untouched");
+
+    // DAD probe is still due immediately at the current clock (5500 ms), and
+    // passing time 0 clamps up to 5500 ms rather than rewinding the clock.
+    assert_eq!(
+        w.a.poll_at(Instant::from_millis(5500)),
+        Some(Instant::from_millis(5500)),
+        "DAD deadline preserved at current clock"
+    );
+    assert_eq!(
+        w.a.poll_at(Instant::ZERO),
+        Some(Instant::from_millis(5500)),
+        "clock did not rewind to 0"
+    );
+
+    // C is still tentative and refused for bind_udp and named UDP send; A
+    // remains held.
+    assert_eq!(w.a.bind_udp((extra, 5005)).err(), Some(Error::NotLocal));
+    assert_eq!(
+        w.a.udp_mut(&ua).send_to(
+            b"no",
+            UdpMetadata::new(IpEndpoint::new(v6(B), 5004), Some(extra))
+        ),
+        Err(Error::Unaddressable)
+    );
+
+    // A refused set_ip_addrs leaves addresses, frames, and timers intact.
+    assert_eq!(
+        w.a.set_ip_addrs(&[IpCidr::new(v6(0), 64).unwrap()]),
+        Err(Error::Address)
+    );
+    assert_eq!(*w.da.sent.borrow(), sent_before);
+    assert_eq!(w.a.ip_addrs().len(), 2);
+
+    // Existing TCP connection over A still carries data while C is tentative,
+    // and C remains refused partway through DAD (t = 6000 ms).
+    assert_eq!(w.a.tcp_mut(&client).send(b"live").unwrap(), 4);
+    w.run(6000, 50);
+    let mut buf = [0u8; 8];
+    let n = w.b.tcp_mut(&server).recv(&mut buf).unwrap();
+    assert_eq!(&buf[..n], b"live");
+    assert_eq!(w.a.bind_udp((extra, 5005)).err(), Some(Error::NotLocal));
+
+    // After full DAD finishes, C becomes held.
+    w.run(9000, 50);
+    let u2 = w.a.bind_udp((extra, 5005)).unwrap();
+    w.a.close(u2).unwrap();
+    w.b.close(server).unwrap();
+    w.b.close(listener).unwrap();
+    w.a.close(client).unwrap();
 }

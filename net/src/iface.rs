@@ -357,6 +357,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Replaces the addresses with `cidrs`.
     ///
+    /// On its own this call does not pull the link's address notices into IP:
+    /// a new IPv6 address on a link with no address test reaches IP at the
+    /// next [`Self::poll_maintenance`] or [`Self::poll`].
+    /// [`crate::Net::set_ip_addrs`] runs that maintenance itself.
+    ///
     /// # Errors
     ///
     /// `AddressRefused`, with the addresses as they were, for more than

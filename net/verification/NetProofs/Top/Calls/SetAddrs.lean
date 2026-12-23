@@ -1,7 +1,8 @@
 import IpLayer.Top.Given.Lists
 import NetProofs.Lemmas.Calls.GivenList
+import StackProofs.Effect.Time.FromMicros
 
-/-! # `Net::set_ip_addrs` is the stack's `set_ip_addrs` on the user's list -/
+/-! # `Net::set_ip_addrs` is the stack's `set_ip_addrs`, then maintenance on acceptance -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll
@@ -48,39 +49,73 @@ theorem set_ip_addrs_loop_returns (cidrs : Slice fictionet_net.wire.IpCidr)
   rw [fictionet_net.iface.InterfaceOf.set_ip_addrs_loop]
   simp only [given_of_eq, Std.bind_ok]
 
-/-- The user's answer: `Ok` when the stack took the list. -/
-def addrsAnswer : Bool → core.result.Result Unit fictionet_net.net.error.Error
-  | true => .Ok ()
-  | false => .Err .Address
-
-/-- `Net::set_ip_addrs` runs the stack's `set_ip_addrs` on that list and nothing else. -/
+/-- `Net::set_ip_addrs` runs the stack's `set_ip_addrs` on that list, and when
+the stack took it, `poll_maintenance` at `0` so the link's immediate address
+notices reach IP. -/
 theorem set_ip_addrs_eq {p : PublicProfile} (n : NetOf p) (cidrs : Slice fictionet_net.wire.IpCidr) :
     fictionet_net.net.Net.set_ip_addrs p.tcp p.udp n cidrs = (do
       let r ← iface.InterfaceOf.set_ip_addrs n.iface.core (givenCidrs cidrs)
-      ok (addrsAnswer r.1, { n with iface := { core := r.2 } })) := by
+      if r.1 then
+        let m ← iface.InterfaceOf.poll_maintenance p.tcp p.udp r.2 ⟨0#i64⟩ n.sockets
+        ok (.Ok (), { iface := { core := m.1 }, sockets := m.2 })
+      else
+        ok (.Err .Address, { n with iface := { core := r.2 } })) := by
   obtain ⟨filled, loop, holds⟩ := set_ip_addrs_loop_returns cidrs
     (Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_CIDR)
     (core.cmp.impls.OrdUsize.min (Slice.len cidrs)
       (Slice.len (Array.to_slice (Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_CIDR))))
     (by simp) (by simp [Array.to_slice])
   have read := read_back (by simp [Array.to_slice]) holds
-  simp only [fictionet_net.net.Net.set_ip_addrs, fictionet_net.iface.InterfaceOf.set_ip_addrs, lift, Std.bind_ok, loop, read,
-    core.option.Option.unwrap_or_some, Std.bind_assoc]
+  simp only [fictionet_net.net.Net.set_ip_addrs, fictionet_net.iface.InterfaceOf.set_ip_addrs,
+    lift, Std.bind_ok, loop, read, core.option.Option.unwrap_or_some, Std.bind_assoc]
   congr 1
   funext ⟨took, next⟩
-  cases took <;> simp [addrsAnswer, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    fictionet_net.net.error.Error.Insts.CoreConvertFromAddressRefused.from]
+  cases took
+  · simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      fictionet_net.net.error.Error.Insts.CoreConvertFromAddressRefused.from]
+  · simp [core.result.Result.Insts.CoreOpsTry.branch,
+      fictionet_net.iface.InterfaceOf.poll_maintenance, StackTime.from_micros_eq, Std.bind_assoc]
+    congr 1
+    funext ⟨io, ss⟩
+    simp
 
-/-- So it is one public `set_ip_addrs` with that list, whose answer the user gets. -/
+/-- The stack calls of `net.set_ip_addrs(cidrs)`, in order, and the user's answer:
+on refusal, `set_ip_addrs` alone and `Err Address`; on acceptance, `set_ip_addrs`
+followed by `poll_maintenance` at `0`, and `Ok ()`. -/
+inductive SetIpAddrsCalls {p : PublicProfile} (cidrs : Slice fictionet_net.wire.IpCidr)
+    (before : p.State) : {after : p.State} → PublicTrace p before after →
+      core.result.Result Unit fictionet_net.net.error.Error → Prop
+  /-- The stack refused the list. -/
+  | refused (next : p.Iface) (below) :
+      SetIpAddrsCalls cidrs before
+        (one (.setIpAddrs (givenCidrs cidrs) false next below))
+        (.Err .Address)
+  /-- The stack took the list, then maintenance pulled the link's immediate notices into IP. -/
+  | taken (mid : p.Iface) (below) (next : p.Iface) (nextSockets : p.Sockets) (maint) :
+      SetIpAddrsCalls cidrs before
+        (.cons (.setIpAddrs (givenCidrs cidrs) true mid below)
+          (one (.pollMaintenance ⟨0#i64⟩ next nextSockets maint)))
+        (.Ok ())
+
+/-- Whatever `net.set_ip_addrs(cidrs)` answered, it made the stack calls of one
+of the cases and nothing else, and they leave the network it left. -/
 theorem set_ip_addrs {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {cidrs : Slice fictionet_net.wire.IpCidr} {answer}
     (ran : fictionet_net.net.Net.set_ip_addrs p.tcp p.udp n cidrs = ok (answer, n')) :
-    ∃ took next below, answer = addrsAnswer took ∧
-      Leaves (before := stateOf n dev) (one (.setIpAddrs (givenCidrs cidrs) took next below)) (stateOf n' dev) := by
+    ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev),
+      SetIpAddrsCalls cidrs (stateOf n dev) calls answer := by
   rw [set_ip_addrs_eq] at ran
-  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
-  simp only [ok.injEq, Prod.mk.injEq] at rest
-  obtain ⟨rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  obtain ⟨⟨took, mid⟩, below, rest⟩ := Counted.bind_ok_inv ran
+  cases took with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at rest
+    obtain ⟨rfl, rfl⟩ := rest
+    exact ⟨_, .refused mid below⟩
+  | true =>
+    simp only [↓reduceIte] at rest
+    obtain ⟨⟨next, nextSockets⟩, maint, rest⟩ := Counted.bind_ok_inv rest
+    simp only [ok.injEq, Prod.mk.injEq] at rest
+    obtain ⟨rfl, rfl⟩ := rest
+    exact ⟨_, .taken mid below next nextSockets maint⟩
 
 end NetCalls

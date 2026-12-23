@@ -284,14 +284,12 @@ fn udp6_sent(tx: &Shared) -> Vec<([u8; 16], Vec<u8>)> {
         .collect()
 }
 
-/// D1c control: an IPv6 address given by `set_ip_addrs` is the host's
-/// from the next poll, when IP takes the link's report that it is unique
-/// (RFC 4862 section 5.4; at once on a link with no test). Before that poll
-/// a send naming it is refused at the call, as Linux refuses one naming an
-/// address still tentative (EINVAL), even with no Duplicate Address
-/// Detection; after it the send goes from it.
+/// An IPv6 address given by `set_ip_addrs` on a link with no address test
+/// is the host's from the moment it is set, matching Linux (`IFF_NOARP`
+/// clears `IFA_F_TENTATIVE` immediately in `addrconf_dad_begin`): a send
+/// naming it as source queues at once and goes on the next poll.
 #[test]
-fn a_send_naming_an_ipv6_address_given_since_the_last_poll_is_refused_until_the_poll() {
+fn a_send_naming_an_untested_ipv6_address_goes_from_the_moment_it_is_set() {
     let (mut wire, _rx, tx) = Wire::new();
     let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
         .limits(LIMITS)
@@ -305,19 +303,13 @@ fn a_send_naming_an_ipv6_address_given_since_the_last_poll_is_refused_until_the_
         .unwrap();
     let remote = IpEndpoint::new(IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2), REMOTE_PORT);
     let from = UdpMetadata::new(remote, Some(own));
-    assert_eq!(
-        net.udp_mut(&s).send_to(DATA, from),
-        Err(Error::Unaddressable)
-    );
+    assert_eq!(net.udp_mut(&s).send_to(DATA, from), Ok(()));
     assert_eq!(
         net.udp(&s).status().unwrap().send_queue,
-        0,
-        "nothing queued"
+        DATA.len(),
+        "datagram queued immediately"
     );
     net.poll(Instant::from_millis(1), &mut wire);
-    assert_eq!(udp6_sent(&tx), vec![], "nothing went");
-    assert_eq!(net.udp_mut(&s).send_to(DATA, from), Ok(()));
-    net.poll(Instant::from_millis(2), &mut wire);
     let IpAddress::Ipv6(o) = own else {
         unreachable!()
     };

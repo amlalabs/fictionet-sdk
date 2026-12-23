@@ -528,12 +528,12 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     }
 
     /// Replaces the addresses with `cidrs`. An IPv4 address is the host's
-    /// from this call. An IPv6 address is the host's from the poll at which
-    /// the link reports it unique: the next poll on a link with no address
-    /// test (a bare IP medium), the end of its Duplicate Address Detection
-    /// on Ethernet (RFC 4862 section 5.4). Until then a send naming it as
-    /// the source is refused (`Unaddressable`) and a bind to it is refused,
-    /// as Linux refuses an address still tentative (EINVAL, EADDRNOTAVAIL).
+    /// from this call. An IPv6 address is the host's from this call on a link
+    /// with no address test (a bare IP medium), and from the poll at which
+    /// its Duplicate Address Detection passes on Ethernet (RFC 4862 section
+    /// 5.4). Until then a send naming it as the source is refused
+    /// (`Unaddressable`) and a bind to it is refused (`NotLocal`), as Linux
+    /// refuses an address still tentative (`EINVAL`, `EADDRNOTAVAIL`).
     ///
     /// # Errors
     ///
@@ -545,7 +545,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// or `::1` address; or any IPv6 address on a link whose IP MTU is under
     /// 1280, which carries no IPv6 (RFC 8200 section 5).
     pub fn set_ip_addrs(&mut self, cidrs: &[IpCidr]) -> Result<(), Error> {
-        Ok(self.iface.set_ip_addrs(cidrs)?)
+        self.iface.set_ip_addrs(cidrs)?;
+        self.iface
+            .poll_maintenance(Instant::from_micros(0), &mut self.sockets);
+        Ok(())
     }
 
     /// The routes.
