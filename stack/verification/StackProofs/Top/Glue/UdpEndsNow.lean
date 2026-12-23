@@ -5,8 +5,8 @@ import StackProofs.Top.Glue.UdpStackHolds
 /-! # How a send of a datagram is judged now
 
 `ends_now` finds the addresses and the source check of a datagram from a row, under the limits of
-this moment, and refuses a named source that the stack does not hold, and wildcard IPv4 with no IPv4
-source. `send_slice`, `send_room` and `send_written` all ask it. -/
+this moment, and refuses a named source that the stack does not hold, and a wildcard one with no
+source of its family. `send_slice`, `send_room` and `send_written` all ask it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerRfc (toAddress)
@@ -34,7 +34,7 @@ inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpS
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
       (refused : udpSendEnds udp table st mode row to_ len = ok (.Err why)) :
       UdpEndsNow udp table st slot mode to_ len (.Err why)
-  /-- The source is named and not held by the stack, or wildcard IPv4 with no IPv4 source. -/
+  /-- The source is named and not held by the stack, or a wildcard with no source of its family. -/
   | unheld {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
       (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends)) (named : ends.2.2 ≠ .Unspecified)
@@ -83,9 +83,10 @@ theorem ends_now_entries (entries : UE) :
 
 private theorem unheld_true {loc : addresses.Address} (unheld : UdpSourceUnheld st loc) :
     sockets.udp_calls.unheld st loc = ok true := by
-  rcases unheld with ⟨nonzero, notHeld⟩ | ⟨zero, isV4, noSource⟩
+  rcases unheld with ⟨nonzero, notHeld⟩ | ⟨zero, isV4, noSource⟩ | ⟨zero, isV6, noSource⟩
   · exact unheld_of_holds_source_false nonzero notHeld
   · exact unheld_of_no_ipv4_source zero isV4 noSource
+  · exact unheld_of_no_ipv6_source zero isV6 noSource
 
 /-- `ends_now`, exactly. -/
 theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot mode to_ len = ok answer ↔

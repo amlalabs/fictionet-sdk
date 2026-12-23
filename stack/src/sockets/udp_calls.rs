@@ -225,8 +225,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// The local and remote addresses and the source check a datagram of
     /// `len` octets to `to` from the socket at `at`, in mode `df_mode`, is
     /// queued with now (`ends_of`, under the limits now in force). A
-    /// source the host does not hold now, or an IPv4 source left to a host
-    /// with no IPv4 address, is refused (`unheld`).
+    /// source the host does not hold now, or one left to a host with no
+    /// address of its family now, is refused (`unheld`).
     fn ends_now<const R: usize, const MB: usize>(
         &self,
         stack: &Stack<R, MB>,
@@ -498,14 +498,19 @@ impl<UM: UdpMemory> UdpSockets<UM> {
 }
 
 /// Whether a datagram from `local` names a source the host does not hold
-/// now, or leaves an IPv4 source to an interface with no IPv4 address
-/// (`Stack::sources`), whatever the socket last checked (RFC 1122 section
-/// 3.3.4.2). Such a send is refused at the call, as Linux refuses it.
+/// now, or leaves the source to an interface with no address of its family
+/// now, whatever the socket last checked (RFC 1122 section 3.3.4.2). An IPv6
+/// address is the interface's once the link has assigned it (RFC 4862
+/// section 5.4), at once on a link that tests none. Such a send is refused at
+/// the call, as Linux refuses it.
 #[cold]
 #[inline(never)]
 fn unheld<const R: usize, const MB: usize>(stack: &Stack<R, MB>, local: &Address) -> bool {
     if unspecified(*local) {
-        matches!(*local, Address::V4(_)) && (stack.sources().0 == 0)
+        match *local {
+            Address::V4(_) => stack.sources().0 == 0,
+            Address::V6(_) => stack.link.nd.assigned_source() == 0,
+        }
     } else {
         !stack.holds_source(local)
     }

@@ -175,18 +175,21 @@ fn a_closed_sockets_datagrams_follow_the_addresses_and_routes() {
 }
 
 /// A socket sends before the host's first IPv6 address has passed its
-/// duplicate test, and closes: the datagram goes once the test ends. A
-/// change during the test, of the routes or of nothing, does not start it
-/// again; one that replaces the address sends from the new one.
+/// duplicate test: the send is refused at the call, as Linux refuses it,
+/// and the socket closed after leaves no row taken. A change during the
+/// test, of the routes or of nothing, does not start it again. Once it ends
+/// a send goes, from the address that replaced the first when one did.
 fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, replaced: bool) {
     h.addresses(&[cidr(V6, A)]);
     h.routes(&[default_route(V6, R1)]);
     h.run(2);
     let u = h.net.bind_udp(PORT).unwrap();
     let to = IpEndpoint::new(far(V6), 5000);
-    h.net.udp_mut(&u).send_to(&[1], to).unwrap();
+    let early = h.net.udp_mut(&u).send_to(&[1], to);
+    assert_eq!(early, Err(Error::Unaddressable));
     h.run(2);
     h.net.close(u).unwrap();
+    rows_are_free(&mut h, "during the test");
     h.run(500);
     assert_eq!(left(&h), [], "no address to go from yet");
     if replaced {
@@ -200,8 +203,50 @@ fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, rep
     let tests = if replaced { vec![A, B] } else { vec![A] };
     let tested = tests.iter().map(|&l| near(V6, l)).collect::<Vec<_>>();
     assert_eq!(h.tested(), tested);
-    assert_eq!(left(&h), [(from, R2, vec![1])]);
+    assert_eq!(left(&h), [], "the refused datagram never goes");
+    let u = h.net.bind_udp(PORT).unwrap();
+    h.net.udp_mut(&u).send_to(&[2], to).unwrap();
+    h.net.close(u).unwrap();
+    h.run(3000);
+    assert_eq!(left(&h), [(from, R2, vec![2])]);
     rows_are_free(&mut h, "after the test");
+}
+
+/// A socket queues a datagram and names no source, the host gives up its
+/// only address before the datagram goes, and the socket closes: the
+/// datagram waits, and goes from the address the host is given next, once
+/// that one has passed its duplicate test when it is IPv6.
+fn closed_awaiting_an_address<TM: TcpMemory, UM: UdpMemory>(
+    mut h: Host<TM, UM>,
+    family: Family,
+    next: u8,
+) {
+    let name = format!("{family:?} {next}");
+    h.addresses(&[cidr(family, A)]);
+    h.routes(&[default_route(family, R1)]);
+    h.run(3000);
+    let u = h.net.bind_udp(PORT).unwrap();
+    let to = IpEndpoint::new(far(family), 5000);
+    h.net.udp_mut(&u).send_to(&[1], to).unwrap();
+    h.addresses(&[]);
+    h.run(5);
+    h.net.close(u).unwrap();
+    h.run(500);
+    assert_eq!(left(&h), [], "{name}: no address to go from yet");
+    h.addresses(&[cidr(family, next)]);
+    h.routes(&[default_route(family, R1)]);
+    h.run(3000);
+    assert_eq!(left(&h), [(next, R1, vec![1])], "{name}");
+    rows_are_free(&mut h, &name);
+}
+
+#[test]
+fn a_closed_sockets_datagram_waits_for_the_hosts_next_address() {
+    for family in [V4, V6] {
+        for next in [A, B] {
+            both!(closed_awaiting_an_address(family, next));
+        }
+    }
 }
 
 /// A socket on a held address closes while a second address is tested, and
@@ -226,7 +271,7 @@ fn closed_beside_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
 }
 
 #[test]
-fn a_socket_closed_during_the_duplicate_test_sends_after_it() {
+fn a_send_during_the_duplicate_test_is_refused_and_one_after_it_goes() {
     for replaced in [false, true] {
         both!(closed_during_the_test(replaced));
     }

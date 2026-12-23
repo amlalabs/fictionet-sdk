@@ -298,7 +298,13 @@ fn accept_settings_ipv6_address() {
         let (mut net, mut wire) = host(medium, &[(v4(1), 24), (v6(1), 64)]);
         let socket = net.bind_udp(0).unwrap();
         let to = IpEndpoint::new(v6(9), 53);
-        net.udp_mut(&socket).send_to(b"four", to).unwrap();
+        // A datagram that names no source has none yet, so its send is refused.
+        let unnamed = net.udp_mut(&socket).send_to(b"four", to);
+        if medium == Medium::Ethernet {
+            assert_eq!(unnamed, Err(Error::Unaddressable));
+        } else {
+            assert_eq!(unnamed, Ok(()));
+        }
         let _stream = net.connect(IpEndpoint::new(v6(9), 80), 0).unwrap();
         let tested = if medium == Medium::Ethernet { 1000 } else { 0 };
         for t in 0..=tested {
@@ -311,12 +317,14 @@ fn accept_settings_ipv6_address() {
             assert!(!sent.is_empty() || (t != 0 && t != tested), "at {t} ms");
             let named = UdpMetadata::new(to, Some(v6(1)));
             let told = net.udp_mut(&socket).send_to(b"four", named);
+            let unnamed = net.udp_mut(&socket).send_to(b"four", to);
             let bound = net.bind_udp((v6(1), 99));
             if t < tested {
                 assert!(matches!(told, Err(Error::Unaddressable)), "{told:?}");
+                assert_eq!(unnamed, Err(Error::Unaddressable));
                 assert!(matches!(bound, Err(Error::NotLocal)), "{bound:?}");
             } else {
-                assert!(told.is_ok() && bound.is_ok());
+                assert!(told.is_ok() && unnamed.is_ok() && bound.is_ok());
             }
         }
     }
