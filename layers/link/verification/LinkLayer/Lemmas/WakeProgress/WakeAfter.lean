@@ -88,9 +88,7 @@ theorem lt_pureNextDue_of_quiet_and_zero_ready {c : _root_.Link.Calls.Config} {s
         s.now.val < whenReady n.ns_spaced_from s.nd.retrans_ms.val))
     (hc : CooldownFuture s)
     (hrtr : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 →
-      s.now.val < r.since.val + r.lifetime_ms.val)
-    (hrs : s.nd.solicit_at ≠ core.num.U64.MAX → s.nd.solicitations = 0#u8 →
-      s.nd.solicit_at.val ≤ s.now.val → s.now.val < s.nd.enabled_at.val + 1001) :
+      s.now.val < r.since.val + r.lifetime_ms.val) :
     s.now.val < pureNextDue s := by
   have hmax_nat := u64_max_nat
   have hlt_m1 : s.now.val < U64.max - 1 := by omega
@@ -129,9 +127,8 @@ theorem lt_pureNextDue_of_quiet_and_zero_ready {c : _root_.Link.Calls.Config} {s
       have hpred : LinkLayerNdWire.rsReadyPred s s.now := by
         rcases hsol hmax with ⟨hs0, hsa⟩ | ⟨hpos, hlt3, l, hl, hsa⟩
         · have hs0_val : s.nd.solicitations.val = 0 := by rw [hs0]; rfl
-          have hlt1001 := hrs hmax hs0 hle'
           unfold activeAt at hsa
-          exact ⟨hmax, by omega, Or.inl ⟨hs0, by omega, by omega⟩⟩
+          exact ⟨hmax, by omega, Or.inl ⟨hs0, by omega⟩⟩
         · have hsne : s.nd.solicitations ≠ 0#u8 := fun h0 => by
             have : s.nd.solicitations.val = 0 := by rw [h0]; rfl
             omega
@@ -345,20 +342,18 @@ theorem wake_prepare_progress {c : _root_.Link.Calls.Config} {s' : ArrayLink}
             ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
               t2.now.val < n.since.val + t2.nd.retrans_ms.val) ∧
             (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem t2.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-          (∀ r ∈ t2.nd.routers.val, r.address ≠ 0#u128 → t2.now.val < r.since.val + r.lifetime_ms.val) ∧
-          (t2.nd.solicit_at ≠ core.num.U64.MAX → t2.nd.solicitations = 0#u8 →
-            t2.nd.solicit_at.val ≤ t2.now.val → t2.now.val < t2.nd.enabled_at.val + 1001)) ∧
+          (∀ r ∈ t2.nd.routers.val, r.address ≠ 0#u128 → t2.now.val < r.since.val + r.lifetime_ms.val)) ∧
         StateInv c t2 qt2 ∧ CooldownFuture t2 := by
       by_cases hge : t1.due ≤ t1.now
       · obtain ⟨t2, _, qt2, timers_post⟩ := timers_spec inv_t1 hge
         have htm := timers_post.run
         have inv_t2 := timers_post.inv
-        obtain ⟨hnow2, ha2, hnb2, hkm2, had2, -, hdue2, hrk2, hsol2, qo2, qc2, qr2, qrs2, hstr2, heq2, hc2, -⟩ :=
+        obtain ⟨hnow2, ha2, hnb2, hkm2, had2, -, hdue2, hrk2, hsol2, qo2, qc2, qr2, hstr2, heq2, hc2, -⟩ :=
           timers_rank_post inv_t1 hge htm
         refine ⟨t2, qt2, .due hge htm, hnow2, hrk2, hsol2 hsol_t1,
           ha2, hnb2, hkm2, had2, fun _ => hdue2, fun _ hlt empty => hstr2 empty (Or.inl hlt),
           fun _ hwk => let ⟨f1, f2, f3, f4, f5, f6, _, f8, _, _, _, _⟩ := heq2 hwk; ⟨f1, f2, f3, f4, f5, f6, f8⟩,
-          fun _ => ⟨qo2, fun n hn hnz empty => qc2 n hn hnz (Or.inl empty), qr2, qrs2⟩, inv_t2, hc2⟩
+          fun _ => ⟨qo2, fun n hn hnz empty => qc2 n hn hnz (Or.inl empty), qr2⟩, inv_t2, hc2⟩
       · exact ⟨t1, qPrepared.at w.val, .early hge, rfl, le_refl _, hsol_t1,
           rfl, rfl, rfl, rfl,
           fun hle => by exfalso; exact hge hle,
@@ -390,9 +385,7 @@ theorem wake_prepare_progress {c : _root_.Link.Calls.Config} {s' : ArrayLink}
             ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
               t3.now.val < n.since.val + t3.nd.retrans_ms.val) ∧
             (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem t3.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-          (∀ r ∈ t3.nd.routers.val, r.address ≠ 0#u128 → t3.now.val < r.since.val + r.lifetime_ms.val) ∧
-          (t3.nd.solicit_at ≠ core.num.U64.MAX → t3.nd.solicitations = 0#u8 →
-            t3.nd.solicit_at.val ≤ t3.now.val → t3.now.val < t3.nd.enabled_at.val + 1001)) ∧
+          (∀ r ∈ t3.nd.routers.val, r.address ≠ 0#u128 → t3.now.val < r.since.val + r.lifetime_ms.val)) ∧
         StateInv c t3 qt3 ∧ CooldownFuture t3 := by
       by_cases hpos : t2.owed_len > 0#usize
       · obtain ⟨t3, _, qt3, prune_owed_post⟩ := prune_owed_spec inv_t2
@@ -404,8 +397,8 @@ theorem wake_prepare_progress {c : _root_.Link.Calls.Config} {s' : ArrayLink}
           hnow3.trans ht2_now, hrk3, hsol3 hsol_t2, ha3, hnb3, hkm3, had3, hup3,
           fun hwk => let ⟨f1, f2, f3, f4, f5, f6, _, f8, _, _, _, _, _⟩ := heq3 hwk; ⟨f1, f2, f3, f4, f5, f6, f8⟩,
           fun hle => by
-            obtain ⟨qo, qc, qr, qrs⟩ := hq3 (by rw [ht2_now]; exact hle)
-            exact ⟨qo, fun n hn hnz empty => qc n hn hnz (Or.inl empty), qr, qrs⟩,
+            obtain ⟨qo, qc, qr⟩ := hq3 (by rw [ht2_now]; exact hle)
+            exact ⟨qo, fun n hn hnz empty => qc n hn hnz (Or.inl empty), qr⟩,
           inv_t3, hc3⟩
       · exact ⟨t2, qt2, .empty hpos, ht2_now, le_refl _, hsol_t2,
           rfl, rfl, rfl, rfl, le_refl _, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
@@ -537,12 +530,12 @@ theorem wake_prepare_progress {c : _root_.Link.Calls.Config} {s' : ArrayLink}
             have ht3_due_le : t3.due.val ≤ w.val := by
               have := due_le_pureNextDue inv_t3; omega
             have hnd0 := hnd0_t3 ht3_due_le
-            obtain ⟨qo, qc, qr, qrs⟩ := hq_t3 ht2_due_le
+            obtain ⟨qo, qc, qr⟩ := hq_t3 ht2_due_le
             have hlt_nd3 := lt_pureNextDue_of_quiet_and_zero_ready inv_t3 hsol_t3
               (by rw [ht3_now]; exact hhalf_w) (by rw [ht3_now]; exact hnd0)
               qo (fun n hn hnz live =>
                 let ⟨c1, c2, c3, c4⟩ := qc n hn hnz empty_t3 live
-                ⟨c1, c2, c3, fun hw => Or.inl (c4 hw)⟩) hc3 qr qrs
+                ⟨c1, c2, c3, fun hw => Or.inl (c4 hw)⟩) hc3 qr
             rw [ht3_now, hpnd3] at hlt_nd3
             omega
           · -- Neither timer was due at `w`: a frame was owed and the layer below

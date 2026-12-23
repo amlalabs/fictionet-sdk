@@ -410,7 +410,7 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
       obtain ⟨hsa_ne, -, hcas⟩ := hrs_iff.mp hrsv
       have hdb := inv.due_bound.1
       rcases hsol hsa_ne with ⟨hs0, hsa_eq⟩ | ⟨hpos, -, l, hl_eq, hsa_eq⟩
-      · rcases hcas with ⟨-, hle_d, -⟩ | ⟨hne0, -⟩
+      · rcases hcas with ⟨-, hle_d⟩ | ⟨hne0, -⟩
         · have hact : activeAt (s.nd.enabled_at.val + s.nd.rs_delay.val) ≤
               s.nd.enabled_at.val + s.nd.rs_delay.val := Nat.min_le_left _ _
           omega

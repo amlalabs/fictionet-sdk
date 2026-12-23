@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import RfcFormLinkCalls.Routers
 import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Prepare
@@ -459,59 +460,12 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hl2 := LinkLayerNdBridge.timers_loop2_noop 2 s s.now 0#usize (by decide) rfl (by
     intro j _ _ row found nonzero
     exact absurd (inv.routers_empty row (List.mem_of_getElem? found)) nonzero)
-  have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
-    obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-      (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-        (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega))
-    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
-    rwa [this] at hr
-  have hs_re : ({
-    medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
-    ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, resolution_serial := s.resolution_serial,
-    nd := {
-      own := s.nd.own, own_len := s.nd.own_len, cache := s.nd.cache, routers := s.nd.routers,
-      base_reachable_ms := s.nd.base_reachable_ms, reachable_ms := s.nd.reachable_ms,
-      retrans_ms := s.nd.retrans_ms, cur_hop_limit := s.nd.cur_hop_limit,
-      link_mtu := s.nd.link_mtu, dad_transmits := s.nd.dad_transmits,
-      solicitations := s.nd.solicitations,
-      solicit_at := s.nd.solicit_at, random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation,
-      router_told := s.nd.router_told, router_next := s.nd.router_next, dests := s.nd.dests, enabled := s.nd.enabled, enabled_at := s.nd.enabled_at,
-      rs_delay := s.nd.rs_delay, last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld,
-      dest_next := s.nd.dest_next },
-    owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
-    owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
-    upward_notices := s.upward_notices,
-    now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred, last_deferral := s.last_deferral, prior_deferral := s.prior_deferral } : ArrayLink) = s := by
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
-  have hsol_max : s.nd.solicit_at = core.num.U64.MAX := inv.solicit_at_max
-  have hnd_re : { s.nd with solicit_at := core.num.U64.MAX } = s.nd := by
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
-      cases nd0; simp only at hsol_max; subst hsol_max; rfl
   have hs_due_re : { s with due := core.num.U64.MAX } = s := by
     have hd := inv.due_max; cases s; simp only at hd; subst hd; rfl
-  unfold discovery.Link.timers
-  rw [hl0 s.nd.own_len.val 0#usize (Nat.zero_le _) (by simp), Std.bind_ok]
-  simp only [uncurry_apply_pair]
-  rw [hs_re, hl1 8 0#usize (by decide) rfl, Std.bind_ok]
-  simp only [uncurry_apply_pair]
-  rw [hl2, Std.bind_ok]
-  simp only [LinkLayerNdBridge.timerLinkFields, uncurry_apply_pair]
-  rw [h1001, Std.bind_ok,
-    LinkLayerState.elapsed_spec, Std.bind_ok]
-  have hsol_ite : (if ((s.nd.solicit_at ≤ s.now) && (s.nd.solicitations = 0#u8)) &&
-      decide (s.nd.enabled_at.val + (1001#u64).val ≤ s.now.val)
-      then ok core.num.U64.MAX else ok s.nd.solicit_at) = ok core.num.U64.MAX := by
-    rw [hsol_max]; split_ifs <;> rfl
-  rw [hsol_ite, Std.bind_ok, hnd_re]
-  have hre2 : ({
-    medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
-    ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, resolution_serial := s.resolution_serial, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
-    owed_len := s.owed_len, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
-    upward_notices := s.upward_notices,
-    now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred, last_deferral := s.last_deferral, prior_deferral := s.prior_deferral } : ArrayLink) = s := by
-    cases s; rfl
-  rw [hre2, bare_next_due_max inv, Std.bind_ok]
-  exact congrArg ok hs_due_re
+  have run := LinkEffect.timers_of_steps Mem (own := s) (cache := s) (routers := s)
+    (hl0 s.nd.own_len.val 0#usize (Nat.zero_le _) (by simp)) (hl1 8 0#usize (by decide) rfl) hl2
+    (bare_next_due_max inv)
+  rwa [hs_due_re] at run
 
 private theorem bare_nd_ready_len_zero {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :

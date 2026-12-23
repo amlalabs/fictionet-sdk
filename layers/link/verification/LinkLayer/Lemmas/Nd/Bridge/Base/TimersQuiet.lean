@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -10,7 +11,7 @@ import LinkLayer.Lemmas.Nd.Bridge.Base.TimersNoop
 import LinkLayer.Lemmas.Nd.Core.ExpireAnycastOwed
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NeighbourTimer
-import LinkLayer.Lemmas.Nd.Core.NextDue
+import LinkLayer.Lemmas.Nd.Core.NextDue.Congr
 import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
@@ -473,19 +474,17 @@ structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
       ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → U64.max - 1 ≤ nb.deadline.val)
   want_none : (nd.Nd.assigned_source Mem s'.nd = ok 0#u128 →
       ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.want_ns = .Nothing)
-  solicit_settled : SolicitSettled s'
   due_set : discovery.Link.next_due Mem s' = ok s'.due
   quiet : (TimersQuiescentFull s →
       (nd.Nd.assigned_source Mem s.nd = ok 0#u128 → ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.want_ns = .Nothing) →
-      s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }, due := s'.due } ∧
-      StateInv c s' q ∧ (SolicitSettled s → s'.nd.solicit_at = s.nd.solicit_at) ∧
+      s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
+      StateInv c s' q ∧
       ∀ j < 8, QuietRow s s' j)
 
 /-- Helper: `timers` unconditionally establishes `TimersQuiescentFull s'`, clears all `want_ns`
 when `assigned_source = 0`, leaves all surviving failed rows non-due when `s.now + 1 < U64.max`
 (hence is idempotent when `s.now + 1 < U64.max`), and when `TimersQuiescentFull s` already holds
-with no unsendable `want_ns`, only clears due failed rows (updating `cache`, `ns_unheld`,
-`solicit_at`, `due`) while preserving `StateInv c s' q` with zero RFC steps (`q' = q`). -/
+with no unsendable `want_ns`, only clears due failed rows (updating `cache`, `ns_unheld`, `due`) while preserving `StateInv c s' q` with zero RFC steps (`q' = q`). -/
 theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue_le : s.due.val ≤ s.now.val) :
     ∃ s' es q', TimersQuiescentFullPost c s q s' es q' := by
@@ -524,20 +523,6 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hfl1e := timers_loop1_quiescent_pure_post.failed_place_end
   have hw01 := timers_loop1_quiescent_pure_post.want_place
   have hnoop1 := timers_loop1_quiescent_pure_post.noop
-  have hs1_l0 : discovery.Link.timers_loop0 Mem s s.now 0#usize = ok
-      (s1.medium, s1.receive_limit, s1.device_mtu, s1.address, s1.addresses, s1.addresses_len, s1.ipv4_broadcasts, s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours, s1.neighbours_used, s1.neighbour_hint, s1.keep_ms,
-       s1.unreachable_ms, s1.resolution_serial, s1.nd.own, s1.nd.own_len, s1.nd.cache, s1.nd.routers, s1.nd.base_reachable_ms,
-       s1.nd.reachable_ms, s1.nd.retrans_ms, s1.nd.cur_hop_limit, s1.nd.link_mtu,
-       s1.nd.dad_transmits, s1.nd.solicitations, s1.nd.solicit_at,
-       s1.nd.random, s1.nd.nonces, s1.nd.generation, s1.nd.router_told, s1.nd.router_next, s1.nd.dests, s1.nd.enabled, s1.nd.enabled_at,
-       s1.nd.rs_delay, s1.nd.last_rs, s1.nd.ns_unheld, s1.nd.dest_next,
-       s1.owed, s1.owed_start, s1.owed_len, s1.owed_up, s1.owed_up_start, s1.owed_up_len,
-       s1.upward_notices,
-       s1.now, s1.due, s1.arp_due, s1.deferred, s1.last_deferral, s1.prior_deferral) := hl0
-  have htim_u := htim
-  unfold discovery.Link.timers at htim_u
-  rw [hs1_l0, Std.bind_ok] at htim_u
-  simp only [uncurry_apply_pair, ← hs1_now, hl1, Std.bind_ok] at htim_u
   have hs1_due : s1.due.val ≤ s1.now.val := by rw [hs1_eq]; exact hdue_le
   obtain ⟨s2_spec, _, q2, loop1⟩ := timers_loop1_spec 8 inv1 0#usize (by decide) rfl hs1_due
   have hs2_same : s2_spec = s2 := by
@@ -554,41 +539,13 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [loop2.frame]
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hn3_own, hn3_ownl, hn3_cache, hn3_ret, hn3_reach⟩ := hn3_fields
-  rw [hs2_now] at hl2
-  rw [hl2, Std.bind_ok] at htim_u
-  simp only [timerLinkFields, uncurry_apply_pair] at htim_u
-  have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
-    obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-      (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-        (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega))
-    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
-    rwa [this] at hr
-  let sol3 : U64 :=
-    if ((n3.nd.solicit_at ≤ s1.now) && (n3.nd.solicitations = 0#u8)) &&
-      decide (n3.nd.enabled_at.val + 1001 ≤ s1.now.val)
-    then core.num.U64.MAX else n3.nd.solicit_at
-  have h1001v : (1001#u64).val = 1001 := rfl
-  simp only [h1001, Std.bind_ok, elapsed_spec, h1001v] at htim_u
-  have hsol_if :
-      (if ((decide (n3.nd.solicit_at ≤ s1.now) && decide (n3.nd.solicitations = 0#u8)) &&
-        decide (n3.nd.enabled_at.val + 1001 ≤ s1.now.val)) = true
-        then ok core.num.U64.MAX else ok n3.nd.solicit_at) = ok sol3 := by
-    dsimp only [sol3]
-    split_ifs <;> rfl
-  rw [hsol_if, Std.bind_ok] at htim_u
-  let prepared : ArrayLink := { n3 with nd := { n3.nd with solicit_at := sol3 } }
-  obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec prepared loop2.inv.own_len_le
-  change (do
-    let due ← discovery.Link.next_due Mem prepared
-    ok { prepared with due := due }) = ok s' at htim_u
-  rw [hd', Std.bind_ok, ok.injEq] at htim_u
-  have hs'_eq_s2 : s' = { n3 with nd := { n3.nd with solicit_at := s'.nd.solicit_at }, due := s'.due } := by
-    rw [← htim_u]
-  have hsol_eq : s'.nd.solicit_at = sol3 := by rw [← htim_u]
-  have hd'_eq : discovery.Link.next_due Mem
-      { n3 with nd := { n3.nd with solicit_at := s'.nd.solicit_at } } = ok s'.due := by
-    rw [hsol_eq, ← htim_u]
-    exact hd'
+  rw [hs2_now, hs1_now] at hl2
+  obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec n3 loop2.inv.own_len_le
+  have htim_u := htim
+  rw [LinkEffect.timers_of_steps Mem hl0 (hs1_now ▸ hl1) hl2 hd', ok.injEq] at htim_u
+  have hs'_eq_s2 : s' = { n3 with due := s'.due } := by rw [← htim_u]
+  have hnd_eq : discovery.Link.next_due Mem s' = ok s'.due := by
+    rw [← htim_u]; exact LinkLayerNdCore.next_due_congr rfl loop2.inv.own_len_le hd'
   have hs'_own : s'.nd.own = s1.nd.own := by rw [hs'_eq_s2]; exact hn3_own.trans hs2_own
   have hs'_ownl : s'.nd.own_len = s1.nd.own_len := by rw [hs'_eq_s2]; exact hn3_ownl.trans hs2_ownl
   have hs'_cache : s'.nd.cache = s2.nd.cache := by rw [hs'_eq_s2]; exact hn3_cache
@@ -622,40 +579,6 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
     have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
     exact hw01 has0_s1 j (Nat.zero_le _) hj8 _ (List.getElem?_eq_getElem hj) hnbz
-  have hsolset' : SolicitSettled s' := by
-    intro hc
-    have hsols_eq : s'.nd.solicitations = n3.nd.solicitations := by rw [hs'_eq_s2]
-    have henat_eq : s'.nd.enabled_at = n3.nd.enabled_at := by rw [hs'_eq_s2]
-    have hnow_eq : s'.now = s1.now := hnow'.trans hs1_now.symm
-    by_cases hc3 : (((decide (n3.nd.solicit_at ≤ s1.now) && decide (n3.nd.solicitations = 0#u8)) &&
-        decide (n3.nd.enabled_at.val + 1001 ≤ s1.now.val)) = true)
-    · rw [hsol_eq]; dsimp only [sol3]; simp only [hc3, ↓reduceIte]
-    · have hsame : s'.nd.solicit_at = n3.nd.solicit_at := by
-        rw [hsol_eq]; dsimp only [sol3]; simp only [hc3, Bool.false_eq_true, ↓reduceIte]
-      rw [hsame, hsols_eq, henat_eq, hnow_eq] at hc
-      exact absurd hc hc3
-  have hnd_eq : discovery.Link.next_due Mem s' = ok s'.due := by
-    obtain ⟨d1, hd1, hdb1, hw1⟩ := LinkLayerNdCore.next_due_spec s' inv'.own_len_le
-    obtain ⟨d2, hd2, hdb2, hw2⟩ := LinkLayerNdCore.next_due_spec { n3 with nd := { n3.nd with solicit_at := s'.nd.solicit_at } }
-      (by change n3.nd.own_len.val ≤ 4; rw [hn3_ownl, hs2_ownl]; exact inv1.own_len_le)
-    rw [hd'_eq, ok.injEq] at hd2; subst hd2
-    have hnd_s' : s'.nd = { n3.nd with solicit_at := s'.nd.solicit_at } := congrArg Link.nd hs'_eq_s2
-    have hle1 : d1.val ≤ s'.due.val := by
-      rcases hw2 with h | ⟨i, hi, o, ho, htent, h⟩ | ⟨nb, hnb, hnbz, h | ⟨hwn, h⟩⟩ | ⟨r, hr, hnz, h⟩
-      · rw [h]; exact (hnd_s' ▸ hdb1.1)
-      · rw [h]; exact hdb1.2.1 i (hnd_s' ▸ hi) o (hnd_s' ▸ ho) htent
-      · rw [h]; exact (hdb1.2.2.1 nb (hnd_s' ▸ hnb) hnbz).1
-      · rw [h, ← hnd_s']; exact (hdb1.2.2.1 nb (hnd_s' ▸ hnb) hnbz).2 hwn
-      · rw [h]; exact hdb1.2.2.2 r (hnd_s' ▸ hr) hnz
-    have hle2 : s'.due.val ≤ d1.val := by
-      rcases hw1 with h | ⟨i, hi, o, ho, htent, h⟩ | ⟨nb, hnb, hnbz, h | ⟨hwn, h⟩⟩ | ⟨r, hr, hnz, h⟩
-      · rw [h, hnd_s']; exact hdb2.1
-      · rw [h]; exact hdb2.2.1 i (hnd_s' ▸ hi) o (hnd_s' ▸ ho) htent
-      · rw [h]; exact (hdb2.2.2.1 nb (hnd_s' ▸ hnb) hnbz).1
-      · rw [h, hnd_s']; exact (hdb2.2.2.1 nb (hnd_s' ▸ hnb) hnbz).2 hwn
-      · rw [h]; exact hdb2.2.2.2 r (hnd_s' ▸ hr) hnz
-    have hd1_eq : d1 = s'.due := UScalar.eq_of_val_eq (by omega)
-    rwa [hd1_eq] at hd1
   refine ⟨s', es, q', { run := htim,
                         runs := hruns,
                         silent := hsil,
@@ -673,7 +596,6 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
                         failed_live := ?_,
                         failed_end := ?_,
                         want_none := hwant',
-                        solicit_settled := hsolset',
                         due_set := hnd_eq,
                         quiet := ?_ }⟩
   · -- When `s.now + 1 < U64.max`: all surviving failed rows are non-due, and `timers` is idempotent!
@@ -687,14 +609,14 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have := hfl1 j (Nat.zero_le _) hj8 _ hg hnbz hbf (hs1_now.symm ▸ hnsat)
       rwa [hs1_now] at this
     refine ⟨hfl_live, ?_⟩
-    exact timers_noop inv' ⟨hquiesc', hfl_live, hwant', hsolset', hnd_eq⟩
+    exact timers_noop inv' ⟨hquiesc', hfl_live, hwant', hnd_eq⟩
   · intro hend nb hnb hnbz hbf
     rw [hs'_cache] at hnb
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
     have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
     have hg : s2.nd.cache.val[j]? = some (s2.nd.cache.val[j]'hj) := List.getElem?_eq_getElem hj
     exact hfl1e j (Nat.zero_le _) hj8 _ hg hnbz hbf (hs1_now.symm ▸ hend)
-  · -- Quiet case: when `TimersQuiescentFull s` and no unsendable `want_ns`, only `cache`, `ns_unheld`, `solicit_at`, `due` change, and `StateInv c s' q` holds!
+  · -- Quiet case: when `TimersQuiescentFull s` and no unsendable `want_ns`, only `cache`, `ns_unheld`, `due` change, and `StateInv c s' q` holds!
     intro hq_s hnw0
     have hs1_id : s1 = s := hnoop0 (fun j _ hj o ho ht hs => hq_s.1 j hj o ho ht hs)
     subst s1
@@ -713,32 +635,10 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hl2, ok.injEq] at hl2_id
     have hn3_same : n3 = s2_q := congrArg linkOfFields hl2_id
     subst n3
-    have hs'_field_eq : s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }, due := s'.due } := by
+    have hs'_field_eq : s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } := by
       have hc2 : s'.nd.cache = s2_q.nd.cache := by rw [hs'_eq_s2]
       have hns2 : s'.nd.ns_unheld = s2_q.nd.ns_unheld := by rw [hs'_eq_s2]
       rw [hc2, hns2, hs'_eq_s2, hs2_q_eq]
-    have hrs_sat : s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX := hrs.solicit_at
-    have hs'_from_s2 : s' = { s2_q with nd := { s2_q.nd with solicit_at := s'.nd.solicit_at }, due := s'.due } := hs'_eq_s2
-    have hrs_sa' : s'.nd.solicit_at ≠ core.num.U64.MAX →
-        s'.nd.enabled = nd.Enabled.Yes ∧
-        _root_.Link.Nd.Host.RsTimes s'.nd.enabled_at.val q.nd.rs q.nd.ras ∧
-        (∀ a ∈ q.nd.ras, a < s'.nd.enabled_at.val + s'.nd.rs_delay.val) ∧
-        ∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a := by
-      intro hne
-      rcases hrs_sat with hsame | hmax
-      · rw [hs'_field_eq] at hne ⊢; exact inv.rs_solicit_at (hsame ▸ hne)
-      · exact absurd hmax hne
-    have hsol_kept : SolicitSettled s → s'.nd.solicit_at = s.nd.solicit_at := by
-      intro hset
-      have e1 : s2_q.nd.solicit_at = s.nd.solicit_at := by rw [hs2_q_eq]
-      have e2 : s2_q.nd.solicitations = s.nd.solicitations := by rw [hs2_q_eq]
-      have e3 : s2_q.nd.enabled_at = s.nd.enabled_at := by rw [hs2_q_eq]
-      rw [hsol_eq]
-      dsimp only [sol3]
-      rw [e1, e2, e3]
-      split_ifs with hc
-      · exact (hset hc).symm
-      · rfl
     have hrows' : ∀ j < 8, QuietRow s s' j := by
       intro j hj
       have r := hrows_q j (Nat.zero_le _) hj
@@ -746,14 +646,12 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
       unfold QuietRow at r ⊢
       rw [hc2]; exact r
     refine ⟨hs'_field_eq,
-      (LinkStateFrame.inv_frame inv2_q [.due, .ndSolicitAt] []
-        (by frame_same [hs'_from_s2])
+      (LinkStateFrame.inv_frame inv2_q [.due] []
+        (by frame_same [hs'_eq_s2])
         (by frame_same)
         (by
           state_frame_rest
-          case rsSolicitAt =>
-            exact hrs_sa'
           case dueBoundFld =>
-            exact inv'.due_bound)), hsol_kept, hrows'⟩
+            exact inv'.due_bound)), hrows'⟩
 
 end LinkLayerNdBridge

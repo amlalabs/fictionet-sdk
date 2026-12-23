@@ -97,5 +97,7 @@ def linkConfigRfc (c₀ : _root_.Link.Calls.Config) :
     (Waits := fun d e => match d, e with
       | .normal d', .normal e' => (_root_.Link.Calls.rfc c₀).Waits d' e'
       | _, _ => False)
+    (Due := fun log t => ∃ cs, Machines.Rfc.Runs (fun cs => cs = linkConfigInit c₀) (LinkConfigStep c₀) log cs ∧
+      cs.state.SolicitationOwed t)
 
 end LinkLayerForm

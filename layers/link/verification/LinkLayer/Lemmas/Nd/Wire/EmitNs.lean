@@ -545,7 +545,7 @@ theorem emit_rs_spec
   have hras_lt_now : ∀ a ∈ q.nd.ras, a < s.now.val := by
     intro a ha
     by_cases hs0 : s.nd.solicitations = 0#u8
-    · rcases hrs_time with ⟨-, hdel_le, -⟩ | ⟨hsne, -⟩
+    · rcases hrs_time with ⟨-, hdel_le⟩ | ⟨hsne, -⟩
       · have hlt := hras_lt_delay a ha; omega
       · exact absurd hs0 hsne
     · obtain ⟨l, -, hl_le, hl_all⟩ := inv.rs_last.2 hs0
@@ -566,11 +566,11 @@ theorem emit_rs_spec
         _root_.Link.Nd.Host.maxRtrSolicitations]
       omega
     · intro t ht
-      rcases hrs_time with ⟨hs0, hdel_le, hle1000⟩ | ⟨hsne, hlr_ok⟩
+      rcases hrs_time with ⟨hs0, hdel_le⟩ | ⟨hsne, hlr_ok⟩
       · have hnil : q.nd.rs = [] := List.eq_nil_of_length_eq_zero (by rw [inv.rs_len.1, hs0]; rfl)
         rw [hnil, List.nil_append, List.head?_cons] at ht
         cases ht
-        exact ⟨hen_le, by simp only [_root_.Link.Nd.Host.maxRtrSolicitationDelay]; omega⟩
+        exact hen_le
       · have hne_nil : q.nd.rs ≠ [] := fun e => by
           have := inv.rs_len.1; rw [e] at this
           exact hsne (UScalar.eq_of_val_eq (by simpa using this.symm))
@@ -583,7 +583,7 @@ theorem emit_rs_spec
     · rw [List.pairwise_append]
       refine ⟨hrs_times.2.2.1, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
       simp only [List.mem_singleton] at hb; subst hb
-      rcases hrs_time with ⟨hs0, -, -⟩ | ⟨hsne, hlr_ok⟩
+      rcases hrs_time with ⟨hs0, -⟩ | ⟨hsne, hlr_ok⟩
       · have hnil : q.nd.rs = [] := List.eq_nil_of_length_eq_zero (by rw [inv.rs_len.1, hs0]; rfl)
         rw [hnil] at ha; cases ha
       · obtain ⟨l, hl_at, -, hl_all⟩ := inv.rs_last.2 hsne
@@ -651,6 +651,10 @@ theorem emit_rs_spec
                 rcases ht with hold | rfl
                 · exact hras_no_after a ha t hold
                 · omega⟩
+          case rsAsked =>
+            intro _ h0
+            have : sol1.val = 0 := by rw [show sol1 = 0#u8 from h0]; rfl
+            omega
           case dueBoundFld =>
             exact hdue'_bound))
   exact ⟨s', out', optRawList msg s.address, ⟨ip6Of src, ip6Of nd.ALL_ROUTERS, 255, [], 0, none⟩, icmp, r, q', { run := hrun,

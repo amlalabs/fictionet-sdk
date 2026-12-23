@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
@@ -44,11 +43,7 @@ def discovery.Link.ready_rs
   then ok false
   else
     if self.nd.solicitations = 0#u8
-    then
-      let b ← elapsed now self.nd.enabled_at self.nd.rs_delay
-      let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-      let b1 ← elapsed now self.nd.enabled_at i
-      ok (b && (¬ b1))
+    then elapsed now self.nd.enabled_at self.nd.rs_delay
     else when_elapsed self.nd.last_rs now nd.RTR_SOLICITATION_INTERVAL_MS
 
 end fictionet_layer_link

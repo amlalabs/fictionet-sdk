@@ -330,6 +330,24 @@ fn accept_settings_ipv6_address() {
     }
 }
 
+/// The program polls late in the middle of the address test: the address is the host's then, and
+/// the Router Solicitation goes (RFC 4861 6.3.7).
+#[test]
+fn accept_settings_ipv6_late_poll() {
+    let (mut net, mut wire) = host(Medium::Ethernet, &[(v6(1), 64)]);
+    assert_eq!(
+        sixes(Medium::Ethernet, &poll(&mut net, &mut wire, 0)).len(),
+        1
+    );
+    let sent = sixes(Medium::Ethernet, &poll(&mut net, &mut wire, 5000));
+    assert!(net.bind_udp((v6(1), 99)).is_ok());
+    assert!(
+        sent.iter().any(|p| (p.0, p.1) == (58, 133)),
+        "no Router Solicitation: {sent:?}, next poll {:?}",
+        net.poll_at(ms(5000))
+    );
+}
+
 /// The permission to send from 0.0.0.0 ends with a datagram in the queue.
 #[test]
 fn accept_settings_permission_ends() {

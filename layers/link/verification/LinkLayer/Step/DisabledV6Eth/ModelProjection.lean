@@ -983,7 +983,8 @@ theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     enabled_eq := by rw [hnd]; exact inv1.enabled_eq
     rs_len := by rw [hnd, hnow]; exact inv1.rs_len
     rs_last := by rw [hnd, hnow]; exact inv1.rs_last
-    rs_solicit_at := by rw [hnd]; exact inv1.rs_solicit_at }
+    rs_solicit_at := by rw [hnd]; exact inv1.rs_solicit_at
+    rs_asked := by rw [hnd]; exact inv1.rs_asked }
 
 
 end LinkLayerDisabledV6Eth
