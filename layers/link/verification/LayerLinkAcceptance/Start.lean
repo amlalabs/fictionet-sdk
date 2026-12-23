@@ -152,6 +152,10 @@ structure Started (s : LinkLayerState.ArrayLink) : Prop where
   hint : s.neighbour_hint = NeighbourHint.EMPTY
   own_len : s.nd.own_len = 0#usize
   now : s.now = 0#u64
+  keep_ms : s.keep_ms = KEEP_MS
+  owed_up_len : s.owed_up_len = 0#usize
+  upward_notices : s.upward_notices = memory.Config.DEFAULT.upward_notices
+  dad_transmits : s.nd.dad_transmits = nd.DUP_ADDR_DETECT_TRANSMITS
 
 /-- The constructor builds such a link. -/
 theorem started : ∃ s₀, Link.new Mem memory.Config.DEFAULT defaultArenas .Ethernet defaultMac defaultSources MTU =
@@ -182,6 +186,10 @@ theorem started : ∃ s₀, Link.new Mem memory.Config.DEFAULT defaultArenas .Et
         simpa using value
       hint := fields.neighbourHintEq
       own_len := by rw [fields.ndEq]; exact run.ownLenEq
-      now := fields.nowEq }
+      now := fields.nowEq
+      keep_ms := fields.keepMsEq
+      owed_up_len := fields.owedUpLenEq
+      upward_notices := LinkEffect.link_new_upward_notices Mem _ _ _ _ _ _ _ made
+      dad_transmits := by rw [fields.ndEq]; exact run.dadTransmitsEq }
 
 end LinkLayerAcceptance

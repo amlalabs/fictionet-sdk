@@ -1,7 +1,9 @@
 import RfcAcceptance
 import LayerLinkAcceptance.InstallShipped
 import LayerLinkAcceptance.LearnShipped
+import LayerLinkAcceptance.RequestedWrong
 import LayerLinkAcceptance.Start
+import LayerLinkAcceptance.TaughtWrong
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Top.Nd.Bridge
