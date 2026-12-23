@@ -127,10 +127,16 @@ inductive Held (now : Nat) (path : PathKey) : Prop where
   | waits (no : WaitsForHop s r now path)
   | refused (no : noRoom)
 
+/-- The type of service octet of the packets of `nm`, but for the two bits that are ECN's: "The Differentiated Services
+field includes the 6-bit Differentiated Services Codepoint (DSCP) value" (RFC 9293 3.9.1.9). No SYN has one of those set
+alone ("A host MUST NOT set ECT on SYN or SYN-ACK packets", RFC 3168 6.1.1). -/
+def serviceNow (nm : TcpName) : Nat :=
+  (settingNow (userCalls r.tcpEvents) nm (fun | .Tos v => some v | _ => none) 0#u8).val / 4 * 4
+
 /-- The path of the connection a program dialled. -/
 def Dial.path (d : Dial) : PathKey :=
   pathOf (RfcFormIpReading.ipAddrOf d.source) (RfcFormIpReading.ipAddrOf d.remote.address)
-    (settingNow (userCalls r.tcpEvents) d.nm (fun | .Tos v => some v | _ => none) 0#u8).val
+    (serviceNow r d.nm)
 
 /-- Why a segment of `d` is not among the frames that went out, by what the program knows of its addresses
 and of the frames. -/
@@ -228,7 +234,7 @@ def wireOf : TcpProtoSpec.HostForm.Address → List UInt8
 /-- The path of the connection `nm`. -/
 def connectionPath (nm : TcpName) (c : Inc fictionet_interface_datagrams.IcmpMessage) : PathKey :=
   pathOf (wireOf c.pair.localSocket.address) (wireOf c.pair.remoteSocket.address)
-    (settingNow (userCalls r.tcpEvents) nm (fun | .Tos v => some v | _ => none) 0#u8).val
+    (serviceNow r nm)
 
 /-- The ends of a reset that waits: ours, then the peer's. -/
 def endsOf : QueuedReply → List UInt8 × List UInt8
