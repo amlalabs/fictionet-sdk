@@ -174,6 +174,12 @@ inductive MaySend (c : Inc fictionet_interface_datagrams.IcmpMessage)
   | fin (none_ : queued c.agreed (entries log) = 0) (room : 0 < window) (asked : closed log = true)
       (unsent : ourFinSeq (proj (entries log)) = none) : MaySend c log mss window
 
+/-- The window that a segment may fill now. "The initial transmission MUST be within the window announced by the most recent
+<ACK>" (RFC 7323 2.4). An old segment can acknowledge data and leave SND.WND as it was (RFC 9293 3.10.7.4); when no window
+the peer ever announced reaches past SND.UNA, there is none. -/
+def announced (a : Agreed) (p : List Event) (window : Nat) : Nat :=
+  if (maxOfferedEdge a p).all fun edge => lt32 (sndState a p).una edge then window else 0
+
 /-- The connection has something its rules let go at once: a SYN+ACK, or what `MaySend` says. -/
 def MayGo (c : Inc fictionet_interface_datagrams.IcmpMessage)
     (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Prop :=
@@ -184,7 +190,7 @@ def MayGo (c : Inc fictionet_interface_datagrams.IcmpMessage)
       (established c.agreed trace = true ∧ snd.una = snd.nxt ∧
         ∃ net base window, network c.pair = some net ∧ ¬ sendHeld net c.agreed trace ∧
           peerAckWindow c.agreed trace = some (base, window) ∧
-          MaySend c log (sendMssNow net.version c.agreed trace) window))
+          MaySend c log (sendMssNow net.version c.agreed trace) (announced c.agreed trace window)))
 
 /-- An address of TCP's rules, by its octets. -/
 def wireOf : TcpProtoSpec.HostForm.Address → List UInt8
